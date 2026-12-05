@@ -1,16 +1,12 @@
-import { createAiMock } from '@study/testing';
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { eq, note_deletions, workflowEvents } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
-import { NoteTitleAgent } from './agents/note-title.agent.ts';
-import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
-import { SectionTitleAgent } from './agents/section-title.agent.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { generatedTitle, NoteTitlesService } from './note-titles.service.ts';
@@ -20,18 +16,17 @@ import { noteExcerpt } from './support/excerpt.ts';
 
 const apps: TestApp[] = [];
 
-async function open() {
-  const ai = createAiMock();
+async function open(model = new FakeModel()) {
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
-    overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+    configure: (builder) => overrideModels(builder, { tiny: model })
   });
 
   apps.push(app);
 
   return {
     app,
-    ai,
+    model,
     notes: app.get(NotesService),
     database: app.get(DatabaseService),
     async settle(workflow: string) {
@@ -54,7 +49,7 @@ const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
 describe('note authoring', () => {
   test('generates a title for the captured history and skips stale requests', async () => {
-    const { app, ai, notes, settle } = await open();
+    const { app, model, notes, settle } = await open();
     const note = notes.create({ title: 'Draft' });
 
     notes.postMessage({
@@ -63,34 +58,42 @@ describe('note authoring', () => {
       format: 'document',
       requestReply: false
     });
-    const generation = ai.next(app.get(NoteTitleAgent), {
-      input: {
-        prompt: JSON.stringify({
-          title: 'Draft',
-          messages: [{ role: 'user', text: 'How do cells divide?' }]
-        })
-      },
-      output: ' Cell Division ',
-      hold: true
+    const prompt = JSON.stringify({
+      title: 'Draft',
+      messages: [{ role: 'user', text: 'How do cells divide?' }]
+    });
+    const called = Promise.withResolvers<void>();
+    const generation = Promise.withResolvers<string>();
+
+    model.reply(() => {
+      called.resolve();
+
+      return generation.promise;
     });
 
     const request = notes.requestTitle({ noteId: note.id });
 
     expect(request.noteId).toBe(note.id);
     await app.get(OutboxDispatcher).dispatch();
-    await generation.called;
-    expect(notes.noteWork({ noteId: note.id, limit: 10 })).toStrictEqual({
-      items: [
-        expect.objectContaining({
-          kind: 'title',
-          title: null,
-          requestId: request.requestId,
-          execution: expect.objectContaining({ workflow: 'notes.title', status: 'running' })
-        })
-      ],
-      next: null
-    });
-    generation.release();
+
+    try {
+      await called.promise;
+      expect(model.lastCall?.lastUserMessage).toBe(prompt);
+      expect(notes.noteWork({ noteId: note.id, limit: 10 })).toStrictEqual({
+        items: [
+          expect.objectContaining({
+            kind: 'title',
+            title: null,
+            requestId: request.requestId,
+            execution: expect.objectContaining({ workflow: 'notes.title', status: 'running' })
+          })
+        ],
+        next: null
+      });
+    } finally {
+      generation.resolve(' Cell Division ');
+    }
+
     expect(await settle('notes.title')).toBe(1);
     expect(notes.noteWork({ noteId: note.id, limit: 10 }).items).toStrictEqual([]);
     expect(notes.get({ id: note.id })).toMatchObject({
@@ -105,7 +108,7 @@ describe('note authoring', () => {
     expect(() => notes.publishTitle({ requestId: request.requestId, title: 'Late' })).toThrow(
       invalid
     );
-    ai.verify();
+    expect(model.calls).toHaveLength(1);
   });
 
   test('requests one automatic title per provisional revision', async () => {
@@ -166,7 +169,12 @@ describe('note authoring', () => {
   });
 
   test('classifies a note once per version and respects manual classification', async () => {
-    const { app, ai, notes, database, settle } = await open();
+    const model = new FakeModel((call) =>
+      call.options.responseFormat?.type === 'json'
+        ? { object: { kind: 'question' } }
+        : 'Cell division'
+    );
+    const { app, notes, database, settle } = await open(model);
     const questions = app.get(NoteQuestionsService);
     const note = notes.create({ title: 'Biology' });
     const message = notes.postMessage({
@@ -175,14 +183,6 @@ describe('note authoring', () => {
       requestReply: false
     });
 
-    ai.next(app.get(QuestionClassificationAgent), {
-      input: { text: 'How do cells divide?' },
-      output: { kind: 'question' }
-    });
-    ai.next(app.get(SectionTitleAgent), {
-      input: { prompt: JSON.stringify({ text: 'How do cells divide?' }) },
-      output: 'Cell division'
-    });
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     expect(await settle('notes.question')).toBe(1);
@@ -201,11 +201,17 @@ describe('note authoring', () => {
       kind: 'question',
       scheduled: true
     });
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      JSON.stringify({ text: 'How do cells divide?' }),
+      JSON.stringify({ text: 'How do cells divide?' })
+    ]);
   });
 
   test('names an untitled notebook section once', async () => {
-    const { app, ai, notes, database, settle } = await open();
+    const model = new FakeModel((call) =>
+      call.options.responseFormat?.type === 'json' ? { object: { kind: 'note' } } : ' Mitosis '
+    );
+    const { app, notes, database, settle } = await open(model);
     const sections = app.get(SectionTitlesService);
     const note = notes.create({ title: 'Biology' });
     const message = notes.postMessage({
@@ -215,14 +221,6 @@ describe('note authoring', () => {
     });
     const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
 
-    ai.next(app.get(SectionTitleAgent), {
-      input: { prompt: JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }) },
-      output: ' Mitosis '
-    });
-    ai.next(app.get(QuestionClassificationAgent), {
-      input: { text: 'Mitosis splits one nucleus into two.' },
-      output: { kind: 'note' }
-    });
     database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
     expect(await settle('notes.section-title')).toBe(1);
     expect(await settle('notes.question')).toBe(1);
@@ -234,7 +232,10 @@ describe('note authoring', () => {
     database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
     expect(notes.sectionTitleSnapshot(version).requestEventIds).toHaveLength(1);
     expect(() => notes.publishSectionTitle({ ...version, title: ' ' })).toThrow(invalid);
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }),
+      JSON.stringify({ text: 'Mitosis splits one nucleus into two.' })
+    ]);
   });
 
   test('summarizes notes and validates backups', async () => {

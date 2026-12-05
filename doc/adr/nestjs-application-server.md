@@ -117,6 +117,12 @@ provider dependencies explicit. Nest AI and Nest Workflows support typed
 agent tasks and durable execution. One oRPC contract supplies wire types to both
 client and server.
 
+Server specs resolve providers from `Test.createTestingModule()` in
+`@nestjs/testing`. Use `DatabaseTestingModule` for an isolated SQLite connection
+and `WorkflowTestingModule` when a spec needs the workflow worker or outbox.
+Controller e2e specs build a Nest application and exercise the oRPC contract
+over HTTP. Use Nest AI's `FakeModel` at the model boundary.
+
 Server logs use Nest's JSON `ConsoleLogger` on stderr. The desktop host reads
 the listening address on stdout. Set `STUDY_OBSERVE=1` with `OBSERVE_APP_KEY`
 and `OBSERVE_APP_SECRET` to opt in to Nest Observe. The SDK names RPC traces

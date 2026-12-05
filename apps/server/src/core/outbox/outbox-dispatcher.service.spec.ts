@@ -1,19 +1,19 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import { eq, workflowEvents, workflowReceipts } from '../database/index.ts';
-import {
-  openCoreApp,
-  removeDatabase,
-  temporaryDatabase
-} from '../workflows/testing/open-core-app.ts';
-import type { CoreApp } from '../workflows/testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from '../workflows/testing/database-files.ts';
 import { WorkflowControlService } from '../workflows/workflow-control.service.ts';
 import { eventOf } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
@@ -24,6 +24,7 @@ import {
 } from './outbox-dispatcher.service.ts';
 import { OnOutboxEvent, StartsOn } from './outbox.decorators.ts';
 import type { OutboxEventOf } from './outbox.decorators.ts';
+import type { OutboxModuleOptions } from './outbox.module-definition.ts';
 import { OutboxService } from './outbox.service.ts';
 
 const SEEN = Symbol('SEEN');
@@ -103,14 +104,18 @@ function deleted(eventId: string): WorkflowEvent {
 
 const paths: string[] = [];
 
-const apps: CoreApp[] = [];
+const apps: TestingModule[] = [];
 
-async function open(
-  imports: Parameters<typeof openCoreApp>[1],
-  path = temporaryDatabase(),
-  options?: Parameters<typeof openCoreApp>[2]
-) {
-  const app = await openCoreApp(path, imports, options);
+async function open(imports: Type[], path = temporaryDatabase(), options?: OutboxModuleOptions) {
+  const app = await Test.createTestingModule({
+    imports: [
+      DatabaseTestingModule.forRoot(path),
+      WorkflowTestingModule.forRoot({}, options),
+      ...imports
+    ]
+  }).compile();
+
+  await app.init();
 
   if (!paths.includes(path)) paths.push(path);
 
@@ -119,7 +124,7 @@ async function open(
   return app;
 }
 
-function emit(app: CoreApp, event: WorkflowEvent, fail = false): void {
+function emit(app: TestingModule, event: WorkflowEvent, fail = false): void {
   app.get(DatabaseService).transaction([], (tx) => {
     app.get(OutboxService).emit(tx, event);
 
@@ -127,7 +132,7 @@ function emit(app: CoreApp, event: WorkflowEvent, fail = false): void {
   });
 }
 
-function receipts(app: CoreApp, eventId: string) {
+function receipts(app: TestingModule, eventId: string) {
   return app
     .get(DatabaseService)
     .read((tx) =>
@@ -135,7 +140,7 @@ function receipts(app: CoreApp, eventId: string) {
     );
 }
 
-function storedEvents(app: CoreApp) {
+function storedEvents(app: TestingModule) {
   return app
     .get(DatabaseService)
     .read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
@@ -167,13 +172,15 @@ describe('OutboxDispatcher', () => {
   });
 
   test('an event committed while nothing subscribed is delivered when the subscriber starts', async () => {
-    const writer = await open([]);
+    const path = temporaryDatabase();
+    const writer = await open([], path);
 
     emit(writer, deleted('waiting'));
     expect(receipts(writer, 'waiting')).toEqual([]);
     await writer.close();
+    apps.splice(apps.indexOf(writer), 1);
 
-    const reader = await open([CleanupModule], writer.path);
+    const reader = await open([CleanupModule], path);
     const id = triggeredExecutionId(deleted('waiting'), trigger);
 
     await expect(reader.get(WorkflowControlService).result(id)).resolves.toBe(
@@ -206,7 +213,8 @@ describe('OutboxDispatcher', () => {
     const ledger = new Ledger();
 
     ledger.failing = true;
-    const first = await open([indexModule(ledger)]);
+    const path = temporaryDatabase();
+    const first = await open([indexModule(ledger)], path);
 
     emit(first, deleted('flaky'));
     await first.get(OutboxDispatcher).dispatch();
@@ -216,10 +224,11 @@ describe('OutboxDispatcher', () => {
 
     expect(scheduler.getTimeouts()).toHaveLength(1);
     await first.close();
+    apps.splice(apps.indexOf(first), 1);
     expect(scheduler.getTimeouts()).toEqual([]);
 
     ledger.failing = false;
-    const second = await open([indexModule(ledger)], first.path);
+    const second = await open([indexModule(ledger)], path);
 
     expect(ledger.calls).toEqual(['flaky:9007199254740993', 'flaky:9007199254740993']);
     expect(receipts(second, 'flaky')).toEqual([
@@ -229,8 +238,9 @@ describe('OutboxDispatcher', () => {
       })
     ]);
     await second.close();
+    apps.splice(apps.indexOf(second), 1);
 
-    const third = await open([indexModule(ledger)], first.path);
+    const third = await open([indexModule(ledger)], path);
 
     await third.get(OutboxDispatcher).dispatch();
     expect(ledger.calls).toHaveLength(2);
@@ -240,7 +250,7 @@ describe('OutboxDispatcher', () => {
     const ledger = new Ledger();
     const retried = Promise.withResolvers<void>();
     const delivered = Promise.withResolvers<void>();
-    const app = await open([indexModule(ledger)], undefined, { outbox: { retryDelay: 25 } });
+    const app = await open([indexModule(ledger)], undefined, { retryDelay: 25 });
     const dispatcher = app.get(OutboxDispatcher);
     const scheduler = app.get(SchedulerRegistry);
 

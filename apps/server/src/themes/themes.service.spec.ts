@@ -1,26 +1,23 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { StudyError, themeFailureSchema } from '@study/contracts';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { Test } from '@nestjs/testing';
+import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
+import { ThemesModule } from './themes.module.ts';
 import { ThemesService } from './themes.service.ts';
 
-const apps: TestApp[] = [];
-
 async function open() {
-  const app = await createTestApp();
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(), ThemesModule]
+  }).compile();
 
-  apps.push(app);
+  onTestFinished(() => module.close());
+  await module.init();
 
-  return app;
+  return module;
 }
-
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
 
 const invalid = { kind: 'invalid_input' };
 
@@ -30,10 +27,12 @@ function json(id: string, name = id) {
 
 describe('ThemesService', () => {
   test('imports, replaces and pages user themes', async () => {
-    const app = await open();
-    const themes = app.get(ThemesService);
+    const module = await open();
+    const themes = module.get(ThemesService);
 
-    app.get(DatabaseService).transaction(['themes'], (tx) => tx.orm.run(sql`DELETE FROM themes`));
+    module
+      .get(DatabaseService)
+      .transaction(['themes'], (tx) => tx.orm.run(sql`DELETE FROM themes`));
     expect(() => themes.theme('missing')).toThrow(NotFoundException);
     themes.importTheme({ json: json('a') });
     themes.importTheme({ json: json('b') });
@@ -55,9 +54,9 @@ describe('ThemesService', () => {
   });
 
   test('deleting the selected theme clears the selection in the same transaction', async () => {
-    const app = await open();
-    const themes = app.get(ThemesService);
-    const database = app.get(DatabaseService);
+    const module = await open();
+    const themes = module.get(ThemesService);
+    const database = module.get(DatabaseService);
 
     themes.importTheme({ json: json('a') });
     themes.select({ id: 'a' });
@@ -77,9 +76,9 @@ describe('ThemesService', () => {
   });
 
   test('built-in themes are read-only and stored themes must match their identity', async () => {
-    const app = await open();
-    const themes = app.get(ThemesService);
-    const database = app.get(DatabaseService);
+    const module = await open();
+    const themes = module.get(ThemesService);
+    const database = module.get(DatabaseService);
 
     themes.importTheme({ json: json('b') });
     database.transaction([], (tx) => tx.orm.run(sql`UPDATE themes SET builtin = 1 WHERE id = 'b'`));
@@ -91,36 +90,5 @@ describe('ThemesService', () => {
       tx.orm.run(sql`UPDATE themes SET definition = json_set(definition, '$.id', 'c')`)
     );
     expect(database.read((tx) => themes.validateBackup(tx))).toBe(false);
-  });
-
-  test('procedures are served over RPC with typed failures', async () => {
-    const { client } = await open();
-
-    await expect(client.themes.importTheme({ json: '{}' })).rejects.toMatchObject({
-      kind: 'invalid_input',
-      reason: 'themes.invalid_file'
-    });
-    await client.themes.importTheme({
-      json: JSON.stringify({ version: 1, id: 'rpc-test', name: 'RPC' })
-    });
-    const conflict = await client.themes
-      .importTheme({ json: json('rpc-test') })
-      .catch((error: unknown) => error);
-
-    expect(conflict).toBeInstanceOf(StudyError);
-
-    const failure = themeFailureSchema.parse(conflict);
-
-    expect(failure.reason).toBe('themes.write_conflict');
-    expect(conflict).toMatchObject({ cause: { status: 409, data: failure } });
-
-    await client.themes.select({ id: 'rpc-test' });
-    expect(await client.themes.selectedTheme({})).toBe('rpc-test');
-    expect(
-      (await client.themes.list({ limit: 100 })).items.find((theme) => theme.id === 'rpc-test')
-        ?.name
-    ).toBe('RPC');
-    await client.themes.delete({ id: 'rpc-test' });
-    expect(await client.themes.selectedTheme({})).toBeNull();
   });
 });

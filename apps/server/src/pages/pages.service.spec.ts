@@ -1,13 +1,16 @@
+import { Test } from '@nestjs/testing';
 import { createBlock } from '@study/contracts';
 import type { Block, CreatePageInput } from '@study/contracts';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { PageRetirementService } from './page-retirement.service.ts';
+import { TestClock } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { AuthModule } from '../auth/auth.module.ts';
+import { Clock } from '../core/clock/clock.service.ts';
+import { CoreModule } from '../core/core.module.ts';
+import { SettingsModule } from '../settings/settings.module.ts';
+import { PagesModule } from './pages.module.ts';
 import { PagesService } from './pages.service.ts';
-
-const apps: TestApp[] = [];
 
 const meta = {
   extractor: null,
@@ -36,16 +39,18 @@ const standalone = (title: string, text = 'alpha evidence'): CreatePageInput => 
 
 async function open() {
   const clock = new TestClock(1_000_000);
-  const app = await createTestApp({ clock });
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(), CoreModule, AuthModule, SettingsModule, PagesModule]
+  })
+    .overrideProvider(Clock)
+    .useValue(clock)
+    .compile();
 
-  apps.push(app);
+  onTestFinished(() => module.close());
+  await module.init();
 
-  return { app, clock, retirement: app.get(PageRetirementService), pages: app.get(PagesService) };
+  return { clock, pages: module.get(PagesService) };
 }
-
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
 
 describe('PagesService', () => {
   test('creates, saves, lists and reads Page versions, retaining a conflicting save', async () => {
@@ -109,35 +114,5 @@ describe('PagesService', () => {
       id: request.id,
       resultVersionId: null
     });
-  });
-
-  test('retires older history bodies and deletes a Page with a matching preview token', async () => {
-    const { pages, clock, retirement } = await open();
-    const page = pages.create(standalone('History'));
-
-    clock.adjust(10);
-    pages.save({
-      pageId: page.id,
-      expectedVersionId: page.version!.id,
-      key: crypto.randomUUID(),
-      document: document([paragraph('alpha second')])
-    });
-
-    const preview = retirement.previewHistory({ pageId: page.id, keepLatest: 1 });
-
-    expect(preview.versionIds).toStrictEqual([page.version!.id]);
-    await expect(
-      retirement.retireHistory({ pageId: page.id, keepLatest: 1, token: 'stale' })
-    ).rejects.toMatchObject({ kind: 'invalid_input' });
-    expect(
-      await retirement.retireHistory({ pageId: page.id, keepLatest: 1, token: preview.token })
-    ).toMatchObject({ versionIds: [page.version!.id] });
-
-    const deletion = retirement.previewDeletion({ id: page.id });
-
-    await retirement.delete({ pageId: page.id, token: deletion.token });
-    expect(() => pages.get({ id: page.id })).toThrow(
-      expect.objectContaining({ kind: 'not_found' })
-    );
   });
 });

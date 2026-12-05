@@ -1,64 +1,81 @@
-import type { NoteId, RecordingId } from '@study/contracts';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { noteIdSchema } from '@study/contracts';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { TestClock } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { sql } from '../core/database/index.ts';
-import { NotesService } from '../notes/notes.service.ts';
+import {
+  eq,
+  notes,
+  recording_chunks,
+  recording_posts,
+  sql,
+  workflowEvents
+} from '../core/database/index.ts';
+import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
+import { OutboxModule } from '../core/outbox/outbox.module.ts';
+import { RecordingsRepository } from './recordings.repository.ts';
 import { RecordingsService } from './recordings.service.ts';
-
-const apps: TestApp[] = [];
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
 const missing = expect.objectContaining({ kind: 'not_found' });
 
-async function open() {
-  const clock = new TestClock(1_000_000);
-  const app = await createTestApp({ clock });
-
-  apps.push(app);
-
-  return {
-    app,
-    clock,
-    recordings: app.get(RecordingsService),
-    notes: app.get(NotesService),
-    database: app.get(DatabaseService)
-  };
+function createNote(database: DatabaseService, title: string) {
+  return database.transaction(['notes'], (tx) =>
+    tx.orm
+      .insert(notes)
+      .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n })
+      .returning({ id: notes.id })
+      .get()
+  );
 }
 
-function count(app: TestApp, table: string): number {
-  return app
-    .get(DatabaseService)
+function postedEvents(database: DatabaseService): unknown[] {
+  return database
     .read((tx) =>
-      Number(tx.orm.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`))[0]!.n)
-    );
-}
-
-function postedEvents(app: TestApp): { requestId: string; recordingId: string }[] {
-  return app
-    .get(DatabaseService)
-    .read((tx) =>
-      tx.orm.all<{ payload: string }>(
-        sql`SELECT payload FROM workflow_events WHERE type = 'RecordingPostRequested'`
-      )
+      tx.orm
+        .select({ payload: workflowEvents.payload })
+        .from(workflowEvents)
+        .where(eq(workflowEvents.type, 'RecordingPostRequested'))
+        .all()
     )
-    .map((row) => JSON.parse(row.payload));
+    .map(({ payload }) => JSON.parse(payload));
 }
-
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
 
 describe('RecordingsService', () => {
-  test('dictation appends ordered audio and pages open recordings newest first', async () => {
-    const { app, clock, recordings, notes } = await open();
-    const note = notes.create({ title: 'Lecture' });
+  let module: TestingModule;
+  let clock: TestClock;
+  let recordings: RecordingsService;
+  let database: DatabaseService;
 
-    expect(() => recordings.create(9999n as NoteId)).toThrow(missing);
+  beforeEach(async () => {
+    clock = new TestClock(1_000_000);
+    module = await Test.createTestingModule({
+      imports: [DatabaseTestingModule.forRoot(), OutboxModule.forRoot({})],
+      providers: [RecordingsRepository, RecordingsService]
+    })
+      .overrideProvider(Clock)
+      .useValue(clock)
+      .overrideProvider(OutboxDispatcher)
+      .useValue({})
+      .compile();
+    module.useLogger(false);
+    await module.init();
+    recordings = module.get(RecordingsService);
+    database = module.get(DatabaseService);
+  });
+
+  afterEach(async () => module.close());
+
+  test('dictation appends ordered audio and pages open recordings newest first', () => {
+    const note = createNote(database, 'Lecture');
+
+    expect(() => recordings.create(noteIdSchema.parse(9999n))).toThrow(missing);
     const first = recordings.create(note.id);
     const second = recordings.create(note.id);
 
@@ -67,7 +84,6 @@ describe('RecordingsService', () => {
     recordings.append({ id: first.id, samples: [-32768, 0] });
     recordings.append({ id: first.id, samples: [32767] });
     expect(recordings.get(first.id)).toMatchObject({ samples: 3n, updatedAt: 1005n });
-    expect(() => recordings.get(9999n as RecordingId)).toThrow(missing);
 
     expect(recordings.list({ limit: 1 })).toStrictEqual({
       items: [recordings.get(second.id)],
@@ -80,17 +96,15 @@ describe('RecordingsService', () => {
 
     expect(recordings.delete(second.id)).toBe(true);
     expect(recordings.delete(second.id)).toBe(false);
-    expect(count(app, 'recording_chunks')).toBe(2);
+    expect(() => recordings.get(second.id)).toThrow(missing);
+    const chunks = database.read((tx) => tx.orm.select().from(recording_chunks).all());
 
-    const client = await app.client.recordings.get({ id: first.id });
-
-    expect(client.samples).toBe(3n);
+    expect(chunks).toHaveLength(2);
   });
 
-  test('posting freezes a recording, emits one request and is idempotent', async () => {
-    const { app, recordings, notes } = await open();
-    const note = notes.create({ title: 'Lecture' });
-    const other = notes.create({ title: 'Other' });
+  test('posting freezes a recording, emits one request and is idempotent', () => {
+    const note = createNote(database, 'Lecture');
+    const other = createNote(database, 'Other');
     const recording = recordings.create(note.id);
     const empty = recordings.create(note.id);
 
@@ -109,7 +123,7 @@ describe('RecordingsService', () => {
     expect(recordings.postRecording(input)).toStrictEqual(post);
     expect(() => recordings.postRecording({ ...input, name: 'changed.wav' })).toThrow(invalid);
     expect(recordings.recordingPost({ requestId: post.requestId })).toStrictEqual(post);
-    expect(postedEvents(app)).toStrictEqual([
+    expect(postedEvents(database)).toStrictEqual([
       expect.objectContaining({
         requestId: post.requestId,
         eventId: post.requestId,
@@ -129,9 +143,8 @@ describe('RecordingsService', () => {
     expect(() => recordings.recordingPost({ requestId: 'unknown' })).toThrow(missing);
   });
 
-  test('a failed event write leaves no post behind', async () => {
-    const { app, recordings, notes, database } = await open();
-    const note = notes.create({ title: 'Lecture' });
+  test('a failed event write leaves no post behind', () => {
+    const note = createNote(database, 'Lecture');
     const recording = recordings.create(note.id);
 
     recordings.append({ id: recording.id, samples: [1, 2] });
@@ -143,15 +156,16 @@ describe('RecordingsService', () => {
     expect(() =>
       recordings.postRecording({ note: note.id, recording: recording.id, name: 'a.wav' })
     ).toThrow();
-    expect(count(app, 'recording_posts')).toBe(0);
+    const posts = database.read((tx) => tx.orm.select().from(recording_posts).all());
+
+    expect(posts).toHaveLength(0);
     recordings.append({ id: recording.id, samples: [3] });
     expect(recordings.get(recording.id).samples).toBe(3n);
   });
 
-  test('merging copies finished recordings as sealed snapshots and refuses open ones', async () => {
-    const { recordings, notes, database } = await open();
-    const note = notes.create({ title: 'Lecture' });
-    const target = notes.create({ title: 'Merged' });
+  test('merging copies finished recordings as sealed snapshots and refuses open ones', () => {
+    const note = createNote(database, 'Lecture');
+    const target = createNote(database, 'Merged');
     const unsealed = recordings.create(note.id);
 
     recordings.append({ id: unsealed.id, samples: [5, 6] });

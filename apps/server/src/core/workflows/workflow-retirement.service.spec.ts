@@ -1,18 +1,21 @@
 import { Inject, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import { eq, workflowEvents, workflow_instances } from '../database/index.ts';
 import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';
 import { StartsOn } from '../outbox/outbox.decorators.ts';
 import { OutboxService } from '../outbox/outbox.service.ts';
 import type { AgentRunOwner } from './agent-progress.service.ts';
-import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
-import type { CoreApp } from './testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from './testing/database-files.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import { WorkflowRetirementService } from './workflow-retirement.service.ts';
 
@@ -73,7 +76,7 @@ function deleted(eventId: string, correlationId: string): WorkflowEvent {
 
 const paths: string[] = [];
 
-const apps: CoreApp[] = [];
+const apps: TestingModule[] = [];
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -84,7 +87,15 @@ afterEach(async () => {
 async function publishing(event: WorkflowEvent) {
   const publication = new Publication();
   const path = temporaryDatabase();
-  const app = await openCoreApp(path, [fixture(publication)]);
+  const app = await Test.createTestingModule({
+    imports: [
+      DatabaseTestingModule.forRoot(path),
+      WorkflowTestingModule.forRoot(),
+      fixture(publication)
+    ]
+  }).compile();
+
+  await app.init();
 
   paths.push(path);
   apps.push(app);

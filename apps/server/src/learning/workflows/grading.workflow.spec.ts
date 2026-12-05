@@ -1,10 +1,9 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import type { QuizAttemptId, WorkflowEvent } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
 import * as s from '../../core/database/index.ts';
 import { eq, sql } from '../../core/database/index.ts';
@@ -13,7 +12,6 @@ import { OutboxService } from '../../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { MaterialsService } from '../../materials/materials.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
-import { LearningGradeAgent } from '../agents/learning-grade.agent.ts';
 import { LearningService } from '../learning.service.ts';
 
 const apps: TestApp[] = [];
@@ -98,11 +96,14 @@ function services(app: TestApp) {
 
 describe('GradingWorkflow', () => {
   test('grades the latest submission once and fences stale, racing and edited answers', async () => {
-    const ai = createAiMock();
+    const model = new FakeModel();
+    const prompts: string[] = [];
     const clock = new SteppingClock(1_000_000_000);
     const app = await createTestApp({
       clock,
-      overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+      configure: (builder) => {
+        overrideModels(builder, { medium: model });
+      }
     });
 
     apps.push(app);
@@ -121,7 +122,6 @@ describe('GradingWorkflow', () => {
 
     assert(version.kind === 'quiz', 'expected a quiz');
 
-    let active = app;
     let host = services(app);
     const attempt = host.learning.startQuiz({ versionId: version.id });
     const ids = { attemptId: attempt.id, questionId: version.content.questions[0]!.id };
@@ -130,14 +130,26 @@ describe('GradingWorkflow', () => {
 
       return host.latest('QuizAnswerSubmitted');
     };
-    const expectGrade = (answer: string, verdict: 'partly' | 'correct', hold = false) =>
-      ai.next(active.get(LearningGradeAgent), {
-        input: {
-          prompt: JSON.stringify({ question: 'Question', reference: 'Reference', answer })
-        },
-        output: { verdict, feedback: 'Good' },
-        hold
+    const expectGrade = (answer: string, verdict: 'partly' | 'correct', hold = false) => {
+      prompts.push(JSON.stringify({ question: 'Question', reference: 'Reference', answer }));
+      const called = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+
+      model.reply(async () => {
+        called.resolve();
+
+        if (hold) await release.promise;
+
+        return { object: { verdict, feedback: 'Good' } };
       });
+
+      return { called: called.promise, release: release.resolve };
+    };
+    const expectModelPrompts = () => {
+      expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual(
+        prompts.map((prompt) => expect.stringContaining(prompt))
+      );
+    };
 
     // Only the latest of two identical answers reaches the model; its publication fails once.
     host.exec(
@@ -153,7 +165,7 @@ describe('GradingWorkflow', () => {
     await expect(host.control.result(staleRun)).rejects.toBeDefined();
     await expect(host.control.result(currentRun)).rejects.toBeDefined();
     clock.stride = 0;
-    ai.verify();
+    expectModelPrompts();
     expect(host.response()?.score).toBeNull();
     host.exec('DROP TRIGGER fail_grade');
     await host.control.retry(currentRun);
@@ -163,10 +175,9 @@ describe('GradingWorkflow', () => {
     const reopened = await app.reopen();
 
     apps.push(reopened);
-    active = reopened;
     host = services(reopened);
     await host.control.result(currentRun);
-    ai.verify();
+    expectModelPrompts();
     expect(host.response()).toMatchObject({ score: 0.5, feedback: 'Good' });
 
     // A grade computed for an answer that was replaced meanwhile is never published.
@@ -192,7 +203,7 @@ describe('GradingWorkflow', () => {
       status: 'completed',
       scoring: { score: 0.5 }
     });
-    ai.verify();
+    expectModelPrompts();
 
     for (const change of [{ score: 1 }, { answer: 'changed' }])
       expect(() => host.update(attempt.id, change)).toThrow();

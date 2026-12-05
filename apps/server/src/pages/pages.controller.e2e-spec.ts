@@ -1,3 +1,5 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
+import type { FakeAnswer } from '@nestjs/ai/testing';
 import { createBlock } from '@study/contracts';
 import type {
   Block,
@@ -5,7 +7,6 @@ import type {
   PageVersionId,
   TransformSnapshot
 } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { expectRejectedBackup } from '../../test/testing/backup-assertions.ts';
@@ -16,7 +17,6 @@ import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
-import { PageTransformAgent } from './agents/page-transform.agent.ts';
 import { pageTransformPrompt } from './decoders/page-transform-prompt.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW } from './pages.service.ts';
 
@@ -44,36 +44,24 @@ const output = (text: string): PageTransformOutput => ({
   notes: [{ kind: 'limit', explanation: 'Rewrote the selected text', blockOrdinals: [] }]
 });
 
-const cite = { name: 'sources', params: { query: 'mitosis' } };
+const cite = { toolCalls: [{ name: 'sources', input: { query: 'mitosis' } }] };
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
-async function open() {
-  const ai = createAiMock();
-  // The committed request supplies the exact prompt for the next scripted model call.
-  let scripted = Promise.withResolvers<void>();
+async function open(...answers: FakeAnswer[]) {
+  const model = new FakeModel(answers);
   const app = await createTestApp({
     account: { subject: 'student', clientId: 'study', refreshToken: 'test', sharing: true },
     clock: new TestClock(1_000_000),
-    ai: {
-      ...ai.runtime,
-      async model(tier, call) {
-        await scripted.promise;
-        scripted = Promise.withResolvers<void>();
-
-        return ai.runtime.model(tier, call);
-      }
+    configure: (builder) => {
+      overrideModels(builder, { medium: model });
     }
   });
 
   apps.push(app);
 
   return {
-    ai,
-    script(output: Parameters<typeof ai.next<PageTransformAgent>>[1]) {
-      ai.next(app.get(PageTransformAgent), output);
-      scripted.resolve();
-    },
+    model,
     app,
     notes: app.get(NotesService),
     pages: app.client.pages,
@@ -173,8 +161,9 @@ test('backup validation rejects a malformed stored page citation target', async 
 
 describe('note-driven Pages', () => {
   test('publishes study notes from a captured notebook through Pages', async () => {
-    const opened = await open();
-    const { ai, app, notes, pages, projects } = opened;
+    const { model, app, notes, pages, projects } = await open({
+      object: output('Protein synthesis')
+    });
     const biology = projects.create({ name: 'Biology' });
     const note = notes.create({ title: 'Cells', project: biology.id });
 
@@ -204,11 +193,6 @@ describe('note-driven Pages', () => {
     );
 
     expect(prompt).toContain('Ribosomes build proteins');
-    opened.script({
-      input: { prompt },
-      output: output('Protein synthesis')
-    });
-
     const [run] = await settle(app);
     const settled = await pages.transform({ requestId: request.id });
 
@@ -225,21 +209,15 @@ describe('note-driven Pages', () => {
         projectId: biology.id
       })
     ).toThrow(invalid);
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
   });
 
   test('publishes a note-driven page transform as a new Page in the note', async () => {
-    const opened = await open();
-    const { ai, app, pages } = opened;
+    const opened = await open(cite, { object: output('Mitosis phases [1]') });
+    const { model, app, pages } = opened;
     const { request, prompt } = await requestNoteTransform(opened, false);
 
     expect(prompt).toContain('mitosis has phases');
-    opened.script({
-      input: { prompt },
-      output: output('Mitosis phases [1]'),
-      tools: [cite]
-    });
-
     const [run] = await settle(app);
     const settled = await pages.transform({ requestId: request.id });
 
@@ -251,19 +229,18 @@ describe('note-driven Pages', () => {
       'Mitosis phases [1]'
     ]);
     expect((await pages.get({ id: version.pageId })).title).toBe('Clean draft');
-    ai.verify();
+    expect(model.calls).toHaveLength(2);
+    expect(model.calls[0]?.lastUserMessage).toBe(prompt);
+    expect(model.lastCall?.toolResults).toEqual([expect.objectContaining({ toolName: 'sources' })]);
   });
 
   test('applies and keeps note-driven proposals once per key', async () => {
-    const opened = await open();
-    const { ai, app, pages } = opened;
+    const opened = await open(cite, { object: output('Applied text [1]') }, cite, {
+      object: output('Kept [1]')
+    });
+    const { model, app, pages } = opened;
     const applied = await requestNoteTransform(opened, true);
 
-    opened.script({
-      input: { prompt: applied.prompt },
-      output: output('Applied text [1]'),
-      tools: [cite]
-    });
     await settle(app);
 
     const proposal = await pages.proposal({ requestId: applied.request.id });
@@ -288,11 +265,6 @@ describe('note-driven Pages', () => {
 
     const kept = await requestNoteTransform(opened, true);
 
-    opened.script({
-      input: { prompt: kept.prompt },
-      output: output('Kept [1]'),
-      tools: [cite]
-    });
     await settle(app);
 
     const keepInput = { requestId: kept.request.id, key: crypto.randomUUID(), title: 'Kept copy' };
@@ -305,6 +277,11 @@ describe('note-driven Pages', () => {
       replayed: true
     });
     expect((await pages.version({ id: kept.baseVersionId })).status).toBe('published');
-    ai.verify();
+    expect(model.calls).toHaveLength(4);
+    expect(
+      model.calls
+        .filter(({ toolResults }) => toolResults.length === 0)
+        .map(({ lastUserMessage }) => lastUserMessage)
+    ).toEqual([applied.prompt, kept.prompt]);
   });
 });

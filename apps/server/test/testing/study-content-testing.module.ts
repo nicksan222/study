@@ -1,0 +1,69 @@
+import { Module } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import { createBlock } from '@study/contracts';
+import type { ContentInput, CreateMaterialInput, ProjectId } from '@study/contracts';
+
+import type { Transaction } from '../../src/core/database/database.service.ts';
+import { MaterialContentRepository } from '../../src/materials/material-content.repository.ts';
+import { MaterialExactInputsRepository } from '../../src/materials/material-exact-inputs.repository.ts';
+import { MaterialReadsRepository } from '../../src/materials/material-reads.repository.ts';
+import { MaterialWritesRepository } from '../../src/materials/material-writes.repository.ts';
+import { PagesRepository } from '../../src/pages/pages.repository.ts';
+
+export function publishedMaterial(
+  module: TestingModule,
+  tx: Transaction,
+  input: CreateMaterialInput
+) {
+  return module.get(MaterialWritesRepository).createMaterial(tx, { ...input, publish: true });
+}
+
+export function projectPageInput(
+  module: TestingModule,
+  tx: Transaction,
+  projectId: ProjectId
+): ContentInput {
+  const pages = module.get(PagesRepository).on(tx);
+  const page = pages.create({
+    createKey: crypto.randomUUID(),
+    title: 'Practice evidence',
+    inputs: [],
+    citations: [],
+    document: {
+      blocks: [
+        createBlock({
+          type: 'paragraph',
+          inlines: [{ type: 'text', text: 'ATP carries energy in cells.', marks: [] }]
+        })
+      ],
+      meta: {
+        extractor: null,
+        extractorVersion: 1,
+        provider: null,
+        durationMs: null,
+        pageCount: null,
+        refiners: [],
+        waitingFor: [],
+        corrected: false,
+        omissions: []
+      }
+    }
+  });
+
+  pages.attachProject({ pageId: page.id, projectId });
+
+  return { kind: 'page', versionId: page.version!.id };
+}
+
+/** Supplies providers for publishing cross-feature fixture content without starting the application. */
+@Module({
+  providers: [
+    MaterialContentRepository,
+    MaterialExactInputsRepository,
+    MaterialReadsRepository,
+    MaterialWritesRepository,
+    PagesRepository
+  ],
+  exports: [MaterialWritesRepository, PagesRepository]
+})
+export class StudyContentTestingModule {}

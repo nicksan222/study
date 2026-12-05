@@ -1,19 +1,20 @@
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { executionIdSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { workflow_instances } from '../core/database/index.ts';
+import { WorkflowsModule } from './workflows.module.ts';
 import { WorkflowsService } from './workflows.service.ts';
 
 type Run = typeof workflow_instances.$inferInsert;
 
-const apps: TestApp[] = [];
+let module: TestingModule;
 
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
+afterEach(() => module?.close());
 
 function run(id: string, row: Partial<Run> = {}): Run {
   return {
@@ -33,19 +34,23 @@ function event(correlationId: string, eventId = `${correlationId}/1`) {
 }
 
 async function open(rows: readonly Run[]) {
-  const app = await createTestApp();
-  const database = app.get(DatabaseService);
+  module = await Test.createTestingModule({
+    imports: [
+      DatabaseTestingModule.forRoot(),
+      WorkflowTestingModule.forRoot({ worker: false }),
+      WorkflowsModule
+    ]
+  }).compile();
+  await module.init();
+  const database = module.get(DatabaseService);
 
-  apps.push(app);
   database.transaction(['workflows'], (tx) => {
     for (const row of rows) tx.orm.insert(workflow_instances).values(row).run();
   });
 
   return {
-    app,
-    workflows: app.get(WorkflowsService),
-    read: <T>(work: (tx: Parameters<Parameters<DatabaseService['read']>[0]>[0]) => T) =>
-      database.read(work)
+    workflows: module.get(WorkflowsService),
+    database
   };
 }
 
@@ -147,39 +152,24 @@ describe('WorkflowsService', () => {
   });
 
   test('an attempt is terminal once all of its runs have finished', async () => {
-    const { workflows, read } = await open([
+    const { workflows, database } = await open([
       run('a', { input: event('operation', 'operation/1') }),
       run('b', { input: event('operation', 'operation/1'), status: 'cancelled' }),
       run('c', { input: event('operation', 'operation/2') }),
       run('d', { input: event('operation', 'operation/2'), status: 'suspended' })
     ]);
 
-    expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 1))).toBe(true);
-    expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 2))).toBe(false);
-    expect(read((tx) => workflows.attemptTerminal(tx, 'operation', 3))).toBe(false);
-    expect(ids(read((tx) => workflows.correlatedExecutions(tx, 'operation')))).toStrictEqual([
-      'd',
-      'c',
-      'b',
-      'a'
-    ]);
+    expect(database.read((tx) => workflows.attemptTerminal(tx, 'operation', 1))).toBe(true);
+    expect(database.read((tx) => workflows.attemptTerminal(tx, 'operation', 2))).toBe(false);
+    expect(database.read((tx) => workflows.attemptTerminal(tx, 'operation', 3))).toBe(false);
+    expect(
+      ids(database.read((tx) => workflows.correlatedExecutions(tx, 'operation')))
+    ).toStrictEqual(['d', 'c', 'b', 'a']);
   });
 
-  test('procedures are served over RPC', async () => {
-    const {
-      app: { client },
-      workflows
-    } = await open([run('done', { input: event('request') })]);
+  test('retirement interruption accepts runs that already ended or no longer exist', async () => {
+    const { workflows } = await open([run('done')]);
 
-    expect((await client.workflows.execution({ id: id('done') })).correlationId).toBe('request');
-    expect((await client.workflows.executions({ limit: 5 })).items).toHaveLength(1);
-    expect(await client.workflows.agentProgress({ executionId: id('done') })).toStrictEqual([]);
-    await expect(
-      client.workflows.cancelExecution({ id: id('done'), mode: 'safe' })
-    ).rejects.toMatchObject({ kind: 'invalid_input' });
-    await expect(client.workflows.execution({ id: id('missing') })).rejects.toMatchObject({
-      kind: 'not_found'
-    });
     await expect(
       workflows.interruptRetiredExecutions(['done', 'missing'])
     ).resolves.toBeUndefined();

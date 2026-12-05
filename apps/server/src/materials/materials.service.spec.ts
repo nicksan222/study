@@ -3,9 +3,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { jsonSafe, revive } from '../core/workflows/schema-json.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
@@ -111,39 +109,6 @@ describe('MaterialsService', () => {
       expect(() => materials.materialGeneration({ requestId: 'unknown', verifyOnly })).toThrow(
         expect.objectContaining({ kind: 'not_found' })
       );
-  });
-
-  test('deletion requires the previewed token and completes through its workflow', async () => {
-    const { app, materials, retirement } = await open();
-    const material = materials.create({ title: 'Doomed', content: flashcards, publish: true });
-    const kept = materials.create({ title: 'Kept', content: flashcards, publish: true });
-    const preview = await retirement.previewDeletion({ materialId: material.id });
-
-    await expect(
-      retirement.requestDeletion({ materialId: material.id, token: `${preview.token}x` })
-    ).rejects.toThrow(invalid);
-
-    const requested = await retirement.requestDeletion({
-      materialId: material.id,
-      token: preview.token
-    });
-
-    expect(requested.status).toBe('pending');
-    expect(() => materials.version({ id: material.version.id })).toThrow(
-      expect.objectContaining({ kind: 'not_found' })
-    );
-    expect(() => materials.createVersion({ materialId: material.id, content: flashcards })).toThrow(
-      expect.objectContaining({ kind: 'not_found' })
-    );
-    await app.get(OutboxDispatcher).dispatch();
-    const control = app.get(WorkflowControlService);
-    const runs = await control.list({ workflow: 'materials.deletion' });
-
-    expect(runs).toHaveLength(1);
-    await Promise.all(runs.map((run) => control.result(run.id)));
-    expect(retirement.deletion({ materialId: material.id }).status).toBe('completed');
-    expect(materials.count({ archived: false })).toBe(1n);
-    expect(materials.get({ id: kept.id }).title).toBe('Kept');
   });
 
   test('history preview protects the latest versions', async () => {

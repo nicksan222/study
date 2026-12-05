@@ -1,14 +1,20 @@
+import { Test } from '@nestjs/testing';
 import type { IntegrationImport, PageId } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
+import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
+import { IntegrationsRepository } from './integrations.repository.ts';
 import { IntegrationsService } from './integrations.service.ts';
 
 const apps: TestApp[] = [];
@@ -248,4 +254,50 @@ describe('IntegrationsService', () => {
       expect.objectContaining({ kind: 'not_found' })
     );
   });
+});
+
+test('fences settlement from a cancelled attempt after a replacement attempt starts', async () => {
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(), WorkflowTestingModule.forRoot({ worker: false })],
+    providers: [
+      IntegrationsService,
+      IntegrationsRepository,
+      SourceConversionService,
+      { provide: NotesService, useValue: {} },
+      { provide: PagesService, useValue: {} },
+      { provide: SourcesService, useValue: {} }
+    ]
+  }).compile();
+
+  try {
+    await module.init();
+    const integrations = module.get(IntegrationsService);
+    const preview = integrations.previewImport(input());
+    const key = { id: preview.id };
+    const first = integrations.startImport({ ...key, excludedKeys: ['DNA.md'] });
+
+    integrations.cancelImport(key);
+
+    const retry = integrations.retryImport(key);
+    const stale = integrations.settleImport({
+      ...key,
+      attempt: first.attempt,
+      errorKind: 'invalid_input',
+      key: 'Cells.md'
+    });
+
+    expect(retry).toMatchObject({
+      status: 'running',
+      attempt: 2,
+      errorKind: null,
+      items: [
+        { key: 'Cells.md', status: 'pending' },
+        { key: 'DNA.md', status: 'excluded' }
+      ]
+    });
+    expect(stale).toStrictEqual(retry);
+    expect(integrations.import(key)).toStrictEqual(retry);
+  } finally {
+    await module.close();
+  }
 });

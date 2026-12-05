@@ -1,14 +1,12 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { createBlock } from '@study/contracts';
 import type { Block, PageTransformOutput } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
-import type { TestApp, TestOverride } from '../../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
+import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
-import { PageTransformAgent } from '../agents/page-transform.agent.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
 import { pageTransformPrompt } from '../decoders/page-transform-prompt.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService } from '../pages.service.ts';
@@ -37,8 +35,13 @@ const merged: PageTransformOutput = {
   notes: [{ kind: 'limit', explanation: 'Combined selected pages', blockOrdinals: [] }]
 };
 
-async function open(overrides: readonly TestOverride[]) {
-  const app = await createTestApp({ clock: new TestClock(1_000_000), overrides });
+async function open(model: FakeModel) {
+  const app = await createTestApp({
+    clock: new TestClock(1_000_000),
+    configure: (builder) => {
+      overrideModels(builder, { medium: model });
+    }
+  });
 
   apps.push(app);
 
@@ -83,15 +86,12 @@ afterEach(async () => {
 
 describe('TransformWorkflow', () => {
   test('publishes a cited merge once and archives the merged Pages', async () => {
-    using mock = createAiMock();
-    const { app, pages } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const model = new FakeModel([
+      { toolCalls: [{ name: 'sources', input: { query: 'alpha' } }] },
+      { object: merged }
+    ]);
+    const { app, pages } = await open(model);
     const { originals, request, prompt } = requestMerge(pages);
-
-    mock.next(app.get(PageTransformAgent), {
-      input: { prompt },
-      output: merged,
-      tools: [{ name: 'sources', params: { query: 'alpha' } }]
-    });
 
     const [run] = await settle(app);
     const settled = pages.transform({ requestId: request.id });
@@ -107,18 +107,17 @@ describe('TransformWorkflow', () => {
 
     for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).not.toBeNull();
 
-    mock.verify();
+    expect(model.calls).toHaveLength(2);
+    expect(model.calls[0]?.lastUserMessage).toBe(prompt);
+    expect(model.lastCall?.toolResults).toEqual([expect.objectContaining({ toolName: 'sources' })]);
   });
 
   test('records an invalid output as a failed request and keeps the merged Pages', async () => {
-    using mock = createAiMock();
-    const { app, pages } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const model = new FakeModel([
+      { object: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] } }
+    ]);
+    const { app, pages } = await open(model);
     const { originals, request, prompt } = requestMerge(pages);
-
-    mock.next(app.get(PageTransformAgent), {
-      input: { prompt },
-      output: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] }
-    });
 
     const [run] = await settle(app);
 
@@ -130,18 +129,16 @@ describe('TransformWorkflow', () => {
 
     for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
 
-    mock.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
   });
 
   test('refuses a merge publication from an attempt without run ownership', async () => {
-    using mock = createAiMock();
-    const { app, pages } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const model = new FakeModel([
+      { object: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] } }
+    ]);
+    const { app, pages } = await open(model);
     const { originals, request, prompt } = requestMerge(pages);
 
-    mock.next(app.get(PageTransformAgent), {
-      input: { prompt },
-      output: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] }
-    });
     await settle(app);
 
     const [run] = await app.get(WorkflowControlService).list({ workflow: PAGE_TRANSFORM_WORKFLOW });
@@ -169,6 +166,6 @@ describe('TransformWorkflow', () => {
 
     for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
 
-    mock.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
   });
 });

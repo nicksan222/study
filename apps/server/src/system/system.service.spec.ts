@@ -1,28 +1,35 @@
+import { Test } from '@nestjs/testing';
 import type { ProjectId, SearchInput } from '@study/contracts';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { BackupsService } from '../core/backups/backups.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 import type { SQL } from '../core/database/index.ts';
+import { ChangeStreamService } from '../core/live/change-stream.service.ts';
+import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { SystemRepository } from './system.repository.ts';
 import { SystemService } from './system.service.ts';
 
-const apps: TestApp[] = [];
-
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
-
 async function open() {
-  const app = await createTestApp();
-  const database = app.get(DatabaseService);
-  const system = app.get(SystemService);
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()],
+    providers: [
+      SystemService,
+      SystemRepository,
+      ChangeStreamService,
+      { provide: BackupsService, useValue: {} },
+      { provide: WorkflowControlService, useValue: { workersRunning: () => false } }
+    ]
+  }).compile();
 
-  apps.push(app);
+  onTestFinished(() => module.close());
+  await module.init();
+  const database = module.get(DatabaseService);
+  const system = module.get(SystemService);
 
   return {
-    app,
     system,
     run: (...queries: SQL[]) =>
       database.transaction([], (tx) => {
@@ -196,32 +203,19 @@ describe('SystemService', () => {
     expect(system.backupRestoreBlocked({ ...scope(), historyPrunes: 1 })).toBe(true);
   });
 
-  test('procedures are served over RPC', async () => {
-    const {
-      app: { client }
-    } = await open();
+  test('reports disabled workers and rejects requests to start them', async () => {
+    const { system } = await open();
 
-    expect(await client.system.health({})).toStrictEqual({
+    expect(system.health()).toStrictEqual({
       protocolVersion: 1,
-      workersRunning: true,
+      workersRunning: false,
       testMode: false
     });
-    await client.system.startWorkers({});
-    await expect(client.system.stopWorkers({})).rejects.toMatchObject({ kind: 'unsupported' });
-    await expect(client.system.search({ query: 'a', limit: 101 })).rejects.toBeDefined();
-
-    const created = await client.projects.create({ name: 'Biology' });
-
-    expect(
-      (await client.system.search({ query: 'biology', kinds: ['project'] })).hits
-    ).toMatchObject([{ kind: 'project', title: 'Biology', target: { id: created.id } }]);
-    expect(await client.system.listBackups({})).toStrictEqual([]);
-
-    const backup = await client.system.createBackup({});
-
-    expect((await client.system.listBackups({})).map(({ id }) => id)).toStrictEqual([backup.id]);
-    expect((await client.system.restoreStatus({})).state).toBeDefined();
-    await client.system.deleteBackup({ id: backup.id });
-    expect(await client.system.listBackups({})).toStrictEqual([]);
+    expect(() => system.startWorkers()).toThrow(
+      expect.objectContaining({
+        kind: 'unsupported',
+        message: 'Workers are disabled for this process'
+      })
+    );
   });
 });

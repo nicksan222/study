@@ -1,10 +1,9 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { noteIdSchema } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { ItalianTitleSuggestionAgent } from './agents/transform-suggestion.agent.ts';
 
 let app: TestApp;
 
@@ -24,9 +23,9 @@ test('a procedure that needs a ChatGPT account refuses without one', async () =>
 });
 
 test('returns and reuses an Italian title suggestion over RPC', async () => {
-  const ai = createAiMock();
+  const model = new FakeModel(['Divisione cellulare']);
   const signedIn = await createTestApp({
-    ai: ai.runtime,
+    configure: (builder) => overrideModels(builder, { tiny: model }),
     account: {
       subject: 'learner',
       clientId: 'client',
@@ -52,20 +51,17 @@ test('returns and reuses an Italian title suggestion over RPC', async () => {
       language: 'italian'
     } as const;
 
-    ai.next(signedIn.get(ItalianTitleSuggestionAgent), {
-      input: {
-        prompt: JSON.stringify({
-          messages: [{ role: 'user', text: 'Le cellule si dividono.' }],
-          sources: []
-        })
-      },
-      output: 'Divisione cellulare'
-    });
-
     await expect(notes.suggestTransformField(input)).resolves.toBe('Divisione cellulare');
     await expect(notes.suggestTransformField(input)).resolves.toBe('Divisione cellulare');
     expect((await notes.get({ id: note.id })).title).toBe('Cellule');
-    ai.verify();
+    expect(model.calls).toHaveLength(1);
+    expect(model.lastCall?.instructions).toContain('Page title in Italian');
+    expect(model.lastCall?.lastUserMessage).toBe(
+      JSON.stringify({
+        messages: [{ role: 'user', text: 'Le cellule si dividono.' }],
+        sources: []
+      })
+    );
   } finally {
     await signedIn.close();
   }

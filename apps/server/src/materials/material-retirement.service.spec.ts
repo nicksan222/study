@@ -1,0 +1,147 @@
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import type { MaterialContentInput } from '@study/contracts';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { eq, workflowEvents } from '../core/database/index.ts';
+import { MaterialContentRepository } from './material-content.repository.ts';
+import { MaterialDeletionOwnershipRepository } from './material-deletion-ownership.repository.ts';
+import { MaterialDeletionRepository } from './material-deletion.repository.ts';
+import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
+import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
+import { MaterialHistoryRepository } from './material-history.repository.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
+import { MaterialRetirementService } from './material-retirement.service.ts';
+import { MaterialWritesRepository } from './material-writes.repository.ts';
+import { MaterialsRepository } from './materials.repository.ts';
+
+const cards = {
+  kind: 'flashcards',
+  cards: [{ front: 'What carries energy?', back: 'ATP' }]
+} satisfies MaterialContentInput;
+
+let module: TestingModule;
+
+beforeEach(async () => {
+  module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(), WorkflowTestingModule.forRoot({ worker: false })],
+    providers: [
+      MaterialContentRepository,
+      MaterialDeletionOwnershipRepository,
+      MaterialDeletionRepository,
+      MaterialExactInputsRepository,
+      MaterialGenerationCleanupRepository,
+      MaterialHistoryRepository,
+      MaterialReadsRepository,
+      MaterialRetirementService,
+      MaterialWritesRepository,
+      MaterialsRepository
+    ]
+  }).compile();
+  await module.init();
+});
+
+afterEach(async () => module?.close());
+
+test('a participant that fails preparation rolls back the deletion fence and outbox intent', async () => {
+  const database = module.get(DatabaseService);
+  const writes = module.get(MaterialWritesRepository);
+  const reads = module.get(MaterialReadsRepository);
+  const retirement = module.get(MaterialRetirementService);
+  const material = database.transaction(['materials'], (tx) =>
+    writes.createMaterial(tx, { title: 'Cell energy', content: cards, publish: true })
+  );
+  const failure = new Error('Learning preparation is unavailable');
+  let blocked = true;
+
+  retirement.registerLearningParticipant({
+    inspectMaterialHistory: () => ({ token: 'learning-revision', requestIds: [] }),
+    prepareMaterialHistory: () => [],
+    scrubMaterialHistory: () => undefined,
+    prepareMaterialDeletion: () => {
+      if (blocked) throw failure;
+
+      return [];
+    },
+    scrubMaterialDeletion: () => undefined
+  });
+
+  const scope = { materialId: material.id };
+  const preview = await retirement.previewDeletion(scope);
+  const request = { ...scope, token: preview.token };
+  const intents = () =>
+    database.read((tx) =>
+      tx.orm
+        .select()
+        .from(workflowEvents)
+        .where(eq(workflowEvents.type, 'MaterialDeletionRequested'))
+        .all()
+    );
+
+  await expect(retirement.requestDeletion(request)).rejects.toBe(failure);
+  expect(database.read((tx) => reads.readMaterial(tx, material.id))?.id).toBe(material.id);
+  expect(intents()).toEqual([]);
+
+  blocked = false;
+  const accepted = await retirement.requestDeletion(request);
+
+  expect(accepted).toMatchObject({ status: 'pending', materialId: material.id, attempt: 1 });
+  expect(intents()).toMatchObject([{ correlationId: accepted.operationId }]);
+});
+
+test('retrying a failed history prune fences its former attempt and commits one event per attempt', async () => {
+  const database = module.get(DatabaseService);
+  const writes = module.get(MaterialWritesRepository);
+  const retirement = module.get(MaterialRetirementService);
+  const material = database.transaction(['materials'], (tx) => {
+    const first = writes.createMaterial(tx, {
+      title: 'Card history',
+      content: cards,
+      publish: true
+    });
+
+    writes.createVersion(tx, { materialId: first.id, content: cards, publish: true });
+
+    return first;
+  });
+  const scope = { materialId: material.id, policy: { keepLatest: 1 } };
+  const preview = await retirement.previewHistoryPrune(scope);
+  const request = {
+    ...scope,
+    token: preview.token,
+    candidateIds: preview.candidateIds,
+    operationId: crypto.randomUUID()
+  };
+  const first = await retirement.requestHistoryPrune(request);
+
+  expect(first).toMatchObject({ status: 'pending', attempt: 1 });
+  expect(
+    retirement.failMaterialHistory({
+      operationId: request.operationId,
+      attempt: first.attempt,
+      errorKind: 'transient'
+    })
+  ).toMatchObject({ status: 'failed', attempt: 1 });
+
+  const retry = retirement.retryHistoryPrune({ operationId: request.operationId });
+
+  expect(retry).toMatchObject({ status: 'pending', attempt: 2 });
+  expect(
+    retirement.finishMaterialHistory({ operationId: request.operationId, attempt: first.attempt })
+  ).toStrictEqual(retry);
+  expect(await retirement.requestHistoryPrune(request)).toStrictEqual(retry);
+
+  const events = database.read((tx) =>
+    tx.orm
+      .select({ id: workflowEvents.eventId })
+      .from(workflowEvents)
+      .where(eq(workflowEvents.correlationId, request.operationId))
+      .orderBy(workflowEvents.eventId)
+      .all()
+  );
+
+  expect(events).toEqual([{ id: `${request.operationId}/1` }, { id: `${request.operationId}/2` }]);
+});

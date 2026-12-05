@@ -11,7 +11,7 @@ import { Clock } from '../../clock/clock.service.ts';
 import { studyConfig } from '../../config/study-options.ts';
 import { DatabaseModule } from '../../database/database.module.ts';
 import { HttpFetch } from '../../http/http-fetch.service.ts';
-import { removeDatabase, temporaryDatabase } from '../../workflows/testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from '../../workflows/testing/database-files.ts';
 import { Agent } from '../agent.base.ts';
 import { AiCoreModule } from '../ai.module.ts';
 import { ContextPreparationService } from './context-preparation.service.ts';

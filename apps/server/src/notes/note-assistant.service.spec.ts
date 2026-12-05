@@ -1,32 +1,28 @@
-import { pageIdSchema, StudyError } from '@study/contracts';
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
+import { StudyError } from '@study/contracts';
 import type { ChatMessage, NoteId, ReplySnapshot } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
-import { z } from 'zod';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
-import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
-import { AssistantAgent } from './agents/assistant.agent.ts';
-import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
-import { modelInput } from './support/assistant-json.ts';
+import { transcript } from './support/assistant-text.ts';
 
 const apps: TestApp[] = [];
 
 async function open() {
-  const ai = createAiMock();
+  const model = new FakeModel();
+  const compaction = new FakeModel();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
-    overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+    configure: (builder) => overrideModels(builder, { smart: model, medium: compaction })
   });
 
   apps.push(app);
@@ -37,7 +33,8 @@ async function open() {
 
   return {
     app,
-    ai,
+    model,
+    compaction,
     notes,
     replies: app.get(AssistantRepliesService),
     ask(noteId: NoteId, text: string) {
@@ -94,15 +91,6 @@ afterEach(async () => {
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
-test('round-trips an exact note tool identifier through its model transport schema', () => {
-  const schema = modelInput(z.object({ id: pageIdSchema }));
-  const id = pageIdSchema.parse(9007199254740993n);
-  const encoded = { id: '9007199254740993' };
-
-  expect(z.encode(schema, { id })).toEqual(encoded);
-  expect(z.decode(schema, encoded)).toEqual({ id });
-});
-
 describe('assistant chats', () => {
   test('opens one chat per start key and lists chats newest first with previews', async () => {
     const { notes, answer } = await open();
@@ -136,7 +124,7 @@ describe('assistant chats', () => {
   });
 
   test('publishes an Assistant reply after its captured attachment becomes available', async () => {
-    const { app, ai, notes } = await open();
+    const { app, model, notes } = await open();
     const chat = notes.newAssistantNote({ key: 'captured-chat' });
     const source = app.get(SourcesService).create({
       name: 'cells.txt',
@@ -144,10 +132,7 @@ describe('assistant chats', () => {
       projectId: null
     });
 
-    ai.next(app.get(AssistantAgent), {
-      input: { messages: [{ role: 'user', content: 'What divides?' }] },
-      output: 'The cell divides.'
-    });
+    model.reply('The cell divides.');
     const request = notes.ask({
       noteId: chat.id,
       intentKey: 'cells',
@@ -168,18 +153,17 @@ describe('assistant chats', () => {
     expect(notes.message({ id: request.messageId }).versions).toMatchObject([
       { id: request.versionId, status: 'complete', text: 'The cell divides.' }
     ]);
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      transcript([{ role: 'user', content: 'What divides?' }])
+    ]);
   });
 
   test('retains a failed Assistant turn until the next committed question supersedes it', async () => {
-    const { app, ai, notes } = await open();
+    const { app, model, notes } = await open();
     const chat = notes.newAssistantNote({ key: 'retry-chat' });
     const input = { noteId: chat.id, expectedSelectionRevision: 0n, text: 'What divides?' };
 
-    ai.failNext(app.get(AssistantAgent), {
-      input: { messages: [{ role: 'user', content: input.text }] },
-      error: new StudyError('invalid_input', 'Reply could not be generated')
-    });
+    model.reply(new StudyError('invalid_input', 'Reply could not be generated'));
     const first = notes.ask({ ...input, intentKey: 'first' });
 
     await app.get(OutboxDispatcher).dispatch();
@@ -190,15 +174,7 @@ describe('assistant chats', () => {
       expect.objectContaining({ cause: expect.objectContaining({ name: 'invalid_input' }) })
     );
     expect(notes.message({ id: first.messageId }).activeVersionId).toBe(first.versionId);
-    ai.next(app.get(AssistantAgent), {
-      input: {
-        messages: [
-          { role: 'user', content: input.text },
-          { role: 'user', content: 'What does mitosis do?' }
-        ]
-      },
-      output: 'Mitosis divides the nucleus.'
-    });
+    model.reply('Mitosis divides the nucleus.');
     const next = notes.ask({ ...input, intentKey: 'second', text: 'What does mitosis do?' });
 
     expect(notes.thread({ noteId: chat.id, limit: 10 }).items.map((message) => message.id)).toEqual(
@@ -209,7 +185,13 @@ describe('assistant chats', () => {
     const current = runs.find((item) => item.id !== run!.id);
 
     expect(await control.result(current!.id)).toBe(String(next.versionId));
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      transcript([{ role: 'user', content: input.text }]),
+      transcript([
+        { role: 'user', content: input.text },
+        { role: 'user', content: 'What does mitosis do?' }
+      ])
+    ]);
   });
 
   test('refuses an ask whose selection changed', async () => {
@@ -230,23 +212,14 @@ describe('assistant chats', () => {
 
 describe('assistant memory', () => {
   test('summarizes long chats into memory that later replies follow', async () => {
-    const { app, ai, notes, replies, ask, answer } = await open();
+    const { model, compaction, notes, replies, ask, answer } = await open();
     const chat = notes.newAssistantNote({ key: 'long' });
     const question = ask(chat.id, 'q'.repeat(60_000));
     const reply = answer(chat.id, 'a'.repeat(50_000));
     const latest = ask(chat.id, 'And then?');
     const turns = snapshot(chat.id, [question, reply, latest]);
 
-    ai.next(app.get(AssistantCompactionAgent), {
-      input: {
-        previous: '',
-        messages: [
-          { role: 'user', text: 'q'.repeat(60_000) },
-          { role: 'assistant', text: 'a'.repeat(50_000) }
-        ]
-      },
-      output: ' Cells divide by mitosis. '
-    });
+    compaction.reply(' Cells divide by mitosis. ');
 
     const memory = await replies.prepareContext(turns);
 
@@ -260,22 +233,27 @@ describe('assistant memory', () => {
     expect(notes.assistantContext({ noteId: chat.id }).lastCompactedAtMs).toBe(1_000_000n);
     expect(await replies.prepareContext(turns)).toStrictEqual(memory);
 
-    ai.next(app.get(AssistantAgent), {
-      input: {
-        messages: [
-          {
-            role: 'assistant',
-            content:
-              'Summary of earlier note (context, not a new request):\nCells divide by mitosis.'
-          },
-          { role: 'user', content: 'And then?' }
-        ]
-      },
-      output: 'Cytokinesis.'
-    });
+    model.reply('Cytokinesis.');
 
     expect(await replies.reply(turns, memory)).toBe('Cytokinesis.');
-    ai.verify();
+    expect(compaction.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      JSON.stringify({
+        previous: '',
+        messages: [
+          { role: 'user', text: 'q'.repeat(60_000) },
+          { role: 'assistant', text: 'a'.repeat(50_000) }
+        ]
+      })
+    ]);
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      transcript([
+        {
+          role: 'assistant',
+          content: 'Summary of earlier note (context, not a new request):\nCells divide by mitosis.'
+        },
+        { role: 'user', content: 'And then?' }
+      ])
+    ]);
   });
 
   test('keeps short chats whole and memory moving forward', async () => {
@@ -294,38 +272,33 @@ describe('assistant memory', () => {
   });
 
   test('a failed summary leaves memory unchanged', async () => {
-    const { app, ai, notes, replies, ask } = await open();
+    const { compaction, notes, replies, ask } = await open();
     const chat = notes.newAssistantNote({ key: 'fail' });
     const question = ask(chat.id, 'q'.repeat(99_999));
     const latest = ask(chat.id, 'Next');
 
-    ai.failNext(app.get(AssistantCompactionAgent), {
-      input: { previous: '', messages: [{ role: 'user', text: 'q'.repeat(99_999) }] },
-      error: new StudyError('transient', 'Provider unavailable')
-    });
+    compaction.reply(new StudyError('transient', 'Provider unavailable'));
 
     await expect(replies.prepareContext(snapshot(chat.id, [question, latest]))).rejects.toThrow(
       expect.objectContaining({ kind: 'transient' })
     );
     expect(notes.assistantMemory(chat.id)).toBeNull();
-    ai.verify();
+    expect(compaction.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      JSON.stringify({ previous: '', messages: [{ role: 'user', text: 'q'.repeat(99_999) }] })
+    ]);
   });
 });
 
 describe('assistant tools', () => {
   test('runs a changing tool once per question and replays its receipt', async () => {
-    const { app, ai, notes, replies, ask } = await open();
+    const { app, model, notes, replies, ask } = await open();
     const settings = app.get(SettingsService);
     const chat = notes.newAssistantNote({ key: 'tools' });
     const question = ask(chat.id, 'Show ten new cards per day.');
     const turns = snapshot(chat.id, [question]);
-    const input = { messages: [{ role: 'user' as const, content: 'Show ten new cards per day.' }] };
+    const call = { toolCalls: [{ name: 'update_review_settings', input: { newCardsPerDay: 10 } }] };
 
-    ai.next(app.get(AssistantAgent), {
-      input,
-      output: 'Done.',
-      tools: [{ name: 'update_review_settings', params: { newCardsPerDay: 10 } }]
-    });
+    model.reply(call, 'Done.');
 
     expect(await replies.reply(turns, null)).toBe('Done.');
     expect(settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 10 });
@@ -342,15 +315,18 @@ describe('assistant tools', () => {
     });
 
     settings.saveReviewSettings({ newCardsPerDay: 3 });
-    ai.next(app.get(AssistantAgent), {
-      input,
-      output: 'Done again.',
-      tools: [{ name: 'update_review_settings', params: { newCardsPerDay: 10 } }]
-    });
+    model.reply(call, 'Done again.');
 
     expect(await replies.reply(turns, null)).toBe('Done again.');
     expect(settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 3 });
-    ai.verify();
+    expect(model.calls).toHaveLength(4);
+    const prompt = transcript([{ role: 'user', content: 'Show ten new cards per day.' }]);
+
+    expect(model.calls[0]?.lastUserMessage).toBe(prompt);
+    expect(model.calls[2]?.lastUserMessage).toBe(prompt);
+    expect(model.calls[3]?.toolResults).toEqual([
+      expect.objectContaining({ toolName: 'update_review_settings', output: expect.anything() })
+    ]);
   });
 
   test('retains intents and refuses a changed one', async () => {
@@ -373,34 +349,34 @@ describe('assistant tools', () => {
   });
 
   test('scoped chats reach only their notebook', async () => {
-    const { app, ai, notes, replies, ask } = await open();
+    const { model, notes, replies, ask } = await open();
     const notebook = notes.create({ title: 'Biology' });
     const chat = notes.noteAssistant({ noteId: notebook.id });
     const question = ask(chat.id, 'What is in this note?');
 
-    ai.next(app.get(NoteAssistantAgent), {
-      input: { messages: [{ role: 'user', content: 'What is in this note?' }] },
-      output: 'Nothing yet.',
-      tools: [{ name: 'note_history', params: { limit: 10 } }]
-    });
+    model.reply({ toolCalls: [{ name: 'note_history', input: { limit: 10 } }] }, 'Nothing yet.');
 
     expect(await replies.reply(snapshot(chat.id, [question]), null)).toBe('Nothing yet.');
-    ai.verify();
+    expect(model.calls[0]?.lastUserMessage).toBe(
+      transcript([{ role: 'user', content: 'What is in this note?' }])
+    );
+    expect(model.calls[1]?.toolResults).toEqual([
+      expect.objectContaining({ toolName: 'note_history', output: expect.anything() })
+    ]);
   });
 
   test('a failed reply surfaces its error', async () => {
-    const { app, ai, notes, replies, ask } = await open();
+    const { model, notes, replies, ask } = await open();
     const chat = notes.newAssistantNote({ key: 'broken' });
     const question = ask(chat.id, 'Hello');
 
-    ai.failNext(app.get(AssistantAgent), {
-      input: { messages: [{ role: 'user', content: 'Hello' }] },
-      error: new StudyError('rate_limited', 'Usage limit reached')
-    });
+    model.reply(new StudyError('rate_limited', 'Usage limit reached'));
 
     await expect(replies.reply(snapshot(chat.id, [question]), null)).rejects.toThrow(
       expect.objectContaining({ kind: 'rate_limited' })
     );
-    ai.verify();
+    expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+      transcript([{ role: 'user', content: 'Hello' }])
+    ]);
   });
 });

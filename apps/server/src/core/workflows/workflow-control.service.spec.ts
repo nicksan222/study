@@ -1,12 +1,15 @@
 import { Inject, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { NonRetryableStepError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { agentRunIdSchema, executionIdSchema, StudyError } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
-import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
-import type { CoreApp } from './testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from './testing/database-files.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 
 /** Shared by every application a test opens, standing in for the outside world. */
@@ -136,10 +139,14 @@ function fixture(world: World) {
 
 const paths: string[] = [];
 
-const apps: CoreApp[] = [];
+const apps: TestingModule[] = [];
 
 async function open(world: World, path = temporaryDatabase()) {
-  const app = await openCoreApp(path, [fixture(world)]);
+  const app = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(path), WorkflowTestingModule.forRoot(), fixture(world)]
+  }).compile();
+
+  await app.init();
 
   if (!paths.includes(path)) paths.push(path);
 
@@ -156,17 +163,19 @@ afterEach(async () => {
 describe('WorkflowControlService', () => {
   test('a run interrupted by shutdown resumes from its journal on the same database', async () => {
     const world = new World();
-    const first = await open(world);
+    const path = temporaryDatabase();
+    const first = await open(world, path);
     const { id } = await first
       .get(WorkflowControlService)
       .start(DurableWorkflow, { topic: 'cells' });
 
     await world.entered.promise;
     await first.close();
+    apps.splice(apps.indexOf(first), 1);
     world.blocking = false;
     world.failing = false;
 
-    const second = await open(world, first.path);
+    const second = await open(world, path);
     const control = second.get(WorkflowControlService);
 
     await expect(control.result(id)).resolves.toBe('CELLS done');

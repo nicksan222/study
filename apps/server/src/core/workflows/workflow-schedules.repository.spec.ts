@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { Workflow, WorkflowSchedules, WorkflowStorage, WorkflowWorker } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowScheduleSave } from '@nestjs/workflows';
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
 import { Clock } from '../clock/clock.service.ts';
-import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from './testing/database-files.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
+import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
 
 @Workflow('testing.scheduled-review')
 class ScheduledReviewWorkflow {
@@ -27,15 +32,35 @@ class ScheduleClock extends Clock {
   }
 }
 
+async function open(
+  path: string,
+  imports: Type[] = [],
+  clock?: Clock,
+  workflows?: WorkflowEngineModuleOptions
+) {
+  const builder = Test.createTestingModule({
+    imports: [
+      DatabaseTestingModule.forRoot(path),
+      WorkflowTestingModule.forRoot(workflows),
+      ...imports
+    ]
+  });
+
+  if (clock) builder.overrideProvider(Clock).useValue(clock);
+
+  const module = await builder.compile();
+
+  await module.init();
+
+  return module;
+}
+
 test('Nest runs a saved cron occurrence once after reopening the database', async () => {
   const path = temporaryDatabase();
   const opensAt = Date.parse('2026-03-20T07:59:59Z');
   const dueAt = Date.parse('2026-03-20T08:00:00Z');
   const clock = new ScheduleClock(opensAt);
-  let app = await openCoreApp(path, [ReviewModule], {
-    clock,
-    workflows: { worker: { enabled: false } }
-  });
+  let app = await open(path, [ReviewModule], clock, { worker: { enabled: false } });
 
   try {
     expect(app.get(WorkflowControlService).workersRunning()).toBe(false);
@@ -50,7 +75,7 @@ test('Nest runs a saved cron occurrence once after reopening the database', asyn
     await app.close();
 
     clock.time = dueAt;
-    app = await openCoreApp(path, [ReviewModule], { clock, workflows: { worker: false } });
+    app = await open(path, [ReviewModule], clock, { worker: false });
     const worker = app.get(WorkflowWorker);
     const control = app.get(WorkflowControlService);
 
@@ -69,7 +94,7 @@ test('Nest runs a saved cron occurrence once after reopening the database', asyn
 
 test('persists schedule revisions and fences writes from an expired claim', async () => {
   const path = temporaryDatabase();
-  let app = await openCoreApp(path, []);
+  let app = await open(path);
   const definition: WorkflowScheduleSave = {
     id: 'daily',
     workflow: 'review',
@@ -92,7 +117,7 @@ test('persists schedule revisions and fences writes from an expired claim', asyn
     expect(await store.saveSchedule(definition)).toBeNull();
 
     await app.close();
-    app = await openCoreApp(path, []);
+    app = await open(path);
     store = app.get(WorkflowStorage).source;
     expect(await store.getSchedule('daily')).toEqual(saved);
     expect(await store.listSchedules({ workflow: 'other', offset: 0, limit: 1 })).toEqual([]);

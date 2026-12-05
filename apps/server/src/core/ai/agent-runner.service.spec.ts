@@ -12,7 +12,7 @@ import { Clock } from '../clock/clock.service.ts';
 import { studyConfig } from '../config/study-options.ts';
 import { DatabaseModule } from '../database/database.module.ts';
 import { HttpFetch } from '../http/http-fetch.service.ts';
-import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
+import { removeDatabase, temporaryDatabase } from '../workflows/testing/database-files.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentPart } from './agent.base.ts';

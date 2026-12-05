@@ -1,26 +1,64 @@
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { noteIdSchema, projectIdSchema } from '@study/contracts';
 import type { ProjectIcon } from '@study/contracts';
+import { temporaryDirectory } from '@study/testing/resources';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp, TestAppOptions } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
+import { ProjectsModule } from './projects.module.ts';
 import { ProjectsService } from './projects.service.ts';
 
-const apps: TestApp[] = [];
+const modules = new Set<TestingModule>();
 
-async function open(options?: TestAppOptions) {
-  const app = await createTestApp(options);
+const directories: Awaited<ReturnType<typeof temporaryDirectory>>[] = [];
 
-  apps.push(app);
+async function open(databasePath?: string, clock?: Clock) {
+  const builder = Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(databasePath), ProjectsModule]
+  });
 
-  return app;
+  if (clock) builder.overrideProvider(Clock).useValue(clock);
+
+  const module = await builder.compile();
+
+  modules.add(module);
+  await module.init();
+
+  return module;
+}
+
+async function fileDatabase() {
+  const directory = await temporaryDirectory();
+
+  directories.push(directory);
+
+  return `${directory.path}/projects.sqlite`;
+}
+
+async function close(module: TestingModule) {
+  await module.close();
+  modules.delete(module);
 }
 
 afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
+  try {
+    await Promise.all([...modules].map(close));
+  } finally {
+    await Promise.all(directories.splice(0).map((directory) => directory[Symbol.asyncDispose]()));
+  }
 });
+
+class ProjectClock extends Clock {
+  time = 100_000;
+
+  override now(): number {
+    return this.time;
+  }
+}
 
 describe('ProjectsService', () => {
   test('enforces validation, distinguishes missing records and pages accurately', async () => {
@@ -53,9 +91,9 @@ describe('ProjectsService', () => {
   });
 
   test('large project IDs survive reads and deletion cascades, while constraints roll back', async () => {
-    const app = await open();
-    const projects = app.get(ProjectsService);
-    const database = app.get(DatabaseService);
+    const module = await open();
+    const projects = module.get(ProjectsService);
+    const database = module.get(DatabaseService);
     const run = (statement: ReturnType<typeof sql>) =>
       database.transaction([], (tx) => tx.orm.run(statement));
     const id = projectIdSchema.parse(9007199254740993n);
@@ -91,14 +129,14 @@ describe('ProjectsService', () => {
   });
 
   test('a custom icon survives reopening and renaming; automatic mode restores the default', async () => {
-    let app = await open();
-    const { id } = app.get(ProjectsService).create({ name: 'Cell Biology' });
+    const path = await fileDatabase();
+    const module = await open(path);
+    const { id } = module.get(ProjectsService).create({ name: 'Cell Biology' });
     const monogram = { kind: 'monogram', value: 'BIO', color: 'neutral' } as const;
 
-    app.get(ProjectsService).setIcon({ id, icon: monogram });
-    app = await app.reopen();
-    apps.push(app);
-    const projects = app.get(ProjectsService);
+    module.get(ProjectsService).setIcon({ id, icon: monogram });
+    await close(module);
+    const projects = (await open(path)).get(ProjectsService);
 
     expect(projects.get(id).icon).toStrictEqual(monogram);
     projects.rename({ id, name: 'Advanced Biology' });
@@ -111,8 +149,9 @@ describe('ProjectsService', () => {
   });
 
   test('rich icons keep their variant and color across reopening', async () => {
-    let app = await open();
-    const { id } = app.get(ProjectsService).create({ name: 'Biology' });
+    const path = await fileDatabase();
+    let module = await open(path);
+    const { id } = module.get(ProjectsService).create({ name: 'Biology' });
     const variants: ProjectIcon[] = [
       { kind: 'symbol', value: 'atom', color: 'violet' },
       { kind: 'emoji', value: '📚', color: 'blue' },
@@ -120,25 +159,25 @@ describe('ProjectsService', () => {
     ];
 
     for (const icon of variants) {
-      app.get(ProjectsService).setIcon({ id, icon });
-      app = await app.reopen();
-      apps.push(app);
-      expect(app.get(ProjectsService).get(id).icon).toStrictEqual(icon);
+      module.get(ProjectsService).setIcon({ id, icon });
+      await close(module);
+      module = await open(path);
+      expect(module.get(ProjectsService).get(id).icon).toStrictEqual(icon);
     }
   });
 
   test('timestamps come from the injected clock', async () => {
-    const clock = new TestClock(100_000);
-    const projects = (await open({ clock })).get(ProjectsService);
+    const clock = new ProjectClock();
+    const projects = (await open(undefined, clock)).get(ProjectsService);
     const project = projects.create({ name: 'First' });
 
     expect(project.createdAt).toBe(100n);
-    clock.adjust(2_000);
+    clock.time += 2_000;
     projects.rename({ id: project.id, name: 'Second' });
     expect(projects.get(project.id).updatedAt).toBe(102n);
   });
 
-  test('applications keep their own databases', async () => {
+  test('Nest contexts keep their own databases', async () => {
     const left = (await open()).get(ProjectsService);
     const right = (await open()).get(ProjectsService);
 
@@ -156,8 +195,7 @@ describe('ProjectsService', () => {
   });
 
   test('note membership requires both the project and the note', async () => {
-    const app = await open();
-    const projects = app.get(ProjectsService);
+    const projects = (await open()).get(ProjectsService);
     const { id } = projects.create({ name: 'Notes' });
     const noteId = noteIdSchema.parse(1n);
 

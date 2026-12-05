@@ -9,7 +9,7 @@ import { Clock } from '../clock/clock.service.ts';
 import { DatabaseConnection } from '../database/database-connection.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { Db } from '../database/index.ts';
-import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
+import { temporaryDatabase } from '../workflows/testing/database-files.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import { BackupsService } from './backups.service.ts';

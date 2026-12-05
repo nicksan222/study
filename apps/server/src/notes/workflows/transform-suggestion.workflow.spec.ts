@@ -1,17 +1,15 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import type { TransformSuggestionInput } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../../test/testing/create-test-app.ts';
-import {
-  ItalianInstructionSuggestionAgent,
-  ItalianTitleSuggestionAgent
-} from '../agents/transform-suggestion.agent.ts';
 import { NotesService } from '../notes.service.ts';
 
 test('suggests fields from saved notebooks, reuses the result and refuses changed evidence', async () => {
-  const ai = createAiMock();
-  const app = await createTestApp({ ai: ai.runtime });
+  const model = new FakeModel();
+  const app = await createTestApp({
+    configure: (builder) => overrideModels(builder, { tiny: model })
+  });
 
   try {
     const notes = app.get(NotesService);
@@ -30,16 +28,14 @@ test('suggests fields from saved notebooks, reuses the result and refuses change
       field: 'title',
       language: 'italian'
     } satisfies TransformSuggestionInput;
-    const input = {
-      prompt: JSON.stringify({
-        notes: ['Plants'],
-        messages: [
-          { role: 'user', text: mitosis },
-          { role: 'user', text: chloroplasts }
-        ],
-        sources: []
-      })
-    };
+    const prompt = JSON.stringify({
+      notes: ['Plants'],
+      messages: [
+        { role: 'user', text: mitosis },
+        { role: 'user', text: chloroplasts }
+      ],
+      sources: []
+    });
     const suggest = (field: 'title' | 'instruction', intentKey: string) =>
       notes.suggestTransformField({ ...request, field, intentKey });
 
@@ -47,32 +43,45 @@ test('suggests fields from saved notebooks, reuses the result and refuses change
       kind: 'auth'
     });
 
-    ai.next(app.get(ItalianTitleSuggestionAgent), { input, output: 'Biologia cellulare' });
+    model.reply('Biologia cellulare');
     await expect(suggest('title', 'title')).resolves.toBe('Biologia cellulare');
     await expect(suggest('title', 'title')).resolves.toBe('Biologia cellulare');
+    expect(model.calls).toHaveLength(1);
+    expect(model.lastCall?.lastUserMessage).toBe(prompt);
+    expect(model.lastCall?.instructions).toContain('Page title in Italian');
     expect(notes.get({ id: cells.id }).title).toBe('Cells');
 
     const instruction = 'Confronta le funzioni cellulari.';
 
-    ai.next(app.get(ItalianInstructionSuggestionAgent), { input, output: instruction });
+    model.reply(instruction);
     await expect(suggest('instruction', 'instruction')).resolves.toBe(instruction);
+    expect(model.lastCall?.lastUserMessage).toBe(prompt);
+    expect(model.lastCall?.instructions).toContain('transformation instructions');
 
-    const draft = ai.next(app.get(ItalianTitleSuggestionAgent), {
-      input,
-      output: 'Cellule',
-      hold: true
+    const called = Promise.withResolvers<void>();
+    const draft = Promise.withResolvers<string>();
+
+    model.reply(() => {
+      called.resolve();
+
+      return draft.promise;
     });
     const changed = suggest('title', 'changed');
 
-    await draft.called;
-    notes.saveBody({
-      noteId: cells.id,
-      expectedVersionId: body.versionId,
-      text: 'Updated evidence.'
-    });
-    draft.release();
+    try {
+      await called.promise;
+      notes.saveBody({
+        noteId: cells.id,
+        expectedVersionId: body.versionId,
+        text: 'Updated evidence.'
+      });
+    } finally {
+      draft.resolve('Cellule');
+    }
+
     await expect(changed).rejects.toMatchObject({ kind: 'invalid_input' });
-    ai.verify();
+    expect(model.calls).toHaveLength(3);
+    expect(model.lastCall?.lastUserMessage).toBe(prompt);
   } finally {
     await app.close();
   }

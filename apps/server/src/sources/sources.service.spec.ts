@@ -1,21 +1,18 @@
+import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import { WorkflowEvents } from '@nestjs/workflows';
-import { sourceIdSchema, sourceIngestionWorkflow, StudyError } from '@study/contracts';
+import { sourceIdSchema, sourceIngestionWorkflow } from '@study/contracts';
 import type { Source } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp, TestOverride } from '../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
+import type { TestApp, TestAppOptions } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
-import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { SourceRetirementService, SourcesService } from './sources.service.ts';
 
 const apps: TestApp[] = [];
@@ -34,9 +31,9 @@ const png = Uint8Array.from([
   0, 0, 0, 1, 8, 6, 0, 0, 0
 ]);
 
-async function open(overrides: readonly TestOverride[] = []) {
+async function open(configure?: TestAppOptions['configure']) {
   const clock = new TestClock(1_000_000);
-  const app = await createTestApp({ clock, overrides });
+  const app = await createTestApp({ clock, configure });
 
   apps.push(app);
 
@@ -60,6 +57,26 @@ function events(app: TestApp, type: string, source: Source): number {
         .all<{ payload: string }>(sql`SELECT payload FROM workflow_events WHERE type = ${type}`)
         .filter((row) => JSON.parse(row.payload).sourceId === String(source.id))
     ).length;
+}
+
+function expectTranscriptionInput(
+  model: FakeModel,
+  input: Uint8Array,
+  mediaType: string,
+  pages: number
+): void {
+  expect(model.calls.map(({ options }) => options.prompt)).toMatchObject([
+    [
+      { role: 'system' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: `Transcribe all ${pages} page(s) in order.` },
+          { type: 'file', data: { type: 'data', data: input.toBase64() }, mediaType }
+        ]
+      }
+    ]
+  ]);
 }
 
 afterEach(async () => {
@@ -199,23 +216,19 @@ describe('SourcesService', () => {
   });
 
   test('transcribes a PDF with the preferred conversion strategy', async () => {
-    using mock = createAiMock();
-    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
     const original = await pdf();
-
-    mock.next(app.get(PdfTextConversionAgent), {
-      input: {
-        prompt: 'Transcribe all 2 page(s) in order.',
-        data: original.toBase64(),
-        mediaType: 'application/pdf'
-      },
-      output: {
-        pages: [
-          { page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] },
-          { page: 2, blocks: [{ kind: 'paragraph', text: 'Mitosis divides the nucleus.' }] }
-        ]
+    const model = new FakeModel([
+      {
+        object: {
+          pages: [
+            { page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] },
+            { page: 2, blocks: [{ kind: 'paragraph', text: 'Mitosis divides the nucleus.' }] }
+          ]
+        }
       }
-    });
+    ]);
+    const { app, sources } = await open((builder) => overrideModels(builder, { tiny: model }));
+
     const source = sources.create({ name: 'cells.pdf', bytes: original, projectId: null });
     const [run] = await settle(app, 'sources.ingestion');
 
@@ -228,21 +241,15 @@ describe('SourcesService', () => {
       ['heading', 'Cells', { type: 'page', page: 1 }],
       ['paragraph', 'Mitosis divides the nucleus.', { type: 'page', page: 2 }]
     ]);
-    mock.verify();
+    expectTranscriptionInput(model, original, 'application/pdf', 2);
   });
 
   test('transcribes an image with the vision agent', async () => {
-    using mock = createAiMock();
-    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const model = new FakeModel([
+      { object: { pages: [{ page: 1, blocks: [{ kind: 'list_item', text: 'Prophase' }] }] } }
+    ]);
+    const { app, sources } = await open((builder) => overrideModels(builder, { medium: model }));
 
-    mock.next(app.get(VisionTranscriptionAgent), {
-      input: {
-        prompt: 'Transcribe all 1 page(s) in order.',
-        data: png.toBase64(),
-        mediaType: 'image/png'
-      },
-      output: { pages: [{ page: 1, blocks: [{ kind: 'list_item', text: 'Prophase' }] }] }
-    });
     const source = sources.create({ name: 'board.png', bytes: png, projectId: null });
     const [run] = await settle(app, 'sources.ingestion');
 
@@ -252,24 +259,15 @@ describe('SourcesService', () => {
       blocks: [{ kind: 'list_item', text: 'Prophase', anchor: { type: 'page', page: 1 } }],
       meta: { extractor: 'vision', pageCount: 1, provider: 'chatgpt' }
     });
-    mock.verify();
+    expectTranscriptionInput(model, png, 'image/png', 1);
   });
 
   test('resumes image transcription after a committed configuration change without a failure notice', async () => {
-    using mock = createAiMock();
-    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
-    const agent = app.get(VisionTranscriptionAgent);
-    const input = {
-      prompt: 'Transcribe all 1 page(s) in order.',
-      data: png.toBase64(),
-      mediaType: 'image/png'
-    };
-
-    mock.failNext(agent, { input, error: new StudyError('auth', 'Sign in to transcribe') });
-    mock.next(agent, {
-      input,
-      output: { pages: [{ page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] }] }
-    });
+    const model = new FakeModel([
+      providerError(401),
+      { object: { pages: [{ page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] }] } }
+    ]);
+    const { app, sources } = await open((builder) => overrideModels(builder, { medium: model }));
     const waiting = firstValueFrom(
       app
         .get(WorkflowEvents)
@@ -298,8 +296,8 @@ describe('SourcesService', () => {
   });
 
   test('a PDF fails without a model call when the preferred strategy is unavailable', async () => {
-    using mock = createAiMock();
-    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const model = new FakeModel();
+    const { app, sources } = await open((builder) => overrideModels(builder, { tiny: model }));
     const settings = app.get(SettingsService);
 
     settings.saveWorkspacePreferences({
@@ -314,7 +312,7 @@ describe('SourcesService', () => {
     );
     expect(events(app, 'SourceProcessingFailed', source)).toBe(1);
     expect(sources.currentExtraction({ id: source.id })).toBeNull();
-    mock.verify();
+    expect(model.calls).toHaveLength(0);
   });
 
   test('corrections publish a corrected document and stale corrections are refused', async () => {

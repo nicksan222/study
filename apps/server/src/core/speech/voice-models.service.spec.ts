@@ -3,7 +3,7 @@ import { CryptoHasher } from 'bun';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 
 import { STUDY_OPTIONS, studyOptions } from '../config/study-options.ts';
-import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
+import { temporaryDatabase } from '../workflows/testing/database-files.ts';
 import { SPEECH_FETCH, VoiceModelsService } from './voice-models.service.ts';
 
 const payload = new TextEncoder().encode('verified model');

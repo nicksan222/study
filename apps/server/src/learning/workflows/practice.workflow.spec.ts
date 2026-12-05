@@ -1,12 +1,11 @@
+import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import type { Type } from '@nestjs/common';
-import { createBlock, Language, StudyError } from '@study/contracts';
+import { createBlock, Language } from '@study/contracts';
 import type { ContentInput, WorkflowEvent } from '@study/contracts';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
-import type { AgentInvocations } from '../../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
 import * as s from '../../core/database/index.ts';
 import { sql } from '../../core/database/index.ts';
@@ -26,23 +25,22 @@ import { PracticeSlotWorkflow } from './practice-slot.workflow.ts';
 function heldModel() {
   const waiting: ((error: Error) => void)[] = [];
   const arrivals: (() => void)[] = [];
-  const runtime: AgentInvocations = {
-    model: () =>
+  const model = new FakeModel(
+    () =>
       new Promise((_resolve, reject) => {
         waiting.push(reject);
         arrivals.shift()?.();
-      }),
-    executeTool: (_call, run) => run()
-  };
+      })
+  );
 
   return {
-    runtime,
+    model,
     /** Settles once `count` model calls are waiting. */
     async waiting(count: number): Promise<void> {
       while (waiting.length < count) await new Promise<void>((resolve) => arrivals.push(resolve));
     },
     signOut(): void {
-      for (const reject of waiting.splice(0)) reject(new StudyError('auth', 'Signed out'));
+      for (const reject of waiting.splice(0)) reject(providerError(401, { message: 'Signed out' }));
     }
   };
 }
@@ -77,7 +75,9 @@ async function open() {
   const model = heldModel();
   const app = await createTestApp({
     clock: new TestClock(1_000_000_000),
-    overrides: [{ provide: AGENT_INVOCATIONS, useValue: model.runtime }]
+    configure: (builder) => {
+      overrideModels(builder, { medium: model.model });
+    }
   });
 
   models.push(model);

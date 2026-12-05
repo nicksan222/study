@@ -1,23 +1,21 @@
+import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { WorkflowEvents } from '@nestjs/workflows';
 import { executionIdSchema, StudyError } from '@study/contracts';
-import { createAiMock } from '@study/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../../test/testing/create-test-app.ts';
-import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
-import { AssistantAgent } from '../agents/assistant.agent.ts';
 import { NotesService } from '../notes.service.ts';
 
 test('an assistant question publishes one reply and leaves readable progress', async () => {
-  const ai = createAiMock();
+  const model = new FakeModel();
   const app = await createTestApp({
-    overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
+    configure: (builder) => overrideModels(builder, { smart: model })
   });
 
   onTestFinished(() => app.close());
@@ -28,10 +26,7 @@ test('an assistant question publishes one reply and leaves readable progress', a
   const question = 'What does mitosis produce?';
   const answer = 'Two genetically identical daughter cells.';
 
-  ai.next(app.get(AssistantAgent), {
-    input: { messages: [{ role: 'user', content: question }] },
-    output: answer
-  });
+  model.reply(answer);
 
   const request = await notes.assistantAsk({ noteId: chat.id, text: question, intentKey: 'one' });
 
@@ -56,24 +51,22 @@ test('an assistant question publishes one reply and leaves readable progress', a
 
   await app.get(OutboxDispatcher).dispatch();
   expect(await control.list({ workflow: 'notes.reply' })).toHaveLength(1);
-  ai.verify();
+  expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
+    expect.stringContaining(`[User]\n${question}`)
+  ]);
 });
 
 test('a suspended reply retries after a committed configuration change', async () => {
-  const ai = createAiMock();
-  const app = await createTestApp({ ai: ai.runtime });
+  const model = new FakeModel([new StudyError('config', 'Select a model')]);
+  const app = await createTestApp({
+    configure: (builder) => overrideModels(builder, { smart: model })
+  });
 
   onTestFinished(() => app.close());
   const notes = app.get(NotesService);
   const control = app.get(WorkflowControlService);
   const chat = notes.newAssistantNote({ key: 'configure' });
   const question = 'What stores DNA?';
-  const input = { messages: [{ role: 'user' as const, content: question }] };
-
-  ai.failNext(app.get(AssistantAgent), {
-    input,
-    error: new StudyError('config', 'Select a model')
-  });
   const suspended = firstValueFrom(
     app
       .get(WorkflowEvents)
@@ -87,7 +80,7 @@ test('a suspended reply retries after a committed configuration change', async (
   const { id } = await suspended;
 
   expect(notes.message({ id: request.messageId }).versions[0]?.status).toBe('pending');
-  ai.next(app.get(AssistantAgent), { input, output: 'The nucleus.' });
+  model.reply('The nucleus.');
   const preferences = await app.client.settings.appSettings({});
 
   await app.client.settings.saveAppSettings({ ...preferences, zoomPercent: 110 });
@@ -95,7 +88,9 @@ test('a suspended reply retries after a committed configuration change', async (
   expect(notes.message({ id: request.messageId }).versions).toMatchObject([
     { id: request.versionId, status: 'complete', text: 'The nucleus.' }
   ]);
-  ai.verify();
+  const prompt = expect.stringContaining(`[User]\n${question}`);
+
+  expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt, prompt]);
 });
 
 test('a stale settlement cannot discard a pending reply or mark a conversion failed', async () => {

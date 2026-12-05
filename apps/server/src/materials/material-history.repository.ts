@@ -49,13 +49,16 @@ export class MaterialHistoryRepository {
     };
   }
 
-  materialHistoryPreview(tx: Transaction, input: z.output<typeof h.historyScopeSchema>) {
-    this.reads.materialRow(tx, input.materialId);
+  materialHistoryPreview(
+    tx: Transaction,
+    { materialId, policy }: z.output<typeof h.historyScopeSchema>
+  ) {
+    this.reads.materialRow(tx, materialId);
 
     const versions = tx.orm
       .select()
       .from(s.material_versions)
-      .where(eq(s.material_versions.material_id, input.materialId))
+      .where(eq(s.material_versions.material_id, materialId))
       .orderBy(desc(s.material_versions.number), desc(s.material_versions.id))
       .all();
 
@@ -69,7 +72,7 @@ export class MaterialHistoryRepository {
 
     const latest = retained
       .filter((v) => v.status === 'published')
-      .slice(0, input.policy.keepLatest)
+      .slice(0, policy.keepLatest)
       .map((v) => v.id);
 
     const protectedVersions: z.output<typeof h.historyPreviewSchema>['protected'][number][] = [];
@@ -121,7 +124,8 @@ export class MaterialHistoryRepository {
     const removedBodyBytes = historyBodyBytes(tx, candidateIds);
 
     const value = {
-      ...input,
+      materialId,
+      policy,
       candidateIds,
       hasMore: eligible.length > 100,
       protected: protectedVersions,
