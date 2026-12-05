@@ -42,7 +42,6 @@ const app = await createTestApp({
   modelUpdateNotices: options.modelUpdateNotices,
   ai: options.ai ? remoteInvocations(options.peer) : undefined,
   fetch,
-  speechFetch: (url, init) => fetch(url, init),
   overrides
 });
 

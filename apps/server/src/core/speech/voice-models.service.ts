@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 
 import { STUDY_OPTIONS } from '../config/study-options.ts';
@@ -6,7 +6,7 @@ import type { StudyOptions } from '../config/study-options.ts';
 import { VoiceModels } from './voice-models.ts';
 import type { SpeechAsset, SpeechFetch } from './voice-models.ts';
 
-/** Replaces the network for model downloads, in tests. */
+/** Transport used to download speech model assets. */
 export const SPEECH_FETCH = Symbol('SPEECH_FETCH');
 
 /**
@@ -20,7 +20,7 @@ export class VoiceModelsService {
 
   constructor(
     @Inject(STUDY_OPTIONS) options: StudyOptions,
-    @Optional() @Inject(SPEECH_FETCH) private readonly request?: SpeechFetch
+    @Inject(SPEECH_FETCH) private readonly request: SpeechFetch
   ) {
     this.directory =
       options.databasePath === ':memory:' ? undefined : `${options.databasePath}.voice`;

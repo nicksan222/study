@@ -317,6 +317,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     };
 
     for (const wrapper of this.discovery.getProviders()) {
+      // A useExisting token resolves to the same subscriber as its owning provider.
+      if (wrapper.isAlias) continue;
+
       const instance: unknown = wrapper.instance;
 
       if (!instance || typeof instance !== 'object' || !wrapper.isDependencyTreeStatic()) continue;

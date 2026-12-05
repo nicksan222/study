@@ -1,0 +1,21 @@
+import { Test } from '@nestjs/testing';
+import { expect, test } from 'vite-plus/test';
+
+import { <%= classify(name) %>Controller } from './<%= name %>.controller.ts';
+import { <%= classify(name) %>Module } from './<%= name %>.module.ts';
+import { <%= classify(name) %>Repository } from './<%= name %>.repository.ts';
+import { <%= classify(name) %>Service } from './<%= name %>.service.ts';
+
+test('<%= classify(name) %>Module registers its controller, service and repository', async () => {
+  const app = await Test.createTestingModule({ imports: [<%= classify(name) %>Module] }).compile();
+
+  try {
+    const feature = app.select(<%= classify(name) %>Module);
+
+    expect(feature.get(<%= classify(name) %>Controller, { strict: true })).toBeInstanceOf(<%= classify(name) %>Controller);
+    expect(feature.get(<%= classify(name) %>Service, { strict: true })).toBeInstanceOf(<%= classify(name) %>Service);
+    expect(feature.get(<%= classify(name) %>Repository, { strict: true })).toBeInstanceOf(<%= classify(name) %>Repository);
+  } finally {
+    await app.close();
+  }
+});

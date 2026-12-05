@@ -39,7 +39,7 @@ function unexpected(): Promise<never> {
 
 async function open(recognize: Recognize, options: TestAppOptions = {}) {
   const app = await createTestApp({
-    speechFetch: async () => new Response(bytes),
+    fetch: async () => new Response(bytes),
     ...options,
     overrides: [
       { provide: SPEECH_RECOGNITION, useValue: { ...parakeetStrategy, assets } },

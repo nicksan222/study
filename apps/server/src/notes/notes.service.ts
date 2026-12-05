@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { NoteMode as NoteModes, notebookBodyCaptureKey, StudyError } from '@study/contracts';
+import { NoteMode as NoteModes, StudyError } from '@study/contracts';
 import type {
   AttachMaterialInput,
   ApplyProposalInput,
@@ -118,8 +118,9 @@ import { NoteQuestionsService } from './note-questions.service.ts';
 import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
+import { NotebookBodyService } from './notebook-body.service.ts';
 import { NotesRepository } from './notes.repository.ts';
-import { noteDeleting, readNotebookBody, requireNote } from './notes.repository.ts';
+import { noteDeleting, requireNote } from './notes.repository.ts';
 import {
   replyContext,
   assertReplyEvent,
@@ -225,6 +226,7 @@ export class NotesService {
     private readonly overview: NoteOverviewService,
     private readonly assistant: NoteAssistantService,
     private readonly messages: NoteMessagesService,
+    private readonly bodies: NotebookBodyService,
     private readonly notePages: NotePagesService,
     private readonly replies: NoteRepliesService,
     private readonly context: NoteContextService,
@@ -239,26 +241,9 @@ export class NotesService {
     const recordingCopies = this.recordings().copyNotes(tx, { noteIds, targetNoteId });
 
     this.merges.copyMessages(tx, { noteIds, targetNoteId, recordingCopies });
-    this.copyNotebookBody(tx, noteIds, targetNoteId);
+    this.bodies.mergeInTransaction(tx, noteIds, targetNoteId);
     this.attachMergedLinks(tx, this.merges.links(tx, noteIds), targetNoteId);
     this.titles.requestTitleInTransaction(tx, targetNoteId);
-  }
-
-  private copyNotebookBody(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId) {
-    const bodies = noteIds
-      .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-      .map((noteId) => this.bodyOf(tx, noteId));
-
-    if (bodies.every((body) => body.versionId === null)) return;
-
-    this.saveBodyInTransaction(tx, {
-      noteId: targetNoteId,
-      text: bodies
-        .map((body) => body.text)
-        .filter((body) => body.trim())
-        .join('\n\n'),
-      expectedVersionId: null
-    });
   }
 
   private attachMergedLinks(tx: Transaction, links: MergedLinks, noteId: NoteId): void {
@@ -349,54 +334,12 @@ export class NotesService {
       throw new StudyError('not_found', 'Note is unavailable');
   }
 
-  private bodyOf(tx: Transaction, noteId: NoteId): NoteBody {
-    this.assertAvailable(tx, noteId);
-    this.requireNotebook(tx, noteId);
-    const body = readNotebookBody(tx, noteId);
-
-    return body
-      ? { text: body.text, versionId: body.versionId }
-      : { text: this.repository.notebookBodyFallback(tx, noteId), versionId: null };
-  }
-
-  private saveBodyInTransaction(tx: Transaction, input: SaveNoteBodyInput): NoteBody {
-    const current = this.bodyOf(tx, input.noteId);
-
-    if (current.text === input.text) return current;
-
-    if (current.versionId !== input.expectedVersionId)
-      throw new StudyError('invalid_input', 'Notebook body version changed');
-
-    const timestamp = this.clock.unixSeconds();
-    const messageId =
-      readNotebookBody(tx, input.noteId)?.messageId ??
-      this.repository.insertMessage(tx, {
-        note_id: input.noteId,
-        role: 'user',
-        capture_key: notebookBodyCaptureKey,
-        created_at: timestamp
-      });
-    const versionId = this.repository.insertSelectedVersion(tx, {
-      message_id: messageId,
-      number: this.repository.latestVersionNumber(tx, messageId) + 1n,
-      origin: current.versionId === null ? 'typed' : 'edited',
-      status: 'complete',
-      text: input.text,
-      based_on: current.versionId,
-      created_at: timestamp
-    });
-
-    this.repository.touch(tx, input.noteId, timestamp);
-
-    return { text: input.text, versionId };
-  }
-
   body(input: NoteBodyInput): NoteBody {
-    return this.database.read((tx) => this.bodyOf(tx, input.noteId));
+    return this.bodies.body(input);
   }
 
   saveBody(input: SaveNoteBodyInput): NoteBody {
-    return this.database.transaction(changes, (tx) => this.saveBodyInTransaction(tx, input));
+    return this.bodies.save(input);
   }
 
   count(input: CountNotesInput): bigint {
@@ -543,7 +486,7 @@ export class NotesService {
       });
 
       if (initial?.notebookBody)
-        this.saveBodyInTransaction(tx, {
+        this.bodies.saveInTransaction(tx, {
           noteId: note.id,
           text: initial.text,
           expectedVersionId: null

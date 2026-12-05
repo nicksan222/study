@@ -65,14 +65,15 @@ export function announceServer(
   address: { readonly url: string; readonly control?: string },
   shutdown: () => Promise<unknown>
 ): void {
+  const reportFailure = (error: unknown) => {
+    process.stderr.write(`${String(error)}\n`);
+    process.exitCode = 1;
+  };
   let closing: Promise<unknown> | undefined;
   const close = () => {
     closing ??= Promise.resolve()
       .then(shutdown)
-      .catch((error: unknown) => {
-        process.stderr.write(`${String(error)}\n`);
-        process.exitCode = 1;
-      })
+      .catch(reportFailure)
       .finally(() => {
         process.stdin.destroy();
       });
@@ -82,5 +83,12 @@ export function announceServer(
 
   process.stdin.resume();
   process.stdin.once('end', close);
-  process.stdout.write(`${JSON.stringify(address)}\n`);
+  void Bun.write(Bun.stdout, `${JSON.stringify(address)}\n`).catch(
+    (error: NodeJS.ErrnoException) => {
+      // The parent can disappear while Nest starts, before it reads the readiness line.
+      if (error.code !== 'EPIPE') reportFailure(error);
+
+      close();
+    }
+  );
 }

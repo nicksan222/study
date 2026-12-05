@@ -36,6 +36,7 @@ import { NoteRecordingPostsRepository } from './note-recording-posts.repository.
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteReplyGenerationService } from './note-reply-generation.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
+import { NotebookBodyService } from './notebook-body.service.ts';
 import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
@@ -99,6 +100,7 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     NoteRepliesService,
     NoteMergeRepository,
     NoteMessagesService,
+    NotebookBodyService,
     NoteRecordingPostsRepository,
     EnglishTitleSuggestionAgent,
     ItalianTitleSuggestionAgent,

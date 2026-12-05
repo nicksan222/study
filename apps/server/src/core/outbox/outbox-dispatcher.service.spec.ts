@@ -73,7 +73,13 @@ class SourceIndex {
 }
 
 function indexModule(ledger: Ledger) {
-  @Module({ providers: [{ provide: LEDGER, useValue: ledger }, SourceIndex] })
+  @Module({
+    providers: [
+      { provide: LEDGER, useValue: ledger },
+      SourceIndex,
+      { provide: 'source-index', useExisting: SourceIndex }
+    ]
+  })
   class IndexModule {}
 
   return IndexModule;
@@ -219,7 +225,7 @@ describe('OutboxDispatcher', () => {
     expect(ledger.calls).toHaveLength(2);
   });
 
-  test('a workflow and a handler on the same event each receive it once', async () => {
+  test('a workflow and an aliased handler on the same event each receive it once', async () => {
     const ledger = new Ledger();
     const app = await open([CleanupModule, indexModule(ledger)]);
 

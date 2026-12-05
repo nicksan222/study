@@ -8,13 +8,12 @@ import type { AgentInvocations } from '../../src/core/ai/agent-invocations.token
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
-import { studyOptions } from '../../src/core/config/study-options.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
 import { DatabaseService } from '../../src/core/database/database.service.ts';
 import { sql } from '../../src/core/database/index.ts';
 import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
-import { VoiceModelsService } from '../../src/core/speech/voice-models.service.ts';
+import { SPEECH_FETCH } from '../../src/core/speech/voice-models.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
 import {
@@ -81,7 +80,7 @@ export interface TestOverride {
   readonly useValue: unknown;
 }
 
-export interface TestApp {
+export interface TestApp extends AsyncDisposable {
   readonly app: INestApplication;
   readonly url: string;
   readonly databasePath: string;
@@ -126,10 +125,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   return start({ ...options, databasePath }, owned);
 }
 
-async function start(
-  options: TestAppOptions & { readonly databasePath: string },
-  owned: boolean
-): Promise<TestApp> {
+type ResolvedOptions = TestAppOptions & { readonly databasePath: string };
+
+async function listenTestApp(options: ResolvedOptions) {
   const {
     clock,
     port,
@@ -155,10 +153,7 @@ async function start(
       .overrideProvider(SPEECH_RECOGNITION)
       .useValue(selectSpeechRecognitionStrategy(speechModelId));
 
-  if (speechFetch)
-    builder = builder
-      .overrideProvider(VoiceModelsService)
-      .useValue(new VoiceModelsService(studyOptions(settings), speechFetch));
+  if (speechFetch) builder = builder.overrideProvider(SPEECH_FETCH).useValue(speechFetch);
 
   if (ai) builder = builder.overrideProvider(AGENT_INVOCATIONS).useValue(ai);
 
@@ -176,12 +171,25 @@ async function start(
 
   const module = await builder.compile();
   const app = module.createNestApplication(applicationOptions);
-  const server = await listen(app, port);
+
+  return listen(app, port);
+}
+
+async function start(options: ResolvedOptions, owned: boolean): Promise<TestApp> {
+  const server = await listenTestApp(options).catch(async (error: unknown) => {
+    if (owned) await removeDatabase(options.databasePath);
+
+    throw error;
+  });
+  const { app } = server;
   let closed: Promise<void> | undefined;
+  let reopened: Promise<TestApp> | undefined;
   const close = (cleanup: boolean) =>
     (closed ??= server
       .close()
       .then(() => (cleanup ? removeDatabase(options.databasePath) : undefined)));
+
+  const dispose = () => close(owned);
 
   return {
     app,
@@ -204,11 +212,14 @@ async function start(
             BEGIN SELECT RAISE(ABORT, 'workspace preferences are read-only'); END`
         )
       ),
-    reopen: async () => {
-      await close(false);
+    reopen: () => {
+      if (reopened) return reopened;
 
-      return start(options, owned);
+      if (closed) return Promise.reject(new Error('Cannot reopen a closed test application'));
+
+      return (reopened = close(false).then(() => start(options, owned)));
     },
-    close: () => close(owned)
+    close: dispose,
+    [Symbol.asyncDispose]: dispose
   };
 }

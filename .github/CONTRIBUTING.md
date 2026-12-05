@@ -312,15 +312,21 @@ coverage.
 `packages/contracts` owns the oRPC contracts and Zod schemas. The shared desktop and
 browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
 Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
-register a feature. See [NestJS application server](../doc/adr/nestjs-application-server.md).
+register a feature. Add `--spec` to generate a Nest module wiring test. Define the
+procedures in the feature's oRPC contract and bind them from its controller.
+For an existing feature, `nest generate agent`, `nest generate tool` and
+`nest generate workflow` take a `<feature>/<name>` argument and register the
+provider in the feature module. See
+[NestJS application server](../doc/adr/nestjs-application-server.md).
 
-Feature service specs live beside the code under test. RPC `.controller.e2e-spec.ts` files live
-beside their controllers and use real HTTP transport, isolated SQLite and Nest providers.
-Shared testing fixtures live in `apps/server/test/testing`.
-
-Feature specs use Vitest and compile providers with `Test.createTestingModule()`.
-`createTestApp()` builds the real application for RPC and workflow tests, with a
-fresh SQLite file. The database suites use the shared `@study/testing` fixtures.
+Feature specs live beside the code under test and use Vitest. Use
+`Test.createTestingModule()` to exercise provider wiring and
+`createTestApp()` from `apps/server/test/testing` for RPC specs that exercise
+the application over loopback HTTP with isolated SQLite. Place these specs
+beside their controllers as `*.controller.e2e-spec.ts` and call procedures
+through `app.client`. Run one RPC spec from the repository root with, for example,
+`bun --bun vp test run --config vite.config.ts --project server apps/server/src/notes/notes.controller.e2e-spec.ts`.
+The database suites use the shared `@study/testing` fixtures.
 `bun run server:test` runs the server suites; `bun run quality:test` runs the tooling
 and shared runner suites. Lifecycle hooks close connections before removing test
 files.
@@ -619,8 +625,10 @@ test.unit.stable.for(['english', 'italian'] as const)(
 | Browser `rpc` | Typed client connected to the same isolated server used by the browser page.                      |
 
 Server RPC specs use `createTestApp()` for a Nest application, isolated SQLite,
-a typed HTTP client and optional clock, model and network inputs. Call `reopen()`
-to exercise recovery with the same database. Browser journeys run the test app in
+a typed HTTP client and optional clock, model and network inputs. Use
+`await using app = await createTestApp()` for a test-local application. Call
+`reopen()` on the live application and retain the returned app to exercise
+recovery with the same database. Browser journeys run the test app in
 a separate Bun process with a typed test-control endpoint alongside production RPC.
 
 Stable, regression and characterization classifications share the prepared
