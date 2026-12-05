@@ -155,9 +155,6 @@
     "packages/localization": {
       "name": "@study/localization",
       "version": "0.1.0",
-      "devDependencies": {
-        "@study/testing": "*",
-      },
     },
     "packages/testing": {
       "name": "@study/testing",

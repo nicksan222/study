@@ -36,7 +36,6 @@ export default defineConfig({
       {
         test: {
           name: 'localization',
-          setupFiles: ['packages/testing/src/setup.ts'],
           environment: 'node',
           include: ['packages/localization/test/**/*.test.ts'],
           testTimeout: testPolicy.tests.unit

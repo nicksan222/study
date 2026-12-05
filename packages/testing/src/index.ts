@@ -31,12 +31,6 @@ export declare namespace test {
       : never;
   }
 
-  export namespace server {
-    export type Context = PublicTestApi extends { readonly server: infer Api }
-      ? TestContextOf<Api>
-      : never;
-  }
-
   export namespace browser {
     export type Context = PublicTestApi extends { readonly browser: infer Api }
       ? TestContextOf<Api>

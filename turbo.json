@@ -132,7 +132,6 @@
     },
     "@study/contracts#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
@@ -145,14 +144,12 @@
     },
     "@study/localization#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
     "@study/theme#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
