@@ -1,0 +1,64 @@
+import type { MaterialVersionDetailDto } from '@study/contracts';
+import { assert, onTestFinished } from 'vite-plus/test';
+
+import { DatabaseService } from '../../src/core/database/database.service.ts';
+import type { Transaction } from '../../src/core/database/database.service.ts';
+import { sql, workflowEvents } from '../../src/core/database/index.ts';
+import { OutboxService } from '../../src/core/outbox/outbox.service.ts';
+import { LearningService } from '../../src/learning/learning.service.ts';
+import { MaterialsService } from '../../src/materials/materials.service.ts';
+import { ProjectsService } from '../../src/projects/projects.service.ts';
+import { createTestApp, TestClock } from './create-test-app.ts';
+import type { TestApp } from './create-test-app.ts';
+
+export async function openLearningApp() {
+  return learningApp(await createTestApp({ clock: new TestClock(1_000_000_000) }));
+}
+
+export function learningApp(app: TestApp) {
+  onTestFinished(() => app.close());
+  const database = app.get(DatabaseService);
+  const outbox = app.get(OutboxService);
+  /** Committed workflow events of one type, oldest first. */
+  const events = (type: string) =>
+    database
+      .read((tx) =>
+        tx.orm
+          .select()
+          .from(workflowEvents)
+          .orderBy(sql`rowid`)
+          .all()
+      )
+      .filter((row) => row.type === type)
+      .map((row) => outbox.decode(row.payload));
+
+  return {
+    app,
+    database,
+    outbox,
+    learning: app.get(LearningService),
+    materials: app.get(MaterialsService),
+    projects: app.get(ProjectsService),
+    events,
+    /** Submitted answers, oldest first. */
+    submitted() {
+      return events('QuizAnswerSubmitted').filter((event) => event.type === 'QuizAnswerSubmitted');
+    },
+    exec(statement: string) {
+      database.transaction(['learning'], (tx) => tx.orm.run(sql.raw(statement)));
+    },
+    /** Runs a write directly against the learning tables, as a damaged or hostile client would. */
+    write(work: (orm: Transaction['orm']) => unknown) {
+      return () => database.transaction(['learning'], (tx) => work(tx.orm));
+    },
+    foreignKeys() {
+      return database.read((tx) => tx.orm.all(sql`PRAGMA foreign_key_check`));
+    }
+  };
+}
+
+export function questions(version: MaterialVersionDetailDto) {
+  assert(version.kind === 'quiz', 'expected a quiz');
+
+  return version.content.questions;
+}
