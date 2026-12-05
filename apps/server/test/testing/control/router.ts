@@ -14,7 +14,7 @@ import { GenerationPlanAgent } from '../../../src/materials/agents/generation-pl
 import { materialGenerationPrompt } from '../../../src/materials/decoders/generation-novelty.decoder.ts';
 import { MaterialsService } from '../../../src/materials/materials.service.ts';
 import { materialStudyContext } from '../../../src/materials/workflows/support/material-generation-prompt.ts';
-import { NotePagesService } from '../../../src/notes/note-pages.service.ts';
+import { NotePagesService } from '../../../src/notes/context/note-pages.service.ts';
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { pageTransformPrompt } from '../../../src/pages/decoders/page-transform-prompt.decoder.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';

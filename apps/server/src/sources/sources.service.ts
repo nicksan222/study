@@ -59,7 +59,6 @@ import type {
 
 export { SourceRetirementService } from './source-retirement.service.ts';
 export { SourceConversionService } from './source-conversion.service.ts';
-export type { ConversionContext } from './source-conversion.service.types.ts';
 
 const changes = ['sources'] as const;
 

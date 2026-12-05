@@ -98,25 +98,28 @@ import type { Transaction } from '../core/database/database.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
-import type { TransformRetry } from '../pages/pages.service.ts';
+import type { TransformRetry } from '../pages/pages.service.types.ts';
 import { RecordingsService } from '../recordings/recordings.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
+import { NoteAssistantService } from './assistant/note-assistant.service.ts';
+import { NoteContextService } from './context/note-context.service.ts';
+import { NotePagesService } from './context/note-pages.service.ts';
+import type {
+  NoteStudyEvidence,
+  TransformSuggestionRequested
+} from './context/note-pages.types.ts';
 import * as featureErrors from './errors.ts';
-import { NoteAssistantService } from './note-assistant.service.ts';
-import { NoteContextService } from './note-context.service.ts';
-import { NoteDeletionService } from './note-deletion.service.ts';
-import { NoteMergeRepository } from './note-merge.repository.ts';
-import type { MergedLinks } from './note-merge.types.ts';
-import { NoteMessagesService } from './note-messages.service.ts';
-import { NoteOverviewService } from './note-overview.service.ts';
-import { NotePagesService } from './note-pages.service.ts';
-import type { NoteStudyEvidence, TransformSuggestionRequested } from './note-pages.types.ts';
-import { NoteQuestionsService } from './note-questions.service.ts';
-import type { RecordingMessageInput } from './note-recording-posts.types.ts';
-import { NoteRepliesService } from './note-replies.service.ts';
-import { NoteTitlesService } from './note-titles.service.ts';
-import { NotebookBodyService } from './notebook-body.service.ts';
+import { NoteDeletionService } from './library/note-deletion.service.ts';
+import { NoteMergeRepository } from './library/note-merge.repository.ts';
+import type { MergedLinks } from './library/note-merge.types.ts';
+import { NoteMessagesService } from './library/note-messages.service.ts';
+import type { RecordingMessageInput } from './library/note-recording-posts.types.ts';
+import { NotebookBodyService } from './library/notebook-body.service.ts';
+import { NoteOverviewService } from './metadata/note-overview.service.ts';
+import { NoteQuestionsService } from './metadata/note-questions.service.ts';
+import { NoteTitlesService } from './metadata/note-titles.service.ts';
+import { SectionTitlesService } from './metadata/section-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { noteDeleting, requireNote } from './notes.repository.ts';
 import type {
@@ -128,15 +131,15 @@ import type {
   SectionTitleInput,
   SectionTitleSnapshot
 } from './notes.types.ts';
+import { NoteRepliesService } from './replies/note-replies.service.ts';
 import {
   replyContext,
   assertReplyEvent,
   replyAttachmentWaitKeys,
   replyWakes,
   sealReplyAttachments
-} from './reply-state.repository.ts';
-import type { ReplyWake, ReplyWakesInput } from './reply-state.types.ts';
-import { SectionTitlesService } from './section-titles.service.ts';
+} from './replies/reply-state.repository.ts';
+import type { ReplyWake, ReplyWakesInput } from './replies/reply-state.types.ts';
 
 export type { NoteMaterialLinks } from './notes.types.ts';
 

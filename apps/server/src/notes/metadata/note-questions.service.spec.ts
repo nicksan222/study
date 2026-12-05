@@ -1,0 +1,109 @@
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { defaultWorkspacePreferences, versionIdSchema } from '@study/contracts';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
+
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { savedSection } from '../../../test/testing/saved-section.ts';
+import { DatabaseService } from '../../core/database/database.service.ts';
+import { eq, messages, workflowEvents } from '../../core/database/index.ts';
+import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
+import { OutboxModule } from '../../core/outbox/outbox.module.ts';
+import { SettingsService } from '../../settings/settings.service.ts';
+import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
+import { NoteQuestionsService } from './note-questions.service.ts';
+
+describe('NoteQuestionsService', () => {
+  let module: TestingModule;
+  let database: DatabaseService;
+  let questions: NoteQuestionsService;
+  let autoAnswerQuestions: boolean;
+
+  beforeEach(async () => {
+    autoAnswerQuestions = true;
+    module = await Test.createTestingModule({
+      imports: [DatabaseTestingModule.forRoot(), OutboxModule.forRoot({})],
+      providers: [
+        NoteAuthoringRepository,
+        NoteQuestionsService,
+        {
+          provide: SettingsService,
+          useValue: {
+            workspacePreferencesInTransaction: () => ({
+              ...defaultWorkspacePreferences,
+              autoAnswerQuestions
+            })
+          } satisfies Pick<SettingsService, 'workspacePreferencesInTransaction'>
+        }
+      ]
+    })
+      .overrideProvider(OutboxDispatcher)
+      .useValue({})
+      .compile();
+    module.useLogger(false);
+    await module.init();
+    database = module.get(DatabaseService);
+    questions = module.get(NoteQuestionsService);
+  });
+
+  afterEach(async () => module.close());
+
+  test('deduplicates automatic requests and explicitly reclassifies the same version', () => {
+    const message = database.transaction(['notes'], (tx) => savedSection(tx));
+    const versionId = versionIdSchema.parse(message.activeVersionId);
+    const correlationId = `question/${message.id}/${versionId}`;
+
+    database.transaction(['notes'], (tx) => {
+      questions.scheduleQuestion(tx, message);
+      questions.scheduleQuestion(tx, message);
+      questions.scheduleQuestion(tx, message, true);
+    });
+
+    const events = database.read((tx) =>
+      tx.orm
+        .select({ id: workflowEvents.eventId, correlationId: workflowEvents.correlationId })
+        .from(workflowEvents)
+        .where(eq(workflowEvents.type, 'NoteQuestionRequested'))
+        .all()
+    );
+
+    expect(events).toHaveLength(2);
+    expect(events).toContainEqual({ id: correlationId, correlationId });
+    expect(events.every((event) => event.correlationId === correlationId)).toBe(true);
+    expect(new Set(events.map((event) => event.id)).size).toBe(2);
+    expect(
+      questions.questionSnapshot({ messageId: message.id, expectedActiveVersionId: versionId })
+    ).toMatchObject({ text: 'How do cells divide?', scheduled: true });
+  });
+
+  test('uses the workspace policy for automatic answers and preserves manual classification', () => {
+    const message = database.transaction(['notes'], (tx) => savedSection(tx));
+    const versionId = versionIdSchema.parse(message.activeVersionId);
+    const input = { messageId: message.id, expectedActiveVersionId: versionId };
+
+    autoAnswerQuestions = false;
+    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
+    expect(questions.questionSnapshot(input)).toMatchObject({ kind: 'question', manual: false });
+
+    autoAnswerQuestions = true;
+    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(true);
+
+    database.transaction(['notes'], (tx) => {
+      tx.orm
+        .update(messages)
+        .set({ question_kind: 'note', question_origin: 'manual' })
+        .where(eq(messages.id, message.id))
+        .run();
+    });
+
+    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
+    expect(questions.questionSnapshot(input)).toMatchObject({ kind: 'note', manual: true });
+    expect(() =>
+      questions.publishQuestion({
+        ...input,
+        expectedActiveVersionId: versionIdSchema.parse(versionId + 1n),
+        kind: 'question'
+      })
+    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+  });
+});

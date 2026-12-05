@@ -353,7 +353,6 @@ export {
   runSelectionContextSchema,
   selectionTargetsSchema
 } from './notes/entities/note-context.entity.ts';
-export type { RecordingCopy } from './notes/entities/note-copy.entity.ts';
 export type { NoteDeletion } from './notes/entities/note-deletion.entity.ts';
 export { noteDeletionSchema } from './notes/entities/note-deletion.entity.ts';
 export { messageFormats, NoteMode, noteModes } from './notes/entities/note-mode.entity.ts';

@@ -64,8 +64,6 @@ import type {
   PageResult
 } from './pages.service.types.ts';
 
-export type { TransformRetry } from './pages.service.types.ts';
-
 /**
  * Provided by the notes module as an alias of its service. Pages resolve it on demand so neither
  * module imports the other's module.

@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import { PagesModule } from '../pages/pages.module.ts';
 import { PAGE_NOTE_WORK } from '../pages/pages.service.ts';
@@ -7,103 +6,52 @@ import { ProjectsModule } from '../projects/projects.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
 import { ThemesModule } from '../themes/themes.module.ts';
 import { WorkflowsModule } from '../workflows/workflows.module.ts';
-import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
-import { AssistantAgent } from './agents/assistant.agent.ts';
-import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
-import { NoteTitleAgent } from './agents/note-title.agent.ts';
-import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
-import { ReplyAgent } from './agents/reply.agent.ts';
-import { RewriteAgent } from './agents/rewrite.agent.ts';
-import { SectionTitleAgent } from './agents/section-title.agent.ts';
-import {
-  EnglishInstructionSuggestionAgent,
-  EnglishTitleSuggestionAgent,
-  ItalianInstructionSuggestionAgent,
-  ItalianTitleSuggestionAgent
-} from './agents/transform-suggestion.agent.ts';
-import { AssistantRepliesService } from './assistant-replies.service.ts';
-import { NoteAssistantRepository } from './note-assistant.repository.ts';
-import { NoteAssistantService } from './note-assistant.service.ts';
-import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import { NoteContextRepository } from './note-context.repository.ts';
-import { NoteContextService } from './note-context.service.ts';
-import { NoteDeletionService } from './note-deletion.service.ts';
-import { NoteMergeRepository } from './note-merge.repository.ts';
-import { NoteMessagesService } from './note-messages.service.ts';
-import { NoteOverviewService } from './note-overview.service.ts';
-import { NotePagesService } from './note-pages.service.ts';
-import { NoteQuestionsService } from './note-questions.service.ts';
-import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
-import { NoteRepliesService } from './note-replies.service.ts';
-import { NoteReplyGenerationService } from './note-reply-generation.service.ts';
-import { NoteTitlesService } from './note-titles.service.ts';
-import { NotebookBodyService } from './notebook-body.service.ts';
+import { NoteAssistantModule } from './assistant/note-assistant.module.ts';
+import { AssistantNotesTools } from './assistant/tools/assistant-notes.tool.ts';
+import { NotebookAssistantTools } from './assistant/tools/notebook-assistant.tool.ts';
+import { NoteContextModule } from './context/note-context.module.ts';
+import { NoteLibraryModule } from './library/note-library.module.ts';
+import { NoteMessagesService } from './library/note-messages.service.ts';
+import { NoteMetadataModule } from './metadata/note-metadata.module.ts';
+import { NoteQuestionWorkflow } from './metadata/workflows/note-question.workflow.ts';
 import { NotesController } from './notes.controller.ts';
-import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
-import { ReplyAttachmentsWakeService } from './reply-attachments-wake.service.ts';
-import { ReplyCaptureRepository } from './reply-capture.repository.ts';
-import { SectionTitlesService } from './section-titles.service.ts';
-import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
-import { AssistantNotesTools } from './tools/assistant-notes.tool.ts';
-import { NotebookAssistantTools } from './tools/notebook-assistant.tool.ts';
-import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
-import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
-import { NoteReplyWorkflow } from './workflows/note-reply.workflow.ts';
-import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
-import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
-import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.workflow.ts';
+import { ReplyAgent } from './replies/agents/reply.agent.ts';
+import { RewriteAgent } from './replies/agents/rewrite.agent.ts';
+import { NoteRepliesService } from './replies/note-replies.service.ts';
+import { NoteReplyGenerationService } from './replies/note-reply-generation.service.ts';
+import { ReplyAttachmentsWakeService } from './replies/reply-attachments-wake.service.ts';
+import { ReplyCaptureRepository } from './replies/reply-capture.repository.ts';
+import { NoteReplyWorkflow } from './replies/workflows/note-reply.workflow.ts';
 
 @Module({
-  imports: [PagesModule, ProjectsModule, SourcesModule, ThemesModule, WorkflowsModule],
+  imports: [
+    PagesModule,
+    ProjectsModule,
+    SourcesModule,
+    ThemesModule,
+    WorkflowsModule,
+    NoteAssistantModule,
+    NoteContextModule,
+    NoteLibraryModule,
+    NoteMetadataModule
+  ],
   controllers: [NotesController],
   providers: [
     NotesService,
-    NotesRepository,
-    ReplyCaptureRepository,
-    NoteContextService,
-    NoteContextRepository,
-    NoteDeletionWorkflow,
-    NoteDeletionService,
-    NoteAuthoringRepository,
-    NoteTitlesService,
-    NoteQuestionsService,
-    SectionTitlesService,
-    NoteOverviewService,
-    NoteTitleAgent,
-    QuestionClassificationAgent,
-    SectionTitleAgent,
-    NoteTitleWorkflow,
+    NoteMessagesService,
     NoteQuestionWorkflow,
-    NoteReplyWorkflow,
+    NoteRepliesService,
     NoteReplyGenerationService,
+    NoteReplyWorkflow,
     ReplyAttachmentsWakeService,
+    ReplyCaptureRepository,
     ReplyAgent,
     RewriteAgent,
-    SectionTitleWorkflow,
-    NoteAssistantService,
-    NoteAssistantRepository,
-    AssistantRepliesService,
-    AssistantRuns,
-    { provide: APP_INTERCEPTOR, useClass: AssistantToolInterceptor },
-    AssistantAgent,
-    NoteAssistantAgent,
-    AssistantCompactionAgent,
     AssistantNotesTools,
     NotebookAssistantTools,
-    NotePagesService,
-    NoteRepliesService,
-    NoteMergeRepository,
-    NoteMessagesService,
-    NotebookBodyService,
-    NoteRecordingPostsRepository,
-    EnglishTitleSuggestionAgent,
-    ItalianTitleSuggestionAgent,
-    EnglishInstructionSuggestionAgent,
-    ItalianInstructionSuggestionAgent,
-    TransformSuggestionWorkflow,
     { provide: PAGE_NOTE_WORK, useExisting: NotesService }
   ],
-  exports: [NotesService, NoteContextService, AssistantRepliesService]
+  exports: [NotesService, NoteAssistantModule, NoteContextModule]
 })
 export class NotesModule {}
