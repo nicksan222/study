@@ -34,7 +34,9 @@ test('passes validated Nest tool input and the caller signal to the invocation s
     const sources = [{ id: '1', name: 'Cell cycles', text: 'Cells divide during mitosis.' }];
     const caller = { request: { searchSources: () => sources } };
 
-    await expect(tools.call('sources', input, caller, { abortSignal })).resolves.toEqual(sources);
+    await expect(
+      tools.call('sources', { ...input, extra: true }, caller, { abortSignal })
+    ).resolves.toEqual(sources);
     expect(calls).toEqual([
       {
         call: { definition: { id: 'sources', input: sourcesInputSchema }, input },

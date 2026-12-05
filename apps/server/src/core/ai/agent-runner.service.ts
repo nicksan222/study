@@ -539,22 +539,22 @@ function withRetry<T>(
   failed: (error: unknown) => StudyError,
   retryable: (failure: StudyError) => boolean
 ): Promise<T> {
-  const policy = new RetryPolicy({
+  const attempt = async () => {
+    try {
+      return await work();
+    } catch (error) {
+      throw failed(error);
+    }
+  };
+
+  // Admission classifies a request that was cancelled before it entered the queue.
+  if (signal.aborted) return attempt();
+
+  return new RetryPolicy({
     attempts: retries + 1,
     backoff: () => 0,
     retryIf: (failure) => failure instanceof StudyError && retryable(failure)
-  });
-
-  return policy.execute(
-    async () => {
-      try {
-        return await work();
-      } catch (error) {
-        throw failed(error);
-      }
-    },
-    { signal }
-  );
+  }).execute(attempt, { signal });
 }
 
 /** The `StudyError` a failed run reports. */

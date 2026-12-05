@@ -428,6 +428,24 @@ describe('AgentRunner', () => {
     expect(nativeModel.calls).toHaveLength(publishes ? 1 : 2);
   });
 
+  test('preserves the admission cancellation error for an already-aborted run', async () => {
+    const cause = new Error('The caller stopped waiting');
+    const run = module
+      .get(AgentRunner)
+      .run(
+        NativeTutorAgent,
+        { question: 'Define terms.' },
+        { maxRetries: 1, signal: AbortSignal.abort(cause) }
+      );
+
+    await expect(run).rejects.toMatchObject({
+      kind: 'cancelled',
+      message: 'AI request cancelled',
+      cause
+    });
+    expect(nativeModel.calls).toHaveLength(0);
+  });
+
   test('sends PDF and image file parts in the user message', async () => {
     const agent = module.get(ReadingAgent);
     const pdf = new TextEncoder().encode('%PDF-1.7').toBase64();
