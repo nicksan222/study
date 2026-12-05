@@ -217,14 +217,14 @@ test.server.stable(
 test.server.stable(
   'refuses a database path that is a symbolic link',
   async ({ temporaryDirectory, expect }) => {
-    if (process.platform === 'win32') return;
-
     await using folder = await temporaryDirectory({ prefix: 'study-link-' });
     const link = `${folder.path}/study.db`;
 
-    await Bun.$`ln -s ${folder.path}/elsewhere.db ${link}`.quiet();
+    if (process.platform !== 'win32') {
+      await Bun.$`ln -s ${folder.path}/elsewhere.db ${link}`.quiet();
+      await expect(Db.open(link)).rejects.toThrow(/symbolic link/);
+    }
 
-    await expect(Db.open(link)).rejects.toThrow(/symbolic link/);
     expect(await Bun.file(`${folder.path}/elsewhere.db`).exists()).toBe(false);
   }
 );
