@@ -139,13 +139,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
 
   /** A browser callback forwarded by the client; only the pending attempt's state is accepted. */
   receiveSignInCallback(query: URLSearchParams): boolean {
-    let accepted = false;
-
-    try {
-      accepted = this.active?.signin.acceptCallback(query) ?? false;
-    } catch {
-      // The authorization payload is never logged.
-    }
+    const accepted = this.active?.signin.acceptCallback(query) ?? false;
 
     if (!accepted) this.logger.warn('auth.callback.rejected');
 
