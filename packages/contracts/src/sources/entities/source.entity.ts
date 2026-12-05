@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { projectIdSchema, sourceIdSchema } from '../../ids.ts';
+import { binaryBytesSchema } from '../../wire.ts';
 import { sourceKindSchema, sourceOriginSchema } from '../sniff.ts';
 
 export const sourceSchema = z.object({
@@ -12,7 +13,7 @@ export const sourceSchema = z.object({
   projectId: projectIdSchema.nullable(),
   projectName: z.string().nullable(),
   sizeBytes: z.bigint(),
-  sha256: z.instanceof(Uint8Array),
+  sha256: binaryBytesSchema,
   uri: z.string().nullable(),
   createdAt: z.bigint()
 });
@@ -28,7 +29,7 @@ export type SourcePage = z.infer<typeof sourcePageSchema>;
 
 export const sourceExportSchema = z.object({
   source: sourceSchema,
-  bytes: z.instanceof(Uint8Array)
+  bytes: binaryBytesSchema
 });
 
 export type SourceExport = z.infer<typeof sourceExportSchema>;

@@ -3,16 +3,19 @@ import type { NestMiddleware } from '@nestjs/common';
 
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
+import { openApiPrefix } from './openapi-document.ts';
 
 interface Request {
   readonly headers: { readonly origin?: string };
+  readonly originalUrl: string;
+  readonly socket: { readonly localAddress?: string; readonly localPort?: number };
 }
 
 interface Response {
   status(code: number): { end(): void };
 }
 
-/** Browsers send `Origin`; only the desktop shell and the development client may call. */
+/** Restricts browser calls to configured clients and the loopback Swagger UI. */
 @Injectable()
 export class OriginMiddleware implements NestMiddleware {
   private readonly origins: ReadonlySet<string>;
@@ -24,7 +27,7 @@ export class OriginMiddleware implements NestMiddleware {
   use(request: Request, response: Response, next: () => void): void {
     const origin = request.headers.origin;
 
-    if (origin && !this.origins.has(origin)) {
+    if (origin && !this.origins.has(origin) && !openApiOrigin(request, origin)) {
       response.status(403).end();
 
       return;
@@ -32,4 +35,15 @@ export class OriginMiddleware implements NestMiddleware {
 
     next();
   }
+}
+
+function openApiOrigin(request: Request, origin: string): boolean {
+  const { localAddress, localPort } = request.socket;
+
+  return (
+    request.originalUrl.startsWith(openApiPrefix + '/') &&
+    localAddress === '127.0.0.1' &&
+    localPort !== undefined &&
+    origin === `http://127.0.0.1:${localPort}`
+  );
 }

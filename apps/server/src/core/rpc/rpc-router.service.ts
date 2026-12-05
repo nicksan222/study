@@ -17,6 +17,8 @@ import { rpcPolicy } from './rpc-changes.interceptor.ts';
  */
 @Injectable()
 export class RpcRouterService {
+  private router?: AnyRouter;
+
   constructor(
     private readonly discovery: DiscoveryService,
     private readonly execution: ExternalContextCreator,
@@ -24,6 +26,8 @@ export class RpcRouterService {
   ) {}
 
   build(): AnyRouter {
+    if (this.router) return this.router;
+
     const router: Record<string, Record<string, AnyProcedure>> = {};
     const controllers = this.discovery.getControllers({ metadataKey: contractFeature.KEY });
 
@@ -80,6 +84,6 @@ export class RpcRouterService {
       router[feature] = procedures;
     }
 
-    return router;
+    return (this.router = router);
   }
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { exportOmissionSchema, MAX_EXPORT_BYTES } from '../../exports.ts';
 import { materialVersionIdSchema } from '../../ids.ts';
+import { binaryBytesSchema } from '../../wire.ts';
 import { materialCitationSchema } from './material-citation.entity.ts';
 import { materialVersionDetailSchema } from './material.entity.ts';
 
@@ -17,7 +18,7 @@ export const materialVersionFileSchema = z.object({
     'application/json',
     'text/csv; charset=utf-8'
   ]),
-  bytes: z.instanceof(Uint8Array).refine((bytes) => bytes.length <= MAX_EXPORT_BYTES),
+  bytes: binaryBytesSchema.refine((bytes) => bytes.length <= MAX_EXPORT_BYTES),
   omissions: z.array(exportOmissionSchema)
 });
 

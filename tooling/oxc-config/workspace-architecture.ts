@@ -18,8 +18,8 @@ export function dependencyIdentity(packages: Record<string, readonly unknown[]>)
   const issues: string[] = [];
 
   for (const name of ['zod', 'drizzle-orm']) {
-    const copies = Object.entries(packages).filter(
-      ([path]) => path === name || path.endsWith(`/${name}`)
+    const copies = Object.values(packages).filter(
+      ([resolved]) => typeof resolved === 'string' && resolved.startsWith(`${name}@`)
     );
 
     if (copies.length !== 1)

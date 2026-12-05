@@ -32,6 +32,7 @@ test.unit.stable(
 
     const packages = {
       zod: ['zod@4.6.7'],
+      '@orpc/zod': ['@orpc/zod@1.17.3'],
       'drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
     };
 

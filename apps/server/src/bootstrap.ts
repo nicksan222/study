@@ -8,6 +8,7 @@ import { STUDY_OPTIONS } from './core/config/study-options.ts';
 import type { StudyOptions, StudyOptionsInput } from './core/config/study-options.ts';
 import { studyObserve } from './core/observability/observe.module.ts';
 import { ServerLogger } from './core/observability/server-logger.ts';
+import { setupOpenApiUi } from './core/rpc/openapi-ui.ts';
 
 export interface ServeOptions extends StudyOptionsInput {
   readonly port?: number;
@@ -33,6 +34,7 @@ function configureApp(app: INestApplication): INestApplication {
   const { allowedOrigins } = app.get<StudyOptions>(STUDY_OPTIONS);
 
   app.enableCors({ origin: [...allowedOrigins] });
+  setupOpenApiUi(app);
 
   return app;
 }

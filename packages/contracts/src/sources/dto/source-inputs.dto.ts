@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
 import { contentSnapshotIdSchema, projectIdSchema, sourceIdSchema } from '../../ids.ts';
+import { binaryBytesSchema } from '../../wire.ts';
 import { sourceRevisionSchema } from '../entities/source-processing.entity.ts';
 
 export const sourceIdInputSchema = z.object({ id: sourceIdSchema });
 
 export const createSourceInputSchema = z.object({
   name: z.string().min(1),
-  bytes: z.instanceof(Uint8Array),
+  bytes: binaryBytesSchema,
   projectId: projectIdSchema.nullable()
 });
 
@@ -21,7 +22,7 @@ export const replaceSourceInputSchema = z.object({
   id: sourceIdSchema,
   expectedRevision: sourceRevisionSchema,
   name: z.string(),
-  bytes: z.instanceof(Uint8Array)
+  bytes: binaryBytesSchema
 });
 
 export const requestProcessingInputSchema = z.object({

@@ -5,6 +5,7 @@ export {
   encodeFailure,
   errorKindSchema,
   failureReasonSchema,
+  failureSchema,
   isFailure,
   isRetryable,
   StudyError
@@ -663,7 +664,7 @@ export {
   sourceCorrectionWorkflow,
   sourceIngestionWorkflow
 } from './workflows/entities/execution.entity.ts';
-export { wire, wireJsonSerializers } from './wire.ts';
+export { binaryBytesSchema, wire, wireJsonSerializers } from './wire.ts';
 export type { AiProvider } from './auth/entities/ai-provider.entity.ts';
 export type { SignInAttempt, SignInStatus } from './auth/entities/sign-in.entity.ts';
 export type { ApiKeyInput } from './auth/dto/save-api-key.dto.ts';

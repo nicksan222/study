@@ -1,5 +1,8 @@
 import { StandardRPCJsonSerializer, StandardRPCSerializer } from '@orpc/client/standard';
 import type { StandardRPCCustomJsonSerializer } from '@orpc/client/standard';
+import { z } from 'zod';
+
+export const binaryBytesSchema = z.instanceof(Uint8Array);
 
 function encodeBase64(bytes: Uint8Array) {
   let binary = '';
