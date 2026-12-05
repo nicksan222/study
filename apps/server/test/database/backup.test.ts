@@ -1,123 +1,124 @@
-import { test } from '@study/testing';
-
 import { Db } from '../../src/core/database/db.ts';
 import { sql } from '../../src/core/database/index.ts';
+import { test } from './database.fixture.ts';
+import type { DatabaseAssert } from './database.fixture.ts';
 
-test.server.stable(
-  'online backup delivers completion while the event loop is otherwise idle',
-  async ({ databases, spawnTestProcess, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('online backup delivers completion while the event loop is otherwise idle', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    const location = await databases();
-    const db = await location.open();
+  const location = await databases();
+  const db = await location.open();
 
-    db.close();
+  db.close();
 
-    const child = spawnTestProcess(
-      [
-        process.execPath,
-        Bun.fileURLToPath(new URL('./fixtures/backup-idle.ts', import.meta.url)),
-        location.path,
-        `${location.dir}/idle.sqlite`
-      ],
-      { signal: AbortSignal.timeout(15000), stdout: 'pipe', stderr: 'pipe' }
-    );
-    const [status, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  await using child = spawnScopedProcess(
+    [
+      process.execPath,
+      Bun.fileURLToPath(new URL('./fixtures/backup-idle.ts', import.meta.url)),
+      location.path,
+      `${location.dir}/idle.sqlite`
+    ],
+    { signal: AbortSignal.timeout(15000), stdout: 'pipe', stderr: 'pipe' }
+  );
+  const [status, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
 
-    assert.strictEqual(status, 0, stderr);
-  }
-);
+  assert.strictEqual(status, 0, stderr);
+});
 
-test.server.stable(
-  'online backup during a concurrent transaction yields one coherent committed snapshot',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('online backup during a concurrent transaction yields one coherent committed snapshot', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    const location = await databases();
-    const db = await location.open();
+  const location = await databases();
+  const db = await location.open();
 
-    // More than the backup API batch size: backup must traverse multiple steps.
-    db.exec(
-      'CREATE TABLE backup_pair(id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, payload BLOB NOT NULL)'
-    );
+  // More than the backup API batch size: backup must traverse multiple steps.
+  db.exec(
+    'CREATE TABLE backup_pair(id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, payload BLOB NOT NULL)'
+  );
 
-    const writer = await Db.open(location.path);
+  const writer = await Db.open(location.path);
 
-    try {
-      for (const id of [1, 2])
-        writer.orm.run(
-          sql`INSERT INTO backup_pair VALUES(${id},1,${new Uint8Array(1024 * 1024).fill(1)})`
-        );
+  try {
+    for (const id of [1, 2])
+      writer.orm.run(
+        sql`INSERT INTO backup_pair VALUES(${id},1,${new Uint8Array(1024 * 1024).fill(1)})`
+      );
 
-      const target = `${location.dir}/snapshot.sqlite`;
-      const copying = db.snapshot(target, 8 * 1024 * 1024);
-
-      writer.exec('BEGIN IMMEDIATE; UPDATE backup_pair SET revision=2; COMMIT;');
-      await copying;
-
-      const snapshot = await Db.open(target);
-
-      try {
-        const rows = snapshot.orm.all<{ revision: bigint; bytes: bigint }>(
-          sql`SELECT revision,length(payload) bytes FROM backup_pair ORDER BY id`
-        );
-
-        assert.strictEqual(rows.length, 2);
-        assert.strictEqual(rows[0]!.revision, rows[1]!.revision);
-        assert.ok(rows[0]!.revision === 1n || rows[0]!.revision === 2n);
-        assert.strictEqual(rows[0]!.bytes, 1024n * 1024n);
-        assert.strictEqual(
-          snapshot.orm.get<{ integrity_check: string }>(sql`PRAGMA integrity_check`)!
-            .integrity_check,
-          'ok'
-        );
-      } finally {
-        snapshot.close();
-      }
-    } finally {
-      writer.close();
-    }
-  }
-);
-
-test.server.stable(
-  'supported snapshots reject extra executable schema before writable acquisition',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const location = await databases();
-    const db = await location.open();
     const target = `${location.dir}/snapshot.sqlite`;
+    const copying = db.snapshot(target, 8 * 1024 * 1024);
 
-    await db.snapshot(target);
-    assert.strictEqual(await Db.validateSnapshot(target), db.schemaIdentity());
+    writer.exec('BEGIN IMMEDIATE; UPDATE backup_pair SET revision=2; COMMIT;');
+    await copying;
 
-    const untrusted = await Db.openSnapshot(target);
+    const snapshot = await Db.open(target);
 
     try {
-      untrusted.exec(
-        'CREATE TRIGGER untrusted AFTER INSERT ON projects BEGIN DELETE FROM sources; END;'
+      const rows = snapshot.orm.all<{ revision: bigint; bytes: bigint }>(
+        sql`SELECT revision,length(payload) bytes FROM backup_pair ORDER BY id`
+      );
+
+      assert.strictEqual(rows.length, 2);
+      assert.strictEqual(rows[0]!.revision, rows[1]!.revision);
+      assert.ok(rows[0]!.revision === 1n || rows[0]!.revision === 2n);
+      assert.strictEqual(rows[0]!.bytes, 1024n * 1024n);
+      assert.strictEqual(
+        snapshot.orm.get<{ integrity_check: string }>(sql`PRAGMA integrity_check`)!.integrity_check,
+        'ok'
       );
     } finally {
-      untrusted.close();
+      snapshot.close();
     }
-
-    await expect(Db.validateSnapshot(target)).rejects.toThrow();
-    await expect(Db.openSnapshot(target)).rejects.toThrow();
-    assert.strictEqual(db.schemaIdentity().length, 64);
+  } finally {
+    writer.close();
   }
-);
+});
 
-test.server.stable(
-  'snapshot allocation bounds reject before creating a destination file',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('supported snapshots reject extra executable schema before writable acquisition', async ({
+  databases,
+  assert: assertions,
+  expect
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    const location = await databases();
-    const db = await location.open();
-    const target = `${location.dir}/bounded.sqlite`;
+  const location = await databases();
+  const db = await location.open();
+  const target = `${location.dir}/snapshot.sqlite`;
 
-    assert.throws(() => db.snapshot(target, 1), RangeError);
-    assert.strictEqual(await Bun.file(target).exists(), false);
+  await db.snapshot(target);
+  assert.strictEqual(await Db.validateSnapshot(target), db.schemaIdentity());
+
+  const untrusted = await Db.openSnapshot(target);
+
+  try {
+    untrusted.exec(
+      'CREATE TRIGGER untrusted AFTER INSERT ON projects BEGIN DELETE FROM sources; END;'
+    );
+  } finally {
+    untrusted.close();
   }
-);
+
+  await expect(Db.validateSnapshot(target)).rejects.toThrow();
+  await expect(Db.openSnapshot(target)).rejects.toThrow();
+  assert.strictEqual(db.schemaIdentity().length, 64);
+});
+
+test('snapshot allocation bounds reject before creating a destination file', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
+
+  const location = await databases();
+  const db = await location.open();
+  const target = `${location.dir}/bounded.sqlite`;
+
+  assert.throws(() => db.snapshot(target, 1), RangeError);
+  assert.strictEqual(await Bun.file(target).exists(), false);
+});
+import { spawnScopedProcess } from '@study/testing/process';

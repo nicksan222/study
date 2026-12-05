@@ -2,6 +2,25 @@ import { expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 
+test('procedures report status and configured providers without secrets', async () => {
+  await using app = await createTestApp();
+  const { client } = app;
+
+  expect(await client.auth.status({})).toStrictEqual({
+    signedIn: false,
+    email: null,
+    sharing: false
+  });
+  await expect(client.auth.saveApiKey({ provider: 'groq', apiKey: ' ' })).rejects.toMatchObject({
+    kind: 'invalid_input'
+  });
+  await client.auth.saveApiKey({ provider: 'groq', apiKey: 'secret' });
+  const providers = await client.auth.providers({});
+
+  expect(providers.find((provider) => provider.id === 'groq')?.configured).toBe(true);
+  expect(JSON.stringify(providers)).not.toContain('secret');
+});
+
 test('disconnecting from sign-in aborts the exchange and closes the callback listener', async () => {
   const exchange = Promise.withResolvers<AbortSignal>();
   const response = Promise.withResolvers<Response>();

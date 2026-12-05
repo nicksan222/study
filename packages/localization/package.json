@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "bun --bun vp test run --config ../../vite.config.ts --project server packages/localization"
+    "test": "bun --bun vp test run --config ../../vite.config.ts --project localization packages/localization"
   },
   "devDependencies": {
     "@study/testing": "*"

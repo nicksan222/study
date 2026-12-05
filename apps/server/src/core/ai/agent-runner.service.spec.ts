@@ -30,6 +30,7 @@ const glossaryFunction = {
 @Injectable()
 class GlossaryTool {
   readonly lookups: string[] = [];
+  hold?: { readonly started: () => void; readonly release: Promise<void> };
 
   @AgentFunction(glossaryFunction)
   @ToolGuide({
@@ -40,6 +41,11 @@ class GlossaryTool {
     limits: 'Only course terms are defined.'
   })
   async lookup({ term }: { term: string }): Promise<{ definition: string }> {
+    if (this.hold && term === 'mitosis') {
+      this.hold.started();
+      await this.hold.release;
+    }
+
     this.lookups.push(term);
 
     if (term === 'unlisted') throw new StudyError('not_found', 'No glossary entry');
@@ -185,48 +191,47 @@ describe('AgentRunner', () => {
   });
 
   test('runs an object agent and validates its output', async () => {
-    const agent = module.get(DefineAgent);
-
-    mock.next(agent, {
-      input: { term: 'mitosis' },
-      output: { term: 'mitosis', definition: 'Division of a nucleus' }
-    });
+    nativeModel.reply({ object: { term: 'mitosis', definition: 'Division of a nucleus' } });
 
     await expect(module.get(AgentRunner).run(DefineAgent, { term: 'mitosis' })).resolves.toEqual({
       term: 'mitosis',
       definition: 'Division of a nucleus'
     });
-    mock.verify();
+    expect(nativeModel.calls).toHaveLength(1);
   });
 
   test('runs the real tool a text agent calls', async () => {
-    const agent = module.get(TutorAgent);
-
-    mock.next(agent, {
-      input: { question: 'What is mitosis?' },
-      output: 'Mitosis divides the nucleus.',
-      tools: [{ name: 'glossary', params: { term: 'mitosis' } }]
-    });
+    nativeModel.reply(
+      { toolCalls: [{ name: 'glossary', input: { term: 'mitosis' } }] },
+      'Mitosis divides the nucleus.'
+    );
 
     await expect(
       module.get(AgentRunner).run(TutorAgent, { question: 'What is mitosis?' })
     ).resolves.toBe('Mitosis divides the nucleus.');
     expect(module.get(GlossaryTool).lookups).toEqual(['mitosis']);
-    mock.verify();
+    expect(nativeModel.lastCall?.toolResults).toEqual([
+      expect.objectContaining({ toolName: 'glossary', output: expect.anything() })
+    ]);
   });
 
   test('executes tools from the same model response in the requested order', async () => {
     const input = { question: 'Compare mitosis and meiosis.' };
     const announced = Promise.withResolvers<void>();
     const glossary = module.get(GlossaryTool);
-    const planned = mock.next(module.get(TutorAgent), {
-      input,
-      output: 'Compared.',
-      tools: [
-        { name: 'glossary', params: { term: 'mitosis' }, hold: true },
-        { name: 'glossary', params: { term: 'meiosis' } }
-      ]
-    });
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+
+    glossary.hold = { started: started.resolve, release: release.promise };
+    nativeModel.reply(
+      {
+        toolCalls: [
+          { name: 'glossary', input: { term: 'mitosis' } },
+          { name: 'glossary', input: { term: 'meiosis' } }
+        ]
+      },
+      'Compared.'
+    );
     let starts = 0;
     const reply = module.get(AgentRunner).run(TutorAgent, input, {
       onProgress(event) {
@@ -234,23 +239,21 @@ describe('AgentRunner', () => {
       }
     });
 
-    await Promise.all([planned.tools[0]!.called, announced.promise]);
+    await Promise.all([started.promise, announced.promise]);
     expect(glossary.lookups).toEqual([]);
-    planned.tools[0]!.release();
+    release.resolve();
     await expect(reply).resolves.toBe('Compared.');
     expect(glossary.lookups).toEqual(['mitosis', 'meiosis']);
-    mock.verify();
   });
 
   test('reports the public tool failure and rejects the reply', async () => {
     const input = { question: 'What does unlisted mean?' };
     const progress: AgentUpdate[] = [];
 
-    mock.next(module.get(TutorAgent), {
-      input,
-      output: 'A later model reply.',
-      tools: [{ name: 'glossary', params: { term: 'unlisted' } }]
-    });
+    nativeModel.reply(
+      { toolCalls: [{ name: 'glossary', input: { term: 'unlisted' } }] },
+      'A later model reply.'
+    );
 
     await expect(
       module
@@ -263,7 +266,7 @@ describe('AgentRunner', () => {
       outcome: 'failure',
       errorKind: 'not_found'
     });
-    mock.verify();
+    expect(nativeModel.calls).toHaveLength(1);
   });
 
   test('runs plain Nest agent functions in order through the tool interceptor', async () => {
@@ -339,17 +342,15 @@ describe('AgentRunner', () => {
   });
 
   test('sends PDF and image file parts in the user message', async () => {
-    const agent = module.get(ReadingAgent);
     const pdf = new TextEncoder().encode('%PDF-1.7').toBase64();
     const image = Uint8Array.of(0x89, 0x50, 0x4e, 0x47).toBase64();
 
-    mock.next(agent, { input: { pdf, image }, output: { text: 'Two pages' } });
+    nativeModel.reply({ object: { text: 'Two pages' } });
 
     await expect(module.get(AgentRunner).run(ReadingAgent, { pdf, image })).resolves.toEqual({
       text: 'Two pages'
     });
-    expect(invocations.map((call) => call.prompt)).toEqual([agent.prompt({ pdf, image })]);
-    expect(prompts).toMatchObject([
+    expect(nativeModel.calls.map(({ options }) => options.prompt)).toMatchObject([
       [
         { role: 'system' },
         {
@@ -367,22 +368,16 @@ describe('AgentRunner', () => {
         }
       ]
     ]);
-    mock.verify();
   });
 
   test('sends a text prompt as the user message', async () => {
-    mock.next(module.get(DefineAgent), {
-      input: { term: 'mitosis' },
-      output: { term: 'mitosis', definition: 'Division of a nucleus' }
-    });
+    nativeModel.reply({ object: { term: 'mitosis', definition: 'Division of a nucleus' } });
 
     await module.get(AgentRunner).run(DefineAgent, { term: 'mitosis' });
 
-    expect(invocations.map((call) => call.prompt)).toEqual(['Define mitosis']);
-    expect(prompts).toMatchObject([
+    expect(nativeModel.calls.map(({ options }) => options.prompt)).toMatchObject([
       [{ role: 'system' }, { role: 'user', content: [{ type: 'text', text: 'Define mitosis' }] }]
     ]);
-    mock.verify();
   });
 
   test('rejects invalid input before any model call', async () => {
@@ -393,7 +388,6 @@ describe('AgentRunner', () => {
 
     expect(failure).toBeInstanceOf(StudyError);
     expect((failure as StudyError).kind).toBe('invalid_input');
-    mock.verify();
+    expect(nativeModel.calls).toHaveLength(0);
   });
-
 });

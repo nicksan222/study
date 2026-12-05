@@ -1,7 +1,8 @@
-import { test } from '@study/testing';
 import { sql } from 'drizzle-orm';
 
 import type { Db } from '../../src/core/database/index.ts';
+import { test } from './database.fixture.ts';
+import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 
 type Databases = (migrationsFolder?: string) => Promise<{ open(): Promise<Db> }>;
 
@@ -26,51 +27,51 @@ async function fixture(databases: Databases, run: (db: Db) => void) {
   }
 }
 
-test.server.stable(
-  'explicit attachment selection crosses collections and still rejects missing sources',
-  async ({ databases, assert: assertions }: test.server.Context) => {
-    const assert: test.Assert = assertions;
+test('explicit attachment selection crosses collections and still rejects missing sources', async ({
+  databases,
+  assert: assertions
+}: DatabaseContext) => {
+  const assert: DatabaseAssert = assertions;
 
-    return await fixture(databases, (db) => {
+  return await fixture(databases, (db) => {
+    db.exec(
+      "INSERT INTO message_parts(message_id,ordinal,source_id,source_name,source_kind) VALUES(1,1,2,'Shared','text')"
+    );
+    assert.throws(() =>
       db.exec(
-        "INSERT INTO message_parts(message_id,ordinal,source_id,source_name,source_kind) VALUES(1,1,2,'Shared','text')"
-      );
-      assert.throws(() =>
-        db.exec(
-          "INSERT INTO message_parts(message_id,ordinal,source_id,source_name,source_kind) VALUES(1,2,999,'Missing','text')"
-        )
-      );
-      db.exec('UPDATE sources SET project_id=NULL WHERE id=1');
-      assert.strictEqual(
-        db.orm.get(sql`SELECT source_id FROM message_parts WHERE id=1`)?.source_id,
-        1n
-      );
-    });
-  }
-);
+        "INSERT INTO message_parts(message_id,ordinal,source_id,source_name,source_kind) VALUES(1,2,999,'Missing','text')"
+      )
+    );
+    db.exec('UPDATE sources SET project_id=NULL WHERE id=1');
+    assert.strictEqual(
+      db.orm.get(sql`SELECT source_id FROM message_parts WHERE id=1`)?.source_id,
+      1n
+    );
+  });
+});
 
-test.server.stable(
-  'source cleanup and note or project cascades remain possible',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+test('source cleanup and note or project cascades remain possible', async ({
+  databases,
+  assert: assertions,
+  expect
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    await fixture(databases, (db) => {
-      db.exec('DELETE FROM sources WHERE id=1');
-      assert.strictEqual(
-        db.orm.get<{ source_id: bigint | null }>(
-          sql`SELECT source_id FROM message_parts WHERE id=1`
-        )?.source_id,
-        null
-      );
-    });
-    await fixture(databases, (db) => {
-      db.exec('DELETE FROM notes WHERE id=1');
-      assert.strictEqual(db.orm.get(sql`SELECT id FROM message_parts WHERE id=1`), undefined);
-    });
-    await fixture(databases, (db) => {
-      db.exec('DELETE FROM projects WHERE id=1');
-      assert.strictEqual(db.orm.get(sql`SELECT id FROM message_parts WHERE id=1`)?.id, 1n);
-      expect(db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    });
-  }
-);
+  await fixture(databases, (db) => {
+    db.exec('DELETE FROM sources WHERE id=1');
+    assert.strictEqual(
+      db.orm.get<{ source_id: bigint | null }>(sql`SELECT source_id FROM message_parts WHERE id=1`)
+        ?.source_id,
+      null
+    );
+  });
+  await fixture(databases, (db) => {
+    db.exec('DELETE FROM notes WHERE id=1');
+    assert.strictEqual(db.orm.get(sql`SELECT id FROM message_parts WHERE id=1`), undefined);
+  });
+  await fixture(databases, (db) => {
+    db.exec('DELETE FROM projects WHERE id=1');
+    assert.strictEqual(db.orm.get(sql`SELECT id FROM message_parts WHERE id=1`)?.id, 1n);
+    expect(db.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+  });
+});

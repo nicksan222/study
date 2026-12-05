@@ -1,5 +1,6 @@
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { TestingModuleBuilder } from '@nestjs/testing';
 import { createStudyClient } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
@@ -63,6 +64,8 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly clock?: Clock;
   /** Providers replaced for this application, such as a strategy that would reach the network. */
   readonly overrides?: readonly TestOverride[];
+  /** Applies native Nest test overrides before compilation. */
+  readonly configure?: (builder: TestingModuleBuilder) => void;
   /** A registered speech model to dictate with instead of the default one. */
   readonly speechModelId?: string;
   /** Delivers speech model downloads instead of the network. */
@@ -132,6 +135,7 @@ async function listenTestApp(options: ResolvedOptions) {
     clock,
     port,
     overrides = [],
+    configure,
     speechModelId,
     speechFetch,
     ai,
@@ -168,6 +172,8 @@ async function listenTestApp(options: ResolvedOptions) {
 
   for (const { provide, useValue } of overrides)
     builder = builder.overrideProvider(provide).useValue(useValue);
+
+  configure?.(builder);
 
   const module = await builder.compile();
   const app = module.createNestApplication(applicationOptions);

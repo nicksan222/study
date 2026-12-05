@@ -16,10 +16,7 @@ function workspaceFile(path: string, files: readonly string[]): boolean {
 }
 
 function databaseScenarioOwnerPath(path: string): boolean {
-  return workspaceFile(path, [
-    'apps/server/test/database/scenarios.ts',
-    'apps/server/test/database/setup.ts'
-  ]);
+  return workspaceFile(path, ['apps/server/test/database/database.fixture.ts']);
 }
 
 function coreTestOwnerPath(path: string): boolean {

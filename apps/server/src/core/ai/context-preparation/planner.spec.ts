@@ -3,7 +3,7 @@ import type { Document } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { planSourcePassages, serializedBytes } from './planner.ts';
+import { planSourcePassages, serializedBytes, splitTextRanges } from './planner.ts';
 
 const page: Document = {
   blocks: [plainBlock('paragraph', 'Mitochondria produce ATP.', { type: 'authored' })],
@@ -43,4 +43,14 @@ describe('planSourcePassages', () => {
       '{"versionId":"9007199254740993"}'.length
     );
   });
+});
+
+test('keeps a Unicode surrogate pair together while splitting bounded passages', () => {
+  const text = 'a🧬b';
+
+  expect(splitTextRanges(text, 2).map(({ start, end }) => text.slice(start, end))).toEqual([
+    'a',
+    '🧬',
+    'b'
+  ]);
 });

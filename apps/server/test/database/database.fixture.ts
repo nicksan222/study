@@ -1,9 +1,12 @@
-import { createTestResources } from '@study/testing/resources';
-import { createTestApi, test as baseTest } from '@study/testing/vitest';
+import { createTestResources, temporaryDirectory } from '@study/testing/resources';
+import { assert, test as vitest } from 'vite-plus/test';
+import type { TestAPI, TestContext } from 'vite-plus/test';
 
 import { createTestDatabase } from './test-database.ts';
 
-const runner = baseTest.unit.stable
+export const test = vitest
+  .extend('assert', () => assert)
+  .extend('temporaryDirectory', () => temporaryDirectory)
   .extend('resources', async ({ task: _task }, { onCleanup }) => {
     const resources = createTestResources();
 
@@ -29,8 +32,7 @@ const runner = baseTest.unit.stable
   .extend('db', async ({ database }) => database.open())
   .extend('createTestDatabase', { scope: 'worker' }, () => createTestDatabase);
 
-/** Database tests expose shared unit fixtures and isolated SQLite fixtures. */
-export const test = {
-  unit: baseTest.unit,
-  server: createTestApi(runner)
-};
+export type DatabaseAssert = typeof assert;
+
+export type DatabaseContext =
+  typeof test extends TestAPI<infer Fixtures> ? TestContext & Fixtures : never;

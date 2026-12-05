@@ -1,28 +1,50 @@
+import { Test } from '@nestjs/testing';
+import { createStudyClient } from '@study/contracts';
+import type { StudyClient } from '@study/contracts';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
+import { AppModule } from '../src/app.module.ts';
+import { applicationOptions, listen } from '../src/bootstrap.ts';
+import type { StudyServer } from '../src/bootstrap.ts';
 import { temporaryDatabase, removeDatabase } from '../src/core/workflows/testing/database-files.ts';
 import { createTestApp, TestClock } from './testing/create-test-app.ts';
-import type { TestApp } from './testing/create-test-app.ts';
 
-let app: TestApp;
+let app: StudyServer;
+
+let client: StudyClient;
+
+const databasePath = temporaryDatabase();
 
 beforeAll(async () => {
-  app = await createTestApp();
+  const module = await Test.createTestingModule({
+    imports: [AppModule.forRoot({ databasePath })]
+  }).compile();
+
+  app = await listen(module.createNestApplication(applicationOptions));
+  client = createStudyClient({ url: app.url });
 });
 
-afterAll(() => app.close());
+afterAll(async () => {
+  try {
+    await app?.close();
+  } finally {
+    await removeDatabase(databasePath);
+  }
+});
 
 describe('every procedure group answers over HTTP', () => {
   test.each([
-    ['auth', () => app.client.auth.status({})],
-    ['integrations', () => app.client.integrations.providers({})],
-    ['notes', () => app.client.notes.count({})],
-    ['projects', () => app.client.projects.list({ limit: 1 })],
-    ['recordings', () => app.client.recordings.list({ limit: 1 })],
-    ['settings', () => app.client.settings.workspacePreferences({})],
-    ['themes', () => app.client.themes.selectedTheme({})],
-    ['voice', () => app.client.voice.status({})],
-    ['workflows', () => app.client.workflows.executions({ limit: 1 })]
+    ['auth', () => client.auth.status({})],
+    ['integrations', () => client.integrations.providers({})],
+    ['notes', () => client.notes.count({})],
+    ['projects', () => client.projects.list({ limit: 1 })],
+    ['recordings', () => client.recordings.list({ limit: 1 })],
+    ['settings', () => client.settings.workspacePreferences({})],
+    ['sources', () => client.sources.conversionStrategies({})],
+    ['system', () => client.system.health({})],
+    ['themes', () => client.themes.selectedTheme({})],
+    ['voice', () => client.voice.status({})],
+    ['workflows', () => client.workflows.executions({ limit: 1 })]
   ] as const)('%s', async (_group, call) => {
     await expect(call()).resolves.toBeDefined();
   });

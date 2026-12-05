@@ -1,25 +1,15 @@
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { ChatGptSignInService } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
+import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
+import { HttpFetch } from '../core/http/http-fetch.service.ts';
 import { AuthRepository } from './auth.repository.ts';
 import { AuthService } from './auth.service.ts';
-
-const apps: TestApp[] = [];
-
-async function open() {
-  const app = await createTestApp();
-
-  apps.push(app);
-
-  return app;
-}
-
-afterEach(async () => {
-  await Promise.all(apps.splice(0).map((app) => app.close()));
-});
 
 const account = {
   subject: 'user-1',
@@ -29,16 +19,34 @@ const account = {
   email: 'person@example.com'
 };
 
-function persistAccount(app: TestApp) {
-  app
-    .get(DatabaseService)
-    .transaction([], (tx) => app.get(AuthRepository).saveAccount(tx, account));
-}
-
 describe('AuthService', () => {
-  test('starts signed out and refuses to rotate a token nobody saved', async () => {
-    const auth = (await open()).get(AuthService);
+  let module: TestingModule | undefined;
+  let auth: AuthService;
+  let database: DatabaseService;
+  let repository: AuthRepository;
+  let exchange: HttpFetch['fetch'];
 
+  beforeEach(async () => {
+    exchange = () => Promise.reject(new Error('Unexpected token exchange'));
+    module = await Test.createTestingModule({
+      imports: [DatabaseTestingModule.forRoot()],
+      providers: [AuthService, AuthRepository, ChatGptSignInService, HttpFetch]
+    })
+      .overrideProvider(HttpFetch)
+      .useValue({ fetch: (input, init) => exchange(input, init) } satisfies HttpFetch)
+      .compile();
+    await module.init();
+    auth = module.get(AuthService);
+    database = module.get(DatabaseService);
+    repository = module.get(AuthRepository);
+  });
+
+  afterEach(async () => {
+    await module?.close();
+    module = undefined;
+  });
+
+  test('starts signed out and refuses to rotate a token nobody saved', () => {
     expect(auth.status()).toStrictEqual({ signedIn: false, email: null, sharing: false });
     expect(auth.publicAccount()).toBeUndefined();
     expect(() => auth.rotateRefreshToken({ previous: account, token: 'next' })).toThrow(
@@ -47,7 +55,6 @@ describe('AuthService', () => {
   });
 
   test('cancelling only affects the pending attempt and closes its listener', async () => {
-    const auth = (await open()).get(AuthService);
     const attempt = auth.startSignIn({ reconsent: false });
     const redirect = new URL(new URL(attempt.url).searchParams.get('redirect_uri') ?? '');
     const finishing = auth.finishSignIn({ attemptId: attempt.attemptId });
@@ -64,24 +71,61 @@ describe('AuthService', () => {
     await expect(fetch(redirect)).rejects.toThrow();
   });
 
-  test('closing the app cancels a pending attempt', async () => {
-    const app = await open();
-    const auth = app.get(AuthService);
+  test('closing the Nest context cancels a pending attempt', async () => {
     const attempt = auth.startSignIn({ reconsent: false });
     const finishing = auth.finishSignIn({ attemptId: attempt.attemptId }).then(
       () => undefined,
       (error: unknown) => error
     );
 
-    await app.close();
+    await module!.close();
+    module = undefined;
     expect(await finishing).toMatchObject({ kind: 'cancelled' });
   });
 
-  test('a saved account rotates idempotently and signs out', async () => {
-    const app = await open();
-    const auth = app.get(AuthService);
+  test('commits the account and advances the auth revision when sign-in finishes', async () => {
+    const attempt = auth.startSignIn({ callbackUrl: 'http://127.0.0.1:49152/auth/callback' });
+    const authorization = new URL(attempt.url);
+    const revision = database.revisions().scopes.auth ?? 0n;
+    const claims = {
+      iss: authorization.origin,
+      aud: account.clientId,
+      sub: account.subject,
+      email: account.email,
+      nonce: authorization.searchParams.get('nonce'),
+      exp: Number(module!.get(Clock).unixSeconds()) + 60
+    };
+    const payload = new TextEncoder()
+      .encode(JSON.stringify(claims))
+      .toBase64({ alphabet: 'base64url', omitPadding: true });
 
-    persistAccount(app);
+    exchange = () =>
+      Promise.resolve(
+        Response.json({
+          id_token: `part.${payload}.part`,
+          access_token: 'access',
+          refresh_token: account.refreshToken,
+          scope: 'chatgpt.tokens.use.direct'
+        })
+      );
+    const callback = new URLSearchParams({
+      state: authorization.searchParams.get('state')!,
+      code: 'granted',
+      client_id: account.clientId
+    });
+
+    expect(auth.receiveSignInCallback(callback)).toBe(true);
+    await expect(auth.finishSignIn({ attemptId: attempt.attemptId })).resolves.toStrictEqual({
+      signedIn: true,
+      email: account.email,
+      sharing: true
+    });
+    expect(database.read((tx) => repository.account(tx))).toStrictEqual(account);
+    expect(database.revisions().scopes.auth).toBe(revision + 1n);
+  });
+
+  test('a saved account rotates idempotently and signs out', async () => {
+    database.transaction([], (tx) => repository.saveAccount(tx, account));
     expect(auth.publicAccount()).toStrictEqual({
       subject: 'user-1',
       email: 'person@example.com',
@@ -97,26 +141,18 @@ describe('AuthService', () => {
     expect(auth.status().signedIn).toBe(false);
   });
 
-  test('a failed sign-out keeps the account', async () => {
-    const app = await open();
-    const auth = app.get(AuthService);
-
-    persistAccount(app);
-    app
-      .get(DatabaseService)
-      .transaction([], (tx) =>
-        tx.orm.run(
-          sql`CREATE TRIGGER keep_account BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'kept'); END`
-        )
-      );
+  test('a failed sign-out keeps the account', () => {
+    database.transaction([], (tx) => repository.saveAccount(tx, account));
+    database.transaction([], (tx) =>
+      tx.orm.run(
+        sql`CREATE TRIGGER keep_account BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'kept'); END`
+      )
+    );
     expect(() => auth.signOut()).toThrow();
     expect(auth.status().signedIn).toBe(true);
   });
 
-  test('API keys are stored privately and never enter a backup', async () => {
-    const app = await open();
-    const auth = app.get(AuthService);
-    const database = app.get(DatabaseService);
+  test('API keys are stored privately and never enter a backup', () => {
     const generation = auth.credentialGeneration();
 
     auth.saveApiKey({ provider: 'anthropic', apiKey: 'secret' });
@@ -137,22 +173,4 @@ describe('AuthService', () => {
     auth.saveApiKey({ provider: 'google', apiKey: null });
     expect(() => auth.apiKey('google')).toThrow(expect.objectContaining({ kind: 'auth' }));
   });
-});
-
-test('procedures report status and configured providers without secrets', async () => {
-  const { client } = await open();
-
-  expect(await client.auth.status({})).toStrictEqual({
-    signedIn: false,
-    email: null,
-    sharing: false
-  });
-  await expect(client.auth.saveApiKey({ provider: 'groq', apiKey: ' ' })).rejects.toMatchObject({
-    kind: 'invalid_input'
-  });
-  await client.auth.saveApiKey({ provider: 'groq', apiKey: 'secret' });
-  const providers = await client.auth.providers({});
-
-  expect(providers.find((provider) => provider.id === 'groq')?.configured).toBe(true);
-  expect(JSON.stringify(providers)).not.toContain('secret');
 });

@@ -1,7 +1,8 @@
-import { test } from '@study/testing';
 import { sql } from 'drizzle-orm';
 
 import type { Db } from '../../src/core/database/index.ts';
+import { test } from './database.fixture.ts';
+import type { DatabaseAssert } from './database.fixture.ts';
 
 type Databases = () => Promise<{ open(): Promise<Db>; cleanup(): Promise<void> }>;
 
@@ -110,32 +111,29 @@ const mutations = [
 ] as const;
 
 for (const [name, mutation, retained] of mutations)
-  test.server.stable(
-    `authored generation receipt rejects ${name}`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+  test(`authored generation receipt rejects ${name}`, async ({ databases, assert: assertions }) => {
+    const assert: DatabaseAssert = assertions;
 
-      const f = await fixture(databases);
+    const f = await fixture(databases);
 
-      try {
-        assert.throws(() => {
-          if (mutation) f.db.exec(mutation);
+    try {
+      assert.throws(() => {
+        if (mutation) f.db.exec(mutation);
 
-          if (retained) retain(f.db);
+        if (retained) retain(f.db);
 
-          receipt(f.db);
-        });
-        assert.strictEqual(
-          f.db.orm.get(
-            "SELECT result_version_id FROM page_generation_requests WHERE id='document/capture'"
-          )?.result_version_id,
-          null
-        );
-      } finally {
-        await f.close();
-      }
+        receipt(f.db);
+      });
+      assert.strictEqual(
+        f.db.orm.get(
+          "SELECT result_version_id FROM page_generation_requests WHERE id='document/capture'"
+        )?.result_version_id,
+        null
+      );
+    } finally {
+      await f.close();
     }
-  );
+  });
 
 const invalidCaptures = [
   [
@@ -179,59 +177,57 @@ const invalidCaptures = [
 ] as const;
 
 for (const [name, patch] of invalidCaptures)
-  test.server.stable(
-    `authored first receipt rejects ${name}`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+  test(`authored first receipt rejects ${name}`, async ({ databases, assert: assertions }) => {
+    const assert: DatabaseAssert = assertions;
 
-      const f = await fixture(databases, patch);
-
-      try {
-        retain(f.db);
-        assert.throws(() => receipt(f.db));
-      } finally {
-        await f.close();
-      }
-    }
-  );
-
-test.server.stable(
-  'an exact retained authored proposal commits one immutable result without publishing its draft',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const f = await fixture(databases);
+    const f = await fixture(databases, patch);
 
     try {
       retain(f.db);
-      receipt(f.db);
-      assert.strictEqual(
-        f.db.orm.get('SELECT status FROM page_versions WHERE id=4')?.status,
-        'draft'
-      );
-      assert.strictEqual(
-        f.db.orm.get(
-          "SELECT id FROM page_versions WHERE page_id=1 AND status='published' ORDER BY number DESC LIMIT 1"
-        )?.id,
-        3n
-      );
-
-      for (const mutation of [
-        "UPDATE page_generation_requests SET result_version_id=5 WHERE id='document/capture'",
-        "DELETE FROM page_generation_requests WHERE id='document/capture'",
-        'DELETE FROM page_proposals',
-        "UPDATE blocks SET text='forged' WHERE document_id=4",
-        'DELETE FROM page_inputs WHERE version_id=4',
-        'DELETE FROM page_version_parents WHERE version_id=4'
-      ])
-        assert.throws(() => f.db.exec(mutation));
-
-      expect(f.db.orm.all('PRAGMA foreign_key_check')).toStrictEqual([]);
+      assert.throws(() => receipt(f.db));
     } finally {
       await f.close();
     }
+  });
+
+test('an exact retained authored proposal commits one immutable result without publishing its draft', async ({
+  databases,
+  assert: assertions,
+  expect
+}) => {
+  const assert: DatabaseAssert = assertions;
+
+  const f = await fixture(databases);
+
+  try {
+    retain(f.db);
+    receipt(f.db);
+    assert.strictEqual(
+      f.db.orm.get('SELECT status FROM page_versions WHERE id=4')?.status,
+      'draft'
+    );
+    assert.strictEqual(
+      f.db.orm.get(
+        "SELECT id FROM page_versions WHERE page_id=1 AND status='published' ORDER BY number DESC LIMIT 1"
+      )?.id,
+      3n
+    );
+
+    for (const mutation of [
+      "UPDATE page_generation_requests SET result_version_id=5 WHERE id='document/capture'",
+      "DELETE FROM page_generation_requests WHERE id='document/capture'",
+      'DELETE FROM page_proposals',
+      "UPDATE blocks SET text='forged' WHERE document_id=4",
+      'DELETE FROM page_inputs WHERE version_id=4',
+      'DELETE FROM page_version_parents WHERE version_id=4'
+    ])
+      assert.throws(() => f.db.exec(mutation));
+
+    expect(f.db.orm.all('PRAGMA foreign_key_check')).toStrictEqual([]);
+  } finally {
+    await f.close();
   }
-);
+});
 
 for (const [name, operation, outcome, current, result] of [
   ['draft apply result', 'apply', 'applied', 3, 4],
@@ -240,60 +236,57 @@ for (const [name, operation, outcome, current, result] of [
   ['draft independent result', 'keep', 'kept', 3, 4],
   ['unchanged target retained as independent', 'keep', 'kept', 3, 3]
 ] as const)
-  test.server.stable(
-    `authored proposal receipts reject ${name}`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
+  test(`authored proposal receipts reject ${name}`, async ({ databases, assert: assertions }) => {
+    const assert: DatabaseAssert = assertions;
 
-      const f = await fixture(databases);
-
-      try {
-        retain(f.db);
-        receipt(f.db);
-        assert.throws(() =>
-          f.db.orm.run(
-            sql`INSERT INTO page_proposal_receipts(key,request_id,operation,intent,outcome,current_version_id,result_version_id) VALUES('forged','document/capture',${operation},'{}',${outcome},${current},${result})`
-          )
-        );
-      } finally {
-        await f.close();
-      }
-    }
-  );
-
-for (const result of [1, 3, 5])
-  test.server.stable(
-    `generation cannot claim unrelated authored result ${result}`,
-    async ({ databases, assert: assertions }) => {
-      const assert: test.Assert = assertions;
-
-      const f = await fixture(databases);
-
-      try {
-        retain(f.db);
-        assert.throws(() =>
-          f.db.orm.run(
-            sql`UPDATE page_generation_requests SET result_version_id=${result} WHERE id='document/capture'`
-          )
-        );
-      } finally {
-        await f.close();
-      }
-    }
-  );
-
-test.server.stable(
-  'authored generation cannot claim another note as its publication metadata',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const f = await fixture(databases, {}, 2);
+    const f = await fixture(databases);
 
     try {
       retain(f.db);
-      assert.throws(() => receipt(f.db));
+      receipt(f.db);
+      assert.throws(() =>
+        f.db.orm.run(
+          sql`INSERT INTO page_proposal_receipts(key,request_id,operation,intent,outcome,current_version_id,result_version_id) VALUES('forged','document/capture',${operation},'{}',${outcome},${current},${result})`
+        )
+      );
     } finally {
       await f.close();
     }
+  });
+
+for (const result of [1, 3, 5])
+  test(`generation cannot claim unrelated authored result ${result}`, async ({
+    databases,
+    assert: assertions
+  }) => {
+    const assert: DatabaseAssert = assertions;
+
+    const f = await fixture(databases);
+
+    try {
+      retain(f.db);
+      assert.throws(() =>
+        f.db.orm.run(
+          sql`UPDATE page_generation_requests SET result_version_id=${result} WHERE id='document/capture'`
+        )
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
+test('authored generation cannot claim another note as its publication metadata', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
+
+  const f = await fixture(databases, {}, 2);
+
+  try {
+    retain(f.db);
+    assert.throws(() => receipt(f.db));
+  } finally {
+    await f.close();
   }
-);
+});

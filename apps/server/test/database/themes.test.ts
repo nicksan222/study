@@ -1,8 +1,9 @@
 import { themeColorKeys } from '@study/contracts';
-import { test } from '@study/testing';
 import { parseTheme } from '@study/theme';
 
 import { themes } from '../../src/core/database/schema.ts';
+import { test } from './database.fixture.ts';
+import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 
 function luminance(hex: string) {
   const channels = [1, 3, 5].map((offset) => {
@@ -20,42 +21,41 @@ function contrast(a: string, b: string) {
   return (values[0]! + 0.05) / (values[1]! + 0.05);
 }
 
-test.server.stable(
-  'the curated catalog includes complete accessible light and dark palettes',
-  async ({ databases, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+test('the curated catalog includes complete accessible light and dark palettes', async ({
+  databases,
+  assert: assertions,
+  expect
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    const location = await databases();
-    const db = await location.open();
+  const location = await databases();
+  const db = await location.open();
 
-    const catalog = db.orm.select().from(themes).all();
+  const catalog = db.orm.select().from(themes).all();
 
-    for (const id of ['tokyo-night', 'catppuccin', 'rose-pine', 'nord']) {
-      const row = catalog.find((theme) => theme.id === id);
+  for (const id of ['tokyo-night', 'catppuccin', 'rose-pine', 'nord']) {
+    const row = catalog.find((theme) => theme.id === id);
 
-      assert.ok(row?.builtin, id);
-      const theme = parseTheme(JSON.stringify(row.definition));
+    assert.ok(row?.builtin, id);
+    const theme = parseTheme(JSON.stringify(row.definition));
 
-      for (const mode of ['light', 'dark'] as const) {
-        const colors = theme[mode]!;
+    for (const mode of ['light', 'dark'] as const) {
+      const colors = theme[mode]!;
 
-        expect(Object.keys(colors).sort(), `${id} ${mode}`).toStrictEqual(
-          [...themeColorKeys].sort()
-        );
+      expect(Object.keys(colors).sort(), `${id} ${mode}`).toStrictEqual([...themeColorKeys].sort());
 
-        verifyContrast({ assert }, colors, id, mode);
-      }
+      verifyContrast({ assert }, colors, id, mode);
     }
   }
-);
+});
 
 function verifyContrast(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
+  { assert: assertions }: Pick<DatabaseContext, 'assert'>,
   colors: NonNullable<ReturnType<typeof parseTheme>['light']>,
   id: string,
   mode: string
 ) {
-  const assert: test.Assert = assertions;
+  const assert: DatabaseAssert = assertions;
 
   for (const [foreground, background] of [
     ['foreground', 'background'],

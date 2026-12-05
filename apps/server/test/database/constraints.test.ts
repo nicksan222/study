@@ -1,16 +1,17 @@
 import { versionIdSchema } from '@study/contracts';
-import { test } from '@study/testing';
 import { eq, sql } from 'drizzle-orm';
 
 import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
+import { test } from './database.fixture.ts';
+import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 
 function assertThrowsMatching(
-  { assert: assertions }: Pick<test.server.Context, 'assert'>,
+  { assert: assertions }: Pick<DatabaseContext, 'assert'>,
   run: () => unknown,
   matches: (error: unknown) => boolean
 ) {
-  const assert: test.Assert = assertions;
+  const assert: DatabaseAssert = assertions;
 
   try {
     run();
@@ -95,207 +96,208 @@ function checkViolation(error: unknown): boolean {
   );
 }
 
-test.server.stable(
-  'message instructions are nullable but otherwise nonblank and bounded',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('message instructions are nullable but otherwise nonblank and bounded', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    const { db, version } = await newDb(databases);
+  const { db, version } = await newDb(databases);
 
-    assert.strictEqual(version.instruction, null);
+  assert.strictEqual(version.instruction, null);
 
-    for (const instruction of ['', '   ', '\t\n\r', '\u00a0\u2003\ufeff', 'x'.repeat(100001)])
-      assertThrowsMatching(
-        { assert },
-        () =>
-          db
-            .update(schema.message_versions)
-            .set({ origin: 'instruction', instruction })
-            .where(eq(schema.message_versions.id, version.id))
-            .run(),
-        checkViolation
-      );
+  for (const instruction of ['', '   ', '\t\n\r', '\u00a0\u2003\ufeff', 'x'.repeat(100001)])
+    assertThrowsMatching(
+      { assert },
+      () =>
+        db
+          .update(schema.message_versions)
+          .set({ origin: 'instruction', instruction })
+          .where(eq(schema.message_versions.id, version.id))
+          .run(),
+      checkViolation
+    );
 
-    db.update(schema.message_versions)
-      .set({ origin: 'instruction', instruction: 'x'.repeat(100000) })
-      .where(eq(schema.message_versions.id, version.id))
-      .run();
-    assert.strictEqual(
-      db.select().from(schema.message_versions).get()?.instruction?.length,
-      100000
+  db.update(schema.message_versions)
+    .set({ origin: 'instruction', instruction: 'x'.repeat(100000) })
+    .where(eq(schema.message_versions.id, version.id))
+    .run();
+  assert.strictEqual(db.select().from(schema.message_versions).get()?.instruction?.length, 100000);
+});
+
+test('message citations enforce unsigned 32 bit positive markers', async ({
+  databases,
+  assert: assertions
+}) => {
+  const assert: DatabaseAssert = assertions;
+
+  const { db, version } = await newDb(databases);
+  const citation = { source_name: 'N', anchor: '{}', quote: 'Quote' };
+
+  for (const marker of [0n, -1n, 4294967296n]) {
+    assertThrowsMatching(
+      { assert },
+      () =>
+        db
+          .insert(schema.citations)
+          .values({ ...citation, version_id: version.id, marker })
+          .run(),
+      checkViolation
     );
   }
-);
 
-test.server.stable(
-  'message citations enforce unsigned 32 bit positive markers',
-  async ({ databases, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const { db, version } = await newDb(databases);
-    const citation = { source_name: 'N', anchor: '{}', quote: 'Quote' };
-
-    for (const marker of [0n, -1n, 4294967296n]) {
-      assertThrowsMatching(
-        { assert },
-        () =>
-          db
-            .insert(schema.citations)
-            .values({ ...citation, version_id: version.id, marker })
-            .run(),
-        checkViolation
-      );
-    }
-
-    for (const marker of [1n, 4294967295n]) {
-      db.insert(schema.citations)
-        .values({ ...citation, version_id: version.id, marker })
-        .run();
-    }
-
-    assert.strictEqual(db.select().from(schema.citations).all().length, 2);
+  for (const marker of [1n, 4294967295n]) {
+    db.insert(schema.citations)
+      .values({ ...citation, version_id: version.id, marker })
+      .run();
   }
-);
 
-test.server.stable(
-  'fresh baseline preserves populated references and message search triggers across reopen',
-  async ({ onTestFinished, temporaryDirectory, assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
+  assert.strictEqual(db.select().from(schema.citations).all().length, 2);
+});
 
-    const folder = await temporaryDirectory({ prefix: 'study-constraint-migration-' });
-    const path = `${folder.path}/study.db`;
+test('fresh baseline preserves populated references and message search triggers across reopen', async ({
+  onTestFinished,
+  temporaryDirectory,
+  assert: assertions,
+  expect
+}) => {
+  const assert: DatabaseAssert = assertions;
 
-    onTestFinished(() => folder[Symbol.asyncDispose]());
-    const first = await Db.open(path);
-    const original = first.orm;
+  const folder = await temporaryDirectory({ prefix: 'study-constraint-migration-' });
+  const path = `${folder.path}/study.db`;
 
-    const { message, version } = seed(original);
+  onTestFinished(() => folder[Symbol.asyncDispose]());
+  const first = await Db.open(path);
+  const original = first.orm;
 
-    original
-      .update(schema.messages)
-      .set({ active_version_id: version.id })
-      .where(eq(schema.messages.id, message.id))
-      .run();
-    original
-      .insert(schema.citations)
-      .values({ version_id: version.id, marker: 1n, source_name: 'N', anchor: '{}', quote: 'Q' })
-      .run();
-    first.close();
+  const { message, version } = seed(original);
 
-    const connection = await Db.open(path);
+  original
+    .update(schema.messages)
+    .set({ active_version_id: version.id })
+    .where(eq(schema.messages.id, message.id))
+    .run();
+  original
+    .insert(schema.citations)
+    .values({ version_id: version.id, marker: 1n, source_name: 'N', anchor: '{}', quote: 'Q' })
+    .run();
+  first.close();
 
-    onTestFinished(() => connection.close());
-    const db = connection.orm;
+  const connection = await Db.open(path);
 
-    assert.strictEqual(db.select().from(schema.messages).get()?.active_version_id, version.id);
-    assert.strictEqual(db.select().from(schema.citations).all().length, 1);
-    expect(db.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-    assert.strictEqual(
-      db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'photosynthesis'`)?.rowid,
-      version.id
-    );
-    const next = db
-      .insert(schema.message_versions)
-      .values({
-        message_id: message.id,
-        number: 2n,
-        origin: 'answer',
-        status: 'complete',
-        text: 'mitochondria',
-        created_at: 1n
-      })
-      .returning()
-      .get();
+  onTestFinished(() => connection.close());
+  const db = connection.orm;
 
-    assert.strictEqual(
-      db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`)?.rowid,
-      next.id
-    );
-    db.delete(schema.message_versions).where(eq(schema.message_versions.id, next.id)).run();
-    assert.strictEqual(
-      db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`),
-      undefined
-    );
-    const pending = db
-      .insert(schema.message_versions)
-      .values({
-        message_id: message.id,
-        number: 3n,
-        origin: 'answer',
-        status: 'pending',
-        created_at: 1n
-      })
-      .returning()
-      .get();
+  assert.strictEqual(db.select().from(schema.messages).get()?.active_version_id, version.id);
+  assert.strictEqual(db.select().from(schema.citations).all().length, 1);
+  expect(db.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+  assert.strictEqual(
+    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'photosynthesis'`)?.rowid,
+    version.id
+  );
+  const next = db
+    .insert(schema.message_versions)
+    .values({
+      message_id: message.id,
+      number: 2n,
+      origin: 'answer',
+      status: 'complete',
+      text: 'mitochondria',
+      created_at: 1n
+    })
+    .returning()
+    .get();
 
-    db.update(schema.message_versions)
-      .set({ status: 'complete', text: 'chlorophyll' })
-      .where(eq(schema.message_versions.id, pending.id))
-      .run();
-    assert.strictEqual(
-      db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'chlorophyll'`)?.rowid,
-      pending.id
-    );
-  }
-);
+  assert.strictEqual(
+    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`)?.rowid,
+    next.id
+  );
+  db.delete(schema.message_versions).where(eq(schema.message_versions.id, next.id)).run();
+  assert.strictEqual(
+    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`),
+    undefined
+  );
+  const pending = db
+    .insert(schema.message_versions)
+    .values({
+      message_id: message.id,
+      number: 3n,
+      origin: 'answer',
+      status: 'pending',
+      created_at: 1n
+    })
+    .returning()
+    .get();
+
+  db.update(schema.message_versions)
+    .set({ status: 'complete', text: 'chlorophyll' })
+    .where(eq(schema.message_versions.id, pending.id))
+    .run();
+  assert.strictEqual(
+    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'chlorophyll'`)?.rowid,
+    pending.id
+  );
+});
 
 for (const table of ['message_versions'] as const)
   for (const keepLowerRow of [false, true])
-    test.server.stable(
-      `fresh baseline preserves deleted ${table} identities across reopen with ${keepLowerRow ? 'surviving rows' : 'an empty table'}`,
-      async ({ onTestFinished, temporaryDirectory, assert: assertions, expect }) => {
-        const assert: test.Assert = assertions;
+    test(`fresh baseline preserves deleted ${table} identities across reopen with ${keepLowerRow ? 'surviving rows' : 'an empty table'}`, async ({
+      onTestFinished,
+      temporaryDirectory,
+      assert: assertions,
+      expect
+    }) => {
+      const assert: DatabaseAssert = assertions;
 
-        const folder = await temporaryDirectory({ prefix: 'study-migration-sequences-' });
-        const path = `${folder.path}/study.db`;
+      const folder = await temporaryDirectory({ prefix: 'study-migration-sequences-' });
+      const path = `${folder.path}/study.db`;
 
-        onTestFinished(() => folder[Symbol.asyncDispose]());
-        const first = await Db.open(path);
-        const original = first.orm;
+      onTestFinished(() => folder[Symbol.asyncDispose]());
+      const first = await Db.open(path);
+      const original = first.orm;
 
-        const { message } = seed(original);
-        const target = schema.message_versions;
+      const { message } = seed(original);
+      const target = schema.message_versions;
 
-        original.delete(schema.message_versions).run();
-        const highest = 9007199254740993n;
-        const insert = (db: Db['orm'], ordinal: bigint, id?: bigint) => {
-          return db
-            .insert(schema.message_versions)
-            .values({
-              id: id === undefined ? undefined : versionIdSchema.parse(id),
-              message_id: message.id,
-              number: ordinal + 1n,
-              origin: 'answer',
-              status: 'complete',
-              text: 'Answer',
-              created_at: 1n
-            })
-            .returning()
-            .get().id;
-        };
-        const lower = insert(original, 0n);
+      original.delete(schema.message_versions).run();
+      const highest = 9007199254740993n;
+      const insert = (db: Db['orm'], ordinal: bigint, id?: bigint) => {
+        return db
+          .insert(schema.message_versions)
+          .values({
+            id: id === undefined ? undefined : versionIdSchema.parse(id),
+            message_id: message.id,
+            number: ordinal + 1n,
+            origin: 'answer',
+            status: 'complete',
+            text: 'Answer',
+            created_at: 1n
+          })
+          .returning()
+          .get().id;
+      };
+      const lower = insert(original, 0n);
 
-        assert.strictEqual(insert(original, 1n, highest), highest);
+      assert.strictEqual(insert(original, 1n, highest), highest);
+      original
+        .delete(target)
+        .where(sql`${target.id} = ${highest}`)
+        .run();
+
+      if (!keepLowerRow)
         original
           .delete(target)
-          .where(sql`${target.id} = ${highest}`)
+          .where(sql`${target.id} = ${lower}`)
           .run();
 
-        if (!keepLowerRow)
-          original
-            .delete(target)
-            .where(sql`${target.id} = ${lower}`)
-            .run();
+      first.close();
+      const connection = await Db.open(path);
 
-        first.close();
-        const connection = await Db.open(path);
-
-        onTestFinished(() => connection.close());
-        assert.strictEqual(
-          connection.orm.get(sql`SELECT seq FROM sqlite_sequence WHERE name = ${table}`)?.seq,
-          highest
-        );
-        assert.strictEqual(insert(connection.orm, 2n), highest + 1n);
-        expect(connection.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-      }
-    );
+      onTestFinished(() => connection.close());
+      assert.strictEqual(
+        connection.orm.get(sql`SELECT seq FROM sqlite_sequence WHERE name = ${table}`)?.seq,
+        highest
+      );
+      assert.strictEqual(insert(connection.orm, 2n), highest + 1n);
+      expect(connection.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
+    });

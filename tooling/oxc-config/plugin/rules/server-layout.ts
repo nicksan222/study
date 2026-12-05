@@ -29,8 +29,8 @@ const core = new RegExp(
 );
 
 const tests = new RegExp(
-  `^(?:app\\.e2e-spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d))?|` +
-    `database/(?:fixtures/)?${kebab}(?:\\.(?:test|d))?)\\.ts$`
+  `^(?:app\\.e2e-spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d|module))?|` +
+    `database/(?:fixtures/)?${kebab}(?:\\.(?:test|fixture|d))?)\\.ts$`
 );
 
 /** Role folders inside a feature and the suffix their files carry. */

@@ -30,6 +30,8 @@ test.unit.stable(
       'apps/server/test/notes.e2e-spec.ts': 'export {};',
       'apps/server/test/app.e2e-spec.ts': 'export {};',
       'apps/server/test/testing/create-test-app.ts': 'export {};',
+      'apps/server/test/testing/database-testing.module.ts': 'export {};',
+      'apps/server/test/database/database.fixture.ts': 'export {};',
       'apps/server/test/testing/control/router.ts': 'export {};',
       'apps/server/src/helpers.ts': 'export {};',
       'apps/server/src/core/clock.ts': 'export {};',
