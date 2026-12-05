@@ -185,10 +185,12 @@ function browserWindow({ vi }: Pick<test.unit.Context, 'vi'>) {
   return { popup, open };
 }
 
-function pendingSignIn({ vi }: Pick<test.unit.Context, 'vi'>, attemptId: string) {
+const signInAttemptId = 'eeb65470-011f-45a1-95b7-2357dd211532';
+
+function pendingSignIn({ vi }: Pick<test.unit.Context, 'vi'>) {
   vi.mocked(operations.startChatGptSignIn).mockResolvedValue({
     url: 'https://auth.openai.com/test',
-    attemptId
+    attemptId: signInAttemptId
   });
   vi.mocked(operations.finishChatGptSignIn).mockImplementation(
     (_id, signal) =>
@@ -204,7 +206,7 @@ test.unit.stable(
   async ({ fireEvent, screen, expect, waitFor, vi, rpcTestTransport, render }) => {
     const { popup, open } = browserWindow({ vi });
 
-    pendingSignIn({ vi }, 'owned-attempt');
+    pendingSignIn({ vi });
     const view = mount({ vi, rpcTestTransport, render });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
@@ -213,7 +215,7 @@ test.unit.stable(
       expect(popup.location.replace).toHaveBeenCalledWith('https://auth.openai.com/test')
     );
     await waitFor(() =>
-      expect(operations.finishChatGptSignIn).toHaveBeenCalledWith('owned-attempt')
+      expect(operations.finishChatGptSignIn).toHaveBeenCalledWith(signInAttemptId)
     );
     expect(
       screen.getByRole('status', { name: catalogs.english.AiSettingsWaiting }).tagName.toLowerCase()
@@ -223,7 +225,7 @@ test.unit.stable(
     expect(screen.queryByText(catalogs.english.AiSettingsWaiting)).not.toBeInTheDocument();
     view.unmount();
     await waitFor(() =>
-      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith('owned-attempt')
+      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId)
     );
     expect(popup.close).toHaveBeenCalled();
   }
@@ -233,7 +235,7 @@ test.unit.stable(
   'offers a recovery link when the browser blocks the sign-in tab',
   async ({ vi, fireEvent, screen, expect, waitFor, rpcTestTransport, render }) => {
     vi.spyOn(window, 'open').mockReturnValue(null);
-    pendingSignIn({ vi }, 'blocked-attempt');
+    pendingSignIn({ vi });
     mount({ vi, rpcTestTransport, render });
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
     expect(await screen.findByRole('link', { name: 'Open ChatGPT sign-in' })).toHaveAttribute(
@@ -242,7 +244,7 @@ test.unit.stable(
     );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel sign-in' }));
     await waitFor(() =>
-      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith('blocked-attempt')
+      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId)
     );
     expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
   }
@@ -266,7 +268,7 @@ test.unit.stable(
   async ({ vi, fireEvent, screen, expect, rpcTestTransport, render }) => {
     const { popup } = browserWindow({ vi });
 
-    pendingSignIn({ vi }, 'completed-attempt');
+    pendingSignIn({ vi });
     vi.mocked(operations.finishChatGptSignIn).mockImplementation(async () => {
       vi.mocked(operations.loadAiSettings).mockResolvedValue({
         settings,
@@ -289,7 +291,7 @@ test.unit.stable(
   async ({ vi, fireEvent, screen, waitFor, expect, rpcTestTransport, render }) => {
     const { popup } = browserWindow({ vi });
 
-    pendingSignIn({ vi }, 'failed-attempt');
+    pendingSignIn({ vi });
     vi.mocked(operations.finishChatGptSignIn).mockRejectedValue(new Error('Declined'));
     mount({ vi, rpcTestTransport, render });
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
@@ -307,10 +309,10 @@ test.unit.stable(
     const { popup, open } = browserWindow({ vi });
 
     open.mockReturnValueOnce(null);
-    pendingSignIn({ vi }, 'replacement-attempt');
+    pendingSignIn({ vi });
     vi.mocked(operations.startChatGptSignIn).mockResolvedValueOnce({
       url: 'https://auth.openai.com/test',
-      attemptId: 'old-attempt'
+      attemptId: 'b6f2eeb8-26f3-475b-87fb-576c2ff4ea46'
     });
     let rejectOld!: (error: Error) => void;
 
@@ -325,7 +327,7 @@ test.unit.stable(
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel sign-in' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
     await waitFor(() =>
-      expect(operations.finishChatGptSignIn).toHaveBeenLastCalledWith('replacement-attempt')
+      expect(operations.finishChatGptSignIn).toHaveBeenLastCalledWith(signInAttemptId)
     );
     await act(async () => {
       rejectOld(new Error('Cancelled'));
@@ -358,7 +360,7 @@ test.unit.stable(
     runtime.native = true;
     const { open } = browserWindow({ vi });
 
-    pendingSignIn({ vi }, 'native-attempt');
+    pendingSignIn({ vi });
     const view = mount({ vi, rpcTestTransport, render });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
@@ -371,7 +373,7 @@ test.unit.stable(
     ).toBeInTheDocument();
     view.unmount();
     await waitFor(() =>
-      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith('native-attempt')
+      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId)
     );
   }
 );
@@ -381,11 +383,11 @@ test.unit.stable(
   async ({ fireEvent, screen, waitFor, expect, vi, rpcTestTransport, render }) => {
     runtime.native = true;
     runtime.openUrl.mockRejectedValue(new Error('No browser'));
-    pendingSignIn({ vi }, 'native-failed-attempt');
+    pendingSignIn({ vi });
     mount({ vi, rpcTestTransport, render });
     fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
     await waitFor(() =>
-      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith('native-failed-attempt')
+      expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId)
     );
     expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
   }
