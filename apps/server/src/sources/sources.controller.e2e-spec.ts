@@ -1,9 +1,9 @@
 import { sourceIdSchema } from '@study/contracts';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { expectRejectedBackup } from '../../test/testing/backup-assertions.ts';
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 
 let app: TestApp;
@@ -22,16 +22,13 @@ test('backups reject sources whose original bytes disagree with the recorded dig
     projectId: null
   });
 
-  const intact = await app.client.system.createBackup({});
-
-  app.get(DatabaseService).transaction([], (tx) => {
+  const { intact, backups } = await expectRejectedBackup(app, (tx) => {
     tx.orm.run(
       sql`UPDATE source_blobs SET bytes = ${encode('two')} WHERE source_id = ${source.id}`
     );
   });
 
-  await expect(app.client.system.createBackup({})).rejects.toMatchObject({ kind: 'invalid_input' });
-  expect(await app.client.system.listBackups({})).toStrictEqual([intact]);
+  expect(backups).toStrictEqual([intact]);
 });
 
 test('publishes the text and PDF input types accepted by the ChatGPT conversion strategy', async () => {

@@ -8,9 +8,9 @@ import type {
 import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { expectRejectedBackup } from '../../test/testing/backup-assertions.ts';
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
 import { eq, page_citations, sql } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
@@ -152,9 +152,8 @@ test('backup validation rejects a malformed stored page citation target', async 
     inputs: [input],
     citations: [{ marker: 1, input, anchor: { type: 'authored' }, target: null, quote: 'Mitosis' }]
   });
-  const intact = await app.client.system.createBackup({});
 
-  app.get(DatabaseService).transaction([], (tx) => {
+  const { intact, backups } = await expectRejectedBackup(app, (tx) => {
     // Simulate damaged stored data while preserving the backup's exact trigger schema.
     const trigger = tx.orm.get<{ sql: string }>(
       sql`SELECT sql FROM sqlite_master WHERE name='page_citations_update' AND type='trigger'`
@@ -168,8 +167,8 @@ test('backup validation rejects a malformed stored page citation target', async 
       .run();
     tx.orm.run(sql.raw(trigger.sql));
   });
-  await expect(app.client.system.createBackup({})).rejects.toMatchObject({ kind: 'invalid_input' });
-  expect(await app.client.system.listBackups({})).toEqual([intact]);
+
+  expect(backups).toStrictEqual([intact]);
 });
 
 describe('note-driven Pages', () => {
