@@ -1,7 +1,8 @@
-import { identifyMatchingPair } from '@study/contracts';
-import { quizOrderingItemIdSchema } from '@study/contracts';
-import { materialContentInputSchema } from '@study/contracts';
-import { eq } from '@study/db';
+import { identifyMatchingPair } from '@study/server/api';
+import { quizOrderingItemIdSchema } from '@study/server/api';
+import { materialContentInputSchema } from '@study/server/api';
+import type { MaterialContentInput } from '@study/server/api';
+import { eq } from '@study/server/testing/seed';
 import {
   materials,
   material_versions,
@@ -14,13 +15,12 @@ import {
   material_quiz_choices,
   material_quiz_ordering_items,
   material_quiz_open_answers
-} from '@study/db';
-import { Schema } from 'effect';
+} from '@study/server/testing/seed';
 
 import type { MaterialFixture } from '../types.ts';
 import type { ProjectHarness } from './scope.ts';
 
-type Content = typeof materialContentInputSchema.Type;
+type Content = MaterialContentInput;
 
 type Version = typeof material_versions.$inferSelect;
 
@@ -84,7 +84,7 @@ function seedQuiz(
         .insert(material_quiz_ordering_items)
         .values(
           value.items.map((item, position) => ({
-            id: Schema.decodeUnknownSync(quizOrderingItemIdSchema)(
+            id: quizOrderingItemIdSchema.parse(
               new DataView(crypto.getRandomValues(new Uint8Array(8)).buffer).getBigUint64(0) &
                 0x7fffffffffffffffn || 1n
             ),
@@ -128,7 +128,7 @@ function seedQuiz(
 
 function createMaterial(scope: ProjectHarness, fixture: MaterialFixture) {
   const { db, projectId, time } = scope;
-  const content = Schema.decodeUnknownSync(materialContentInputSchema)(fixture.content);
+  const content = materialContentInputSchema.parse(fixture.content);
   const material = db.orm
     .insert(materials)
     .values({

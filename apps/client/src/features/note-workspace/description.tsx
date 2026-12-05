@@ -1,5 +1,5 @@
-import type { ChatMessage } from '@study/contracts';
 import { DescriptionIcon } from '@study/icons';
+import type { ChatMessage } from '@study/server/api';
 import {
   Button,
   Dialog,
@@ -43,14 +43,14 @@ export function Description({ message }: { message: ChatMessage }) {
 
 function DescriptionForm({ message, onSaved }: { message: ChatMessage; onSaved: () => void }) {
   const { t } = useI18n();
-  const { text, setText, mutation } = useDescription(message);
+  const { text, setText, mutation, save } = useDescription(message);
   const fieldId = `note-description-${message.id}`;
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void mutation.mutate().then(onSaved, () => {});
+        save({ onSuccess: onSaved });
       }}
     >
       <WorkspaceSurface.ContextDialogBody>

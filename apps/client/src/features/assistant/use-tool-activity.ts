@@ -1,5 +1,7 @@
-import type { ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ChatMessage } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 import { settledAgentTool } from '../agent-progress';
 import { useAssistantReply } from './assistant.queries';
@@ -9,8 +11,10 @@ import { isReplyRun } from './use-reply';
 export function useToolActivity(message: ChatMessage) {
   const provenance = useAssistantReply(message);
   const requestId = provenance.data?.state === 'available' ? provenance.data.requestId : undefined;
-  const progress = rpc.workflows.agentProgress.useQuery(
-    requestId ? { correlationId: requestId } : undefined
+  const progress = useQuery(
+    orpc.workflows.agentProgress.queryOptions({
+      input: requestId ? { correlationId: requestId } : skipToken
+    })
   );
   const runs = progress.data?.filter(isReplyRun) ?? [];
 

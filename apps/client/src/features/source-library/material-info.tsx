@@ -1,4 +1,3 @@
-import type { exactExtractionSchema, Source, SourceId } from '@study/contracts';
 import {
   CompletedIcon,
   DataStorageIcon,
@@ -10,6 +9,7 @@ import {
   RetryIcon
 } from '@study/icons';
 import { mediaSize, secondsTaken } from '@study/localization';
+import type { ExactExtraction, Source, SourceId } from '@study/server/api';
 import {
   Button,
   Dialog,
@@ -32,7 +32,7 @@ import { ExtractionDetails } from './extraction-job-view';
 import { OriginalDownload } from './original-download';
 import { ProcessingRetry } from './processing-retry';
 
-type Extraction = typeof exactExtractionSchema.Type;
+type Extraction = ExactExtraction;
 
 const workingStatuses = new Set<ExtractionJob['status']>([
   'loading',

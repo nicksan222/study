@@ -1,4 +1,4 @@
-import { createControlledOperation } from '@study/testing';
+import { createControlledOperation } from '@study/server/testing/support';
 
 /** Hold a real HTTP source response while the ingestion worker is reading it. */
 export function openSourcePeer() {
@@ -6,6 +6,7 @@ export function openSourcePeer() {
     throw new Error('No source response planned');
   });
   const server = Bun.serve({
+    idleTimeout: 0,
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {

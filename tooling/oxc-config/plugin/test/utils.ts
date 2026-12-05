@@ -1,11 +1,9 @@
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
-import type { test } from '@study/testing';
-import { temporaryDirectory } from '@study/testing/resources';
-import { Effect, FileSystem, Path } from 'effect';
+import { temporaryDirectory } from '@study/server/testing/support';
+import type { UnitAssert, UnitTestContext } from '@study/tooling/testing/unit';
 
-const { dirname, join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+const join = (...parts: string[]) => parts.join('/').replaceAll(/\/{2,}/g, '/');
 
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'));
 
 export const root = Bun.fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -26,22 +24,18 @@ type Diagnostic = {
 
 async function writeSources(files: Record<string, string>, directory: string): Promise<void> {
   for (const [name, source] of Object.entries(files)) {
-    const filename = join(directory, name);
-
-    await Effect.runPromise(fs.makeDirectory(dirname(filename), { recursive: true }));
-    await Bun.write(filename, source);
+    // Bun creates missing parent directories.
+    await Bun.write(join(directory, name), source);
   }
 }
 
 async function runLint(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   directory: string,
-  server: string,
-  rule?: string,
-  workspace = false,
-  toolingFixtures: readonly string[] = []
+  paths: readonly string[],
+  rule?: string
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const config = join(directory, 'oxlintrc.json');
 
@@ -55,18 +49,6 @@ async function runLint(
       })
     );
 
-  const paths: string[] = [];
-
-  for (const name of ['packages', 'apps']) {
-    const path = join(directory, name);
-
-    if (await Effect.runPromise(fs.exists(path))) paths.push(path);
-  }
-
-  // Tooling also contains the copied lint implementation. Inspect only explicitly
-  // authored tooling fixtures, never infrastructure copied to run a rule.
-  for (const name of toolingFixtures) paths.push(join(directory, name));
-
   const result = Bun.spawnSync(
     [
       process.execPath,
@@ -77,7 +59,7 @@ async function runLint(
       '--no-ignore',
       '--format',
       'json',
-      ...(workspace ? paths : [server])
+      ...paths
     ],
     { cwd: root }
   );
@@ -93,12 +75,12 @@ async function runLint(
 }
 
 export async function lintFiles(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   files: Record<string, string>,
   rule?: string,
   workspace = false
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   await using temporary = await temporaryDirectory({ prefix: 'oxlint-quality-' });
   const directory = temporary.path;
@@ -109,31 +91,29 @@ export async function lintFiles(
   return await runLint(
     { assert },
     directory,
-    server,
-    rule,
-    workspace,
-    Object.keys(files).filter((name) => name.startsWith('tooling/'))
+    Object.keys(files).map((name) => join(workspace ? directory : server, name)),
+    rule
   );
 }
 
 export function lintRule(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rule: string,
   files: Record<string, string>,
   workspace = false
 ): Promise<Diagnostic[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   return lintFiles({ assert }, files, rule, workspace);
 }
 
 /** Run workspace fixtures through the shared runner and retain their supplied paths. */
 export async function lintRulePaths(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rule: string,
   files: Record<string, string>
 ): Promise<string[]> {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const paths = Object.keys(files).sort((a, b) => b.length - a.length);
 
@@ -149,24 +129,24 @@ export async function lintRulePaths(
 }
 
 export function checkWiring(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   rules: string[],
   configured: Record<string, unknown>,
   testFiles: string[],
   overrides: Record<string, unknown>[] = []
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
+  const configurations = [configured, ...overrides];
 
   for (const rule of rules) {
-    assert.strictEqual(
-      configured[`study/${rule}`],
-      'error',
+    assert.ok(
+      configurations.some((entries) => Object.hasOwn(entries, `study/${rule}`)),
       `study/${rule} must be enabled as an error`
     );
     assert.ok(testFiles.includes(`${rule}.test.ts`), `missing test for study/${rule}`);
   }
 
-  for (const entries of [configured, ...overrides]) {
+  for (const entries of configurations) {
     for (const [name, severity] of Object.entries(entries)) {
       if (!name.startsWith('study/')) continue;
 
@@ -181,12 +161,12 @@ export function checkWiring(
 }
 
 export function assertDiagnostics(
-  { expect, assert: assertions }: Pick<test.unit.Context, 'expect' | 'assert'>,
+  { expect, assert: assertions }: Pick<UnitTestContext, 'expect' | 'assert'>,
   rule: string,
   diagnostics: Diagnostic[],
   expected: [string, string][]
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   expect(
     diagnostics
@@ -203,12 +183,12 @@ export function assertDiagnostics(
 }
 
 function assertLintStatus(
-  { assert: assertions }: Pick<test.unit.Context, 'assert'>,
+  { assert: assertions }: Pick<UnitTestContext, 'assert'>,
   status: number | null,
   stderr: string,
   stdout: string
 ): void {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   assert.ok(status === 0 || status === 1, stderr || stdout);
 }

@@ -1,13 +1,14 @@
-import type { AppSettings } from '@study/contracts';
-import { test } from '@study/testing';
+import type { AppSettings } from '@study/server/api';
+import { vi } from 'vite-plus/test';
 
 import { useI18n } from '#client/lib/i18n.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import { useGeneralSettings } from './use-general';
 
-test.unit.stable.extend('locale', 'italian')(
+test.extend('locale', 'italian')(
   'updates language only after a confirmed save and preserves other settings',
-  async ({ react, rpc, vi, expect }) => {
+  async ({ react, rpc, expect }) => {
     const settings: AppSettings = { language: 2, appearance: 3, zoomPercent: 125, onboarded: true };
     const save = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
 

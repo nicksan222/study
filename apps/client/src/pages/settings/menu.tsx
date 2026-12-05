@@ -1,5 +1,5 @@
-import type { ProjectId } from '@study/contracts';
 import { SettingsIcon } from '@study/icons';
+import type { ProjectId } from '@study/server/api';
 import { Sidebar } from '@study/ui';
 import { useState } from 'react';
 

@@ -1,11 +1,10 @@
-import type { SourceId } from '@study/contracts';
-import { encodeBlockContent } from '@study/contracts';
-import type { Document } from '@study/contracts';
-import { documentSchema } from '@study/contracts';
-import type { DbTransaction } from '@study/db';
-import { blocks, content_snapshots, chunks } from '@study/db';
+import type { SourceId } from '@study/server/api';
+import { encodeBlockContent } from '@study/server/api';
+import type { Document } from '@study/server/api';
+import { documentSchema } from '@study/server/api';
+import type { DbTransaction } from '@study/server/testing/seed';
+import { blocks, content_snapshots, chunks } from '@study/server/testing/seed';
 import { CryptoHasher } from 'bun';
-import { Schema } from 'effect';
 
 export function snapshot(
   db: DbTransaction,
@@ -13,7 +12,7 @@ export function snapshot(
   time: bigint,
   sourceId: SourceId | null
 ) {
-  Schema.decodeUnknownSync(documentSchema)(document);
+  documentSchema.parse(document);
 
   const row = db.orm
     .insert(content_snapshots)

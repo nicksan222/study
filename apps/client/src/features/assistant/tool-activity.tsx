@@ -1,6 +1,3 @@
-import { assistantToolNameSchema, projectIdSchema } from '@study/contracts';
-import type { ChatMessage, ErrorKind, agentToolProgressSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   BookIcon,
   DocumentSourceIcon,
@@ -9,18 +6,21 @@ import {
   SettingsIcon,
   WorkActivityIcon
 } from '@study/icons';
+import { assistantToolNameSchema, projectIdSchema } from '@study/server/api';
+import type { AgentToolProgress, ChatMessage, ErrorKind } from '@study/server/api';
 import { Assistant, Button, RetryButton, ToolActivity } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Option, Schema } from 'effect';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
 import { createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
 import { useToolActivity } from './use-tool-activity';
 
-type Tool = typeof agentToolProgressSchema.Type;
+type Tool = AgentToolProgress;
 
 const statuses = {
   running: { status: 'running', label: 'AssistantToolWorking' },
@@ -117,8 +117,10 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
 
 /** Known tools have a localized label; any other tool is shown by its own name. */
 function toolIdentity(tool: Tool) {
-  return Schema.is(assistantToolNameSchema)(tool.toolName)
-    ? { label: toolLabels[tool.toolName] }
+  const known = assistantToolNameSchema.safeParse(tool.toolName);
+
+  return known.success
+    ? { label: toolLabels[known.data] }
     : { label: 'AssistantToolOther' as const, name: tool.toolName };
 }
 
@@ -156,10 +158,12 @@ function toolNotes(tool: Tool) {
 function CreatedPage({ page }: { page: NonNullable<ReturnType<typeof createdPage>> }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const found = rpc.projects.find.useQuery(
-    page.projectId ? { id: projectIdSchema.make(BigInt(page.projectId)) } : undefined
+  const found = useQuery(
+    orpc.projects.find.queryOptions({
+      input: page.projectId ? { id: projectIdSchema.parse(BigInt(page.projectId)) } : skipToken
+    })
   );
-  const subject = found.data && Option.getOrUndefined(found.data);
+  const subject = found.data ?? undefined;
 
   return (
     <Assistant.ResultCard

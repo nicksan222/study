@@ -1,5 +1,5 @@
-import type { projectSchema } from '@study/contracts';
 import { NoteIcon } from '@study/icons';
+import type { Project } from '@study/server/api';
 import { Sidebar } from '@study/ui';
 import type { ReactNode } from 'react';
 
@@ -13,7 +13,7 @@ export function WorkspaceHeader({
   titleAction,
   children
 }: {
-  owner: typeof projectSchema.Type | undefined;
+  owner: Project | undefined;
   title: string | undefined;
   titleAction?: ReactNode;
   children?: ReactNode;

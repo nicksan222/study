@@ -1,18 +1,20 @@
-import type { ProjectId, transformSnapshotSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { PageIcon } from '@study/icons';
+import type { PageVersion, ProjectId, TransformSnapshot } from '@study/server/api';
 import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@study/ui';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
 
 export function PageMerges({ project }: { project?: ProjectId }) {
   const { t } = useI18n();
-  const state = rpc.pages.merges.useQuery({ projectId: project, studyNotes: true });
+  const state = useQuery(
+    orpc.pages.merges.queryOptions({ input: { projectId: project, studyNotes: true } })
+  );
   const items = state.data ?? [];
 
   if (!items.length && !state.error) return null;
@@ -34,20 +36,17 @@ export function PageMerges({ project }: { project?: ProjectId }) {
   );
 }
 
-function MergeProgress({
-  item,
-  project
-}: {
-  item: typeof transformSnapshotSchema.Type;
-  project?: ProjectId;
-}) {
-  const mutation = usePromiseMutation((action: 'cancel' | 'retry') =>
-    action === 'cancel'
-      ? rpc.pages.cancelTransform.call({ requestId: item.id })
-      : rpc.pages.retryTransform.call({ requestId: item.id, retryId: crypto.randomUUID() })
-  );
-  const result = rpc.pages.version.useQuery(
-    item.resultVersionId === null ? undefined : { id: item.resultVersionId }
+function MergeProgress({ item, project }: { item: TransformSnapshot; project?: ProjectId }) {
+  const mutation = useMutation({
+    mutationFn: (action: 'cancel' | 'retry') =>
+      action === 'cancel'
+        ? orpc.pages.cancelTransform.call({ requestId: item.id })
+        : orpc.pages.retryTransform.call({ requestId: item.id, retryId: crypto.randomUUID() })
+  });
+  const result = useQuery(
+    orpc.pages.version.queryOptions({
+      input: item.resultVersionId === null ? skipToken : { id: item.resultVersionId }
+    })
   );
 
   return (
@@ -57,14 +56,14 @@ function MergeProgress({
       </PageOverview.Icon>
       <PageOverview.Copy>
         <PageOverview.Name>{item.title}</PageOverview.Name>
-        <MergeProgressOutcome {...{ item, result, project }} />
+        <MergeProgressOutcome item={item} version={result.data} project={project} />
         {mutation.error && <ContentReadError error={mutation.error} />}
         {result.error && <ContentReadError error={result.error} />}
       </PageOverview.Copy>
       <MergeProgressActions
         item={item}
         busy={mutation.isPending}
-        run={(action) => void mutation.mutate(action)}
+        run={(action) => mutation.mutate(action)}
       />
     </PageOverview.Job>
   );
@@ -72,11 +71,11 @@ function MergeProgress({
 
 function MergeProgressOutcome({
   item,
-  result,
+  version,
   project
 }: {
-  item: typeof transformSnapshotSchema.Type;
-  result: ReturnType<typeof rpc.pages.version.useQuery>;
+  item: TransformSnapshot;
+  version: PageVersion | undefined;
   project?: ProjectId;
 }) {
   const { t } = useI18n();
@@ -87,10 +86,10 @@ function MergeProgressOutcome({
         <AiActivity label={t('PracticeStudyNotesGenerating')} />
       )}
       {item.errorKind && <StatusMessage>{t('PracticeStudyNotesFailed')}</StatusMessage>}
-      {result.data && (
+      {version && (
         <Link
           to="/practice/study-notes/$pageId"
-          params={{ pageId: String(result.data.pageId) }}
+          params={{ pageId: String(version.pageId) }}
           search={projectSearch(project)}
         >
           {t('PracticeOpenStudyNotes')}
@@ -105,7 +104,7 @@ function MergeProgressActions({
   busy,
   run
 }: {
-  item: typeof transformSnapshotSchema.Type;
+  item: TransformSnapshot;
   busy: boolean;
   run: (action: 'cancel' | 'retry') => void;
 }) {

@@ -1,4 +1,4 @@
-import type { ChatMessage, MessageVersion } from '@study/contracts';
+import type { ChatMessage, MessageVersion } from '@study/server/api';
 import { RetryButton, Button, ErrorState } from '@study/ui';
 
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';

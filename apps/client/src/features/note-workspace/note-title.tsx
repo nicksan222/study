@@ -1,15 +1,16 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { WritingTitle } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { useNoteTitle } from './note-title.queries';
 import { NoteError } from './status';
 
 export function NoteTitleEdit({ id, title }: { id: NoteId; title: string }) {
   const { t } = useI18n();
-  const rename = useNoteTitle(id);
+  const rename = useMutation(orpc.notes.rename.mutationOptions());
   const [draft, setDraft] = useState<string>();
 
   return (
@@ -33,10 +34,7 @@ export function NoteTitleEdit({ id, title }: { id: NoteId; title: string }) {
           }
 
           setDraft(next);
-          void rename.mutate(next).then(
-            () => setDraft(undefined),
-            () => {}
-          );
+          rename.mutate({ id, title: next }, { onSuccess: () => setDraft(undefined) });
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;

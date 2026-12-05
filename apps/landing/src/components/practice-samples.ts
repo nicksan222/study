@@ -1,15 +1,14 @@
-import type { quizAnswerSchema } from '@study/contracts';
-import { quizAttemptCompletedSchema, quizAttemptInProgressSchema } from '@study/contracts';
 import { landingCopy } from '@study/localization';
-import { Schema } from 'effect';
+import type { QuizAnswer, QuizAttemptInProgress } from '@study/server/api';
+import { quizAttemptCompletedSchema, quizAttemptInProgressSchema } from '@study/server/api';
 
 type Lang = 'en' | 'it';
 
 type Copy = (typeof landingCopy)[Lang];
 
-type Answer = typeof quizAnswerSchema.Type;
+type Answer = QuizAnswer;
 
-type Attempt = typeof quizAttemptInProgressSchema.Type;
+type Attempt = QuizAttemptInProgress;
 
 type Question = Attempt['questions'][number];
 
@@ -36,7 +35,7 @@ export function sample(lang: Lang, kind: (typeof kinds)[number]) {
   const c = landingCopy[lang];
   const question = sampleQuestion(c, kind);
 
-  return Schema.decodeUnknownSync(quizAttemptInProgressSchema)({
+  return quizAttemptInProgressSchema.parse({
     id: 1n,
     versionId: 1n,
     materialId: 1n,
@@ -147,7 +146,7 @@ export function sampleResult(attempt: Attempt, answer: Answer, c: Copy) {
   const question = attempt.questions[0]!;
   const score = sampleScore(answer, question.kind);
 
-  return Schema.decodeUnknownSync(quizAttemptCompletedSchema)({
+  return quizAttemptCompletedSchema.parse({
     ...attempt,
     status: 'completed',
     finishedAt: 1n,

@@ -17,7 +17,8 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { binding, imported } from '../lexical-bindings.ts';
+import { importedValue } from '../architecture-imports.ts';
+import { binding } from '../lexical-bindings.ts';
 import { production } from './synchronous-transactions.ts';
 
 export default defineRule({
@@ -40,14 +41,13 @@ export default defineRule({
     }
 
     function wrapperKind(callee: any): boolean | null {
-      const study = imported(
-        context,
-        callee,
-        /(?:shared\/errors(?:\/index)?|@study\/server\/shared\/errors|@study\/contracts(?:\/errors)?)$/,
-        'StudyError'
-      );
+      const resolved = importedValue(context, callee);
 
-      if (study) return true;
+      if (
+        resolved?.name === 'StudyError' &&
+        (resolved.source === '@study/server/api' || resolved.target === 'api/errors')
+      )
+        return true;
 
       if (
         callee.type === 'Identifier' &&

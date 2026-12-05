@@ -1,5 +1,7 @@
-import { test } from '@study/testing';
+import { cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { LanguageProvider, useI18n } from './i18n.tsx';
 
@@ -13,40 +15,34 @@ function Copy({ name }: { name: string }) {
   );
 }
 
-test.unit.describe('desktop language provider', () => {
-  test.unit.stable(
-    'switches independently and preserves the server locale',
-    ({ render, expect, screen, cleanup }) => {
-      const view = (locale: 'english' | 'italian') => (
-        <>
-          <LanguageProvider locale={locale}>
-            <Copy name="first" />
-          </LanguageProvider>
-          <LanguageProvider locale="english">
-            <Copy name="second" />
-          </LanguageProvider>
-        </>
-      );
-      const rendered = render(view('english'));
+test.describe('desktop language provider', () => {
+  test('switches independently and preserves the server locale', ({ expect }) => {
+    const view = (locale: 'english' | 'italian') => (
+      <>
+        <LanguageProvider locale={locale}>
+          <Copy name="first" />
+        </LanguageProvider>
+        <LanguageProvider locale="english">
+          <Copy name="second" />
+        </LanguageProvider>
+      </>
+    );
+    const rendered = render(view('english'));
 
-      expect(screen.getByTestId('first').textContent).toBe('english:Overview:1,234');
-      rendered.rerender(view('italian'));
-      expect(screen.getByTestId('first').textContent).toBe(
-        `italian:Panoramica:${new Intl.NumberFormat('it-IT').format(1234)}`
-      );
-      expect(screen.getByTestId('second').textContent).toBe('english:Overview:1,234');
-      rendered.rerender(view('english'));
-      expect(screen.getByTestId('first').textContent).toBe('english:Overview:1,234');
-      cleanup();
-    }
-  );
+    expect(screen.getByTestId('first').textContent).toBe('english:Overview:1,234');
+    rendered.rerender(view('italian'));
+    expect(screen.getByTestId('first').textContent).toBe(
+      `italian:Panoramica:${new Intl.NumberFormat('it-IT').format(1234)}`
+    );
+    expect(screen.getByTestId('second').textContent).toBe('english:Overview:1,234');
+    rendered.rerender(view('english'));
+    expect(screen.getByTestId('first').textContent).toBe('english:Overview:1,234');
+    cleanup();
+  });
 
-  test.unit.stable(
-    'defaults to English outside a provider',
-    ({ render, expect, screen, cleanup }) => {
-      render(<Copy name="default" />);
-      expect(screen.getByTestId('default').textContent).toBe('english:Overview:1,234');
-      cleanup();
-    }
-  );
+  test('defaults to English outside a provider', ({ expect }) => {
+    render(<Copy name="default" />);
+    expect(screen.getByTestId('default').textContent).toBe('english:Overview:1,234');
+    cleanup();
+  });
 });

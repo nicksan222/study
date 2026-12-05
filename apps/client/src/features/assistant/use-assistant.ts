@@ -1,10 +1,11 @@
-import { StudyError } from '@study/contracts';
-import type { NoteId, ChatMessage, Note, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { StudyError } from '@study/server/api';
+import type { NoteId, ChatMessage, Note, Execution } from '@study/server/api';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import type { AiReadiness } from '#client/lib/ai-readiness.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 import { useAssistantReply, useAssistantThread } from './assistant.queries';
 import { useAssistantDraft, useAssistantSelection } from './note';
@@ -16,14 +17,16 @@ export function useAssistant(scope?: NoteId) {
   const note = useAssistantNote(scope);
   const noteId = note.data?.id;
   const { draft, setDraft } = useAssistantDraft(noteId);
-  const createChat = rpc.notes.newAssistantNote.useMutation();
+  const createChat = useMutation(orpc.notes.newAssistantNote.mutationOptions());
   const reply = useReplyState(noteId);
   const { history, latest, provenance, work, execution, busy } = reply;
-  const context = rpc.notes.assistantContext.useQuery(
-    noteId === undefined ? undefined : { noteId }
+  const context = useQuery(
+    orpc.notes.assistantContext.queryOptions({
+      input: noteId === undefined ? skipToken : { noteId }
+    })
   );
-  const mutation = rpc.notes.assistantAsk.useMutation();
-  const cancel = rpc.workflows.cancelExecution.useMutation();
+  const mutation = useMutation(orpc.notes.assistantAsk.mutationOptions());
+  const cancel = useMutation(orpc.workflows.cancelExecution.mutationOptions());
   const blocked = sendBlocked(readiness, busy, mutation.isPending, history.isSuccess);
 
   return {
@@ -100,8 +103,12 @@ export function useAssistant(scope?: NoteId) {
 function useAssistantNote(scope: NoteId | undefined) {
   const { selectedId, select } = useAssistantSelection();
   const global = scope === undefined;
-  const globalNote = rpc.notes.assistantNote.useQuery(global ? { id: selectedId } : undefined);
-  const scopedNote = rpc.notes.noteAssistant.useQuery(global ? undefined : { noteId: scope });
+  const globalNote = useQuery(
+    orpc.notes.assistantNote.queryOptions({ input: global ? { id: selectedId } : skipToken })
+  );
+  const scopedNote = useQuery(
+    orpc.notes.noteAssistant.queryOptions({ input: global ? skipToken : { noteId: scope } })
+  );
   const note = global ? globalNote : scopedNote;
   const latestId = global && selectedId === undefined ? note.data?.id : undefined;
   const removed = globalNote.error instanceof StudyError && globalNote.error.kind === 'not_found';
@@ -120,15 +127,19 @@ function useAssistantNote(scope: NoteId | undefined) {
 /** The chat's committed thread and the execution of the reply still being written, if any. */
 function useReplyState(noteId: NoteId | undefined) {
   const history = useAssistantThread(noteId);
-  const latest = rpc.notes.thread.useQuery(
-    noteId === undefined ? undefined : { noteId, limit: 30 }
+  const latest = useQuery(
+    orpc.notes.thread.queryOptions({
+      input: noteId === undefined ? skipToken : { noteId, limit: 30 }
+    })
   );
   const messages = orderedMessages(history.data?.items);
   const pending = latest.data?.items.findLast(pendingReply);
   const provenance = useAssistantReply(pending);
   const requestId = provenance.data?.state === 'available' ? provenance.data.requestId : undefined;
-  const work = rpc.workflows.executions.useQuery(
-    requestId ? { correlationId: requestId, limit: 1 } : undefined
+  const work = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: requestId ? { correlationId: requestId, limit: 1 } : skipToken
+    })
   );
   const execution = work.data?.items[0];
 
@@ -145,7 +156,7 @@ function useReplyState(noteId: NoteId | undefined) {
   };
 }
 
-function cancellable(execution: typeof executionSchema.Type | undefined) {
+function cancellable(execution: Execution | undefined) {
   return !!execution?.canCancel && execution.status !== 'cancelling';
 }
 
@@ -171,10 +182,7 @@ function pendingReply(message: ChatMessage) {
   );
 }
 
-function replyBusy(
-  message: ChatMessage | undefined,
-  execution: typeof executionSchema.Type | undefined
-) {
+function replyBusy(message: ChatMessage | undefined, execution: Execution | undefined) {
   return (
     !!message && (!execution || ['running', 'suspended', 'cancelling'].includes(execution.status))
   );

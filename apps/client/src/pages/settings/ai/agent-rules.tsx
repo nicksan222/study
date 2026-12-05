@@ -1,6 +1,6 @@
-import { AgentRule, maxAgentRuleLength } from '@study/contracts';
-import type { AgentRuleKey } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
+import { AgentRule, maxAgentRuleLength } from '@study/server/api';
+import type { AgentRuleKey } from '@study/server/api';
 import { RetryButton, Button, Loading, Settings } from '@study/ui';
 import { useRef } from 'react';
 

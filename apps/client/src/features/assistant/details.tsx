@@ -1,5 +1,3 @@
-import type { ChatMessage, Note, NoteId, projectSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   AddIcon,
   BookIcon,
@@ -9,6 +7,7 @@ import {
   RenameIcon,
   SettingsIcon
 } from '@study/icons';
+import type { ChatMessage, Note, NoteId, Project } from '@study/server/api';
 import {
   Assistant,
   Dialog,
@@ -20,10 +19,12 @@ import {
   Input,
   WorkspaceSurface
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useState } from 'react';
 import type { ComponentType } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolContext } from './tool-details';
@@ -50,7 +51,7 @@ export function AssistantDetails({
   deleteDialog: DeleteChatDialog
 }: {
   model: Model;
-  subject?: typeof projectSchema.Type;
+  subject?: Project;
   deleteDialog: DeleteDialog;
 }) {
   const { t } = useI18n();
@@ -204,7 +205,7 @@ function sameItems(a: readonly ContextItem[] | undefined, b: readonly ContextIte
 function RenameForm({ chat, onSaved }: { chat: Note; onSaved: () => void }) {
   const { t } = useI18n();
   const [title, setTitle] = useState(chat.title);
-  const rename = rpc.notes.rename.useMutation();
+  const rename = useMutation(orpc.notes.rename.mutationOptions());
 
   return (
     <form

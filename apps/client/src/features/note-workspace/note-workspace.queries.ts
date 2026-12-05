@@ -1,23 +1,22 @@
 import type {
   MessageId,
-  editMessageInputSchema,
-  setActiveVersionInputSchema,
-  rewriteMessageInputSchema,
-  askInputSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+  EditMessageInput,
+  SetActiveVersionInput,
+  RewriteMessageInput,
+  AskInput
+} from '@study/server/api';
 
-export type AskInput = typeof askInputSchema.Type;
+import { orpc } from '#client/lib/api/index.ts';
 
-export const ask = (input: AskInput) => rpc.notes.ask.call(input);
+export type { AskInput };
 
-export const editNote = (input: typeof editMessageInputSchema.Type) =>
-  rpc.notes.editMessage.call(input);
+export const ask = (input: AskInput) => orpc.notes.ask.call(input);
 
-export const activateVersion = (input: typeof setActiveVersionInputSchema.Type) =>
-  rpc.notes.setActiveVersion.call(input);
+export const editNote = (input: EditMessageInput) => orpc.notes.editMessage.call(input);
 
-export const rewriteNote = (input: typeof rewriteMessageInputSchema.Type) =>
-  rpc.notes.rewriteMessage.call(input);
+export const activateVersion = (input: SetActiveVersionInput) =>
+  orpc.notes.setActiveVersion.call(input);
 
-export const reanswerNote = (messageId: MessageId) => rpc.notes.reanswer.call({ messageId });
+export const rewriteNote = (input: RewriteMessageInput) => orpc.notes.rewriteMessage.call(input);
+
+export const reanswerNote = (messageId: MessageId) => orpc.notes.reanswer.call({ messageId });

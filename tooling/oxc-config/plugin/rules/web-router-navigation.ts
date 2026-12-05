@@ -20,7 +20,8 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
-import { effectBindings } from '../effect-bindings.ts';
+import { declarations } from '../syntax.ts';
+import type { Declarations } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 import { nativeGlobal } from './native-global.ts';
 
@@ -33,7 +34,7 @@ export default defineRule({
 
     const routerAdapter = current === 'app/router.ts';
 
-    const bindings = effectBindings(context);
+    const bindings = declarations(context);
     const report = (node: any) =>
       context.report({
         node,
@@ -141,7 +142,7 @@ function hrefValue(attribute: any): unknown {
 }
 
 /** Only a bound TanStack file route declaration can use a trailing slash as its index ID. */
-function fileRouteIndexId(node: any, bindings: ReturnType<typeof effectBindings>, current: string) {
+function fileRouteIndexId(node: any, bindings: Declarations, current: string) {
   const call = node.parent;
 
   if (

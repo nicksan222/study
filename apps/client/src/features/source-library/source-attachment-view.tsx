@@ -1,6 +1,5 @@
-import { isDelimitedSource } from '@study/contracts';
-import type { exactExtractionSchema, Source } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { isDelimitedSource } from '@study/server/api';
+import type { ExactExtraction, Source } from '@study/server/api';
 import {
   AttachmentPreview,
   attachmentReaderKind,
@@ -10,15 +9,17 @@ import {
   StateMessage,
   useAttachmentPreviewUrl
 } from '@study/ui';
-import { Schema } from 'effect';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { ContentReadError } from '../document-presentation';
 import { DataAttachmentPreview } from './data-attachment-preview';
+import { digestHex } from './digest';
 import type { ExtractionJob } from './extraction-job';
 import { ExtractionFailureNotice } from './material-info';
 import { OriginalDownload } from './original-download';
@@ -28,9 +29,7 @@ type PreviewKind = NonNullable<ReturnType<typeof attachmentReaderKind>> | 'data'
 
 type OriginalKind = Exclude<PreviewKind, 'data' | 'text'>;
 
-type Extraction = typeof exactExtractionSchema.Type;
-
-const encodeDigest = Schema.encodeSync(Schema.Uint8ArrayFromHex);
+type Extraction = ExactExtraction;
 
 type AttachmentProps = {
   source: Source;
@@ -121,7 +120,7 @@ function previewKind(source: Source): PreviewKind | undefined {
 }
 
 function OriginalFile({ source, kind }: { source: Source; kind: Exclude<OriginalKind, 'pdf'> }) {
-  const original = rpc.sources.sourceExport.useQuery({ id: source.id });
+  const original = useQuery(orpc.sources.sourceExport.queryOptions({ input: { id: source.id } }));
 
   if (original.error)
     return <ContentReadError error={original.error} retry={() => void original.refetch()} />;
@@ -134,7 +133,7 @@ function OriginalFile({ source, kind }: { source: Source; kind: Exclude<Original
 
   return (
     <OriginalMedia
-      key={encodeDigest(original.data.source.sha256)}
+      key={digestHex(original.data.source.sha256)}
       kind={kind}
       source={source}
       bytes={bytes}

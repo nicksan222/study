@@ -1,6 +1,6 @@
-import type { materialContentInputSchema } from '@study/contracts';
-import type { projectIconColors } from '@study/contracts';
-import type { Block, Document } from '@study/contracts';
+import type { MaterialContentInput } from '@study/server/api';
+import type { projectIconColors } from '@study/server/api';
+import type { Block, Document } from '@study/server/api';
 
 /** Fixture content uses application contracts; creators allocate all durable identities. */
 export type SourceFixture = {
@@ -17,7 +17,7 @@ export type PageFixture = {
 
 export type MaterialFixture = {
   readonly title: string;
-  readonly content: typeof materialContentInputSchema.Type;
+  readonly content: MaterialContentInput;
 };
 
 export type Exchange = readonly [question: string, answer: string];

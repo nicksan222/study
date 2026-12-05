@@ -1,15 +1,16 @@
-import type { NoteId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { age } from '@study/localization';
+import type { NoteId, ProjectId } from '@study/server/api';
 import { Button, Notebook, RetryButton, StateMessage, useNowMinute } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 /** The listed copy of a note, readable from the sidebar list while the note itself is not. */
 export function useListedNote(id: NoteId, project: ProjectId | undefined) {
-  const notes = rpc.notes.list.useQuery({ limit: 100, project });
+  const notes = useQuery(orpc.notes.list.queryOptions({ input: { limit: 100, project } }));
 
   return notes.data?.items.find((note) => note.id === id);
 }

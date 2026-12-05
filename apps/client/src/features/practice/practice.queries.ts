@@ -1,13 +1,17 @@
-import type { MaterialId, ProjectId, QuizAttemptId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MaterialId, ProjectId, QuizAttemptId } from '@study/server/api';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
 
 export function useAttempts(materialId: MaterialId, enabled: boolean) {
   const pagination = useCursorWindow<QuizAttemptId>(String(materialId));
-  const query = rpc.learning.attempts.useQuery(
-    { materialId, limit: pagination.limit, cursor: pagination.cursor },
-    { enabled }
+  const query = useQuery(
+    orpc.learning.attempts.queryOptions({
+      input: enabled
+        ? { materialId, limit: pagination.limit, cursor: pagination.cursor }
+        : skipToken
+    })
   );
 
   useCursorRecovery(pagination, query.error);
@@ -23,9 +27,12 @@ export function useAttempts(materialId: MaterialId, enabled: boolean) {
 
 export function useArchivedMaterials(projectId: ProjectId | undefined, enabled: boolean) {
   const pagination = useCursorWindow<MaterialId>(String(projectId ?? 'global'));
-  const query = rpc.materials.list.useQuery(
-    { projectId, archived: true, limit: pagination.limit, cursor: pagination.cursor },
-    { enabled }
+  const query = useQuery(
+    orpc.materials.list.queryOptions({
+      input: enabled
+        ? { projectId, archived: true, limit: pagination.limit, cursor: pagination.cursor }
+        : skipToken
+    })
   );
 
   useCursorRecovery(pagination, query.error);
@@ -40,9 +47,9 @@ export function useArchivedMaterials(projectId: ProjectId | undefined, enabled: 
 }
 
 export function useMaterialArchive(id: MaterialId, archived: boolean) {
-  const archive = rpc.materials.archive.useMutation();
-  const restore = rpc.materials.unarchive.useMutation();
+  const archive = useMutation(orpc.materials.archive.mutationOptions());
+  const restore = useMutation(orpc.materials.unarchive.mutationOptions());
   const mutation = archived ? restore : archive;
 
-  return { ...mutation, mutate: () => mutation.mutate({ id }) };
+  return { ...mutation, mutateAsync: () => mutation.mutateAsync({ id }) };
 }

@@ -1,5 +1,5 @@
-import type { quizAttemptCompletedSchema } from '@study/contracts';
 import { RetryIcon } from '@study/icons';
+import type { QuizAttemptCompleted } from '@study/server/api';
 import { Button, QuizResultsView } from '@study/ui';
 import { Link, useSearch } from '@tanstack/react-router';
 
@@ -11,7 +11,7 @@ export function QuizResults({
   attempt,
   presentation = 'page'
 }: {
-  attempt: typeof quizAttemptCompletedSchema.Type;
+  attempt: QuizAttemptCompleted;
   presentation?: 'page' | 'preview';
 }) {
   const search = useSearch({ from: '__root__' });

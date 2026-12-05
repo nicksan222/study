@@ -1,4 +1,3 @@
-import { rpc } from '@study/contracts/react';
 import {
   Button,
   Dialog,
@@ -9,9 +8,11 @@ import {
   Notebook,
   WorkspaceSurface
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { SelectedNote } from './selected-note';
@@ -29,7 +30,7 @@ export function NoteMergeDialog({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const merge = rpc.notes.mergeNotes.useMutation();
+  const merge = useMutation(orpc.notes.mergeNotes.mutationOptions());
   const [intentKey] = useState(() => crypto.randomUUID());
 
   return (
@@ -58,17 +59,19 @@ export function NoteMergeDialog({
             onClick={() => {
               if (merge.isPending) return;
 
-              void merge.mutate({ noteIds: notes.map((note) => note.id), intentKey }).then(
-                (note) => {
-                  onMerged();
-                  onOpenChange(false);
-                  void navigate({
-                    to: '/notes/$noteId',
-                    params: { noteId: note.id },
-                    search: note.projectIds[0] ? { project: String(note.projectIds[0]) } : {}
-                  });
-                },
-                () => {}
+              merge.mutate(
+                { noteIds: notes.map((note) => note.id), intentKey },
+                {
+                  onSuccess: (note) => {
+                    onMerged();
+                    onOpenChange(false);
+                    void navigate({
+                      to: '/notes/$noteId',
+                      params: { noteId: note.id },
+                      search: note.projectIds[0] ? { project: String(note.projectIds[0]) } : {}
+                    });
+                  }
+                }
               );
             }}
           >

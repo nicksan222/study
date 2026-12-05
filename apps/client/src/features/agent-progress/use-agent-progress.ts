@@ -1,9 +1,11 @@
-import type { agentProgressInputSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { AgentProgressInput } from '@study/server/api';
+import { useQuery } from '@tanstack/react-query';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Persisted progress snapshots follow background workflow revisions. */
-export function useAgentProgress(input: typeof agentProgressInputSchema.Type) {
-  const state = rpc.workflows.agentProgress.useQuery(input);
+export function useAgentProgress(input: AgentProgressInput) {
+  const state = useQuery(orpc.workflows.agentProgress.queryOptions({ input }));
 
   return { ...state, runs: state.data ?? [] };
 }

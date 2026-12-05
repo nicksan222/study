@@ -1,15 +1,18 @@
-import { Appearance } from '@study/contracts';
-import type { ProjectId, AppearancePreferencesPatch } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { Appearance } from '@study/server/api';
+import type { ProjectId, AppearancePreferencesPatch, StudyClient } from '@study/server/api';
 import type { Appearance as AppearanceMode } from '@study/theme';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { applyAppearance } from '#client/lib/appearance.ts';
-import type { loadAppearance } from '#client/lib/study-client/appearance.ts';
+import type { loadAppearance } from '#client/lib/appearance.ts';
 
 import { useAppSettingsPatch } from './general/app-settings';
 import type { SettingsSectionId } from './page.view';
+
+type ThemeProcedures = StudyClient['themes'];
 
 export interface AppearanceModel {
   data?: Awaited<ReturnType<typeof loadAppearance>>;
@@ -21,17 +24,17 @@ export interface AppearanceModel {
   setZoom: (percent: number) => void;
   setAppearance: (mode: AppearanceMode) => void;
   selectTheme: (id: string) => void;
-  importTheme: (json: string) => Promise<unknown>;
-  saveTheme: (json: string) => Promise<unknown>;
-  deleteTheme: (id: string) => Promise<unknown>;
+  importTheme: (json: string) => ReturnType<ThemeProcedures['importTheme']>;
+  saveTheme: (json: string) => ReturnType<ThemeProcedures['save']>;
+  deleteTheme: (id: string) => ReturnType<ThemeProcedures['delete']>;
 }
 
 /** Loads persisted appearance data and refreshes it after preference or theme mutations. */
 export function useAppearance(): AppearanceModel {
-  const settings = rpc.settings.appSettings.useQuery({});
-  const selected = rpc.themes.selectedTheme.useQuery({});
-  const themes = rpc.themes.list.useQuery({ limit: 100 });
-  const preferences = rpc.settings.appearancePreferences.useQuery({});
+  const settings = useQuery(orpc.settings.appSettings.queryOptions({ input: {} }));
+  const selected = useQuery(orpc.themes.selectedTheme.queryOptions({ input: {} }));
+  const themes = useQuery(orpc.themes.list.queryOptions({ input: { limit: 100 } }));
+  const preferences = useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} }));
   const data = useMemo(
     () =>
       settings.data && selected.isSuccess && themes.data && preferences.data
@@ -45,11 +48,11 @@ export function useAppearance(): AppearanceModel {
     [settings.data, selected.isSuccess, selected.data, themes.data, preferences.data]
   );
   const saveSettings = useAppSettingsPatch();
-  const savePreferences = rpc.settings.saveAppearancePreferences.useMutation();
-  const select = rpc.themes.select.useMutation();
-  const importTheme = rpc.themes.importTheme.useMutation();
-  const saveTheme = rpc.themes.save.useMutation();
-  const deleteTheme = rpc.themes.delete.useMutation();
+  const savePreferences = useMutation(orpc.settings.saveAppearancePreferences.mutationOptions());
+  const select = useMutation(orpc.themes.select.mutationOptions());
+  const importTheme = useMutation(orpc.themes.importTheme.mutationOptions());
+  const saveTheme = useMutation(orpc.themes.save.mutationOptions());
+  const deleteTheme = useMutation(orpc.themes.delete.mutationOptions());
   const queries = [settings, selected, themes, preferences];
   const mutations = [saveSettings, savePreferences, select, importTheme, saveTheme, deleteTheme];
 
@@ -60,16 +63,14 @@ export function useAppearance(): AppearanceModel {
   return {
     data,
     loading: queries.some((query) => query.isPending),
-    error:
-      queries.some((query) => query.isError || query.stale) ||
-      mutations.some((mutation) => mutation.isError),
+    error: queries.some((query) => query.isError) || mutations.some((mutation) => mutation.isError),
     pending: mutations.some((mutation) => mutation.isPending),
     retry: () => {
       queries.forEach((query) => query.refetch());
       mutations.forEach((mutation) => mutation.reset());
     },
     setPreferences: (value) => {
-      void savePreferences.mutateAsync(value).catch(() => {});
+      savePreferences.mutate(value);
     },
     setZoom: (zoomPercent) => {
       if (settings.data) void saveSettings.mutateAsync({ zoomPercent }).catch(() => {});
@@ -88,7 +89,7 @@ export function useAppearance(): AppearanceModel {
           .catch(() => {});
     },
     selectTheme: (id) => {
-      void select.mutateAsync({ id }).catch(() => {});
+      select.mutate({ id });
     },
     importTheme: (json) => importTheme.mutateAsync({ json }),
     saveTheme: (json) => saveTheme.mutateAsync({ json }),

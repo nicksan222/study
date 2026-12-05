@@ -1,27 +1,40 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import { useSyncExternalStore } from 'react';
 
-import { useNativeAction } from './effect/native.ts';
 import { installDesktopUpdate } from './host.ts';
+import { useNativeAction } from './native-task.ts';
 
-const installation = Atom.make(false).pipe(Atom.keepAlive);
+let installing = false;
+
+const listeners = new Set<() => void>();
+
+function setInstalling(value: boolean) {
+  installing = value;
+
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+
+  return () => listeners.delete(listener);
+}
+
+const readInstalling = () => installing;
 
 /** A shared native installation fence prevents duplicate explicit downloads across mounted controls. */
 export function useDesktopInstallation() {
-  const registry = useContext(RegistryContext);
-  const installing = useAtomValue(installation);
+  const pending = useSyncExternalStore(subscribe, readInstalling, readInstalling);
   const action = useNativeAction(async (version: string) => {
-    if (registry.get(installation)) return;
+    if (installing) return;
 
-    registry.set(installation, true);
+    setInstalling(true);
 
     try {
       await installDesktopUpdate(version);
     } finally {
-      registry.set(installation, false);
+      setInstalling(false);
     }
   });
 
-  return { ...action, isPending: installing };
+  return { ...action, isPending: pending };
 }

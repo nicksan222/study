@@ -1,20 +1,19 @@
-import type { SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SourceId } from '@study/server/api';
 import { ErrorState, Loading, LoadingSkeleton, RetryButton } from '@study/ui';
-import { Schema } from 'effect';
+import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+
+import { digestHex } from './digest';
 
 const PdfViewer = lazy(() => import('./pdf-viewer'));
-
-const encodeDigest = Schema.encodeSync(Schema.Uint8ArrayFromHex);
 
 /** A PDF original; a named material says which file is opening while its bytes load. */
 export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?: string }) {
   const { t } = useI18n();
-  const original = rpc.sources.sourceExport.useQuery({ id: sourceId });
+  const original = useQuery(orpc.sources.sourceExport.queryOptions({ input: { id: sourceId } }));
   const [loaded, setLoaded] = useState<{ digest: string; file: Blob }>();
   const loading =
     name === undefined ? (
@@ -36,7 +35,7 @@ export function SourcePdfPreview({ sourceId, name }: { sourceId: SourceId; name?
   if (!original.data) return loading;
 
   // Live reads can deliver fresh byte arrays for the same original.
-  const digest = encodeDigest(original.data.source.sha256);
+  const digest = digestHex(original.data.source.sha256);
 
   if (loaded?.digest !== digest) {
     const file = new Blob([new Uint8Array(original.data.bytes)], { type: 'application/pdf' });

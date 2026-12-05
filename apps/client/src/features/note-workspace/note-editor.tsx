@@ -5,7 +5,7 @@ import type { Ref, ReactNode } from 'react';
 
 import { DictationButton } from '#client/features/voice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { useNoteLabels } from '../document-presentation';
 import { useEditorDictation } from './use-editor-dictation';

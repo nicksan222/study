@@ -76,7 +76,7 @@ configure() {
     jq --arg version "$version" --arg key "$key" --arg endpoint "$endpoint" '.version=$version | .bundle.createUpdaterArtifacts=true | .plugins.updater.pubkey=$key | .plugins.updater.endpoints=[$endpoint]' "$base" > "$release_temp/base-config"
     validate_config "$version" "$release_temp/base-config"
   fi
-  jq '.bundle.resources={"../../../target/desktop-runtime/":""}' "$release_temp/base-config" > "$release_temp/config"
+  jq -s '.[0] * .[1]' "$release_temp/base-config" "$repo_root/apps/desktop/src-tauri/tauri.bundle.conf.json" > "$release_temp/config"
   mkdir -p "$(dirname "$output")"
   cp "$release_temp/config" "$output"
   native_path "$output"

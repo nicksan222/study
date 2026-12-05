@@ -19,7 +19,7 @@ export const fmt = {
     '**/.astro/**',
     '**/generated/**',
     '**/routeTree.gen.ts',
-    'packages/db/drizzle/**',
+    'apps/server/drizzle/**',
     // Bundled source bytes are imported as data, including code examples.
     'tooling/scripts/seed/fixtures/files/**',
     'target/**'

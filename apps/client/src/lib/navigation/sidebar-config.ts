@@ -1,4 +1,4 @@
-import type { SidebarOwnerResolver } from '../study-client/sidebar-owner.queries';
+import type { SidebarOwnerResolver } from '../sidebar-owner.queries';
 import type { PageMetadata } from './route-contract';
 
 /** Routes provide their canonical owner query; the shell only consumes membership. */

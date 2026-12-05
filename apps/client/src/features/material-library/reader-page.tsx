@@ -1,9 +1,10 @@
-import type { MaterialId, MaterialVersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MaterialId, MaterialVersionId } from '@study/server/api';
 import { Button, ErrorState, Loading, MaterialLibrary } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -21,7 +22,7 @@ export function ReaderPage() {
   const params = useParams({ from: '/materials/$materialId' });
   const search = useSearch({ from: '__root__' });
   const id = materialId(params.materialId);
-  const state = rpc.materials.get.useQuery({ id });
+  const state = useQuery(orpc.materials.get.queryOptions({ input: { id } }));
   const { t } = useI18n();
 
   useEffect(() => {
@@ -89,7 +90,7 @@ function SelectedVersion({
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
   const [selected] = useState(requested);
-  const state = rpc.materials.version.useQuery({ id: selected });
+  const state = useQuery(orpc.materials.version.queryOptions({ input: { id: selected } }));
 
   if (state.isPending) return <Loading label={t('LoadingStudy')} />;
 
@@ -143,9 +144,10 @@ function History({ id, current }: { id: MaterialId; current: MaterialVersionId }
   const [open, setOpen] = useState(false);
   const window = useCursorWindow<MaterialVersionId>(String(id));
   const limit = window.limit;
-  const state = rpc.materials.versions.useQuery(
-    { materialId: id, limit, cursor: window.cursor },
-    { enabled: open }
+  const state = useQuery(
+    orpc.materials.versions.queryOptions({
+      input: open ? { materialId: id, limit, cursor: window.cursor } : skipToken
+    })
   );
 
   useCursorRecovery(window, state.error);

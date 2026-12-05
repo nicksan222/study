@@ -1,4 +1,4 @@
-import { pageIdSchema } from '@study/contracts';
+import { pageIdSchema } from '@study/server/api';
 import { WorkspaceDeskSurface as Desk } from '@study/ui';
 import { useParams, useSearch } from '@tanstack/react-router';
 

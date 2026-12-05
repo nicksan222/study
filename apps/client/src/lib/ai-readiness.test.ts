@@ -1,15 +1,18 @@
-import { test } from '@study/testing';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { vi, test } from 'vite-plus/test';
+
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 
 import { aiReadiness, useAiReadiness } from './ai-readiness';
 
-function createMocks(mock: test.Mock) {
-  return { load: mock.fn() };
+function createMocks() {
+  return { load: vi.fn() };
 }
 
 let settings: ReturnType<typeof createMocks>;
 
-test.unit.beforeEach(({ mock }) => {
-  settings = createMocks(mock);
+test.beforeEach(() => {
+  settings = createMocks();
 });
 
 const data = {
@@ -28,8 +31,8 @@ const data = {
   }
 };
 
-test.unit.describe('AI readiness', () => {
-  test.unit.stable('requires ChatGPT account sharing for written exams', ({ expect }) => {
+test.describe('AI readiness', () => {
+  test('requires ChatGPT account sharing for written exams', ({ expect }) => {
     const signedIn = { ...data, status: { ...data.status, signedIn: true, sharing: true } };
 
     expect(aiReadiness(data, 'medium', 'chatgpt')).toBe(false);
@@ -46,7 +49,7 @@ test.unit.describe('AI readiness', () => {
     );
   });
 
-  test.unit.stable('checks the configured provider for each tier', ({ expect }) => {
+  test('checks the configured provider for each tier', ({ expect }) => {
     expect(aiReadiness(data, 'tiny')).toBe(false);
     expect(aiReadiness(data, 'medium')).toBe(true);
     expect(aiReadiness({ ...data, status: { ...data.status, signedIn: true } }, 'smart')).toBe(
@@ -62,76 +65,72 @@ test.unit.describe('AI readiness', () => {
   });
 });
 
-test.unit.stable(
-  'ChatGPT remains ready when API-key providers are unavailable',
-  async ({ rpcTestTransport, renderHook, expect, waitFor }) => {
-    const { wrapper } = rpcTestTransport(async (tag) => {
-      if (tag === 'auth.status') return { ...data.status, signedIn: true, sharing: true };
+test('ChatGPT remains ready when API-key providers are unavailable', async ({ expect }) => {
+  const { wrapper } = rpcTestTransport(async (tag) => {
+    if (tag === 'auth.status') return { ...data.status, signedIn: true, sharing: true };
 
-      if (tag === 'settings.llmSettings') return data.settings;
+    if (tag === 'settings.llmSettings') return data.settings;
 
-      throw new Error('Providers unavailable');
+    throw new Error('Providers unavailable');
+  });
+  const hook = renderHook(
+    () => ({
+      exam: useAiReadiness('medium', 'chatgpt'),
+      chooser: useAiReadiness('medium', 'configured-or-chatgpt'),
+      quiz: useAiReadiness('medium')
+    }),
+    { wrapper }
+  );
+
+  await waitFor(() =>
+    expect(hook.result.current).toEqual({ exam: 'ready', chooser: 'ready', quiz: 'unavailable' })
+  );
+  hook.unmount();
+});
+
+test('readiness distinguishes loading and failure and refreshes after configuration changes', async ({
+  expect
+}) => {
+  let finish: (value: typeof data) => void = () => {};
+
+  settings.load.mockReturnValue(
+    new Promise<typeof data>((resolve) => {
+      finish = resolve;
+    })
+  );
+  const client = rpcTestTransport(async (tag) => {
+    const snapshot = await settings.load();
+
+    if (tag === 'auth.status') return snapshot.status;
+
+    if (tag === 'auth.providers') return snapshot.providers;
+
+    if (tag === 'settings.llmSettings') return snapshot.settings;
+
+    throw new Error(tag);
+  });
+  const hook = renderHook(() => useAiReadiness('tiny'), { wrapper: client.wrapper });
+
+  try {
+    expect(hook.result.current).toBe('checking');
+    await act(async () => {
+      finish(data);
     });
-    const hook = renderHook(
-      () => ({
-        exam: useAiReadiness('medium', 'chatgpt'),
-        chooser: useAiReadiness('medium', 'configured-or-chatgpt'),
-        quiz: useAiReadiness('medium')
-      }),
-      { wrapper }
-    );
-
-    await waitFor(() =>
-      expect(hook.result.current).toEqual({ exam: 'ready', chooser: 'ready', quiz: 'unavailable' })
-    );
+    await waitFor(() => expect(hook.result.current).toBe('setup'));
+    settings.load.mockResolvedValue({
+      ...data,
+      status: { ...data.status, signedIn: true, sharing: true }
+    });
+    await act(async () => {
+      await client.notify();
+    });
+    await waitFor(() => expect(hook.result.current).toBe('ready'));
+    settings.load.mockRejectedValue(new Error('Unavailable'));
+    await act(async () => {
+      await client.notify();
+    });
+    await waitFor(() => expect(hook.result.current).toBe('unavailable'));
+  } finally {
     hook.unmount();
   }
-);
-
-test.unit.stable(
-  'readiness distinguishes loading and failure and refreshes after configuration changes',
-  async ({ rpcTestTransport, renderHook, expect, act, waitFor }) => {
-    let finish: (value: typeof data) => void = () => {};
-
-    settings.load.mockReturnValue(
-      new Promise<typeof data>((resolve) => {
-        finish = resolve;
-      })
-    );
-    const client = rpcTestTransport(async (tag) => {
-      const snapshot = await settings.load();
-
-      if (tag === 'auth.status') return snapshot.status;
-
-      if (tag === 'auth.providers') return snapshot.providers;
-
-      if (tag === 'settings.llmSettings') return snapshot.settings;
-
-      throw new Error(tag);
-    });
-    const hook = renderHook(() => useAiReadiness('tiny'), { wrapper: client.wrapper });
-
-    try {
-      expect(hook.result.current).toBe('checking');
-      await act(async () => {
-        finish(data);
-      });
-      await waitFor(() => expect(hook.result.current).toBe('setup'));
-      settings.load.mockResolvedValue({
-        ...data,
-        status: { ...data.status, signedIn: true, sharing: true }
-      });
-      await act(async () => {
-        await client.notify();
-      });
-      await waitFor(() => expect(hook.result.current).toBe('ready'));
-      settings.load.mockRejectedValue(new Error('Unavailable'));
-      await act(async () => {
-        await client.notify();
-      });
-      await waitFor(() => expect(hook.result.current).toBe('unavailable'));
-    } finally {
-      hook.unmount();
-    }
-  }
-);
+});

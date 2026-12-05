@@ -1,27 +1,27 @@
-import { failureSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { DownloadIcon } from '@study/icons';
+import type { VoiceStatus as VoiceStatusOutput } from '@study/server/api';
 import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
-import { Schema } from 'effect';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { serverOnThisDevice } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type VoiceStatus = ReturnType<typeof rpc.voice.status.useQuery>['data'];
+type VoiceStatus = VoiceStatusOutput | undefined;
 
 function activeModel(status: VoiceStatus) {
   return status?.models.find((model) => model.id === status.modelId);
 }
 
 function useModelControls() {
-  const status = rpc.voice.status.useQuery({});
-  const install = rpc.voice.install.useMutation();
-  const cancel = rpc.voice.cancelInstall.useMutation();
-  const remove = rpc.voice.remove.useMutation();
+  const status = useQuery(orpc.voice.status.queryOptions({ input: {} }));
+  const install = useMutation(orpc.voice.install.mutationOptions());
+  const cancel = useMutation(orpc.voice.cancelInstall.mutationOptions());
+  const remove = useMutation(orpc.voice.remove.mutationOptions());
   const state = status.data?.state;
   const busy = cancel.isPending || remove.isPending;
-  const cancelled = Schema.is(failureSchema)(install.error) && install.error.kind === 'cancelled';
+  const cancelled = install.isError && toStudyError(install.error).kind === 'cancelled';
   const error =
     status.isError || (install.isError && !cancelled) || cancel.isError || remove.isError;
 
@@ -198,7 +198,7 @@ function startDownload(install: ModelControls['install']) {
 
 export function VoiceLanguageRow() {
   const { t, count } = useI18n();
-  const status = rpc.voice.status.useQuery({});
+  const status = useQuery(orpc.voice.status.queryOptions({ input: {} }));
   const model = activeModel(status.data);
 
   if (model?.languageDetection !== 'automatic') return null;

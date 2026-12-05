@@ -18,23 +18,17 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
-import { Effect, FileSystem, Path } from 'effect';
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { imported } from '../lexical-bindings.ts';
+import { resolveValue } from '../module-values.ts';
 import { bunOperation } from '../process-operations.ts';
-import { property } from './effect-lifecycle-syntax.ts';
-import { resolveValue } from './module-factories.ts';
+import { property } from '../syntax.ts';
 
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
-
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+const integrations = 'apps/server/src/integrations';
 
 function workspace(filename: string) {
-  const marker = filename.match(
-    /^(.*)\/(?:packages\/integrations|apps\/server|tooling\/testing)\//
-  );
+  const marker = filename.match(/^(.*)\/(?:apps\/server|tooling\/testing)\//);
 
   return marker?.[1];
 }
@@ -54,13 +48,11 @@ for (const root of roots) problemsByRoot.set(root, await fixtureProblems(root));
 type Fixture = { executable?: string };
 
 async function providerDirectories(root: string): Promise<Set<string>> {
-  const directory = join(root, 'packages/integrations/src/providers');
+  const directory = `${root}/${integrations}/providers`;
   const providers = new Set<string>();
 
-  for (const entry of await Effect.runPromise(fs.readDirectory(directory))) {
-    if ((await Effect.runPromise(fs.lstat(join(directory, entry)))).type === 'Directory')
-      providers.add(entry);
-  }
+  for await (const entry of new Bun.Glob('*/**').scan({ cwd: directory }))
+    providers.add(entry.split('/')[0]!);
 
   return providers;
 }
@@ -95,21 +87,21 @@ async function providerProblems(
   if (!fixture.executable?.startsWith(`/opt/${id}/`))
     problems.push(`Provider ${id} needs an executable installed below /opt/${id}/.`);
 
-  if (
-    !new RegExp(`^FROM .+ AS integration-${id}$`, 'mi').test(docker) ||
-    !new RegExp(`^COPY --from=integration-${id} /opt/${id} /opt/${id}$`, 'm').test(docker)
-  )
-    problems.push(
-      `Install ${id} in stage integration-${id} and copy /opt/${id} into the shared image.`
-    );
+  const stage = `integration-${id}`;
+  const ownsStage = new RegExp(`^FROM .+ AS ${stage}$`, 'mi').test(docker);
+  const copies = new RegExp(`^COPY --from=${stage} /opt/${id} /opt/${id}$`, 'm').test(docker);
+  const inherits = new RegExp(`^FROM ${stage} AS integrations$`, 'mi').test(docker);
+
+  if (!ownsStage || !(copies || inherits))
+    problems.push(`Install ${id} in stage ${stage} and include /opt/${id} in the shared image.`);
 
   return problems;
 }
 
 async function fixtureProblems(root: string): Promise<string[]> {
-  const directory = join(root, 'tooling/testing/integrations');
-  const manifest = Bun.file(join(directory, 'providers.json'));
-  const dockerfile = Bun.file(join(directory, 'Dockerfile'));
+  const directory = `${root}/tooling/testing/integrations`;
+  const manifest = Bun.file(`${directory}/providers.json`);
+  const dockerfile = Bun.file(`${directory}/Dockerfile`);
 
   if (!(await manifest.exists()) || !(await dockerfile.exists()))
     return ['Add the shared Dockerfile and providers.json.'];
@@ -216,7 +208,7 @@ export default defineRule({
           context.report({ node, messageId: 'runtime' });
       },
       Program(node) {
-        if (filename === join(root, 'packages/integrations/src/index.ts')) {
+        if (filename === `${root}/${integrations}/support/provider-registry.ts`) {
           for (const reason of problemsByRoot.get(root) ?? ['Cannot inspect integration fixtures.'])
             context.report({ node, messageId: 'environment', data: { reason } });
         }

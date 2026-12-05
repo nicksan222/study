@@ -1,6 +1,7 @@
-import { sourceIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { sourceIdSchema } from '@study/server/api';
 import { createFileRoute } from '@tanstack/react-router';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 import { SourcePage } from '../features/source-library';
 import { routeId } from '../lib/navigation/route-contract';
@@ -15,6 +16,6 @@ export const Route = createFileRoute('/sources/$sourceId')({
     sourceSnapshot: search.sourceSnapshot
   }),
   loader: ({ params }) =>
-    rpc.sources.get.read({ id: routeId(sourceIdSchema, params.sourceId) }).catch(() => undefined),
+    orpc.sources.get.call({ id: routeId(sourceIdSchema, params.sourceId) }).catch(() => undefined),
   component: SourcePage
 });

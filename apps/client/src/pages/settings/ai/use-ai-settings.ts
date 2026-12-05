@@ -1,22 +1,55 @@
-import type { signInAttemptSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SignInAttempt } from '@study/server/api';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
-import type { AiConfiguration } from '#client/lib/study-client/ai-settings.queries.ts';
 
 import { useProviderSettings } from './use-provider-settings';
 
-type SignInAttempt = typeof signInAttemptSchema.Type;
-
 export function useAiSettings() {
-  const status = rpc.auth.status.useQuery({});
-  const providers = rpc.auth.providers.useQuery({});
-  const settings = rpc.settings.llmSettings.useQuery({});
-  const catalogQuery = rpc.settings.modelCatalog.useQuery({});
+  const status = useQuery(orpc.auth.status.queryOptions({ input: {} }));
+  const providers = useQuery(orpc.auth.providers.queryOptions({ input: {} }));
+  const settings = useQuery(orpc.settings.llmSettings.queryOptions({ input: {} }));
+  const catalogQuery = useQuery(orpc.settings.modelCatalog.queryOptions({ input: {} }));
   const catalog = catalogQuery.data;
   const data = configurationData(status.data, providers.data, settings.data);
+  const signIn = useAccountSignIn();
+  const signOut = useMutation(orpc.auth.signOut.mutationOptions());
+  const models = useProviderSettings(data);
+  const queries = [status, providers, settings];
+
+  return {
+    ...signIn,
+    data,
+    catalog: catalog?.models,
+    catalogError: catalogQuery.isError,
+    retryCatalog: () => void catalogQuery.refetch(),
+    suggestions: catalog?.suggestions,
+    recommendations: catalog?.recommendations,
+    loading: queries.some((query) => query.isPending),
+    pending: signIn.pending || signOut.isPending || models.pending,
+    error:
+      queries.some((query) => query.isError) || signIn.error || signOut.isError || models.error,
+    retry: () => {
+      signIn.retry();
+      signOut.reset();
+      models.retry();
+      queries.forEach((query) => query.refetch());
+    },
+    signOut: () => {
+      void signOut.mutateAsync({}).catch(() => {});
+    },
+    credentialProvider: models.credentialProvider,
+    selectCredentialProvider: models.selectCredentialProvider,
+    setSetup: models.setSetup,
+    saveApiKey: models.saveApiKey
+  };
+}
+
+function useAccountSignIn() {
   const [attempt, setAttempt] = useState<SignInAttempt>();
   const [popupBlocked, setPopupBlocked] = useState(false);
   const [startError, setStartError] = useState<unknown>();
@@ -24,11 +57,9 @@ export function useAiSettings() {
   const browser = useRef<SignInBrowser | undefined>(undefined);
   const owned = useRef<SignInAttempt | undefined>(undefined);
   const mounted = useRef(true);
-  const start = rpc.auth.startSignIn.useMutation();
-  const finish = rpc.auth.finishSignIn.useMutation();
-  const cancel = rpc.auth.cancelSignIn.useMutation();
-  const signOut = rpc.auth.signOut.useMutation();
-  const models = useProviderSettings(data);
+  const start = useMutation(orpc.auth.startSignIn.mutationOptions());
+  const finish = useMutation(orpc.auth.finishSignIn.mutationOptions());
+  const cancel = useMutation(orpc.auth.cancelSignIn.mutationOptions());
 
   function closeBrowser() {
     browser.current?.close();
@@ -50,95 +81,85 @@ export function useAiSettings() {
       cancelOwned();
     };
   }, []);
-  const queries = [status, providers, settings];
-  const mutations = [start, finish, cancel, signOut];
+  const mutations = [start, finish, cancel];
+
+  function startSignIn() {
+    finish.reset();
+    cancel.reset();
+    setBrowserError(false);
+    setStartError(undefined);
+    browser.current = prepareSignInBrowser();
+    setPopupBlocked(false);
+    let options: ReturnType<typeof signInOptions>;
+
+    try {
+      options = signInOptions();
+    } catch (error) {
+      setStartError(error);
+      closeBrowser();
+
+      return;
+    }
+
+    void start
+      .mutateAsync(options)
+      .then(completeAttempt)
+      .catch(() => {
+        owned.current = undefined;
+        closeBrowser();
+      });
+  }
+
+  function releaseAttempt(value: SignInAttempt) {
+    if (owned.current !== value) return;
+
+    owned.current = undefined;
+
+    if (mounted.current) setAttempt(undefined);
+
+    closeBrowser();
+  }
+
+  async function completeAttempt(value: SignInAttempt) {
+    if (!mounted.current) {
+      await cancel.mutateAsync({ attemptId: value.attemptId });
+
+      return;
+    }
+
+    owned.current = value;
+
+    try {
+      const opened = (await browser.current?.open(value.url)) ?? false;
+
+      if (!mounted.current || owned.current !== value) return;
+
+      setAttempt(value);
+      setPopupBlocked(!opened);
+      await finish.mutateAsync({ attemptId: value.attemptId });
+    } catch {
+      if (owned.current === value) setBrowserError(true);
+
+      await cancel.mutateAsync({ attemptId: value.attemptId }).catch(() => {});
+    } finally {
+      releaseAttempt(value);
+    }
+  }
 
   return {
-    data,
-    catalog: catalog?.models,
-    catalogError: catalogQuery.isError,
-    retryCatalog: catalogQuery.retry,
-    suggestions: catalog?.suggestions,
-    recommendations: catalog?.recommendations,
     signInUnsupported: unsupported(start.error) || unsupported(startError),
-    loading: queries.some((query) => query.isPending),
-    pending: [
-      start.isPending,
-      attempt !== undefined && finish.isPending,
-      cancel.isPending,
-      signOut.isPending,
-      models.pending
-    ].some(Boolean),
-    error:
-      queries.some((query) => query.isError || query.stale) ||
-      mutations.some((mutation) => mutation.isError) ||
-      models.error ||
-      browserError,
+    pending: [start.isPending, attempt !== undefined && finish.isPending, cancel.isPending].some(
+      Boolean
+    ),
+    error: mutations.some((mutation) => mutation.isError) || browserError,
     cancelling: cancel.isPending,
     attempt,
     popupBlocked,
     retry: () => {
       mutations.forEach((mutation) => mutation.reset());
-      models.retry();
       setBrowserError(false);
-      queries.forEach((query) => query.refetch());
     },
-    start: () => {
-      finish.reset();
-      cancel.reset();
-      setBrowserError(false);
-      setStartError(undefined);
-      browser.current = prepareSignInBrowser();
-      setPopupBlocked(false);
-      let options: ReturnType<typeof signInOptions>;
-
-      try {
-        options = signInOptions();
-      } catch (error) {
-        setStartError(error);
-        closeBrowser();
-
-        return;
-      }
-
-      void start
-        .mutateAsync(options)
-        .then(async (value) => {
-          if (!mounted.current) {
-            await cancel.mutateAsync({ attemptId: value.attemptId });
-
-            return;
-          }
-
-          owned.current = value;
-
-          try {
-            const opened = (await browser.current?.open(value.url)) ?? false;
-
-            if (!mounted.current || owned.current !== value) return;
-
-            setAttempt(value);
-            setPopupBlocked(!opened);
-            await finish.mutateAsync({ attemptId: value.attemptId });
-          } catch {
-            if (owned.current === value) setBrowserError(true);
-
-            await cancel.mutateAsync({ attemptId: value.attemptId }).catch(() => {});
-          } finally {
-            if (owned.current === value) {
-              owned.current = undefined;
-
-              if (mounted.current) setAttempt(undefined);
-
-              closeBrowser();
-            }
-          }
-        })
-        .catch(() => {
-          owned.current = undefined;
-          closeBrowser();
-        });
-    },
+    start: startSignIn,
     cancel: () => {
       if (!attempt) return;
 
@@ -152,14 +173,7 @@ export function useAiSettings() {
           start.reset();
         })
         .catch(() => {});
-    },
-    signOut: () => {
-      void signOut.mutateAsync({}).catch(() => {});
-    },
-    credentialProvider: models.credentialProvider,
-    selectCredentialProvider: models.selectCredentialProvider,
-    setSetup: models.setSetup,
-    saveApiKey: models.saveApiKey
+    }
   };
 }
 

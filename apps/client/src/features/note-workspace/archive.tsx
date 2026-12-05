@@ -1,12 +1,11 @@
+import { PageIcon, RestoreIcon } from '@study/icons';
 import type {
   MessageId,
   NoteId,
   PageId,
   ArchivedNoteItem,
   NoteArchiveTarget
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { PageIcon, RestoreIcon } from '@study/icons';
+} from '@study/server/api';
 import {
   RetryButton,
   Button,
@@ -16,9 +15,11 @@ import {
   Notebook,
   SelectionSurface as Surface
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { PageNotebookDeletion } from '../document-editing';
@@ -32,7 +33,7 @@ const itemKey = (target: NoteArchiveTarget) => target.kind + ':' + String(target
 
 export function ArchivePanel({ id }: { id: NoteId }) {
   const { t } = useI18n();
-  const items = rpc.notes.archivedItems.useQuery({ noteId: id });
+  const items = useQuery(orpc.notes.archivedItems.queryOptions({ input: { noteId: id } }));
   const [selected, setSelected] = useState<string>();
   const [search, setSearch] = useState('');
   const available = items.isError
@@ -205,7 +206,7 @@ function ArchiveActions({
 
 function ArchivedMessage({ id, noteId, onDeleted }: PreviewProps & { id: MessageId }) {
   const { t } = useI18n();
-  const message = rpc.notes.message.useQuery({ id: id });
+  const message = useQuery(orpc.notes.message.queryOptions({ input: { id: id } }));
   const value = message.data;
   const version = value?.versions.find((v) => v.id === value.activeVersionId);
 
@@ -262,7 +263,7 @@ function ArchivedMessageContent(props: Omit<Parameters<typeof MessageContent>[0]
 
 function ArchivedPage({ id, noteId, onDeleted }: PreviewProps & { id: PageId }) {
   const { t } = useI18n();
-  const page = rpc.pages.get.useQuery({ id: id });
+  const page = useQuery(orpc.pages.get.queryOptions({ input: { id: id } }));
 
   if (page.error) return <NoteReadError error={page.error} retry={() => void page.refetch()} />;
 

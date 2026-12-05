@@ -1,40 +1,37 @@
-import { RegistryContext, useAtom } from '@effect/atom-react';
-import type { restoreSchema, Page, PageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import type { RestorePageInput, Page, PageVersion } from '@study/server/api';
+import { useMutation } from '@tanstack/react-query';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
-type Input = typeof restoreSchema.Type;
+import { localFamily } from '../note-workspace/local-state';
 
-const attempts = Atom.family((_key: string) =>
-  Atom.make<Input | undefined>(undefined).pipe(Atom.keepAlive)
-);
+type Input = RestorePageInput;
+
+const attempts = localFamily((_key: string): Input | undefined => undefined);
 
 /** Keep the same explicit idempotency key after an uncertain response. */
 export function usePageRestore(page: Page, version: PageVersion, onRestored: () => void) {
-  const atom = attempts(`${page.id}:${version.id}`);
-  const registry = useContext(RegistryContext);
-  const [, setAttempt] = useAtom(atom);
+  const attempt = attempts(`${page.id}:${version.id}`);
 
-  return usePromiseMutation(async () => {
-    if (page.headVersionId === null) throw new Error('Page has no current version');
+  return useMutation({
+    mutationFn: async () => {
+      if (page.headVersionId === null) throw new Error('Page has no current version');
 
-    const input = registry.get(atom) ?? {
-      pageId: page.id,
-      expectedVersionId: page.headVersionId,
-      restoreVersionId: version.id,
-      key: crypto.randomUUID()
-    };
+      const input = attempt.get() ?? {
+        pageId: page.id,
+        expectedVersionId: page.headVersionId,
+        restoreVersionId: version.id,
+        key: crypto.randomUUID()
+      };
 
-    setAttempt(input);
-    const outcome = await rpc.pages.restore.call(input);
+      attempt.set(input);
+      const outcome = await orpc.pages.restore.call(input);
 
-    setAttempt(undefined);
+      attempt.set(undefined);
 
-    if (outcome.outcome === 'saved') onRestored();
+      if (outcome.outcome === 'saved') onRestored();
 
-    return outcome;
+      return outcome;
+    }
   });
 }

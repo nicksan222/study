@@ -1,9 +1,12 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { act, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 
-test.unit.stable.for(['english', 'italian'] as const)(
+import { test } from '#client/test/scenarios.tsx';
+
+test.for(['english', 'italian'] as const)(
   'opens Assistant as a full page in %s',
-  async (locale, { page, expect, screen }) => {
+  async (locale, { page, expect }) => {
     await page.open('/assistant', { locale });
     const copy = catalogs[locale];
 
@@ -20,18 +23,15 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable(
-  'keeps Assistant drafts across page navigation',
-  async ({ page, userEvent, screen, waitFor, expect, act }) => {
-    const { router } = await page.open('/assistant');
-    const user = userEvent.setup();
-    const input = await screen.findByRole('textbox', { name: 'Message' });
+test('keeps Assistant drafts across page navigation', async ({ page, expect }) => {
+  const { router } = await page.open('/assistant');
+  const user = userEvent.setup();
+  const input = await screen.findByRole('textbox', { name: 'Message' });
 
-    await waitFor(() => expect(input).toBeEnabled());
-    await user.type(input, 'Keep this draft');
-    await act(() => router.navigate({ to: '/notes' }));
-    await user.click(await screen.findByRole('link', { name: 'Assistant' }));
-    expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Keep this draft');
-    expect(router.state.location.pathname).toBe('/assistant');
-  }
-);
+  await waitFor(() => expect(input).toBeEnabled());
+  await user.type(input, 'Keep this draft');
+  await act(() => router.navigate({ to: '/notes' }));
+  await user.click(await screen.findByRole('link', { name: 'Assistant' }));
+  expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('Keep this draft');
+  expect(router.state.location.pathname).toBe('/assistant');
+});

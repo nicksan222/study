@@ -1,5 +1,3 @@
-import type { ProjectId, materialGenerationSnapshotSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   CloseIcon,
   QuizIcon,
@@ -8,6 +6,7 @@ import {
   WorkActivityIcon,
   RetryIcon
 } from '@study/icons';
+import type { ProjectId, MaterialGenerationSnapshot, Project } from '@study/server/api';
 import {
   Button,
   ContextMenu,
@@ -19,16 +18,17 @@ import {
   RetryButton,
   Sidebar
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { Subjects } from '#client/lib/study-client/types.ts';
 
 import { AgentActivity, AgentActivityDetails } from '../agent-progress';
 import { useGenerationControls } from './sidebar-generations.queries';
 
-type Generation = typeof materialGenerationSnapshotSchema.Type;
+type Generation = MaterialGenerationSnapshot;
 
 export const generationKinds = {
   flashcards: {
@@ -47,14 +47,15 @@ export function PracticeSidebarGenerations({
   enabled
 }: {
   project?: ProjectId;
-  subjects: Subjects;
+  subjects: readonly Project[];
   query: string;
   enabled: boolean;
 }) {
   const { t } = useI18n();
-  const state = rpc.materials.activeMaterialGenerations.useQuery(
-    { projectId: project },
-    { enabled }
+  const state = useQuery(
+    orpc.materials.activeMaterialGenerations.queryOptions({
+      input: enabled ? { projectId: project } : skipToken
+    })
   );
 
   if (!enabled || (!state.isError && !state.data?.length)) return null;
@@ -84,7 +85,7 @@ function GenerationCard({
   scoped
 }: {
   generation: Generation;
-  subjects: Subjects;
+  subjects: readonly Project[];
   scoped: boolean;
 }) {
   const { t } = useI18n();

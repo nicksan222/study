@@ -1,12 +1,14 @@
-import type { ErrorKind, MessageId, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { assistantAgentNames } from '@study/server/api';
+import type { ErrorKind, MessageId, Execution } from '@study/server/api';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAgentProgress } from '#client/features/agent-progress/index.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Whether an agent run is the assistant answering, rather than compaction or other work. */
 export const isReplyRun = (run: { agentId: string }) =>
-  run.agentId === 'assistant' || run.agentId === 'note-assistant';
+  run.agentId === assistantAgentNames.assistant || run.agentId === assistantAgentNames.notebook;
 
 /** Credentials and configuration need setup; provider faults are worth sending again as-is. */
 const failurePresentations: Partial<Record<ErrorKind, 'setup' | 'provider'>> = {
@@ -21,13 +23,15 @@ const failurePresentations: Partial<Record<ErrorKind, 'setup' | 'provider'>> = {
 export function useReply(requestId: string, messageId: MessageId) {
   const readiness = useAiReadiness('smart');
   const progress = useAgentProgress({ correlationId: requestId });
-  const work = rpc.workflows.executions.useQuery({ correlationId: requestId, limit: 1 });
-  const retry = rpc.notes.reanswer.useMutation();
+  const work = useQuery(
+    orpc.workflows.executions.queryOptions({ input: { correlationId: requestId, limit: 1 } })
+  );
+  const retry = useMutation(orpc.notes.reanswer.mutationOptions());
 
   return {
     run: progress.runs.findLast(isReplyRun),
     compacting: progress.runs.some(
-      (run) => run.agentId === 'assistant-compaction' && run.status === 'running'
+      (run) => run.agentId === assistantAgentNames.compaction && run.status === 'running'
     ),
     ...replyOutcome(work.data?.items[0]),
     actionError: retry.isError || work.isError,
@@ -40,7 +44,7 @@ export function useReply(requestId: string, messageId: MessageId) {
 }
 
 /** A reply waiting on provider configuration resumes by itself once setup is fixed. */
-function replyOutcome(execution: typeof executionSchema.Type | undefined) {
+function replyOutcome(execution: Execution | undefined) {
   if (!execution)
     return { failed: false, waiting: false, stopped: false, failure: 'reply' as const };
 

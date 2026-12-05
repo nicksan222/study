@@ -1,7 +1,7 @@
-import type { NoteId } from '@study/contracts';
-import { eq } from '@study/db';
-import type { DbTransaction } from '@study/db';
-import { messages, message_versions } from '@study/db';
+import type { NoteId } from '@study/server/api';
+import { eq } from '@study/server/testing/seed';
+import type { DbTransaction } from '@study/server/testing/seed';
+import { messages, message_versions } from '@study/server/testing/seed';
 
 import type { Exchange } from '../types.ts';
 

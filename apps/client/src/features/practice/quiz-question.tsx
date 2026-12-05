@@ -1,7 +1,6 @@
-import type { quizAnswerSchema, quizAttemptInProgressSchema } from '@study/contracts';
-import { quizAnswerSchema as answerSchema } from '@study/contracts';
+import type { QuizAnswer, QuizAttemptInProgress } from '@study/server/api';
+import { quizAnswerSchema as answerSchema } from '@study/server/api';
 import { QuizQuestionView } from '@study/ui';
-import { Schema } from 'effect';
 import type { ComponentProps, ReactNode } from 'react';
 
 import {
@@ -15,10 +14,10 @@ import { useAiReadiness } from '#client/lib/ai-readiness.ts';
 import { ClientPracticePresentation } from './presentation';
 
 export function QuizQuestion(props: {
-  question: (typeof quizAttemptInProgressSchema.Type)['questions'][number];
+  question: QuizAttemptInProgress['questions'][number];
   pending: boolean;
   response?: ComponentProps<typeof QuizQuestionView>['response'];
-  submit: (answer: typeof quizAnswerSchema.Type) => void;
+  submit: (answer: QuizAnswer) => void;
   last: boolean;
   previous?: () => void;
   review?: () => void;
@@ -57,8 +56,7 @@ export function QuizQuestion(props: {
           blocked={submission.blocked || (needsAi && readiness !== 'ready')}
           notice={needsAi ? <AiReadinessNotice state={readiness} /> : undefined}
           submit={(answer) => {
-            if (!submission.isBlocked())
-              props.submit(Schema.decodeUnknownSync(answerSchema)(answer));
+            if (!submission.isBlocked()) props.submit(answerSchema.parse(answer));
           }}
         />
       </DictationSubmissionScope>

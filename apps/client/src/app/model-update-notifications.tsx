@@ -1,9 +1,10 @@
-import type { ModelUpdate } from '@study/contracts';
-import type { ProtocolTransport } from '@study/contracts/react';
-import { rpc } from '@study/contracts/react';
+import type { ModelUpdate } from '@study/server/api';
 import { toastManager } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
+import type { ServerLink } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 const tierLabels = {
@@ -24,10 +25,10 @@ function noticeCopy(t: ReturnType<typeof useI18n>['t'], update: ModelUpdate) {
 }
 
 /** Deliver the next durable notice using the shared toast viewport. */
-export function ModelUpdateNotifications({ transport }: { transport: ProtocolTransport }) {
-  const { data } = rpc.settings.modelUpdates.useQuery({});
-  const { mutate } = rpc.settings.dismissModelUpdate.useMutation();
-  const { mutate: apply } = rpc.settings.applyModelUpdate.useMutation();
+export function ModelUpdateNotifications({ transport }: { transport: ServerLink }) {
+  const { data } = useQuery(orpc.settings.modelUpdates.queryOptions({ input: {} }));
+  const { mutateAsync: mutate } = useMutation(orpc.settings.dismissModelUpdate.mutationOptions());
+  const { mutateAsync: apply } = useMutation(orpc.settings.applyModelUpdate.mutationOptions());
   const { t } = useI18n();
   const announced = useRef<{
     key: string;

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import { useDesktopInstallation } from '#client/lib/desktop-updates.ts';
-import { useNativeAsync } from '#client/lib/effect/native.ts';
 import {
   checkDesktopUpdate,
   desktopUpdateStatus,
@@ -12,6 +11,7 @@ import {
   setDesktopUpdateMenu
 } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useNativeAsync } from '#client/lib/native-task.ts';
 
 /** Checks signed desktop builds quietly and downloads only after explicit consent. */
 export function DesktopUpdates({

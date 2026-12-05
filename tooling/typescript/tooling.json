@@ -1,24 +1,25 @@
 {
   "extends": "./frontend.json",
   "compilerOptions": {
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "types": ["bun"]
   },
   "include": [
-    "../../apps/server/src/platform/speech/rnnoise-wasm.d.ts",
+    "../../apps/server/src/core/speech/rnnoise-wasm.d.ts",
     "../../vite.config.ts",
     "../../apps/client/vite.config.ts",
     "../../apps/client/test/e2e/**/*.ts",
     "../oxc-config/**/*.ts",
     "../scripts/development/*.ts",
     "../scripts/release/*.ts",
-    "../../packages/testing/**/*.ts",
     "../scripts/seed/**/*.ts",
     "../../apps/client/playwright.config.ts",
     "../testing/**/*.ts"
   ],
   "exclude": [
     "../scripts/seed/fixtures/files/**",
-    "../../apps/client/test/e2e/environment.d.ts",
     "../../apps/client/test/e2e/*.test.ts",
     "../../apps/client/test/e2e/harness/*.browser.test.ts",
     "../../apps/client/test/e2e/harness/*.types.ts",

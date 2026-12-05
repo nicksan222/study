@@ -1,10 +1,11 @@
-import { contentInputKey, materialVersionIdSchema } from '@study/contracts';
-import type { ContentInput, NoteId, PageId, PageVersionId, MaterialId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { NoteIcon, OpenIcon, PageIcon, SourcesIcon } from '@study/icons';
+import { contentInputKey, materialVersionIdSchema } from '@study/server/api';
+import type { ContentInput, NoteId, PageId, PageVersionId, MaterialId } from '@study/server/api';
 import { ErrorState, WorkspaceCard } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 export function MaterialSources({
@@ -15,9 +16,11 @@ export function MaterialSources({
   materialId: MaterialId;
 }) {
   const { t } = useI18n();
-  const state = rpc.materials.version.useQuery(
-    { id: materialVersionIdSchema.make(BigInt(version ?? '1')) },
-    { enabled: version !== undefined }
+  const state = useQuery(
+    orpc.materials.version.queryOptions({
+      input:
+        version === undefined ? skipToken : { id: materialVersionIdSchema.parse(BigInt(version)) }
+    })
   );
   const inputs = state.data?.material_id === materialId ? state.data.inputs : [];
 
@@ -53,7 +56,7 @@ function EvidenceLink({ input }: { input: ContentInput }) {
 
 function SourceExtraction({ input }: { input: Extract<ContentInput, { kind: 'source' }> }) {
   const { t } = useI18n();
-  const source = rpc.sources.get.useQuery({ id: input.sourceId });
+  const source = useQuery(orpc.sources.get.queryOptions({ input: { id: input.sourceId } }));
 
   return (
     <WorkspaceCard.Item
@@ -80,7 +83,7 @@ function SourceExtraction({ input }: { input: Extract<ContentInput, { kind: 'sou
 
 function CapturedNotebook({ requestId }: { requestId: string }) {
   const { t } = useI18n();
-  const capture = rpc.notes.inspectNoteContext.useQuery({ requestId });
+  const capture = useQuery(orpc.notes.inspectNoteContext.queryOptions({ input: { requestId } }));
 
   return capture.data ? (
     <NotebookLink id={capture.data.noteId} />
@@ -94,7 +97,7 @@ function CapturedNotebook({ requestId }: { requestId: string }) {
 
 function NotebookLink({ id }: { id: NoteId }) {
   const { t } = useI18n();
-  const note = rpc.notes.get.useQuery({ id });
+  const note = useQuery(orpc.notes.get.queryOptions({ input: { id } }));
 
   return (
     <WorkspaceCard.Item
@@ -110,7 +113,7 @@ function NotebookLink({ id }: { id: NoteId }) {
 
 function SourcePage({ id }: { id: PageVersionId }) {
   const { t } = useI18n();
-  const version = rpc.pages.version.useQuery({ id });
+  const version = useQuery(orpc.pages.version.queryOptions({ input: { id } }));
 
   return version.data ? (
     <PageLink id={version.data.pageId} version={id} />
@@ -124,7 +127,7 @@ function SourcePage({ id }: { id: PageVersionId }) {
 
 function PageLink({ id, version }: { id: PageId; version: PageVersionId }) {
   const { t } = useI18n();
-  const page = rpc.pages.get.useQuery({ id });
+  const page = useQuery(orpc.pages.get.queryOptions({ input: { id } }));
 
   return (
     <WorkspaceCard.Item

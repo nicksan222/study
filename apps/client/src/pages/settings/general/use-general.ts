@@ -1,20 +1,21 @@
-import { Language } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { Language } from '@study/server/api';
+import { useQuery } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useLanguage } from '#client/lib/i18n.tsx';
 
 import { useAppSettingsPatch } from './app-settings';
 
 export function useGeneralSettings() {
   const { setLocale } = useLanguage();
-  const query = rpc.settings.appSettings.useQuery({});
+  const query = useQuery(orpc.settings.appSettings.queryOptions({ input: {} }));
   const mutation = useAppSettingsPatch();
 
   return {
     data: query.data,
     loading: query.isPending,
     pending: mutation.isPending,
-    error: query.isError || mutation.isError || query.stale,
+    error: query.isError || mutation.isError,
     retry: () => {
       mutation.reset();
       void query.refetch();

@@ -1,11 +1,11 @@
-import type { ProjectId, Page } from '@study/contracts';
+import type { ProjectId, Page } from '@study/server/api';
 import { Button, DialogFooter } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { ContentReadError } from '../document-presentation';
 import type { SelectedNote } from '../note-workspace';
@@ -25,14 +25,16 @@ export function PageAiDialog({
   const { t } = useI18n();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<SelectedNote[]>([]);
-  const mutation = usePromiseMutation(async (input: Parameters<typeof attachPageToNote>[0]) => {
-    await attachPageToNote(input);
-    await navigate({
-      to: '/notes/$noteId',
-      params: { noteId: input.noteId },
-      search: projectSearch(project)
-    });
-    onClose();
+  const mutation = useMutation({
+    mutationFn: async (input: Parameters<typeof attachPageToNote>[0]) => {
+      await attachPageToNote(input);
+      await navigate({
+        to: '/notes/$noteId',
+        params: { noteId: input.noteId },
+        search: projectSearch(project)
+      });
+      onClose();
+    }
   });
 
   return (
@@ -53,7 +55,7 @@ export function PageAiDialog({
           disabled={!selected[0] || !page.headVersionId || mutation.isPending}
           onClick={() => {
             if (selected[0] && page.headVersionId)
-              void mutation.mutate({
+              mutation.mutate({
                 pageId: page.id,
                 versionId: page.headVersionId,
                 noteId: selected[0].id

@@ -1,8 +1,10 @@
-import type { ModelUpdate } from '@study/contracts';
-import { test } from '@study/testing';
+import type { ModelUpdate } from '@study/server/api';
 import { toastManager } from '@study/ui';
+import { act, render } from '@testing-library/react';
+import { vi, test } from 'vite-plus/test';
 
 import type * as NotificationComponent from '#client/app/model-update-notifications.tsx';
+import { orpc, rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 
 const first = {
   provider: 1,
@@ -13,7 +15,7 @@ const first = {
 
 const next = { ...first, model: 'gpt-6.3-sol' };
 
-let data: readonly ModelUpdate[] | undefined;
+let data: ModelUpdate[] | undefined;
 
 let apply: (notice: ModelUpdate) => Promise<unknown>;
 
@@ -21,146 +23,145 @@ let dismiss: (notice: ModelUpdate) => Promise<unknown>;
 
 let ModelUpdateNotifications: typeof NotificationComponent.ModelUpdateNotifications;
 
-test.unit.beforeEach(async ({ mock }) => {
-  mock('@study/contracts/react', () => ({
-    rpc: {
-      settings: {
-        modelUpdates: { useQuery: () => ({ data }) },
-        dismissModelUpdate: { useMutation: () => ({ mutate: dismiss }) },
-        applyModelUpdate: { useMutation: () => ({ mutate: apply }) }
-      }
-    }
-  }));
+test.beforeEach(async () => {
   ModelUpdateNotifications = (await import('./model-update-notifications'))
     .ModelUpdateNotifications;
 });
 
-test.unit.stable(
-  'announces each release once and dismisses the exact durable notice',
-  async ({ render, act, expect, vi, rpcTestTransport }) => {
-    const { transport } = rpcTestTransport(async () => []);
+const updatesKey = orpc.settings.modelUpdates.queryKey({ input: {} });
 
-    data = [first];
-    apply = vi.fn(async () => ({}));
-    dismiss = vi.fn(async () => ({}));
-    const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const view = render(<ModelUpdateNotifications transport={transport} />);
+/** A server whose notices are `data`, already in the cache so the first render announces them. */
+function server() {
+  const fixture = rpcHandlersTransport({
+    'settings.modelUpdates': () => data ?? [],
+    'settings.dismissModelUpdate': async (notice) => (await dismiss(notice), {}),
+    'settings.applyModelUpdate': async (notice) => (await apply(notice), {})
+  });
 
-    expect(toast).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        title: 'New model version',
-        description: 'Everyday tasks can use gpt-6.2-sol. Replace gpt-6.1-sol?'
-      })
-    );
-    expect(apply).not.toHaveBeenCalled();
-    data = [{ ...first }];
-    view.rerender(<ModelUpdateNotifications transport={transport} />);
-    expect(toast).toHaveBeenCalledTimes(1);
-    await act(async () => toast.mock.calls[0]?.[0].onClose?.());
-    expect(dismiss).toHaveBeenCalledExactlyOnceWith(first);
+  fixture.queryClient.setQueryData(updatesKey, data);
 
-    data = [next];
-    view.rerender(<ModelUpdateNotifications transport={transport} />);
-    expect(toast).toHaveBeenCalledTimes(2);
-    expect(toast.mock.calls[1]?.[0].description).toContain(next.model);
-    await act(async () => toast.mock.calls[1]?.[0].actionProps?.onClick?.({} as never));
-    expect(apply).toHaveBeenCalledExactlyOnceWith(next);
-  }
-);
+  return fixture;
+}
 
-test.unit.stable(
-  'retiring a toast after transport replacement leaves both notices untouched',
-  async ({ render, act, expect, vi, rpcTestTransport }) => {
-    const firstTransport = rpcTestTransport(async () => []).transport;
-    const secondTransport = rpcTestTransport(async () => []).transport;
-    const earlier = vi.fn(async () => ({}));
-    const current = vi.fn(async () => ({}));
+test('announces each release once and dismisses the exact durable notice', async ({ expect }) => {
+  data = [first];
+  apply = vi.fn(async () => ({}));
+  dismiss = vi.fn(async () => ({}));
+  const api = server();
+  const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
 
-    data = [first];
-    dismiss = earlier;
-    apply = vi.fn(async () => ({}));
-    const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const close = vi
-      .spyOn(toastManager, 'close')
-      .mockImplementation(() => toast.mock.calls[0]?.[0].onClose?.());
-    const view = render(<ModelUpdateNotifications transport={firstTransport} />);
+  render(<ModelUpdateNotifications transport={api.transport} />, { wrapper: api.wrapper });
 
-    dismiss = current;
-    view.rerender(<ModelUpdateNotifications transport={secondTransport} />);
-    expect(close).toHaveBeenCalledWith('model-update');
-    expect(earlier).not.toHaveBeenCalled();
-    expect(current).not.toHaveBeenCalled();
+  expect(toast).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      title: 'New model version',
+      description: 'Everyday tasks can use gpt-6.2-sol. Replace gpt-6.1-sol?'
+    })
+  );
+  expect(apply).not.toHaveBeenCalled();
+  data = [{ ...first }];
+  await act(() => api.notify());
+  expect(toast).toHaveBeenCalledTimes(1);
+  await act(async () => toast.mock.calls[0]?.[0].onClose?.());
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith(first);
 
-    await act(async () => toast.mock.calls[1]?.[0].onClose?.());
-    expect(current).toHaveBeenCalledExactlyOnceWith(first);
-    close.mockRestore();
-  }
-);
+  data = [next];
+  await act(() => api.notify());
+  expect(toast).toHaveBeenCalledTimes(2);
+  expect(toast.mock.calls[1]?.[0].description).toContain(next.model);
+  await act(async () => toast.mock.calls[1]?.[0].actionProps?.onClick?.({} as never));
+  expect(apply).toHaveBeenCalledExactlyOnceWith(next);
+});
 
-test.unit.stable(
-  'reopens a failed dismissal only while its notice is current',
-  async ({ render, act, expect, vi, rpcTestTransport }) => {
-    const { transport } = rpcTestTransport(async () => []);
-    const result = Promise.withResolvers<unknown>();
+test('retiring a toast after transport replacement leaves both notices untouched', async ({
+  expect
+}) => {
+  const earlier = vi.fn(async () => ({}));
+  const current = vi.fn(async () => ({}));
 
-    data = [first];
-    apply = vi.fn(async () => ({}));
-    dismiss = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockReturnValueOnce(result.promise);
-    const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const view = render(<ModelUpdateNotifications transport={transport} />);
+  data = [first];
+  dismiss = earlier;
+  apply = vi.fn(async () => ({}));
+  const api = server();
+  const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
+  const close = vi
+    .spyOn(toastManager, 'close')
+    .mockImplementation(() => toast.mock.calls[0]?.[0].onClose?.());
+  const view = render(<ModelUpdateNotifications transport={api.transport} />, {
+    wrapper: api.wrapper
+  });
 
-    await act(async () => toast.mock.calls[0]?.[0].onClose?.());
-    expect(toast).toHaveBeenCalledTimes(2);
-    toast.mock.calls[1]?.[0].onClose?.();
+  dismiss = current;
+  view.rerender(<ModelUpdateNotifications transport={{ ...api.transport }} />);
+  expect(close).toHaveBeenCalledWith('model-update');
+  expect(earlier).not.toHaveBeenCalled();
+  expect(current).not.toHaveBeenCalled();
 
-    data = [next];
-    view.rerender(<ModelUpdateNotifications transport={transport} />);
-    await act(async () => result.reject(new Error('offline')));
-    expect(toast).toHaveBeenCalledTimes(3);
-    expect(toast.mock.calls[2]?.[0].description).toContain(next.model);
-  }
-);
+  await act(async () => toast.mock.calls[1]?.[0].onClose?.());
+  expect(current).toHaveBeenCalledExactlyOnceWith(first);
+  close.mockRestore();
+});
 
-test.unit.stable(
-  'closing during acceptance skips dismissal and reopens a failed current offer',
-  async ({ render, act, expect, vi, rpcTestTransport }) => {
-    const { transport } = rpcTestTransport(async () => []);
-    const result = Promise.withResolvers<unknown>();
+test('reopens a failed dismissal only while its notice is current', async ({ expect }) => {
+  const result = Promise.withResolvers<unknown>();
 
-    data = [first];
-    apply = vi.fn(() => result.promise);
-    dismiss = vi.fn(async () => ({}));
-    const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
+  data = [first];
+  apply = vi.fn(async () => ({}));
+  dismiss = vi.fn().mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(result.promise);
+  const api = server();
+  const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
 
-    render(<ModelUpdateNotifications transport={transport} />);
-    toast.mock.calls[0]?.[0].actionProps?.onClick?.({} as never);
-    toast.mock.calls[0]?.[0].onClose?.();
-    expect(dismiss).not.toHaveBeenCalled();
-    await act(async () => result.reject(new Error('offline')));
-    expect(toast.mock.calls.filter(([entry]) => entry.id === 'model-update')).toHaveLength(2);
-    expect(toast.mock.calls.some(([entry]) => entry.type === 'error')).toBe(true);
-  }
-);
+  render(<ModelUpdateNotifications transport={api.transport} />, { wrapper: api.wrapper });
 
-test.unit.stable(
-  'an acceptance failure from a retired transport stays out of the new viewport',
-  async ({ render, act, expect, vi, rpcTestTransport }) => {
-    const earlier = rpcTestTransport(async () => []).transport;
-    const current = rpcTestTransport(async () => []).transport;
-    const result = Promise.withResolvers<unknown>();
+  await act(async () => toast.mock.calls[0]?.[0].onClose?.());
+  expect(toast).toHaveBeenCalledTimes(2);
+  toast.mock.calls[1]?.[0].onClose?.();
 
-    data = [first];
-    apply = vi.fn(() => result.promise);
-    dismiss = vi.fn(async () => ({}));
-    const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
-    const view = render(<ModelUpdateNotifications transport={earlier} />);
+  data = [next];
+  await act(() => api.notify());
+  await act(async () => result.reject(new Error('offline')));
+  expect(toast).toHaveBeenCalledTimes(3);
+  expect(toast.mock.calls[2]?.[0].description).toContain(next.model);
+});
 
-    toast.mock.calls[0]?.[0].actionProps?.onClick?.({} as never);
-    view.rerender(<ModelUpdateNotifications transport={current} />);
-    await act(async () => result.reject(new Error('retired')));
-    expect(toast.mock.calls.some(([entry]) => entry.type === 'error')).toBe(false);
-  }
-);
+test('closing during acceptance skips dismissal and reopens a failed current offer', async ({
+  expect
+}) => {
+  const result = Promise.withResolvers<unknown>();
+
+  data = [first];
+  apply = vi.fn(() => result.promise);
+  dismiss = vi.fn(async () => ({}));
+  const api = server();
+  const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
+
+  render(<ModelUpdateNotifications transport={api.transport} />, {
+    wrapper: api.wrapper
+  });
+  toast.mock.calls[0]?.[0].actionProps?.onClick?.({} as never);
+  toast.mock.calls[0]?.[0].onClose?.();
+  expect(dismiss).not.toHaveBeenCalled();
+  await act(async () => result.reject(new Error('offline')));
+  expect(toast.mock.calls.filter(([entry]) => entry.id === 'model-update')).toHaveLength(2);
+  expect(toast.mock.calls.some(([entry]) => entry.type === 'error')).toBe(true);
+});
+
+test('an acceptance failure from a retired transport stays out of the new viewport', async ({
+  expect
+}) => {
+  const result = Promise.withResolvers<unknown>();
+
+  data = [first];
+  apply = vi.fn(() => result.promise);
+  dismiss = vi.fn(async () => ({}));
+  const api = server();
+  const toast = vi.spyOn(toastManager, 'add').mockReturnValue('model-update');
+  const view = render(<ModelUpdateNotifications transport={api.transport} />, {
+    wrapper: api.wrapper
+  });
+
+  toast.mock.calls[0]?.[0].actionProps?.onClick?.({} as never);
+  view.rerender(<ModelUpdateNotifications transport={{ ...api.transport }} />);
+  await act(async () => result.reject(new Error('retired')));
+  expect(toast.mock.calls.some(([entry]) => entry.type === 'error')).toBe(false);
+});

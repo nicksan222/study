@@ -1,9 +1,11 @@
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { screen, within } from '@testing-library/react';
 
-test.unit.stable.for(['english', 'italian'] as const)(
+import { test } from '#client/test/scenarios.tsx';
+
+test.for(['english', 'italian'] as const)(
   'renders a new draft with the regular notebook layout in %s',
-  async (locale, { page, expect, screen, within }) => {
+  async (locale, { page, expect }) => {
     const { router } = await page.open('/notes?project=9007199254740993', { locale });
     const copy = catalogs[locale];
 

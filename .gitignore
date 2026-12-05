@@ -46,10 +46,8 @@ __pycache__/
 *.sqlite-*
 /dist/
 
-# Design tool working files; its settings in .impeccable/config.json are kept.
+# Taste skill working files.
 /.taste-skill/
-**/.impeccable/*
-!/.impeccable/config.json
 
 # Website dependencies and build output.
 /apps/landing/node_modules/

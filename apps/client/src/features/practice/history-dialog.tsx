@@ -1,12 +1,11 @@
+import { OpenIcon, HistoryIcon } from '@study/icons';
+import { questionNumber, reviewProgress } from '@study/localization';
 import type {
   MaterialId,
   QuizAttemptId,
-  quizAttemptSchema,
-  quizAttemptInProgressSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { OpenIcon, HistoryIcon } from '@study/icons';
-import { questionNumber, reviewProgress } from '@study/localization';
+  QuizAttempt,
+  QuizAttemptInProgress
+} from '@study/server/api';
 import {
   Dialog,
   DialogTrigger,
@@ -17,9 +16,11 @@ import {
   Textarea,
   WorkspaceCard
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useSearch } from '@tanstack/react-router';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AttemptState } from './attempt-state';
@@ -27,7 +28,7 @@ import { useAttempts } from './practice.queries';
 import { PracticeQueryState } from './query-state';
 import { QuizResults } from './quiz-results';
 
-type InProgress = typeof quizAttemptInProgressSchema.Type;
+type InProgress = QuizAttemptInProgress;
 
 type Question = InProgress['questions'][number];
 
@@ -162,7 +163,9 @@ function AttemptPreview({
   open: boolean;
   close: () => void;
 }) {
-  const state = rpc.learning.attempt.useQuery({ attemptId: id }, { enabled: open });
+  const state = useQuery(
+    orpc.learning.attempt.queryOptions({ input: open ? { attemptId: id } : skipToken })
+  );
 
   return (
     <AttemptState state={state} material={material}>
@@ -171,13 +174,7 @@ function AttemptPreview({
   );
 }
 
-function AttemptPreviewContent({
-  attempt,
-  close
-}: {
-  attempt: typeof quizAttemptSchema.Type;
-  close: () => void;
-}) {
+function AttemptPreviewContent({ attempt, close }: { attempt: QuizAttempt; close: () => void }) {
   if (attempt.status === 'in_progress') return <SavedAttempt attempt={attempt} close={close} />;
 
   return <QuizResults attempt={attempt} presentation="preview" />;

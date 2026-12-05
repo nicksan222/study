@@ -1,5 +1,5 @@
-import type { NoteId, PageSummary } from '@study/contracts';
 import { PageIcon } from '@study/icons';
+import type { NoteId, PageSummary } from '@study/server/api';
 import { ChatEntryLabel, WorkspaceAttachments, WorkspaceDeskSurface as Desk } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

@@ -7,7 +7,7 @@ import {
   useDictationSubmission,
   useTextDictation
 } from '#client/features/voice/index.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { useEditPosition } from './edit-position';
 import type { useMessageActions } from './message-actions.queries';

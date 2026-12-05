@@ -1,5 +1,5 @@
-import type { VersionId, ChatMessage } from '@study/contracts';
 import { BackIcon, NextIcon } from '@study/icons';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import { IconButton, Notebook } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

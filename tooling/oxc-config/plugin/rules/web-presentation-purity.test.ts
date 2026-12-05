@@ -1,14 +1,15 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import { lintRule } from '../test/utils.ts';
 
-test.unit.stable.for([
+test.for([
   [
     'views cannot fetch, run page hooks or own application state',
     {
       'apps/client/src/pages/home/page.view.tsx': `
         import { useNavigate } from '@tanstack/react-router';
-        import { Effect } from 'effect';
+        import { useQuery } from '@tanstack/react-query';
         import { useState as state } from 'react';
 
         import { load } from './page.logic';
@@ -45,24 +46,25 @@ test.unit.stable.for([
     1
   ]
 ] as const)('%s', async ([, files, count], { assert: assertions }) => {
-  const assert: test.Assert = assertions;
+  const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'web-presentation-purity', files, true);
 
   assert.strictEqual(diagnostics.length, count, JSON.stringify(diagnostics));
 });
 
-test.unit.stable(
-  'views accept presentation hooks, declarative links and type-only contracts',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('views accept presentation hooks, declarative links and type-only contracts', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    expect(
-      await lintRule(
-        { assert },
-        'web-presentation-purity',
-        {
-          'apps/client/src/pages/home/page.view.tsx': `
+  expect(
+    await lintRule(
+      { assert },
+      'web-presentation-purity',
+      {
+        'apps/client/src/pages/home/page.view.tsx': `
         import { useNowMinute } from '@study/ui';
         import { Link } from '@tanstack/react-router';
 
@@ -70,32 +72,31 @@ test.unit.stable(
         import type { Model } from './use-page';
         export const PageView = () => <Link to="/Home" />;
       `,
-          'apps/client/src/pages/home/page.logic.ts': `import { Effect } from 'effect'; import type { ReactNode } from 'react'; export const load = Effect.succeed(1);`
-        },
-        true
-      )
-    ).toStrictEqual([]);
-  }
-);
+        'apps/client/src/pages/home/page.logic.ts': `import { queryOptions } from '@tanstack/react-query'; import type { ReactNode } from 'react'; export const load = queryOptions({ queryKey: ['home'] });`
+      },
+      true
+    )
+  ).toStrictEqual([]);
+});
 
-test.unit.stable(
-  'presentation permits shadowed names and prop callbacks',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('presentation permits shadowed names and prop callbacks', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    expect(
-      await lintRule(
-        { assert },
-        'web-presentation-purity',
-        {
-          'apps/client/src/pages/home/page.view.tsx': `
+  expect(
+    await lintRule(
+      { assert },
+      'web-presentation-purity',
+      {
+        'apps/client/src/pages/home/page.view.tsx': `
       export function PageView({ document, onClick }) {
         return <button onClick={onClick}>{document.title}</button>;
       }
     `
-        },
-        true
-      )
-    ).toStrictEqual([]);
-  }
-);
+      },
+      true
+    )
+  ).toStrictEqual([]);
+});

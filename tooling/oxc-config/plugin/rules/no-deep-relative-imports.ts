@@ -4,13 +4,15 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Prevents module edges from depending on distant directory structure. Counts normalized   │
- * │ parent traversal across imports, exports and recognized loaders.                         │
+ * │ parent traversal across imports, exports and recognized loaders. The application server  │
+ * │ uses explicit feature edges and Core aliases governed by its own server layout rules.   │
+ * │                                                                                          │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   import './reads.ts';                                                                   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import '../../platform/database/context.ts';                                           │
+ * │   import '../../core/database/database.service.ts';                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -21,6 +23,10 @@ import { moduleEdges } from '../architecture-imports.ts';
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
+    const path = context.filename.replaceAll('\\', '/');
+
+    if (path.includes('/apps/server/')) return {};
+
     return moduleEdges(context, (node, source) => {
       if (source === null || !source.startsWith('.')) return;
 

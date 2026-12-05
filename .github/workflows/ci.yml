@@ -140,7 +140,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.STUDY_VOICE_MODELS_DIR }}
-          key: study-voice-models-v1-${{ hashFiles('apps/server/src/features/voice/service/strategy.ts', 'apps/server/src/features/voice/service/strategies/**/*.ts') }}
+          key: study-voice-models-v1-${{ hashFiles('apps/server/src/core/speech/voice-models.ts', 'tooling/testing/voice/prepare.ts') }}
       - name: 📦 Prepare and verify recognition fixtures
         id: voice_fixtures
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

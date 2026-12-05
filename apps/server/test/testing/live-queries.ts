@@ -1,30 +1,30 @@
+import type { allDependencies, Change } from '@study/server/api';
+
+import type { TestApp } from './create-test-app.ts';
+
+type Scope = (typeof allDependencies)[number];
+
 /**
- * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Supplies real scoped live-query services to native RPC test handler layers.        │
- * │                                                                                          │
- * │ Responsibilities:                                                                        │
- * │ - Preserves runtime service requirements in standalone RPC fixtures.                     │
- * │ - Shares one real revision reconciler across composed handler groups.                    │
- * │                                                                                          │
- * │ Boundaries:                                                                              │
- * │ Fixtures provide their own Database layer; no reactive behavior is mocked.               │
- * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ * Runs `mutate` with the change stream open and resolves with the first change that names
+ * `scope`. The stream is subscribed before `mutate` starts, so its commit cannot be missed.
  */
+export async function awaitChange(
+  app: TestApp,
+  scope: Scope,
+  mutate: () => Promise<unknown>
+): Promise<Change> {
+  const controller = new AbortController();
 
-import { allDependencies } from '@study/contracts';
-import { snapshotValues } from '@study/contracts/testing';
-import { observeUntil } from '@study/testing/effect';
-import { Effect } from 'effect';
+  try {
+    const changes = await app.client.system.changes({}, { signal: controller.signal });
 
-import { LiveQueries, liveQueriesLayer } from '#server/platform/database/live-queries';
+    await mutate();
 
-export const testLiveQueries = liveQueriesLayer();
+    for await (const change of changes)
+      if (change !== 'external' && change.includes(scope)) return change;
 
-/** Await a committed service state through the production revision subscription. */
-export function awaitSnapshot<A, E, R>(read: Effect.Effect<A, E, R>, ready: (value: A) => boolean) {
-  return Effect.gen(function* () {
-    const queries = yield* LiveQueries;
-
-    return yield* observeUntil(snapshotValues(queries.watch(allDependencies, read, true)), ready);
-  }).pipe(Effect.provide(testLiveQueries));
+    throw new Error(`change stream ended before reporting ${scope}`);
+  } finally {
+    controller.abort();
+  }
 }

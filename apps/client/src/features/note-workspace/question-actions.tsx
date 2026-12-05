@@ -1,5 +1,5 @@
-import type { VersionId, ChatMessage } from '@study/contracts';
 import { AnswerQuestionIcon, HelpIcon, InsertAnswerIcon, SaveAnswerIcon } from '@study/icons';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import { IconButton, Notebook, Tooltip, TooltipTrigger, TooltipPopup } from '@study/ui';
 import type { ReactNode } from 'react';
 

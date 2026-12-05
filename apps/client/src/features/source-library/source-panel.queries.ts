@@ -1,9 +1,10 @@
-import { RegistryContext, useAtom } from '@effect/atom-react';
-import type { SourceId, ContentSnapshotId, sourceCopySchema, Page, Source } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
+import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
+
+import { localFamily, useLocalCell } from '../note-workspace/local-state';
 import { describeExtractionJob, isPublished } from './extraction-job';
 
 /** Current and pinned extraction reads never borrow another revision's body. */
@@ -12,23 +13,38 @@ export function useSourceExtraction(
   exact?: { revision: bigint; snapshotId: ContentSnapshotId },
   enabled = true
 ) {
-  const current = rpc.sources.currentExtraction.useQuery({ id }, { enabled: enabled && !exact });
-  const pinned = rpc.sources.extraction.useQuery(exact ? { sourceId: id, ...exact } : undefined, {
-    enabled
-  });
+  const current = useQuery(
+    orpc.sources.currentExtraction.queryOptions({
+      input: enabled && !exact ? { id } : skipToken
+    })
+  );
+  const pinned = useQuery(
+    orpc.sources.extraction.queryOptions({
+      input:
+        enabled && exact
+          ? { sourceId: id, revision: exact.revision, snapshotId: exact.snapshotId }
+          : skipToken
+    })
+  );
 
   return exact ? pinned : current;
 }
 
-const extractionWorkflows = ['source-ingestion/v1', 'source-correction/v1'];
+const extractionWorkflows = [sourceIngestionWorkflow, sourceCorrectionWorkflow];
 
 /** The bounded live workflow view follows the source's current request identity. */
 export function useSourceProcessingExecution(id: SourceId, enabled = true) {
-  const processing = rpc.sources.sourceProcessing.useQuery({ id }, { enabled });
+  const processing = useQuery(
+    orpc.sources.sourceProcessing.queryOptions({ input: enabled ? { id } : skipToken })
+  );
   const correlationId = processing.data?.requestId ?? undefined;
-  const executions = rpc.workflows.executions.useQuery(
-    { correlationId, workflows: extractionWorkflows, limit: 1 },
-    { enabled: enabled && correlationId !== undefined }
+  const executions = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input:
+        enabled && correlationId !== undefined
+          ? { correlationId, workflows: extractionWorkflows, limit: 1 }
+          : skipToken
+    })
   );
 
   return {
@@ -36,7 +52,9 @@ export function useSourceProcessingExecution(id: SourceId, enabled = true) {
     isPending: processing.isPending || (correlationId !== undefined && executions.isPending),
     isError: processing.isError || (correlationId !== undefined && executions.isError),
     data: executions.data?.items.find(
-      (item) => item.correlationId === correlationId && extractionWorkflows.includes(item.workflow)
+      (item) =>
+        item.correlationId === correlationId &&
+        extractionWorkflows.some((workflow) => workflow === item.workflow)
     )
   };
 }
@@ -58,9 +76,10 @@ function useExtractionCapability(
   enabled: boolean
 ) {
   const reason = enabled && source && source.kind !== 'link' ? capabilityReason(state) : undefined;
-  const capability = rpc.sources.importCapability.useQuery(
-    source ? { kind: source.kind, mime: source.mime } : undefined,
-    { enabled: reason !== undefined }
+  const capability = useQuery(
+    orpc.sources.importCapability.queryOptions({
+      input: source && reason !== undefined ? { kind: source.kind, mime: source.mime } : skipToken
+    })
   );
 
   return {
@@ -83,26 +102,24 @@ export function useExtractionJob(id: SourceId, source?: Source, enabled = true) 
   });
 }
 
-type Input = typeof sourceCopySchema.Type;
+type Input = SourceCopyInput;
 
 type CopyState = { pending: boolean; input?: Input; page?: Page; error?: unknown };
 
-const copies = Atom.family((_id: SourceId) =>
-  Atom.make<CopyState>({ pending: false }).pipe(Atom.keepAlive)
-);
+const copies = localFamily((_id: SourceId): CopyState => ({ pending: false }));
 
 /** An immutable draft request survives reconnects until its receipt is acknowledged. */
 export function useSourceCopy(sourceId: SourceId) {
-  const atom = copies(sourceId);
-  const registry = useContext(RegistryContext);
-  const [state, setState] = useAtom(atom);
+  const cell = copies(sourceId);
+  const state = useLocalCell(cell);
+  const setState = cell.set;
 
   async function copy(extraction: {
     revision: bigint;
     snapshotId: Input['snapshotId'];
     name: string;
   }) {
-    const current = registry.get(atom);
+    const current = cell.get();
 
     if (current.pending) return;
 
@@ -119,7 +136,7 @@ export function useSourceCopy(sourceId: SourceId) {
     setState({ pending: true, input });
 
     try {
-      const page = await rpc.pages.copySource.call(input);
+      const page = await orpc.pages.copySource.call(input);
 
       setState({ pending: false, input, page });
 
@@ -132,7 +149,7 @@ export function useSourceCopy(sourceId: SourceId) {
   }
 
   function acknowledge() {
-    const current = registry.get(atom);
+    const current = cell.get();
 
     if (current.page && !current.pending) setState({ pending: false });
   }

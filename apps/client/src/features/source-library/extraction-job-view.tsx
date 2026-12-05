@@ -1,4 +1,4 @@
-import type { SourceId, executionIdSchema } from '@study/contracts';
+import type { SourceId, ExecutionId } from '@study/server/api';
 import { Button, SourceReader, StatusMessage } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 
@@ -71,7 +71,7 @@ const stageLabels = {
   generating: 'MaterialExtractionModelRunning'
 } as const;
 
-function ExtractionStage({ executionId }: { executionId: typeof executionIdSchema.Type }) {
+function ExtractionStage({ executionId }: { executionId: ExecutionId }) {
   const { t } = useI18n();
   const { runs } = useAgentProgress({ executionId });
   const current = runs.findLast(

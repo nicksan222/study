@@ -7,8 +7,6 @@ Thank you for helping with Study.
 - **Read [AGENTS.md](../AGENTS.md) first.** Its architecture rules and commands apply to
   everyone. Use its package map to find the code that owns the behavior.
 - **One branch per change.** Open a pull request to `main`; nothing goes to `main` directly.
-- **Record agreed architecture requirements in `doc/adr`.** Follow
-  [Architecture decision records](../doc/adr/architecture-decision-records.md).
 - Dependabot pull requests targeting `main` use squash auto-merge after the required
   `Test and build` check passes on the current base.
 - **Run `bun run check` before you push.** Turbo owns the verification graph for local
@@ -87,9 +85,9 @@ image independently of its path filters.
 Use the local web app in a browser for routine development and UI verification. First
 check `http://localhost:5173` and reuse it if Study is already working. Only otherwise
 run `bun dev` from the repository root inside the devcontainer to start the web app and
-Effect RPC server. Vite updates frontend modules; Bun watch restarts the backend when
-its imported source changes. The native Vite config loader avoids temporary bundled-config
-restart loops. Development data lives in `target/web/study.sqlite`; set
+NestJS server. Vite updates frontend modules. Restart the launcher to load backend
+source changes. The native Vite config loader avoids temporary bundled-config restart
+loops. Development data lives in `target/web/study.sqlite`; set
 `STUDY_DATABASE` to use another database.
 
 The devcontainer forwards web port 5173 without opening a browser. Native desktop and
@@ -111,7 +109,7 @@ for the combined format/lint gate with warnings denied.
 The Vite+ pipeline uses syntax-only lint analysis, React stability rules and package-manifest
 sorting; dedicated TypeScript checks and Study's architecture rules remain required. Database test fixtures lazily copy an empty database migrated once per test module, then
 open it through the regular `Db.open` path. Each test still owns a private file with WAL,
-foreign keys and recursive triggers; custom migration folders always run their own migrations.
+foreign keys and recursive triggers. Custom schema folders apply their own SQL.
 Server tests use the Bun
 runtime (`bun run server:test`) with one result per test. Passing server test files hide
 stdout, stderr and fixture diagnostics; a failing file prints its captured output alongside
@@ -122,7 +120,7 @@ automatic resource/database cleanup hooks have a thirty-second timeout. These bo
 tests; they do not cancel arbitrary promises or guarantee a blocked event loop can recover.
 The CI server test step fails after ten minutes; frontend tests keep the verbose Vitest
 reporter and show console output only for failing tests. TypeScript checks keep `tsc`.
-Run `bun run fallow:check` or `bun run fallow-check` for the pinned Fallow quality gate.
+Run `bun run fallow:check` for the pinned Fallow quality gate.
 It checks the full repository for dead code, code health and duplication and fails on
 any reported issue. Local `bun run check` and the required CI `Test and build` job both
 run it; there is no baseline or new-issues-only mode. `tooling/fallow.jsonc` enforces maximum
@@ -166,7 +164,7 @@ are not redistributed because their report grants no explicit redistribution lic
 Run `bun gen` from the workspace root to generate database migrations and desktop routes.
 Run `bun gen:check` to check generated database outputs
 without changing the database schema. The equivalent package scripts are `bun run gen` and
-`bun run gen-check`.
+`bun run gen:check`.
 Desktop inspection recipes call `swaymsg` and `jq` directly. The scripts in
 `tooling/scripts/desktop/` manage the virtual desktop; `lifecycle.py` owns private D-Bus
 startup, reuse and shutdown, plus bounded process waiting. Desktop commands need no
@@ -185,7 +183,6 @@ JavaScript package or Cargo build.
 - The desktop app’s OS application data directory contains `study.sqlite` and `diagnostics.log`.
 - Explicitly installed dictation assets live beside the selected database in `<database>.voice/ready`.
   Removing Voice deletes those downloadable assets; drafts and settings remain in SQLite.
-- Existing caches from retired local-model implementations are not imported or used.
 
 The Linux native development launcher selects `target/dev-data`. The browser development
 database defaults to `target/web/study.sqlite`. The `seed` script replaces the selected browser
@@ -193,8 +190,7 @@ development database. Stop Study and point `STUDY_DATABASE` at a disposable path
 
 ## Captures of the app
 
-The website’s older stills and clips are retained as recorded examples. For current UI changes,
-use the browser inspection and visual-reference workflows below.
+Use the browser inspection and visual-reference workflows for current UI changes.
 
 ## The agent team
 
@@ -302,23 +298,34 @@ inclusion in Study, as defined in the Apache-2.0 license, is dual licensed under
 [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), without any additional terms or
 conditions.
 
-The TypeScript server uses Drizzle with schema modules in `packages/db/src/schema`.
-Run `bun gen` after changing the schema and `bun gen:check` to check drift.
-`packages/contracts` owns the typed Effect RPC groups and schemas. The shared desktop
-and browser client calls the feature handlers in `apps/server` through those contracts.
+## Application architecture
 
-`@study/db` exports `Db` and the schema; it contains no business rules. Procedures live in
-`apps/server`, grouped by domain with input validation and a sibling `.test.ts` for each
-operation. Tests use fresh SQLite databases and actual services. `apps/server/src/runtime/main.ts`
-starts and stops the server process. The app is local only; ChatGPT provider sign-in is retained.
+The NestJS application in `apps/server` runs on Bun. Each feature has a module,
+controller, service and private repository under `src/<feature>`. Shared infrastructure
+lives in `src/core`; Drizzle schema, migrations and connection code live in
+`src/core/database`. Run `bun gen` after changing the schema, `bun gen:check` to check
+generated files, and `bun run --filter @study/server test:database` for focused database
+coverage.
 
-Tests import `test` from `@study/testing` and request native assertions as callback
-fixtures. Real server cases register with `test.server.stable`; pure logic uses
-`test.unit.stable`. `node:assert` imports are forbidden. `bun run server:test`
-runs the server and package suites; `bun run quality:test` runs lint, development,
-desktop permission, and shared runner tests. Server fixtures use Vitest lifecycle
-hooks to close resources before deleting SQLite files. Test-runner imports stay out
-of production modules.
+Server features own their oRPC contracts and Zod schemas. The `@study/server/api` entry point exposes those definitions to consumers. The shared desktop and
+browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
+Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
+register a feature with a Nest module wiring test. Define the
+procedures in the feature's oRPC contract and bind them from its controller.
+`nest generate agent`, `nest generate tool` and `nest generate workflow` register a provider
+in its owning module. For a nested module, include its path, such as `notes/context/<name>`.
+
+Feature specs live beside the code under test and use Vitest. Use
+`Test.createTestingModule()` to exercise provider wiring and
+`createTestApp()` from `apps/server/test/testing` for RPC specs that exercise
+the application over loopback HTTP with isolated SQLite. Place these specs
+beside their controllers as `*.controller.spec.ts` and call procedures
+through `app.client`. Run one RPC spec from the repository root with, for example,
+`bun --bun vp test run --config vite.config.ts --project server apps/server/src/notes/notes.controller.spec.ts`.
+The database suites use the shared `@study/testing` fixtures.
+`bun run server:test` runs the server suites; `bun run quality:test` runs the tooling
+and shared runner suites. Lifecycle hooks close connections before removing test
+files.
 
 Run `bun run integrations:e2e` with Docker available to run the real provider tests.
 The launcher prepares one shared disposable environment and invokes Vitest once.
@@ -544,11 +551,10 @@ Affected checks do not establish that the entire repository passes. `bun run che
 full CI gates remain required; native launchers and desktop lifecycle commands keep their
 existing interface. The standalone landing workspace is checked as an uncached root task.
 
-Tests import one facade and name the execution environment explicitly: `test.unit` for
-logic and component tests, `test.server` for real database, services and RPC tests, and
-`test.browser` for Playwright journeys. Runner configuration supplies the corresponding
-fixture graph; unavailable environments and fixtures are rejected by TypeScript. There
-are no flat `test.stable` registrations or root-level hooks.
+Shared fixtures use `test.unit` for logic and component tests, `test.server` for
+database suites, and `test.browser` for Playwright journeys. Server feature specs
+use Vitest and Nest testing helpers directly. Runner configuration supplies the
+fixture graph for each environment.
 
 ```tsx
 import { test } from '@study/testing';
@@ -583,8 +589,7 @@ test.unit.stable('browser host capabilities are explicit', async ({ mock, expect
 
 `vi` is a callback fixture for native clock and inspection utilities. Browser tests use `test.browser.stable` through the same public
 import and receive native Playwright assertions, page, screenshot and accessibility fixtures.
-Their `rpc.client` and `rpc.runPromise` support setup and checks against the page’s real server;
-the client scope closes before the server is released. The `test` namespace is reserved for registration, classification, suites and hooks; Oxlint rejects runtime helpers and opaque context spreads.
+Their `rpc.client` supports setup and checks against the page’s real server. The `test` namespace is reserved for registration, classification, suites and hooks; Oxlint rejects runtime helpers and opaque context spreads.
 
 TypeScript narrowing assertions require an explicitly typed local binding: request `{ assert: assertions }` and declare `const assert: test.Assert = assertions;`. Ordinary `expect` assertions need no extra annotation. Test helpers accept the utilities they need through explicit parameters typed with `Pick<test.unit.Context, ...>`.
 
@@ -604,26 +609,30 @@ test.unit.stable.for(['english', 'italian'] as const)(
 );
 ```
 
-| Fixture       | Prepared resources                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction.  |
-| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                    |
-| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.                |
-| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.    |
-| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                   |
-| `db`          | One isolated SQLite connection, opened only when requested.                                        |
-| `databases`   | An owned factory for tests requiring several independent databases or migration inputs.            |
-| `server`      | Real application, store and bound Effect service runtime; workers start explicitly.                |
-| Server `rpc`  | Real HTTP endpoint and scoped client, sharing the requested server; `reopen()` preserves its data. |
-| Browser `rpc` | Typed client and `runPromise`, connected to the same isolated server used by the browser page.     |
+| Fixture       | Prepared resources                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction. |
+| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                   |
+| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.               |
+| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.   |
+| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                  |
+| `db`          | One isolated SQLite connection, opened only when requested.                                       |
+| `databases`   | An owned factory for tests requiring several independent databases or custom schema inputs.       |
+| Browser `rpc` | Typed client connected to the same isolated server used by the browser page.                      |
 
-Stable, regression, migration and characterization classifications share the prepared
+Server RPC specs use `createTestApp()` for a Nest application, isolated SQLite,
+a typed HTTP client and optional clock, model and network inputs. Use
+`await using app = await createTestApp()` for a test-local application. Call
+`reopen()` on the live application and retain the returned app to exercise
+recovery with the same database. Browser journeys run the test app in
+a separate Bun process with a typed test-control endpoint alongside production RPC.
+
+Stable, regression and characterization classifications share the prepared
 runner: `test.server.regression({ regression: 'evidence_integrity' })(name, callback)` receives
 the same fixtures. Keep catalog metadata literal. For a localized React case, use
 `test.unit.stable.extend('locale', 'italian')(name, callback)`.
 
-Request `runTestEffect` for scoped Effect execution and `observeUntil` for observable
-state. `pollUntil` is reserved for external engines without subscriptions and needs
+Request `observeUntil` for observable state. `pollUntil` is reserved for external engines without subscriptions and needs
 an explicit observation budget. Process and temporary-resource helpers register ownership
 with the native runner; fixture implementations and standalone scripts retain internal
 facets for composing their owners.
@@ -632,7 +641,7 @@ Oxlint requires the public namespace in ordinary tests, keeps classifications vi
 rejects direct assertion/helper imports, and prevents manual database/application
 construction and local setup wrappers. The narrow fixture-lifecycle tests exercise the
 constructors themselves. Domain database tests use their own runner environment so merely
-loading a test never configures server workflow schema. Native RPC and browser checks use
+loading a test never configures server workflow schema. oRPC and browser checks use
 real services and isolated data.
 
 Generic mechanisms live in `packages/testing`; database, protocol and application

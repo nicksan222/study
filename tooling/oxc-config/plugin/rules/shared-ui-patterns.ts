@@ -21,7 +21,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 import type { ESTree } from 'vite-plus/lint/plugins';
 
-import { effectBindings, propertyName } from '../effect-bindings.ts';
+import { declarations, propertyName } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 
 const actions: Record<string, string> = { Retry: 'RetryButton', LibraryMore: 'LoadMoreButton' };
@@ -162,7 +162,7 @@ export default defineRule({
   create(context) {
     if (!webFile(context.filename)) return {};
 
-    const bindings = effectBindings(context);
+    const bindings = declarations(context);
     const imports = new Map<ESTree.Node, string>();
 
     function identify(name: Name): string {

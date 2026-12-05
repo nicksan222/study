@@ -1,43 +1,33 @@
-import { projectIdSchema } from '@study/contracts';
-import type { integrationImportIdSchema, integrationImportSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { projectIdSchema } from '@study/server/api';
+import type { IntegrationImport, IntegrationImportId } from '@study/server/api';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { orpc } from '#client/lib/api/index.ts';
+import { useNativeAction } from '#client/lib/native-task.ts';
 import { routeId } from '#client/lib/navigation/route-contract.ts';
 
 import { vaultFiles } from './files';
 
-type ImportId = typeof integrationImportIdSchema.Type;
+type ImportId = IntegrationImportId;
 
 export function useIntegrations() {
-  const imports = rpc.integrations.imports.useQuery({ limit: 100 });
-  const providers = rpc.integrations.providers.useQuery({});
-  const projectPage = rpc.projects.list.useQuery({ limit: 100 });
+  const imports = useQuery(orpc.integrations.imports.queryOptions({ input: { limit: 100 } }));
+  const providers = useQuery(orpc.integrations.providers.queryOptions({ input: {} }));
+  const projectPage = useQuery(orpc.projects.list.queryOptions({ input: { limit: 100 } }));
   const projects = { ...projectPage, data: projectPage.data?.items };
   const [providerId, setProviderId] = useState('obsidian');
   const [selected, setSelected] = useState<ImportId>();
   const [project, setProject] = useState('none');
   const [excluded, setExcluded] = useState<readonly string[]>([]);
   const [sourceKey, setSourceKey] = useState('');
-  const previewRequest = rpc.integrations.previewImport.useMutation();
-  const start = rpc.integrations.startImport.useMutation();
-  const cancel = rpc.integrations.cancelImport.useMutation();
-  const retry = rpc.integrations.retryImport.useMutation();
+  const previewRequest = useMutation(orpc.integrations.previewImport.mutationOptions());
+  const { action, act } = useImportActions(project, excluded, setSelected);
   const files = useNativeAction(vaultFiles);
   const preview = {
     ...previewRequest,
     isPending: previewRequest.isPending || files.isPending,
     isError: previewRequest.isError || files.isError
-  };
-  const action = {
-    isPending: start.isPending || cancel.isPending || retry.isPending,
-    isError: start.isError || cancel.isError || retry.isError,
-    reset: () => {
-      start.reset();
-      cancel.reset();
-      retry.reset();
-    }
   };
   const current = imports.data?.find((item) => item.id === selected);
 
@@ -79,20 +69,43 @@ export function useIntegrations() {
         })
         .catch(() => {});
     },
-    act: (state: typeof integrationImportSchema.Type, operation: 'start' | 'cancel' | 'retry') => {
-      const run =
-        operation === 'cancel'
-          ? cancel.mutateAsync({ id: state.id })
-          : operation === 'retry'
-            ? retry.mutateAsync({ id: state.id })
-            : start.mutateAsync({
-                id: state.id,
-                excludedKeys: excluded,
-                projectId: project === 'none' ? undefined : routeId(projectIdSchema, project)
-              });
-
-      void run.then((value) => setSelected(value.id)).catch(() => {});
-    },
+    act,
     busy: preview.isPending || action.isPending
   };
+}
+
+function useImportActions(
+  project: string,
+  excluded: readonly string[],
+  setSelected: (id: ImportId) => void
+) {
+  const start = useMutation(orpc.integrations.startImport.mutationOptions());
+  const cancel = useMutation(orpc.integrations.cancelImport.mutationOptions());
+  const retry = useMutation(orpc.integrations.retryImport.mutationOptions());
+  const action = {
+    isPending: start.isPending || cancel.isPending || retry.isPending,
+    isError: start.isError || cancel.isError || retry.isError,
+    reset: () => {
+      start.reset();
+      cancel.reset();
+      retry.reset();
+    }
+  };
+
+  function act(state: IntegrationImport, operation: 'start' | 'cancel' | 'retry') {
+    const run =
+      operation === 'cancel'
+        ? cancel.mutateAsync({ id: state.id })
+        : operation === 'retry'
+          ? retry.mutateAsync({ id: state.id })
+          : start.mutateAsync({
+              id: state.id,
+              excludedKeys: [...excluded],
+              projectId: project === 'none' ? undefined : routeId(projectIdSchema, project)
+            });
+
+    void run.then((value) => setSelected(value.id)).catch(() => {});
+  }
+
+  return { action, act };
 }

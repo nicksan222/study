@@ -1,13 +1,14 @@
-import { defaultQuizSettings, practiceGenerationSettings } from '@study/contracts';
-import type { QuizSettings, SpecializedPracticeKind } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { defaultQuizSettings, practiceGenerationSettings } from '@study/server/api';
+import type { QuizSettings, SpecializedPracticeKind } from '@study/server/api';
 import { RetryButton, ErrorState, Loading, Settings } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 function useQuizSettings(kind?: SpecializedPracticeKind) {
-  const query = rpc.settings.quizSettings.useQuery({});
-  const mutation = rpc.settings.saveQuizSettings.useMutation();
+  const query = useQuery(orpc.settings.quizSettings.queryOptions({ input: {} }));
+  const mutation = useMutation(orpc.settings.saveQuizSettings.mutationOptions());
   const configuration = query.data ?? defaultQuizSettings;
 
   const specialized = kind ? practiceGenerationSettings(configuration, kind) : undefined;

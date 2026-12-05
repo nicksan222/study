@@ -1,4 +1,3 @@
-import { defaultAppearancePreferences } from '@study/contracts';
 import { CompletedIcon, PageIcon, NoteIcon, EditIcon } from '@study/icons';
 import {
   createLocalization,
@@ -6,6 +5,7 @@ import {
   interfaceControlLabels
 } from '@study/localization';
 import { utilityExampleCopy } from '@study/localization';
+import { defaultAppearancePreferences } from '@study/server/api';
 import { ColorSchemeControls, InterfaceControls } from '@study/ui';
 import { ExecutionLog } from '@study/ui';
 import { RichNoteContent } from '@study/ui';

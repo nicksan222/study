@@ -1,14 +1,12 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import { StudyError } from '@study/contracts';
-import type { NoteId, VersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import type { AtomRegistry } from 'effect/reactivity';
-import { useContext, useEffect, useState } from 'react';
+import { StudyError } from '@study/server/api';
+import type { NoteId, VersionId } from '@study/server/api';
+import { useEffect, useState } from 'react';
 
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { orpc } from '#client/lib/api/index.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { deletionAttempt } from './deletion';
+import { localFamily, useLocalCell } from './local-state';
 
 type SavedBody = { text: string; versionId: VersionId | null };
 
@@ -21,15 +19,12 @@ type BodyDraft = {
   recoveryBase?: string;
 };
 
-const drafts = Atom.family((_id: NoteId) =>
-  Atom.make<BodyDraft | undefined>(undefined).pipe(Atom.keepAlive)
-);
+const drafts = localFamily<NoteId, BodyDraft | undefined>(() => undefined);
 
-export const starterTransfer = Atom.family((_id: NoteId) =>
-  Atom.make<{ text: string; submitted: string; focus: boolean } | undefined>(undefined).pipe(
-    Atom.keepAlive
-  )
-);
+export const starterTransfer = localFamily<
+  NoteId,
+  { text: string; submitted: string; focus: boolean } | undefined
+>(() => undefined);
 
 function storageKey(id: NoteId) {
   return `study:note-body:${id}`;
@@ -73,17 +68,13 @@ function rememberDraft(id: NoteId, draft: BodyDraft) {
   }
 }
 
-function updateBody(registry: AtomRegistry.AtomRegistry, id: NoteId, draft: BodyDraft) {
-  registry.set(drafts(id), draft);
+function updateBody(id: NoteId, draft: BodyDraft) {
+  drafts(id).set(draft);
   rememberDraft(id, draft);
 }
 
-function initialDraft(
-  registry: AtomRegistry.AtomRegistry,
-  id: NoteId,
-  saved: SavedBody
-): BodyDraft {
-  const transfer = registry.get(starterTransfer(id));
+function initialDraft(id: NoteId, saved: SavedBody): BodyDraft {
+  const transfer = starterTransfer(id).get();
 
   if (transfer)
     return { saved, text: transfer.text === transfer.submitted ? saved.text : transfer.text };
@@ -103,31 +94,26 @@ function initialDraft(
   };
 }
 
-function syncBody(
-  registry: AtomRegistry.AtomRegistry,
-  id: NoteId,
-  saved: SavedBody,
-  initial: BodyDraft
-) {
-  const old = registry.get(drafts(id));
+function syncBody(id: NoteId, saved: SavedBody, initial: BodyDraft) {
+  const current = drafts(id).get();
 
-  if (!old) {
-    updateBody(registry, id, initial);
+  if (!current) {
+    updateBody(id, initial);
   } else if (
-    !old.pending &&
-    !old.error &&
-    old.text === old.saved.text &&
+    !current.pending &&
+    !current.error &&
+    current.text === current.saved.text &&
     saved.versionId !== null &&
-    (old.saved.versionId === null || saved.versionId > old.saved.versionId)
+    (current.saved.versionId === null || saved.versionId > current.saved.versionId)
   ) {
-    updateBody(registry, id, { saved, text: saved.text });
+    updateBody(id, { saved, text: saved.text });
   }
 }
 
-function pendingBodyWrite(registry: AtomRegistry.AtomRegistry, id: NoteId, retry: boolean) {
-  const draft = registry.get(drafts(id));
+function pendingBodyWrite(id: NoteId, retry: boolean) {
+  const draft = drafts(id).get();
 
-  if (registry.get(deletionAttempt(id)).started || !draft || draft.pending || draft.conflict)
+  if (deletionAttempt(id).get().started || !draft || draft.pending || draft.conflict)
     return undefined;
 
   return (retry || !draft.error) && draft.text !== draft.saved.text ? draft : undefined;
@@ -136,7 +122,7 @@ function pendingBodyWrite(registry: AtomRegistry.AtomRegistry, id: NoteId, retry
 async function writeBody(id: NoteId, text: string, versionId: VersionId | null) {
   try {
     return {
-      saved: await rpc.notes.saveBody.call({ noteId: id, text, expectedVersionId: versionId })
+      saved: await orpc.notes.saveBody.call({ noteId: id, text, expectedVersionId: versionId })
     };
   } catch (error) {
     const current = await readBodyAfterFailure(id);
@@ -151,20 +137,20 @@ async function writeBody(id: NoteId, text: string, versionId: VersionId | null) 
 
 async function readBodyAfterFailure(id: NoteId) {
   try {
-    return await rpc.notes.body.read({ noteId: id });
+    return await orpc.notes.body.call({ noteId: id });
   } catch {
     // A detached transport or failed receipt read leaves the draft available for retry.
     return undefined;
   }
 }
 
-async function persistBody(registry: AtomRegistry.AtomRegistry, id: NoteId, retry = false) {
-  const draft = pendingBodyWrite(registry, id, retry);
+async function persistBody(id: NoteId, retry = false) {
+  const draft = pendingBodyWrite(id, retry);
 
   if (!draft) return;
 
   const patch = (fields: Partial<BodyDraft>) =>
-    updateBody(registry, id, { ...(registry.get(drafts(id)) ?? draft), ...fields });
+    updateBody(id, { ...(drafts(id).get() ?? draft), ...fields });
 
   patch({ pending: true, error: undefined });
 
@@ -172,7 +158,7 @@ async function persistBody(registry: AtomRegistry.AtomRegistry, id: NoteId, retr
 
   if (result.saved) {
     patch({ saved: result.saved, pending: false });
-    await persistBody(registry, id);
+    await persistBody(id);
   } else {
     patch({ error: result.error, conflict: result.conflict, pending: false });
   }
@@ -180,30 +166,26 @@ async function persistBody(registry: AtomRegistry.AtomRegistry, id: NoteId, retr
 
 /** Keeps one in-flight write per note, even while navigating between notebooks. */
 export function useBodyAutosave(id: NoteId, saved: SavedBody) {
-  const registry = useContext(RegistryContext);
   const { autosaveIntervalSeconds } = useWorkspacePreferences();
-  const atom = drafts(id);
-  const [focus] = useState(() => registry.get(starterTransfer(id))?.focus ?? false);
-  const [initial] = useState(() => initialDraft(registry, id, saved));
-  const stored = useAtomValue(atom);
+  const cell = drafts(id);
+  const [focus] = useState(() => starterTransfer(id).get()?.focus ?? false);
+  const [initial] = useState(() => initialDraft(id, saved));
+  const stored = useLocalCell(cell);
   const draft = stored ?? initial;
 
   useEffect(() => {
-    syncBody(registry, id, saved, initial);
-    registry.set(starterTransfer(id), undefined);
-  }, [registry, id, saved, initial]);
+    syncBody(id, saved, initial);
+    starterTransfer(id).set(undefined);
+  }, [id, saved, initial]);
   useEffect(() => {
     if (draft.text === draft.saved.text || draft.error) return;
 
-    const timer = window.setTimeout(
-      () => void persistBody(registry, id),
-      autosaveIntervalSeconds * 1000
-    );
+    const timer = window.setTimeout(() => void persistBody(id), autosaveIntervalSeconds * 1000);
 
     return () => window.clearTimeout(timer);
-  }, [registry, id, autosaveIntervalSeconds, draft.text, draft.saved.text, draft.error]);
+  }, [id, autosaveIntervalSeconds, draft.text, draft.saved.text, draft.error]);
   useEffect(() => {
-    const flush = () => void persistBody(registry, id);
+    const flush = () => void persistBody(id);
 
     window.addEventListener('pagehide', flush);
 
@@ -211,16 +193,15 @@ export function useBodyAutosave(id: NoteId, saved: SavedBody) {
       window.removeEventListener('pagehide', flush);
       flush();
     };
-  }, [registry, id]);
+  }, [id]);
 
   return {
     draft,
     focus,
-    setText: (text: string) => updateBody(registry, id, { ...(registry.get(atom) ?? draft), text }),
-    retry: () => void persistBody(registry, id, true),
+    setText: (text: string) => updateBody(id, { ...(cell.get() ?? draft), text }),
+    retry: () => void persistBody(id, true),
     acceptSaved: () => {
-      if (draft.conflict)
-        updateBody(registry, id, { saved: draft.conflict, text: draft.conflict.text });
+      if (draft.conflict) updateBody(id, { saved: draft.conflict, text: draft.conflict.text });
     }
   };
 }

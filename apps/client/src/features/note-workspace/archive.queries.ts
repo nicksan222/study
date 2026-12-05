@@ -1,39 +1,40 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import type { NoteId, NoteArchiveTarget } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId, NoteArchiveTarget } from '@study/server/api';
 import { toastManager } from '@study/ui';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import { useMutation } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-const pendingArchive = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
+import { localFamily, useLocalCell } from './local-state';
+
+const pendingArchive = localFamily((_key: string): boolean => false);
 
 /** Committed membership changes update every mounted reader through server revisions. */
 export function useItemArchive(noteId: NoteId, target: NoteArchiveTarget) {
   const { t } = useI18n();
-  const mutation = rpc.notes.setItemArchived.useMutation();
-  const registry = useContext(RegistryContext);
-  const atom = pendingArchive(`${noteId}:${target.kind}:${target.id}`);
-  const pending = useAtomValue(atom);
+  const mutation = useMutation(orpc.notes.setItemArchived.mutationOptions());
+  const cell = pendingArchive(`${noteId}:${target.kind}:${target.id}`);
+  const pending = useLocalCell(cell);
 
   return {
     pending,
     error: mutation.error,
     change: (archived: boolean) => {
-      if (registry.get(atom)) return;
+      if (cell.get()) return;
 
-      registry.set(atom, true);
-      void mutation
-        .mutate({ noteId, target, archived })
-        .catch(() =>
-          toastManager.add({
-            title: t('NoteActionErrorTitle'),
-            description: t('NoteRequestError'),
-            type: 'error'
-          })
-        )
-        .finally(() => registry.set(atom, false));
+      cell.set(true);
+      mutation.mutate(
+        { noteId, target, archived },
+        {
+          onError: () =>
+            toastManager.add({
+              title: t('NoteActionErrorTitle'),
+              description: t('NoteRequestError'),
+              type: 'error'
+            }),
+          onSettled: () => cell.set(false)
+        }
+      );
     }
   };
 }

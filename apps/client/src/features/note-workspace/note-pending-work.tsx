@@ -1,6 +1,5 @@
-import type { NoteId, noteWorkPageSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { WorkActivityIcon, CancelIcon } from '@study/icons';
+import type { NoteId, NoteWorkPage } from '@study/server/api';
 import {
   LoadMoreButton,
   AiActivity,
@@ -12,8 +11,10 @@ import {
   WorkspaceCard,
   WorkspaceWork
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
@@ -33,14 +34,18 @@ const kindLabels = {
 /** Shows committed work for this notebook independently of the selected dialog. */
 export function NotePendingWork({ id }: { id: NoteId }) {
   const { t } = useI18n();
-  const [before, setBefore] = useState<typeof noteWorkPageSchema.Type.next>();
-  const state = rpc.notes.noteWork.useQuery({ noteId: id, limit: 20, before: before ?? undefined });
+  const [before, setBefore] = useState<NoteWorkPage['next']>();
+  const state = useQuery(
+    orpc.notes.noteWork.queryOptions({
+      input: { noteId: id, limit: 20, before: before ?? undefined }
+    })
+  );
   const next = state.data?.next;
   const visible = state.data?.items.filter((item) => item.kind !== 'attachment');
   const items = [...new Map(visible?.map((item) => [item.execution.id, item])).values()];
   const refresh = async () => {
     try {
-      await rpc.notes.noteWork.read({ noteId: id, limit: 20 });
+      await orpc.notes.noteWork.call({ noteId: id, limit: 20 });
       state.refetch();
 
       return true;
@@ -112,7 +117,7 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
           disabled={stopping || !item.execution.canCancel || cancel.isError}
           aria-busy={stopping}
           onClick={() => {
-            void cancel.mutate(item).catch(() => {});
+            cancel.mutate(item);
           }}
         >
           <CancelIcon size={16} aria-hidden="true" />

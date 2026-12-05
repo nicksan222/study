@@ -10,9 +10,9 @@ import {
 } from '@study/ui';
 import { useState } from 'react';
 
-import { useNativeAsync } from '#client/lib/effect/native.ts';
 import { diagnosticLog, hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useNativeAsync } from '#client/lib/native-task.ts';
 
 /** Keep continuation lines, such as panic backtraces, with their tracing event. */
 export function diagnosticEntries(snapshot: string) {

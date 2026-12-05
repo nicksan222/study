@@ -1,5 +1,3 @@
-import type { ProjectId, PageSummary } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   ArchiveIcon,
   RestoreArchiveIcon,
@@ -9,6 +7,7 @@ import {
   RenameIcon,
   DeleteIcon
 } from '@study/icons';
+import type { ProjectId, PageSummary } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -20,10 +19,12 @@ import {
   DialogHeading,
   Loading
 } from '@study/ui';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -46,7 +47,7 @@ export function PageContextMenu({
 }) {
   const { t } = useI18n();
   const [action, setAction] = useState<Action>();
-  const archive = rpc.pages.archive.useMutation();
+  const archive = useMutation(orpc.pages.archive.mutationOptions());
   const search = projectSearch(project);
 
   return (
@@ -89,7 +90,7 @@ export function PageContextMenu({
           </ContextMenuItem>
           <ContextMenuItem
             disabled={archive.isPending}
-            onClick={() => void archive.mutate({ id: page.id, archived: page.archivedAt === null })}
+            onClick={() => archive.mutate({ id: page.id, archived: page.archivedAt === null })}
           >
             {page.archivedAt === null ? (
               <ArchiveIcon aria-hidden="true" />
@@ -130,7 +131,7 @@ function PageActionDialog({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const state = rpc.pages.get.useQuery({ id });
+  const state = useQuery(orpc.pages.get.queryOptions({ input: { id } }));
 
   if (!state.data || state.error)
     return (

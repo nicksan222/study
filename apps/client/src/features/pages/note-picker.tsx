@@ -1,9 +1,10 @@
-import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { SelectedIcon, UnselectedIcon } from '@study/icons';
+import type { NoteCursor, ProjectId } from '@study/server/api';
 import { Loading, PageOverview, SearchField } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -24,10 +25,12 @@ export function NotePicker({
   onChange: (notes: SelectedNote[]) => void;
 }) {
   const { t } = useI18n();
-  const window = useCursorWindow<NonNullable<Parameters<typeof rpc.notes.list.read>[0]['before']>>(
-    String(project)
+  const window = useCursorWindow<NoteCursor>(String(project));
+  const state = useQuery(
+    orpc.notes.list.queryOptions({
+      input: { limit: window.limit, project, before: window.cursor }
+    })
   );
-  const state = rpc.notes.list.useQuery({ limit: window.limit, project, before: window.cursor });
 
   useCursorRecovery(window, state.error);
   const [query, setQuery] = useState('');

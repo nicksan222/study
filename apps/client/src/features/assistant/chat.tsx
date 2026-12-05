@@ -1,5 +1,3 @@
-import type { projectSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   ContextSettingsIcon,
   FileSourceIcon,
@@ -7,6 +5,7 @@ import {
   GraduationCapIcon,
   ScrollToLatestIcon
 } from '@study/icons';
+import type { Project } from '@study/server/api';
 import {
   Assistant,
   Button,
@@ -20,6 +19,7 @@ import {
   MessageScrollerViewport,
   RetryButton
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 
 import {
   DictationButton,
@@ -27,6 +27,7 @@ import {
   useTextDictation
 } from '#client/features/voice/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AssistantMessage } from './message';
@@ -37,7 +38,7 @@ type Model = ReturnType<typeof useAssistant>;
 
 type ComposerModel = Model & ReturnType<typeof useAssistantComposer>;
 
-type Subject = typeof projectSchema.Type;
+type Subject = Project;
 
 /**
  * The page variant offers starting points for the chat's subject; the notebook-scoped
@@ -142,8 +143,10 @@ function AssistantSuggestions({
   onSuggest: (prompt: string) => void;
 }) {
   const { t } = useI18n();
-  const sources = rpc.sources.list.useQuery(
-    subject ? { projectId: subject.id, limit: 1 } : undefined
+  const sources = useQuery(
+    orpc.sources.list.queryOptions({
+      input: subject ? { projectId: subject.id, limit: 1 } : skipToken
+    })
   );
   const source = sources.data?.items[0]?.name;
 

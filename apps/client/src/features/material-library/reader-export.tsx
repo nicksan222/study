@@ -1,11 +1,11 @@
-import type { exportOmissionSchema, MaterialVersionDetailDto } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { DownloadIcon } from '@study/icons';
+import type { MaterialVersionFile, MaterialVersionDetailDto } from '@study/server/api';
 import { Button, downloadFile, ErrorState, MaterialLibrary, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 const exportOmissionLabels = {
   image_not_embedded: 'ExportOmitImage',
@@ -16,7 +16,7 @@ const exportOmissionLabels = {
   source_fidelity: 'ExportOmitSource'
 } as const;
 
-type Omission = typeof exportOmissionSchema.Type;
+type Omission = MaterialVersionFile['omissions'][number];
 
 /** Serializers supported by retained material versions. */
 const formats = ['aid_json', 'csv'] as const;
@@ -56,7 +56,7 @@ export function ReaderExport({ version }: { version: MaterialVersionDetailDto })
           setStatus('busy');
 
           try {
-            const result = await rpc.materials.exportMaterialVersion.read({
+            const result = await orpc.materials.exportMaterialVersion.call({
               id: version.id,
               format
             });

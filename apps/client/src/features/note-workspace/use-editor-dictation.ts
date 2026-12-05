@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import type { RichNoteEditorHandle, RichNoteSelection } from '@study/ui';
 import { useRef } from 'react';
 import type { RefObject } from 'react';

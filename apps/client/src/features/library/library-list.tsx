@@ -1,12 +1,12 @@
-import type { MaterialId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MaterialId, MaterialSummaryDto, Project, ProjectId } from '@study/server/api';
 import { LoadMoreButton, Button } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { Materials, Subjects } from '#client/lib/study-client/types.ts';
 
 import { LibraryListView } from './library-list.view';
 import { libraryItems } from './library.logic';
@@ -18,7 +18,7 @@ export function LibraryList({
   ready,
   query
 }: {
-  subjects: Subjects;
+  subjects: readonly Project[];
   project?: ProjectId;
   blocked: boolean;
   ready: boolean;
@@ -34,9 +34,12 @@ export function LibraryList({
   });
   const cursors = pagination.scope === scope ? pagination.cursors : [];
   const enabled = !blocked && ready;
-  const result = rpc.materials.list.useQuery(
-    { projectId: project, archived: false, limit: 100, cursor: cursors.at(-1) },
-    { enabled }
+  const result = useQuery(
+    orpc.materials.list.queryOptions({
+      input: enabled
+        ? { projectId: project, archived: false, limit: 100, cursor: cursors.at(-1) }
+        : skipToken
+    })
   );
   const progress = useMaterialProgress(result.data?.items, enabled);
   const reset = useCallback(() => setPagination({ scope, cursors: [] }), [scope]);
@@ -70,7 +73,7 @@ export function LibraryList({
         selectedMaterial={params.materialId}
         progress={progress.data}
         reload={() => {
-          result.retry();
+          void result.refetch();
         }}
       />
     </>
@@ -78,14 +81,16 @@ export function LibraryList({
 }
 
 function useMaterialProgress(items: readonly { id: MaterialId }[] | undefined, enabled: boolean) {
-  return rpc.learning.materialProgress.useQuery(
-    { materialIds: (items ?? []).map((material) => material.id) },
-    { enabled: enabled && !!items?.length }
+  return useQuery(
+    orpc.learning.materialProgress.queryOptions({
+      input:
+        enabled && items?.length ? { materialIds: items.map((material) => material.id) } : skipToken
+    })
   );
 }
 
 function listState<E>(
-  result: { isError: boolean; error: E; data?: { items: Materials } },
+  result: { isError: boolean; error: E; data?: { items: readonly MaterialSummaryDto[] } },
   project?: ProjectId
 ) {
   if (result.isError) return { status: 'error' as const, error: result.error };

@@ -1,4 +1,4 @@
-import type { ProjectId } from '@study/contracts';
+import type { ProjectId } from '@study/server/api';
 
 import { PageView } from './page.view';
 import type { SettingsSectionId } from './page.view';

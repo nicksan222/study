@@ -1,6 +1,5 @@
-import { StudyError } from '@study/contracts';
-import type { ProjectId, Project } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { StudyError } from '@study/server/api';
+import type { ProjectId, Project, ProjectPage } from '@study/server/api';
 import {
   RetryButton,
   Button,
@@ -14,8 +13,10 @@ import {
   SubjectSettings,
   toastManager
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -36,12 +37,14 @@ export function ProjectSettings({
 }) {
   const { t } = useI18n();
   const window = useCursorWindow<ProjectId>('project-settings');
-  const projects = rpc.projects.list.useQuery({ limit: window.limit, before: window.cursor });
+  const projects = useQuery(
+    orpc.projects.list.queryOptions({ input: { limit: window.limit, before: window.cursor } })
+  );
 
   useCursorRecovery(window, projects.error);
   const [selected, setSelected] = useState(initialProject);
-  const selectedProject = rpc.projects.get.useQuery(
-    selected === undefined ? undefined : { id: selected }
+  const selectedProject = useQuery(
+    orpc.projects.get.queryOptions({ input: selected === undefined ? skipToken : { id: selected } })
   );
   const project = selectedProject.data ?? projects.data?.items.find((item) => item.id === selected);
 
@@ -76,7 +79,14 @@ function ProjectIndex({
   navigation,
   select
 }: {
-  projects: ReturnType<typeof rpc.projects.list.useQuery>;
+  projects: {
+    data: ProjectPage | undefined;
+    isPending: boolean;
+    isError: boolean;
+    isSuccess: boolean;
+    isFetching: boolean;
+    refetch: () => unknown;
+  };
   navigation: ReturnType<typeof useCursorWindow<ProjectId>>;
   select: (id: ProjectId) => void;
 }) {
@@ -152,7 +162,7 @@ export function SubjectManagement({
     if (busy || !validCollectionName(name)) return;
 
     await mutate(async () => {
-      await rpc.projects.rename.call({ id: project.id, name: name.trim() });
+      await orpc.projects.rename.call({ id: project.id, name: name.trim() });
       acceptName(project.id, entry?.revision);
       toastManager.add({ title: t('ProjectSettingsSaved'), type: 'success' });
     });
@@ -276,7 +286,7 @@ export function SubjectRemovalDialog({
         if (busy) return;
 
         return editor.mutate(async () => {
-          const deleted = await rpc.projects.delete.call({ id: project.id });
+          const deleted = await orpc.projects.delete.call({ id: project.id });
 
           if (!deleted) throw new StudyError('not_found', 'Subject no longer exists');
 

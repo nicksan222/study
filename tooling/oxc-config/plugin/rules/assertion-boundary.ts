@@ -4,7 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Imports, reexports and loader edges to assert/node:assert, including strict variants, in │
- * │ any file. Runtime imports of supported test runners/wrappers are limited to test/spec    │
+ * │ any file. Runtime imports of supported test runners are limited to test/spec             │
  * │ files, test/tests folders and the shared testing owners; type-only imports are           │
  * │ allowed.                                                                                 │
  * │                                                                                          │
@@ -20,6 +20,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
+import { nativeTestSource } from '../test-owners.ts';
 
 function testRunnerConfigOwner(filename: string): boolean {
   return (
@@ -30,17 +31,9 @@ function testRunnerConfigOwner(filename: string): boolean {
 
 function testRunnerOwner(filename: string): boolean {
   return (
-    filename.includes('/packages/testing/src/') ||
     filename.includes('/tooling/testing/') ||
     filename.includes('/tooling/oxc-config/') ||
     testRunnerConfigOwner(filename)
-  );
-}
-
-function testRunnerSource(source: string | null): boolean {
-  return (
-    source !== null &&
-    /^(?:vitest|vite-plus\/test|bun:test|@study\/testing(?:\/vitest)?)$/.test(source)
   );
 }
 
@@ -50,7 +43,13 @@ function runnerImport(
   typeOnly: boolean,
   source: string | null
 ): boolean {
-  return !test && !typeOnly && !testRunnerOwner(filename) && testRunnerSource(source);
+  return (
+    source !== null &&
+    !test &&
+    !typeOnly &&
+    !testRunnerOwner(filename) &&
+    (nativeTestSource(filename, source) || source === '@study/server/testing/support')
+  );
 }
 
 function checkImport(

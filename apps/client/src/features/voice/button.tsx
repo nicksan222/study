@@ -1,4 +1,3 @@
-import { rpc } from '@study/contracts/react';
 import { CancelIcon, CopyIcon, ErrorIcon, MicrophoneIcon } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
 import {
@@ -19,9 +18,11 @@ import {
   StatusMessage,
   Textarea
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
+import { client, orpc } from '#client/lib/api/index.ts';
 import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -30,7 +31,7 @@ import { DictationSession } from './session';
 import { useDictationSubmissionOwner } from './submission';
 
 const session = new DictationSession(captureMicrophone, (samples, signal) =>
-  rpc.voice.transcribe.call(
+  client.voice.transcribe(
     {
       samples: samples.map((sample) =>
         Math.max(-32768, Math.min(32767, Math.round(sample * 32768)))
@@ -59,8 +60,8 @@ function useDictation({
   useDictationSubmissionOwner(owner, session);
 
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
-  const model = rpc.voice.status.useQuery({});
-  const preferences = rpc.settings.voiceSettings.useQuery({});
+  const model = useQuery(orpc.voice.status.queryOptions({ input: {} }));
+  const preferences = useQuery(orpc.settings.voiceSettings.queryOptions({ input: {} }));
   const [setup, setSetup] = useState(false);
   const [capturedTarget, setCapturedTarget] = useState<typeof targetKey>();
   const callbacks = useRef({ onTranscript, onCaptureStart, targetKey, disabled });

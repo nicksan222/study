@@ -1,6 +1,4 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import type { NoteId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId } from '@study/server/api';
 import {
   Button,
   DangerDialog,
@@ -11,58 +9,62 @@ import {
   toastManager,
   WorkspaceSurface
 } from '@study/ui';
-import { Atom } from 'effect/reactivity';
-import { useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
+import { localFamily, useLocalCell } from './local-state';
 import type { SelectedNote } from './selected-note';
 import { NoteError, NoteReadError } from './status';
 
 type DeletionAttempt = { started: boolean; pending: boolean; announced?: string };
 
-export const deletionAttempt = Atom.family((_id: NoteId) =>
-  Atom.make<DeletionAttempt>({ started: false, pending: false }).pipe(Atom.keepAlive)
-);
+export const deletionAttempt = localFamily((_id: NoteId): DeletionAttempt => ({
+  started: false,
+  pending: false
+}));
 
 export function useDeletionReceipt(id: NoteId, enabled = true) {
-  const query = rpc.notes.noteDeletion.useQuery({ id }, { enabled });
-  const absent = query.error !== undefined && toStudyError(query.error).kind === 'not_found';
+  return useQuery({
+    ...orpc.notes.noteDeletion.queryOptions({ input: { id }, enabled }),
+    // No receipt is the normal answer for a live notebook; as data it survives every refetch.
+    queryFn: async ({ signal }) => {
+      try {
+        return await orpc.notes.noteDeletion.call({ id }, { signal });
+      } catch (error) {
+        if (toStudyError(error).kind === 'not_found') return null;
 
-  return {
-    ...query,
-    data: absent ? null : query.data,
-    error: absent ? undefined : query.error,
-    isSuccess: absent || query.isSuccess,
-    isError: !absent && query.isError
-  };
+        throw error;
+      }
+    }
+  });
 }
 
 /** Local attempt ownership survives navigation; authoritative receipts come from the server. */
 function useNoteDeletion(id: NoteId, enabled = true) {
   const { t } = useI18n();
-  const registry = useContext(RegistryContext);
-  const atom = deletionAttempt(id);
-  const attempt = useAtomValue(atom);
+  const cell = deletionAttempt(id);
+  const attempt = useLocalCell(cell);
   const state = useDeletionReceipt(id, enabled);
   const notificationOwner = useRef(false);
-  const remove = rpc.notes.delete.useMutation();
-  const retryOperation = rpc.notes.retryNoteDeletion.useMutation();
+  const remove = useMutation(orpc.notes.delete.mutationOptions());
+  const retryOperation = useMutation(orpc.notes.retryNoteDeletion.mutationOptions());
 
   async function submit(retry: boolean) {
-    if (registry.get(atom).pending) return;
+    if (cell.get().pending) return;
 
     notificationOwner.current = true;
-    registry.update(atom, (previous) => ({ ...previous, started: true, pending: true }));
+    cell.update((previous) => ({ ...previous, started: true, pending: true }));
 
     try {
-      await (retry ? retryOperation.mutate({ id }) : remove.mutate({ id }));
+      await (retry ? retryOperation.mutateAsync({ id }) : remove.mutateAsync({ id }));
     } catch (error) {
       if (toStudyError(error).kind === 'invalid_input')
-        registry.update(atom, (previous) => ({ ...previous, started: false }));
+        cell.update((previous) => ({ ...previous, started: false }));
     } finally {
-      registry.update(atom, (previous) => ({ ...previous, pending: false }));
+      cell.update((previous) => ({ ...previous, pending: false }));
     }
   }
 
@@ -85,13 +87,13 @@ function useNoteDeletion(id: NoteId, enabled = true) {
     if (
       !notificationOwner.current ||
       receipt?.status !== 'completed' ||
-      registry.get(atom).announced === receipt.operationId
+      cell.get().announced === receipt.operationId
     )
       return;
 
-    registry.update(atom, (previous) => ({ ...previous, announced: receipt.operationId }));
+    cell.update((previous) => ({ ...previous, announced: receipt.operationId }));
     toastManager.add({ title: t('NoteDeleted'), type: 'success' });
-  }, [state.data, attempt.started, t, registry, atom]);
+  }, [state.data, attempt.started, t, cell]);
 
   return {
     state,

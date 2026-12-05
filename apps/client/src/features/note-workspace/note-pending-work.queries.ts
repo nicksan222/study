@@ -1,14 +1,16 @@
-import type { noteWorkItemSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteWorkItem } from '@study/server/api';
+import { useMutation } from '@tanstack/react-query';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
-export type NoteWorkItem = typeof noteWorkItemSchema.Type;
+export type { NoteWorkItem };
 
 export function useStopNoteWork() {
-  return usePromiseMutation(async (item: NoteWorkItem) => {
-    if (item.kind === 'transform')
-      await rpc.pages.cancelTransform.call({ requestId: item.requestId });
-    else await rpc.workflows.cancelExecution.call({ id: item.execution.id, mode: 'safe' });
+  return useMutation({
+    mutationFn: async (item: NoteWorkItem) => {
+      if (item.kind === 'transform')
+        await orpc.pages.cancelTransform.call({ requestId: item.requestId });
+      else await orpc.workflows.cancelExecution.call({ id: item.execution.id, mode: 'safe' });
+    }
   });
 }

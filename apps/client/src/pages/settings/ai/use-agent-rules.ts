@@ -1,18 +1,19 @@
-import { AgentRule } from '@study/contracts';
-import type { AgentRules } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { AgentRule } from '@study/server/api';
+import type { AgentRules } from '@study/server/api';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { client, orpc } from '#client/lib/api/index.ts';
 import { useSettingsAutosave } from '#client/lib/settings-autosave.ts';
 
 /** Keeps task drafts until a confirmed save, including across refetches and failed mutations. */
 export function useAgentRules(locked?: AgentRule) {
-  const query = rpc.settings.agentRules.useQuery({});
+  const query = useQuery(orpc.settings.agentRules.queryOptions({ input: {} }));
   const [active, setSelected] = useState<AgentRule>(AgentRule.Pages);
   const selected = locked ?? active;
   const [draft, setDraft] = useState<Partial<AgentRules>>({});
-  const write = rpc.settings.saveAgentRules.useMutation();
-  const autosave = useSettingsAutosave(() => rpc.settings.agentRules.read({}), write.mutateAsync);
+  const write = useMutation(orpc.settings.saveAgentRules.mutationOptions());
+  const autosave = useSettingsAutosave(() => client.settings.agentRules({}), write.mutateAsync);
   const mutation = { ...write, isPending: autosave.pending, isError: autosave.error };
   const confirmed = Object.keys(draft).filter(
     (key) => draft[key as keyof AgentRules] === query.data?.[key as keyof AgentRules]

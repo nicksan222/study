@@ -1,17 +1,19 @@
-import { chatMessageSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
-import { Schema } from 'effect';
-import { AtomRegistry } from 'effect/reactivity';
+import { chatMessageSchema } from '@study/server/api';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
 
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import { readyVoiceStatus } from '#client/test/page-values.ts';
+import { test } from '#client/test/scenarios.tsx';
 
 import type { MessageActions as MessageActionsView } from './message-actions';
 import type * as NoteQueries from './note-workspace.queries';
 
 const copy = catalogs.english;
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 1n,
   noteId: 2n,
   role: 'user',
@@ -40,25 +42,31 @@ const message = Schema.decodeUnknownSync(chatMessageSchema)({
 
 let MessageActions: typeof MessageActionsView;
 
-let execute: ReturnType<test.Mock['fn']>;
+let execute: ReturnType<typeof vi.fn>;
 
-test.unit.beforeEach(async ({ mock }) => {
-  execute = mock.fn(async () => ({ requestId: 'dictated-instruction' }));
-  mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => 'ready' }));
-  mock('#client/lib/host.ts', async (original) => ({
-    ...(await original<typeof Host>()),
-    microphoneAvailable: () => true,
-    captureMicrophone: async () => ({ stop: async () => [0.5], cancel: () => {} })
-  }));
-  mock('#client/features/note-workspace/note-workspace.queries', async (original) => ({
-    ...(await original<typeof NoteQueries>()),
-    ask: execute,
-    rewriteNote: execute
-  }));
+test.beforeEach(async ({ moduleMocks }) => {
+  execute = vi.fn(async () => ({ requestId: 'dictated-instruction' }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: () => 'ready' }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/host.ts', async (original) => ({
+      ...(await original<typeof Host>()),
+      microphoneAvailable: () => true,
+      captureMicrophone: async () => ({ stop: async () => [0.5], cancel: () => {} })
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/features/note-workspace/note-workspace.queries', async (original) => ({
+      ...(await original<typeof NoteQueries>()),
+      ask: execute,
+      rewriteNote: execute
+    }))
+  );
   ({ MessageActions } = await import('./message-actions'));
 });
 
-test.unit.stable.for([
+test.for([
   { mode: 'ask', action: copy.NoteAsk, input: { text: 'Explain the water cycle.' } },
   {
     mode: 'instruction',
@@ -67,12 +75,8 @@ test.unit.stable.for([
   }
 ] as const)(
   'holds the $mode action until the dictated instruction can be included',
-  async (
-    { mode, action, input },
-    { rpcTestTransport, render, screen, userEvent, expect, vi, waitFor, within }
-  ) => {
+  async ({ mode, action, input }, { expect }) => {
     const { messageActionDraft } = await import('./message-actions.queries');
-    const registry = AtomRegistry.make();
     const recognition = Promise.withResolvers<{ text: string }>();
     const transcribe = vi.fn(() => recognition.promise);
     const fixture = rpcTestTransport(async (tag) => {
@@ -87,9 +91,9 @@ test.unit.stable.for([
       if (tag === 'notes.message') return message;
 
       throw new Error(`Unexpected ${tag}`);
-    }, registry);
+    });
 
-    registry.set(messageActionDraft(message.noteId, message.id), {
+    messageActionDraft(message.noteId, message.id).set({
       mode,
       targetVersionId: message.activeVersionId!,
       targetText: 'Original field notes',

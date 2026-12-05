@@ -1,197 +1,160 @@
-import { test } from '@study/testing';
+import { test } from '@study/tooling/testing/unit';
+import type { UnitAssert } from '@study/tooling/testing/unit';
 
 import {
   dependencyIdentity,
   workspaceArchitecture
 } from '#tooling/oxc-config/workspace-architecture';
 
+import { runtimeFamily } from '../forbidden-package-policy.ts';
+
 const valid = {
   'apps/server': {
     name: '@study/server',
-    dependencies: { effect: '4.0.7', '@effect/ai-openai': '4.0.7', '@study/contracts': '*' }
-  },
-  'packages/contracts': {
-    name: '@study/contracts',
-    exports: { '.': './src/index.ts' },
-    dependencies: { effect: '4.0.7' }
-  },
-  'packages/db': {
-    name: '@study/db',
-    exports: { '.': './src/index.ts' },
-    dependencies: { 'drizzle-orm': '1.0.0-rc.5' },
-    devDependencies: { 'drizzle-kit': '1.0.0-rc.5' }
+    dependencies: {
+      '@nestjs/ai': '1.0.0',
+      ai: '7.1.0',
+      'drizzle-orm': '1.0.0-rc.5'
+    },
+    devDependencies: { 'drizzle-kit': '1.0.0-rc.5' },
+    exports: {
+      './api': './src/api/index.ts',
+      './testing/ai-mock': './test/testing/ai-mock.ts'
+    }
   }
 };
 
-test.unit.stable(
-  'the lockfile cannot split Effect schema identity or Drizzle instances',
-  ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('the lockfile cannot split Zod schema identity or Drizzle instances', ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    const packages = {
-      effect: ['effect@4.0.7'],
-      'drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
-    };
+  const packages = {
+    zod: ['zod@4.6.7'],
+    '@orpc/zod': ['@orpc/zod@1.17.3'],
+    'drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
+  };
 
-    expect(dependencyIdentity(packages, '4.0.7')).toStrictEqual([]);
-    assert.strictEqual(
-      dependencyIdentity(
-        {
-          ...packages,
-          'apps/server/effect': ['effect@4.1.0'],
-          'packages/db/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
-        },
-        '4.0.7'
-      ).length,
-      3
-    );
-  }
-);
+  expect(dependencyIdentity(packages)).toStrictEqual([]);
+  assert.strictEqual(
+    dependencyIdentity({
+      ...packages,
+      'apps/server/zod': ['zod@4.7.0'],
+      'apps/server/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
+    }).length,
+    2
+  );
+});
 
-test.unit.stable(
-  'workspace ownership rejects misplaced AI providers and Drizzle dependencies',
-  ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
+test('workspace ownership rejects misplaced model packages and Drizzle dependencies', ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    expect(workspaceArchitecture(valid)).toStrictEqual([]);
-    const issues = workspaceArchitecture({
-      ...valid,
-      'apps/client': {
-        name: '@study/client',
-        optionalDependencies: { '@effect/ai-openai': '4.0.7', 'drizzle-orm': '1' }
-      }
-    });
+  expect(workspaceArchitecture(valid)).toStrictEqual([]);
+  const issues = workspaceArchitecture({
+    ...valid,
+    'apps/client': {
+      name: '@study/client',
+      optionalDependencies: { '@ai-sdk/openai': '4.0.129', 'drizzle-orm': '1' }
+    }
+  });
 
-    assert.strictEqual(issues.length, 2, issues.join('\n'));
-  }
-);
+  assert.strictEqual(issues.length, 2, issues.join('\n'));
+});
 
-test.unit.stable(
-  'shared AI mocks use native Effect without owning real providers',
-  ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    expect(
-      workspaceArchitecture({
-        ...valid,
-        'packages/testing': {
-          exports: { '.': './src/index.ts' },
-          dependencies: { effect: '4.0.7' }
-        }
-      })
-    ).toStrictEqual([]);
-
-    const issues = workspaceArchitecture({
-      ...valid,
-      'packages/testing': {
-        exports: { '.': './src/index.ts' },
-        dependencies: { ai: '6.0.316', '@ai-sdk/openai': '3.0.132' }
-      },
-      'apps/client': { dependencies: { '@ai-sdk/provider': '3.0.19' } }
-    });
-
-    assert.strictEqual(issues.length, 3, issues.join('\n'));
-  }
-);
-
-test.unit.stable(
-  'contracts expose browser-safe explicit entrypoints and cannot gain implementation dependencies',
-  ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const issues = workspaceArchitecture({
-      ...valid,
-      'packages/contracts': {
-        name: '@study/contracts',
-        dependencies: { '@study/server': '*', '@study/db': '*', zod: '4' },
-        exports: { './*': './src/*' }
-      }
-    });
-
-    expect(issues.filter((issue) => issue.includes('packages/contracts'))).toHaveLength(5);
-    assert.ok(
-      workspaceArchitecture({ 'apps/server': valid['apps/server'] }).some((issue) =>
-        issue.includes('packages/contracts')
-      )
-    );
-  }
-);
-
-test.unit.stable(
-  'Effect consumers share an exact v4 version and AI dependencies stay in the server',
-  ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const issues = workspaceArchitecture({
-      ...valid,
-      'apps/client': { dependencies: { effect: '^4.0.7', ai: '6' } },
-      'packages/contracts': { ...valid['packages/contracts'], dependencies: { effect: '4.0.5' } }
-    });
-
-    assert.strictEqual(issues.length, 3, issues.join('\n'));
-  }
-);
-
-test.unit.stable('optional contract React bindings use official Effect state', ({ expect }) => {
+test('retired workspaces and dependency declarations are rejected', ({ expect }) => {
   expect(
     workspaceArchitecture({
       ...valid,
-      'packages/contracts': {
-        ...valid['packages/contracts'],
-        dependencies: { effect: '4.0.7', '@effect/atom-react': '4.0.7' },
-        peerDependencies: { react: '^19.3.1' }
+      'packages/contracts': { name: '@study/contracts' },
+      'packages/integrations': { name: '@study/integrations' },
+      'packages/testing': { name: '@study/testing' },
+      'apps/client': {
+        dependencies: { '@study/contracts': '*' },
+        devDependencies: { '@study/integrations': '*', '@study/testing': '*' }
       }
     })
-  ).toEqual([]);
+  ).toStrictEqual([
+    'apps/client: @study/contracts is no longer a workspace.',
+    'apps/client: @study/integrations is no longer a workspace.',
+    'apps/client: @study/testing is no longer a workspace.',
+    'packages/contracts: this workspace has been retired.',
+    'packages/integrations: this workspace has been retired.',
+    'packages/testing: this workspace has been retired.'
+  ]);
 });
 
-test.unit.stable(
-  'package manifests expose root APIs and only explicit approved facets',
-  ({ expect }) => {
-    const issues = workspaceArchitecture({
-      ...valid,
-      'packages/ui': {
-        name: '@study/ui',
-        exports: { './*': './src/components/*.tsx', './private': './src/private.ts' }
-      },
-      'packages/testing': {
-        name: '@study/testing',
-        exports: { './vitest': './src/vitest.ts', './process': './src/process.ts' }
-      },
+test('the server API and test fixture have distinct export roots', ({ expect }) => {
+  expect(workspaceArchitecture({})).toStrictEqual([
+    'apps/server must own the public application API.'
+  ]);
+  expect(
+    workspaceArchitecture({ 'apps/server': { ...valid['apps/server'], exports: {} } })
+  ).toStrictEqual(['apps/server: expose the public application API through ./api.']);
+  expect(
+    workspaceArchitecture({
       'apps/server': {
         ...valid['apps/server'],
-        exports: {
-          '.': './src/platform/index.ts',
-          './client': './src/client/index.ts',
-          './private': './src/private.ts'
-        }
+        exports: { './api': './src/bootstrap.ts', './testing/ai-mock': './src/api/ai-mock.ts' }
       }
-    });
+    })
+  ).toStrictEqual([
+    'apps/server: ./api must target an explicit source file inside its workspace.',
+    'apps/server: ./testing/ai-mock must target an explicit source file inside its workspace.'
+  ]);
+});
 
-    expect(issues.some((issue) => issue.includes('packages/ui'))).toBe(true);
-    expect(issues.some((issue) => issue.includes('packages/testing'))).toBe(true);
-    expect(issues.some((issue) => issue.includes('apps/server'))).toBe(true);
-  }
-);
-
-test.unit.stable(
-  'retired SDK dependencies are rejected in every workspace and manifest section',
-  ({ expect }) => {
-    const issues = workspaceArchitecture({
-      ...valid,
-      'apps/server': {
-        ...valid['apps/server'],
-        dependencies: { ...valid['apps/server'].dependencies, ai: '6' },
-        devDependencies: { '@ai-sdk/provider': '3' }
-      },
-      'packages/testing': {
-        exports: { '.': './src/index.ts' },
-        peerDependencies: { '@ai-sdk/provider': '3' },
-        optionalDependencies: { '@ai-sdk/openai': '3' }
+test('package manifests expose root APIs and only explicit approved facets', ({ expect }) => {
+  const issues = workspaceArchitecture({
+    ...valid,
+    'packages/ui': {
+      name: '@study/ui',
+      exports: { './*': './src/components/*.tsx', './private': './src/private.ts' }
+    },
+    tooling: { exports: { './testing/unit': './src/unit.ts' } },
+    'apps/server': {
+      ...valid['apps/server'],
+      exports: {
+        ...valid['apps/server'].exports,
+        './testing': './test/testing/create-test-app.ts',
+        './testing/control': './test/testing/seed.ts',
+        './private': './src/private.ts'
       }
-    });
+    }
+  });
 
-    expect(issues).toHaveLength(4);
-    expect(issues.every((issue) => issue.includes('retired'))).toBe(true);
-  }
-);
+  expect(issues.some((issue) => issue.includes('packages/ui'))).toBe(true);
+  expect(issues).toContain(
+    'tooling: ./testing/unit must target an explicit source file inside its workspace.'
+  );
+  expect(issues).toContain(
+    'apps/server: ./testing/control must target an explicit source file inside its workspace.'
+  );
+  expect(issues).toContain(
+    'apps/server: ./private is not an approved package export; use the package root.'
+  );
+});
+
+test('packages outside the application stack are rejected in every workspace and manifest section', ({
+  expect
+}) => {
+  const issues = workspaceArchitecture({
+    ...valid,
+    'apps/server': {
+      ...valid['apps/server'],
+      dependencies: { ...valid['apps/server'].dependencies, [runtimeFamily]: '4' },
+      devDependencies: { 'class-validator': '0.14' }
+    },
+    'packages/theme': {
+      exports: { '.': './src/index.ts' },
+      peerDependencies: { [`@${runtimeFamily}/platform-bun`]: '4' },
+      optionalDependencies: { 'class-transformer': '0.5' }
+    }
+  });
+
+  expect(issues).toHaveLength(4);
+  expect(issues.every((issue) => issue.includes('outside the application stack'))).toBe(true);
+});

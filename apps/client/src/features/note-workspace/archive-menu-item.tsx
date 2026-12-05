@@ -1,5 +1,5 @@
-import type { NoteId, NoteArchiveTarget } from '@study/contracts';
 import { ArchiveIcon } from '@study/icons';
+import type { NoteId, NoteArchiveTarget } from '@study/server/api';
 import { ContextMenuItem } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

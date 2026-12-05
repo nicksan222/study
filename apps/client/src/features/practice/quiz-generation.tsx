@@ -1,22 +1,4 @@
 import {
-  contentInputKey,
-  defaultQuizSettings,
-  studyNotesInstructionLimit,
-  practiceGenerationSettings,
-  writtenExamTopicLimit
-} from '@study/contracts';
-import type {
-  PageId,
-  PageVersionId,
-  ProjectId,
-  ContentInput,
-  materialGenerationInputSchema,
-  WrittenExamInput,
-  QuizSettings,
-  studyNotesRequestSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import {
   PageIcon,
   MatchingIcon,
   QuizIcon,
@@ -28,6 +10,23 @@ import {
   AssistantIcon,
   CompletedIcon
 } from '@study/icons';
+import {
+  contentInputKey,
+  defaultQuizSettings,
+  studyNotesInstructionLimit,
+  practiceGenerationSettings,
+  writtenExamTopicLimit
+} from '@study/server/api';
+import type {
+  PageId,
+  PageVersionId,
+  ProjectId,
+  ContentInput,
+  MaterialGenerationInput,
+  WrittenExamInput,
+  QuizSettings,
+  StudyNotesRequest
+} from '@study/server/api';
 import {
   Button,
   RetryButton,
@@ -44,6 +43,7 @@ import {
   Practice,
   Settings
 } from '@study/ui';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import type { SetStateAction } from 'react';
 import { Fragment, useState, useCallback, useEffect, useId, useRef } from 'react';
@@ -56,10 +56,10 @@ import {
 import { AiActionButton as AiButton } from '#client/lib/ai-action-button.tsx';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { toStudyError } from '#client/lib/api/errors.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useCursorRecovery, useCursorWindow } from '#client/lib/cursor-window.tsx';
-import { useNativeAction } from '#client/lib/effect/native.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { GenerationWatcher } from './generation-watcher';
 import { MaterialInputPicker } from './material-input-picker';
@@ -387,21 +387,23 @@ function useExamOpening(opened: (opening: ExamOpening) => void, track: TrackExam
 function useStudyNotesGeneration(accepted: () => void, fallbackTitle: string) {
   const pending = useRef<{ intent: string; key: string } | undefined>(undefined);
 
-  return useNativeAction(async (draft: Omit<typeof studyNotesRequestSchema.Type, 'key'>) => {
-    const input = { ...draft, title: draft.title.trim() || fallbackTitle };
-    const intent = JSON.stringify({
-      ...input,
-      projectId: String(input.projectId),
-      inputs: input.inputs.map(contentInputKey)
-    });
-    const key = pending.current?.intent === intent ? pending.current.key : crypto.randomUUID();
+  return useMutation({
+    mutationFn: async (draft: Omit<StudyNotesRequest, 'key'>) => {
+      const input = { ...draft, title: draft.title.trim() || fallbackTitle };
+      const intent = JSON.stringify({
+        ...input,
+        projectId: String(input.projectId),
+        inputs: input.inputs.map(contentInputKey)
+      });
+      const key = pending.current?.intent === intent ? pending.current.key : crypto.randomUUID();
 
-    pending.current = { intent, key };
-    const result = await rpc.pages.generateStudyNotes.call({ ...input, key });
+      pending.current = { intent, key };
+      const result = await orpc.pages.generateStudyNotes.call({ ...input, key });
 
-    accepted();
+      accepted();
 
-    return result;
+      return result;
+    }
   });
 }
 
@@ -411,7 +413,9 @@ function useGenerationReadiness(isExam: boolean) {
 
 function useGenerationQuizSettings(kind: GenerationKind) {
   const enabled = kind !== 'exam' && kind !== 'study_notes';
-  const query = rpc.settings.quizSettings.useQuery({}, { enabled });
+  const query = useQuery(
+    orpc.settings.quizSettings.queryOptions({ input: enabled ? {} : skipToken })
+  );
 
   return {
     ...query,
@@ -441,12 +445,14 @@ function useGeneration(
   const readiness = useGenerationReadiness(isExam);
   const preferences = useGenerationQuizSettings(kind);
   const exam = useExamOpening(examOpened, trackRequest);
-  const start = useNativeAction(async (input: typeof materialGenerationInputSchema.Type) => {
-    const result = await rpc.materials.requestMaterialGeneration.call(input);
+  const start = useMutation({
+    mutationFn: async (input: MaterialGenerationInput) => {
+      const result = await orpc.materials.requestMaterialGeneration.call(input);
 
-    accepted(result.id);
+      accepted(result.id);
 
-    return result;
+      return result;
+    }
   });
   const busy = [start, exam, studyNotes].some((action) => action.isPending);
   const instructionTooLong = isStudyNotes && instruction.length > studyNotesInstructionLimit;
@@ -462,9 +468,7 @@ function useGeneration(
     if (!canStart || projectId === undefined || submission.isBlocked()) return;
 
     if (kind === 'exam') {
-      const selected = [inputs[0]!, ...inputs.slice(1)] as const;
-
-      void exam.startExam({ projectId, inputs: selected });
+      void exam.startExam({ projectId, inputs: [...inputs] });
 
       return;
     }
@@ -870,12 +874,11 @@ function GenerationAction({ model }: { model: GenerationModel }) {
 
 function useGenerationPages(projectId?: ProjectId) {
   const pagination = useCursorWindow<PageId>(String(projectId ?? 'global'));
-  const query = rpc.pages.list.useQuery({
-    projectId,
-    limit: pagination.limit,
-    cursor: pagination.cursor,
-    archived: false
-  });
+  const query = useQuery(
+    orpc.pages.list.queryOptions({
+      input: { projectId, limit: pagination.limit, cursor: pagination.cursor, archived: false }
+    })
+  );
 
   useCursorRecovery(pagination, query.error);
   const pages = { ...query, pagination };

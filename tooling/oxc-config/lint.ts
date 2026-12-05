@@ -5,7 +5,27 @@ import { upstreamSkillPatterns } from './upstream-skills.ts';
 type LintConfig = NonNullable<UserConfig['lint']>;
 
 const noServerMocks =
-  'Server tests must exercise real procedures and dependencies without mocking.';
+  'Server tests must exercise real application handlers and dependencies without mocking.';
+
+const serverMockImports = [
+  { name: 'node:test', importNames: ['mock'], message: noServerMocks },
+  { name: 'vitest', importNames: ['vi', 'vitest'], message: noServerMocks },
+  { name: 'vite-plus/test', importNames: ['vi', 'vitest'], message: noServerMocks },
+  { name: '@jest/globals', importNames: ['jest'], message: noServerMocks },
+  { name: 'jest-mock', message: noServerMocks }
+];
+
+const nestFactoryImport = {
+  name: '@nestjs/core',
+  importNames: ['NestFactory'],
+  message: 'Server tests create applications with Test.createTestingModule.'
+};
+
+const toolingTestImport = {
+  name: '@study/tooling/testing/unit',
+  importNames: ['test'],
+  message: 'Register server specs with vite-plus/test and create fixtures with @nestjs/testing.'
+};
 
 const declarations = [
   'interface',
@@ -17,14 +37,6 @@ const declarations = [
   { selector: 'ExportNamedDeclaration[declaration], ExportDefaultDeclaration' },
   { selector: 'Program > VariableDeclaration' }
 ];
-
-const classifiedTestBlocks = ['unit', 'server', 'browser'].flatMap((environment) => [
-  `test.${environment}.stable`,
-  `test.${environment}.stable.extend`,
-  `test.${environment}.stable.each`,
-  `test.${environment}.stable.for`,
-  `test.${environment}.stable.concurrent`
-]);
 
 export const lint = {
   plugins: [
@@ -54,7 +66,7 @@ export const lint = {
     '**/.astro/**',
     '**/generated/**',
     '**/routeTree.gen.ts',
-    'packages/db/drizzle/**',
+    'apps/server/drizzle/**',
     // Bundled source bytes are imported as data, including code examples.
     'tooling/scripts/seed/fixtures/files/**',
     'target/**'
@@ -69,52 +81,32 @@ export const lint = {
     'oxc/no-accumulating-spread': 'error',
     'unicorn/no-useless-spread': 'error',
 
-    // Server construction, feature architecture and test harnesses.
+    // Application layout, dependency edges and test harnesses.
+    'study/server-layout': 'error',
+    'study/feature-errors': 'error',
+    'study/feature-table-writes': 'error',
+    'study/server-dependencies': 'error',
+    'study/forbidden-packages': 'error',
+    'study/controller-shape': 'error',
+    'study/server-configuration': 'error',
+    'study/server-spec-harness': 'error',
+    'study/injected-value-imports': 'error',
+    'study/contracts-boundary': 'error',
+    'study/client-api-boundary': 'error',
+    'import/no-nodejs-modules': 'error',
     'study/build-artifact-ownership': 'error',
-    'study/feature-orchestration': 'error',
-    'study/native-clock': 'error',
-    'study/metric-cardinality': 'error',
-    'study/service-definition': 'error',
-    'study/module-factories': 'error',
-    'study/operation-conventions': 'error',
-    'study/structured-logging': 'error',
-    'study/workflow-boundary': 'error',
-    'study/workflow-persistence-boundary': 'error',
-    'study/feature-persistence-boundary': 'error',
-    'study/harness-boundary': 'error',
-    'study/test-classification': 'error',
     'study/test-infrastructure': 'error',
     'study/web-e2e-harness': 'error',
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',
-    'study/feature-layout': 'error',
-    'study/server-layer-boundary': 'error',
-    'study/ai-boundary': 'error',
-    'study/contract-schema': 'error',
-    'study/agent-definition': 'error',
     'study/no-double-assertion': 'error',
-    'study/effect-lazy-boundary': 'error',
-    'study/environment-boundary': 'error',
     'study/no-deep-relative-imports': 'error',
-    'study/application-transactions': 'error',
     'study/guarded-mutations': 'error',
     'study/executed-query': 'error',
+    'study/readable-query': 'error',
     'study/sql-null-comparison': 'error',
 
-    // Effect lifecycles, persistence integrity and typed failure handling.
-    'study/drizzle-boundary': 'error',
-    'study/effect-scoped-fibers': 'error',
-    'study/effect-no-native-timers': 'error',
-    'study/effect-bounded-concurrency': 'error',
-    'study/effect-bounded-retries': 'error',
-    'study/effect-abort-signal': 'error',
-
-    'study/effect-no-discarded': 'error',
-    'study/effect-runtime-boundary': 'error',
-    'study/effect-try-promise': 'error',
-    'study/effect-no-throw': 'error',
-    'study/effect-no-or-die': 'error',
-    'study/effect-no-swallowed-failures': 'error',
+    // Persistence integrity and typed failure handling.
     'study/no-lossy-ids': 'error',
     'study/decode-persisted-json': 'error',
     'study/parameterized-sql': 'error',
@@ -125,11 +117,9 @@ export const lint = {
     'study/preserve-error-cause': 'error',
 
     // Module ownership and shared browser presentation.
-    'study/server-file-description': 'error',
     'study/server-no-mocks': 'error',
     'study/database-ownership': 'error',
     'study/browser-boundary': 'error',
-    'study/package-boundary': 'error',
     'study/integration-test-environment': 'error',
     'study/theme-colors': 'error',
     'study/shared-ui-variants': 'error',
@@ -139,11 +129,9 @@ export const lint = {
     'study/shared-loading': 'error',
     'study/shared-error-state': 'error',
     'study/web-presentation': 'error',
-    'study/web-boundaries': 'error',
     'study/dictation-boundary': 'error',
     'study/web-page-contract': 'error',
     'study/web-presentation-purity': 'error',
-    'study/web-query-contract': 'error',
     'study/web-router-loaders': 'error',
     'study/web-router-navigation': 'error',
 
@@ -193,10 +181,7 @@ export const lint = {
 
     // Test registration and assertion safety.
     'vitest/padding-around-test-blocks': 'error',
-    'vitest/no-standalone-expect': [
-      'error',
-      { additionalTestBlockFunctions: classifiedTestBlocks }
-    ],
+    'vitest/no-standalone-expect': 'error',
     'vitest/valid-expect': ['error', { maxArgs: 2 }],
     'vitest/no-focused-tests': 'error',
     'vitest/no-disabled-tests': 'error',
@@ -208,47 +193,38 @@ export const lint = {
     'jsx-a11y/prefer-tag-over-role': 'off',
     // Error tests may assert typed failures without coupling to message wording.
     'vitest/require-to-throw-message': 'off',
-    // Ref-backed shared controls need a separate React Compiler compatibility audit.
+    // Ref-backed shared controls need a separate React Compiler audit.
     'react/refs': 'off',
-    // Oxlint does not recognize classified registrations such as test.unit.stable for this rule.
+    // Some regression tests intentionally assert within conditional or local helper branches.
     'vitest/no-conditional-expect': 'off'
   },
   overrides: [
-    {
-      files: ['**/packages/testing/test/vitest.test.ts'],
-      rules: {
-        'vitest/no-standalone-expect': [
-          'error',
-          {
-            additionalTestBlockFunctions: [...classifiedTestBlocks, 'prepared.stable']
-          }
-        ]
-      }
-    },
     {
       files: ['**/apps/server/**/*.{ts,tsx}'],
       rules: {
         'react/rules-of-hooks': 'off',
         'typescript/array-type': ['error', { default: 'array' }],
         'eslint/no-restricted-properties': ['error', { property: 'mock', message: noServerMocks }],
+        'eslint/no-restricted-imports': ['error', { paths: serverMockImports }],
+        // Constructor injection reads decorator metadata, which needs value imports.
+        'typescript/consistent-type-imports': 'off'
+      }
+    },
+    {
+      files: ['**/apps/server/**/testing/**/*.ts'],
+      rules: {
         'eslint/no-restricted-imports': [
           'error',
-          {
-            paths: [
-              { name: 'node:test', importNames: ['mock'], message: noServerMocks },
-              { name: 'vitest', importNames: ['vi', 'vitest'], message: noServerMocks },
-              { name: 'vite-plus/test', importNames: ['vi', 'vitest'], message: noServerMocks },
-              { name: '@jest/globals', importNames: ['jest'], message: noServerMocks },
-              { name: 'jest-mock', message: noServerMocks }
-            ],
-            patterns: [
-              {
-                regex: '^\\.\\./',
-                message:
-                  'Use extensionless #server/* or #testing/* package imports across directories.'
-              }
-            ]
-          }
+          { paths: [...serverMockImports, nestFactoryImport] }
+        ]
+      }
+    },
+    {
+      files: ['**/apps/server/**/*.spec.ts'],
+      rules: {
+        'eslint/no-restricted-imports': [
+          'error',
+          { paths: [...serverMockImports, nestFactoryImport, toolingTestImport] }
         ]
       }
     }

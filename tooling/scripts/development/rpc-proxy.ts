@@ -1,25 +1,16 @@
 import type { ProxyOptions } from 'vite-plus';
 
-/** Same-origin browser transport for the canonical native RPC endpoint. */
+/** Same-origin browser transport for the server's RPC endpoint. */
 export function studyRpcProxy(target: string): Record<string, ProxyOptions> {
   return {
     '/auth/callback': { target },
     '/rpc': {
       target,
-      ws: true,
       configure: (proxy) => {
-        proxy.on('proxyReq', (request) => request.removeHeader('origin'));
-        proxy.on('proxyReqWs', (request, incoming, socket) => {
+        proxy.on('proxyReq', (request, incoming) => {
           const origin = incoming.headers.origin;
 
-          if (origin && !sameOrigin(origin, incoming.headers.host)) {
-            request.destroy();
-            socket.destroy();
-
-            return;
-          }
-
-          request.removeHeader('origin');
+          if (origin && sameOrigin(origin, incoming.headers.host)) request.removeHeader('origin');
         });
       }
     }

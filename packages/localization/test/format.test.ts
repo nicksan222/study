@@ -1,4 +1,4 @@
-import { test } from '@study/testing';
+import { assert, expect, test } from 'vite-plus/test';
 
 import { catalogs } from '../src/catalog.ts';
 import {
@@ -15,9 +15,7 @@ import {
   text
 } from '../src/index.ts';
 
-test.unit.stable('catalog and formatting match the Rust examples', ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
+test('catalog and formatting match the Rust examples', () => {
   assert.strictEqual(text('italian', 'Home'), 'Panoramica');
   assert.strictEqual(joined(['Question 1', '', 'PDF']), 'Question 1 · PDF');
   assert.strictEqual(mediaSize('english', 1048524), '1023.9 KiB');
@@ -25,9 +23,7 @@ test.unit.stable('catalog and formatting match the Rust examples', ({ assert: as
   assert.strictEqual(secondsTaken('italian', 4.2), '4,2 s');
 });
 
-test.unit.stable('counts, dates and anchors', ({ assert: assertions }) => {
-  const assert: test.Assert = assertions;
-
+test('counts, dates and anchors', () => {
   assert.strictEqual(sourceCount('italian', 2), '2 fonti');
   assert.strictEqual(age('english', 604800), '1w');
   assert.strictEqual(elapsed('english', 30), 'just now');
@@ -46,7 +42,7 @@ test.unit.stable('counts, dates and anchors', ({ assert: assertions }) => {
   );
 });
 
-test.unit.stable('localized plurals cover zero, one and many in both locales', ({ expect }) => {
+test('localized plurals cover zero, one and many in both locales', () => {
   for (const [locale, expected] of [
     ['english', ['0 sources', '1 source', '3 sources']],
     ['italian', ['0 fonti', '1 fonte', '3 fonti']]
@@ -54,11 +50,7 @@ test.unit.stable('localized plurals cover zero, one and many in both locales', (
     expect([0, 1, 3].map((count) => countText(locale, 'source', count))).toStrictEqual(expected);
   }
 });
-test.unit.stable(
-  'English and Italian catalogs have exactly the same message keys',
-  ({ expect }) => {
-    expect(Object.keys(catalogs.italian).sort()).toStrictEqual(
-      Object.keys(catalogs.english).sort()
-    );
-  }
-);
+
+test('English and Italian catalogs have exactly the same message keys', () => {
+  expect(Object.keys(catalogs.italian).sort()).toStrictEqual(Object.keys(catalogs.english).sort());
+});

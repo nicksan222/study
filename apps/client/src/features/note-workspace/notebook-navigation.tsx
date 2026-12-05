@@ -1,5 +1,5 @@
-import type { NoteId } from '@study/contracts';
 import { CollapseIcon } from '@study/icons';
+import type { NoteId } from '@study/server/api';
 import { NotebookRail, RichNoteSummary } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

@@ -2,10 +2,14 @@ import {
   StudyError,
   chatMessageSchema,
   summarySchema as materialSummarySchema
-} from '@study/contracts';
-import { test } from '@study/testing';
-import { Schema } from 'effect';
+} from '@study/server/api';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
+
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType0 from './description';
 import type * as __MockType1 from './history';
@@ -16,7 +20,7 @@ let History: typeof __MockType1.History;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 71n,
   noteId: 501n,
   format: 'document',
@@ -46,7 +50,7 @@ const message = Schema.decodeUnknownSync(chatMessageSchema)({
 });
 
 function mount(
-  { rpcHandlersTransport, render }: Pick<test.unit.Context, 'rpcHandlersTransport' | 'render'>,
+  { rpcHandlersTransport, render }: Pick<ClientTestContext, 'rpcHandlersTransport' | 'render'>,
   children: ReactNode
 ) {
   const fixture = rpcHandlersTransport({
@@ -54,7 +58,7 @@ function mount(
     'notes.thread': rpc.thread,
     'notes.messageVersionCitations': rpc.citations,
     'notes.noteSelection': rpc.selection,
-    'sources.source': rpc.source
+    'sources.get': rpc.source
   });
 
   return render(children, { wrapper: fixture.wrapper });
@@ -66,7 +70,7 @@ async function openDescription({
   within,
   rpcHandlersTransport,
   render
-}: Pick<test.unit.Context, 'fireEvent' | 'screen' | 'within' | 'rpcHandlersTransport' | 'render'>) {
+}: Pick<ClientTestContext, 'fireEvent' | 'screen' | 'within' | 'rpcHandlersTransport' | 'render'>) {
   mount({ rpcHandlersTransport, render }, <Description message={message} />);
   fireEvent.click(screen.getByRole('button', { name: 'NoteDescriptionTitle' }));
   const dialog = await screen.findByRole('dialog', { name: 'NoteDescriptionTitle' });
@@ -77,27 +81,29 @@ async function openDescription({
   };
 }
 
-function createMockState(mock: test.Mock) {
+function createMockState() {
   return {
     rpc: (() => ({
-      update: mock.fn(),
-      thread: mock.fn(),
-      citations: mock.fn(),
-      selection: mock.fn(),
-      material: mock.fn(),
-      source: mock.fn()
+      update: vi.fn(),
+      thread: vi.fn(),
+      citations: vi.fn(),
+      selection: vi.fn(),
+      material: vi.fn(),
+      source: vi.fn()
     }))()
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
+test.beforeEach(async ({ moduleMocks }) => {
+  const __mockState = createMockState();
 
   rpc = __mockState.rpc;
 
-  mock('#client/lib/i18n.tsx', () => ({
-    useI18n: () => ({ t: (key: string) => key, date: String, locale: 'english' })
-  }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({
+      useI18n: () => ({ t: (key: string) => key, date: String, locale: 'english' })
+    }))
+  );
   const __mockModule0 = await import('./description');
 
   Description = __mockModule0.Description;
@@ -106,7 +112,7 @@ test.unit.beforeEach(async ({ mock }) => {
   History = __mockModule1.History;
 });
 
-test.unit.beforeEach(({ vi }) => {
+test.beforeEach(() => {
   vi.resetAllMocks();
   rpc.update.mockResolvedValue(message);
   rpc.thread.mockResolvedValue({ items: [message], next: null });
@@ -114,106 +120,98 @@ test.unit.beforeEach(({ vi }) => {
   rpc.selection.mockResolvedValue({ revision: 1n, targets: [] });
 });
 
-test.unit.afterEach(({ cleanup }) => {
+test.afterEach(() => {
   cleanup();
 });
 
-test.unit.stable(
-  'saves trimmed descriptions against their original value and closes after success',
-  async ({ expect, fireEvent, within, waitFor, screen, rpcHandlersTransport, render }) => {
-    const { dialog, input } = await openDescription({
-      fireEvent,
-      screen,
-      within,
-      rpcHandlersTransport,
-      render
-    });
+test('saves trimmed descriptions against their original value and closes after success', async ({
+  expect
+}) => {
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
 
-    expect(input).toHaveValue(message.description);
-    fireEvent.change(input, { target: { value: '  Focus on eigenvectors  ' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
-        messageId: message.id,
-        description: 'Focus on eigenvectors',
-        expectedDescription: message.description
-      })
-    );
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  }
-);
+  expect(input).toHaveValue(message.description);
+  fireEvent.change(input, { target: { value: '  Focus on eigenvectors  ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
+      messageId: message.id,
+      description: 'Focus on eigenvectors',
+      expectedDescription: message.description
+    })
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
 
-test.unit.stable(
-  'keeps the entered description and shows an error when a save fails',
-  async ({ fireEvent, within, expect, screen, rpcHandlersTransport, render }) => {
-    rpc.update.mockRejectedValue(new StudyError('transient', 'Save unavailable'));
-    const { dialog, input } = await openDescription({
-      fireEvent,
-      screen,
-      within,
-      rpcHandlersTransport,
-      render
-    });
+test('keeps the entered description and shows an error when a save fails', async ({ expect }) => {
+  rpc.update.mockRejectedValue(new StudyError('transient', 'Save unavailable'));
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
 
-    fireEvent.change(input, { target: { value: 'Keep this draft' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByRole('alert')).toBeVisible();
-    expect(input).toHaveValue('Keep this draft');
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
-    expect(rpc.update).toHaveBeenCalledTimes(1);
-  }
-);
+  fireEvent.change(input, { target: { value: 'Keep this draft' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByRole('alert')).toBeVisible();
+  expect(input).toHaveValue('Keep this draft');
+  expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(rpc.update).toHaveBeenCalledTimes(1);
+});
 
-test.unit.stable(
-  'clears a saved description when the field contains only whitespace',
-  async ({ fireEvent, within, waitFor, expect, screen, rpcHandlersTransport, render }) => {
-    const { dialog, input } = await openDescription({
-      fireEvent,
-      screen,
-      within,
-      rpcHandlersTransport,
-      render
-    });
+test('clears a saved description when the field contains only whitespace', async ({ expect }) => {
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
 
-    fireEvent.change(input, { target: { value: '   ' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
-        messageId: message.id,
-        description: null,
-        expectedDescription: message.description
-      })
-    );
-  }
-);
+  fireEvent.change(input, { target: { value: '   ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
+      messageId: message.id,
+      description: null,
+      expectedDescription: message.description
+    })
+  );
+});
 
-test.unit.stable(
-  'shows the stored description on the document card and opens the original message',
-  async ({ vi, screen, expect, fireEvent, within, rpcHandlersTransport, render }) => {
-    const onOpen = vi.fn();
+test('shows the stored description on the document card and opens the original message', async ({
+  expect
+}) => {
+  const onOpen = vi.fn();
 
-    const view = mount(
-      { rpcHandlersTransport, render },
-      <History id={message.noteId} onOpen={onOpen} />
-    );
-    const description = await screen.findByText('Review before the exam');
+  const view = mount(
+    { rpcHandlersTransport, render },
+    <History id={message.noteId} onOpen={onOpen} />
+  );
+  const description = await screen.findByText('Review before the exam');
 
-    expect(description).toBeVisible();
-    expect(screen.queryByText('This body preview is secondary.')).toBeNull();
-    fireEvent.click(
-      within(view.container.querySelector('.note-index-target')!).getByRole('button', {
-        name: /Linear algebra/
-      })
-    );
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith(message);
-  }
-);
+  expect(description).toBeVisible();
+  expect(screen.queryByText('This body preview is secondary.')).toBeNull();
+  fireEvent.click(
+    within(view.container.querySelector('.note-index-target')!).getByRole('button', {
+      name: /Linear algebra/
+    })
+  );
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith(message);
+});
 
-test.unit.stable.for(['text', undefined] as const)(
+test.for(['text', undefined] as const)(
   'renders Markdown inline for %s quick captures',
-  async (format, { vi, expect, within, screen, rpcHandlersTransport, render }) => {
+  async (format, { expect }) => {
     const markdown = '# A quick thought **with emphasis** and [a link](https://example.com)';
-    const quick = Schema.decodeUnknownSync(chatMessageSchema)({
+    const quick = chatMessageSchema.parse({
       ...message,
       format,
       description: null,
@@ -243,51 +241,50 @@ test.unit.stable.for(['text', undefined] as const)(
   }
 );
 
-test.unit.stable(
-  'places real document attachments in time order alongside plain notes and opens their material',
-  async ({ vi, within, expect, fireEvent, rpcHandlersTransport, render }) => {
-    const material = Schema.decodeUnknownSync(materialSummarySchema)({
-      id: 90n,
-      projectIds: [],
-      title: 'Working page',
-      description: 'A real editable attachment',
-      createdAt: 2n,
-      updatedAt: 2n,
-      archivedAt: null,
-      headVersionId: 100n,
-      sections: 0
-    });
-    const earlier = {
-      ...message,
-      format: 'text' as const,
-      versions: [{ ...message.versions[0]!, text: 'Before the document' }]
-    };
-    const later = {
-      ...earlier,
-      id: Schema.decodeUnknownSync(chatMessageSchema)({ ...message, id: 72n }).id,
-      createdAt: 3n,
-      versions: [{ ...message.versions[0]!, text: 'After the document' }]
-    };
+test('places real document attachments in time order alongside plain notes and opens their material', async ({
+  expect
+}) => {
+  const material = materialSummarySchema.parse({
+    id: 90n,
+    projectIds: [],
+    title: 'Working page',
+    description: 'A real editable attachment',
+    createdAt: 2n,
+    updatedAt: 2n,
+    archivedAt: null,
+    headVersionId: 100n,
+    sections: 0
+  });
+  const earlier = {
+    ...message,
+    format: 'text' as const,
+    versions: [{ ...message.versions[0]!, text: 'Before the document' }]
+  };
+  const later = {
+    ...earlier,
+    id: chatMessageSchema.parse({ ...message, id: 72n }).id,
+    createdAt: 3n,
+    versions: [{ ...message.versions[0]!, text: 'After the document' }]
+  };
 
-    rpc.thread.mockResolvedValue({ items: [later, earlier], next: null });
-    const open = vi.fn();
-    const view = mount(
-      { rpcHandlersTransport, render },
-      <History id={message.noteId} pages={[material]} onOpenPage={open} />
-    );
+  rpc.thread.mockResolvedValue({ items: [later, earlier], next: null });
+  const open = vi.fn();
+  const view = mount(
+    { rpcHandlersTransport, render },
+    <History id={message.noteId} pages={[material]} onOpenPage={open} />
+  );
 
-    await within(view.container.querySelector('.note-history')!).findByText('Before the document');
-    const items = view.container.querySelectorAll('.note-entry, .workspace-desk-page');
+  await within(view.container.querySelector('.note-history')!).findByText('Before the document');
+  const items = view.container.querySelectorAll('.note-entry, .workspace-desk-page');
 
-    expect(items).toHaveLength(3);
-    expect(items[0]).toHaveTextContent('Before the document');
-    expect(items[1]).toHaveTextContent('Working page');
-    expect(items[2]).toHaveTextContent('After the document');
-    fireEvent.click(
-      within(items[1]!.closest('.note-index-target')!).getByRole('button', {
-        name: /Working page/
-      })
-    );
-    expect(open).toHaveBeenCalledExactlyOnceWith(material);
-  }
-);
+  expect(items).toHaveLength(3);
+  expect(items[0]).toHaveTextContent('Before the document');
+  expect(items[1]).toHaveTextContent('Working page');
+  expect(items[2]).toHaveTextContent('After the document');
+  fireEvent.click(
+    within(items[1]!.closest('.note-index-target')!).getByRole('button', {
+      name: /Working page/
+    })
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith(material);
+});

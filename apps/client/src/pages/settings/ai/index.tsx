@@ -1,14 +1,16 @@
-import { rpc } from '@study/contracts/react';
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useEffectEvent } from 'react';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 import { AiModelSettingsView, AiAccountSettingsView } from './ai.view';
 import { useAiSettings } from './use-ai-settings';
 
 export function AiModelSettings() {
   const model = useAiSettings();
-  const request = rpc.settings.refreshModelCatalog.useMutation();
+  const request = useMutation(orpc.settings.refreshModelCatalog.mutationOptions());
   const refresh = () => {
-    void request.mutate({}).catch(() => undefined);
+    request.mutate({});
   };
   const onOpen = useEffectEvent(refresh);
 

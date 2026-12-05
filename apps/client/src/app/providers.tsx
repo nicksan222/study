@@ -1,36 +1,33 @@
-import { Language } from '@study/contracts';
-import type { ProtocolTransport } from '@study/contracts/react';
-import { RpcProvider, configureRpcTransport, rpc } from '@study/contracts/react';
+import { Language } from '@study/server/api';
 import { ToastProvider, TooltipProvider } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { AssistantProvider } from '#client/features/assistant/index.ts';
+import { ApiProvider, currentTransport, orpc } from '#client/lib/api/index.ts';
+import type { ServerLink } from '#client/lib/api/index.ts';
 
-import { createRpcTransport } from '../lib/effect/rpc';
 import type { Locale } from '../lib/i18n';
 import { LanguageProvider, useLanguage, useI18n } from '../lib/i18n';
-
-const defaultTransport = createRpcTransport();
-
-configureRpcTransport(defaultTransport);
 import { BackupNotifications } from '../pages/settings/data/notifications';
 import { ModelUpdateNotifications } from './model-update-notifications';
 import { OnboardingProvider } from './onboarding';
 
 export function Providers({
   children,
-  transport = defaultTransport,
+  transport,
   locale = 'english',
   renderApp = (content) => content
 }: {
   children: ReactNode;
-  transport?: ProtocolTransport;
+  /** Routes every call through this link instead of the Study server. */
+  transport?: ServerLink;
   locale?: Locale;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {
   return (
-    <RpcProvider transport={transport}>
+    <ApiProvider transport={transport}>
       <TooltipProvider>
         <LanguageProvider locale={locale}>
           <Notifications>
@@ -38,7 +35,7 @@ export function Providers({
               <>
                 <SavedLanguage />
                 <BackupNotifications />
-                <ModelUpdateNotifications transport={transport} />
+                <ModelUpdateNotifications transport={transport ?? currentTransport()} />
                 <AssistantProvider>
                   <OnboardingProvider>{children}</OnboardingProvider>
                 </AssistantProvider>
@@ -47,12 +44,12 @@ export function Providers({
           </Notifications>
         </LanguageProvider>
       </TooltipProvider>
-    </RpcProvider>
+    </ApiProvider>
   );
 }
 
 function SavedLanguage() {
-  const { data } = rpc.settings.appSettings.useQuery({});
+  const { data } = useQuery(orpc.settings.appSettings.queryOptions({ input: {} }));
   const { setLocale } = useLanguage();
 
   useEffect(() => {

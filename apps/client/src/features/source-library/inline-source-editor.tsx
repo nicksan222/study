@@ -1,7 +1,5 @@
-import { useAtom } from '@effect/atom-react';
-import type { Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { EditIcon } from '@study/icons';
+import type { Source, SourceId } from '@study/server/api';
 import {
   Button,
   IconButton,
@@ -12,13 +10,15 @@ import {
   Textarea,
   toastManager
 } from '@study/ui';
-import { Atom } from 'effect/reactivity';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ContentReadError } from '../document-presentation';
+import { localFamily, useLocalCell } from '../note-workspace/local-state';
 
 type Draft = {
   revision: number;
@@ -28,21 +28,22 @@ type Draft = {
 };
 
 /** The expected revision travels with unsaved text when switching between materials. */
-const drafts = Atom.family((_id: SourceId) =>
-  Atom.make<Draft | undefined>(undefined).pipe(Atom.keepAlive)
-);
+const drafts = localFamily((_id: SourceId): Draft | undefined => undefined);
 
 function useSourceDraft(id: SourceId) {
-  return useAtom(drafts(id));
+  const cell = drafts(id);
+
+  return [useLocalCell(cell), cell.set] as const;
 }
 
 export function EditSourceButton({ source }: { source: Source }) {
   const { t } = useI18n();
-  const state = rpc.sources.sourceProcessing.useQuery({ id: source.id });
+  const state = useQuery(orpc.sources.sourceProcessing.queryOptions({ input: { id: source.id } }));
   const [, setDraft] = useSourceDraft(source.id);
   const revision = state.data?.revision;
 
-  if (state.error) return <ContentReadError error={state.error} retry={state.retry} />;
+  if (state.error)
+    return <ContentReadError error={state.error} retry={() => void state.refetch()} />;
 
   return (
     <IconButton
@@ -76,7 +77,9 @@ export function EditableMaterial({
   children: ReactNode;
 }) {
   const [draft] = useSourceDraft(id);
-  const source = rpc.sources.get.useQuery(draft && !pinned ? { id } : undefined);
+  const source = useQuery(
+    orpc.sources.get.queryOptions({ input: draft && !pinned ? { id } : skipToken })
+  );
 
   if (!draft || pinned || !source.data) return children;
 
@@ -93,10 +96,11 @@ export function EditableMaterial({
 function InlineSourceEditor({ source, draft }: { source: Source; draft: Draft }) {
   const { t } = useI18n();
   const [, setDraft] = useSourceDraft(source.id);
-  const pinned = rpc.sources.exportRevision.useQuery({
-    sourceId: source.id,
-    revision: BigInt(draft.revision)
-  });
+  const pinned = useQuery(
+    orpc.sources.exportRevision.queryOptions({
+      input: { sourceId: source.id, revision: BigInt(draft.revision) }
+    })
+  );
   const original = useMemo(() => decode(pinned.data?.bytes), [pinned.data?.bytes]);
   const cancel = (
     <Button variant="ghost" disabled={draft.pending} onClick={() => setDraft(undefined)}>
@@ -111,7 +115,7 @@ function InlineSourceEditor({ source, draft }: { source: Source; draft: Draft })
         action={
           <SourceReader.Actions>
             {cancel}
-            <RetryButton label={t('Retry')} onClick={pinned.retry} />
+            <RetryButton label={t('Retry')} onClick={() => void pinned.refetch()} />
           </SourceReader.Actions>
         }
       />
@@ -163,7 +167,7 @@ function RevisionForm({
     const bytes = new TextEncoder().encode(bom + text.replaceAll('\n', newline));
 
     try {
-      await rpc.sources.replaceSource.call({
+      await orpc.sources.replaceSource.call({
         id: source.id,
         expectedRevision: draft.revision,
         name: source.name,

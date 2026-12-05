@@ -1,8 +1,9 @@
-import type { SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SourceId } from '@study/server/api';
 import { Button, StatusMessage } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 export function ProcessingRetry({
@@ -18,15 +19,15 @@ export function ProcessingRetry({
   icon?: ReactNode;
 }) {
   const { t } = useI18n();
-  const retry = rpc.sources.requestProcessing.useMutation();
+  const retry = useMutation(orpc.sources.requestProcessing.mutationOptions());
 
   return (
     <>
       <Button
         size="sm"
         variant={variant}
-        disabled={retry.pending > 0}
-        onClick={() => void retry.mutate({ id: sourceId, expectedRevision: revision })}
+        disabled={retry.isPending}
+        onClick={() => retry.mutate({ id: sourceId, expectedRevision: revision })}
       >
         {icon}
         {t('UploadedMaterialsRetry')}

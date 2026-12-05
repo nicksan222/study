@@ -1,10 +1,11 @@
-import { quizAttemptIdSchema } from '@study/contracts';
-import type { ProjectId, MaterialDetailDto } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ArchiveIcon, OpenIcon, PageIcon, StartIcon, RetryIcon } from '@study/icons';
+import { quizAttemptIdSchema } from '@study/server/api';
+import type { ProjectId, MaterialDetailDto } from '@study/server/api';
 import { ErrorState, WorkspaceCard } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { preferredProject, projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -74,9 +75,13 @@ function useShownVersion(
   material: MaterialDetailDto,
   search: { attempt?: string; version?: string }
 ): string | undefined {
-  const attempt = rpc.learning.attempt.useQuery(
-    { attemptId: quizAttemptIdSchema.make(BigInt(search.attempt ?? '1')) },
-    { enabled: search.attempt !== undefined }
+  const attempt = useQuery(
+    orpc.learning.attempt.queryOptions({
+      input:
+        search.attempt === undefined
+          ? skipToken
+          : { attemptId: quizAttemptIdSchema.parse(BigInt(search.attempt)) }
+    })
   );
 
   if (!search.attempt) return search.version ?? material.latestPublishedVersion?.id.toString();
@@ -104,7 +109,7 @@ function ArchiveAction({
         disabled={mutation.isPending || busy}
         onClick={() =>
           void mutation
-            .mutate()
+            .mutateAsync()
             .then(() => {
               if (!archived)
                 void navigate({

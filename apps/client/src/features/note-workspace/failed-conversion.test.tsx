@@ -1,10 +1,13 @@
-import { chatMessageSchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { chatMessageSchema } from '@study/server/api';
 import type * as Router from '@tanstack/react-router';
-import { Schema } from 'effect';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
 
 import type * as __MockType0 from '#client/lib/ai-readiness.ts';
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType1 from './failed-conversion';
 
@@ -14,7 +17,7 @@ let FailedMessageConversion: typeof __MockType1.FailedMessageConversion;
 
 let api: ReturnType<typeof createMockState>['api'];
 
-const message = Schema.decodeUnknownSync(chatMessageSchema)({
+const message = chatMessageSchema.parse({
   id: 2n,
   noteId: 1n,
   role: 'user',
@@ -52,33 +55,39 @@ const message = Schema.decodeUnknownSync(chatMessageSchema)({
   ]
 });
 
-let fixture: ReturnType<test.unit.Context['rpcHandlersTransport']>;
+let fixture: ReturnType<ClientTestContext['rpcHandlersTransport']>;
 
 function Provider({ children }: { children: ReactNode }) {
   return <fixture.wrapper>{children}</fixture.wrapper>;
 }
 
-function createMockState(mock: test.Mock) {
+function createMockState() {
   return {
     api: (() => ({
-      snapshot: mock.fn(),
-      convert: mock.fn(),
-      discard: mock.fn()
+      snapshot: vi.fn(),
+      convert: vi.fn(),
+      discard: vi.fn()
     }))()
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
+test.beforeEach(async ({ moduleMocks }) => {
+  const __mockState = createMockState();
 
   api = __mockState.api;
 
-  mock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: mock.fn(() => 'ready') }));
-  mock('@tanstack/react-router', async (load) => ({
-    ...(await load<typeof Router>()),
-    Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
-  }));
-  mock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/ai-readiness.ts', () => ({ useAiReadiness: vi.fn(() => 'ready') }))
+  );
+  moduleMocks.use(
+    vi.doMock('@tanstack/react-router', async (load) => ({
+      ...(await load<typeof Router>()),
+      Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
+    }))
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+  );
   const __mockModule0 = await import('#client/lib/ai-readiness.ts');
 
   useAiReadiness = __mockModule0.useAiReadiness;
@@ -87,7 +96,7 @@ test.unit.beforeEach(async ({ mock }) => {
   FailedMessageConversion = __mockModule1.FailedMessageConversion;
 });
 
-test.unit.beforeEach(({ vi, rpcHandlersTransport }) => {
+test.beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(useAiReadiness).mockReturnValue('ready');
   fixture = rpcHandlersTransport({
@@ -116,13 +125,13 @@ test.unit.beforeEach(({ vi, rpcHandlersTransport }) => {
   });
   api.discard.mockResolvedValue(message);
 });
-test.unit.afterEach(({ cleanup }) => {
+test.afterEach(() => {
   cleanup();
 });
 
-test.unit.stable.for(['retry', 'discard'] as const)(
+test.for(['retry', 'discard'] as const)(
   'exposes %s for a failed conversion without changing its original input',
-  async (action, { render, expect, screen, waitFor, fireEvent }) => {
+  async (action, { expect }) => {
     render(
       <Provider>
         <FailedMessageConversion message={message} version={message.versions[1]} />
@@ -147,52 +156,46 @@ test.unit.stable.for(['retry', 'discard'] as const)(
   }
 );
 
-test.unit.stable(
-  'keeps recovery retries blocked while another version has active work',
-  async ({ render, waitFor, expect, screen }) => {
-    const busy = Schema.decodeUnknownSync(chatMessageSchema)({
-      ...message,
-      versions: [
-        ...message.versions,
-        {
-          id: 5n,
-          number: 3n,
-          origin: 'improve',
-          status: 'pending',
-          text: '',
-          basedOn: 3n,
-          instruction: null,
-          createdAt: 3n
-        }
-      ]
-    });
+test('keeps recovery retries blocked while another version has active work', async ({ expect }) => {
+  const busy = chatMessageSchema.parse({
+    ...message,
+    versions: [
+      ...message.versions,
+      {
+        id: 5n,
+        number: 3n,
+        origin: 'improve',
+        status: 'pending',
+        text: '',
+        basedOn: 3n,
+        instruction: null,
+        createdAt: 3n
+      }
+    ]
+  });
 
-    render(
-      <Provider>
-        <FailedMessageConversion message={busy} version={busy.versions[1]} />
-      </Provider>
-    );
-    await waitFor(() => expect(api.snapshot).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'NoteDiscardConversion' })).toBeEnabled();
-  }
-);
+  render(
+    <Provider>
+      <FailedMessageConversion message={busy} version={busy.versions[1]} />
+    </Provider>
+  );
+  await waitFor(() => expect(api.snapshot).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'NoteDiscardConversion' })).toBeEnabled();
+});
 
-test.unit.stable(
-  'blocks AI conversion recovery without setup while preserving discard',
-  async ({ vi, render, waitFor, expect, screen, fireEvent }) => {
-    vi.mocked(useAiReadiness).mockReturnValue('setup');
-    render(
-      <Provider>
-        <FailedMessageConversion message={message} version={message.versions[1]} />
-      </Provider>
-    );
-    await waitFor(() => expect(api.snapshot).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
-    expect(screen.getByText('AiReadinessSetup')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(api.convert).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'NoteDiscardConversion' }));
-    await waitFor(() => expect(api.discard).toHaveBeenCalledWith({ messageId: 2n, versionId: 4n }));
-  }
-);
+test('blocks AI conversion recovery without setup while preserving discard', async ({ expect }) => {
+  vi.mocked(useAiReadiness).mockReturnValue('setup');
+  render(
+    <Provider>
+      <FailedMessageConversion message={message} version={message.versions[1]} />
+    </Provider>
+  );
+  await waitFor(() => expect(api.snapshot).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+  expect(screen.getByText('AiReadinessSetup')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(api.convert).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDiscardConversion' }));
+  await waitFor(() => expect(api.discard).toHaveBeenCalledWith({ messageId: 2n, versionId: 4n }));
+});

@@ -903,12 +903,12 @@ export const italian = Object.freeze({
   'workspace.task.material-deletion': 'Elimina materiale',
   ReaderActions: 'Azioni',
   'workspace.dateUnavailable': 'Data non disponibile',
+  'workspace.state.queued': 'In coda',
   'workspace.state.running': 'In corso',
   'workspace.state.suspended': 'In attesa',
   'workspace.state.completed': 'Completata',
   'workspace.state.cancelled': 'Annullata',
   'workspace.state.cancelling': 'Annullamento in corso',
-  'workspace.state.blocked': 'Bloccato',
   'workspace.state.failure': 'Non riuscita',
 
   SubjectWorkspaceManage: 'Gestisci materia',
@@ -1796,6 +1796,7 @@ export const italian = Object.freeze({
   ThemeJson: 'JSON del tema',
   ThemeJsonHint:
     'Incolla un tema di Study o scegli un file JSON (fino a 64 KB). Usa version, id, name e le palette facoltative colors, light e dark.',
+  ThemeIdConflict: 'Esiste già un tema con questo ID o il tema è protetto. Scegli un altro ID.',
   ThemeImportFailed:
     'Impossibile salvare il tema. Controlla il JSON, i colori e che l’ID sia univoco, poi riprova.',
   AppearanceFailed: 'Impossibile caricare o salvare l’aspetto. Riprova.',

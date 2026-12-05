@@ -1,5 +1,5 @@
-import type { SourceId } from '@study/contracts';
 import { DownloadIcon } from '@study/icons';
+import type { SourceId } from '@study/server/api';
 import { Button, ErrorState, IconButton, RetryButton, SourceReader } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -18,7 +18,7 @@ export function OriginalDownload({
 }) {
   const { t } = useI18n();
   const download = useSourceExport(sourceId, revision);
-  const action = { disabled: download.pending > 0, onClick: () => void download.mutate(undefined) };
+  const action = { disabled: download.isPending, onClick: () => download.mutate() };
 
   return (
     <>

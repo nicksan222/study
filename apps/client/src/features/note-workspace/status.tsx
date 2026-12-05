@@ -1,11 +1,11 @@
-import { StudyError } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ThinkingIcon, CompletedIcon, ErrorIcon, CancelledIcon, QueuedIcon } from '@study/icons';
+import { StudyError } from '@study/server/api';
 import { RetryButton, ErrorState, ExecutionLog } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 
 import { workflowLabel } from '#client/features/agent-progress/index.tsx';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
 
 import { ConfigurationWait } from './configuration-wait';
 
@@ -56,7 +56,9 @@ export function NoteReadError({
 
 export function ExecutionStatus({ requestId }: { requestId: string }) {
   const { t, date } = useI18n();
-  const state = rpc.workflows.executions.useQuery({ correlationId: requestId, limit: 30 });
+  const state = useQuery(
+    orpc.workflows.executions.queryOptions({ input: { correlationId: requestId, limit: 30 } })
+  );
 
   if (state.error) return <NoteReadError error={state.error} retry={() => void state.refetch()} />;
 
@@ -73,9 +75,7 @@ export function ExecutionStatus({ requestId }: { requestId: string }) {
         return {
           id: item.id,
           title: t(workflowLabel(item.workflow)),
-          status: t(
-            `workspace.state.${item.status === 'blocked' ? 'blocked' : failure ? 'failure' : item.status}`
-          ),
+          status: t(`workspace.state.${failure ? 'failure' : item.status}`),
           icon: <Icon aria-hidden="true" />,
           metadata: [
             { label: t('NoteWorkStarted'), value: timestamp(item.createdAtMs) },
@@ -110,6 +110,7 @@ function workIcon(status: string) {
       return CompletedIcon;
     case 'cancelled':
       return CancelledIcon;
+    case 'queued':
     case 'suspended':
     case 'cancelling':
       return QueuedIcon;

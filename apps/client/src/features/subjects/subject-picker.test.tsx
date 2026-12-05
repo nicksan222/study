@@ -1,13 +1,14 @@
-import { projectSchema } from '@study/contracts';
-import { test } from '@study/testing';
+import { projectSchema } from '@study/server/api';
 import { Sidebar } from '@study/ui';
-import { Schema } from 'effect';
+import { within } from '@testing-library/react';
 import { useState } from 'react';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { SubjectIdentity } from './subject-identity';
 
 const subjects = [
-  Schema.decodeUnknownSync(projectSchema)({
+  projectSchema.parse({
     id: 1n,
     name: 'Cell Biology',
     icon: { kind: 'monogram', value: 'BIO', color: 'neutral' },
@@ -15,7 +16,7 @@ const subjects = [
     createdAt: 1n,
     updatedAt: 1n
   }),
-  Schema.decodeUnknownSync(projectSchema)({
+  projectSchema.parse({
     id: 2n,
     name: 'History of Art',
     icon: { kind: 'automatic', color: 'neutral' },
@@ -50,22 +51,22 @@ function Picker() {
   );
 }
 
-test.unit.stable(
-  'uses the same custom/automatic identity in the trigger and searchable keyboard picker',
-  async ({ react, expect, within }) => {
-    react.render(<Picker />);
-    const trigger = react.screen.getByRole('combobox', { name: 'Cell Biology' });
+test('uses the same custom/automatic identity in the trigger and searchable keyboard picker', async ({
+  react,
+  expect
+}) => {
+  react.render(<Picker />);
+  const trigger = react.screen.getByRole('combobox', { name: 'Cell Biology' });
 
-    expect(within(trigger).getByText('BIO')).toBeVisible();
-    await react.user.click(trigger);
-    await react.user.type(
-      await react.screen.findByRole('combobox', { name: 'Find subject' }),
-      'History'
-    );
-    const choice = await react.screen.findByRole('option', { name: 'History of Art' });
+  expect(within(trigger).getByText('BIO')).toBeVisible();
+  await react.user.click(trigger);
+  await react.user.type(
+    await react.screen.findByRole('combobox', { name: 'Find subject' }),
+    'History'
+  );
+  const choice = await react.screen.findByRole('option', { name: 'History of Art' });
 
-    expect(within(choice).getByText('HA')).toBeVisible();
-    await react.user.keyboard('{ArrowDown}{Enter}');
-    expect(await react.screen.findByRole('combobox', { name: 'History of Art' })).toBeVisible();
-  }
-);
+  expect(within(choice).getByText('HA')).toBeVisible();
+  await react.user.keyboard('{ArrowDown}{Enter}');
+  expect(await react.screen.findByRole('combobox', { name: 'History of Art' })).toBeVisible();
+});

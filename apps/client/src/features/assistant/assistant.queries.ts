@@ -1,18 +1,13 @@
-import type { MessageId, NoteId, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { MessageId, NoteId, ChatMessage } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-/** Route preparation is a bounded one-shot read; mounted views always open live snapshots. */
-export async function loadAssistant() {
-  const note = await rpc.notes.assistantNote.read({});
-
-  await rpc.notes.thread.read({ noteId: note.id, limit: 30 });
-}
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Explicit cursor navigation replaces the visible page rather than accumulating stale membership. */
 export function useAssistantChats() {
   const [before, setBefore] = useState<NoteId>();
-  const query = rpc.notes.assistantChats.useQuery({ limit: 30, before });
+  const query = useQuery(orpc.notes.assistantChats.queryOptions({ input: { limit: 30, before } }));
 
   return {
     ...query,
@@ -25,8 +20,10 @@ export function useAssistantChats() {
 export function useAssistantThread(noteId?: NoteId) {
   const [page, setPage] = useState<{ noteId: NoteId; before: MessageId }>();
   const before = page && page.noteId === noteId ? page.before : undefined;
-  const query = rpc.notes.thread.useQuery(
-    noteId === undefined ? undefined : { noteId, before, limit: 30 }
+  const query = useQuery(
+    orpc.notes.thread.queryOptions({
+      input: noteId === undefined ? skipToken : { noteId, before, limit: 30 }
+    })
   );
 
   return {
@@ -38,13 +35,15 @@ export function useAssistantThread(noteId?: NoteId) {
 }
 
 export function useAssistantReply(message?: ChatMessage) {
-  return rpc.notes.replyVersion.useQuery(
-    message?.activeVersionId
-      ? {
-          noteId: message.noteId,
-          messageId: message.id,
-          versionId: message.activeVersionId
-        }
-      : undefined
+  return useQuery(
+    orpc.notes.replyVersion.queryOptions({
+      input: message?.activeVersionId
+        ? {
+            noteId: message.noteId,
+            messageId: message.id,
+            versionId: message.activeVersionId
+          }
+        : skipToken
+    })
   );
 }

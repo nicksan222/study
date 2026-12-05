@@ -1,6 +1,6 @@
-import { assistantToolNameSchema } from '@study/contracts';
-import type { agentToolProgressSchema } from '@study/contracts';
 import { CompletedIcon, PendingIcon, FailedIcon } from '@study/icons';
+import { assistantToolNameSchema } from '@study/server/api';
+import type { AgentToolProgress, AssistantToolName } from '@study/server/api';
 import {
   ToolActivity,
   TraceCollapsible,
@@ -11,7 +11,6 @@ import {
   TraceIcon,
   TraceDescription
 } from '@study/ui';
-import { Schema } from 'effect';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -25,13 +24,15 @@ const states = {
   cancelled: 'AssistantToolCancelled'
 } as const;
 
-type Tool = typeof agentToolProgressSchema.Type;
+type Tool = AgentToolProgress;
+
+function isToolName(name: string): name is AssistantToolName {
+  return assistantToolNameSchema.safeParse(name).success;
+}
 
 export function AgentToolCall({ tool, children }: { tool: Tool; children?: ReactNode }) {
   const { t, number } = useI18n();
-  const key = Schema.is(assistantToolNameSchema)(tool.toolName)
-    ? toolLabels[tool.toolName]
-    : 'AssistantToolOther';
+  const key = isToolName(tool.toolName) ? toolLabels[tool.toolName] : 'AssistantToolOther';
 
   return (
     <TraceCollapsible>

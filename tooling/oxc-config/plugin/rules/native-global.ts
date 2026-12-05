@@ -1,14 +1,14 @@
-import type { effectBindings } from '../effect-bindings.ts';
-import { propertyName } from '../effect-bindings.ts';
 import {
   destructuredPath,
   staticMember,
   enterNode,
   transparentExpression
 } from '../lexical-bindings.ts';
+import { propertyName } from '../syntax.ts';
+import type { Declarations } from '../syntax.ts';
 
 export function nativeGlobal(
-  bindings: ReturnType<typeof effectBindings>,
+  bindings: Declarations,
   node: any,
   seen = new Set<any>()
 ): string | null {
@@ -39,11 +39,7 @@ export function nativeGlobal(
   return memberGlobal(bindings, node, seen);
 }
 
-function memberGlobal(
-  bindings: ReturnType<typeof effectBindings>,
-  node: any,
-  seen: Set<any>
-): string | null {
+function memberGlobal(bindings: Declarations, node: any, seen: Set<any>): string | null {
   if (staticMember(node)) {
     const base = nativeGlobal(bindings, node.object, seen);
     const name = propertyName(node.property);
@@ -78,12 +74,7 @@ function importedGlobal(def: any): string | null {
   return null;
 }
 
-function aliasedGlobal(
-  bindings: ReturnType<typeof effectBindings>,
-  node: any,
-  def: any,
-  seen: Set<any>
-): string | null {
+function aliasedGlobal(bindings: Declarations, node: any, def: any, seen: Set<any>): string | null {
   if (def.type !== 'VariableDeclarator' || def.parent?.kind !== 'const') return null;
 
   if (def.id.type === 'Identifier') return nativeGlobal(bindings, def.init, seen);

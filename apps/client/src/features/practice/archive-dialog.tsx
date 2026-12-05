@@ -1,6 +1,5 @@
-import type { MaterialId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { ArchiveIcon, QuizIcon, FlashcardsIcon, RestoreIcon } from '@study/icons';
+import type { MaterialId, ProjectId } from '@study/server/api';
 import {
   Button,
   Dialog,
@@ -9,9 +8,11 @@ import {
   IconButton,
   SelectionSurface as Surface
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { MaterialVersionContent } from '#client/features/material-library/index.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useArchivedMaterials, useMaterialArchive } from './practice.queries';
@@ -130,7 +131,7 @@ function ArchivedPanel({ projectId, open }: { projectId?: ProjectId; open: boole
 
 function ArchivedPreview({ id, open }: { id: MaterialId; open: boolean }) {
   const { t } = useI18n();
-  const state = rpc.materials.get.useQuery({ id }, { enabled: open });
+  const state = useQuery(orpc.materials.get.queryOptions({ input: open ? { id } : skipToken }));
   const restore = useMaterialArchive(id, true);
   const version = state.data?.latestPublishedVersion ?? state.data?.version;
 
@@ -148,7 +149,7 @@ function ArchivedPreview({ id, open }: { id: MaterialId; open: boolean }) {
         <Surface.ArchiveActions>
           <Button
             disabled={restore.isPending || !state.data || state.data.archived_at === null}
-            onClick={() => restore.mutate()}
+            onClick={() => void restore.mutateAsync().catch(() => {})}
           >
             <RestoreIcon aria-hidden="true" />
             {t(restore.isPending ? 'PracticeSaving' : 'PracticeRestore')}

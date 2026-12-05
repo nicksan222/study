@@ -1,5 +1,6 @@
-import type { NoteId, PageId, PageVersionId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId, PageId, PageVersionId } from '@study/server/api';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Pins an exact page version without replacing the note's other selected context. */
 export async function attachPageToNote({
@@ -11,8 +12,8 @@ export async function attachPageToNote({
   versionId: PageVersionId;
   noteId: NoteId;
 }) {
-  await rpc.pages.attach.call({ pageId, noteId });
-  const selection = await rpc.notes.noteSelection.read({ noteId });
+  await orpc.pages.attach.call({ pageId, noteId });
+  const selection = await orpc.notes.noteSelection.call({ noteId });
   const included = selection.targets.some(
     (target) =>
       target.input.kind === 'page' &&
@@ -21,7 +22,7 @@ export async function attachPageToNote({
   );
 
   if (!included)
-    await rpc.notes.updateNoteSelection.call({
+    await orpc.notes.updateNoteSelection.call({
       noteId,
       expectedRevision: selection.revision,
       targets: [

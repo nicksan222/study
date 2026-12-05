@@ -1,8 +1,10 @@
-import { defaultQuizSettings, Language } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { defaultQuizSettings, Language } from '@study/server/api';
 
-type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>;
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
+
+type Context = Pick<BrowserFixtures, 'page' | 'rpc' | 'expect'>;
 
 type Copy = (typeof catalogs)['english' | 'italian'];
 
@@ -26,35 +28,31 @@ async function submit({ page }: Context, copy: Copy) {
 async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'immediate') {
   const { page, rpc, expect } = context;
 
-  await rpc.runPromise(
-    rpc.client['settings.saveQuizSettings']({
-      ...defaultQuizSettings,
-      feedbackTiming: timing,
-      shuffleChoices: false
-    })
-  );
-  const material = await rpc.runPromise(
-    rpc.client['materials.create']({
-      title: 'Cell biology practice',
-      content: {
-        kind: 'quiz',
-        questions: [
-          {
-            kind: 'true_false',
-            prompt: 'The cell membrane regulates what enters and leaves the cell.',
-            isTrue: true,
-            explanation: 'A selectively permeable membrane regulates transport.'
-          },
-          {
-            kind: 'true_false',
-            prompt: 'The nucleus stores genetic information.',
-            isTrue: true,
-            explanation: 'The nucleus contains most of the cell’s DNA.'
-          }
-        ]
-      }
-    })
-  );
+  await rpc.client.settings.saveQuizSettings({
+    ...defaultQuizSettings,
+    feedbackTiming: timing,
+    shuffleChoices: false
+  });
+  const material = await rpc.client.materials.create({
+    title: 'Cell biology practice',
+    content: {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'true_false',
+          prompt: 'The cell membrane regulates what enters and leaves the cell.',
+          isTrue: true,
+          explanation: 'A selectively permeable membrane regulates transport.'
+        },
+        {
+          kind: 'true_false',
+          prompt: 'The nucleus stores genetic information.',
+          isTrue: true,
+          explanation: 'The nucleus contains most of the cell’s DNA.'
+        }
+      ]
+    }
+  });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();
@@ -101,72 +99,78 @@ async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'im
 
 async function checkSizes(context: Context, language: 'english' | 'italian', width: number) {
   const { page, rpc } = context;
-  const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+  const settings = await rpc.client.settings.appSettings({});
 
-  await rpc.runPromise(
-    rpc.client['settings.saveAppSettings']({
-      ...settings,
-      language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
-    })
-  );
+  await rpc.client.settings.saveAppSettings({
+    ...settings,
+    language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
+  });
   await page.setViewportSize({ width, height: 900 });
 
   for (const timing of ['end', 'immediate'] as const)
     await checkCompletion(context, catalogs[language], timing);
 }
 
-test.browser.stable(
-  'Practice completion keeps its frame english 800',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'english', 800);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame english 800', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'english', 800);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame english 1440',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'english', 1440);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame english 1440', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'english', 1440);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.english.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame italian 800',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'italian', 800);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame italian 800', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'italian', 800);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});
 
-test.browser.stable(
-  'Practice completion keeps its frame italian 1440',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    await checkSizes({ page, rpc, expect }, 'italian', 1440);
-    await expectScreenshot('returned-to-quiz', {
-      target: 'viewport',
-      ready: () =>
-        expect(
-          page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
-        ).toBeVisible()
-    });
-  }
-);
+test('Practice completion keeps its frame italian 1440', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await checkSizes({ page, rpc, expect }, 'italian', 1440);
+  await expectScreenshot('returned-to-quiz', {
+    target: 'viewport',
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: catalogs.italian.PracticeStartQuiz, exact: true })
+      ).toBeVisible()
+  });
+});

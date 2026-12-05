@@ -1,18 +1,21 @@
+import { age, catalogs, countText, text } from '@study/localization';
 import {
   projectIdSchema,
   materialIdSchema,
   automaticProjectIcon,
   StudyError
-} from '@study/contracts';
-import { age, catalogs, countText, text } from '@study/localization';
-import { test } from '@study/testing';
+} from '@study/server/api';
+import { screen, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
 
-test.unit.stable.for(['english', 'italian'] as const)(
+import { test } from '#client/test/scenarios.tsx';
+
+test.for(['english', 'italian'] as const)(
   'opens the Projects page in %s',
-  async (locale, { page, rpc, expect, screen }) => {
+  async (locale, { page, rpc, expect }) => {
     rpc.given({
-      'projects.project': {
-        id: projectIdSchema.make(9007199254740993n),
+      'projects.get': {
+        id: projectIdSchema.parse(9007199254740993n),
         name: 'Biology',
         icon: automaticProjectIcon,
         examOn: null,
@@ -30,7 +33,7 @@ test.unit.stable.for(['english', 'italian'] as const)(
 );
 
 const biology = {
-  id: projectIdSchema.make(9007199254740993n),
+  id: projectIdSchema.parse(9007199254740993n),
   name: 'Biology',
   icon: automaticProjectIcon,
   examOn: null,
@@ -38,13 +41,13 @@ const biology = {
   updatedAt: 1n
 };
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'names the subject while it opens in %s',
-  async (locale, { page, rpc, expect, screen }) => {
+  async (locale, { page, rpc, expect }) => {
     const opened = Promise.withResolvers<typeof biology>();
 
-    rpc.given({ 'projects.projects': { items: [biology], next: null } });
-    rpc.handle({ 'projects.project': () => opened.promise });
+    rpc.given({ 'projects.list': { items: [biology], next: null } });
+    rpc.handle({ 'projects.get': () => opened.promise });
     await page.open('/projects?project=9007199254740993', { locale });
 
     expect(
@@ -61,15 +64,15 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'explains a subject that did not open and retries it in %s',
-  async (locale, { page, rpc, expect, screen, userEvent }) => {
+  async (locale, { page, rpc, expect }) => {
     const user = userEvent.setup();
     let fail = true;
 
-    rpc.given({ 'projects.projects': { items: [biology], next: null } });
+    rpc.given({ 'projects.list': { items: [biology], next: null } });
     rpc.handle({
-      'projects.project': () => {
+      'projects.get': () => {
         if (fail) throw new StudyError('transient', 'Offline');
 
         return biology;
@@ -97,15 +100,15 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'shows what is waiting in the subject and links the next steps in %s',
-  async (locale, { page, rpc, expect, screen, within }) => {
+  async (locale, { page, rpc, expect }) => {
     rpc.given({
-      'projects.project': biology,
+      'projects.get': biology,
       'learning.studySummary': {
         dueToday: 24,
         lastStudiedAt: BigInt(Math.floor(Date.now() / 1000) - 2 * 3600),
-        retry: { materialId: materialIdSchema.make(7n), title: 'Glycolysis' }
+        retry: { materialId: materialIdSchema.parse(7n), title: 'Glycolysis' }
       },
       'notes.count': 4n,
       'sources.count': 2n
@@ -134,15 +137,15 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'explains subject progress that did not load and retries it in %s',
-  async (locale, { page, rpc, expect, screen, userEvent }) => {
+  async (locale, { page, rpc, expect }) => {
     const user = userEvent.setup();
     const copy = catalogs[locale];
     let fail = true;
 
     rpc.given({
-      'projects.project': biology,
+      'projects.get': biology,
       'learning.studySummary': { dueToday: 3, lastStudiedAt: null, retry: null },
       'sources.count': 2n
     });
@@ -163,14 +166,14 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable.for(['english', 'italian'] as const)(
+test.for(['english', 'italian'] as const)(
   'opens the subject details from the top bar in %s',
-  async (locale, { page, rpc, expect, screen, within, userEvent }) => {
+  async (locale, { page, rpc, expect }) => {
     const user = userEvent.setup();
     const copy = catalogs[locale];
 
     rpc.given({
-      'projects.project': biology,
+      'projects.get': biology,
       'learning.studySummary': { dueToday: 3, lastStudiedAt: null, retry: null }
     });
     await page.open('/projects?project=9007199254740993', { locale });
@@ -192,15 +195,12 @@ test.unit.stable.for(['english', 'italian'] as const)(
   }
 );
 
-test.unit.stable(
-  'leaves out the next steps when nothing is waiting',
-  async ({ page, rpc, expect, screen }) => {
-    rpc.given({ 'projects.project': biology });
-    await page.open('/projects?project=9007199254740993');
+test('leaves out the next steps when nothing is waiting', async ({ page, rpc, expect }) => {
+  rpc.given({ 'projects.get': biology });
+  await page.open('/projects?project=9007199254740993');
 
-    expect(
-      await screen.findByRole('list', { name: catalogs.english.SubjectStatsLabel })
-    ).toBeVisible();
-    expect(screen.queryByText(catalogs.english.SubjectUpNext)).not.toBeInTheDocument();
-  }
-);
+  expect(
+    await screen.findByRole('list', { name: catalogs.english.SubjectStatsLabel })
+  ).toBeVisible();
+  expect(screen.queryByText(catalogs.english.SubjectUpNext)).not.toBeInTheDocument();
+});

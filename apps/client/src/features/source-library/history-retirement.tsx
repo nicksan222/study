@@ -1,4 +1,4 @@
-import type { Source } from '@study/contracts';
+import type { Source } from '@study/server/api';
 import { Button, DangerDialog, ErrorState, Field, Input, Loading, StatusMessage } from '@study/ui';
 import type { ReactNode } from 'react';
 

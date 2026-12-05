@@ -1,15 +1,19 @@
-import type { createSchema as createManualPageSchema } from '@study/contracts';
+import type { CreatePageInput } from '@study/server/api';
 import {
   noteIdSchema,
   contentSnapshotIdSchema,
   sourceIdSchema,
   detailSchema as materialDetailSchema
-} from '@study/contracts';
-import { test } from '@study/testing';
+} from '@study/server/api';
 import { WorkspaceCard } from '@study/ui';
-import { Schema } from 'effect';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
+
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
 
 import type * as __MockType0 from '../assistant';
 import type * as __MockType1 from '../document-editing/test-support';
@@ -32,12 +36,12 @@ let NoteWorkbench: typeof __MockType5.NoteWorkbench;
 
 let rpc: ReturnType<typeof createMockState>['rpc'];
 
-function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandlersTransport'>) {
+function testFixture({ rpcHandlersTransport }: Pick<ClientTestContext, 'rpcHandlersTransport'>) {
   return rpcHandlersTransport({
     'pages.create': rpc.create,
     'pages.copySource': rpc.copy,
-    'sources.source': async () => ({
-      id: sourceIdSchema.make(41n),
+    'sources.get': async () => ({
+      id: sourceIdSchema.parse(41n),
       name: 'Current extraction 41',
       sizeBytes: 1n,
       kind: 'text',
@@ -50,15 +54,15 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
       createdAt: 1n
     }),
     'sources.currentExtraction': async () => ({
-      sourceId: sourceIdSchema.make(41n),
+      sourceId: sourceIdSchema.parse(41n),
       revision: 3n,
-      snapshotId: contentSnapshotIdSchema.make(141n),
+      snapshotId: contentSnapshotIdSchema.parse(141n),
       name: 'Current extraction 41',
       document: material(41n, 'Current extraction 41').version!.document
     }),
-    'sources.sources': async () => ({ items: [], next: null }),
-    'pages.page': rpc.material,
-    'pages.pages': rpc.materials,
+    'sources.list': async () => ({ items: [], next: null }),
+    'pages.get': rpc.material,
+    'pages.list': rpc.materials,
     'notes.thread': rpc.thread,
     'notes.body': async () => ({ text: 'Notebook body', versionId: null }),
     'notes.noteAssistant': rpc.assistant,
@@ -71,8 +75,8 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
     }),
     'notes.postMessage': rpc.post,
     'notes.noteSelection': async () => ({ revision: 0n, targets: [] }),
-    'notes.note': async () => ({
-      id: noteIdSchema.make(12n),
+    'notes.get': async () => ({
+      id: noteIdSchema.parse(12n),
       title: 'Notebook',
       projectIds: [],
       titleSource: 'user',
@@ -83,12 +87,12 @@ function testFixture({ rpcHandlersTransport }: Pick<test.unit.Context, 'rpcHandl
   });
 }
 
-const noteId = noteIdSchema.make(12n);
+const noteId = noteIdSchema.parse(12n);
 
 let created: ReturnType<typeof material> | undefined;
 
 function mount(
-  { render, rpcHandlersTransport }: Pick<test.unit.Context, 'render' | 'rpcHandlersTransport'>,
+  { render, rpcHandlersTransport }: Pick<ClientTestContext, 'render' | 'rpcHandlersTransport'>,
   children: ReactNode
 ) {
   const Provider = testFixture({ rpcHandlersTransport }).wrapper;
@@ -102,29 +106,31 @@ function mount(
   );
 }
 
-function createMockState(mock: test.Mock) {
+function createMockState() {
   return {
     rpc: (() => ({
-      create: mock.fn(),
-      copy: mock.fn(),
-      material: mock.fn(),
-      materials: mock.fn(),
-      thread: mock.fn(),
-      post: mock.fn(),
-      assistant: mock.fn(),
-      ask: mock.fn()
+      create: vi.fn(),
+      copy: vi.fn(),
+      material: vi.fn(),
+      materials: vi.fn(),
+      thread: vi.fn(),
+      post: vi.fn(),
+      assistant: vi.fn(),
+      ask: vi.fn()
     }))()
   };
 }
 
-test.unit.beforeEach(async ({ mock }) => {
-  const __mockState = createMockState(mock);
+test.beforeEach(async ({ moduleMocks }) => {
+  const __mockState = createMockState();
 
   rpc = __mockState.rpc;
 
-  mock('#client/lib/i18n.tsx', () => ({
-    useI18n: () => ({ t: (key: string) => key, date: String, locale: 'english' })
-  }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({
+      useI18n: () => ({ t: (key: string) => key, date: String, locale: 'english' })
+    }))
+  );
   const __mockModule0 = await import('../assistant');
 
   AssistantProvider = __mockModule0.AssistantProvider;
@@ -145,7 +151,7 @@ test.unit.beforeEach(async ({ mock }) => {
   NoteWorkbench = __mockModule5.NoteWorkbench;
 });
 
-test.unit.beforeEach(({ vi }) => {
+test.beforeEach(() => {
   vi.resetAllMocks();
   created = undefined;
   rpc.assistant.mockImplementation(async ({ noteId }: { noteId: bigint }) => ({
@@ -165,7 +171,7 @@ test.unit.beforeEach(({ vi }) => {
   rpc.material.mockImplementation(async ({ id }: { id: bigint }) =>
     created?.id === id ? created : material(id)
   );
-  rpc.create.mockImplementation(async (input: typeof createManualPageSchema.Type) => {
+  rpc.create.mockImplementation(async (input: CreatePageInput) => {
     const base = material(52n);
     const version = {
       ...base.version!,
@@ -173,7 +179,7 @@ test.unit.beforeEach(({ vi }) => {
       document: input.document
     };
 
-    created = Schema.decodeUnknownSync(materialDetailSchema)({
+    created = materialDetailSchema.parse({
       ...base,
       title: input.title,
       version
@@ -187,7 +193,7 @@ test.unit.beforeEach(({ vi }) => {
     return created;
   });
 });
-test.unit.afterEach(({ cleanup }) => {
+test.afterEach(() => {
   cleanup();
 });
 
@@ -197,116 +203,113 @@ function ImportedPanel() {
   return id ? (
     <NotePagePanel pageId={id} />
   ) : (
-    <SourcePanel sourceId={sourceIdSchema.make(41n)} onOpenPage={(next) => setId(next.id)} />
+    <SourcePanel sourceId={sourceIdSchema.parse(41n)} onOpenPage={(next) => setId(next.id)} />
   );
 }
 
-test.unit.stable(
-  'copying a standalone source pins its exact revision and opens an independent authored page',
-  async ({ expect, screen, fireEvent, waitFor, render, rpcHandlersTransport }) => {
-    mount({ render, rpcHandlersTransport }, <ImportedPanel />);
-    expect(await screen.findByText('Current extraction 41', { selector: 'p' })).toBeVisible();
-    expect(screen.queryByRole('textbox', { name: 'NotePageEditor' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'PageEditCopy' }));
-    await waitFor(() => expect(rpc.copy).toHaveBeenCalledTimes(1));
-    expect(rpc.copy.mock.calls[0]![0]).toEqual({
-      title: 'Current extraction 41',
-      sourceId: sourceIdSchema.make(41n),
-      revision: 3n,
-      snapshotId: contentSnapshotIdSchema.make(141n),
-      createKey: expect.any(String)
-    });
-    await waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'NotePageEditor' })).toHaveAttribute(
-        'contenteditable',
-        'true'
-      )
-    );
-    expect(rpc.create).not.toHaveBeenCalled();
-    expect(rpc.post).not.toHaveBeenCalled();
-  }
-);
-
-test.unit.stable(
-  'keeps vertical note actions in the context card and changes editor docking without creating another document',
-  async ({ screen, expect, waitFor, fireEvent, render, rpcHandlersTransport }) => {
-    const view = mount(
-      { render, rpcHandlersTransport },
-      <>
-        <NoteLayoutControls id={noteId} />
-        <NoteWorkbench id={noteId} title="Notebook" onDelete={() => undefined} />
-      </>
-    );
-
-    expect(screen.queryByRole('complementary', { name: 'NoteContextPanel' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
-    const card = await screen.findByRole('complementary', { name: 'NoteContextPanel' });
-    const notebook = await screen.findByRole('textbox', { name: 'NotePageEditor' });
-    const scrollHost = notebook.closest('[data-notebook-scroll-host]');
-
-    expect(notebook).toHaveTextContent('Notebook body');
-    expect(scrollHost).toContainElement(card);
-    await waitFor(() => expect(card).toBeVisible());
-    expect(screen.getByRole('button', { name: 'NoteDockBelow' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'NoteDockBeside' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
-    await waitFor(() => expect(card).not.toBeVisible());
-    fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
-    await waitFor(() => expect(card).toBeVisible());
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
-    await screen.findByRole('tab', { name: 'NoteAssistant' });
-    await waitFor(() => expect(card).not.toBeVisible());
-    fireEvent.click(screen.getByRole('button', { name: 'NoteDockBelow' }));
-    await waitFor(() =>
-      expect(view.container.querySelector('.workspace-desk')).toHaveAttribute('data-dock', 'bottom')
-    );
-    expect(screen.getByRole('button', { name: 'NoteDockBelow' })).toHaveAttribute(
-      'aria-pressed',
+test('copying a standalone source pins its exact revision and opens an independent authored page', async ({
+  expect
+}) => {
+  mount({ render, rpcHandlersTransport }, <ImportedPanel />);
+  expect(await screen.findByText('Current extraction 41', { selector: 'p' })).toBeVisible();
+  expect(screen.queryByRole('textbox', { name: 'NotePageEditor' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'PageEditCopy' }));
+  await waitFor(() => expect(rpc.copy).toHaveBeenCalledTimes(1));
+  expect(rpc.copy.mock.calls[0]![0]).toEqual({
+    title: 'Current extraction 41',
+    sourceId: sourceIdSchema.parse(41n),
+    revision: 3n,
+    snapshotId: contentSnapshotIdSchema.parse(141n),
+    createKey: expect.any(String)
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: 'NotePageEditor' })).toHaveAttribute(
+      'contenteditable',
       'true'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'NoteDockBeside' }));
-    await waitFor(() =>
-      expect(view.container.querySelector('.workspace-desk')).toHaveAttribute('data-dock', 'side')
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
-    await waitFor(() => expect(card).toBeVisible());
-    fireEvent.click(screen.getByRole('button', { name: 'NoteDockBeside' }));
-    expect(await screen.findByRole('tab', { name: 'NoteAssistant' })).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'NotePageEditor' })).toBe(notebook);
-    expect(rpc.create).not.toHaveBeenCalled();
-  }
-);
+    )
+  );
+  expect(rpc.create).not.toHaveBeenCalled();
+  expect(rpc.post).not.toHaveBeenCalled();
+});
 
-test.unit.stable(
-  'opens the scoped assistant beside pages and preserves its unsent draft after closing the tab',
-  async ({ fireEvent, screen, expect, waitFor, render, rpcHandlersTransport }) => {
-    mount(
-      { render, rpcHandlersTransport },
-      <>
-        <NoteLayoutControls id={noteId} />
-        <NoteWorkbench id={noteId} title="Notebook" onDelete={() => {}} />
-      </>
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
-    expect(await screen.findByRole('tab', { name: 'NoteAssistant' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(rpc.assistant).toHaveBeenCalledWith({ noteId });
-    const input = await screen.findByRole('textbox', { name: 'StudyChatMessage' });
+test('keeps vertical note actions in the context card and changes editor docking without creating another document', async ({
+  expect
+}) => {
+  const view = mount(
+    { render, rpcHandlersTransport },
+    <>
+      <NoteLayoutControls id={noteId} />
+      <NoteWorkbench id={noteId} title="Notebook" onDelete={() => undefined} />
+    </>
+  );
 
-    await waitFor(() => expect(input).toBeEnabled());
-    fireEvent.change(input, { target: { value: 'Explain this note' } });
-    fireEvent.click(screen.getByRole('button', { name: 'NoteClosePage' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('tab', { name: 'NoteAssistant' })).not.toBeInTheDocument()
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
-    const reopened = await screen.findByRole('textbox', { name: 'StudyChatMessage' });
+  expect(screen.queryByRole('complementary', { name: 'NoteContextPanel' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
+  const card = await screen.findByRole('complementary', { name: 'NoteContextPanel' });
+  const notebook = await screen.findByRole('textbox', { name: 'NotePageEditor' });
+  const scrollHost = notebook.closest('[data-notebook-scroll-host]');
 
-    await waitFor(() => expect(reopened).toHaveValue('Explain this note'));
-    fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
-    expect(screen.getAllByRole('tab', { name: 'NoteAssistant' })).toHaveLength(1);
-    expect(rpc.ask).not.toHaveBeenCalled();
-  }
-);
+  expect(notebook).toHaveTextContent('Notebook body');
+  expect(scrollHost).toContainElement(card);
+  await waitFor(() => expect(card).toBeVisible());
+  expect(screen.getByRole('button', { name: 'NoteDockBelow' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'NoteDockBeside' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
+  await waitFor(() => expect(card).not.toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
+  await waitFor(() => expect(card).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
+  await screen.findByRole('tab', { name: 'NoteAssistant' });
+  await waitFor(() => expect(card).not.toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDockBelow' }));
+  await waitFor(() =>
+    expect(view.container.querySelector('.workspace-desk')).toHaveAttribute('data-dock', 'bottom')
+  );
+  expect(screen.getByRole('button', { name: 'NoteDockBelow' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDockBeside' }));
+  await waitFor(() =>
+    expect(view.container.querySelector('.workspace-desk')).toHaveAttribute('data-dock', 'side')
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'NoteActions' }));
+  await waitFor(() => expect(card).toBeVisible());
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDockBeside' }));
+  expect(await screen.findByRole('tab', { name: 'NoteAssistant' })).toBeVisible();
+  expect(screen.getByRole('textbox', { name: 'NotePageEditor' })).toBe(notebook);
+  expect(rpc.create).not.toHaveBeenCalled();
+});
+
+test('opens the scoped assistant beside pages and preserves its unsent draft after closing the tab', async ({
+  expect
+}) => {
+  mount(
+    { render, rpcHandlersTransport },
+    <>
+      <NoteLayoutControls id={noteId} />
+      <NoteWorkbench id={noteId} title="Notebook" onDelete={() => {}} />
+    </>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
+  expect(await screen.findByRole('tab', { name: 'NoteAssistant' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  );
+  expect(rpc.assistant).toHaveBeenCalledWith({ noteId });
+  const input = await screen.findByRole('textbox', { name: 'StudyChatMessage' });
+
+  await waitFor(() => expect(input).toBeEnabled());
+  fireEvent.change(input, { target: { value: 'Explain this note' } });
+  fireEvent.click(screen.getByRole('button', { name: 'NoteClosePage' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('tab', { name: 'NoteAssistant' })).not.toBeInTheDocument()
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
+  const reopened = await screen.findByRole('textbox', { name: 'StudyChatMessage' });
+
+  await waitFor(() => expect(reopened).toHaveValue('Explain this note'));
+  fireEvent.click(screen.getByRole('button', { name: 'NoteAssistantOpen' }));
+  expect(screen.getAllByRole('tab', { name: 'NoteAssistant' })).toHaveLength(1);
+  expect(rpc.ask).not.toHaveBeenCalled();
+});

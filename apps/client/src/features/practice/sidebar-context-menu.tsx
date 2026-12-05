@@ -1,5 +1,5 @@
-import type { MaterialSummaryDto } from '@study/contracts';
 import { ArchiveIcon, OpenIcon, PageIcon, HistoryIcon } from '@study/icons';
+import type { MaterialSummaryDto } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,
@@ -67,7 +67,7 @@ export function PracticeSidebarContextMenu({
             disabled={archive.isPending}
             onClick={() =>
               void archive
-                .mutate()
+                .mutateAsync()
                 .then(() => {
                   if (active) void navigate({ to: '/practice', search });
                 })

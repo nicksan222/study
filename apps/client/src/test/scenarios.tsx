@@ -1,13 +1,3 @@
-import { configureRpcTransport } from '@study/contracts/react';
-import type { RpcFixtureValues } from '@study/contracts/react/testing';
-import {
-  rpcTestTransport,
-  rpcHandlersTransport,
-  rpcValuesTransport,
-  createRpcScenario
-} from '@study/contracts/react/testing';
-import { createReactHarness } from '@study/testing/react';
-import { test as baseTest, createTestApi, createMockScope } from '@study/testing/vitest';
 import { TooltipProvider, ToastProvider } from '@study/ui';
 import {
   createMemoryHistory,
@@ -16,9 +6,8 @@ import {
   RouterProvider,
   RouterContextProvider
 } from '@tanstack/react-router';
-import {
-  act,
-  waitFor,
+import { act, waitFor } from '@testing-library/react';
+import type {
   render,
   renderHook,
   screen,
@@ -27,16 +16,25 @@ import {
   within,
   createEvent
 } from '@testing-library/react';
-import { userEvent } from '@testing-library/user-event';
+import type { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { test as baseTest, vi } from 'vite-plus/test';
+import type { TestAPI, TestContext } from 'vite-plus/test';
 
+import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { createRpcScenario } from '#client/lib/api/testing.tsx';
+import type {
+  RpcFixtureValues,
+  rpcHandlersTransport,
+  rpcTestTransport,
+  rpcValuesTransport
+} from '#client/lib/api/testing.tsx';
 import { LanguageProvider, useI18n } from '#client/lib/i18n.tsx';
 import type { Locale } from '#client/lib/i18n.tsx';
 
 import { pageTestValues } from './page-values';
+import { createReactHarness } from './react.ts';
 import { createRenderInRouter } from './render-in-router';
-
-const clientSourceRoot = Bun.fileURLToPath(URL.parse('../', import.meta.url)!);
 
 function ScenarioToasts({ children }: { children: ReactNode }) {
   const { t } = useI18n();
@@ -48,23 +46,19 @@ function ScenarioToasts({ children }: { children: ReactNode }) {
   );
 }
 
-const testScenario = baseTest.unit.stable
-  .override('mock', ({ task: _task }, { onCleanup }) => {
-    const mock = createMockScope({
-      resolve: (source) =>
-        source.startsWith('#client/') ? clientSourceRoot + source.slice(8) : source
-    });
+const testScenario = baseTest
+  .extend('moduleMocks', ({ task: _task }, { onCleanup }) => {
+    const registrations = new DisposableStack();
 
-    onCleanup(() => mock.close());
+    vi.resetModules();
+    registrations.defer(() => vi.resetModules());
+    registrations.defer(() => vi.restoreAllMocks());
+    registrations.defer(() => vi.unstubAllGlobals());
+    registrations.defer(() => vi.unstubAllEnvs());
+    onCleanup(() => registrations.dispose());
 
-    return mock;
+    return registrations;
   })
-  .override(
-    'waitFor',
-    () =>
-      <T,>(callback: () => T | Promise<T>, options?: Parameters<typeof waitFor>[1] | number) =>
-        waitFor(callback, typeof options === 'number' ? { timeout: options } : options)
-  )
   .extend('locale', 'english' as Locale)
   .extend('rpc', ({ task: _task }, { onCleanup }) => {
     const rpc = createRpcScenario();
@@ -111,7 +105,7 @@ function ownView(
 /** Components and hooks receive a memory router, localization, UI providers and controlled RPC. */
 const withReact = testScenario.extend(
   'react',
-  async ({ rpc, locale, mock: _mock }, { onCleanup }) => {
+  async ({ rpc, locale, moduleMocks: _mocks }, { onCleanup }) => {
     const previousLanguage = document.documentElement.lang;
     const router = createRouter({
       routeTree: createRootRoute(),
@@ -144,7 +138,7 @@ const withReact = testScenario.extend(
 );
 
 /** Full application routes receive production providers and a bounded explicit set of empty snapshots. */
-const withPage = withReact.extend('page', ({ rpc, locale, mock: _mock }, { onCleanup }) => {
+const withPage = withReact.extend('page', ({ rpc, locale, moduleMocks: _mocks }, { onCleanup }) => {
   rpc.givenWorkspace(locale);
   const cleanup = new AsyncDisposableStack();
   const histories = new DisposableStack();
@@ -226,32 +220,40 @@ const withPage = withReact.extend('page', ({ rpc, locale, mock: _mock }, { onCle
   };
 });
 
-/** One classified registration API; requested native fixtures own their complete lifecycle. */
-const withAssistant = withPage.extend('assistant', async ({ mock }, { onCleanup }) => {
-  const { createAssistantHarness } = await import('./assistant.tsx');
-  const assistant = createAssistantHarness(mock);
+const withAssistant = withPage.extend(
+  'assistant',
+  async ({ moduleMocks: _mocks }, { onCleanup }) => {
+    const { createAssistantHarness } = await import('./assistant.tsx');
+    const assistant = createAssistantHarness();
 
-  onCleanup(() => assistant.close());
+    onCleanup(() => assistant.close());
 
-  return assistant;
-});
+    return assistant;
+  }
+);
 
-const withClientTools = withAssistant
-  .extend('renderInRouter', ({ task: _task }, { onCleanup }) =>
-    createRenderInRouter((cleanup) => onCleanup(cleanup))
-  )
-  .extend('act', () => act)
-  .extend('render', () => render)
-  .extend('renderHook', () => renderHook)
-  .extend('screen', () => screen)
-  .extend('cleanup', () => cleanup)
-  .extend('fireEvent', () => fireEvent)
-  .extend('within', () => within)
-  .extend('createEvent', () => createEvent)
-  .extend('userEvent', () => userEvent)
-  .extend('rpcTestTransport', () => rpcTestTransport)
-  .extend('rpcHandlersTransport', () => rpcHandlersTransport)
-  .extend('rpcValuesTransport', () => rpcValuesTransport)
-  .extend('createRpcScenario', () => createRpcScenario);
+export const test = withAssistant.extend('renderInRouter', ({ task: _task }, { onCleanup }) =>
+  createRenderInRouter(onCleanup)
+);
 
-export const test = { unit: createTestApi(withClientTools) };
+type ScenarioFixtures<T> = T extends TestAPI<infer Fixtures> ? Fixtures : never;
+
+/** Tools passed explicitly to test helpers alongside native scenario fixtures. */
+export type ClientTestContext = TestContext &
+  ScenarioFixtures<typeof test> & {
+    act: typeof act;
+    waitFor: typeof waitFor;
+    render: typeof render;
+    renderHook: typeof renderHook;
+    screen: typeof screen;
+    cleanup: typeof cleanup;
+    fireEvent: typeof fireEvent;
+    within: typeof within;
+    createEvent: typeof createEvent;
+    userEvent: typeof userEvent;
+    vi: typeof vi;
+    createRpcScenario: typeof createRpcScenario;
+    rpcHandlersTransport: typeof rpcHandlersTransport;
+    rpcTestTransport: typeof rpcTestTransport;
+    rpcValuesTransport: typeof rpcValuesTransport;
+  };

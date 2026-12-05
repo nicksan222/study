@@ -1,14 +1,13 @@
-import type { ProjectId } from '@study/contracts';
 import { PageIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { Project, ProjectId } from '@study/server/api';
 import { RetryButton, useNowMinute, ErrorState, Loading, Sidebar } from '@study/ui';
 import { Link, useParams } from '@tanstack/react-router';
 
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
-import type { Subjects } from '#client/lib/study-client/types.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { PageContextMenu } from './page-context-menu';
 import { usePageBrowse } from './use-page-browse';
@@ -20,7 +19,7 @@ export function PagesSidebar({
   query = ''
 }: {
   project?: ProjectId;
-  subjects: Subjects;
+  subjects: readonly Project[];
   query?: string;
 }) {
   const { t, locale, date, count } = useI18n();

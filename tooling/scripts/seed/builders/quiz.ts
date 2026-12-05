@@ -1,6 +1,6 @@
-import type { materialQuestionInputSchema } from '@study/contracts';
+import type { MaterialQuestionInput } from '@study/server/api';
 
-type Question = typeof materialQuestionInputSchema.Type;
+type Question = MaterialQuestionInput;
 
 export function choice(
   prompt: string,

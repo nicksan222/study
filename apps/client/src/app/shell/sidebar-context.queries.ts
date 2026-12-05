@@ -1,8 +1,9 @@
-import { noteIdSchema, pageIdSchema, materialIdSchema } from '@study/contracts';
-import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { noteIdSchema, pageIdSchema, materialIdSchema } from '@study/server/api';
+import type { ProjectId } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useMatches, useParams, useSearch } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 
 /**
@@ -44,16 +45,26 @@ function ownerInput<Id>(
   kind: OwnerIdentity['kind'],
   make: (id: bigint) => Id
 ) {
-  return identity?.kind === kind ? { id: make(identity.id) } : undefined;
+  return identity?.kind === kind ? { id: make(identity.id) } : skipToken;
 }
 
 /** Only the read for the owner's kind runs; without an identity nothing is read. */
 function useOwner(identity: OwnerIdentity | undefined) {
   const reads = {
-    note: rpc.notes.get.useQuery(ownerInput(identity, 'note', (id) => noteIdSchema.make(id))),
-    page: rpc.pages.get.useQuery(ownerInput(identity, 'page', (id) => pageIdSchema.make(id))),
-    material: rpc.materials.get.useQuery(
-      ownerInput(identity, 'material', (id) => materialIdSchema.make(id))
+    note: useQuery(
+      orpc.notes.get.queryOptions({
+        input: ownerInput(identity, 'note', (id) => noteIdSchema.parse(id))
+      })
+    ),
+    page: useQuery(
+      orpc.pages.get.queryOptions({
+        input: ownerInput(identity, 'page', (id) => pageIdSchema.parse(id))
+      })
+    ),
+    material: useQuery(
+      orpc.materials.get.queryOptions({
+        input: ownerInput(identity, 'material', (id) => materialIdSchema.parse(id))
+      })
     )
   };
 

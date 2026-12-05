@@ -1,8 +1,9 @@
-import { pageVersionIdSchema } from '@study/contracts';
-import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Schema } from 'effect';
+import { pageVersionIdSchema } from '@study/server/api';
+import type { PageId, PageVersionId, Page, PageVersion } from '@study/server/api';
+import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
+
+import { orpc } from '#client/lib/api/index.ts';
 
 import { NotePagePanel } from '../note-workspace';
 import { MakePageCurrent } from './make-page-current';
@@ -26,12 +27,10 @@ export function AuthoredPageReader({
 
 function PageReaderContent({ id, initialVersion }: { id: PageId; initialVersion?: string }) {
   const [selected, setSelected] = useState<PageVersionId | undefined>(() =>
-    initialVersion
-      ? Schema.decodeUnknownSync(pageVersionIdSchema)(BigInt(initialVersion))
-      : undefined
+    initialVersion ? pageVersionIdSchema.parse(BigInt(initialVersion)) : undefined
   );
 
-  const current = rpc.pages.get.useQuery({ id });
+  const current = useQuery(orpc.pages.get.queryOptions({ input: { id } }));
 
   if (selected !== undefined && selected === current.data?.headVersionId) setSelected(undefined);
 

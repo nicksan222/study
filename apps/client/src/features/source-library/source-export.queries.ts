@@ -1,23 +1,25 @@
-import type { SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { SourceId } from '@study/server/api';
 import { downloadFile } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 export function useSourceExport(sourceId: SourceId, revision?: bigint) {
-  return usePromiseMutation(async () => {
-    const original =
-      revision !== undefined
-        ? await rpc.sources.exportRevision.read({ sourceId, revision })
-        : await rpc.sources.sourceExport.read({ id: sourceId }).then((value) => ({
-            name: value.source.name,
-            mime: value.source.mime,
-            bytes: value.bytes
-          }));
+  return useMutation({
+    mutationFn: async () => {
+      const original =
+        revision !== undefined
+          ? await orpc.sources.exportRevision.call({ sourceId, revision })
+          : await orpc.sources.sourceExport.call({ id: sourceId }).then((value) => ({
+              name: value.source.name,
+              mime: value.source.mime,
+              bytes: value.bytes
+            }));
 
-    downloadFile(
-      original.name,
-      new Blob([new Uint8Array(original.bytes)], { type: original.mime })
-    );
+      downloadFile(
+        original.name,
+        new Blob([new Uint8Array(original.bytes)], { type: original.mime })
+      );
+    }
   });
 }

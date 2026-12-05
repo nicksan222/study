@@ -1,24 +1,24 @@
-import { RegistryContext } from '@effect/atom-react';
-import { MAX_MANAGED_BACKUPS } from '@study/contracts';
+import { MAX_MANAGED_BACKUPS } from '@study/server/api';
 import type {
   BackupId,
   BackupManifest,
   RestorePreview,
-  acceptRestoreSchema,
-  restoreStatusSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import type { AtomRegistry } from 'effect/reactivity';
-import { useContext, useEffect, useSyncExternalStore } from 'react';
+  AcceptRestoreInput,
+  RestoreStatus
+} from '@study/server/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { client } from '#client/lib/api/index.ts';
 
 import { downloadBackup, encodeBackupFile } from './files';
 
-type Status = typeof restoreStatusSchema.Type;
+type Status = RestoreStatus;
 
 type Submission = {
   kind: 'create' | 'import' | 'delete' | 'accept' | 'discard';
   id?: BackupId;
-  acceptance?: typeof acceptRestoreSchema.Type;
+  acceptance?: AcceptRestoreInput;
   fileName?: string;
 };
 
@@ -37,7 +37,7 @@ type State = {
   reconciled: boolean;
 };
 
-const owners = new WeakMap<AtomRegistry.AtomRegistry, DataOwner>();
+const owners = new WeakMap<object, DataOwner>();
 
 class DataOwner {
   state: State = {
@@ -108,14 +108,14 @@ class DataOwner {
 
     try {
       // Status discovery must survive a corrupt or unreadable managed artifact list.
-      const status = await rpc.system.restoreStatus.read({});
+      const status = await client.system.restoreStatus({});
 
       this.update({
         status,
         statusReady: true,
         reconciled: this.state.uncertain?.kind === 'discard'
       });
-      const backups = await rpc.system.listBackups.read({});
+      const backups = await client.system.listBackups({});
 
       this.update({ backups, loaded: true, listReady: true, reconciled: true });
     } catch {
@@ -157,7 +157,7 @@ class DataOwner {
   create = () => {
     if (this.state.backups.length >= MAX_MANAGED_BACKUPS) return;
 
-    return this.mutate({ kind: 'create' }, () => rpc.system.createBackup.call({}));
+    return this.mutate({ kind: 'create' }, () => client.system.createBackup({}));
   };
   importFile = async (file: File) => {
     if (!this.mutable() || this.state.backups.length >= MAX_MANAGED_BACKUPS || !this.lock()) return;
@@ -175,13 +175,12 @@ class DataOwner {
     this.update({ busy: false });
 
     return this.mutate({ kind: 'import', fileName: file.name }, () =>
-      rpc.system.importBackup.call({ bytes })
+      client.system.importBackup({ bytes })
     );
   };
   delete = (id: BackupId) =>
-    this.mutate({ kind: 'delete', id }, () => rpc.system.deleteBackup.call({ id }));
-  discard = () =>
-    this.mutate({ kind: 'discard' }, () => rpc.system.discardRestoreRecovery.call({}));
+    this.mutate({ kind: 'delete', id }, () => client.system.deleteBackup({ id }));
+  discard = () => this.mutate({ kind: 'discard' }, () => client.system.discardRestoreRecovery({}));
   preview = async (id: BackupId) => {
     if (!this.mutable() || !this.lock()) return;
 
@@ -189,7 +188,7 @@ class DataOwner {
 
     try {
       this.update({
-        preview: await rpc.system.previewRestore.call({ id })
+        preview: await client.system.previewRestore({ id })
       });
     } catch {
       this.update({ error: 'read' });
@@ -208,7 +207,7 @@ class DataOwner {
     )
       return;
 
-    const acceptance: typeof acceptRestoreSchema.Type = {
+    const acceptance: AcceptRestoreInput = {
       token: expected.token,
       backupId: expected.backup.id,
       sha256: expected.backup.sha256,
@@ -217,14 +216,14 @@ class DataOwner {
     };
 
     return this.mutate({ kind: 'accept', id: expected.backup.id, acceptance }, () =>
-      rpc.system.acceptRestore.call(acceptance)
+      client.system.acceptRestore(acceptance)
     );
   };
   download = async (id: BackupId) => {
     if (this.state.uncertain || !this.lock()) return;
 
     try {
-      downloadBackup(await rpc.system.readBackup.read({ id }), id);
+      downloadBackup(await client.system.readBackup({ id }), id);
     } catch {
       this.update({ error: 'read' });
     } finally {
@@ -233,19 +232,20 @@ class DataOwner {
   };
 }
 
-export function dataOwner(client: AtomRegistry.AtomRegistry) {
-  let owner = owners.get(client);
+/** One owner per query cache. */
+export function dataOwner(scope: object) {
+  let owner = owners.get(scope);
 
   if (!owner) {
     owner = new DataOwner();
-    owners.set(client, owner);
+    owners.set(scope, owner);
   }
 
   return owner;
 }
 
 export function useDataSettings() {
-  const owner = dataOwner(useContext(RegistryContext));
+  const owner = dataOwner(useQueryClient());
   const state = useSyncExternalStore(owner.subscribe, owner.snapshot, owner.snapshot);
 
   useEffect(() => {
@@ -256,5 +256,5 @@ export function useDataSettings() {
 }
 
 export function useBackupOwner() {
-  return dataOwner(useContext(RegistryContext));
+  return dataOwner(useQueryClient());
 }

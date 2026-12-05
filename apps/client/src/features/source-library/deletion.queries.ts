@@ -1,17 +1,20 @@
-import type { Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Option } from 'effect';
+import type { Source, SourceId } from '@study/server/api';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 export function useSourceDeletion(source: Source, onDeleted: () => void) {
   const [open, setOpen] = useState(false);
-  const preview = rpc.sources.previewDeletion.useQuery({ id: source.id }, { enabled: open });
-  const remove = usePromiseMutation(async () => {
-    await deleteSourceRecovering(source.id);
-    setOpen(false);
-    onDeleted();
+  const preview = useQuery(
+    orpc.sources.previewDeletion.queryOptions({ input: open ? { id: source.id } : skipToken })
+  );
+  const remove = useMutation({
+    mutationFn: async () => {
+      await deleteSourceRecovering(source.id);
+      setOpen(false);
+      onDeleted();
+    }
   });
 
   function show() {
@@ -24,13 +27,13 @@ export function useSourceDeletion(source: Source, onDeleted: () => void) {
 
 async function deleteSourceRecovering(id: SourceId) {
   try {
-    await rpc.sources.delete.call({ id });
+    await orpc.sources.delete.call({ id });
   } catch (error) {
     // A lost response can be recovered through the source's durable absence.
     let absent = false;
 
     try {
-      absent = Option.isNone(await rpc.sources.find.read({ id }));
+      absent = (await orpc.sources.find.call({ id })) === null;
     } catch {
       /* Keep the original failure when availability cannot be checked. */
     }

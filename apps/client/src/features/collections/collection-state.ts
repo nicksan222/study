@@ -1,9 +1,7 @@
-import { RegistryContext, useAtom } from '@effect/atom-react';
-import type { ErrorKind, ProjectId } from '@study/contracts';
-import { Atom } from 'effect/reactivity';
-import { useContext } from 'react';
+import type { ErrorKind, ProjectId } from '@study/server/api';
 
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { localCell, useLocalCell } from '#client/features/note-workspace/local-state.ts';
+import { toStudyError } from '#client/lib/api/errors.ts';
 
 type NameDraft = { text: string; revision: number };
 
@@ -13,7 +11,7 @@ type CollectionState = {
   error?: ErrorKind;
 };
 
-const drafts = Atom.make<CollectionState>({ names: {}, pending: false }).pipe(Atom.keepAlive);
+const drafts = localCell<CollectionState>({ names: {}, pending: false });
 
 /** Matches the database name limit using Unicode code points after trimming. */
 export function validCollectionName(name: string) {
@@ -22,8 +20,8 @@ export function validCollectionName(name: string) {
 
 /** Shares rename drafts and mutation ownership across every subject settings view. */
 export function useCollectionState() {
-  const registry = useContext(RegistryContext);
-  const [state, update] = useAtom(drafts);
+  const state = useLocalCell(drafts);
+  const update = drafts.update;
 
   /** Advances the subject-specific draft revision so late responses cannot erase newer edits. */
   function changeName(id: ProjectId, text: string) {
@@ -54,7 +52,7 @@ export function useCollectionState() {
 
   /** Serializes subject writes and keeps the failure kind for the views that started them. */
   async function mutate(action: () => Promise<unknown>) {
-    if (registry.get(drafts).pending) return;
+    if (drafts.get().pending) return;
 
     update((value) => ({ ...value, pending: true, error: undefined }));
 

@@ -1,4 +1,4 @@
-import type { Page, PageVersion } from '@study/contracts';
+import type { Page, PageVersion } from '@study/server/api';
 import { Button } from '@study/ui';
 import { useEffect } from 'react';
 
@@ -40,13 +40,13 @@ export function MakePageCurrent({
           mutation.isError ||
           mutation.data?.outcome === 'conflict'
         }
-        onClick={() => void mutation.mutate()}
+        onClick={() => mutation.mutate()}
       >
         {t('PageMakeCurrent')}
       </Button>
       {mutation.data?.outcome === 'conflict' && <span role="status">{t('PageConflict')}</span>}
       {mutation.error && (
-        <ContentReadError error={mutation.error} retry={() => void mutation.mutate()} />
+        <ContentReadError error={mutation.error} retry={() => mutation.mutate()} />
       )}
     </>
   );

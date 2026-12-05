@@ -1,9 +1,9 @@
-import type { agentToolProgressSchema } from '@study/contracts';
 import type { createLocalization } from '@study/localization';
+import type { AgentToolProgress } from '@study/server/api';
 
 type Localization = ReturnType<typeof createLocalization>;
 
-type Tool = Pick<typeof agentToolProgressSchema.Type, 'toolName' | 'status' | 'input' | 'output'>;
+type Tool = Pick<AgentToolProgress, 'toolName' | 'status' | 'input' | 'output'>;
 
 /** Settings fields the learner knows by a visible Settings label. */
 const fieldLabels = { newCardsPerDay: 'NewCardsPerDay' } as const;

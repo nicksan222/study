@@ -29,7 +29,12 @@ export function binding(context: any, node: any): any {
   }
 }
 
-export function imported(context: any, node: any, source: RegExp, name?: string): boolean {
+export function imported(
+  context: any,
+  node: any,
+  source: RegExp | ((source: string) => boolean),
+  name?: string
+): boolean {
   return (
     binding(context, node)?.defs.some((definition: any) => {
       const specifier = definition.node;
@@ -37,7 +42,9 @@ export function imported(context: any, node: any, source: RegExp, name?: string)
 
       return (
         declaration?.type === 'ImportDeclaration' &&
-        source.test(declaration.source.value) &&
+        (typeof source === 'function'
+          ? source(declaration.source.value)
+          : source.test(declaration.source.value)) &&
         (!name || specifier.imported?.name === name || specifier.imported?.value === name)
       );
     }) ?? false
@@ -78,14 +85,6 @@ export function staticMember(node: any): boolean {
 
 export function namedProperty(node: any): boolean {
   return node.type === 'Property' && (!node.computed || node.key.type === 'Literal');
-}
-
-export function pipeCall(node: any): boolean {
-  return (
-    node.callee.type === 'MemberExpression' &&
-    node.callee.property.type === 'Identifier' &&
-    node.callee.property.name === 'pipe'
-  );
 }
 
 /** Enter each syntax node once while following lexical aliases. */
@@ -135,16 +134,6 @@ export function lexicalResolver(
 export function destructuredBinding(pattern: any, name: string): any {
   return pattern.properties.find(
     (part: any) => part.type === 'Property' && (part.value.name ?? part.value.left?.name) === name
-  );
-}
-
-export function globalMember(context: any, node: any, objects: string[], names: string[]): boolean {
-  return (
-    staticMember(node) &&
-    node.object.type === 'Identifier' &&
-    objects.includes(node.object.name) &&
-    !binding(context, node.object)?.defs[0]?.node &&
-    names.includes(memberName(node) ?? '')
   );
 }
 

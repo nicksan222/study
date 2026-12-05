@@ -1,10 +1,10 @@
-import type { BlockContent, Inline, documentSchema } from '@study/contracts';
+import type { BlockContent, Inline, Document } from '@study/server/api';
 import { MaterialLibrary } from '@study/ui';
 import { Fragment, createElement } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 function Inlines({ items }: { items: readonly Inline[] }) {
   return keyed(items).map(({ value: item, key }) => {
@@ -167,7 +167,7 @@ function Content({ content }: { content: BlockContent }) {
   }
 }
 
-export function DocumentReader({ document }: { document: typeof documentSchema.Type }) {
+export function DocumentReader({ document }: { document: Document }) {
   const { t } = useI18n();
   const preferences = useWorkspacePreferences();
 
@@ -193,9 +193,9 @@ export const omissionLabels = {
   provider_structure: 'ReaderOmitProvider',
   structure: 'ReaderOmitStructure',
   unsupported_markup: 'ReaderOmitMarkup'
-} as const satisfies Record<(typeof documentSchema.Type)['meta']['omissions'][number], string>;
+} as const satisfies Record<Document['meta']['omissions'][number], string>;
 
-export function DocumentOmissions({ document }: { document: typeof documentSchema.Type }) {
+export function DocumentOmissions({ document }: { document: Document }) {
   const { t } = useI18n();
 
   return (

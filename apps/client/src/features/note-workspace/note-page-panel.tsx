@@ -1,8 +1,9 @@
-import type { PageId, PageVersionId, Page, PageVersion } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { PageId, PageVersionId, Page, PageVersion } from '@study/server/api';
 import { Loading, WorkspaceDeskSurface as Desk } from '@study/ui';
+import { useQuery, skipToken } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CanonicalDocumentEditor } from './canonical-document-editor';
@@ -18,7 +19,7 @@ type EditorActions = {
 
 export function NotePagePanel({ pageId, actions, versionId }: { pageId: PageId } & EditorActions) {
   const { t } = useI18n();
-  const state = rpc.pages.get.useQuery({ id: pageId });
+  const state = useQuery(orpc.pages.get.queryOptions({ input: { id: pageId } }));
 
   if (state.isPending) return <Loading label={t('LoadingStudy')} />;
 
@@ -67,7 +68,11 @@ function PageEditor({ page, actions, versionId }: { page: Page } & EditorActions
 
 function useViewedPage(page: Page, versionId?: PageVersionId) {
   const historical = versionId !== undefined && versionId !== page.headVersionId;
-  const exact = rpc.pages.version.useQuery(historical && versionId ? { id: versionId } : undefined);
+  const exact = useQuery(
+    orpc.pages.version.queryOptions({
+      input: historical && versionId ? { id: versionId } : skipToken
+    })
+  );
   const candidate = historical ? exact.data : page.version;
   const version = candidate?.pageId === page.id ? candidate : undefined;
 

@@ -1,4 +1,4 @@
-import type { ChatMessage as NoteMessage } from '@study/contracts';
+import type { ChatMessage as NoteMessage } from '@study/server/api';
 import { Assistant, CodeBlockCopyButton, RichNoteContent } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

@@ -1,5 +1,3 @@
-import { Effect, Stream } from 'effect';
-
 import { deferredPromise } from '#client/lib/deferred-promise.ts';
 
 function forwardAbort(source: AbortSignal, request: AbortController) {
@@ -50,36 +48,25 @@ export class DictationAudio {
   }
 
   /** Each subscriber sees ordered text while the transport sends one audio request at a time. */
-  recognize(
+  async *recognize(
     recognize: (samples: number[], signal: AbortSignal) => Promise<{ text: string }>,
     signal: AbortSignal
-  ) {
-    const audio = Stream.fromAsyncIterable(this.chunks(), (error) => error);
+  ): AsyncGenerator<string> {
+    for await (const samples of this.chunks()) {
+      const request = new AbortController();
+      const cancel = forwardAbort(signal, request);
 
-    return audio.pipe(
-      Stream.mapEffect((samples) =>
-        Effect.tryPromise({
-          try: async (interrupted) => {
-            const request = new AbortController();
-            const cancel = forwardAbort(signal, request);
-            const interrupt = forwardAbort(interrupted, request);
+      try {
+        requireActive(request.signal);
+        const result = await recognize(samples, request.signal);
 
-            try {
-              requireActive(request.signal);
-              const result = await recognize(samples, request.signal);
+        requireActive(request.signal);
+        this.pending.shift();
 
-              requireActive(request.signal);
-              this.pending.shift();
-
-              return result.text.trim();
-            } finally {
-              cancel();
-              interrupt();
-            }
-          },
-          catch: (error) => error
-        })
-      )
-    );
+        yield result.text.trim();
+      } finally {
+        cancel();
+      }
+    }
   }
 }

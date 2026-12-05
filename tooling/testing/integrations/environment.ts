@@ -10,11 +10,14 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { testPolicy } from '@study/testing';
-import { spawnScopedProcess } from '@study/testing/process';
-import { createTestResources, temporaryDirectory } from '@study/testing/resources';
+import {
+  createTestResources,
+  spawnScopedProcess,
+  temporaryDirectory,
+  testPolicy
+} from '@study/server/testing/support';
 
-import { fs, path, run } from './filesystem.ts';
+import { fs, path } from './filesystem.ts';
 
 /** Copy authored input only; never mount a checkout, host dependencies, credentials or test state. */
 export async function buildContext(
@@ -59,15 +62,14 @@ export async function buildContext(
 
       const source = path.resolve(root, relative);
       const target = path.join(directory.path, relative);
-      const info = await run(fs.lstat(source));
 
-      if (info.type === 'Directory') {
-        await run(fs.makeDirectory(target, { recursive: true }));
+      if (await fs.isDirectory(source)) {
+        await fs.makeDirectory(target);
 
-        for (const entry of await run(fs.readDirectory(source))) await copy(`${relative}/${entry}`);
+        for (const entry of await fs.entries(source)) await copy(`${relative}/${entry}`);
       } else {
-        await run(fs.makeDirectory(path.dirname(target), { recursive: true }));
-        await run(fs.copy(source, target));
+        await fs.makeDirectory(path.dirname(target));
+        await fs.copy(source, target);
       }
     };
 
@@ -89,9 +91,9 @@ export async function runIntegrationTests(
   const reports = path.join(root, 'tooling/test-results');
   const diagnostics = path.join(reports, 'integrations');
 
-  await run(fs.remove(diagnostics, { recursive: true, force: true }));
-  await run(fs.remove(path.join(reports, 'vitest/integrations.xml'), { force: true }));
-  await run(fs.makeDirectory(diagnostics, { recursive: true }));
+  await fs.remove(diagnostics);
+  await fs.remove(path.join(reports, 'vitest/integrations.xml'));
+  await fs.makeDirectory(diagnostics);
   const log = Bun.file(path.join(diagnostics, 'setup.log'));
 
   await Bun.write(log, '');
@@ -153,6 +155,9 @@ export async function runIntegrationTests(
       'build',
       '--load',
       '--quiet',
+      ...(process.env.SSL_CERT_FILE
+        ? ['--secret', `id=trusted_ca,src=${process.env.SSL_CERT_FILE}`]
+        : []),
       '--file',
       'tooling/testing/integrations/Dockerfile',
       '--tag',

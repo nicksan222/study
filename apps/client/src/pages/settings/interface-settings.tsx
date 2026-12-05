@@ -1,5 +1,5 @@
-import { defaultAppearancePreferences } from '@study/contracts';
 import { interfaceControlLabels } from '@study/localization';
+import { defaultAppearancePreferences } from '@study/server/api';
 import { InterfaceControls, Settings } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

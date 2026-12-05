@@ -1,11 +1,6 @@
-import type {
-  ErrorKind,
-  materialGenerationSnapshotSchema,
-  MaterialVersionId
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { StopIcon } from '@study/icons';
 import { sourceCount } from '@study/localization';
+import type { ErrorKind, MaterialGenerationSnapshot, MaterialVersionId } from '@study/server/api';
 import {
   Button,
   ErrorState,
@@ -15,8 +10,10 @@ import {
   StateMessage,
   StatusMessage
 } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useParams, useSearch } from '@tanstack/react-router';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentActivityHistory } from '../agent-progress';
@@ -24,7 +21,7 @@ import { PracticeSurface } from './landing';
 import { generationKinds } from './sidebar-generations';
 import { useGenerationControls } from './sidebar-generations.queries';
 
-type Generation = typeof materialGenerationSnapshotSchema.Type;
+type Generation = MaterialGenerationSnapshot;
 
 const failures = {
   auth: 'PracticeGenerationFailureAuth',
@@ -45,7 +42,7 @@ export function PracticeGenerationPage() {
   const { t } = useI18n();
   const { requestId } = useParams({ from: '/practice/generations/$requestId' });
   const search = useSearch({ from: '__root__' });
-  const state = rpc.materials.materialGeneration.useQuery({ requestId });
+  const state = useQuery(orpc.materials.materialGeneration.queryOptions({ input: { requestId } }));
   const generation = state.data;
 
   if (!generation)
@@ -97,7 +94,7 @@ function GeneratedMaterial({
   version: MaterialVersionId;
 }) {
   const { t } = useI18n();
-  const state = rpc.materials.version.useQuery({ id: version });
+  const state = useQuery(orpc.materials.version.queryOptions({ input: { id: version } }));
   const search = { project: String(generation.projectId) };
 
   if (state.data)

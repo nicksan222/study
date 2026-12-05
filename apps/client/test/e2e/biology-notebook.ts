@@ -1,7 +1,7 @@
-import { plainBlock } from '@study/contracts';
-import type { test } from '@study/testing';
+import { plainBlock } from '@study/server/api';
 
 import { createNotes } from './fixtures/biology.ts';
+import type { BrowserFixtures } from './harness/index.ts';
 
 const respiration = [
   '## Lecture 7: from glucose to ATP',
@@ -54,11 +54,11 @@ const extracted = {
  * lecture and, unless a plain body replaces it, carries the structured lecture and named sections.
  */
 export async function seedBiology(
-  { rpc, study }: Pick<test.browser.Context, 'rpc' | 'study'>,
+  { rpc, study }: Pick<BrowserFixtures, 'rpc' | 'study'>,
   body?: string
 ) {
-  study.notes.connectAccount();
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  await study.notes.connect();
+  const project = await rpc.client.projects.create({ name: 'Biology' });
   const opened = (
     await createNotes(rpc, project.id, [
       ...neighbours,
@@ -71,29 +71,27 @@ export async function seedBiology(
   for (const [text, title] of body === undefined ? sections : []) {
     const pending = study.notes.capture(text, title);
 
-    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: opened.id, text }));
+    await rpc.client.notes.postMessage({ noteId: opened.id, text });
     await pending.naming.called;
     pending.naming.release();
   }
 
-  await rpc.runPromise(
-    rpc.client['pages.create']({
-      createKey: crypto.randomUUID(),
-      projectId: project.id,
-      noteId: opened.id,
-      title: 'Lecture 7.pdf',
-      document: {
-        blocks: [
-          plainBlock('paragraph', 'Glycolysis, the Krebs cycle and the electron transport chain.', {
-            type: 'authored'
-          })
-        ],
-        meta: extracted
-      },
-      inputs: [],
-      citations: []
-    })
-  );
+  await rpc.client.pages.create({
+    createKey: crypto.randomUUID(),
+    projectId: project.id,
+    noteId: opened.id,
+    title: 'Lecture 7.pdf',
+    document: {
+      blocks: [
+        plainBlock('paragraph', 'Glycolysis, the Krebs cycle and the electron transport chain.', {
+          type: 'authored'
+        })
+      ],
+      meta: extracted
+    },
+    inputs: [],
+    citations: []
+  });
 
   return {
     projectId: project.id,

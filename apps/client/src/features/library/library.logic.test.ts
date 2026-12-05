@@ -1,12 +1,11 @@
-import { projectIdSchema, materialSummarySchema } from '@study/contracts';
-import { test } from '@study/testing';
-import { Schema } from 'effect';
+import { projectIdSchema, materialSummarySchema } from '@study/server/api';
+import { test } from 'vite-plus/test';
 
 import { libraryItems } from './library.logic';
 
-test.unit.stable('filters practice materials by project and orders newest first', ({ expect }) => {
-  const project = Schema.decodeUnknownSync(projectIdSchema)(1n);
-  const materials = Schema.decodeUnknownSync(Schema.Array(materialSummarySchema))(
+test('filters practice materials by project and orders newest first', ({ expect }) => {
+  const project = projectIdSchema.parse(1n);
+  const materials = materialSummarySchema.array().parse(
     [
       { id: 20n, projectIds: [1n], kind: 'quiz', title: 'Map', updated_at: 3n },
       { id: 21n, projectIds: [1n], kind: 'flashcards', title: 'Cards', updated_at: 4n },

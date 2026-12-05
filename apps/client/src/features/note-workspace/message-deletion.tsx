@@ -1,13 +1,13 @@
-import type { VersionId, ChatMessage } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { RemoveFromPageIcon, DeleteIcon } from '@study/icons';
+import type { VersionId, ChatMessage } from '@study/server/api';
 import { DangerDialog, IconButton, Notebook } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { NoteError } from './status';
 
@@ -30,16 +30,18 @@ export function MessageDeletion({
   const { t } = useI18n();
   const [target, setTarget] = useState<'item' | VersionId>();
   const last = message.versions.filter((version) => version.status === 'complete').length < 2;
-  const remove = usePromiseMutation(async (intent: 'item' | VersionId) => {
-    if (intent === 'item') {
-      await rpc.notes.deleteMessage.call({ id: message.id });
-      onDeleted?.();
-    } else {
-      await rpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: intent });
-      onVersionDeleted?.();
-    }
+  const remove = useMutation({
+    mutationFn: async (intent: 'item' | VersionId) => {
+      if (intent === 'item') {
+        await orpc.notes.deleteMessage.call({ id: message.id });
+        onDeleted?.();
+      } else {
+        await orpc.notes.deleteMessageVersion.call({ messageId: message.id, versionId: intent });
+        onVersionDeleted?.();
+      }
 
-    setTarget(undefined);
+      setTarget(undefined);
+    }
   });
   const item = target === 'item';
   const label = t(item ? 'NoteDeleteItem' : 'NoteDeleteVersion');
@@ -102,7 +104,7 @@ export function MessageDeletion({
           label: t('DeleteConfirmationInstruction', { word: t('DeleteConfirmationWord') })
         }}
         onConfirm={() => {
-          if (target !== undefined) void remove.mutate(target).catch(() => {});
+          if (target !== undefined) remove.mutate(target);
         }}
       >
         {remove.error && <NoteError error={remove.error} />}

@@ -1,18 +1,18 @@
-import type { WrittenExamInput } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { WrittenExamInput } from '@study/server/api';
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
-import { useNativeAction } from '#client/lib/effect/native.ts';
+import { orpc } from '#client/lib/api/index.ts';
 
 export type TrackExamRequest = (controller: AbortController | undefined) => void;
 
 /** Abort an exam request when its owning screen goes away. */
 export function useWrittenExamRequest(track?: TrackExamRequest) {
   const active = useRef<AbortController | undefined>(undefined);
-  const action = useNativeAction(
-    ({ input, signal }: { input: WrittenExamInput; signal: AbortSignal }) =>
-      rpc.materials.writtenExam.call(input, { signal })
-  );
+  const request = useMutation({
+    mutationFn: ({ input, signal }: { input: WrittenExamInput; signal: AbortSignal }) =>
+      orpc.materials.writtenExam.call(input, { signal })
+  });
 
   useEffect(() => () => active.current?.abort(), []);
 
@@ -23,10 +23,10 @@ export function useWrittenExamRequest(track?: TrackExamRequest) {
 
     active.current = controller;
     track?.(controller);
-    action.reset();
+    request.reset();
 
     try {
-      const result = await action.mutateAsync({ input, signal: controller.signal });
+      const result = await request.mutateAsync({ input, signal: controller.signal });
 
       return controller.signal.aborted ? undefined : result;
     } catch {
@@ -37,5 +37,5 @@ export function useWrittenExamRequest(track?: TrackExamRequest) {
     }
   };
 
-  return { ...action, run, busy: () => active.current !== undefined };
+  return { ...request, run, busy: () => active.current !== undefined };
 }

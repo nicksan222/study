@@ -1,5 +1,4 @@
-import { testPolicy } from '@study/testing';
-import { spawnScopedProcess } from '@study/testing/process';
+import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 
 const repetitions = Number(process.argv[2] ?? 3);
 

@@ -1,15 +1,15 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import { StudyError } from '@study/contracts';
-import type { NoteId, MessageId, VersionId, chatMessageSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import { useContext, useRef } from 'react';
+import { StudyError } from '@study/server/api';
+import type { NoteId, MessageId, VersionId, ChatMessage } from '@study/server/api';
+import { useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useMessageConversion } from './conversion.queries';
 import type { EditPosition } from './edit-position';
+import { localFamily, useLocalCell } from './local-state';
 import {
   activateVersion,
   ask,
@@ -19,7 +19,7 @@ import {
 } from './note-workspace.queries';
 import type { AskInput } from './note-workspace.queries';
 
-type Message = typeof chatMessageSchema.Type;
+type Message = ChatMessage;
 
 type Action = 'edit' | 'ask' | 'answer' | 'improve' | 'summarize' | 'instruction' | 'activate';
 
@@ -60,9 +60,7 @@ type State = {
   reviewed?: boolean;
 };
 
-const actionDraft = Atom.family((_key: string) =>
-  Atom.make<State>({ text: '', instruction: '' }).pipe(Atom.keepAlive)
-);
+const actionDraft = localFamily((_key: string): State => ({ text: '', instruction: '' }));
 
 export const messageActionDraft = (noteId: NoteId, messageId: MessageId) =>
   actionDraft(`${noteId}:${messageId}`);
@@ -80,15 +78,15 @@ export function useMessageActions({
   const { t, locale } = useI18n();
   const readiness = useAiReadiness('medium');
   const conversion = useMessageConversion(message, versionId);
-  const cache = useContext(RegistryContext);
-  const atom = messageActionDraft(message.noteId, message.id);
-  const draft = useAtomValue(atom);
+  const cell = messageActionDraft(message.noteId, message.id);
+  const draft = useLocalCell(cell);
   const editor = useRef<HTMLElement>(null);
   const origin = useRef<HTMLDivElement>(null);
   const launcher = useRef<HTMLElement | null>(null);
-  const patch = (value: Partial<State>) =>
-    cache.update(atom, (previous) => ({ ...previous, ...value }));
-  const selection = rpc.notes.noteSelection.useQuery({ noteId: message.noteId });
+  const patch = (value: Partial<State>) => cell.update((previous) => ({ ...previous, ...value }));
+  const selection = useQuery(
+    orpc.notes.noteSelection.queryOptions({ input: { noteId: message.noteId } })
+  );
   const version = message.versions.find((item) => item.id === versionId);
   const active = versionId === message.activeVersionId;
   const blocked = !!draft.attempt || !!draft.pending || version?.status !== 'complete';
@@ -104,7 +102,7 @@ export function useMessageActions({
       requestId = (await ask(attempt.askInput!)).requestId;
     } else {
       // These APIs target a message's active version, never a historical version.
-      const latest = await rpc.notes.message.read({ id: message.id });
+      const latest = await orpc.notes.message.call({ id: message.id });
 
       if (attempt.action !== 'activate' && latest.activeVersionId !== attempt.versionId)
         throw new StudyError('invalid_input', 'Active message version changed');
@@ -127,7 +125,7 @@ export function useMessageActions({
   }
 
   async function execute(attempt: Attempt) {
-    if (cache.get(atom).pending || (requiresAi(attempt.action) && readiness !== 'ready')) return;
+    if (cell.get().pending || (requiresAi(attempt.action) && readiness !== 'ready')) return;
 
     patch({
       pending: true,
@@ -256,7 +254,7 @@ export function useMessageActions({
 
   async function review() {
     try {
-      const latest = await rpc.notes.message.read({ id: message.id });
+      const latest = await orpc.notes.message.call({ id: message.id });
       const current = latest.versions.find((item) => item.id === latest.activeVersionId);
 
       patch({

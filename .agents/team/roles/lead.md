@@ -6,7 +6,6 @@ Before the matching work, you MUST read:
 
 - `.agents/skills/graphify/SKILL.md` before tracing code relationships.
 - `.agents/skills/desktop-ui/SKILL.md` before directing or changing desktop UI.
-- The installed `impeccable` plugin skill before directing a visible desktop change.
 - `.agents/skills/sqlite-persistence/SKILL.md` before database changes.
 - `.agents/skills/ci-and-devcontainer/SKILL.md` before CI, releases or devcontainer changes.
 - `.agents/skills/see-the-app/SKILL.md` before using the real app.
@@ -24,7 +23,7 @@ not a mandatory sequence of approvals for every change. Resolve disagreements us
 requirements and evidence; do not send the same question to the whole team.
 
 For visible UI changes, ask QA for a bounded design check with the real app and
-Impeccable; use its findings alongside functional verification.
+use its findings alongside functional verification.
 
 Own integration, the final `bun run check`, and communication with the user. Follow the
 request-to-PR handoff in the team brief: start `pr-maker` at delivery, give it exclusive

@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { MessageScrollerLayout, WorkspaceDeskSurface as Desk, WorkspaceSurface } from '@study/ui';
 
 import { AssistantThread, AssistantComposer } from './chat';

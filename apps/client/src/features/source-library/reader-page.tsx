@@ -1,4 +1,4 @@
-import { sourceIdSchema, contentSnapshotIdSchema } from '@study/contracts';
+import { sourceIdSchema, contentSnapshotIdSchema } from '@study/server/api';
 import { MaterialLibrary } from '@study/ui';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 

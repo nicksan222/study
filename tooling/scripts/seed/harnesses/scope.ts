@@ -1,5 +1,5 @@
-import type { ProjectId } from '@study/contracts';
-import type { DbTransaction } from '@study/db';
+import type { ProjectId } from '@study/server/api';
+import type { DbTransaction } from '@study/server/testing/seed';
 
 import type { SeedSummary } from '../types.ts';
 

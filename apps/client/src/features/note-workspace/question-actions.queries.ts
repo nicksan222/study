@@ -1,28 +1,28 @@
-import { isRetryable } from '@study/contracts';
-import type { VersionId, ChatMessage, executionSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { isRetryable } from '@study/server/api';
+import type { VersionId, ChatMessage, Execution } from '@study/server/api';
+import { useQuery, useMutation, skipToken } from '@tanstack/react-query';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 
 /** Shares version-bound question mutations and polls only active answer executions. */
 export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
   const readiness = useAiReadiness('medium');
   const target = { messageId: message.id, expectedActiveVersionId: versionId };
-  const answerOperation = rpc.notes.answerQuestion.useMutation();
-  const markOperation = rpc.notes.setMessageKind.useMutation();
-  const restoreOperation = rpc.notes.setItemArchived.useMutation();
+  const answerOperation = useMutation(orpc.notes.answerQuestion.mutationOptions());
+  const markOperation = useMutation(orpc.notes.setMessageKind.mutationOptions());
+  const restoreOperation = useMutation(orpc.notes.setItemArchived.mutationOptions());
   const answer = {
     ...answerOperation,
     mutate: () => {
-      void answerOperation.mutate(questionAnswerTarget(message, versionId)).catch(() => {});
+      answerOperation.mutate(questionAnswerTarget(message, versionId));
     }
   };
   const mark = {
     ...markOperation,
     variables: markOperation.variables?.kind,
     mutate: (kind: 'note' | 'question') => {
-      void markOperation.mutate({ ...target, kind }).catch(() => {});
+      markOperation.mutate({ ...target, kind });
     }
   };
   const restore = {
@@ -31,9 +31,11 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
       const id = message.question?.answerMessageId;
 
       if (id)
-        void restoreOperation
-          .mutate({ noteId: message.noteId, target: { kind: 'message', id }, archived: false })
-          .catch(() => {});
+        restoreOperation.mutate({
+          noteId: message.noteId,
+          target: { kind: 'message', id },
+          archived: false
+        });
     }
   };
   const state = questionActionState(
@@ -42,8 +44,10 @@ export function useQuestionActions(message: ChatMessage, versionId: VersionId) {
     [answer, mark, restore].some((action) => action.isPending)
   );
   const requestId = state.question?.answerRequestId;
-  const executionPage = rpc.workflows.executions.useQuery(
-    requestId ? { correlationId: requestId, limit: 30 } : undefined
+  const executionPage = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: requestId ? { correlationId: requestId, limit: 30 } : skipToken
+    })
   );
   const execution = { ...executionPage, data: executionPage.data?.items[0] };
   const canRetry = answerExecutionRetryable(execution.data);
@@ -145,6 +149,6 @@ function questionRetryNeedsAi(
   return !!answer.error || (!!mark.error && mark.variables === 'question');
 }
 
-function answerExecutionRetryable(execution: typeof executionSchema.Type | undefined) {
+function answerExecutionRetryable(execution: Execution | undefined) {
   return execution?.outcome === 'failure' || execution?.status === 'cancelled';
 }

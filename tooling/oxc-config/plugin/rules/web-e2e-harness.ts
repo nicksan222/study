@@ -5,14 +5,14 @@
  * │ Prevents:                                                                                │
  * │ apps/client/test/e2e code outside harness/ owning browser/server resources, mocking      │
  * │ requests, using fixed waits, DOM handles/coordinate shortcuts or forced locator actions. │
- * │ Specs use test.browser.stable, behavior names and awaited named screenshots.             │
+ * │ Specs use test, behavior names and awaited named screenshots.             │
  * │ ready callback returns or awaits an expect matcher. Alias tracking is intentionally      │
  * │ static.                                                                                  │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │ // apps/client/test/e2e/example.test.ts                                                  │
- * │ import { test } from '@study/testing';                                                   │
- * │ test.browser.stable('Notes', async ({ page, expectScreenshot, expect }) => {             │
+ * │ import { test } from './harness/index.ts';                                                   │
+ * │ test('Notes', async ({ page, expectScreenshot, expect }) => {             │
  * │ await expectScreenshot('ready', { target: 'viewport',                                    │
  * │ ready: () => expect(page.getByRole('heading')).toBeVisible() });                         │
  * │ });                                                                                      │
@@ -25,7 +25,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { moduleEdges } from '../architecture-imports.ts';
+import { importedValue, moduleEdges } from '../architecture-imports.ts';
 import {
   binding,
   constantAliasValue,
@@ -33,8 +33,9 @@ import {
   enterNode,
   memberName
 } from '../lexical-bindings.ts';
-import { walk } from './effect-lifecycle-syntax.ts';
-import { resolveValue } from './module-factories.ts';
+import { resolveValue } from '../module-values.ts';
+import { walk } from '../syntax.ts';
+import { browserHarnessEntry } from '../test-owners.ts';
 
 function fields(node: any): any[] {
   return node?.type === 'ObjectExpression' ? node.properties : [];
@@ -350,30 +351,33 @@ export default defineRule({
     const edges = moduleEdges(context, (node, source, typeOnly) => {
       if (!source || typeOnly) return;
 
-      if (
-        source === '@study/testing' &&
-        (node.type !== 'ImportDeclaration' ||
+      if (browserHarnessEntry(filename, source)) {
+        if (
+          node.type !== 'ImportDeclaration' ||
           node.specifiers.some(
             (part: any) =>
               part.type !== 'ImportSpecifier' ||
               part.imported?.name !== 'test' ||
               part.local?.name !== 'test'
-          ))
-      )
-        context.report({
-          node,
-          message:
-            'Import only test from @study/testing; aliases, reexports and dynamic imports are forbidden in journeys.'
-        });
+          )
+        )
+          context.report({
+            node,
+            message: 'Import only the named test fixture directly from the journey harness.'
+          });
 
-      if (/harness\//.test(source))
-        context.report({
-          node,
-          message: 'Journeys use only the public test API and fixtures.'
-        });
+        return;
+      }
+
+      if (/harness\//.test(source)) {
+        context.report({ node, message: 'Journeys use only the public test API and fixtures.' });
+
+        return;
+      }
 
       if (
-        /^(?:playwright(?:-core)?(?:\/|$)|@playwright\/|@study\/db(?:\/|$)|@study\/server(?:\/|$)|vite(?:-plus)?$|node:(?:http|net|child_process|timers(?:\/promises)?))/.test(
+        source !== '@study/server/api' &&
+        /^(?:playwright(?:-core)?(?:\/|$)|@playwright\/|@study\/server(?:\/|$)|vite(?:-plus)?$|node:(?:http|net|child_process|timers(?:\/promises)?))/.test(
           source
         )
       )
@@ -383,61 +387,28 @@ export default defineRule({
         });
     });
 
-    function canonical(node: any): boolean {
-      const declaration = binding(context, node)?.defs[0]?.node;
+    let journeys = 0;
 
-      if (declaration?.type !== 'ImportSpecifier') return false;
+    function registration(node: any): boolean {
+      const test = importedValue(context, node.callee);
 
-      return (
-        declaration.imported?.name === 'test' &&
-        declaration.parent?.source?.value === '@study/testing'
+      return Boolean(
+        test &&
+        browserHarnessEntry(filename, test.source) &&
+        /^test(?:\.(?:only|skip|fixme|fail))?$/.test(test.name)
       );
     }
 
-    function root(node: any): any {
-      if (node?.type === 'CallExpression') return root(node.callee);
+    function directRegistration(node: any): boolean {
+      const callee = node.callee;
+      const declaration = binding(context, callee)?.defs[0]?.node;
 
-      if (node?.type === 'MemberExpression') return root(node.object);
-
-      return node;
-    }
-
-    function registrationMethod(node: any): string | undefined {
-      if (node?.type === 'CallExpression') return registrationMethod(node.callee);
-
-      const method = memberName(node);
-
-      if (['each', 'for', 'concurrent'].includes(method ?? ''))
-        return registrationMethod(node.object);
-
-      return method;
-    }
-
-    function browserRegistration(node: any): boolean {
-      while (node?.type === 'CallExpression') node = node.callee;
-
-      while (node?.type === 'MemberExpression') {
-        if (memberName(node) === 'browser') return true;
-
-        node = node.object;
-      }
-
-      return false;
-    }
-
-    function registration(node: any): boolean {
-      const owner = root(node.callee);
-
-      // Native fixture configuration does not register a browser journey.
-      if (memberName(node.callee) === 'use' && canonical(owner)) return false;
-
-      return canonical(owner) && browserRegistration(node.callee) && journeyRegistration(node);
-    }
-
-    function journeyRegistration(node: any): boolean {
       return (
-        registrationMethod(node.callee) === 'stable' &&
-        !(node.parent?.type === 'CallExpression' && node.parent.callee === node)
+        callee.type === 'Identifier' &&
+        callee.name === 'test' &&
+        declaration?.type === 'ImportSpecifier' &&
+        declaration.imported?.name === 'test' &&
+        browserHarnessEntry(filename, declaration.parent?.source?.value ?? '')
       );
     }
 
@@ -451,6 +422,13 @@ export default defineRule({
             node,
             message:
               'Name journey files after behavior, like plain-note.test.ts; workflow IDs belong in the local tracker.'
+          });
+      },
+      'Program:exit'(node: any) {
+        if (spec && journeys === 0)
+          context.report({
+            node,
+            message: 'Declare a browser journey directly with the Playwright test fixture.'
           });
       },
       MemberExpression(node: any) {
@@ -517,11 +495,12 @@ export default defineRule({
 
         if (!spec || !registration(node)) return;
 
-        if (!canonical(root(node.callee))) {
+        journeys++;
+
+        if (!directRegistration(node)) {
           context.report({
             node,
-            message:
-              'Declare every browser journey directly with test.browser.stable from @study/testing.'
+            message: 'Declare every browser journey directly with test from the journey harness.'
           });
 
           return;

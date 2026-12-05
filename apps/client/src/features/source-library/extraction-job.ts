@@ -1,16 +1,10 @@
-import { isRetryable } from '@study/contracts';
-import type {
-  executionSchema,
-  importCapabilitySchema,
-  sourceProcessingJobSchema
-} from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
+import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
+import type { Execution, ImportCapability, SourceProcessingJob } from '@study/server/api';
 
-type Execution = typeof executionSchema.Type;
+type Processing = SourceProcessingJob;
 
-type Processing = typeof sourceProcessingJobSchema.Type;
-
-type Capability = typeof importCapabilitySchema.Type;
+type Capability = ImportCapability;
 
 const statusLabels = {
   loading: 'MaterialExtractionLoading',
@@ -57,8 +51,6 @@ export function isPublished(processing: Processing | undefined) {
 
 function executionStatus(execution: Execution): Status {
   if (execution.status === 'cancelled' || execution.failureKind === 'cancelled') return 'cancelled';
-
-  if (execution.status === 'blocked') return 'unavailable';
 
   if (execution.outcome === 'failure')
     return execution.failureKind === 'unsupported' ? 'unsupported' : 'failed';
@@ -107,7 +99,7 @@ function isExtractionRetryable(kind: Execution['failureKind']) {
 
 function retryRevision(status: Status, { processing, execution, capability }: JobInput) {
   // Retrying ingestion would discard the original operation for a failed correction.
-  if (!processing || execution?.workflow !== 'source-ingestion/v1') return;
+  if (!processing || execution?.workflow !== sourceIngestionWorkflow) return;
 
   if (status === 'cancelled') return processing.revision;
 
@@ -124,7 +116,7 @@ function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
 
   if (status === 'unsupported' && !execution) return 'MaterialExtractionNoDecoder';
 
-  if (status === 'running' && execution?.workflow === 'source-correction/v1')
+  if (status === 'running' && execution?.workflow === sourceCorrectionWorkflow)
     return 'MaterialCorrectionRunning';
 
   return statusLabels[status];

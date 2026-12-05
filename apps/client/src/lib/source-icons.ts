@@ -1,4 +1,3 @@
-import type { SourceKind } from '@study/contracts';
 import {
   AudioSourceIcon,
   VideoSourceIcon,
@@ -14,6 +13,7 @@ import {
   FileSourceIcon
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
+import type { SourceKind } from '@study/server/api';
 
 export const sourceIcons = {
   audio: AudioSourceIcon,

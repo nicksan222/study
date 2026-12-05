@@ -1,7 +1,8 @@
-import type { ConcurrencySettings } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ConcurrencySettings } from '@study/server/api';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { client, orpc } from '#client/lib/api/index.ts';
 import {
   useSettingsAutosave,
   validSettingsNumber,
@@ -13,12 +14,12 @@ type ConcurrencyField = keyof ConcurrencySettings;
 const bounds = { maxConcurrentAi: { min: 1, max: 8 }, maxQueuedAi: { min: 0, max: 64 } } as const;
 
 export function usePerformanceSettings() {
-  const query = rpc.settings.concurrencySettings.useQuery({});
+  const query = useQuery(orpc.settings.concurrencySettings.queryOptions({ input: {} }));
   const [drafts, setDrafts] = useState<Partial<Record<ConcurrencyField, string>>>({});
-  const mutation = rpc.settings.saveConcurrencySettings.useMutation();
+  const mutation = useMutation(orpc.settings.saveConcurrencySettings.mutationOptions());
 
   const autosave = useSettingsAutosave(
-    () => rpc.settings.concurrencySettings.read({}),
+    () => client.settings.concurrencySettings({}),
     mutation.mutateAsync
   );
 

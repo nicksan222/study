@@ -1,7 +1,8 @@
 /** @file Tests the plain-language details and results of Assistant tool calls. */
 
 import { createLocalization } from '@study/localization';
-import { test } from '@study/testing';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { createdPage, toolContext, toolDetail, toolResult } from './tool-details.ts';
 
@@ -21,7 +22,7 @@ const update = {
   output: json({ newCardsPerDay: 20 })
 } as const;
 
-test.unit.stable('tool calls read as what they read or changed', ({ expect }) => {
+test('tool calls read as what they read or changed', ({ expect }) => {
   const english = createLocalization('english');
   const italian = createLocalization('italian');
   const subjects = {
@@ -38,7 +39,7 @@ test.unit.stable('tool calls read as what they read or changed', ({ expect }) =>
   expect(toolDetail({ toolName: 'unknown_tool', status: 'running' }, [], english)).toBeUndefined();
 });
 
-test.unit.stable('only completed changes say they were saved', ({ expect }) => {
+test('only completed changes say they were saved', ({ expect }) => {
   const english = createLocalization('english');
   const italian = createLocalization('italian');
 
@@ -48,7 +49,7 @@ test.unit.stable('only completed changes say they were saved', ({ expect }) => {
   expect(toolResult(settings, 'review', english)).toBe('review');
 });
 
-test.unit.stable('completed reads and changes become chat context', ({ expect }) => {
+test('completed reads and changes become chat context', ({ expect }) => {
   const read = {
     toolName: 'read_page',
     status: 'completed',
@@ -70,7 +71,7 @@ test.unit.stable('completed reads and changes become chat context', ({ expect })
   expect(toolContext(settings)).toBeUndefined();
 });
 
-test.unit.stable('a completed page creation names the page it made', ({ expect }) => {
+test('a completed page creation names the page it made', ({ expect }) => {
   const create = {
     toolName: 'create_page',
     status: 'completed',

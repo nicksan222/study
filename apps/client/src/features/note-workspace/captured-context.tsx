@@ -1,6 +1,3 @@
-import { selectionReferenceKey } from '@study/contracts';
-import type { runSelectionContextSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import {
   PageIcon,
   PrivateContextIcon,
@@ -9,8 +6,12 @@ import {
   AssistantMessageIcon,
   MessageAuthorIcon
 } from '@study/icons';
+import { selectionReferenceKey } from '@study/server/api';
+import type { RunSelectionContext } from '@study/server/api';
 import { Loading, Notebook, RichNoteContent } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
@@ -18,7 +19,9 @@ import { NoteReadError } from './status';
 
 export function CapturedContext({ requestId }: { requestId: string }) {
   const { t } = useI18n();
-  const state = rpc.notes.inspectNoteContext.useQuery({ requestId: requestId });
+  const state = useQuery(
+    orpc.notes.inspectNoteContext.queryOptions({ input: { requestId: requestId } })
+  );
   const context = state.isError ? undefined : state.data;
 
   return (
@@ -30,7 +33,7 @@ export function CapturedContext({ requestId }: { requestId: string }) {
   );
 }
 
-function ContextSnapshot({ context }: { context: typeof runSelectionContextSchema.Type }) {
+function ContextSnapshot({ context }: { context: RunSelectionContext }) {
   const { t } = useI18n();
 
   return (

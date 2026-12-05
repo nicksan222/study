@@ -48,12 +48,43 @@
     "mode": "mild",
     "minTokens": 50,
     "minLines": 5,
-    "minOccurrences": 2,
-    // The 51-token open-answer join belongs to two independent feature stores.
-    // Sharing it would expose a private store or move domain queries into @study/db.
-    // This exact content/count exception expires if either query or copy count changes.
-    "ignoredClones": ["dup:328fd34f:2"]
+    "minOccurrences": 2
   },
+  // The workflow engine calls runners and storage via these public interfaces.
+  // Model providers and tier-specific agents are dispatched polymorphically.
+  "usedClassMembers": [
+    { "implements": "WorkflowRunner", "members": ["run"] },
+    {
+      "implements": "WorkflowStore",
+      "members": [
+        "create",
+        "createInTransaction",
+        "get",
+        "list",
+        "requestCancel",
+        "reopen",
+        "delete",
+        "signal",
+        "signalInTransaction",
+        "signals",
+        "purge",
+        "saveSchedule",
+        "getSchedule",
+        "listSchedules",
+        "deleteSchedule",
+        "claimSchedules",
+        "writeSchedule",
+        "claim",
+        "renew",
+        "write"
+      ]
+    },
+    {
+      "implements": "ModelV4",
+      "members": ["specificationVersion", "provider", "supportedUrls", "doGenerate", "doStream"]
+    },
+    { "extends": "TransformSuggestionAgent", "members": ["name"] }
+  ],
   "boundaries": {
     "zones": [
       {
@@ -61,21 +92,21 @@
         // Public fixture facets are test code; Oxlint prohibits production imports.
         "patterns": [
           "**/*.test.*",
+          "**/*.spec.{ts,tsx}",
           "**/test/**",
           "**/tests/**",
-          "packages/testing/**",
-          "packages/db/src/testing.ts",
-          "packages/contracts/src/testing.ts",
-          "packages/contracts/src/react-testing.ts"
+          "apps/server/src/core/workflows/testing/**"
         ]
       },
       {
         "name": "contracts",
-        "patterns": ["packages/contracts/src/**"]
-      },
-      {
-        "name": "integrations",
-        "patterns": ["packages/integrations/src/**"]
+        "patterns": [
+          "apps/server/src/api/**",
+          "apps/server/src/**/*.contract.ts",
+          "apps/server/src/**/dto/*.dto.ts",
+          "apps/server/src/**/entities/*.entity.ts",
+          "apps/server/src/**/*.shared.ts"
+        ]
       },
       {
         "name": "theme",
@@ -93,25 +124,18 @@
         "name": "ui",
         "patterns": ["packages/ui/src/**"]
       },
+      // Earlier zones win: core and the composition root are carved out before features.
       {
-        "name": "db",
-        "patterns": ["packages/db/src/**"]
+        "name": "server-core",
+        "patterns": ["apps/server/src/core/**"]
       },
       {
-        "name": "server-client",
-        "patterns": ["apps/server/src/client/**"]
-      },
-      {
-        "name": "server-platform",
-        "patterns": ["apps/server/src/platform/**"]
+        "name": "server-app",
+        "patterns": ["apps/server/src/*.ts"]
       },
       {
         "name": "server-features",
-        "patterns": ["apps/server/src/features/**"]
-      },
-      {
-        "name": "server-runtime",
-        "patterns": ["apps/server/src/runtime/**"]
+        "patterns": ["apps/server/src/*/**"]
       },
       {
         "name": "client",
@@ -137,15 +161,11 @@
     "rules": [
       {
         "from": "contracts",
-        "allow": []
-      },
-      {
-        "from": "integrations",
-        "allow": ["contracts"]
+        "allow": ["theme"]
       },
       {
         "from": "theme",
-        "allow": ["contracts"]
+        "allow": []
       },
       {
         "from": "localization",
@@ -160,36 +180,20 @@
         "allow": ["theme", "icons"]
       },
       {
-        "from": "db",
-        "allow": ["contracts", "theme"]
-      },
-      {
-        "from": "server-client",
-        "allow": ["contracts"]
-      },
-      {
-        "from": "server-platform",
-        "allow": ["contracts", "db", "localization", "theme"]
+        "from": "server-core",
+        "allow": ["contracts", "localization", "theme"]
       },
       {
         "from": "server-features",
-        "allow": ["server-platform", "contracts", "db", "localization", "theme", "integrations"]
+        "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
-        "from": "server-runtime",
-        "allow": [
-          "server-platform",
-          "server-features",
-          "server-client",
-          "contracts",
-          "db",
-          "localization",
-          "theme"
-        ]
+        "from": "server-app",
+        "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
         "from": "client",
-        "allow": ["server-client", "contracts", "ui", "icons", "localization", "theme"]
+        "allow": ["contracts", "ui", "icons", "localization", "theme"]
       },
       {
         "from": "landing",
@@ -200,16 +204,13 @@
         "allow": [
           "tests",
           "contracts",
-          "integrations",
           "theme",
           "localization",
           "ui",
           "icons",
-          "db",
-          "server-client",
-          "server-platform",
+          "server-core",
+          "server-app",
           "server-features",
-          "server-runtime",
           "client",
           "landing",
           "tooling"
@@ -224,11 +225,9 @@
           "localization",
           "ui",
           "icons",
-          "db",
-          "server-client",
-          "server-platform",
+          "server-core",
+          "server-app",
           "server-features",
-          "server-runtime",
           "client",
           "landing",
           "tooling"
@@ -242,15 +241,15 @@
   // Astro's native compiler consumes this pinned transitive runtime without a source import.
   "ignoreDependencies": ["@emnapi/runtime"],
   "entry": [
-    // The client HTML application is a runtime root.
-    "apps/client/src/main.tsx",
+    // Bun loads this module before the Nest CLI starts.
+    "tooling/nest-schematics/nest-typescript.preload.ts",
+    // The release smoke test pipes this program into the packaged Bun executable.
+    "tooling/scripts/release/probe-runtime.ts",
+    // The speech worker is spawned by path.
+    "apps/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",
-    "packages/testing/test/api.types.ts",
-    "packages/testing/test/vitest.types.ts",
     // Compile-only fixture boundaries are checked by their environment-specific tsconfigs.
-    "apps/server/test/testing/scenarios.types.ts",
     "apps/client/test/e2e/harness/fixtures.types.ts",
-    "apps/server/test/testing/automatic-fixture-scenario.ts",
     "tooling/testing/integrations/run.ts",
     // Explicit opt-in real speech integration runner; models are supplied by the caller.
     "tooling/testing/voice/native.integration.ts"
@@ -258,13 +257,25 @@
   // Oxlint loads this plugin from the specifier in tooling/oxc-config/lint.ts.
   "framework": [
     {
+      "name": "study-nest-schematics",
+      "enablers": ["@nestjs/schematics"],
+      // collection.json resolves each "factory" as <role>/index.ts#main.
+      "entryPoints": ["tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts"],
+      "usedExports": [
+        {
+          "pattern": "tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts",
+          "exports": ["main"]
+        }
+      ]
+    },
+    {
       "name": "study-oxlint",
       "enablers": ["vite-plus"],
       "toolingDependencies": ["@stylistic/eslint-plugin"],
       // Test runners consume these default exports as fixture configuration and global setup.
       "configPatterns": [
+        "apps/server/test/testing/dom-environment.ts",
         "apps/client/playwright.config.ts",
-        "apps/server/test/testing/automatic-fixture.config.ts",
         "apps/client/test/e2e/harness/preflight.ts"
       ]
     }

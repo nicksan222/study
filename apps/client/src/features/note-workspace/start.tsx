@@ -1,6 +1,4 @@
-import { RegistryContext, useAtomValue } from '@effect/atom-react';
-import type { NoteId, ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId, ProjectId } from '@study/server/api';
 import {
   Button,
   Loading,
@@ -10,18 +8,19 @@ import {
   WritingSurface,
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
-import { usePromiseMutation } from '#client/lib/study-client/promise-mutation.ts';
 
 import { starterTransfer } from './body-autosave.queries';
+import { useLocalCell } from './local-state';
 import { NoteEditor } from './note-editor';
 import { useNoteList } from './note-reads';
 import {
@@ -39,12 +38,11 @@ type StartInput = { project?: ProjectId; draftKey: string; text: string };
 /** One unsent starter draft is cached independently for each subject. */
 function useStartDraft(project: string | undefined) {
   const draftKey = startDraftKey(project);
-  const cache = useContext(RegistryContext);
 
   useEffect(() => {
-    openStartDraft(cache, project);
-  }, [cache, project]);
-  const draft = { data: useAtomValue(startDraft(draftKey)) };
+    openStartDraft(project);
+  }, [project]);
+  const draft = { data: useLocalCell(startDraft(draftKey)) };
 
   return { draftKey, draft };
 }
@@ -53,7 +51,6 @@ function useStarterNavigation(
   scope: string | undefined,
   submission: ReturnType<typeof useDictationSubmission>
 ) {
-  const cache = useContext(RegistryContext);
   const navigate = useNavigate();
   const router = useRouter();
   const deferred = useRef<{ id: NoteId; scope: string | null } | undefined>(undefined);
@@ -61,7 +58,7 @@ function useStarterNavigation(
   const [navigationError, setNavigationError] = useState<unknown>();
 
   async function select(id: NoteId, project = scope ?? null) {
-    cache.set(creationFlow, { id, scope: project, pending: true });
+    creationFlow.set({ id, scope: project, pending: true });
 
     try {
       await navigate({
@@ -69,11 +66,11 @@ function useStarterNavigation(
         params: { noteId: id },
         search: project ? { project } : {}
       });
-      dismissStartDraft(cache, project ?? undefined);
-      cache.set(creationFlow, {});
+      dismissStartDraft(project ?? undefined);
+      creationFlow.set({});
       setNavigationError(undefined);
     } catch (error) {
-      cache.set(creationFlow, { id, scope: project });
+      creationFlow.set({ id, scope: project });
       setNavigationError(error);
     }
   }
@@ -95,18 +92,18 @@ function useStarterNavigation(
     const location = router.state.location;
     const active = /^\/notes\/?$/.test(location.pathname) && location.search.project === project;
 
-    cache.set(starterTransfer(id), {
+    starterTransfer(id).set({
       submitted: input.text,
-      text: cache.get(startDraft(input.draftKey)) ?? input.text,
+      text: startDraft(input.draftKey).get(),
       focus: active && hasWritingFocus(editor.current)
     });
 
     if (!active) {
-      cache.set(creationFlow, {});
-      dismissStartDraft(cache, project);
+      creationFlow.set({});
+      dismissStartDraft(project);
     } else if (submission.isBlocked()) {
       deferred.current = { id, scope: project ?? null };
-      cache.set(creationFlow, { id, scope: project ?? null });
+      creationFlow.set({ id, scope: project ?? null });
     } else {
       await select(id, project ?? null);
     }
@@ -123,12 +120,11 @@ function hasWritingFocus(editor: HTMLDivElement | null) {
 
 /** Keeps one creation attempt in flight and hands subsequent typing to the new note. */
 function useNoteStart() {
-  const cache = useContext(RegistryContext);
   const search = useSearch({ from: '__root__' });
   const project = searchProjectId(search.project);
   const state = useNoteList(project);
   const { draftKey, draft } = useStartDraft(search.project);
-  const flow = { data: useAtomValue(creationFlow) };
+  const flow = { data: useLocalCell(creationFlow) };
   const [reviewed, setReviewed] = useState(false);
   const submission = useDictationSubmission();
   const { editor, navigationError, openCreated, select } = useStarterNavigation(
@@ -136,43 +132,45 @@ function useNoteStart() {
     submission
   );
 
-  const create = usePromiseMutation(async (input: StartInput) => {
-    setReviewed(false);
+  const create = useMutation({
+    mutationFn: async (input: StartInput) => {
+      setReviewed(false);
 
-    try {
-      // The writing draft becomes the initial version of the notebook body.
-      const created = await rpc.notes.createUntitledNote.call({
-        project: input.project,
-        initialMessage: { text: input.text, notebookBody: true }
-      });
+      try {
+        // The writing draft becomes the initial version of the notebook body.
+        const created = await orpc.notes.createUntitledNote.call({
+          project: input.project,
+          initialMessage: { text: input.text, notebookBody: true }
+        });
 
-      await openCreated(created.id, input);
+        await openCreated(created.id, input);
 
-      return created;
-    } catch (error) {
-      if (toStudyError(error).kind === 'invalid_input') cache.set(creationFlow, {});
+        return created;
+      } catch (error) {
+        if (toStudyError(error).kind === 'invalid_input') creationFlow.set({});
 
-      throw error;
-    } finally {
-      cache.update(creationFlow, (previous) => ({ ...previous, pending: false }));
+        throw error;
+      } finally {
+        creationFlow.update((previous) => ({ ...previous, pending: false }));
+      }
     }
   });
 
   function beginNote() {
-    const current = cache.get(creationFlow);
+    const current = creationFlow.get();
 
     if (current.id || current.uncertain || current.pending || submission.isBlocked()) return;
 
-    cache.set(creationFlow, { uncertain: true, pending: true });
-    const text = cache.get(startDraft(draftKey)) ?? '';
+    creationFlow.set({ uncertain: true, pending: true });
+    const text = startDraft(draftKey).get();
 
     if (!text.trim()) {
-      cache.set(creationFlow, {});
+      creationFlow.set({});
 
       return;
     }
 
-    void create.mutate({ project, draftKey, text }).catch(() => {});
+    create.mutate({ project, draftKey, text });
   }
 
   const blocked = !!flow.data.id || !!flow.data.uncertain || !!create.error;
@@ -187,7 +185,6 @@ function useNoteStart() {
   }, [draft.data, draftKey, blocked, submission.blocked]);
 
   return {
-    cache,
     search,
     project,
     state,
@@ -242,12 +239,11 @@ export function NoteStart() {
                         value={view.draft.data}
                         disabled={!!flow.data.id && flow.data.pending}
                         onChange={(text) => {
-                          view.cache.set(startDraft(view.draftKey), text);
+                          startDraft(view.draftKey).set(text);
                           const { id, scope } = flow.data;
 
                           if (id && scope === (view.search.project ?? null))
-                            view.cache.update(
-                              starterTransfer(id),
+                            starterTransfer(id).update(
                               (pending) => pending && { ...pending, text }
                             );
                         }}
@@ -304,7 +300,7 @@ function CreationStatus({ view }: { view: StartView }) {
 
 function CreationRecovery({ view }: { view: StartView }) {
   const { t } = useI18n();
-  const { flow, state, reviewed, setReviewed, cache, create } = view;
+  const { flow, state, reviewed, setReviewed, create } = view;
 
   return (
     <>
@@ -317,7 +313,7 @@ function CreationRecovery({ view }: { view: StartView }) {
               disabled={state.isFetching}
               onClick={async () => {
                 try {
-                  await rpc.notes.list.read({
+                  await orpc.notes.list.call({
                     project: view.project,
                     limit: 30
                   });
@@ -333,7 +329,7 @@ function CreationRecovery({ view }: { view: StartView }) {
             {reviewed && (
               <Button
                 onClick={() => {
-                  cache.set(creationFlow, {});
+                  creationFlow.set({});
                   create.reset();
                   setReviewed(false);
                 }}

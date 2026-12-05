@@ -1,9 +1,10 @@
-import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { ProjectId } from '@study/server/api';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { useNewSubjectDialog } from '#client/features/collections/index.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import type { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 
@@ -17,7 +18,7 @@ export function useSidebarActions(
   const { open: newSubjectOpen, setOpen: setNewSubjectOpen } = useNewSubjectDialog();
   const [name, setName] = useState('');
   const [actionError, setActionError] = useState(false);
-  const subjectMutation = rpc.projects.create.useMutation();
+  const subjectMutation = useMutation(orpc.projects.create.mutationOptions());
   const creating = subjectMutation.isPending;
   const selectSubject = (id: ProjectId) => {
     setPickerOpen(false);
@@ -46,7 +47,7 @@ export function useSidebarActions(
 
     setActionError(false);
     void subjectMutation
-      .mutate({ name: name.trim() })
+      .mutateAsync({ name: name.trim() })
       .then((created) => {
         setNewSubjectOpen(false);
         setName('');

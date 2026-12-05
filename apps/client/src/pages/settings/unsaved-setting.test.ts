@@ -1,9 +1,9 @@
 import { createLocalization } from '@study/localization';
-import { test } from '@study/testing';
+import { test } from 'vite-plus/test';
 
 import { unsavedSettingDetail } from './unsaved-setting';
 
-test.unit.stable('names the setting and the value it still holds', ({ expect }) => {
+test('names the setting and the value it still holds', ({ expect }) => {
   const english = createLocalization('english');
   const italian = createLocalization('italian');
 

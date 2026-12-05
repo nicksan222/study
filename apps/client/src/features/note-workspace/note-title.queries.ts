@@ -1,19 +1,11 @@
-import type { NoteId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NoteId } from '@study/server/api';
 import { toastManager } from '@study/ui';
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAiReadiness } from '#client/lib/ai-readiness.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-
-export function useNoteTitle(id: NoteId) {
-  const mutation = rpc.notes.rename.useMutation();
-
-  return {
-    ...mutation,
-    mutate: (title: string) => mutation.mutate({ id, title })
-  };
-}
 
 /** Observes durable completion; committed server revisions update the title everywhere. */
 export function useRegenerateNoteTitle(id: NoteId) {
@@ -21,10 +13,11 @@ export function useRegenerateNoteTitle(id: NoteId) {
   const { t } = useI18n();
   const [requestId, setRequestId] = useState<string>();
   const handled = useRef<string | undefined>(undefined);
-  const mutation = rpc.notes.requestTitle.useMutation();
-  const execution = rpc.workflows.executions.useQuery(
-    { correlationId: requestId ?? '', limit: 30 },
-    { enabled: requestId !== undefined }
+  const mutation = useMutation(orpc.notes.requestTitle.mutationOptions());
+  const execution = useQuery(
+    orpc.workflows.executions.queryOptions({
+      input: requestId === undefined ? skipToken : { correlationId: requestId, limit: 30 }
+    })
   );
   const completed = execution.data?.items.find(
     (item) => item.status === 'completed' || item.status === 'cancelled'
@@ -54,7 +47,10 @@ export function useRegenerateNoteTitle(id: NoteId) {
     regenerate: () => {
       if (readiness !== 'ready' || pending) return;
 
-      void mutation.mutate({ noteId: id }).then((value) => setRequestId(value.requestId), report);
+      mutation.mutate(
+        { noteId: id },
+        { onSuccess: (value) => setRequestId(value.requestId), onError: report }
+      );
     }
   };
 }

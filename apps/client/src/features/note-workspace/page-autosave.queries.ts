@@ -1,29 +1,27 @@
-import { RegistryContext, useAtomInitialValues, useAtomValue } from '@effect/atom-react';
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import type {
   NoteId,
   MessageId,
   VersionId,
   ChatMessage,
-  postMessageInputSchema,
-  editMessageInputSchema
-} from '@study/contracts';
-import { rpc } from '@study/contracts/react';
-import { Atom } from 'effect/reactivity';
-import type { AtomRegistry } from 'effect/reactivity';
-import { useContext, useEffect, useMemo, useRef } from 'react';
+  PostMessageInput,
+  EditMessageInput
+} from '@study/server/api';
+import { useEffect, useMemo, useRef } from 'react';
 
-import { toStudyError } from '#client/lib/study-client/errors.ts';
-import { repeatRequest } from '#client/lib/study-client/repeat-request.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
+import { repeatRequest } from '#client/lib/repeat-request.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
+
+import { localFamily, useLocalCell } from './local-state';
 
 export type PageTarget =
   | { kind: 'new'; captureKey: string; text?: string }
   | { kind: 'message'; message: ChatMessage };
 
 type Write =
-  | { kind: 'create'; input: typeof postMessageInputSchema.Type }
-  | { kind: 'edit'; input: typeof editMessageInputSchema.Type };
+  | { kind: 'create'; input: PostMessageInput }
+  | { kind: 'edit'; input: EditMessageInput };
 
 type PageDraft = {
   text: string;
@@ -44,11 +42,9 @@ export function pageIdentity(target: PageTarget) {
     : (target.message.captureKey ?? String(target.message.id));
 }
 
-const drafts = Atom.family((_identity: string) =>
-  Atom.make<PageDraft | undefined>(undefined).pipe(Atom.keepAlive)
-);
+const drafts = localFamily<string, PageDraft | undefined>(() => undefined);
 
-const pageAtom = (id: NoteId, identity: string) => drafts(`${id}:${identity}`);
+const pageCell = (id: NoteId, identity: string) => drafts(`${id}:${identity}`);
 
 function initialDraft(target: PageTarget): PageDraft {
   if (target.kind === 'new')
@@ -69,13 +65,13 @@ function initialDraft(target: PageTarget): PageDraft {
 }
 
 async function writePage(write: Write): Promise<ChatMessage> {
-  if (write.kind === 'create') return rpc.notes.postMessage.call(write.input);
+  if (write.kind === 'create') return orpc.notes.postMessage.call(write.input);
 
   try {
-    return await rpc.notes.editMessage.call(write.input);
+    return await orpc.notes.editMessage.call(write.input);
   } catch (error) {
     // A lost edit receipt can be reconciled without creating another immutable version.
-    const message = await rpc.notes.message.read({ id: write.input.messageId }).catch(() => null);
+    const message = await orpc.notes.message.call({ id: write.input.messageId }).catch(() => null);
     const active = message?.versions.find((version) => version.id === message.activeVersionId);
 
     if (
@@ -120,20 +116,20 @@ function prepareWrite(id: NoteId, target: PageTarget, draft: PageDraft): Write |
   return undefined;
 }
 
-/** Serializes periodic writes through shared local atom ownership, retaining typing and uncertain attempts. */
+/** Serializes periodic writes through shared local cell ownership, retaining typing and uncertain attempts. */
 export function usePageAutosave(id: NoteId, target: PageTarget) {
   const { autosaveIntervalSeconds } = useWorkspacePreferences();
-  const registry = useContext(RegistryContext);
   const identity = pageIdentity(target);
-  const atom = pageAtom(id, identity);
+  const cell = pageCell(id, identity);
   const initial = useMemo(() => initialDraft(target), [target]);
 
-  useAtomInitialValues([[atom, registry.get(atom) ?? initial]]);
-  const stored = useAtomValue(atom);
+  if (cell.get() === undefined) cell.set(initial);
+
+  const stored = useLocalCell(cell);
   const draft = stored ?? initial;
 
   const patch = (update: (value: PageDraft) => PageDraft) =>
-    registry.set(atom, update(registry.get(atom) ?? initial));
+    cell.set(update(cell.get() ?? initial));
 
   const ownerRef = useRef({ identity, target });
 
@@ -142,23 +138,19 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
   const owner = ownerRef.current.target;
 
   useEffect(() => {
-    const stop = repeatRequest(
-      () => persistPage(registry, id, owner),
-      autosaveIntervalSeconds * 1000
-    );
+    const stop = repeatRequest(() => persistPage(id, owner), autosaveIntervalSeconds * 1000);
 
     return () => {
       stop();
-      void persistPage(registry, id, owner);
+      void persistPage(id, owner);
     };
-  }, [registry, id, owner, autosaveIntervalSeconds]);
+  }, [id, owner, autosaveIntervalSeconds]);
   useEffect(() => {
     if (target.kind !== 'message') return;
 
     const incoming = initialDraft(target);
 
-    registry.set(
-      atom,
+    cell.set(
       ((value) =>
         value &&
         !value.pending &&
@@ -166,9 +158,9 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
         value.text === value.savedText &&
         incoming.versionNumber > value.versionNumber
           ? incoming
-          : value)(registry.get(atom))
+          : value)(cell.get())
     );
-  }, [registry, id, identity, target, atom]);
+  }, [id, identity, target, cell]);
 
   function acceptSavedVersion() {
     if (!draft.conflict) return;
@@ -182,21 +174,16 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
     draft,
     identity,
     setText: (text: string) => patch((value) => ({ ...value, text })),
-    save: () => persistPage(registry, id, target, true),
+    save: () => persistPage(id, target, true),
     acceptSavedVersion
   };
 }
 
 /** Takes write ownership before awaiting transport so remounts and timer ticks cannot replay it. */
-async function persistPage(
-  registry: AtomRegistry.AtomRegistry,
-  id: NoteId,
-  target: PageTarget,
-  manual = false
-) {
-  const atom = pageAtom(id, pageIdentity(target));
+async function persistPage(id: NoteId, target: PageTarget, manual = false) {
+  const cell = pageCell(id, pageIdentity(target));
   const initial = initialDraft(target);
-  const current = registry.get(atom) ?? initial;
+  const current = cell.get() ?? initial;
 
   if (current.pending || (!manual && current.error)) return;
 
@@ -205,7 +192,7 @@ async function persistPage(
   if (!write) return;
 
   const patch = (update: (value: PageDraft) => PageDraft) =>
-    registry.set(atom, update(registry.get(atom) ?? initial));
+    cell.set(update(cell.get() ?? initial));
 
   patch((value) => ({ ...value, pending: true, attempt: write, error: undefined }));
 
@@ -214,11 +201,11 @@ async function persistPage(
 
     patch((value) => committedPage(value, write, message));
     // Flush typing received during the write, even if its editor has since unmounted.
-    await persistPage(registry, id, target);
+    await persistPage(id, target);
   } catch (error) {
     const conflict =
       current.messageId && toStudyError(error).kind === 'invalid_input'
-        ? await rpc.notes.message.read({ id: current.messageId! }).catch(() => undefined)
+        ? await orpc.notes.message.call({ id: current.messageId! }).catch(() => undefined)
         : undefined;
 
     patch((value) => ({ ...value, pending: false, error, conflict }));

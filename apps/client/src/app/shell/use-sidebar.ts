@@ -1,22 +1,21 @@
-import type { ProjectId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import type { NotePageInput, ProjectId, Note, Project } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Option } from 'effect';
 import { useState } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
-import type { Notes, Subjects } from '#client/lib/study-client/types.ts';
 
 import { useSidebarActions } from './sidebar-actions.queries';
 import { useSidebarContext } from './sidebar-context.queries';
 import { useSidebarSearch, useSidebarSearchInput } from './use-sidebar-search.queries';
 
-const noSubjects: Subjects = [];
+const noSubjects: readonly Project[] = [];
 
-const noNotes: Notes = [];
+const noNotes: readonly Note[] = [];
 
 export type SidebarProps = {
   metadata: PageMetadata;
@@ -123,15 +122,19 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
 
 export type SidebarModel = ReturnType<typeof useSidebar>;
 
-/** A list fails when any of its reads fails and loads while any of them is pending. */
-function loadState(...reads: ({ isError: boolean; isPending: boolean } | undefined)[]) {
-  if (reads.some((read) => read?.isError)) return 'error' as const;
+/** Keeps previously loaded navigation available during a failed background refresh. */
+function loadState(
+  ...reads: ({ data?: unknown; isError: boolean; isPending: boolean } | undefined)[]
+) {
+  const unloaded = reads.filter((read) => read?.data === undefined);
 
-  return reads.some((read) => read?.isPending) ? ('loading' as const) : ('ready' as const);
+  if (unloaded.some((read) => read?.isError)) return 'error' as const;
+
+  return unloaded.some((read) => read?.isPending) ? ('loading' as const) : ('ready' as const);
 }
 
 function sidebarScope(
-  subjects: Subjects,
+  subjects: readonly Project[],
   requestedProject: string | null,
   global: boolean,
   subjectState: ReturnType<typeof loadState>
@@ -147,7 +150,7 @@ function sidebarScope(
 
 /** Notes stay empty until the route context is ready and their list has loaded. */
 function sidebarNotes(
-  notes: Notes | undefined,
+  notes: readonly Note[] | undefined,
   invalid: boolean,
   requested: string | null,
   project: ProjectId | undefined
@@ -163,11 +166,15 @@ function sidebarNotes(
 
 function useSidebarSubjects(requested: ProjectId | undefined) {
   const [cursors, setCursors] = useState<ProjectId[]>([]);
-  const projects = rpc.projects.list.useQuery({ limit: 100, before: cursors.at(-1) });
-  const selected = rpc.projects.find.useQuery(
-    requested === undefined ? undefined : { id: requested }
+  const projects = useQuery(
+    orpc.projects.list.queryOptions({ input: { limit: 100, before: cursors.at(-1) } })
   );
-  const selectedProject = selected.data && Option.getOrUndefined(selected.data);
+  const selected = useQuery(
+    orpc.projects.find.queryOptions({
+      input: requested === undefined ? skipToken : { id: requested }
+    })
+  );
+  const selectedProject = selected.data ?? undefined;
   const current = projects.data?.items ?? noSubjects;
   const subjects =
     selectedProject && !current.some((item) => item.id === selectedProject.id)
@@ -196,7 +203,7 @@ function useSidebarSubjects(requested: ProjectId | undefined) {
   };
 }
 
-type NoteCursor = NonNullable<NonNullable<Parameters<typeof rpc.notes.list.useQuery>[0]>['before']>;
+type NoteCursor = NonNullable<NotePageInput['before']>;
 
 function useSidebarNoteList(global: boolean, requested: string | null, id: ProjectId | undefined) {
   const scope = global ? 'global' : (requested ?? 'global');
@@ -205,11 +212,15 @@ function useSidebarNoteList(global: boolean, requested: string | null, id: Proje
     cursors: []
   });
   const cursors = pages.scope === scope ? pages.cursors : [];
-  const query = rpc.notes.list.useQuery({
-    limit: 100,
-    before: cursors.at(-1),
-    project: global ? undefined : id
-  });
+  const query = useQuery(
+    orpc.notes.list.queryOptions({
+      input: {
+        limit: 100,
+        before: cursors.at(-1),
+        project: global ? undefined : id
+      }
+    })
+  );
   const next = query.data?.next;
 
   return {

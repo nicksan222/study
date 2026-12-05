@@ -1,321 +1,35 @@
-import { projectIdSchema, StudyRpc } from '@study/contracts';
-import { makeStudyClient } from '@study/server/client';
-import { test } from '@study/testing';
-import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
-import { Effect, Exit, Schema } from 'effect';
-import { createServer } from 'vite-plus';
+import { noteSchema, wire } from '@study/server/api';
+import { assert, test } from 'vite-plus/test';
 
-import { CreationFrames, creationResponse } from './creation-response.ts';
+import { createdNote, creationResponse } from './creation-response.ts';
 
-const bytes = (value: unknown) => Buffer.from(JSON.stringify(value) + '\n');
-
-const request = (tag: string, id: string | number = '42') =>
-  bytes({ _tag: 'Request', tag, id, payload: {}, headers: [] });
-
-const note = {
-  id: '7',
+const note = noteSchema.parse({
+  id: 7n,
   projectIds: [],
   title: 'River 日本語',
   titleSource: 'user',
   archivedAt: null,
-  createdAt: '1',
-  updatedAt: '1'
-};
+  createdAt: 1n,
+  updatedAt: 1n
+});
 
-const success = (requestId: string | number = '42') =>
-  bytes({ _tag: 'Exit', requestId, exit: { _tag: 'Success', value: note } });
+test('a creation receipt is the committed note in the production wire encoding', () => {
+  const body = JSON.parse(JSON.stringify(wire.serialize(note))) as unknown;
 
-test.unit.stable(
-  'creation proof requires the exact operation and request id, never reads or uploads',
-  ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
+  assert.deepStrictEqual(createdNote(body), note);
+  assert.throws(() => createdNote(JSON.parse(JSON.stringify(wire.serialize([note])))));
+  assert.throws(() => createdNote({ json: { ...note, id: '7' }, meta: [] }));
+});
 
-    for (const tag of [
-      'notes.notes',
-      'sources.upload',
-      'notes.createNote',
-      'notes.createUntitledNote.extra'
-    ]) {
-      const frames = new CreationFrames();
+test('teardown rejects an unsettled receipt and repeated arming is forbidden', async ({
+  expect
+}) => {
+  const fault = creationResponse();
+  const loss = fault.arm();
 
-      frames.request(request(tag));
-      assert.strictEqual(frames.response(success()), undefined);
-    }
-
-    const frames = new CreationFrames();
-
-    frames.request(request('notes.createUntitledNote'));
-    assert.strictEqual(frames.response(success('different')), undefined);
-    assert.strictEqual(frames.response(success(42)), undefined);
-    assert.strictEqual(
-      frames.response(
-        bytes({
-          _tag: 'Exit',
-          requestId: '42',
-          exit: { _tag: 'Failure', cause: [] }
-        })
-      ),
-      undefined
-    );
-    assert.strictEqual(
-      frames.response(bytes({ _tag: 'Chunk', requestId: '42', values: [note] })),
-      undefined
-    );
-    assert.strictEqual(frames.response(success())?.note.id, 7n);
-  }
-);
-
-test.unit.stable(
-  'every byte split, including UTF-8 and the final newline, preserves complete Exit framing',
-  ({ assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const encoded = success();
-    const encodedRequest = request('notes.createUntitledNote');
-
-    for (let split = 0; split < encoded.length; split++) {
-      const frames = new CreationFrames();
-
-      for (const byte of encodedRequest) frames.request(Buffer.from([byte]));
-
-      assert.strictEqual(frames.response(encoded.subarray(0, split)), undefined);
-      assert.strictEqual(frames.response(encoded.subarray(split))?.note.title, note.title);
-    }
-  }
-);
-
-test.unit.stable(
-  'unarmed teardown rejects waiters and repeated arming is forbidden',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const fault = creationResponse();
-    const loss = fault.arm();
-
-    assert.throws(() => fault.arm());
-    await fault.close();
-    await expect(loss.held).rejects.toBeDefined();
-    await fault.close();
-  }
-);
-
-test.unit.stable(
-  'owner teardown terminates a creation response that arrives later',
-  async ({ assert: assertions, expect }) => {
-    const assert: test.Assert = assertions;
-
-    const entered = Promise.withResolvers<void>();
-    const respond = Promise.withResolvers<void>();
-    const upstream = Bun.serve({
-      hostname: '127.0.0.1',
-      port: 0,
-      async fetch(incoming) {
-        await incoming.arrayBuffer();
-        entered.resolve();
-        await respond.promise;
-
-        return new Response(success(), { headers: { 'content-type': 'application/ndjson' } });
-      }
-    });
-    const fault = creationResponse();
-    const loss = fault.arm();
-    const web = await createServer({
-      configFile: false,
-      server: {
-        host: '127.0.0.1',
-        port: 0,
-        hmr: false,
-        proxy: { '/rpc': fault.proxy({ target: upstream.url.href }) }
-      },
-      optimizeDeps: { noDiscovery: true }
-    });
-
-    try {
-      await web.listen();
-      const address = web.httpServer?.address();
-
-      assert.ok(address && typeof address !== 'string');
-      const signal = AbortSignal.timeout(5000);
-      const pending = fetch(`http://127.0.0.1:${address.port}/rpc`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/ndjson' },
-        body: new ReadableStream({
-          start(controller) {
-            controller.enqueue(request('notes.createUntitledNote'));
-            controller.close();
-          }
-        }),
-        signal
-      });
-
-      await entered.promise;
-      await fault.close();
-      await expect(loss.held).rejects.toThrow('Creation response owner closed before commit');
-      respond.resolve();
-      const body = await pending.then((response) => response.text()).catch(() => null);
-
-      assert.ok(body === null || body === '', 'closed exchange must not deliver its receipt');
-      assert.strictEqual(
-        signal.aborted,
-        false,
-        'owner teardown must close before the safety timeout'
-      );
-    } finally {
-      respond.resolve();
-      await fault.close();
-      await web.close();
-      await upstream.stop(true);
-    }
-  }
-);
-
-for (const cleanup of [
-  'explicit drop',
-  'journey failure',
-  'owner disposal',
-  'failed Exit'
-] as const) {
-  test.server.stable(
-    `real committed creation loses only its receipt and drains on ${cleanup}`,
-    async ({
-      createTestResources,
-      onTestFinished,
-      createServerFixture,
-      assert: assertions,
-      expect
-    }) => {
-      const assert: test.Assert = assertions;
-
-      let pending: Promise<Exit.Exit<unknown, unknown>> | undefined;
-      let failed = false;
-      const run = (async () => {
-        await using resources = createTestResources();
-
-        onTestFinished(() => resources.close());
-        const fixture = await resources.acquire(createServerFixture);
-        const { server } = await fixture.openRpc();
-
-        const fault = creationResponse();
-        const proxy = studyRpcProxy(server.url);
-
-        proxy['/rpc'] = fault.proxy(proxy['/rpc']!);
-        const web = await createServer({
-          configFile: false,
-          server: { host: '127.0.0.1', port: 0, hmr: false, proxy },
-          optimizeDeps: { noDiscovery: true }
-        });
-
-        resources.defer(() => web.close());
-        resources.defer(async () => {
-          await pending;
-        });
-        resources.defer(() => fault.close());
-        await web.listen();
-        const address = web.httpServer?.address();
-
-        assert.ok(address && typeof address !== 'string');
-        const baseUrl = `http://127.0.0.1:${address.port}`;
-        const loss = fault.arm();
-        const load = (url: string) =>
-          Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const client = yield* makeStudyClient(StudyRpc, { baseUrl: url });
-
-                return yield* client['notes.notes']({ limit: 100 });
-              })
-            )
-          );
-        const before = await load(baseUrl);
-
-        assert.strictEqual(before.items.length, 0);
-        pending = Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* makeStudyClient(StudyRpc, { baseUrl });
-
-              return yield* Effect.exit(
-                client['notes.createUntitledNote']({
-                  initialMessage: { text: 'Exact committed draft', sourceIds: [] },
-                  ...(cleanup === 'failed Exit'
-                    ? { project: Schema.decodeUnknownSync(projectIdSchema)(999999n) }
-                    : {})
-                })
-              );
-            })
-          )
-        );
-        void pending.then(() => {
-          failed = true;
-        });
-
-        if (cleanup === 'failed Exit') {
-          assert.ok(Exit.isFailure(await pending));
-          await expect(loss.held).rejects.toBeDefined();
-          assert.strictEqual((await load(baseUrl)).items.length, 0);
-
-          return;
-        }
-
-        const receipt = await loss.held;
-
-        assert.strictEqual(failed, false, 'receipt must still be withheld');
-        const committed = await load(server.url);
-
-        assert.strictEqual(committed.items.length, 1);
-        assert.strictEqual(committed.items[0]?.id, receipt.note.id);
-        const thread = await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* makeStudyClient(StudyRpc, { baseUrl: server.url });
-
-              return yield* client['notes.thread']({ noteId: receipt.note.id, limit: 100 });
-            })
-          )
-        );
-
-        assert.strictEqual(thread.items.length, 1);
-        const message = thread.items[0]!;
-
-        assert.strictEqual(
-          message.versions.find((v) => v.id === message.activeVersionId)?.text,
-          'Exact committed draft'
-        );
-        assert.deepStrictEqual(
-          await load(baseUrl),
-          committed,
-          'unrelated responses forward faithfully while held'
-        );
-
-        if (cleanup === 'owner disposal') {
-          await resources.close();
-
-          return;
-        }
-
-        if (cleanup === 'journey failure') throw new Error('Deliberate journey failure');
-
-        await loss.drop();
-        assert.ok(Exit.isFailure(await pending!));
-        // The one-shot fault is consumed: a later real creation must reply normally.
-        await Effect.runPromise(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* makeStudyClient(StudyRpc, { baseUrl });
-              const second = yield* client['notes.createUntitledNote']({});
-
-              assert.notStrictEqual(second.id, receipt.note.id);
-            })
-          )
-        );
-        assert.strictEqual((await load(baseUrl)).items.length, 2);
-      })();
-
-      if (cleanup === 'journey failure')
-        await expect(run).rejects.toThrow('Deliberate journey failure');
-      else await run;
-
-      assert.strictEqual(failed, true, 'cleanup must await termination of the held exchange');
-    }
-  );
-}
+  assert.throws(() => fault.arm(), /one-shot/);
+  fault.close();
+  await expect(loss.held).rejects.toThrow('Creation response owner closed before commit');
+  await expect(loss.drop()).rejects.toThrow('Creation response owner closed before commit');
+  fault.close();
+});

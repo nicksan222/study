@@ -1,15 +1,16 @@
-import { executionIdSchema, StudyError } from '@study/contracts';
-import type { executionSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { executionIdSchema, StudyError } from '@study/server/api';
+import type { Execution } from '@study/server/api';
+import { within } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
+
+import { test } from '#client/test/scenarios.tsx';
 
 import { AiActivitySettings } from './index';
 
-type Execution = typeof executionSchema.Type;
-
 function execution(id: string, workflow: string, state: Partial<Execution> = {}): Execution {
   return {
-    id: executionIdSchema.make(id),
+    id: executionIdSchema.parse(id),
     workflow,
     status: 'completed',
     outcome: 'success',
@@ -23,85 +24,88 @@ function execution(id: string, workflow: string, state: Partial<Execution> = {})
   };
 }
 
-test.unit.stable(
-  'opens terminal run details and retains the selected run across live history changes',
-  async ({ rpc, react, mock, within, expect }) => {
-    const { user, screen } = react;
-    const saved = execution('private-run-id', 'material-generation/v1');
-    const items = [
-      saved,
-      // The server reports every cancelled execution as a failure of kind `cancelled`.
-      execution('cancelled-id', 'conversation-reply/v1', {
-        status: 'cancelled',
-        outcome: 'failure',
-        failureKind: 'cancelled'
-      }),
-      execution('failed-id', 'quiz-grading/v1', { outcome: 'failure', failureKind: 'not_enough' })
-    ];
-    const selected = mock.fn(() => []);
+test('opens terminal run details and retains the selected run across live history changes', async ({
+  rpc,
+  react,
+  expect
+}) => {
+  const { user, screen } = react;
+  const saved = execution('private-run-id', 'materials.generation');
+  const items = [
+    saved,
+    // The server reports every cancelled execution as a failure of kind `cancelled`.
+    execution('cancelled-id', 'notes.reply', {
+      status: 'cancelled',
+      outcome: 'failure',
+      failureKind: 'cancelled'
+    }),
+    execution('failed-id', 'learning.quiz-grading', {
+      outcome: 'failure',
+      failureKind: 'not_enough'
+    })
+  ];
+  const selected = vi.fn(() => []);
 
-    rpc.given({ 'workflows.executions': { items, next: null } });
-    rpc.handle({ 'workflows.agentProgress': selected });
-    react.render(<AiActivitySettings />);
-    const savedRow = await screen.findByRole('button', { name: 'Create study material' });
+  rpc.given({ 'workflows.executions': { items, next: null } });
+  rpc.handle({ 'workflows.agentProgress': selected });
+  react.render(<AiActivitySettings />);
+  const savedRow = await screen.findByRole('button', { name: 'Create study material' });
 
-    expect(within(savedRow).getByText(/Completed/)).toBeVisible();
-    expect(savedRow).toHaveAccessibleDescription(/^Completed 1 second · /);
-    expect(
-      within(screen.getByRole('button', { name: 'Generate reply' })).getByText(/Cancelled/)
-    ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Generate reply' })).toHaveAccessibleDescription(
-      /^Cancelled Stopped after 1 second · /
-    );
-    expect(
-      within(screen.getByRole('button', { name: 'Review answer' })).getByText(/Failed/)
-    ).toBeVisible();
-    expect(screen.queryByText(saved.id)).not.toBeInTheDocument();
-    await user.click(savedRow);
-    expect(
-      await screen.findByRole('dialog', { name: catalogs.english.AgentActivityDetails })
-    ).toBeVisible();
-    expect(selected).toHaveBeenCalledWith({ executionId: saved.id });
-    await rpc.update({ 'workflows.executions': { items: [], next: null } });
-    expect(
-      screen.getByRole('dialog', { name: catalogs.english.AgentActivityDetails })
-    ).toBeVisible();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByText(catalogs.english.AiActivityEmpty)).toBeVisible();
-  }
-);
+  expect(within(savedRow).getByText(/Completed/)).toBeVisible();
+  expect(savedRow).toHaveAccessibleDescription(/^Completed 1 second · /);
+  expect(
+    within(screen.getByRole('button', { name: 'Generate reply' })).getByText(/Cancelled/)
+  ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Generate reply' })).toHaveAccessibleDescription(
+    /^Cancelled Stopped after 1 second · /
+  );
+  expect(
+    within(screen.getByRole('button', { name: 'Review answer' })).getByText(/Failed/)
+  ).toBeVisible();
+  expect(screen.queryByText(saved.id)).not.toBeInTheDocument();
+  await user.click(savedRow);
+  expect(
+    await screen.findByRole('dialog', { name: catalogs.english.AgentActivityDetails })
+  ).toBeVisible();
+  expect(selected).toHaveBeenCalledWith({ executionId: saved.id });
+  await rpc.update({ 'workflows.executions': { items: [], next: null } });
+  expect(screen.getByRole('dialog', { name: catalogs.english.AgentActivityDetails })).toBeVisible();
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByText(catalogs.english.AiActivityEmpty)).toBeVisible();
+});
 
-test.unit.stable(
-  'paginates older runs with fixed bounded reads and restores the newest page',
-  async ({ rpc, react, expect }) => {
-    const { user, screen } = react;
-    const newest = execution('newest', 'material-generation/v1');
-    const older = execution('older', 'source-ingestion/v1');
-    const cursor = { id: newest.id, createdAtMs: newest.createdAtMs };
-    const inputs: unknown[] = [];
+test('paginates older runs with fixed bounded reads and restores the newest page', async ({
+  rpc,
+  react,
+  expect
+}) => {
+  const { user, screen } = react;
+  const newest = execution('newest', 'materials.generation');
+  const older = execution('older', 'sources.ingestion');
+  const cursor = { id: newest.id, createdAtMs: newest.createdAtMs };
+  const inputs: unknown[] = [];
 
-    rpc.handle({
-      'workflows.executions': (input) => {
-        inputs.push(input);
+  rpc.handle({
+    'workflows.executions': (input) => {
+      inputs.push(input);
 
-        return input.before ? { items: [older], next: null } : { items: [newest], next: cursor };
-      }
-    });
+      return input.before ? { items: [older], next: null } : { items: [newest], next: cursor };
+    }
+  });
 
-    react.render(<AiActivitySettings />);
-    await user.click(await screen.findByRole('button', { name: catalogs.english.AiActivityOlder }));
-    expect(await screen.findByRole('button', { name: 'Import material' })).toBeVisible();
-    expect(inputs).toContainEqual({ limit: 30, before: cursor });
-    await user.click(screen.getByRole('button', { name: catalogs.english.AiActivityRecent }));
-    expect(await screen.findByRole('button', { name: 'Create study material' })).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: catalogs.english.AiActivityRecent })
-    ).not.toBeInTheDocument();
-  }
-);
+  react.render(<AiActivitySettings />);
+  await user.click(await screen.findByRole('button', { name: catalogs.english.AiActivityOlder }));
+  expect(await screen.findByRole('button', { name: 'Import material' })).toBeVisible();
+  expect(inputs).toContainEqual({ limit: 30, before: cursor });
+  await user.click(screen.getByRole('button', { name: catalogs.english.AiActivityRecent }));
+  expect(await screen.findByRole('button', { name: 'Create study material' })).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: catalogs.english.AiActivityRecent })
+  ).not.toBeInTheDocument();
+});
 
-test.unit.stable.extend('locale', 'italian')(
+test.extend('locale', 'italian')(
   'shows localized loading, recovers a failed read and explains an empty history',
   async ({ rpc, react, expect }) => {
     const { user, screen } = react;

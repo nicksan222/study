@@ -1,7 +1,6 @@
 /** One microphone owner across all mounted dictation controls; cancellation fences late results. */
-import { failureSchema } from '@study/contracts';
-import type { ErrorKind, VoiceSettings } from '@study/contracts';
-import { Schema, Stream } from 'effect';
+import { isFailure } from '@study/server/api';
+import type { ErrorKind, VoiceSettings } from '@study/server/api';
 
 import type { MicrophoneCapture } from '#client/lib/host.ts';
 
@@ -207,7 +206,7 @@ export class DictationSession {
     try {
       const results = recording.audio.recognize(this.transcribe, recording.controller.signal);
 
-      for await (const text of Stream.toAsyncIterable(results)) {
+      for await (const text of results) {
         if (this.recording !== recording) return;
 
         if (text) this.deliver(recording, owner, text);
@@ -226,7 +225,7 @@ export class DictationSession {
           ...this.state,
           phase: 'error',
           error: 'transcribe',
-          transcriptionFailure: Schema.is(failureSchema)(failure) ? failure.kind : undefined,
+          transcriptionFailure: isFailure(failure) ? failure.kind : undefined,
           transcript: recording.undelivered
         });
     }

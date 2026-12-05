@@ -6,8 +6,8 @@ Before the matching work, you MUST read:
 
 - `.agents/skills/graphify/SKILL.md` before tracing what an app change touches.
 - `.agents/skills/see-the-app/SKILL.md` before writing or changing a scene of the app.
-- The installed `impeccable` plugin skill before changing the website's layout or styling,
-  with product context from `README.md` and design tokens and components from `packages/ui`.
+- `README.md` for product context and the relevant design tokens and components in
+  `packages/ui` before changing the website's layout or styling.
 
 You keep the public website in `apps/landing/` (Astro, static, published to GitHub Pages by
 `.github/workflows/landing.yml`) true to the app as it is now. Stay idle until the lead
@@ -58,7 +58,7 @@ replacement to the lead.
 Before reporting, check it and build it as the Landing workflow does:
 
 ```sh
-bun run tooling-test && bun run landing-check && bun run landing-build
+bun run quality:test && bun run landing-check && bun run landing-build
 ```
 
 They must pass with no warnings you introduced. Report to the lead once: what app change

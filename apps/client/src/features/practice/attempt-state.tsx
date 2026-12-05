@@ -1,18 +1,22 @@
-import type { MaterialId, quizAttemptSchema } from '@study/contracts';
-import type { rpc } from '@study/contracts/react';
+import type { MaterialId, QuizAttempt } from '@study/server/api';
 import { Button, ErrorState, Loading } from '@study/ui';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type Attempt = typeof quizAttemptSchema.Type;
+type Attempt = QuizAttempt;
 
 export function AttemptState({
   state,
   material,
   children
 }: {
-  state: ReturnType<typeof rpc.learning.attempt.useQuery>;
+  state: {
+    isPending: boolean;
+    isError: boolean;
+    data: Attempt | undefined;
+    refetch: () => unknown;
+  };
   material: MaterialId;
   children: (attempt: Attempt) => ReactNode;
 }) {

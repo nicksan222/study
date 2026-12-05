@@ -9,7 +9,7 @@ import { PagesSidebar } from '#client/features/pages/index.ts';
 import { PracticeSidebarGenerations } from '#client/features/practice/index.ts';
 import { UploadedMaterialsSidebar } from '#client/features/source-library/index.ts';
 import type { Section } from '#client/lib/navigation/route-contract.ts';
-import { useWorkspacePreferences } from '#client/lib/study-client/workspace-preferences.queries.ts';
+import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { useSidebarCounts } from './sidebar-counts.queries';
 import { SidebarView } from './sidebar.view';

@@ -22,7 +22,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { moduleEdges } from '../architecture-imports.ts';
-import { effectBindings, propertyName } from '../effect-bindings.ts';
+import { declarations, propertyName } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 
 export default defineRule({
@@ -37,7 +37,7 @@ export default defineRule({
 
     if (!view && !logic) return {};
 
-    const bindings = effectBindings(context);
+    const bindings = declarations(context);
     const browserGlobals = new Set([
       'window',
       'document',
@@ -150,9 +150,9 @@ function importedNames(node: any): string[] {
 
 function executionImport(source: string): boolean {
   return (
-    source === 'effect' ||
-    source.startsWith('effect/') ||
-    /(?:^|\/)(?:use-[^/]+|[^/]+\.logic)(?:\.tsx?)?$/.test(source) ||
-    /study-client\//.test(source)
+    source === '@tanstack/react-query' ||
+    source.startsWith('@orpc/') ||
+    /(?:^|\/)lib\/api(?:\/|$)/.test(source) ||
+    /(?:^|\/)(?:use-[^/]+|[^/]+\.logic)(?:\.tsx?)?$/.test(source)
   );
 }

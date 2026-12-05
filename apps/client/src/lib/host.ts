@@ -1,7 +1,16 @@
-import { StudyError } from '@study/contracts';
+import { StudyError } from '@study/server/api';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
+
+/** The desktop host owns a private server on a random port; browsers reach it through their origin. */
+export async function serverUrl(): Promise<string> {
+  if (!isTauri()) return window.location.origin;
+
+  const connection = await invoke<{ baseUrl: string }>('server_connection');
+
+  return connection.baseUrl;
+}
 
 export type SignInBrowser = {
   open: (url: string) => Promise<boolean>;
@@ -48,16 +57,6 @@ const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** The desktop host runs its private server; a browser reaches it on this device only over loopback. */
 export function serverOnThisDevice(origin = window.location.origin): boolean {
   return isTauri() || loopbackHosts.has(new URL(origin).hostname);
-}
-
-export async function rpcBaseUrl(): Promise<string> {
-  if (isTauri()) {
-    const connection = await invoke<{ baseUrl: string }>('server_connection');
-
-    return connection.baseUrl;
-  }
-
-  return window.location.origin;
 }
 
 /** Custom-scheme origins need a hierarchical base for internal router rewrites. */
@@ -107,5 +106,5 @@ export function reportServerConnected() {
   if (isTauri()) void invoke('report_server_connected').catch(() => {});
 }
 
-export { microphoneAvailable, captureMicrophone } from './effect/native.ts';
-export type { MicrophoneCapture } from './effect/native.ts';
+export { microphoneAvailable, captureMicrophone } from './microphone/microphone.ts';
+export type { MicrophoneCapture } from './microphone/microphone.ts';

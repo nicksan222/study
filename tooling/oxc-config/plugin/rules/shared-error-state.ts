@@ -20,7 +20,7 @@
 import { defineRule } from 'vite-plus/lint/plugins';
 import type { ESTree } from 'vite-plus/lint/plugins';
 
-import { effectBindings, propertyName } from '../effect-bindings.ts';
+import { declarations, propertyName } from '../syntax.ts';
 import { webFile } from '../web-files.ts';
 import { children as nodes, stateComparison } from './jsx-state.ts';
 
@@ -113,7 +113,7 @@ export default defineRule({
   create(context) {
     if (!webFile(context.filename)) return {};
 
-    const bindings = effectBindings(context);
+    const bindings = declarations(context);
     const imports = new Map<ESTree.Node, string>();
     const buttons = new Set<ESTree.Node>();
     const sidebars = new Set<ESTree.Node>();

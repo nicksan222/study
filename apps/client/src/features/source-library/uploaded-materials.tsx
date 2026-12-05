@@ -1,7 +1,6 @@
-import type { ProjectId, Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
 import { AddIcon, SourcesIcon } from '@study/icons';
 import { age } from '@study/localization';
+import type { ProjectId, Source, SourceId } from '@study/server/api';
 import {
   Button,
   ErrorState,
@@ -15,10 +14,12 @@ import {
   SubjectWorkspace,
   useNowMinute
 } from '@study/ui';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { orpc } from '#client/lib/api/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
@@ -35,8 +36,10 @@ import { useExtractionJob } from './source-panel.queries';
 /** Whether the requested subject's materials have loaded and there are none yet. */
 export function useNoMaterials(enabled = true) {
   const project = useSearchProject();
-  const state = rpc.sources.list.useQuery(
-    enabled && project !== undefined ? { uploadedFor: project, limit: 1 } : undefined
+  const state = useQuery(
+    orpc.sources.list.queryOptions({
+      input: enabled && project !== undefined ? { uploadedFor: project, limit: 1 } : skipToken
+    })
   );
 
   return state.data?.items.length === 0;
@@ -116,7 +119,7 @@ export function MaterialUploadProvider({
 
     for (const file of files) {
       try {
-        await rpc.sources.create.call({
+        await orpc.sources.create.call({
           name: file.name,
           bytes: new Uint8Array(await file.arrayBuffer()),
           projectId: target
@@ -200,12 +203,16 @@ export function UploadedMaterialsSidebar({
   const now = useNowMinute();
   const nameContains = query.trim();
   const window = useCursorWindow<SourceId>(nameContains);
-  const state = rpc.sources.list.useQuery({
-    uploadedFor: project,
-    nameContains: nameContains || undefined,
-    limit: window.limit,
-    before: window.cursor
-  });
+  const state = useQuery(
+    orpc.sources.list.queryOptions({
+      input: {
+        uploadedFor: project,
+        nameContains: nameContains || undefined,
+        limit: window.limit,
+        before: window.cursor
+      }
+    })
+  );
 
   useCursorRecovery(window, state.error);
 
@@ -216,7 +223,7 @@ export function UploadedMaterialsSidebar({
         <ErrorState
           layout="sidebar"
           title={t('collections.readError')}
-          action={<RetryButton label={t('Retry')} onClick={state.retry} />}
+          action={<RetryButton label={t('Retry')} onClick={() => void state.refetch()} />}
         />
       )}
       {state.data?.items.map((source) => (

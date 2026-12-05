@@ -8,23 +8,20 @@
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/test/example.test.ts                                                    │
- * │   import { createTestDatabase } from '@study/db/testing';                                │
+ * │   import { createTestDatabase } from './database/test-database.ts';                      │
  * │   const database = await createTestDatabase();                                           │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // apps/server/test/example.test.ts                                                    │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   const db = {} as Db;                                                                   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { BunPath } from '@effect/platform-bun';
-import { Effect, Path } from 'effect';
 import { defineRule } from 'vite-plus/lint/plugins';
 
+import { serverImportTarget } from '../application-layout.ts';
 import { boundSpecifier } from '../lexical-bindings.ts';
-
-const { dirname, resolve } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 const message =
   'Server tests must use real dependencies, not mock APIs or fabricated database contexts.';
@@ -36,41 +33,18 @@ export default defineRule({
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
 
-    if (!/\/apps\/server\/(?:test\/|src\/.*\.test\.)/.test(filename)) return {};
+    if (!/\/apps\/server\/(?:test\/|src\/.*\.(?:test|spec)\.)/.test(filename)) return {};
 
     const namedTypes = new Map<string, any>();
     const namespaces = new Map<string, { types: readonly string[]; specifier: any }>();
 
     function ownedTypes(source: string): readonly string[] {
-      if (source === '@study/db') return ['Db'];
+      const target = serverImportTarget(filename, source);
 
-      if (source === '@study/server/runtime' || source === '#server/runtime/index') return ['App'];
+      if (target === 'core/database/database.service') return ['DatabaseService', 'Transaction'];
 
-      if (source === '@study/server' || source === '#server/platform/database/context')
-        return ['ServerContext'];
-
-      if (source === '#server/runtime/service') return ['App'];
-
-      if (!source.startsWith('.')) return [];
-
-      const target = resolve(dirname(context.filename), source)
-        .replaceAll('\\', '/')
-        .replace(/\.(?:[cm]?[jt]s)$/, '');
-
-      return relativeOwnedTypes(target);
-    }
-
-    function relativeOwnedTypes(target: string): readonly string[] {
-      if (target.endsWith('/apps/server/src/platform/database/context')) return ['ServerContext'];
-
-      if (
-        target.endsWith('/apps/server/src/runtime/service') ||
-        target.endsWith('/apps/server/src/runtime/index')
-      )
-        return ['App'];
-
-      if (target.endsWith('/packages/db/src/index') || target.endsWith('/packages/db/src/db'))
-        return ['Db'];
+      if (target === 'core/database/index' || target === 'core/database/db')
+        return ['Db', 'DbTransaction'];
 
       return [];
     }

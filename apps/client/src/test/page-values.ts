@@ -2,9 +2,9 @@ import {
   defaultAppearancePreferences,
   defaultWorkspacePreferences,
   noteIdSchema
-} from '@study/contracts';
-import type { RpcFixtureValues } from '@study/contracts/react/testing';
-import { Option } from 'effect';
+} from '@study/server/api';
+
+import type { RpcFixtureValues } from '#client/lib/api/testing.tsx';
 
 import type { Locale } from '../lib/i18n';
 
@@ -53,19 +53,19 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
     'materials.count': 0n,
     'sources.count': 0n,
     'learning.studySummary': { dueToday: 0, lastStudiedAt: null, retry: null },
-    'projects.findProject': Option.none(),
-    'projects.projects': { items: [], next: null },
-    'notes.notes': { items: [], next: null },
+    'projects.find': null,
+    'projects.list': { items: [], next: null },
+    'notes.list': { items: [], next: null },
     'notes.assistantChats': { items: [], next: null },
     'workflows.executions': { items: [], next: null },
     'workflows.agentProgress': [],
     'notes.thread': { items: [], next: null },
-    'pages.pages': { items: [], nextCursor: null },
+    'pages.list': { items: [], nextCursor: null },
     'pages.merges': [],
-    'sources.sources': { items: [], next: null },
+    'sources.list': { items: [], next: null },
     'materials.activeMaterialGenerations': [],
-    'materials.materials': { items: [], nextCursor: null },
-    'themes.themes': { items: [], next: null },
+    'materials.list': { items: [], nextCursor: null },
+    'themes.list': { items: [], next: null },
 
     'themes.selectedTheme': null,
 
@@ -80,7 +80,7 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
     },
 
     'notes.assistantNote': {
-      id: noteIdSchema.make(91n),
+      id: noteIdSchema.parse(91n),
       projectIds: [],
       title: 'Assistant',
       titleSource: 'user',

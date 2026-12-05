@@ -1,4 +1,4 @@
-import type { agentProgressSchema } from '@study/contracts';
+import type { AgentProgress } from '@study/server/api';
 import {
   RunSteps,
   Trace,
@@ -15,7 +15,7 @@ import { runPurposeLabels } from './labels';
 import { AgentToolCall, PayloadDetail, elapsedSeconds } from './tool-call';
 import { settledAgentTool } from './tool-state';
 
-type Run = typeof agentProgressSchema.Type;
+type Run = AgentProgress;
 
 type Node = { run: Run; index: number; children: Node[] };
 

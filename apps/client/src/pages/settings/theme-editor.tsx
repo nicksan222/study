@@ -1,8 +1,10 @@
+import { themeFailureSchema } from '@study/server/api';
 import { parseTheme, serializeTheme } from '@study/theme';
 import type { ThemeFile } from '@study/theme';
 import { DangerDialog, ErrorState, JsonEditor, toastManager } from '@study/ui';
 import { useState } from 'react';
 
+import { toStudyError } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { AppearanceModel } from './use-page';
@@ -20,13 +22,13 @@ export function ThemeEditor({
 }) {
   const { t } = useI18n();
   const [json, setJson] = useState(editor.type === 'import' ? '' : serializeTheme(editor.theme));
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'ThemeImportFailed' | 'ThemeIdConflict'>();
   const title = t(
     editor.type === 'import' ? 'AddTheme' : editor.type === 'edit' ? 'EditTheme' : 'CreateTheme'
   );
 
   async function save() {
-    setError(false);
+    setError(undefined);
 
     try {
       const parsed = parseTheme(json);
@@ -37,8 +39,14 @@ export function ThemeEditor({
       await (editor.type === 'edit' ? model.saveTheme(contents) : model.importTheme(contents));
       toastManager.add({ title: t('Saved'), type: 'success' });
       onClose();
-    } catch {
-      setError(true);
+    } catch (error) {
+      const failure = themeFailureSchema.safeParse(toStudyError(error));
+
+      setError(
+        failure.success && failure.data.reason === 'themes.write_conflict'
+          ? 'ThemeIdConflict'
+          : 'ThemeImportFailed'
+      );
     }
   }
 
@@ -47,7 +55,7 @@ export function ThemeEditor({
 
     try {
       if (file.size > 65536) {
-        setError(true);
+        setError('ThemeImportFailed');
 
         return;
       }
@@ -56,9 +64,9 @@ export function ThemeEditor({
 
       parseTheme(contents);
       setJson(contents);
-      setError(false);
+      setError(undefined);
     } catch {
-      setError(true);
+      setError('ThemeImportFailed');
     }
   }
 
@@ -74,11 +82,11 @@ export function ThemeEditor({
         field: t('ThemeJson')
       }}
       value={json}
-      error={error ? t('ThemeImportFailed') : undefined}
+      error={error ? t(error) : undefined}
       pending={model.pending}
       onChange={(value) => {
         setJson(value);
-        setError(false);
+        setError(undefined);
       }}
       onFile={(file) => {
         void readFile(file);

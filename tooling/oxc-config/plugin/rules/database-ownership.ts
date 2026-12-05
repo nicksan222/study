@@ -3,19 +3,17 @@
  * │ @file Confines raw SQLite connections, migrations and schema factories to their owners.  │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Runtime node:sqlite/Drizzle driver access outside packages/db/src/db.ts and schema       │
- * │ factories outside packages/db/src/schema/ or table.ts. Raw factory/driver reexports stay │
- * │ forbidden even in owners; schema modules cannot use namespace/dynamic sqlite-core access │
- * │ or migrators. Type-only imports and ordinary Drizzle column/query helpers remain legal,  │
- * │ including in tests.                                                                      │
+ * │ Raw SQLite access belongs to core/database, and table factories belong to its schema.    │
+ * │ Only the connection owner runs migrations. Schema modules use named column and table     │
+ * │ imports so the rule can distinguish schema declarations from runtime operations.         │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // apps/server/src/features/example/store.ts                                           │
- * │   import { Db } from '@study/db';                                                        │
- * │   import { eq } from '@study/db';                                                        │
+ * │   // apps/server/src/notes/notes.repository.ts                                           │
+ * │   import { Db } from '../core/database/index.ts';                                        │
+ * │   import { eq } from '../core/database/index.ts';                                        │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   // apps/server/src/features/example/store.ts                                           │
+ * │   // apps/server/src/notes/notes.repository.ts                                           │
  * │   import { sqliteTable } from 'drizzle-orm/sqlite-core';                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
@@ -23,31 +21,38 @@
 import type { ESTree } from 'vite-plus/lint/plugins';
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { propertyName } from '../effect-bindings.ts';
+import { propertyName } from '../syntax.ts';
 
 const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'view']);
 
-const connectionMessage = 'SQLite connections and migrations belong in packages/db/src/db.ts.';
+const connectionMessage =
+  'SQLite connections and migrations belong in apps/server/src/core/database/db.ts.';
 
-const schemaMessage = 'SQLite schema factories belong in packages/db/src/schema/.';
+const schemaMessage = 'SQLite schema factories belong in apps/server/src/core/database/schema/.';
 
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
-    const connectionOwner = filename.endsWith('/packages/db/src/db.ts');
+    const connectionOwner = filename.endsWith('/apps/server/src/core/database/db.ts');
+    // The speech fixture cache uses SQLite as its own cross-process file lock.
+    const runtimeOwner =
+      filename.endsWith('/apps/server/src/core/database/sqlite-runtime.ts') ||
+      filename.endsWith('/tooling/testing/voice/cache-lock.ts');
     const schemaOwner =
-      /\/packages\/db\/src\/schema\/.+\.[cm]?[jt]sx?$/.test(filename) ||
-      filename.endsWith('/packages/db/src/table.ts');
+      /\/apps\/server\/src\/core\/database\/schema\/.+\.[cm]?[jt]sx?$/.test(filename) ||
+      filename.endsWith('/apps/server/src/core/database/table.ts');
 
     const migrators = new Set(['migrateSync', 'migrateAsync']);
     const ownedImports = new Map<string, 'connection' | 'schema'>();
 
     function kind(source: string, exports = false): 'connection' | 'schema' | null {
-      if (source === 'node:sqlite' || /^drizzle-orm\/node-sqlite(?:\/|$)/.test(source))
+      if (source === 'bun:sqlite' && runtimeOwner && !exports) return null;
+
+      if (/^(?:bun:sqlite$|drizzle-orm\/bun-sqlite(?:\/|$))/.test(source))
         return connectionOwner && !exports ? null : 'connection';
 
-      if (source === 'drizzle-orm/sqlite-core' || source.startsWith('drizzle-orm/sqlite-core/'))
+      if (/^drizzle-orm\/sqlite-core(?:\/|$)/.test(source))
         return schemaOwner && !exports ? null : 'schema';
 
       return null;

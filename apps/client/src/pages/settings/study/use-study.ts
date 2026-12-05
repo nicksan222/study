@@ -1,6 +1,7 @@
-import { rpc } from '@study/contracts/react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { client, orpc } from '#client/lib/api/index.ts';
 import {
   useSettingsAutosave,
   validSettingsNumber,
@@ -8,13 +9,13 @@ import {
 } from '#client/lib/settings-autosave.ts';
 
 export function useStudySettings() {
-  const query = rpc.settings.reviewSettings.useQuery({});
+  const query = useQuery(orpc.settings.reviewSettings.queryOptions({ input: {} }));
   const [draftOverride, setDraft] = useState<string>();
   const draft = draftOverride ?? String(query.data?.newCardsPerDay ?? '');
-  const mutation = rpc.settings.saveReviewSettings.useMutation();
+  const mutation = useMutation(orpc.settings.saveReviewSettings.mutationOptions());
 
   const autosave = useSettingsAutosave(
-    () => rpc.settings.reviewSettings.read({}),
+    () => client.settings.reviewSettings({}),
     mutation.mutateAsync
   );
 

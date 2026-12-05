@@ -1,177 +1,77 @@
-import { noteSchema } from '@study/contracts';
-import { Schema } from 'effect';
-import { RpcSerialization } from 'effect/rpc';
-import type { ProxyOptions } from 'vite-plus';
+import { noteSchema, rpcPath, wire } from '@study/server/api';
+import type { Note } from '@study/server/api';
+import type { Page } from 'playwright';
 
-const request = Schema.Struct({
-  _tag: Schema.Literal('Request'),
-  id: Schema.Union([Schema.String, Schema.Number]),
-  tag: Schema.Literal('notes.createUntitledNote')
-});
+const creationPath = `${rpcPath}/notes/createUntitledNote`;
 
-const success = Schema.Struct({
-  _tag: Schema.Literal('Exit'),
-  requestId: Schema.Union([Schema.String, Schema.Number]),
-  exit: Schema.Struct({ _tag: Schema.Literal('Success'), value: Schema.Unknown })
-});
-
-const decodeNote = Schema.decodeUnknownSync(Schema.toCodecJson(noteSchema));
-
-/** Uses the production codec: an unterminated or failed Exit cannot prove commit. */
-export class CreationFrames {
-  private readonly requests = RpcSerialization.ndjson.makeUnsafe();
-  private readonly responses = RpcSerialization.ndjson.makeUnsafe();
-  id: string | number | undefined;
-
-  request(chunk: Uint8Array): void {
-    for (const frame of this.requests.decode(chunk)) {
-      if (this.id === undefined && Schema.is(request)(frame)) this.id = frame.id;
-    }
-  }
-
-  response(chunk: Uint8Array) {
-    for (const frame of this.responses.decode(chunk)) {
-      if (Schema.is(success)(frame) && frame.requestId === this.id)
-        return { requestId: frame.requestId, note: decodeNote(frame.exit.value) };
-    }
-  }
+/** The note a successful creation committed, read with the production wire codec. */
+export function createdNote(body: unknown): Note {
+  return noteSchema.parse(wire.deserialize(body));
 }
 
-type Receipt = NonNullable<ReturnType<CreationFrames['response']>>;
+type Receipt = { readonly note: Note };
 
-/** One owned creation loss; callers can observe commit before explicitly losing receipt. */
+/**
+ * One owned creation loss: the real server commits the note, the journey observes the committed
+ * receipt, and the page never receives it. A failed creation reaches the page unchanged, since it
+ * cannot prove a commit.
+ */
 export function creationResponse() {
   let armed = false;
-  let closing = false;
   let consumed = false;
   let settled = false;
-  let release: (() => Promise<void>) | undefined;
-  let resolveHeld!: (receipt: Receipt) => void;
-  let rejectHeld!: (error: Error) => void;
-  const held = new Promise<Receipt>((resolve, reject) => {
-    resolveHeld = resolve;
-    rejectHeld = reject;
-  });
+  const held = Promise.withResolvers<Receipt>();
+  const dropped = Promise.withResolvers<void>();
 
   // Teardown may reject before a journey starts waiting.
-  void held.catch(() => undefined);
-  const exchanges = new WeakMap<object, CreationFrames>();
-  const active = new Set<() => Promise<void>>();
-  const configure: NonNullable<ProxyOptions['configure']> = (proxy) => {
-    proxy.on('proxyReq', (_outgoing, incoming) => {
-      if (!armed || consumed) return;
+  void held.promise.catch(() => undefined);
+  const settle = (outcome: { receipt: Receipt } | { error: Error }) => {
+    if (settled) return;
 
-      const frames = new CreationFrames();
+    settled = true;
 
-      exchanges.set(incoming, frames);
-      incoming.on('data', (chunk: Buffer) => {
-        try {
-          frames.request(chunk);
-        } catch (error) {
-          settled = true;
-          rejectHeld(new Error('Invalid creation request framing', { cause: error }));
-        }
-      });
-    });
-    proxy.on('proxyRes', (upstream, incoming, downstream) => {
-      if (!('writeHead' in downstream)) return;
-
-      const frames = exchanges.get(incoming);
-
-      if (!frames || frames.id === undefined || consumed) {
-        downstream.writeHead(upstream.statusCode ?? 502, upstream.headers);
-        upstream.pipe(downstream);
-
-        return;
-      }
-
-      if (closing) {
-        upstream.destroy();
-        downstream.destroy();
-
-        return;
-      }
-
-      consumed = true;
-      const chunks: Buffer[] = [];
-      let holding = false;
-      const closed = Promise.all([
-        new Promise<void>((resolve) => downstream.once('close', resolve)),
-        new Promise<void>((resolve) => upstream.once('close', resolve))
-      ]);
-      const close = async () => {
-        upstream.destroy();
-        downstream.destroy();
-        await closed;
-        active.delete(close);
-      };
-
-      active.add(close);
-      downstream.once('close', () => {
-        upstream.destroy();
-
-        if (!holding && !settled) {
-          settled = true;
-          rejectHeld(new Error('Creation client closed before receipt'));
-        }
-      });
-      void closed.then(() => active.delete(close));
-      upstream.on('aborted', () => {
-        settled = true;
-        rejectHeld(new Error('Creation response aborted before receipt'));
-        downstream.destroy();
-      });
-      upstream.on('error', (error) => {
-        settled = true;
-        rejectHeld(error);
-        downstream.destroy();
-      });
-      upstream.on('data', (chunk: Buffer) => {
-        if (holding) return;
-
-        chunks.push(chunk);
-
-        try {
-          const receipt = frames.response(chunk);
-
-          if (!receipt) return;
-
-          holding = true;
-          chunks.length = 0;
-          release = close;
-          settled = true;
-          resolveHeld(receipt);
-        } catch (error) {
-          settled = true;
-          rejectHeld(new Error('Invalid creation response framing', { cause: error }));
-          upstream.destroy();
-          downstream.destroy();
-        }
-      });
-      upstream.on('end', () => {
-        if (holding) return;
-
-        settled = true;
-        rejectHeld(new Error('Creation ended without its successful Exit'));
-        downstream.writeHead(upstream.statusCode ?? 502, upstream.headers);
-
-        for (const chunk of chunks) downstream.write(chunk);
-
-        downstream.end();
-      });
-    });
+    if ('receipt' in outcome) held.resolve(outcome.receipt);
+    else held.reject(outcome.error);
   };
 
   return {
-    proxy(options: ProxyOptions): ProxyOptions {
-      return {
-        ...options,
-        selfHandleResponse: true,
-        configure(proxy, config) {
-          options.configure?.(proxy, config);
-          configure(proxy, config);
+    /** Intercepts the page's creations; only the first after arming loses its response. */
+    async route(page: Page) {
+      await page.route(
+        (url) => url.pathname === creationPath,
+        async (route) => {
+          if (!armed || consumed) return route.fallback();
+
+          consumed = true;
+          let response: Awaited<ReturnType<typeof route.fetch>>;
+
+          try {
+            response = await route.fetch();
+          } catch (cause) {
+            settle({ error: new Error('Creation response failed before receipt', { cause }) });
+
+            return route.abort().catch(() => undefined);
+          }
+
+          let note: Note | undefined;
+
+          try {
+            note = response.ok() ? createdNote(await response.json()) : undefined;
+          } catch (cause) {
+            settle({ error: new Error('Invalid creation response', { cause }) });
+          }
+
+          if (!note) {
+            settle({ error: new Error('Creation failed without committing a note') });
+
+            return route.fulfill({ response });
+          }
+
+          settle({ receipt: { note } });
+          await dropped.promise;
+          await route.abort('connectionreset').catch(() => undefined);
         }
-      };
+      );
     },
     arm() {
       if (armed) throw new Error('Creation response loss is one-shot');
@@ -179,19 +79,16 @@ export function creationResponse() {
       armed = true;
 
       return {
-        held,
+        held: held.promise,
         async drop() {
-          await held;
-          await release!();
+          await held.promise;
+          dropped.resolve();
         }
       };
     },
-    async close() {
-      closing = true;
-
-      if (!settled) rejectHeld(new Error('Creation response owner closed before commit'));
-
-      await Promise.all([...active].map((close) => close()));
+    close() {
+      settle({ error: new Error('Creation response owner closed before commit') });
+      dropped.resolve();
     }
   };
 }

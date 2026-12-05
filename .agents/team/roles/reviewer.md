@@ -6,7 +6,6 @@ Before the matching work, you MUST read:
 
 - `.agents/skills/graphify/SKILL.md` before tracing code relationships.
 - `.agents/skills/desktop-ui/SKILL.md` before reviewing desktop UI.
-- The installed `impeccable` plugin skill before reviewing a visible desktop change.
 - `.agents/skills/sqlite-persistence/SKILL.md` before reviewing database changes.
 - `.agents/skills/ci-and-devcontainer/SKILL.md` before reviewing CI, releases or devcontainer changes.
 

@@ -1,9 +1,9 @@
-import { materialIdSchema } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { materialIdSchema } from '@study/server/api';
 
 import { MaterialRouteError, materialId } from '#client/features/material-library/index.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import type { AppSearch, PageMetadata } from '#client/lib/navigation/route-contract.ts';
-import { sidebarOwner } from '#client/lib/study-client/sidebar-owner.queries.ts';
+import { sidebarOwner } from '#client/lib/sidebar-owner.queries.ts';
 
 type Params = { params: { materialId: string } };
 
@@ -24,6 +24,6 @@ export const materialRoute = (title: PageMetadata['title']) => ({
     attempt: search.attempt
   }),
   loader: ({ params }: Params) =>
-    rpc.materials.get.read({ id: materialId(params.materialId) }).catch(() => undefined),
+    orpc.materials.get.call({ id: materialId(params.materialId) }).catch(() => undefined),
   errorComponent: MaterialRouteError
 });

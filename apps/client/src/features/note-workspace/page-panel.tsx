@@ -1,4 +1,4 @@
-import type { NoteId } from '@study/contracts';
+import type { NoteId } from '@study/server/api';
 import { Disclosure, WorkspaceDeskSurface as Desk, RichNoteContent } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';

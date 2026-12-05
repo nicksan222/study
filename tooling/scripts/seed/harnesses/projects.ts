@@ -1,4 +1,4 @@
-import { projects } from '@study/db';
+import { projects } from '@study/server/testing/seed';
 
 import type { ProjectFixture } from '../types.ts';
 import type { ProjectHarness, SeedHarness } from './scope.ts';

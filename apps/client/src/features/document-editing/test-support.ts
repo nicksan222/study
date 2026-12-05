@@ -1,8 +1,7 @@
-import { detailSchema, plainBlock } from '@study/contracts';
-import type { documentSchema } from '@study/contracts';
-import { Schema } from 'effect';
+import { detailSchema, plainBlock } from '@study/server/api';
+import type { Document } from '@study/server/api';
 
-export const blankDocument = (): typeof documentSchema.Type => ({
+export const blankDocument = (): Document => ({
   blocks: [],
   meta: {
     extractor: null,
@@ -18,7 +17,7 @@ export const blankDocument = (): typeof documentSchema.Type => ({
 });
 
 export function authoredPage(id = 2n, text = '', versionId = 10n) {
-  return Schema.decodeUnknownSync(detailSchema)({
+  return detailSchema.parse({
     id,
     projectIds: [],
     title: 'New page',

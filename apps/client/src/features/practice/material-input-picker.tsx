@@ -1,10 +1,11 @@
-import { contentInputKey, hasTextualContent } from '@study/contracts';
-import type { ContentInput, ProjectId, Source, SourceId } from '@study/contracts';
-import { rpc } from '@study/contracts/react';
+import { contentInputKey, hasTextualContent } from '@study/server/api';
+import type { ContentInput, ProjectId, Source, SourceId } from '@study/server/api';
 import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
+import { useQuery } from '@tanstack/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { useExtractionJob } from '#client/features/source-library/index.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
@@ -28,12 +29,16 @@ export function MaterialInputPicker({
 }) {
   const { t } = useI18n();
   const window = useCursorWindow<SourceId>(String(project));
-  const sources = rpc.sources.list.useQuery({
-    uploadedFor: project,
-    ...(query ? { nameContains: query } : {}),
-    limit: window.limit,
-    before: window.cursor
-  });
+  const sources = useQuery(
+    orpc.sources.list.queryOptions({
+      input: {
+        uploadedFor: project,
+        ...(query ? { nameContains: query } : {}),
+        limit: window.limit,
+        before: window.cursor
+      }
+    })
+  );
 
   useCursorRecovery(window, sources.error);
 
@@ -84,26 +89,21 @@ function MaterialInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
-  const { t, count } = useI18n();
-  const extraction = rpc.sources.currentExtraction.useQuery({ id: source.id });
+  const extraction = useQuery(
+    orpc.sources.currentExtraction.queryOptions({ input: { id: source.id } })
+  );
   const job = useExtractionJob(source.id, source);
   const current = extraction.data;
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);
   const ready = current?.document.blocks.some((block) => hasTextualContent(block.content));
-  const pages = current?.document.meta.pageCount;
-  const kind = t(`sourceKind.${source.kind}`);
   const Icon = sourceIcons[source.kind];
-  const description = extraction.isPending
-    ? t('LoadingStudy')
-    : ready
-      ? [
-          kind,
-          ...(pages ? [count('page', Number(pages))] : []),
-          t('PracticeMaterialTextExtracted')
-        ].join(' · ')
-      : job.status === 'queued' || job.status === 'running'
-        ? t('PracticeMaterialExtracting')
-        : `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
+  const description = useMaterialDescription(
+    source.kind,
+    extraction.isPending,
+    ready,
+    current?.document.meta.pageCount,
+    job.status
+  );
 
   return (
     <Settings.ToggleRow
@@ -135,4 +135,31 @@ function MaterialInput({
       }}
     />
   );
+}
+
+function useMaterialDescription(
+  sourceKind: Source['kind'],
+  loading: boolean,
+  ready: boolean | undefined,
+  pages: number | null | undefined,
+  status: ReturnType<typeof useExtractionJob>['status']
+): string {
+  const { t, count } = useI18n();
+  const kind = t(`sourceKind.${sourceKind}`);
+
+  if (loading) return t('LoadingStudy');
+
+  if (ready) {
+    const description = [kind];
+
+    if (pages) description.push(count('page', pages));
+
+    description.push(t('PracticeMaterialTextExtracted'));
+
+    return description.join(' · ');
+  }
+
+  if (status === 'queued' || status === 'running') return t('PracticeMaterialExtracting');
+
+  return `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
 }

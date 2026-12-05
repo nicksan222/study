@@ -1,9 +1,32 @@
 import { catalogs } from '@study/localization';
-import { temporaryDirectory } from '@study/testing/resources';
-import { Effect, Schedule } from 'effect';
+import { temporaryDirectory } from '@study/server/testing/support';
 import { remote } from 'webdriverio';
 
 import { homeNavigation } from '../home-navigation.ts';
+
+/** WebdriverIO throws when Close Window removes the last handle, and Tauri can exit before replying. */
+async function closeWindow(
+  app: { readonly exited: Promise<number> },
+  port: number,
+  sessionId: string
+) {
+  // Use the protocol and confirm the process exit.
+  const result = await fetch(`http://127.0.0.1:${port}/session/${sessionId}/window`, {
+    method: 'DELETE',
+    signal: AbortSignal.timeout(25_000)
+  }).catch(() => undefined);
+
+  if (result && !result.ok) throw new Error(`Close Window returned HTTP ${result.status}`);
+
+  const code = await Promise.race([
+    app.exited,
+    Bun.sleep(25_000).then(() => {
+      throw new Error('Study did not exit after closing its window');
+    })
+  ]);
+
+  if (code !== 0) throw new Error(`Study exited with code ${code} after closing its window`);
+}
 
 const executable = process.argv[2];
 
@@ -39,18 +62,22 @@ const app = Bun.spawn([executable], {
 });
 
 try {
-  await Effect.runPromise(
-    Effect.tryPromise(async (signal) => {
-      if (app.exitCode !== null) throw new Error(`Study exited with code ${app.exitCode}`);
+  for (let attempt = 1; ; attempt++) {
+    if (app.exitCode !== null) throw new Error(`Study exited with code ${app.exitCode}`);
 
-      const status = await fetch(`http://127.0.0.1:${port}/status`, { signal });
+    // The driver listens once the window exists, so a refused connection is expected at startup.
+    const status = await fetch(`http://127.0.0.1:${port}/status`, {
+      signal: AbortSignal.timeout(5_000)
+    }).catch(() => undefined);
 
-      if (!status.ok) throw new Error(`WebDriver returned HTTP ${status.status}`);
-    }).pipe(
-      Effect.retry({ schedule: Schedule.spaced('200 millis'), while: () => app.exitCode === null }),
-      Effect.timeout('30 seconds')
-    )
-  );
+    if (status && !status.ok) throw new Error(`WebDriver returned HTTP ${status.status}`);
+
+    if (status) break;
+
+    if (attempt === 150) throw new Error('The desktop WebDriver did not start in 30 seconds');
+
+    await Bun.sleep(200);
+  }
 
   const browser = await remote({
     hostname: '127.0.0.1',
@@ -87,22 +114,7 @@ try {
       }
     });
   } finally {
-    // WebdriverIO throws when Close Window removes the last handle. Tauri can also
-    // exit before sending the reply, so use the protocol and confirm the process exit.
-    await Effect.runPromise(
-      Effect.tryPromise(async (signal) => {
-        const result = await fetch(`http://127.0.0.1:${port}/session/${browser.sessionId}/window`, {
-          method: 'DELETE',
-          signal
-        }).catch(() => undefined);
-
-        if (result && !result.ok) throw new Error(`Close Window returned HTTP ${result.status}`);
-
-        const code = await app.exited;
-
-        if (code !== 0) throw new Error(`Study exited with code ${code} after closing its window`);
-      }).pipe(Effect.timeout('25 seconds'))
-    );
+    await closeWindow(app, port, browser.sessionId);
   }
 
   console.log('Home navigation reaches Projects');

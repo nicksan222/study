@@ -1,22 +1,21 @@
-import type { AtomRegistry } from 'effect/reactivity';
-import { Atom } from 'effect/reactivity';
+import { localCell, localFamily } from './local-state';
 
 /** App-lifetime local drafts survive navigation and connection recovery. */
 export const startDraftKey = (project?: string) => project ?? 'unassigned';
 
-export const startDrafts = Atom.make<string[]>([]).pipe(Atom.keepAlive);
+export const startDrafts = localCell<string[]>([]);
 
-export const startDraft = Atom.family((_scope: string) => Atom.make('').pipe(Atom.keepAlive));
+export const startDraft = localFamily((_scope: string): string => '');
 
-export function openStartDraft(registry: AtomRegistry.AtomRegistry, project?: string) {
+export function openStartDraft(project?: string) {
   const scope = startDraftKey(project);
 
-  registry.update(startDrafts, (scopes) => (scopes.includes(scope) ? scopes : [scope, ...scopes]));
+  startDrafts.update((scopes) => (scopes.includes(scope) ? scopes : [scope, ...scopes]));
 }
 
-export function dismissStartDraft(registry: AtomRegistry.AtomRegistry, project?: string) {
+export function dismissStartDraft(project?: string) {
   const scope = startDraftKey(project);
 
-  registry.set(startDraft(scope), '');
-  registry.update(startDrafts, (scopes) => scopes.filter((item) => item !== scope));
+  startDraft(scope).set('');
+  startDrafts.update((scopes) => scopes.filter((item) => item !== scope));
 }

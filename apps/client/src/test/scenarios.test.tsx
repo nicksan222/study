@@ -1,12 +1,13 @@
-import { StudyError } from '@study/contracts';
-import type { AppSettings } from '@study/contracts';
 import { catalogs } from '@study/localization';
-import { test } from '@study/testing';
+import { StudyError } from '@study/server/api';
+import type { AppSettings } from '@study/server/api';
+import { vi } from 'vite-plus/test';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useGeneralSettings } from '#client/pages/settings/general/use-general.ts';
+import { test } from '#client/test/scenarios.tsx';
 
-test.unit.stable.for(['before opening', 'during opening'] as const)(
+test.for(['before opening', 'during opening'] as const)(
   'closed page starters release setup %s',
   async (phase, { page, rpc, expect }) => {
     const opening = phase === 'during opening' ? page.open('/notes') : undefined;
@@ -19,16 +20,18 @@ test.unit.stable.for(['before opening', 'during opening'] as const)(
   }
 );
 
-test.unit.stable.for(['alias', 'url'] as const)(
+test.for(['alias', 'url'] as const)(
   'callback module mocks resolve client targets through %s',
-  async (source, { mock, expect }) => {
-    const readiness = mock.fn(() => 'ready');
+  async (source, { moduleMocks, expect }) => {
+    const readiness = vi.fn(() => 'ready');
 
-    mock(
-      source === 'alias'
-        ? '#client/lib/ai-readiness.ts'
-        : URL.parse('../lib/ai-readiness.ts', import.meta.url)!,
-      () => ({ useAiReadiness: readiness })
+    moduleMocks.use(
+      vi.doMock(
+        source === 'alias'
+          ? '#client/lib/ai-readiness.ts'
+          : Bun.fileURLToPath(URL.parse('../lib/ai-readiness.ts', import.meta.url)!),
+        () => ({ useAiReadiness: readiness })
+      )
     );
     const { useAiReadiness } = await import('../lib/ai-readiness.ts');
 
@@ -36,7 +39,7 @@ test.unit.stable.for(['alias', 'url'] as const)(
   }
 );
 
-test.unit.stable.extend('locale', 'italian')(
+test.extend('locale', 'italian')(
   'React starters provide RPC, localization, hook rendering and planned failure recovery',
   async ({ react, rpc, expect }) => {
     const settings: AppSettings = { language: 2, appearance: 3, zoomPercent: 125, onboarded: true };
@@ -72,51 +75,54 @@ test.unit.stable.extend('locale', 'italian')(
   }
 );
 
-test.unit.stable(
-  'React starters restore the default locale and have no prior subscriptions',
-  ({ react, rpc, expect }) => {
-    expect(rpc.activeSubscriptions()).toBe(0);
-    const view = react.renderHook(
-      ({ value }: { value: number }) => ({ locale: useI18n().locale, value }),
-      { initialProps: { value: 1 } }
-    );
+test('React starters restore the default locale and have no prior subscriptions', ({
+  react,
+  rpc,
+  expect
+}) => {
+  expect(rpc.activeSubscriptions()).toBe(0);
+  const view = react.renderHook(
+    ({ value }: { value: number }) => ({ locale: useI18n().locale, value }),
+    { initialProps: { value: 1 } }
+  );
 
-    view.rerender({ value: 2 });
-    expect(view.result.current.value).toBe(2);
-    expect(view.result.current.locale).toBe('english');
-    expect(react.screen.queryByRole('button')).not.toBeInTheDocument();
-  }
-);
+  view.rerender({ value: 2 });
+  expect(view.result.current.value).toBe(2);
+  expect(view.result.current.locale).toBe('english');
+  expect(react.screen.queryByRole('button')).not.toBeInTheDocument();
+});
 
-test.unit.stable(
-  'page starters open the real route with default RPC snapshots and accept live updates',
-  async ({ page, rpc, expect }) => {
-    const view = await page.open('/notes');
+test('page starters open the real route with default RPC snapshots and accept live updates', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const view = await page.open('/notes');
 
-    expect(await page.screen.findByRole('heading', { name: catalogs.english.Notes })).toBeVisible();
-    expect(view.router.state.location.pathname).toBe('/notes');
-    await rpc.update({
-      'settings.appSettings': {
-        language: 2,
-        appearance: 3,
-        zoomPercent: 100,
-        onboarded: true
-      }
-    });
-    expect(await page.screen.findByRole('heading', { name: catalogs.italian.Notes })).toBeVisible();
-  }
-);
+  expect(await page.screen.findByRole('heading', { name: catalogs.english.Notes })).toBeVisible();
+  expect(view.router.state.location.pathname).toBe('/notes');
+  await rpc.update({
+    'settings.appSettings': {
+      language: 2,
+      appearance: 3,
+      zoomPercent: 100,
+      onboarded: true
+    }
+  });
+  expect(await page.screen.findByRole('heading', { name: catalogs.italian.Notes })).toBeVisible();
+});
 
-test.unit.stable(
-  'closing a page releases its router history and RPC subscriptions',
-  async ({ page, rpc, vi, expect }) => {
-    const view = await page.open('/notes');
+test('closing a page releases its router history and RPC subscriptions', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const view = await page.open('/notes');
 
-    await page.screen.findByRole('heading', { name: catalogs.english.Notes });
-    const destroy = vi.spyOn(view.router.history, 'destroy');
+  await page.screen.findByRole('heading', { name: catalogs.english.Notes });
+  const destroy = vi.spyOn(view.router.history, 'destroy');
 
-    await page.close();
-    expect(destroy).toHaveBeenCalledOnce();
-    expect(rpc.activeSubscriptions()).toBe(0);
-  }
-);
+  await page.close();
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(rpc.activeSubscriptions()).toBe(0);
+});

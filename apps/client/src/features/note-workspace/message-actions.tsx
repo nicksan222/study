@@ -1,4 +1,3 @@
-import type { VersionId } from '@study/contracts';
 import {
   EditIcon,
   RewriteIcon,
@@ -10,6 +9,7 @@ import {
   InfoIcon
 } from '@study/icons';
 import type { StaticMessageKey } from '@study/localization';
+import type { VersionId } from '@study/server/api';
 import {
   Button,
   ChatMessageActionToolbar,
@@ -32,7 +32,7 @@ import {
   useDictationSubmission
 } from '#client/features/voice/index.ts';
 import { AiReadinessNotice } from '#client/lib/ai-readiness-notice.tsx';
-import { toStudyError } from '#client/lib/study-client/errors.ts';
+import { toStudyError } from '#client/lib/api/index.ts';
 
 import { useItemArchive } from './archive.queries';
 import { FailedMessageConversion } from './failed-conversion';
