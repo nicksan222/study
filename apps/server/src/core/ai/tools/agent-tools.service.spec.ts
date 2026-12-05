@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { AgentTools } from './agent-tools.service.ts';
 import { CapturedSourcesTool } from './captured-sources-tool.service.ts';

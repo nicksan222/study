@@ -3,16 +3,20 @@ import { FakeModel } from '@nestjs/ai/testing';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { sourcesInputSchema } from '@study/contracts';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 
 import { AGENT_INVOCATIONS, directInvocations } from '../agent-invocations.tokens.ts';
-import type { AgentInvocations } from '../agent-invocations.tokens.ts';
+import type { AgentInvocation, AgentInvocations } from '../agent-invocations.tokens.ts';
 import { AgentToolInterceptor } from './agent-tool.interceptor.ts';
 import { CapturedSourcesTool } from './captured-sources-tool.service.ts';
 
 test('passes validated Nest tool input and the caller signal to the invocation seam', async () => {
-  const result = 'fixture result';
-  const executeTool = vi.fn<AgentInvocations['executeTool']>().mockResolvedValue(result);
+  const calls: { call: AgentInvocation; signal?: AbortSignal }[] = [];
+  const executeTool: AgentInvocations['executeTool'] = (call, run, signal) => {
+    calls.push({ call, signal });
+
+    return run();
+  };
   const module = await Test.createTestingModule({
     imports: [AiModule.forRoot({ models: { default: new FakeModel() } })],
     providers: [
@@ -27,13 +31,16 @@ test('passes validated Nest tool input and the caller signal to the invocation s
     const tools = module.get(AiTools);
     const abortSignal = new AbortController().signal;
     const input = { query: 'cell division' };
+    const sources = [{ id: '1', name: 'Cell cycles', text: 'Cells divide during mitosis.' }];
+    const caller = { request: { searchSources: () => sources } };
 
-    await expect(tools.call('sources', input, {}, { abortSignal })).resolves.toBe(result);
-    expect(executeTool).toHaveBeenCalledExactlyOnceWith(
-      { definition: { id: 'sources', input: sourcesInputSchema }, input },
-      expect.any(Function),
-      abortSignal
-    );
+    await expect(tools.call('sources', input, caller, { abortSignal })).resolves.toEqual(sources);
+    expect(calls).toEqual([
+      {
+        call: { definition: { id: 'sources', input: sourcesInputSchema }, input },
+        signal: abortSignal
+      }
+    ]);
   } finally {
     await module.close();
   }

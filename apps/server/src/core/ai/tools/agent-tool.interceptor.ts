@@ -9,6 +9,7 @@ import type { Observable } from 'rxjs';
 import type { AgentEnvironment } from '../agent-environment.ts';
 import { AGENT_INVOCATIONS } from '../agent-invocations.tokens.ts';
 import type { AgentInvocations } from '../agent-invocations.tokens.ts';
+import type { AgentToolSequence } from './agent-tool-sequence.ts';
 import { agentToolOptions } from './agent-tool.decorator.ts';
 
 /** Serializes model tool calls for a Study run and exposes declared tools to its test seam. */
@@ -38,7 +39,7 @@ export class AgentToolInterceptor implements NestInterceptor {
           )
       : invoke;
 
-    const sequence = tool.request?.tools;
+    const sequence: AgentToolSequence | undefined = tool.request?.tools;
 
     return from(sequence ? sequence.run(tool.toolCallId, execute, tool.signal) : execute());
   }

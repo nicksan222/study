@@ -34,7 +34,7 @@ export abstract class Agent<Input = unknown, Output = string> {
   readonly output?: z.ZodType<Output>;
   /** User rules appended to the instructions, in order. */
   readonly rules: readonly AgentRuleKey[] = [];
-  /** Tool classes: providers with `@AgentTool()` methods, or `WebSearchTool`. */
+  /** Tool providers with `@AgentFunction()` methods, or `WebSearchTool`. */
   readonly tools: readonly Type[] = [];
 
   abstract instructions(language: Language): string;
