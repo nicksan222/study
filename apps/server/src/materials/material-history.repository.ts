@@ -15,9 +15,8 @@ import { jsonDigest, parseStored, stringify } from '../core/workflows/schema-jso
 import * as featureErrors from './errors.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 import { historyBodyBytes } from './material-history-bytes.repository.ts';
+import type { HistoryOperationKey } from './material-history.repository.types.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
-
-type OperationKey = z.output<typeof h.historyOperationKeySchema>;
 
 @Injectable()
 export class MaterialHistoryRepository {
@@ -148,7 +147,7 @@ export class MaterialHistoryRepository {
     };
   }
 
-  findMaterialHistory(tx: Transaction, { operationId }: OperationKey) {
+  findMaterialHistory(tx: Transaction, { operationId }: HistoryOperationKey) {
     return tx.orm
       .select()
       .from(s.material_history_prunes)
@@ -207,7 +206,7 @@ export class MaterialHistoryRepository {
       operationId,
       requestIds,
       kind
-    }: OperationKey & {
+    }: HistoryOperationKey & {
       requestIds: readonly string[];
       kind: 'generation' | 'learning' | 'publication';
     }
@@ -234,7 +233,7 @@ export class MaterialHistoryRepository {
     }
   }
 
-  scrub(tx: Transaction, { operationId }: OperationKey) {
+  scrub(tx: Transaction, { operationId }: HistoryOperationKey) {
     const ids = this.materialHistory(tx, operationId).candidateIds;
 
     for (const id of ids) {
@@ -249,7 +248,7 @@ export class MaterialHistoryRepository {
 
   retry(
     tx: Transaction,
-    { operationId, pendingTerminal }: OperationKey & { pendingTerminal: boolean }
+    { operationId, pendingTerminal }: HistoryOperationKey & { pendingTerminal: boolean }
   ) {
     const stored = this.materialHistory(tx, operationId);
 
@@ -269,7 +268,7 @@ export class MaterialHistoryRepository {
       operationId,
       attempt,
       errorKind
-    }: OperationKey & { attempt: number; errorKind: ErrorKind | null }
+    }: HistoryOperationKey & { attempt: number; errorKind: ErrorKind | null }
   ) {
     const stored = this.materialHistory(tx, operationId);
 
@@ -293,7 +292,7 @@ export class MaterialHistoryRepository {
     return this.materialHistory(tx, operationId);
   }
 
-  materialHistoryOwnership(tx: Transaction, { operationId }: OperationKey) {
+  materialHistoryOwnership(tx: Transaction, { operationId }: HistoryOperationKey) {
     return tx.orm
       .select()
       .from(s.material_history_requests)

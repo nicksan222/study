@@ -18,20 +18,13 @@ import {
   speechRecognitionStrategies
 } from './strategies/speech-recognition.strategy.ts';
 import type { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
+import type { Operation, Installation } from './voice.service.types.ts';
 
 /** The speech recognition strategy dictation installs and runs. */
 export const SPEECH_RECOGNITION = Symbol('SPEECH_RECOGNITION');
 
 /** Recognition that has not finished in this time is stopped. */
 const recognitionTimeoutMs = 120_000;
-
-type Operation = 'installing' | 'removing' | 'transcribing';
-
-interface Installation {
-  readonly id: VoiceInstallationId;
-  readonly controller: AbortController;
-  readonly finished: Promise<void>;
-}
 
 const none = Symbol('none');
 

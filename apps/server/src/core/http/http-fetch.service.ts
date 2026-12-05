@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+import type { Fetch } from './http-fetch.types.ts';
+
+export type { Fetch } from './http-fetch.types.ts';
 
 /** Outbound HTTP requests; tests replace this provider to answer them without a network. */
 @Injectable()

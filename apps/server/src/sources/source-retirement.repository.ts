@@ -23,15 +23,11 @@ import {
 } from '../core/database/index.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
+import type {
+  DeletionBlocker,
+  ExtractionCorrelations
+} from './source-retirement.repository.types.ts';
 import { SourcesRepository } from './sources.repository.ts';
-
-type DeletionBlocker = SourceDeletionPreview['blockedBy'][number];
-
-/** Correlations whose captures carry a source's content, used when retiring its history. */
-interface ExtractionCorrelations {
-  readonly ids: string[];
-  readonly inputIds: string[];
-}
 
 /** Determines the exact source revisions and workflow captures a retirement affects. */
 @Injectable()

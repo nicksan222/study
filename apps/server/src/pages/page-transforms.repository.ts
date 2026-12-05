@@ -1,5 +1,5 @@
 import * as c from '@study/contracts';
-import type { NoteId, PageVersionId, ProjectId, TransformSnapshot } from '@study/contracts';
+import type { NoteId, PageVersionId, TransformSnapshot } from '@study/contracts';
 import type { z } from 'zod';
 
 import { and, desc, eq, inArray, isNull, or, sql } from '../core/database/index.ts';
@@ -12,31 +12,15 @@ import {
   encodeTransformRequest
 } from './decoders/transform-request.decoder.ts';
 import * as featureErrors from './errors.ts';
-import type { StoreContext } from './page-content.repository.ts';
+import type { StoreContext } from './page-content.repository.types.ts';
+import { transformIntentSchema } from './page-transforms.repository.schema.ts';
+import type {
+  TransformIntent,
+  TransformChange,
+  TransformMergeQuery
+} from './page-transforms.repository.types.ts';
 
 // Generation requests
-
-const transformIntentSchema = c.storedTransformRequestSchema.extend({
-  noteId: c.noteIdSchema.nullable(),
-  instruction: c.transformSnapshotSchema.shape.instruction
-});
-
-type TransformIntent = z.infer<typeof transformIntentSchema>;
-
-type TransformChange = {
-  requestId: string;
-  eventId?: string;
-  cancel: boolean;
-  errorKind: TransformSnapshot['errorKind'];
-};
-
-type TransformMergeQuery = {
-  projectId?: ProjectId;
-  studyNotes?: boolean;
-  pending: boolean;
-  offset: number;
-  limit: number;
-};
 
 export function transformSnapshot(row: typeof requests.$inferSelect): TransformSnapshot {
   const request = decodeTransformRequest(row.request);

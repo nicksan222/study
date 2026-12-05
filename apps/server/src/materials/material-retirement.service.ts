@@ -7,7 +7,6 @@ import type {
   MaterialDeletion,
   MaterialDeletionPreview,
   MaterialId,
-  MaterialVersionId,
   RequestHistoryPrune,
   RequestMaterialDeletion,
   WorkflowEventType
@@ -23,6 +22,7 @@ import { MaterialDeletionOwnershipRepository } from './material-deletion-ownersh
 import { MaterialDeletionRepository } from './material-deletion.repository.ts';
 import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
 import { MaterialHistoryRepository } from './material-history.repository.ts';
+import type { MaterialLearningParticipant } from './material-retirement.service.types.ts';
 import { MaterialsRepository } from './materials.repository.ts';
 
 const changes = ['materials'] as const;
@@ -35,21 +35,6 @@ const retiredEventTypes: readonly WorkflowEventType[] = [
   'MaterialGenerationRequested',
   'MaterialGenerationFailed'
 ];
-
-type Impact = { readonly token: string; readonly requestIds: readonly string[] };
-
-/**
- * Learning state that depends on material versions. Learning registers itself at startup so a
- * deletion or history prune previews, retires and removes its private work in the same
- * transaction, without materials depending on learning.
- */
-export interface MaterialLearningParticipant {
-  inspectMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): Impact;
-  prepareMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): readonly string[];
-  scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): void;
-  prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): readonly string[];
-  scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): void;
-}
 
 const noLearning: MaterialLearningParticipant = {
   inspectMaterialHistory: () => ({ token: '', requestIds: [] }),

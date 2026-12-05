@@ -6,20 +6,13 @@ import type { DependencyScope } from '@study/contracts';
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseConnection } from './database-connection.service.ts';
+import type { Tracking, Transaction } from './database.types.ts';
 import type { Db, DbTransaction } from './db.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
 
+export type { Transaction } from './database.types.ts';
 export type { RevisionSnapshot } from './revision.repository.ts';
-
-/** A synchronous transaction capability; it expires when its callback returns. */
-export interface Transaction {
-  readonly orm: DbTransaction['orm'];
-  /** A savepoint whose committed writes also advance `changes`. */
-  transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T;
-}
-
-type Tracking = { rolledBackChanges: bigint };
 
 /**
  * The one SQLite connection. Every successful transaction that writes advances the revision of

@@ -1,20 +1,16 @@
 /** @file Claims and retires generation data for accepted material deletions and history prunes. */
 
 import { Injectable } from '@nestjs/common';
-import type { MaterialId, MaterialVersionId } from '@study/contracts';
+import type { MaterialVersionId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq, inArray, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import * as featureErrors from './errors.ts';
-
-type DeletionScope = { kind: 'deletion'; id: MaterialId };
-
-type HistoryScope = { kind: 'history'; id: string };
-
-type RetirementScope = DeletionScope | HistoryScope;
-
-type PrepareScope = DeletionScope | (HistoryScope & { versionIds: readonly MaterialVersionId[] });
+import type {
+  PrepareScope,
+  RetirementScope
+} from './material-generation-cleanup.repository.types.ts';
 
 @Injectable()
 export class MaterialGenerationCleanupRepository {

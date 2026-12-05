@@ -5,7 +5,7 @@ import type { IntegrationImport } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
 
 import { IntegrationsService } from '../integrations.service.ts';
-import type { ImportItemPublication, ImportSettlement } from '../integrations.service.ts';
+import type { ImportItemPublication, ImportSettlement } from '../integrations.service.types.ts';
 import { IntegrationImportWorkflow } from './integration-import.workflow.ts';
 
 test('settles the failed item and preserves completed and unattempted items', async () => {

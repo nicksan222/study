@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { SettingsRepository } from './settings.repository.ts';
-import type { CatalogSnapshot } from './settings.repository.ts';
+import type { CatalogSnapshot } from './settings.repository.types.ts';
 
 describe('SettingsRepository', () => {
   let module: TestingModule;

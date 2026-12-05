@@ -15,10 +15,9 @@ import { and, desc, eq, isNull, sql } from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
+import type { GenerationScope } from './material-generation.repository.types.ts';
 import { required } from './material-reads.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
-
-type Scope = { scopeId: string; projectId: ProjectId };
 
 @Injectable()
 export class MaterialGenerationRepository {
@@ -174,7 +173,7 @@ export class MaterialGenerationRepository {
     return required(this.readGeneration(tx, value.requestId));
   }
 
-  setGenerationScope(tx: Transaction, value: Scope, enabled: boolean) {
+  setGenerationScope(tx: Transaction, value: GenerationScope, enabled: boolean) {
     this.writes.assertProject(tx, value.projectId);
 
     const existing = tx.orm
@@ -213,7 +212,7 @@ export class MaterialGenerationRepository {
     tx: Transaction,
     request: {
       scopeId?: string | undefined;
-      projectId?: Scope['projectId'];
+      projectId?: GenerationScope['projectId'];
       kind?: string;
     }
   ) {

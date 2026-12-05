@@ -4,12 +4,7 @@ import {
   agentToolProgressSchema,
   procedureTraceSchema
 } from '@study/contracts';
-import type {
-  AgentObservation,
-  AgentProgressInput,
-  AgentToolProgress,
-  ExecutionStatus
-} from '@study/contracts';
+import type { AgentObservation, AgentProgressInput, AgentToolProgress } from '@study/contracts';
 import { z } from 'zod';
 
 import type { Transaction } from '../database/database.service.ts';
@@ -22,22 +17,22 @@ import {
   workflow_agent_runs,
   workflow_instances
 } from '../database/index.ts';
-import type { AgentRunOwner } from './agent-progress.service.ts';
+import type {
+  AgentRunRecord,
+  AgentRunRow,
+  AgentUpdate
+} from './agent-progress.repository.types.ts';
+import type { AgentRunOwner } from './agent-progress.service.types.ts';
 import { executionStatus } from './execution-status.ts';
 import { parseStored, stringify } from './schema-json.service.ts';
 
+export type {
+  AgentRunRecord,
+  AgentRunRow,
+  AgentUpdate
+} from './agent-progress.repository.types.ts';
+
 export const toolsSchema = z.array(agentToolProgressSchema);
-
-export type AgentUpdate = Exclude<AgentObservation['event'], { type: 'start' }>;
-
-export type AgentRunRow = typeof workflow_agent_runs.$inferSelect;
-
-/** One stored run with its workflow run's public status and summed model usage. */
-export interface AgentRunRecord {
-  readonly run: AgentRunRow;
-  readonly executionStatus: ExecutionStatus;
-  readonly usage: { readonly input: number; readonly output: number; readonly requests: number };
-}
 
 function toolsAfter(
   stored: string,

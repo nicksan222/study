@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { WorkflowJournalEntry } from '@nestjs/workflows';
 import type { WorkflowEventType } from '@study/contracts';
 
 import type { Transaction } from '../database/database.service.ts';
@@ -16,15 +15,9 @@ import {
   workflow_retired_executions
 } from '../database/index.ts';
 import { readRecord, workflowJournalEntrySchema } from './workflow-records.ts';
+import type { StepState } from './workflow-retirement.repository.types.ts';
 
-/** What the publication fence reads about one step of one run. */
-export interface StepState {
-  readonly status: string;
-  readonly cancelRequested: boolean;
-  readonly terminateRequested: boolean;
-  readonly retired: boolean;
-  readonly entry: WorkflowJournalEntry | undefined;
-}
+export type { StepState } from './workflow-retirement.repository.types.ts';
 
 const eventTypeOf = sql<string>`json_extract(${workflow_instances.input}, '$.event.type')`;
 

@@ -13,17 +13,9 @@ import {
   workflow_instances,
   workflow_retired_correlations
 } from '../database/index.ts';
+import type { Delivery, StoredEvent } from './outbox.types.ts';
 
-/** A committed event as stored: its id and its encoded payload. */
-export interface StoredEvent {
-  readonly eventId: string;
-  readonly payload: string;
-}
-
-export interface Delivery {
-  readonly subscription: string;
-  readonly version: number;
-}
+export type { Delivery, StoredEvent } from './outbox.types.ts';
 
 /** Outbox events and their delivery receipts. */
 @Injectable()

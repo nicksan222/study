@@ -11,8 +11,6 @@ import type {
   StartWorkflowOptions,
   WorkflowCancelResult,
   WorkflowInstance,
-  WorkflowInstanceDetails,
-  WorkflowJournalEntry,
   WorkflowListFilter,
   WorkflowStartResult,
   WorkflowSignal,
@@ -23,15 +21,11 @@ import type { z } from 'zod';
 
 import type { Transaction } from '../database/database.service.ts';
 import { revive } from './schema-json.service.ts';
+import type { WorkflowInputOf, WorkflowStatusDetails } from './workflow-control.service.types.ts';
 import { WORKFLOW_ENGINE_OPTIONS } from './workflow-engine.module-definition.ts';
 import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
 
-/** The input a `@Workflow()` class's `run` accepts. */
-declare const startWorkflow: WorkflowClient['start'];
-
-export type WorkflowInputOf<W> = Parameters<typeof startWorkflow<W>>[1];
-
-export type WorkflowStatusDetails = WorkflowInstanceDetails & { journal: WorkflowJournalEntry[] };
+export type { WorkflowInputOf, WorkflowStatusDetails } from './workflow-control.service.types.ts';
 
 /** Engine failures as public error kinds; anything else passes through unchanged. */
 function translate(error: unknown): unknown {

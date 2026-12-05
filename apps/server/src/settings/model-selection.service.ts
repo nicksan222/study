@@ -5,8 +5,7 @@ import type { LlmSettings, ModelTier, ModelUpdate, TierSetup } from '@study/cont
 import { AuthService } from '../auth/auth.service.ts';
 import { ModelPolicyService } from '../core/ai/model-policy.service.ts';
 import * as featureErrors from './errors.ts';
-
-export type ModelCatalog = Readonly<Record<string, readonly string[]>>;
+import type { ModelCatalog } from './model-selection.service.types.ts';
 
 const defaultModels = { tiny: LlmModel.LUNA, medium: LlmModel.SOL, smart: LlmModel.SOL } as const;
 

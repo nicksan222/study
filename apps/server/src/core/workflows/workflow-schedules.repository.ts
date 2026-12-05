@@ -10,8 +10,7 @@ import type {
 import type { Transaction } from '../database/database.service.ts';
 import { and, eq, isNotNull, lte, sql, workflow_schedules } from '../database/index.ts';
 import { compare, decode, encode, int } from './workflow-records.ts';
-
-type ScheduleRow = typeof workflow_schedules.$inferSelect;
+import type { ScheduleRow } from './workflow-schedules.repository.types.ts';
 
 function schedule(row: ScheduleRow): WorkflowScheduleRecord {
   return {

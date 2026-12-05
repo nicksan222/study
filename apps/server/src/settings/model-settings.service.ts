@@ -29,10 +29,15 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import * as featureErrors from './errors.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
-import type { ModelCatalog } from './model-selection.service.ts';
+import type { ModelCatalog } from './model-selection.service.types.ts';
+import type { CatalogRefresh } from './model-settings.service.types.ts';
 import { SettingsRepository } from './settings.repository.ts';
-import type { CatalogIdentities, CatalogIdentity, CatalogSnapshot } from './settings.repository.ts';
-import type { Saved } from './settings.service.ts';
+import type {
+  CatalogIdentities,
+  CatalogIdentity,
+  CatalogSnapshot
+} from './settings.repository.types.ts';
+import type { Saved } from './settings.service.types.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
 import type { ProviderCatalog } from './strategies/api-key-catalog.strategy.ts';
 import { parseSetting } from './support/settings-input.ts';
@@ -78,14 +83,6 @@ function expected<T>(promise: Promise<T>): Promise<T | undefined> {
 
     return undefined;
   });
-}
-
-interface CatalogRefresh {
-  readonly catalog: ModelCatalog;
-  readonly recommendations: readonly ModelUpdate[];
-  readonly suggestions: ModelSuggestions;
-  readonly identities: CatalogIdentities;
-  readonly chatAccount: string | null;
 }
 
 /** Resolves model selections and maintains provider catalogs and upgrade offers. */

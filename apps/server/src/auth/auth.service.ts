@@ -14,26 +14,14 @@ import type {
 import { signedOutCredentials } from '../core/ai/ai.tokens.ts';
 import type { Account, AiCredentials } from '../core/ai/ai.tokens.ts';
 import { ChatGptSignInService } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
-import type { ChatGptSignIn } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
 import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
 import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { AuthRepository } from './auth.repository.ts';
+import type { PublicAccount, Attempt } from './auth.service.types.ts';
 import * as featureErrors from './errors.ts';
-
-export interface PublicAccount {
-  readonly subject: string;
-  readonly email?: string;
-  readonly sharing: boolean;
-}
-
-interface Attempt {
-  readonly id: string;
-  readonly signin: ChatGptSignIn;
-  finishing: boolean;
-}
 
 const changes = ['auth'] as const;
 

@@ -8,17 +8,13 @@ import { AI_CREDENTIALS, signedOutCredentials } from '../../ai.tokens.ts';
 import type { AiCredentials, ChatGptAccount } from '../../ai.tokens.ts';
 import { readBounded } from './bounded-read.ts';
 import type { ChatGptAccess } from './chatgpt-fetch.ts';
+import type { Access } from './chatgpt-session.service.types.ts';
 
 const tokensSchema = z.object({
   access_token: z.string().optional(),
   refresh_token: z.string().optional(),
   expires_in: z.number().optional()
 });
-
-interface Access {
-  readonly value: string;
-  readonly renewAt: number;
-}
 
 /** Resolves an issuer path regardless of a trailing slash on the configured issuer. */
 export const issuerUrl = (issuer: string, path: string) => `${issuer.replace(/\/$/, '')}${path}`;

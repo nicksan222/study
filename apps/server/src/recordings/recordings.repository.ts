@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import type {
   MessageId,
   NoteId,
-  ProjectId,
   RecordingId,
   RecordingPageInput,
   RecordingPost,
@@ -24,21 +23,7 @@ import {
   recordings,
   sql
 } from '../core/database/index.ts';
-
-type RecordingRow = typeof recordings.$inferSelect;
-
-type PostRow = typeof recording_posts.$inferSelect;
-
-export interface CapturedPost {
-  readonly requestId: string;
-  readonly recordingId: RecordingId;
-  readonly noteId: NoteId;
-  readonly projectId: ProjectId | null;
-  readonly name: string;
-  readonly wav: Uint8Array;
-  readonly durationMs: bigint;
-  readonly createdAt: bigint;
-}
+import type { RecordingRow, PostRow, CapturedPost } from './recordings.repository.types.ts';
 
 function postOf(row: PostRow): RecordingPost {
   return {

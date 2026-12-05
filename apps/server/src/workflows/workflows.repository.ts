@@ -11,8 +11,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { and, desc, eq, inArray, sql, workflow_instances } from '../core/database/index.ts';
 import { executionStatus } from '../core/workflows/workflow-engine.module.ts';
 import * as featureErrors from './errors.ts';
-
-type InstanceRow = typeof workflow_instances.$inferSelect;
+import type { ExecutionRow } from './workflows.repository.types.ts';
 
 const correlationOf = sql<
   string | null
@@ -39,15 +38,6 @@ const columns = {
   correlationId: correlationOf,
   createdAt: workflow_instances.created_at,
   updatedAt: workflow_instances.updated_at
-};
-
-type ExecutionRow = Pick<InstanceRow, 'id' | 'workflow' | 'status'> & {
-  cancelRequested: number;
-  customStatus: string | null;
-  failureName: string | null;
-  correlationId: string | null;
-  createdAt: number;
-  updatedAt: number;
 };
 
 function outcomeOf({

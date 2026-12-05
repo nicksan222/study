@@ -2,13 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { errorKindSchema, StudyError } from '@study/contracts';
 import { z } from 'zod';
 
-export interface SpeechInput {
-  readonly samples: readonly number[];
-  readonly modelPath: string;
-  readonly vadPath: string;
-  readonly filterSilence: boolean;
-  readonly denoise?: boolean;
-}
+import type { SpeechInput } from './speech.types.ts';
+
+export type { SpeechInput } from './speech.types.ts';
 
 const workerResult = z.union([z.object({ text: z.string() }), z.object({ kind: errorKindSchema })]);
 

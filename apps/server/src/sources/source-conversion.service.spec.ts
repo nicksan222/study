@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
 import { TextConversionAgent } from './agents/text-conversion.agent.ts';
 import { SourceConversionService } from './source-conversion.service.ts';
-import type { ConversionContext } from './source-conversion.service.ts';
+import type { ConversionContext } from './source-conversion.service.types.ts';
 
 describe('SourceConversionService', () => {
   let module: TestingModule;

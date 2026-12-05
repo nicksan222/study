@@ -17,13 +17,11 @@ import type {
 } from '@study/contracts';
 import type { z } from 'zod';
 
-import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from '../core/database/index.ts';
 import { validRange } from './decoders/range.decoder.ts';
 import * as featureErrors from './errors.ts';
-
-export type StoreContext = { orm: Transaction['orm']; now: () => bigint };
+import type { StoreContext } from './page-content.repository.types.ts';
 
 export function required<T>(value: T | undefined | null): T {
   if (value == null) throw featureErrors.pageResourceNotFound();

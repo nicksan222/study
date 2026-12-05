@@ -1,11 +1,7 @@
 /** @file Lists project materials with the requested filters and ordering. */
 
 import { Injectable } from '@nestjs/common';
-import type {
-  MaterialId,
-  materialCountInputSchema as countInputSchema,
-  materialsInputSchema
-} from '@study/contracts';
+import type { MaterialId, materialCountInputSchema as countInputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
 import type { Transaction } from '../core/database/database.service.ts';
@@ -22,10 +18,9 @@ import {
   lt,
   sql
 } from '../core/database/index.ts';
+import type { MaterialListInput } from './material-list.repository.types.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
-
-type Input = z.output<typeof materialsInputSchema>;
 
 @Injectable()
 export class MaterialListRepository {
@@ -53,7 +48,7 @@ export class MaterialListRepository {
     ];
   }
 
-  list(tx: Transaction, input: Input) {
+  list(tx: Transaction, input: MaterialListInput) {
     const filters = this.filtersFor(tx, input);
 
     if (input.cursor !== undefined) {

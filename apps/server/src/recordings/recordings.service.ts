@@ -1,17 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import type {
   AppendRecordingInput,
-  MessageId,
   NoteId,
   PostRecordingInput,
-  ProjectId,
   RecordingId,
   RecordingPage,
   RecordingPageInput,
   RecordingPost,
   RecordingPostInput,
-  RecordingView,
-  SourceId
+  RecordingView
 } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
@@ -21,29 +18,12 @@ import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { encodePcm, encodeRecordingWav, MAX_RECORDING_SAMPLES } from './codecs/audio.codec.ts';
 import * as featureErrors from './errors.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
-
-export type RecordingPostSnapshot = RecordingPost & {
-  readonly projectId: ProjectId | null;
-  readonly name: string;
-  readonly bytes: Uint8Array;
-  readonly durationMs: number;
-};
-
-export interface FinishRecordingPostInput {
-  readonly requestId: string;
-  readonly sourceId: SourceId;
-  readonly messageId: MessageId;
-}
-
-export interface CopyRecordingsInput {
-  readonly noteIds: readonly NoteId[];
-  readonly targetNoteId: NoteId;
-}
-
-export interface RecordingCopy {
-  readonly originalId: RecordingId;
-  readonly copiedId: RecordingId;
-}
+import type {
+  RecordingPostSnapshot,
+  FinishRecordingPostInput,
+  CopyRecordingsInput,
+  RecordingCopy
+} from './recordings.service.types.ts';
 
 const changes = ['recordings'] as const;
 

@@ -11,7 +11,7 @@ import {
   pageEvidence,
   pageRevisions
 } from './page-content.repository.ts';
-import type { StoreContext } from './page-content.repository.ts';
+import type { StoreContext } from './page-content.repository.types.ts';
 import { rekeyBlocks, pageEditing } from './page-editing.repository.ts';
 
 // Proposals

@@ -18,7 +18,7 @@ import { fetchLink } from '../decoders/link.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
 import * as featureErrors from '../errors.ts';
 import { SourceConversionService } from '../source-conversion.service.ts';
-import type { ConversionContext } from '../source-conversion.service.ts';
+import type { ConversionContext } from '../source-conversion.service.types.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
 
 /** What the decoder reads: the retained bytes, or for a link the page fetched for it. */

@@ -5,19 +5,12 @@ import { WorkflowClient, WorkflowSignal } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { configurationWaitReasonSchema } from '@study/contracts';
 import type { ConfigurationWaitReason } from '@study/contracts';
-import { z } from 'zod';
 
 import { ChangeFeedService } from '../database/change-feed.service.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import type { StepOutcome } from './step-outcome.ts';
-
-const revisionSchema = z.object({
-  generation: z.string(),
-  auth: z.string().regex(/^\d+$/),
-  settings: z.string().regex(/^\d+$/)
-});
-
-type ConfigurationRevision = z.output<typeof revisionSchema>;
+import { revisionSchema } from './workflow-configuration.schema.ts';
+import type { ConfigurationRevision } from './workflow-configuration.service.types.ts';
 
 const configurationChanged = new WorkflowSignal<ConfigurationRevision>('configuration.changed');
 

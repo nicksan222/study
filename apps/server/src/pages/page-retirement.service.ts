@@ -10,7 +10,7 @@ import type {
 import { DatabaseService } from '../core/database/database.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { PagesRepository } from './pages.repository.ts';
-import type { PageStore } from './pages.repository.ts';
+import type { PageStore } from './pages.repository.types.ts';
 
 @Injectable()
 export class PageRetirementService {

@@ -35,28 +35,17 @@ import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learn
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
-
-type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
-
-type ResponseRow = typeof s.material_quiz_responses.$inferSelect;
-
-type ChoiceRow = typeof s.material_quiz_choices.$inferSelect;
-
-type MatchingPairs = NonNullable<QuestionRow['matching_pairs']>;
-
-type MatchingAssociations = z.infer<typeof matchingAssociationsSchema>;
-
-type SnapshotQuestion = QuestionRow & { matching_order: MatchingDefinitionId[] | null };
-
-type InProgressQuestion = QuizAttemptInProgress['questions'][number];
-
-type SubmittedAnswer = Pick<QuizAnswerSubmitted, 'attemptId' | 'questionId' | 'answerHash'>;
-
-/** What learning history an exact set of material versions owns. */
-export interface MaterialHistory {
-  readonly token: string;
-  readonly requestIds: readonly string[];
-}
+import type {
+  QuestionRow,
+  ResponseRow,
+  ChoiceRow,
+  MatchingPairs,
+  MatchingAssociations,
+  SnapshotQuestion,
+  InProgressQuestion,
+  SubmittedAnswer,
+  MaterialHistory
+} from './learning.repository.types.ts';
 
 export function invalid(message: string): never {
   throw featureErrors.invalidInput(message);

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { ModelPolicyService } from '../../core/ai/model-policy.service.ts';
 import { HttpFetch } from '../../core/http/http-fetch.service.ts';
 import * as featureErrors from '../errors.ts';
-import type { CatalogIdentity } from '../settings.repository.ts';
+import type { CatalogIdentity } from '../settings.repository.types.ts';
 
 /** Catalog keys where the public catalog names a provider differently. */
 const catalogIds: Readonly<Record<string, string>> = {

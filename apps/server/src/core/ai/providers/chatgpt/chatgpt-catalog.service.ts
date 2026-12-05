@@ -7,6 +7,7 @@ import { Clock } from '../../../clock/clock.service.ts';
 import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { allowsAiModel } from '../../model-policy.ts';
 import { readBounded } from './bounded-read.ts';
+import type { Release } from './chatgpt-catalog.service.types.ts';
 import { chatGptApiUrl } from './chatgpt-fetch.ts';
 import { ChatGptSession } from './chatgpt-session.service.ts';
 
@@ -22,13 +23,6 @@ const catalogSchema = z.object({
 
 // Base releases only. Preview, specialized and dated variants can have different capabilities.
 const releaseSlug = /^gpt-(\d+)(?:\.(\d+))?-([a-z]+)$/;
-
-interface Release {
-  readonly family: string;
-  readonly model: string;
-  readonly generation: number;
-  readonly revision: number;
-}
 
 function parseRelease(model: string): Release | undefined {
   const match = releaseSlug.exec(model);

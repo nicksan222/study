@@ -79,4 +79,4 @@ import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.t
 export class MaterialsModule {}
 
 export { MaterialRetirementService } from './material-retirement.service.ts';
-export type { MaterialLearningParticipant } from './material-retirement.service.ts';
+export type { MaterialLearningParticipant } from './material-retirement.service.types.ts';

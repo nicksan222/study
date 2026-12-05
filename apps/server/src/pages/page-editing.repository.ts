@@ -15,14 +15,10 @@ import {
   pageEvidence,
   pageRevisions
 } from './page-content.repository.ts';
-import type { StoreContext } from './page-content.repository.ts';
+import type { StoreContext } from './page-content.repository.types.ts';
+import type { GeneratedMetadata } from './page-editing.repository.types.ts';
 
 // Editing
-
-type GeneratedMetadata = Pick<
-  z.infer<typeof e.createGeneratedSchema>,
-  'operation' | 'instruction' | 'language'
->;
 
 function creationMetadata(
   generated?: GeneratedMetadata

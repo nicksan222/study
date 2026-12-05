@@ -4,8 +4,7 @@ import { DatabaseService } from '../database/database.service.ts';
 import { aiUsage, sql } from '../database/index.ts';
 import type { SQL } from '../database/index.ts';
 import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usage.ts';
-
-type TotalsRow = { [K in keyof UsageTotals]: bigint | number | null };
+import type { TotalsRow } from './usage.types.ts';
 
 const totalsColumns = sql`
   COALESCE(SUM(${aiUsage.input}), 0) AS input,

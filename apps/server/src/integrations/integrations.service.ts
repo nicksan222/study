@@ -7,7 +7,6 @@ import {
   StudyError
 } from '@study/contracts';
 import type {
-  ErrorKind,
   IntegrationImport,
   IntegrationImportId,
   IntegrationImportKey,
@@ -31,27 +30,12 @@ import { PagesService } from '../pages/pages.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
 import * as featureErrors from './errors.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
-
-export interface ImportAttempt {
-  readonly id: IntegrationImportId;
-  readonly attempt: number;
-}
-
-/** An import attempt advanced by a workflow step, fenced by the step that owns it. */
-export interface FencedImportAttempt extends ImportAttempt {
-  readonly owner: AgentRunOwner;
-}
-
-export interface ImportItemPublication extends FencedImportAttempt {
-  readonly key: string;
-}
-
-/** Settles an attempt; a workflow step that finishes the import passes its `owner` as a fence. */
-export interface ImportSettlement extends ImportAttempt {
-  readonly errorKind: ErrorKind | null;
-  readonly key?: string;
-  readonly owner?: AgentRunOwner;
-}
+import type {
+  ImportAttempt,
+  FencedImportAttempt,
+  ImportItemPublication,
+  ImportSettlement
+} from './integrations.service.types.ts';
 
 const changes = ['integrations'] as const;
 

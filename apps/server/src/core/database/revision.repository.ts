@@ -3,11 +3,9 @@ import type { DependencyScope } from '@study/contracts';
 
 import type { DbTransaction } from './db.ts';
 import { sql } from './index.ts';
+import type { RevisionSnapshot } from './revision.types.ts';
 
-export interface RevisionSnapshot {
-  readonly generation: string;
-  readonly scopes: Readonly<Partial<Record<DependencyScope, bigint>>>;
-}
+export type { RevisionSnapshot } from './revision.types.ts';
 
 /** Persists live-query revision counters in the transaction that changes the data. */
 @Injectable()

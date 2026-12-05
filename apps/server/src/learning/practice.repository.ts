@@ -15,7 +15,6 @@ import type {
   ProjectId,
   QuizAttempt,
   QuizAttemptInProgress,
-  QuizQuestionId,
   QuizSettings
 } from '@study/contracts';
 import { z } from 'zod';
@@ -26,19 +25,7 @@ import * as s from '../core/database/index.ts';
 import { contentInputColumns } from '../core/database/learning-content.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import { LearningRepository, invalid, required } from './learning.repository.ts';
-
-type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
-
-type SlotRow = typeof s.learning_practice_slots.$inferSelect;
-
-/** A committed practice answer, with the slot reserved to replace it when it was new. */
-interface PracticeAnswer {
-  readonly attempt: QuizAttempt;
-  readonly slotId: string | null;
-  readonly projectId: ProjectId;
-  readonly epoch: string;
-  readonly questionId: QuizQuestionId;
-}
+import type { QuestionRow, SlotRow, PracticeAnswer } from './practice.repository.types.ts';
 
 const storedInputsSchema = z.array(contentInputSchema);
 

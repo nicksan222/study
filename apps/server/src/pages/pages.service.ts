@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type {
-  Anchor,
   ApplyProposalInput,
   ArchivePageInput,
-  BlockContent,
-  BlockId,
   CountPagesInput,
   CreateGeneratedOutcome,
   CreateGeneratedPageInput,
@@ -18,7 +15,6 @@ import type {
   ListPagesInput,
   ListVersionsInput,
   MergeRequest,
-  Note,
   NoteId,
   Page,
   PageKey,
@@ -58,49 +54,17 @@ import { intentHash } from './decoders/intent.decoder.ts';
 import { validatePageTransform } from './decoders/page-transform.decoder.ts';
 import * as featureErrors from './errors.ts';
 import { PagesRepository } from './pages.repository.ts';
-import type { PageStore } from './pages.repository.ts';
+import type { PageStore } from './pages.repository.types.ts';
+import type {
+  WholeDocumentExcerpt,
+  ProposalReceiptQuery,
+  TransformRetry,
+  TransformFailure,
+  NotePageWork,
+  PageResult
+} from './pages.service.types.ts';
 
-export type WholeDocumentExcerpt = {
-  blockId: BlockId;
-  blockOrdinal: number;
-  start: number;
-  end: number;
-  text: string;
-  anchor: Anchor;
-  content: BlockContent;
-};
-
-export type ProposalReceiptQuery =
-  | (ApplyProposalInput & { operation: 'apply' })
-  | (KeepProposalInput & { operation: 'keep' });
-
-export type TransformRetry = { requestId: string; retryId: string };
-
-export type TransformFailure = {
-  requestId: string;
-  eventId: string;
-  errorKind: TransformSnapshot['errorKind'];
-};
-
-/** Note operations that coordinate captured note context for page generation and proposals. */
-export interface NotePageWork {
-  notebookNote(id: NoteId): Note;
-  generateStudyNotes(input: StudyNotesRequest): TransformSnapshot | Promise<TransformSnapshot>;
-  requestPageTransform(input: TransformRequest): TransformSnapshot | Promise<TransformSnapshot>;
-  retryPageTransform(input: TransformRetry): TransformSnapshot | Promise<TransformSnapshot>;
-  applyPageProposal(input: ApplyProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
-  keepPageProposal(input: KeepProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
-  pageTransformContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
-  studyNotesContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
-  publishPageTransform(
-    input: TransformPublication,
-    owner?: AgentRunOwner
-  ): PageVersionId | Promise<PageVersionId>;
-  publishStudyNotes(
-    input: TransformPublication,
-    owner?: AgentRunOwner
-  ): PageVersionId | Promise<PageVersionId>;
-}
+export type { TransformRetry } from './pages.service.types.ts';
 
 /**
  * Provided by the notes module as an alias of its service. Pages resolve it on demand so neither
@@ -110,8 +74,6 @@ export const PAGE_NOTE_WORK = Symbol('PAGE_NOTE_WORK');
 
 /** Name of the workflow that generates authored pages. */
 export const PAGE_TRANSFORM_WORKFLOW = 'pages.transform';
-
-type PageResult = { page: Page; replayed: boolean };
 
 /** Whether a generation event has lost request ownership: cancelled, superseded or published. */
 export function transformInactive(

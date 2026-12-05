@@ -6,12 +6,9 @@ import {
 } from '@study/contracts';
 import type { ConcurrencySettings } from '@study/contracts';
 
-/** Interactive work may use the whole queue; bulk work leaves one place for it. */
-export type AiWorkload = 'interactive' | 'bulk';
+import type { AiWorkload, Waiter } from './admission.service.types.ts';
 
-interface Waiter {
-  readonly start: () => void;
-}
+export type { AiWorkload } from './admission.service.types.ts';
 
 /**
  * Bounds concurrent model calls and their waiting queue. Work beyond the queue is refused at once

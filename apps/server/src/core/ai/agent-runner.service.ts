@@ -7,14 +7,7 @@ import { RetryPolicy } from '@nestjs/resilience';
 import { isWorkflowInterrupt } from '@nestjs/workflows';
 import { isRetryable, StudyError } from '@study/contracts';
 import { agentRunIdSchema } from '@study/contracts';
-import type {
-  AgentObservation,
-  AgentPhase,
-  AgentUpdate,
-  ErrorKind,
-  Language,
-  ProcedurePurpose
-} from '@study/contracts';
+import type { AgentObservation, AgentUpdate, ErrorKind, Language } from '@study/contracts';
 import { APICallError } from 'ai';
 import type { UIMessageChunk } from 'ai';
 
@@ -23,10 +16,10 @@ import { featureHttpFailure } from '../errors/classify-error.ts';
 import { traceDetail } from '../observability/trace.ts';
 import { UsageService } from '../observability/usage.service.ts';
 import { AdmissionService } from './admission.service.ts';
-import type { AiWorkload } from './admission.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
 import type { AgentInvocations } from './agent-invocations.tokens.ts';
+import type { AgentRunOptions, ObservedEvent, ToolProgress } from './agent-runner.service.types.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentInput, AgentOutput, AgentPrompt } from './agent.base.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
@@ -37,44 +30,7 @@ import { AgentToolSequence } from './tools/agent-tool-sequence.ts';
 import { AgentTools } from './tools/agent-tools.service.ts';
 import type { ToolCapability } from './tools/tool-guide.decorator.ts';
 
-/** A tool's own progress, as it reports it through `context.reportProgress()`. */
-export interface ToolProgress {
-  readonly toolCallId: string;
-  readonly toolName: string;
-  readonly progress: number;
-  readonly total?: number;
-  readonly message?: string;
-}
-
-export interface AgentRunOptions {
-  readonly signal?: AbortSignal;
-  readonly language?: Language;
-  /** Identifies the run in usage rows and in tool context; generated when absent. */
-  readonly runId?: string;
-  /** Model steps, each a model call and its tool calls: 1 to 20, default 5. */
-  readonly maxSteps?: number;
-  /** Retries of a retryable failure before anything was published: 0 to 5, default 0. */
-  readonly maxRetries?: number;
-  readonly workload?: AiWorkload;
-  /** Text deltas and tool calls of a text agent, as they happen. */
-  readonly onProgress?: (update: AgentUpdate) => void;
-  readonly onToolProgress?: (progress: ToolProgress) => void;
-  /** Backs `CapturedSourcesTool` for this run. */
-  readonly searchSources?: AgentEnvironment['searchSources'];
-  /**
-   * Durable progress of the run, such as `AgentProgressService.observe` bound to its step. Text is
-   * batched: the first delta at once, then every 100 ms or 4096 characters. A throw stops the run.
-   */
-  readonly observe?: (observation: AgentObservation) => void;
-  readonly phase?: AgentPhase;
-  readonly purpose?: ProcedurePurpose;
-  /** The workflow step attempt the run belongs to, from 1. */
-  readonly attempt?: number;
-  /** Omit the input from the run's trace, as for private material. */
-  readonly recordInput?: boolean;
-  /** The environment of the tool call that starts this run from inside another run. */
-  readonly parent?: AgentEnvironment;
-}
+export type { AgentRunOptions } from './agent-runner.service.types.ts';
 
 /** Agents may start agents through their tools up to this depth. */
 const agentNestingLimit = 16;
@@ -571,8 +527,6 @@ function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
 
   return new StudyError('transient', 'Agent request failed', { cause: error });
 }
-
-type ObservedEvent = AgentObservation['event'];
 
 /** Durable progress of one run: text is coalesced, every other event flushes it first. */
 class ProgressBatch {

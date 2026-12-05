@@ -29,9 +29,7 @@ import type {
   RevisionExportInput,
   Source,
   SourceId,
-  SourceKind,
   SourceLink,
-  SourceOrigin,
   SourcePageInput,
   SourceProcessing,
   SourceProcessingJob
@@ -70,48 +68,14 @@ import {
   workflowEvents
 } from '../core/database/index.ts';
 import * as featureErrors from './errors.ts';
-
-export interface NewSource {
-  readonly name: string;
-  readonly kind: SourceKind;
-  readonly mime: string;
-  readonly origin: SourceOrigin;
-  readonly projectId: ProjectId | null;
-  readonly uri: string | null;
-  readonly bytes: Uint8Array;
-  readonly requestId: string;
-}
-
-export interface SourceReplacement {
-  readonly id: SourceId;
-  readonly expectedRevision: number;
-  readonly requestId: string;
-  readonly bytes: Uint8Array;
-  readonly name: string;
-  readonly kind: SourceKind;
-  readonly mime: string;
-}
-
-export interface SourcePublication {
-  readonly id: SourceId;
-  readonly expectedRevision: number;
-  readonly requestId: string;
-  readonly document: Document;
-}
-
-export interface RecordingReceipt {
-  readonly sourceId: SourceId;
-  readonly hash: Uint8Array;
-}
-
-export interface RecordingReceiptInput {
-  readonly requestId: string;
-  readonly projectId: ProjectId | null;
-  readonly noteId: NoteId;
-  readonly sourceId: SourceId;
-  readonly hash: Uint8Array;
-  readonly durationMs: number;
-}
+import type {
+  NewSource,
+  SourceReplacement,
+  SourcePublication,
+  RecordingReceipt,
+  RecordingReceiptInput,
+  SourceRow
+} from './sources.repository.types.ts';
 
 export function sha256(value: Uint8Array | string): Uint8Array {
   return new CryptoHasher('sha256').update(value).digest() as Uint8Array;
@@ -168,8 +132,6 @@ function selectSources(tx: Transaction) {
     .from(sources)
     .leftJoin(projects, eq(projects.id, sources.project_id));
 }
-
-type SourceRow = typeof sources.$inferSelect & { project_name: string | null };
 
 function sourceRow(row: SourceRow): Source {
   return {

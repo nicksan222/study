@@ -14,8 +14,7 @@ import * as s from '../core/database/index.ts';
 import { contentInputColumns } from '../core/database/learning-content.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
-
-type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
+import type { MaterialInputOwner } from './material-exact-inputs.repository.types.ts';
 
 function materialInputValue(row: typeof s.material_evidence_inputs.$inferSelect): ContentInput {
   const decode = (value: unknown) => contentInputSchema.parse(value);
@@ -32,7 +31,7 @@ function materialInputValue(row: typeof s.material_evidence_inputs.$inferSelect)
   });
 }
 
-function ownerFilter(owner: Owner) {
+function ownerFilter(owner: MaterialInputOwner) {
   return owner.kind === 'version'
     ? eq(s.material_evidence_inputs.version_id, owner.id)
     : eq(s.material_evidence_inputs.request_id, owner.id);
@@ -40,7 +39,7 @@ function ownerFilter(owner: Owner) {
 
 @Injectable()
 export class MaterialExactInputsRepository {
-  private rows(tx: Transaction, owner: Owner) {
+  private rows(tx: Transaction, owner: MaterialInputOwner) {
     return tx.orm
       .select()
       .from(s.material_evidence_inputs)
@@ -49,11 +48,11 @@ export class MaterialExactInputsRepository {
       .all();
   }
 
-  inputs(tx: Transaction, owner: Owner) {
+  inputs(tx: Transaction, owner: MaterialInputOwner) {
     return this.rows(tx, owner).map(materialInputValue);
   }
 
-  insertInputs(tx: Transaction, owner: Owner, references: readonly ContentInput[]) {
+  insertInputs(tx: Transaction, owner: MaterialInputOwner, references: readonly ContentInput[]) {
     if (new Set(references.map(contentInputKey)).size !== references.length)
       throw featureErrors.invalidInput('Duplicate exact learning inputs');
 
@@ -146,7 +145,7 @@ export class MaterialExactInputsRepository {
     return this.citations(tx, versionId);
   }
 
-  releaseInputs(tx: Transaction, owner: Owner) {
+  releaseInputs(tx: Transaction, owner: MaterialInputOwner) {
     tx.orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
   }
 }

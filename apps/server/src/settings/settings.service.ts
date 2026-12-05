@@ -50,12 +50,9 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { UsageService } from '../core/observability/usage.service.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsRepository } from './settings.repository.ts';
-import type { PreferenceScope } from './settings.repository.ts';
+import type { PreferenceScope } from './settings.repository.types.ts';
+import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
-
-export type Saved = Record<string, never>;
-
-export type AppLanguage = 'english' | 'italian';
 
 const changes = ['settings'] as const;
 

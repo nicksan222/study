@@ -3,11 +3,9 @@ import { StudyError } from '@study/contracts';
 import { CryptoHasher, listen } from 'bun';
 import type { SocketHandler } from 'bun';
 
-export interface DatabaseLease {
-  /** The canonical path the lease protects. */
-  readonly path: string;
-  release(): Promise<void>;
-}
+import type { CanonicalPath, DatabaseLease } from './ownership.types.ts';
+
+export type { DatabaseLease } from './ownership.types.ts';
 
 /**
  * Exclusive process-lifetime ownership of a database path. Kernel-held bindings release on
@@ -53,13 +51,6 @@ export class OwnershipService {
         }))
     };
   }
-}
-
-interface CanonicalPath {
-  /** The absolute path the database opens, with a symlinked file resolved to its target. */
-  readonly canonical: string;
-  /** The parent directory's device and inode plus the file name, equal for every alias. */
-  readonly identity: string;
 }
 
 /** Path identity must survive replacing the database inode during restore. */

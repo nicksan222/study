@@ -21,11 +21,7 @@ import * as s from '../core/database/index.ts';
 import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learning-content.ts';
 import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
-
-type QuizQuestionDetailDto = Extract<
-  MaterialVersionDetailDto,
-  { kind: 'quiz' }
->['content']['questions'][number];
+import type { QuizQuestionDetailDto } from './material-reads.repository.types.ts';
 
 export function required<T>(value: T | null | undefined): T {
   if (value === undefined || value === null) throw featureErrors.missingMaterialResource();

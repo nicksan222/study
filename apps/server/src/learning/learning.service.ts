@@ -8,7 +8,6 @@ import type {
   AttemptsPage,
   DueCardsInput,
   DueCardsPage,
-  ErrorKind,
   GradingSnapshot,
   MaterialId,
   MaterialProgress,
@@ -49,25 +48,12 @@ import { MaterialsService } from '../materials/materials.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { LearningReviewRepository } from './learning-review.repository.ts';
 import { LearningRepository } from './learning.repository.ts';
+import type {
+  SubmittedAnswer,
+  PracticeSlotFailure,
+  MaterialHistoryInspection
+} from './learning.service.types.ts';
 import { PracticeRepository } from './practice.repository.ts';
-
-export interface SubmittedAnswer {
-  readonly attemptId: QuizAttemptId;
-  readonly questionId: QuizQuestionId;
-  readonly answerHash: string;
-}
-
-export interface PracticeSlotFailure {
-  readonly slotId: string;
-  readonly projectId: ProjectId;
-  readonly generationEventId: string;
-  readonly errorKind: ErrorKind;
-}
-
-export interface MaterialHistoryInspection {
-  readonly token: string;
-  readonly requestIds: readonly string[];
-}
 
 const changes = ['learning'] as const;
 

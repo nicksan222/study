@@ -1,47 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { modelCatalogSchema, modelSuggestionsSchema, modelUpdateSchema } from '@study/contracts';
 import { z } from 'zod';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq, preferences } from '../core/database/index.ts';
-
-const catalogIdentitySchema = z.object({
-  id: z.string(),
-  canonical: z.string(),
-  family: z.string().optional(),
-  releaseDate: z.string()
-});
-
-const catalogIdentitiesSchema = z.record(z.string(), z.array(catalogIdentitySchema));
-
-/** What a provider catalog said about each model, kept so later catalogs can name successors. */
-export type CatalogIdentities = z.infer<typeof catalogIdentitiesSchema>;
-
-export type CatalogIdentity = z.infer<typeof catalogIdentitySchema>;
-
-const catalogSnapshotSchema = z.object({
-  catalog: modelCatalogSchema,
-  chatAccount: z.string().nullable().optional(),
-  identities: catalogIdentitiesSchema.optional(),
-  suggestions: modelSuggestionsSchema.optional(),
-  recommendations: z.array(modelUpdateSchema),
-  dismissed: z.array(modelUpdateSchema)
-});
-
-/** The last catalog refresh, the offers it produced and the offers the user dismissed. */
-export type CatalogSnapshot = z.infer<typeof catalogSnapshotSchema>;
-
-export type PreferenceScope =
-  | 'voice'
-  | 'agent-rules'
-  | 'quiz'
-  | 'workspace'
-  | 'concurrency'
-  | 'appearance'
-  | 'app'
-  | 'llm'
-  | 'material'
-  | 'review';
+import { catalogSnapshotSchema } from './settings.repository.schema.ts';
+import type { CatalogSnapshot, PreferenceScope } from './settings.repository.types.ts';
 
 const catalogScope = 'model-catalog';
 

@@ -4,7 +4,7 @@ import * as s from '../core/database/index.ts';
 import { desc, eq, inArray, sql } from '../core/database/index.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import { invalid, pageReads } from './page-content.repository.ts';
-import type { StoreContext } from './page-content.repository.ts';
+import type { StoreContext } from './page-content.repository.types.ts';
 
 // History
 

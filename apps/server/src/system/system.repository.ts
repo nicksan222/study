@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { anchorSchema, materialKindSchema, NoteMode } from '@study/contracts';
 import type {
-  Anchor,
   BackupScope,
   ChunkId,
   MaterialId,
@@ -20,28 +19,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as schema from '../core/database/index.ts';
 import { eq, sql } from '../core/database/index.ts';
 import type { SQL } from '../core/database/index.ts';
-
-/** What a full-text match points at, before it is presented with its current title. */
-type Target =
-  | { type: 'project'; id: ProjectId }
-  | { type: 'note'; id: NoteId }
-  | { type: 'source'; id: SourceId }
-  | { type: 'message'; id: MessageId; noteId: NoteId }
-  | { type: 'passage'; id: ChunkId; sourceId: SourceId; anchor: Anchor }
-  | { type: 'page'; id: PageId }
-  | { type: 'material'; id: MaterialId }
-  | { type: 'question'; id: QuizQuestionId };
-
-type Match = { target: Target; text: string; rank: number };
-
-export type SearchQuery = {
-  readonly query: string;
-  readonly kinds: readonly SearchKind[];
-  readonly project: ProjectId | null;
-  readonly limit: number;
-};
-
-type Row = Record<string, unknown>;
+import type { Target, Match, SearchQuery, Row } from './system.repository.types.ts';
 
 const catalogKinds: readonly SearchKind[] = ['project', 'note', 'source', 'material', 'question'];
 

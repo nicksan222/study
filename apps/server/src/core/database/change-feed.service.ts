@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import type { DependencyScope } from '@study/contracts';
 
-export type Change = readonly DependencyScope[] | 'external';
+import type { Change } from './change-feed.types.ts';
+
+export type { Change } from './change-feed.types.ts';
 
 /**
  * Post-commit hints. The database is the truth: a listener rereads committed revisions, so a

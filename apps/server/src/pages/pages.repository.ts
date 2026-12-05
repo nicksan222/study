@@ -9,7 +9,7 @@ import { and, eq, sql } from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
 import { pageReads } from './page-content.repository.ts';
-import type { StoreContext } from './page-content.repository.ts';
+import type { StoreContext } from './page-content.repository.types.ts';
 import { pageEditing, pageGeneration } from './page-editing.repository.ts';
 import { pageHistory } from './page-history.repository.ts';
 import { pageProposals } from './page-proposals.repository.ts';
@@ -113,14 +113,12 @@ function pageStore(ctx: StoreContext) {
   };
 }
 
-export type PageStore = ReturnType<typeof pageStore>;
-
 /** Drizzle access for authored pages, their versions, provenance, proposals and generation requests. */
 @Injectable()
 export class PagesRepository {
   constructor(private readonly clock: Clock) {}
 
-  on(tx: Transaction): PageStore {
+  on(tx: Transaction) {
     return pageStore({ orm: tx.orm, now: () => this.clock.unixSeconds() });
   }
 }

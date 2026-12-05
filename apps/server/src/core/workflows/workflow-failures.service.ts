@@ -6,10 +6,10 @@ import type { WorkflowContext, WorkflowStepContext, WorkflowStepOptions } from '
 import { errorKindSchema, isRetryable, StudyError } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 
+import type { Runner } from './workflow-failures.service.types.ts';
+
 /** Set by `@Workflow()` on every workflow class. */
 const workflowMetadata = 'workflows:workflow';
-
-type Runner = { run(ctx: WorkflowContext, input: unknown): unknown };
 
 /** A run's domain failure as the engine stores it: the error name is its `ErrorKind`. */
 class WorkflowFailure extends Error {

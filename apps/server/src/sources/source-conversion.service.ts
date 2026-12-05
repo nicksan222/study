@@ -1,5 +1,4 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { Type } from '@nestjs/common';
 import { documentSchema, Language, textConversionInputSchema } from '@study/contracts';
 import type {
   ConversionStrategy,
@@ -8,9 +7,7 @@ import type {
   ImportCapabilityInput
 } from '@study/contracts';
 import { text } from '@study/localization';
-import type { StaticMessageKey } from '@study/localization';
 
-import type { AgentBase, AgentInput, AgentOutput } from '../core/ai/agent.base.ts';
 import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
 import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
 import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
@@ -22,19 +19,11 @@ import { decodePdf } from './decoders/pdf.decoder.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { visionDocument } from './decoders/vision.decoder.ts';
 import * as featureErrors from './errors.ts';
-
-type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
-
-/** Runs a conversion agent for the caller, which owns cancellation and progress. */
-export type ConversionContext = {
-  generate: <A extends AgentBase>(agent: Type<A>, input: AgentInput<A>) => Promise<AgentOutput<A>>;
-};
-
-type ConversionStrategyDescription = {
-  id: string;
-  label: StaticMessageKey;
-  supportedInputs: ConversionInput['kind'][];
-};
+import type {
+  ConversionInput,
+  ConversionContext,
+  ConversionStrategyDescription
+} from './source-conversion.service.types.ts';
 
 const MAX_CONVERTED_TEXT = 100_000;
 

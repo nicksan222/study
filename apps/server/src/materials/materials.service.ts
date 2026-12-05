@@ -58,7 +58,6 @@ import type { NoteMaterialLinks } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
-import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
 import * as featureErrors from './errors.ts';
@@ -75,15 +74,12 @@ import { materialIntegrity } from './material-transactions.repository.ts';
 import { MaterialVersionsRepository } from './material-versions.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
 import { MaterialsRepository } from './materials.repository.ts';
+import type { ExamEvidence, ExamStep } from './materials.service.types.ts';
 
 const changes = ['materials'] as const;
 
 /** The workflow that generates requested material; cancelling a request cancels its runs. */
 export const materialGenerationWorkflowName = 'materials.generation';
-
-type ExamStep = WrittenExamInput['step'];
-
-type ExamEvidence = WrittenExamAgentInput['evidence'];
 
 const comparableQuestion = (question: string) =>
   question

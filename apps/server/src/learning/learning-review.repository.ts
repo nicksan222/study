@@ -21,15 +21,8 @@ import * as s from '../core/database/index.ts';
 import { ReviewSchedulerService } from '../core/scheduling/review-scheduler.service.ts';
 import type { Memory } from '../core/scheduling/review-scheduler.service.ts';
 import * as featureErrors from './errors.ts';
+import type { Eligibility } from './learning-review.repository.types.ts';
 import { LearningRepository, cursorPage, invalid, required } from './learning.repository.ts';
-
-/** The cards a review session offers, in one collection or one material. */
-interface Eligibility {
-  readonly projectId?: ProjectId;
-  readonly materialId?: MaterialId;
-  readonly before?: bigint;
-  readonly newCardsPerDay: number;
-}
 
 const scheduleStates = { new: 0, learning: 1, review: 2, relearning: 3 } as const;
 

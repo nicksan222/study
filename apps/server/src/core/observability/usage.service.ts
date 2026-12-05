@@ -4,17 +4,12 @@ import { StudyError } from '@study/contracts';
 import { Clock } from '../clock/clock.service.ts';
 import { UsageRepository } from './usage.repository.ts';
 import { normalizeUsage } from './usage.ts';
-import type { ReportedUsage, UsageQuery, UsageReport } from './usage.ts';
+import type { UsageQuery, UsageReport } from './usage.ts';
+import type { UsageRound } from './usage.types.ts';
+
+export type { UsageRound } from './usage.types.ts';
 
 const dayMs = 86_400_000;
-
-export interface UsageRound {
-  readonly runId: string;
-  readonly agent: string;
-  readonly provider: string;
-  readonly model: string;
-  readonly usage: ReportedUsage;
-}
 
 /** Records one row per provider round and reports usage over a trailing window. */
 @Injectable()

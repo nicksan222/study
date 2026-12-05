@@ -1,22 +1,11 @@
-import type { z } from 'zod';
-
 /**
  * JSON storage for schema-described values. Bigints are written as decimal strings and restored
  * only where the schema declares a bigint, so ordinary numeric strings stay strings.
  */
 
-interface Def {
-  readonly type: string;
-  readonly shape?: Record<string, z.ZodType>;
-  readonly innerType?: z.ZodType;
-  readonly element?: z.ZodType;
-  readonly valueType?: z.ZodType;
-  readonly in?: z.ZodType;
-  readonly options?: readonly z.ZodType[];
-  readonly getter?: () => z.ZodType;
-}
+import type { z } from 'zod';
 
-type Reviver = (def: Def, value: unknown) => unknown;
+import type { Def, Reviver } from './schema-json.service.types.ts';
 
 const unwrap: Reviver = (def, value) => (value == null ? value : revive(def.innerType!, value));
 

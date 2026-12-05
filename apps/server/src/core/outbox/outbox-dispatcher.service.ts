@@ -12,6 +12,7 @@ import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { decodeEvent, encodeEvent } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
+import type { Handler, Trigger } from './outbox-dispatcher.types.ts';
 import { onOutboxEventDecorator, startsOnDecorator } from './outbox.decorators.ts';
 import type { Subscription } from './outbox.decorators.ts';
 import { OUTBOX_OPTIONS } from './outbox.module-definition.ts';
@@ -22,15 +23,6 @@ import type { StoredEvent } from './outbox.repository.ts';
 const maxDepth = 8;
 
 const maxFanout = 16;
-
-interface Trigger extends Subscription {
-  readonly workflow: Type<unknown>;
-  readonly instance: unknown;
-}
-
-interface Handler extends Subscription {
-  readonly handle: (event: WorkflowEvent, signal: AbortSignal) => unknown;
-}
 
 /**
  * Delivery id of one event to one subscription: the instance id of a triggered workflow, which a

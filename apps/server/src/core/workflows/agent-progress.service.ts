@@ -7,35 +7,18 @@ import {
   agentProgressSchema,
   procedureTraceSchema
 } from '@study/contracts';
-import type {
-  AgentObservation,
-  AgentProgress,
-  AgentProgressInput,
-  ProcedurePurpose
-} from '@study/contracts';
+import type { AgentObservation, AgentProgress, AgentProgressInput } from '@study/contracts';
 
 import { Clock } from '../clock/clock.service.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { traceDetail } from '../observability/trace.ts';
 import { AgentProgressRepository, toolsSchema } from './agent-progress.repository.ts';
-import type { AgentRunRecord } from './agent-progress.repository.ts';
+import type { AgentRunRecord } from './agent-progress.repository.types.ts';
+import type { AgentRunOwner, ProcedureObservation } from './agent-progress.service.types.ts';
 import { parseStored } from './schema-json.service.ts';
 
-/** The step invocation an agent reports for; one run id belongs to one owner. */
-export interface AgentRunOwner {
-  readonly instanceId: string;
-  readonly step: string;
-  readonly attempt: number;
-}
-
-type ProcedureObservation<T> = {
-  readonly runId: AgentObservation['runId'];
-  readonly parentRunId?: AgentObservation['runId'];
-  readonly purpose: ProcedurePurpose;
-  readonly inputSummary?: unknown;
-  readonly outputSummary?: (value: T) => unknown;
-};
+export type { AgentRunOwner } from './agent-progress.service.types.ts';
 
 function progressOf({ run, executionStatus, usage }: AgentRunRecord): AgentProgress {
   return agentProgressSchema.parse({
