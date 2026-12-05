@@ -12,6 +12,8 @@ import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteReplyGenerationService } from './note-reply-generation.service.ts';
 import { ReplyAttachmentsWakeService } from './reply-attachments-wake.service.ts';
 import { ReplyCaptureRepository } from './reply-capture.repository.ts';
+import { ReplyPublicationRepository } from './reply-publication.repository.ts';
+import { ReplyStateRepository } from './reply-state.repository.ts';
 
 @Module({
   imports: [
@@ -27,9 +29,11 @@ import { ReplyCaptureRepository } from './reply-capture.repository.ts';
     NoteReplyGenerationService,
     ReplyAttachmentsWakeService,
     ReplyCaptureRepository,
+    ReplyPublicationRepository,
+    ReplyStateRepository,
     ReplyAgent,
     RewriteAgent
   ],
-  exports: [NoteRepliesService, NoteReplyGenerationService]
+  exports: [NoteRepliesService, NoteReplyGenerationService, ReplyStateRepository]
 })
 export class NoteRepliesModule {}

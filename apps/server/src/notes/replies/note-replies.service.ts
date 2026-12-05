@@ -40,21 +40,8 @@ import { NotesRepository } from '../notes.repository.ts';
 import { assertSnapshotAttachments } from './reply-attachments.repository.ts';
 import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { generationMatches } from './reply-identity.repository.ts';
-import { publishReply } from './reply-publication.repository.ts';
-import {
-  retainedConversion,
-  versionForTarget,
-  requestForVersion,
-  requestById,
-  setConversionStatus,
-  retainQuestionAnswer,
-  answerForVersion,
-  answerForRequest,
-  discardPending,
-  pendingVersions,
-  readReplySnapshot,
-  replyContext
-} from './reply-state.repository.ts';
+import { ReplyPublicationRepository } from './reply-publication.repository.ts';
+import { ReplyStateRepository } from './reply-state.repository.ts';
 
 function askIntent(input: AskInput): NoteContextIntent {
   const preferences = {
@@ -100,6 +87,8 @@ export class NoteRepliesService {
   constructor(
     private readonly repository: NotesRepository,
     private readonly captures: ReplyCaptureRepository,
+    private readonly state: ReplyStateRepository,
+    private readonly publication: ReplyPublicationRepository,
     private readonly authoring: NoteAuthoringRepository,
     private readonly context: NoteContextService,
     private readonly clock: Clock,
@@ -121,7 +110,7 @@ export class NoteRepliesService {
   }
 
   private prepare(tx: Transaction, noteId: NoteId) {
-    for (const { message, version } of pendingVersions(tx, noteId)) {
+    for (const { message, version } of this.state.pendingVersions(tx, noteId)) {
       const requestId = version.generation_request_id;
 
       if (requestId && this.canRetire(tx, requestId, message.role)) {
@@ -160,14 +149,14 @@ export class NoteRepliesService {
 
   private retire(
     tx: Transaction,
-    message: Parameters<typeof discardPending>[1],
-    version: Parameters<typeof discardPending>[2],
+    message: Parameters<ReplyStateRepository['discardPending']>[1],
+    version: Parameters<ReplyStateRepository['discardPending']>[2],
     preserveShell = false
   ) {
     if (version.generation_request_id)
       this.retirement.retire(tx, [version.generation_request_id], ['NoteGenerationRequested']);
 
-    discardPending(tx, message, version, preserveShell);
+    this.state.discardPending(tx, message, version, preserveShell);
   }
 
   private emit(tx: Transaction, receipt: ReplyRequest, operation: 'reply' | 'rewrite') {
@@ -198,7 +187,7 @@ export class NoteRepliesService {
 
   private replay(tx: Transaction, requestId: string) {
     this.context.readCapturedContext(tx, requestId);
-    const { result } = replyContext(tx, requestId);
+    const { result } = this.state.replyContext(tx, requestId);
 
     assertSnapshotAttachments(tx, result, true);
 
@@ -211,7 +200,7 @@ export class NoteRepliesService {
     const last = context.messages.at(-1);
 
     if (last?.role === 'user' && this.message(tx, last.messageId).format === 'text')
-      retainQuestionAnswer(tx, last.versionId, receipt, false);
+      this.state.retainQuestionAnswer(tx, last.versionId, receipt, false);
 
     return receipt;
   }
@@ -285,10 +274,10 @@ export class NoteRepliesService {
     )
       throw featureErrors.invalidInput('Message is not a question');
 
-    const retained = answerForVersion(tx, input.expectedActiveVersionId);
+    const retained = this.state.answerForVersion(tx, input.expectedActiveVersionId);
 
     if (retained) {
-      const answer = replyContext(tx, retained.request_id);
+      const answer = this.state.replyContext(tx, retained.request_id);
 
       if (answer.version?.status === 'complete' || !this.retryable(tx, retained.request_id))
         return replyRequestSchema.parse(answer.result);
@@ -312,7 +301,7 @@ export class NoteRepliesService {
     );
     const receipt = this.requestQuestionReply(tx, context, input);
 
-    retainQuestionAnswer(tx, input.expectedActiveVersionId, receipt, true);
+    this.state.retainQuestionAnswer(tx, input.expectedActiveVersionId, receipt, true);
 
     return receipt;
   }
@@ -344,7 +333,7 @@ export class NoteRepliesService {
   }
 
   private retireTarget(tx: Transaction, message: ChatMessage) {
-    for (const pending of pendingVersions(tx, message.noteId, message.id))
+    for (const pending of this.state.pendingVersions(tx, message.noteId, message.id))
       this.retire(tx, pending.message, pending.version, true);
   }
 
@@ -386,7 +375,7 @@ export class NoteRepliesService {
     if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
       throw featureErrors.invalidInput('No convertible content');
 
-    const saved = retainedConversion(tx, input);
+    const saved = this.state.retainedConversion(tx, input);
 
     if (saved && saved.status !== 'failed') return saved.receipt;
 
@@ -397,7 +386,7 @@ export class NoteRepliesService {
       throw featureErrors.invalidInput('Conversion target changed');
 
     if (saved) {
-      setConversionStatus(tx, saved.receipt.versionId, 'pending');
+      this.state.setConversionStatus(tx, saved.receipt.versionId, 'pending');
       this.emit(tx, saved.receipt, 'rewrite');
 
       return saved.receipt;
@@ -447,13 +436,13 @@ export class NoteRepliesService {
   }
 
   replyVersion(tx: Transaction, input: ReplyVersionInput): ReplyVersion {
-    const version = versionForTarget(tx, input);
+    const version = this.state.versionForTarget(tx, input);
 
     if (!version) throw featureErrors.notFound('Message version is unavailable');
 
     if (['typed', 'edited'].includes(version.origin)) return { state: 'manual' };
 
-    const receipt = requestForVersion(tx, input.versionId);
+    const receipt = this.state.requestForVersion(tx, input.versionId);
     const requestId = version.generation_request_id ?? receipt?.request_id ?? null;
 
     if (!requestId) return { state: 'unavailable', requestId };
@@ -466,7 +455,7 @@ export class NoteRepliesService {
   private provenance(
     tx: Transaction,
     requestId: string,
-    receipt: ReturnType<typeof requestForVersion>,
+    receipt: ReturnType<ReplyStateRepository['requestForVersion']>,
     noteId: NoteId
   ): ReplyVersion {
     if (receipt?.request_id !== requestId || receipt.note_id !== noteId)
@@ -485,7 +474,7 @@ export class NoteRepliesService {
   }
 
   failConversion(tx: Transaction, input: ReplyRequest): boolean {
-    const version = versionForTarget(tx, input);
+    const version = this.state.versionForTarget(tx, input);
 
     if (
       !version ||
@@ -495,17 +484,17 @@ export class NoteRepliesService {
     )
       return false;
 
-    setConversionStatus(tx, input.versionId, 'failed');
+    this.state.setConversionStatus(tx, input.versionId, 'failed');
 
     return true;
   }
 
   abandonReply(tx: Transaction, input: ReplyRequest): boolean {
-    const receipt = requestById(tx, input.requestId);
+    const receipt = this.state.requestById(tx, input.requestId);
 
     if (receipt?.note_id !== input.noteId || receipt.version_id !== input.versionId) return false;
 
-    const { target, version, result } = replyContext(tx, input.requestId);
+    const { target, version, result } = this.state.replyContext(tx, input.requestId);
 
     if (!version || version.status === 'complete') return false;
 
@@ -516,7 +505,7 @@ export class NoteRepliesService {
     )
       throw featureErrors.invalidInput('Invalid reply target');
 
-    discardPending(tx, target, version);
+    this.state.discardPending(tx, target, version);
 
     return true;
   }
@@ -526,7 +515,7 @@ export class NoteRepliesService {
 
     if (captured) this.context.readCapturedContext(tx, requestId);
 
-    const guard = answerForRequest(tx, requestId);
+    const guard = this.state.answerForRequest(tx, requestId);
 
     if (guard?.question_guard) {
       const current = this.authoring.questionVersion(tx, {
@@ -542,18 +531,21 @@ export class NoteRepliesService {
   snapshot(tx: Transaction, input: ReplySnapshotInput): ReplySnapshot {
     this.assertInputs(tx, input.requestId);
 
-    return readReplySnapshot(tx, input);
+    return this.state.readReplySnapshot(tx, input);
   }
 
   publish(tx: Transaction, input: PublishReplyInput) {
     this.assertInputs(tx, input.requestId);
-    const versionId = publishReply(tx, this.clock.unixSeconds(), {
+    const versionId = this.publication.publish(tx, this.clock.unixSeconds(), {
       ...input,
       language: this.settings.appLanguage(tx)
     });
 
     if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
-      this.titles.scheduleAutomaticTitle(tx, replyContext(tx, input.requestId).row.note_id);
+      this.titles.scheduleAutomaticTitle(
+        tx,
+        this.state.replyContext(tx, input.requestId).row.note_id
+      );
 
     return versionId;
   }

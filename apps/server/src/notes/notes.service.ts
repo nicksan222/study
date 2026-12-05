@@ -132,13 +132,7 @@ import type {
   SectionTitleSnapshot
 } from './notes.types.ts';
 import { NoteRepliesService } from './replies/note-replies.service.ts';
-import {
-  replyContext,
-  assertReplyEvent,
-  replyAttachmentWaitKeys,
-  replyWakes,
-  sealReplyAttachments
-} from './replies/reply-state.repository.ts';
+import { ReplyStateRepository } from './replies/reply-state.repository.ts';
 import type { ReplyWake, ReplyWakesInput } from './replies/reply-state.types.ts';
 
 export type { NoteMaterialLinks } from './notes.types.ts';
@@ -200,6 +194,7 @@ export class NotesService {
     private readonly bodies: NotebookBodyService,
     private readonly notePages: NotePagesService,
     private readonly replies: NoteRepliesService,
+    private readonly replyState: ReplyStateRepository,
     private readonly context: NoteContextService,
     private readonly merges: NoteMergeRepository,
     private readonly pages: PagesService,
@@ -440,7 +435,7 @@ export class NotesService {
   }
 
   replySnapshot(input: ReplySnapshotInput): ReplySnapshot {
-    return this.database.read((tx) => replyContext(tx, input.requestId).result);
+    return this.database.read((tx) => this.replyState.replyContext(tx, input.requestId).result);
   }
 
   createUntitledNote(input: CreateUntitledNoteInput): Note {
@@ -672,25 +667,25 @@ export class NotesService {
 
   requireReplySnapshot(input: ReplySnapshotInput, eventId?: string): ReplySnapshot {
     return this.database.read((tx) => {
-      if (eventId !== undefined) assertReplyEvent(tx, input.requestId, eventId);
+      if (eventId !== undefined) this.replyState.assertReplyEvent(tx, input.requestId, eventId);
 
       return this.replies.snapshot(tx, input);
     });
   }
 
   replyAttachmentWaitKeys(input: ReplySnapshotInput): SourceId[] {
-    return this.database.read((tx) => replyAttachmentWaitKeys(tx, input));
+    return this.database.read((tx) => this.replyState.replyAttachmentWaitKeys(tx, input));
   }
 
   replyWakes(input: ReplyWakesInput): ReplyWake[] {
-    return this.database.read((tx) => replyWakes(tx, input));
+    return this.database.read((tx) => this.replyState.replyWakes(tx, input));
   }
 
   sealReplyAttachments(input: ReplySnapshotInput, owner: ReplyExecution): ReplySnapshot {
     return this.database.transaction(changes, (tx) => {
       this.assertReplyOwner(tx, input.requestId, owner);
 
-      return sealReplyAttachments(tx, input);
+      return this.replyState.sealReplyAttachments(tx, input);
     });
   }
 
@@ -720,7 +715,7 @@ export class NotesService {
 
   private assertReplyOwner(tx: Transaction, requestId: string, owner: ReplyExecution): void {
     this.retirement.assertActive(tx, owner);
-    assertReplyEvent(tx, requestId, owner.eventId);
+    this.replyState.assertReplyEvent(tx, requestId, owner.eventId);
   }
 
   retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
