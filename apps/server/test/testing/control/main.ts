@@ -9,11 +9,11 @@ import { RPCHandler } from '@orpc/server/fetch';
 import { rpcPath, wireJsonSerializers } from '@study/contracts';
 
 import { announceServer } from '../../../src/bootstrap.ts';
+import { AGENT_INVOCATIONS } from '../../../src/core/ai/agent-invocations.tokens.ts';
 import { throwRpcFailure } from '../../../src/core/rpc/failures.ts';
 import { SpeechService } from '../../../src/core/speech/speech.service.ts';
 import { SPEECH_RECOGNITION } from '../../../src/voice/voice.service.ts';
 import { createTestApp, speechRecognitionStrategies, TestClock } from '../create-test-app.ts';
-import type { TestOverride } from '../create-test-app.ts';
 import { launchOptionsSchema } from './contract.ts';
 import { remoteFetch, remoteInvocations, remoteSpeech } from './remote.ts';
 import { controlRouter } from './router.ts';
@@ -28,22 +28,23 @@ const fetch = remoteFetch(options.peer);
 
 const clock = new TestClock(options.wallTime);
 
-const overrides: TestOverride[] =
-  options.voice && recognition
-    ? [
-        { provide: SPEECH_RECOGNITION, useValue: { ...recognition, assets: options.voice.assets } },
-        { provide: SpeechService, useValue: remoteSpeech(options.peer) }
-      ]
-    : [];
-
 const app = await createTestApp({
   clock,
   databasePath: options.databasePath,
   port: options.port,
   modelUpdateNotices: options.modelUpdateNotices,
-  ai: options.ai ? remoteInvocations(options.peer) : undefined,
   fetch,
-  overrides
+  configure(builder) {
+    if (options.ai)
+      builder.overrideProvider(AGENT_INVOCATIONS).useValue(remoteInvocations(options.peer));
+
+    if (options.voice && recognition) {
+      builder
+        .overrideProvider(SPEECH_RECOGNITION)
+        .useValue({ ...recognition, assets: options.voice.assets });
+      builder.overrideProvider(SpeechService).useValue(remoteSpeech(options.peer));
+    }
+  }
 });
 
 const handler = new RPCHandler(controlRouter(app, clock), {

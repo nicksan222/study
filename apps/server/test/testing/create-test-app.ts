@@ -1,11 +1,9 @@
-import type { INestApplication, Type } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import { createStudyClient } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
-import { AGENT_INVOCATIONS } from '../../src/core/ai/agent-invocations.tokens.ts';
-import type { AgentInvocations } from '../../src/core/ai/agent-invocations.tokens.ts';
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
@@ -62,29 +60,19 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly databasePath?: string;
   readonly port?: number;
   readonly clock?: Clock;
-  /** Providers replaced for this application, such as a strategy that would reach the network. */
-  readonly overrides?: readonly TestOverride[];
   /** Applies native Nest test overrides before compilation. */
   readonly configure?: (builder: TestingModuleBuilder) => void;
   /** A registered speech model to dictate with instead of the default one. */
   readonly speechModelId?: string;
   /** Delivers speech model downloads instead of the network. */
   readonly speechFetch?: SpeechFetch;
-  /** Answers model and tool calls, such as `createAiMock().runtime` from `@study/testing`. */
-  readonly ai?: AgentInvocations;
   /** Answers every outbound HTTP request, such as ChatGPT sign-in, catalogs and releases. */
   readonly fetch?: Fetch;
   /** The ChatGPT account model work runs on; omitted, the application stays signed out. */
   readonly account?: ChatGptAccount;
 }
 
-export interface TestOverride {
-  readonly provide: Type | string | symbol;
-  readonly useValue: unknown;
-}
-
 export interface TestApp extends AsyncDisposable {
-  readonly app: INestApplication;
   readonly url: string;
   readonly databasePath: string;
   readonly client: StudyClient;
@@ -131,18 +119,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 type ResolvedOptions = TestAppOptions & { readonly databasePath: string };
 
 async function listenTestApp(options: ResolvedOptions) {
-  const {
-    clock,
-    port,
-    overrides = [],
-    configure,
-    speechModelId,
-    speechFetch,
-    ai,
-    fetch,
-    account,
-    ...settings
-  } = options;
+  const { clock, port, configure, speechModelId, speechFetch, fetch, account, ...settings } =
+    options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { applicationOptions, listen }] = await Promise.all([
     import('../../src/app.module.ts'),
@@ -159,8 +137,6 @@ async function listenTestApp(options: ResolvedOptions) {
 
   if (speechFetch) builder = builder.overrideProvider(SPEECH_FETCH).useValue(speechFetch);
 
-  if (ai) builder = builder.overrideProvider(AGENT_INVOCATIONS).useValue(ai);
-
   if (fetch) builder = builder.overrideProvider(HttpFetch).useValue({ fetch });
 
   if (account)
@@ -169,9 +145,6 @@ async function listenTestApp(options: ResolvedOptions) {
       account: () => Promise.resolve(account),
       saveRefresh: () => Promise.resolve()
     });
-
-  for (const { provide, useValue } of overrides)
-    builder = builder.overrideProvider(provide).useValue(useValue);
 
   configure?.(builder);
 
@@ -198,7 +171,6 @@ async function start(options: ResolvedOptions, owned: boolean): Promise<TestApp>
   const dispose = () => close(owned);
 
   return {
-    app,
     url: server.url,
     databasePath: options.databasePath,
     client: createStudyClient({ url: server.url }),

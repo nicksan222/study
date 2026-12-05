@@ -28,10 +28,10 @@ test('dictation needs an explicit install, runs alone and uses saved voice prefe
 
   app = await createTestApp({
     speechFetch: async () => new Response(speechBytes),
-    overrides: [
-      { provide: SPEECH_RECOGNITION, useValue: fixtureStrategy },
-      { provide: SpeechService, useValue: { transcribe: recognize } }
-    ]
+    configure(builder) {
+      builder.overrideProvider(SPEECH_RECOGNITION).useValue(fixtureStrategy);
+      builder.overrideProvider(SpeechService).useValue({ transcribe: recognize });
+    }
   });
   const { client } = app;
 
