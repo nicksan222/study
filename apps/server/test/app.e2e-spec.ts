@@ -76,14 +76,14 @@ test('the process prints its URL, serves typed procedures and exits when stdin e
   }
 });
 
-test('the process closes on SIGTERM and releases its database', async () => {
+test.each(['SIGTERM', 'SIGINT'] as const)('the process closes on %s and releases its database', async (signal) => {
   const databasePath = temporaryPath();
 
   try {
     const first = start(databasePath);
 
     await firstLine(first.stdout);
-    first.kill('SIGTERM');
+    first.kill(signal);
     expect(await first.exited).toBe(0);
 
     const second = start(databasePath);
