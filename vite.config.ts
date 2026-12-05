@@ -27,11 +27,6 @@ export default defineConfig({
             'apps/server/test/*.e2e-spec.ts',
             'packages/localization/test/**/*.test.ts'
           ],
-          exclude: [
-            'apps/server/src/features/**',
-            'apps/server/src/platform/**',
-            'apps/server/src/runtime/**'
-          ],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout

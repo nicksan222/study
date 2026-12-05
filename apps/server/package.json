@@ -2,12 +2,9 @@
   "name": "@study/server",
   "private": true,
   "type": "module",
-  "imports": {
-    "#server/*": "./src/*.ts",
-    "#testing/*": "./test/testing/*.ts"
-  },
   "exports": {
-    "./testing": "./test/testing/create-test-app.ts"
+    "./testing": "./test/testing/create-test-app.ts",
+    "./testing/control": "./test/testing/control/index.ts"
   },
   "scripts": {
     "test": "bun --bun vp test run --config ../../vite.config.ts --project server apps/server",
@@ -18,11 +15,6 @@
   "dependencies": {
     "@ai-sdk/openai": "4.0.129",
     "@echogarden/rnnoise-wasm": "0.2.0",
-    "@effect/ai-anthropic": "4.0.7",
-    "@effect/ai-openai": "4.0.7",
-    "@effect/ai-openai-compat": "4.0.7",
-    "@effect/platform-bun": "4.0.7",
-    "@effect/sql-sqlite-bun": "4.0.7",
     "@nestjs/ai": "1.0.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/config": "12.1.1",
@@ -43,7 +35,6 @@
     "ai": "7.1.0",
     "cheerio": "1.2.0",
     "csv-parse": "7.0.3",
-    "effect": "4.0.7",
     "fast-xml-parser": "5.12.1",
     "fflate": "0.8.3",
     "pdf-lib": "1.17.1",

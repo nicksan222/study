@@ -2,6 +2,7 @@ import { createBlock } from '@study/contracts';
 import type {
   ContentInput,
   MaterialContentInput,
+  MaterialGenerationInput,
   MaterialGenerationSnapshot,
   ProjectId
 } from '@study/contracts';
@@ -16,9 +17,11 @@ import { WorkflowControlService } from '../../core/workflows/workflow-control.se
 import { NotesService } from '../../notes/notes.service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
+import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
 import { NoveltyReviewAgent } from '../agents/novelty-review.agent.ts';
+import { QuizTitledAgent } from '../agents/quiz-titled.agent.ts';
 import { QuizAgent } from '../agents/quiz.agent.ts';
 import {
   materialGenerationPrompt,
@@ -49,6 +52,8 @@ type Flashcards = Extract<MaterialContentInput, { kind: 'flashcards' }>;
 
 type Quiz = Extract<MaterialContentInput, { kind: 'quiz' }>;
 
+type QuizConfig = MaterialGenerationInput['quizConfig'];
+
 const cards = (front: string): Flashcards => ({
   kind: 'flashcards',
   cards: [{ front, back: 'Two identical nuclei [1]' }]
@@ -59,7 +64,14 @@ afterEach(async () => {
 });
 
 /** Opens the application with a scripted model and requests material from one published Page or notebook. */
-async function open(options: { kind?: 'flashcards' | 'quiz'; from?: 'page' | 'note' } = {}) {
+async function open(
+  options: {
+    kind?: 'flashcards' | 'quiz';
+    from?: 'page' | 'note';
+    autoTitle?: boolean;
+    quizConfig?: QuizConfig;
+  } = {}
+) {
   const ai = createAiMock();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
@@ -75,7 +87,9 @@ async function open(options: { kind?: 'flashcards' | 'quiz'; from?: 'page' | 'no
     projectId: project.id,
     title: 'Cell division',
     kind: options.kind ?? 'flashcards',
-    inputs: [input]
+    inputs: [input],
+    autoTitle: options.autoTitle,
+    quizConfig: options.quizConfig
   });
   const history = materials.materialGenerationHistory({ requestId: request.id });
   const task = materialGenerationTask(request);
@@ -121,7 +135,7 @@ type Opened = Awaited<ReturnType<typeof open>>;
 function expectCandidate(
   { ai, app, history, task }: Opened,
   content: Flashcards | Quiz,
-  options: { feedback?: string; hold?: boolean; planned?: boolean } = {}
+  options: { feedback?: string; hold?: boolean; planned?: boolean; title?: string } = {}
 ) {
   if (options.planned !== false)
     ai.next(app.get(GenerationPlanAgent), {
@@ -130,6 +144,14 @@ function expectCandidate(
     });
 
   const input = { prompt: materialGenerationPrompt(task, plan, history, options.feedback) };
+
+  if (options.title !== undefined) {
+    const output = { title: options.title, content };
+
+    return content.kind === 'quiz'
+      ? ai.next(app.get(QuizTitledAgent), { input, output: { ...output, content } })
+      : ai.next(app.get(FlashcardsTitledAgent), { input, output: { ...output, content } });
+  }
 
   return content.kind === 'quiz'
     ? ai.next(app.get(QuizAgent), { input, output: content, hold: options.hold })
@@ -315,6 +337,59 @@ describe('MaterialGenerationWorkflow', () => {
     expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
     expect(generation(materials, request)).toMatchObject({
       errorKind: 'not_enough',
+      resultVersionId: null
+    });
+    ai.verify();
+  });
+
+  test('names the published material with the title written alongside it', async () => {
+    const opened = await open({ autoTitle: true });
+    const { ai, app, materials, request } = opened;
+    const content = cards('What does mitosis produce?');
+
+    expectCandidate(opened, content, { title: 'Mitosis outcomes' });
+    expectReview(opened, content);
+
+    expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
+
+    const settled = generation(materials, request);
+    const version = materials.version({ id: settled.resultVersionId! });
+
+    expect(settled.autoTitle).toBe(true);
+    expect(materials.get({ id: version.materialId }).title).toBe('Mitosis outcomes');
+    ai.verify();
+  });
+
+  test('fails as invalid input when a quiz breaks its requested settings', async () => {
+    const quizConfig = {
+      questionCount: 2,
+      choiceCount: 2,
+      questionKind: 'choice',
+      difficulty: 'challenging'
+    } as const;
+    const opened = await open({ kind: 'quiz', autoTitle: true, quizConfig });
+    const { ai, app, materials, request } = opened;
+    const single: Quiz = {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'single_choice',
+          prompt: 'What does mitosis produce?',
+          explanation: 'Two identical nuclei [1]',
+          choices: [
+            { text: 'Two identical nuclei', isCorrect: true },
+            { text: 'Four distinct gametes', isCorrect: false }
+          ]
+        }
+      ]
+    };
+
+    expectCandidate(opened, single, { title: 'Mitosis' });
+
+    expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
+    expect(generation(materials, request)).toMatchObject({
+      quizConfig,
+      errorKind: 'invalid_input',
       resultVersionId: null
     });
     ai.verify();

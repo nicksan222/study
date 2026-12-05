@@ -18,12 +18,7 @@
     "../../apps/server/src/**/*.ts",
     "../../apps/server/test/*.e2e-spec.ts",
     "../../apps/server/test/testing/create-test-app.ts",
+    "../../apps/server/test/testing/control/*.ts",
     "../../apps/server/test/testing/reflect.ts"
-  ],
-  "exclude": [
-    "../../apps/server/src/features/**",
-    "../../apps/server/src/platform/**",
-    "../../apps/server/src/runtime/**",
-    "../../apps/server/src/client/**"
   ]
 }
