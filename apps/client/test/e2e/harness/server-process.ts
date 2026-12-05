@@ -177,7 +177,11 @@ export async function launchServer(options: LaunchOptions) {
   return {
     url: launched.url,
     controlUrl: launched.control,
-    client: createStudyClient({ url: launched.url }),
+    client: createStudyClient({
+      url: launched.url,
+      // Direct fixture reads can sit idle across a browser interaction or a server restart.
+      fetch: (request) => fetch(request, { keepalive: false })
+    }),
     control: createControlClient(launched.control),
     close: owner.close
   };
