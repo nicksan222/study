@@ -16,6 +16,7 @@ import type {
 import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
+import { optionalProvider } from '#core/di/optional-provider';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
 import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
 
@@ -255,24 +256,16 @@ export class NotesService {
 
   private recordings(): RecordingsService {
     return (
-      this.optional<RecordingsService>(RecordingsService) ??
+      optionalProvider(this.modules, RecordingsService) ??
       failWith('internal', 'Recordings are unavailable')
     );
   }
 
   private materialLinks(): NoteMaterialLinks {
     return (
-      this.optional<NoteMaterialLinks>(NOTE_MATERIAL_LINKS) ??
+      optionalProvider<NoteMaterialLinks>(this.modules, NOTE_MATERIAL_LINKS) ??
       failWith('internal', 'Material link participant is unavailable')
     );
-  }
-
-  private optional<T>(token: symbol | (abstract new (...args: never[]) => T)): T | undefined {
-    try {
-      return this.modules.get<T>(token, { strict: false });
-    } catch {
-      return undefined;
-    }
   }
 
   private createNote(tx: Transaction, input: NewNote): Note {

@@ -5,11 +5,11 @@ import type { Document } from '@study/server/api';
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
+import { optionalProvider } from '#core/di/optional-provider';
 import { OutboxService } from '#core/outbox/outbox.service';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
 import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
 
-import { StudyError } from '../api/errors.ts';
 import type { NoteId, PageVersionId } from '../api/ids.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
@@ -106,13 +106,7 @@ export class PagesService {
 
   /** The notes coordination, or `unsupported` when no notes module is present. */
   notes(): NotePageWork {
-    let notes: NotePageWork | undefined;
-
-    try {
-      notes = this.modules.get<NotePageWork>(PAGE_NOTE_WORK, { strict: false });
-    } catch {
-      notes = undefined;
-    }
+    const notes = this.optionalNotes();
 
     if (!notes) throw featureErrors.unsupported('Note service is unavailable');
 
@@ -592,13 +586,7 @@ export class PagesService {
   }
 
   private optionalNotes(): NotePageWork | undefined {
-    try {
-      return this.notes();
-    } catch (error) {
-      if (error instanceof StudyError && error.kind === 'unsupported') return undefined;
-
-      throw error;
-    }
+    return optionalProvider<NotePageWork>(this.modules, PAGE_NOTE_WORK);
   }
 
   private read<T>(work: (store: PageStore) => T): T {
