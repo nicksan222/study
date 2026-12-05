@@ -1,4 +1,4 @@
-import { Injectable, StandardSchemaValidationPipe } from '@nestjs/common';
+import { StandardSchemaValidationPipe } from '@nestjs/common';
 import { z } from 'zod';
 
 import * as featureErrors from './errors.ts';
@@ -12,13 +12,8 @@ export const callbackQuerySchema = z
 
 export type CallbackQuery = z.output<typeof callbackQuerySchema>;
 
-@Injectable()
-export class SignInCallbackPipe extends StandardSchemaValidationPipe {
-  constructor() {
-    super({
-      validateCustomDecorators: true,
-      exceptionFactory: (issues) =>
-        featureErrors.invalidInput('Invalid sign-in callback', { cause: issues })
-    });
-  }
-}
+export const signInCallbackPipe = new StandardSchemaValidationPipe({
+  validateCustomDecorators: true,
+  exceptionFactory: (issues) =>
+    featureErrors.invalidInput('Invalid sign-in callback', { cause: issues })
+});

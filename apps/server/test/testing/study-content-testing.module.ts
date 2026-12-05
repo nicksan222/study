@@ -4,10 +4,10 @@ import { createBlock } from '@study/contracts';
 import type { ContentInput, CreateMaterialInput, ProjectId } from '@study/contracts';
 
 import type { Transaction } from '../../src/core/database/database.service.ts';
-import { MaterialContentRepository } from '../../src/materials/material-content.repository.ts';
-import { MaterialExactInputsRepository } from '../../src/materials/material-exact-inputs.repository.ts';
-import { MaterialReadsRepository } from '../../src/materials/material-reads.repository.ts';
-import { MaterialWritesRepository } from '../../src/materials/material-writes.repository.ts';
+import { MaterialContentRepository } from '../../src/materials/library/material-content.repository.ts';
+import { MaterialExactInputsRepository } from '../../src/materials/library/material-exact-inputs.repository.ts';
+import { MaterialReadsRepository } from '../../src/materials/library/material-reads.repository.ts';
+import { MaterialWritesRepository } from '../../src/materials/library/material-writes.repository.ts';
 import { PagesRepository } from '../../src/pages/pages.repository.ts';
 
 export function publishedMaterial(

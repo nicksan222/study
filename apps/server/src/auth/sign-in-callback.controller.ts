@@ -2,7 +2,7 @@ import { Controller, Get, HttpStatus } from '@nestjs/common';
 
 import { RequestUrl } from '../core/rpc/request-url.decorator.ts';
 import { AuthService } from './auth.service.ts';
-import { callbackQuerySchema, SignInCallbackPipe } from './sign-in-callback.pipe.ts';
+import { callbackQuerySchema, signInCallbackPipe } from './sign-in-callback.pipe.ts';
 import type { CallbackQuery } from './sign-in-callback.pipe.ts';
 
 /** The browser client forwards OpenAI's redirect here; the page tells the user to return to Study. */
@@ -12,7 +12,7 @@ export class SignInCallbackController {
 
   @Get('callback')
   callback(
-    @RequestUrl({ schema: callbackQuerySchema, pipes: [SignInCallbackPipe] }) query: CallbackQuery
+    @RequestUrl({ schema: callbackQuerySchema, pipes: [signInCallbackPipe] }) query: CallbackQuery
   ): Response {
     const accepted = this.auth.receiveSignInCallback(query);
 

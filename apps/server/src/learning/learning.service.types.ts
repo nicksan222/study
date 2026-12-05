@@ -12,8 +12,3 @@ export interface PracticeSlotFailure {
   readonly generationEventId: string;
   readonly errorKind: ErrorKind;
 }
-
-export interface MaterialHistoryInspection {
-  readonly token: string;
-  readonly requestIds: readonly string[];
-}

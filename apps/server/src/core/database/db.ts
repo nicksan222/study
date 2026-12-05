@@ -6,9 +6,12 @@ import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { databaseRelations } from './relations.ts';
 import { configureSqliteRuntime } from './sqlite-runtime.ts';
 
-type QueryOrm = Omit<SQLiteBunDatabase, 'transaction'>;
+type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
+
+type QueryOrm = Omit<StudyOrm, 'transaction'>;
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 
@@ -16,7 +19,7 @@ export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
   private readonly sqlite: Database;
-  private readonly database: SQLiteBunDatabase;
+  private readonly database: StudyOrm;
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
@@ -26,6 +29,7 @@ export class Db {
     this.path = path;
     this.database = drizzle({
       client: sqlite,
+      relations: databaseRelations,
       codecs: {
         ...bunSQLiteCodecs,
         'integer:boolean': {
@@ -337,10 +341,10 @@ function guardTransaction<T extends object>(
   message = 'transaction scope has ended'
 ): T {
   const wrapped = new WeakMap<object, object>();
-  const guard = (item: unknown): unknown => {
+  const guard = (item: unknown, queryNamespace = false): unknown => {
     if ((typeof item !== 'object' || item === null) && typeof item !== 'function') return item;
 
-    if (isQueryResult(item)) return item;
+    if (!queryNamespace && isQueryResult(item)) return item;
 
     const object = item as object;
     const existing = wrapped.get(object);
@@ -362,7 +366,8 @@ function guardTransaction<T extends object>(
             return guard(Reflect.apply(member, target, args));
           };
 
-        return guard(member);
+        // The relational query namespace is a plain object containing live builders.
+        return guard(member, key === 'query');
       }
     });
 
@@ -379,7 +384,7 @@ function isAsyncFunction(work: Function): boolean {
 }
 
 function runTransaction<T>(
-  orm: SQLiteBunDatabase,
+  orm: StudyOrm,
   sqlite: Database,
   identity: () => string,
   work: (tx: DbTransaction) => T

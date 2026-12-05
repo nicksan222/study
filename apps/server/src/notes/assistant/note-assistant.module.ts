@@ -6,9 +6,10 @@ import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
+import { AssistantRuns } from './assistant-runs.service.ts';
+import { AssistantToolInterceptor } from './assistant-tool.interceptor.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
-import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
 
 @Module({
   imports: [NoteLibraryModule],

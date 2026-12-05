@@ -42,7 +42,7 @@ const roleFolders = new RegExp(
     `codecs/${kebab}\\.codec|conversion/${kebab}\\.(?:registry|conversion))\\.ts$`
 );
 
-const implementation = '(?:controller|service|repository|pipe)';
+const implementation = '(?:controller|service|repository|pipe|guard|filter|interceptor|middleware)';
 
 const capabilityFiles = new RegExp(
   `^(?:${capability})*${kebab}\\.(?:${implementation}|(?:(?:service|repository)\\.)?(?:schema|types))\\.ts$`
@@ -78,7 +78,8 @@ function sourceFile(path: string): boolean {
 
 const message =
   'Place server files in core/ or a feature folder with their role suffix: ' +
-  '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
+  '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe|guard|filter|interceptor|middleware.ts, ' +
+  'agents/*.agent.ts, tools/*.tool.ts, ' +
   'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; keep named types in adjacent *.types.ts files.';
 
 function topLevelDeclaration(node: any): boolean {

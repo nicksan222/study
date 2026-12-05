@@ -23,10 +23,8 @@ import { AssistantTool } from '../../../core/ai/tools/assistant-tool.decorator.t
 import { PagesService } from '../../../pages/pages.service.ts';
 import { SourcesService } from '../../../sources/sources.service.ts';
 import { NotesService } from '../../notes.service.ts';
-import { AssistantRuns } from '../support/assistant-tool.ts';
-import type { AssistantToolContext } from '../support/assistant-tool.ts';
-
-type ToolContext = AssistantToolContext;
+import { AssistantRuns } from '../assistant-runs.service.ts';
+import type { AssistantToolContext } from '../assistant-runs.types.ts';
 
 const wiki = {
   when: 'Work with the current note only.',
@@ -87,7 +85,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNoteContext(_input: z.infer<typeof noInput>, context: ToolContext) {
+  readNoteContext(_input: z.infer<typeof noInput>, context: AssistantToolContext) {
     const noteId = this.runs.scope(context);
     const note = this.notes.notebookNote(noteId);
 
@@ -106,7 +104,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  noteHistory(input: z.infer<typeof history>, context: ToolContext): ThreadPage {
+  noteHistory(input: z.infer<typeof history>, context: AssistantToolContext): ThreadPage {
     const noteId = this.notebook(context);
 
     return this.notes.thread({ ...input, noteId });
@@ -120,7 +118,7 @@ export class NotebookAssistantTools {
     mutates: true,
     ...wiki
   })
-  editNoteMessage(input: z.infer<typeof edit>, context: ToolContext): ChatMessage {
+  editNoteMessage(input: z.infer<typeof edit>, context: AssistantToolContext): ChatMessage {
     return this.notes.editNoteNote(this.notebook(context), input);
   }
 
@@ -131,7 +129,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  listNotePages(input: z.infer<typeof pageList>, context: ToolContext): PageSummaries {
+  listNotePages(input: z.infer<typeof pageList>, context: AssistantToolContext): PageSummaries {
     const noteId = this.notebook(context);
 
     return summaries(this.pages.list({ ...input, noteId, archived: false }));
@@ -144,7 +142,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNotePage({ id }: z.infer<typeof pageKey>, context: ToolContext) {
+  readNotePage({ id }: z.infer<typeof pageKey>, context: AssistantToolContext) {
     const page = this.pages.get({ id, noteId: this.notebook(context) });
 
     return {
@@ -163,7 +161,7 @@ export class NotebookAssistantTools {
     mutates: true,
     ...wiki
   })
-  saveNotePage(input: z.infer<typeof saveSchema>, context: ToolContext): EditOutcome {
+  saveNotePage(input: z.infer<typeof saveSchema>, context: AssistantToolContext): EditOutcome {
     return this.pages.saveInNote(this.notebook(context), input);
   }
 
@@ -175,7 +173,7 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  listNoteSources(input: z.infer<typeof sourceList>, context: ToolContext): NoteSource[] {
+  listNoteSources(input: z.infer<typeof sourceList>, context: AssistantToolContext): NoteSource[] {
     return this.sources.noteSources({ ...input, noteId: this.notebook(context) });
   }
 
@@ -187,12 +185,15 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNoteSource({ id }: z.infer<typeof sourceKey>, context: ToolContext): ExactExtraction | null {
+  readNoteSource(
+    { id }: z.infer<typeof sourceKey>,
+    context: AssistantToolContext
+  ): ExactExtraction | null {
     return this.sources.noteSourceExtraction({ noteId: this.notebook(context), sourceId: id });
   }
 
   /** The scoped notebook, checked to still exist. */
-  private notebook(context: ToolContext) {
+  private notebook(context: AssistantToolContext) {
     const noteId = this.runs.scope(context);
 
     this.notes.notebookNote(noteId);

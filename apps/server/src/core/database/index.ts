@@ -4,6 +4,7 @@ export type { DbTransaction } from './db.ts';
 export {
   and,
   asc,
+  count,
   desc,
   DrizzleQueryError,
   eq,
@@ -14,6 +15,7 @@ export {
   isNull,
   lt,
   lte,
+  notInArray,
   or,
   sql
 } from 'drizzle-orm';

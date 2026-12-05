@@ -22,7 +22,8 @@ function pinnedAssetFetch(strategy: SpeechStrategy) {
   const modelsDirectory = requiredModelDirectory();
   const { model, assets } = strategy;
 
-  return async (url: string) => {
+  return async (input: string | URL | Request) => {
+    const url = input instanceof Request ? input.url : input.toString();
     const candidates = localModelPaths({ id: model.id, assets }, url, modelsDirectory);
 
     if (!candidates)
@@ -45,7 +46,7 @@ function pinnedAssetFetch(strategy: SpeechStrategy) {
 export async function openVoiceModel(strategy: SpeechStrategy) {
   const app = await createTestApp({
     speechModelId: strategy.model.id,
-    speechFetch: pinnedAssetFetch(strategy)
+    fetch: pinnedAssetFetch(strategy)
   });
   const { client } = app;
   const initial = await client.voice.status({});

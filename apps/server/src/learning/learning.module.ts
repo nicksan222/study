@@ -3,16 +3,17 @@ import { Module } from '@nestjs/common';
 import { AiCoreModule } from '../core/ai/ai.module.ts';
 import { MaterialsModule } from '../materials/materials.module.ts';
 import { SettingsModule } from '../settings/settings.module.ts';
-import { LearningGradeAgent } from './agents/learning-grade.agent.ts';
-import { LearningReviewRepository } from './learning-review.repository.ts';
 import { LearningController } from './learning.controller.ts';
-import { LearningRepository } from './learning.repository.ts';
 import { LearningService } from './learning.service.ts';
-import { PracticeRepository } from './practice.repository.ts';
-import { GradingWorkflow } from './workflows/grading.workflow.ts';
-import { PracticeFailureWorkflow } from './workflows/practice-failure.workflow.ts';
-import { PracticePublicationWorkflow } from './workflows/practice-publication.workflow.ts';
-import { PracticeSlotWorkflow } from './workflows/practice-slot.workflow.ts';
+import { PracticeRepository } from './practice/practice.repository.ts';
+import { PracticeFailureWorkflow } from './practice/workflows/practice-failure.workflow.ts';
+import { PracticePublicationWorkflow } from './practice/workflows/practice-publication.workflow.ts';
+import { PracticeSlotWorkflow } from './practice/workflows/practice-slot.workflow.ts';
+import { LearningGradeAgent } from './quizzes/agents/learning-grade.agent.ts';
+import { LearningRepository } from './quizzes/learning.repository.ts';
+import { GradingWorkflow } from './quizzes/workflows/grading.workflow.ts';
+import { LearningRetirementService } from './retirement/learning-retirement.service.ts';
+import { LearningReviewRepository } from './review/learning-review.repository.ts';
 
 @Module({
   imports: [MaterialsModule, SettingsModule, AiCoreModule],
@@ -21,6 +22,7 @@ import { PracticeSlotWorkflow } from './workflows/practice-slot.workflow.ts';
     LearningService,
     LearningRepository,
     LearningReviewRepository,
+    LearningRetirementService,
     PracticeRepository,
     LearningGradeAgent,
     GradingWorkflow,

@@ -134,6 +134,27 @@ describe('AgentRunner model calls', () => {
     expect(model.calls).toHaveLength(0);
   });
 
+  test('aborts the model stream when a live progress subscriber throws', async () => {
+    await using app = await openAgentRunner([TextAgent]);
+    const { runner, model } = app;
+    const failure = new StudyError('internal', 'Progress subscriber failed');
+
+    model.reply({ text: 'Partial.', chunkDelay: 100 });
+
+    await expect(
+      runner.run(
+        TextAgent,
+        { question: 'Define terms.' },
+        {
+          onProgress(event) {
+            if (event.type === 'text-delta') throw failure;
+          }
+        }
+      )
+    ).rejects.toBe(failure);
+    expect(model.lastCall?.options.abortSignal?.aborted).toBe(true);
+  });
+
   test('sends PDF and image file parts in the user message', async () => {
     await using app = await openAgentRunner([ReadingAgent]);
     const { runner, model } = app;

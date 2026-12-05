@@ -17,7 +17,7 @@ test('aborting the install request stops the active model download', async () =>
   const request = new AbortController();
 
   fixture = await openVoiceModule({
-    speechFetch: (_url, options) =>
+    fetch: (_url, options) =>
       new Promise<Response>((_, reject) => {
         const signal = options?.signal;
 

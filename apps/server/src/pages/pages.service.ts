@@ -51,9 +51,7 @@ import { WorkflowRetirementService } from '../core/workflows/workflow-retirement
 import { SourcesService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
-import { validatePageTransform } from './decoders/page-transform.decoder.ts';
 import * as featureErrors from './errors.ts';
-import { PageTransformsRepository } from './page-transforms.repository.ts';
 import { PagesRepository } from './pages.repository.ts';
 import type { PageStore } from './pages.repository.types.ts';
 import type {
@@ -64,6 +62,8 @@ import type {
   NotePageWork,
   PageResult
 } from './pages.service.types.ts';
+import { validatePageTransform } from './transforms/decoders/page-transform.decoder.ts';
+import { PageTransformsRepository } from './transforms/page-transforms.repository.ts';
 
 /**
  * Provided by the notes module as an alias of its service. Pages resolve it on demand so neither

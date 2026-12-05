@@ -1,10 +1,11 @@
 import { Test } from '@nestjs/testing';
 import { CryptoHasher } from 'bun';
-import { afterEach, describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, onTestFinished } from 'vite-plus/test';
 
 import { STUDY_OPTIONS, studyOptions } from '../config/study-options.ts';
+import { HttpFetch } from '../http/http-fetch.service.ts';
 import { temporaryDatabase } from '../workflows/testing/database-files.ts';
-import { SPEECH_FETCH, VoiceModelsService } from './voice-models.service.ts';
+import { VoiceModelsService } from './voice-models.service.ts';
 
 const payload = new TextEncoder().encode('verified model');
 
@@ -15,27 +16,32 @@ const asset = {
   sha256: new CryptoHasher('sha256').update(payload).digest('hex')
 };
 
-async function voiceModels(databasePath: string, request: () => Promise<Response>) {
+async function voiceModels(request: () => Promise<Response>, databasePath = temporaryDatabase()) {
   const module = await Test.createTestingModule({
     providers: [
       { provide: STUDY_OPTIONS, useValue: studyOptions({ databasePath }) },
-      { provide: SPEECH_FETCH, useValue: request },
+      { provide: HttpFetch, useValue: { fetch: request } },
       VoiceModelsService
     ]
   }).compile();
+
+  onTestFinished(async () => {
+    try {
+      await module.close();
+    } finally {
+      if (databasePath !== ':memory:') await Bun.$`rm -rf ${databasePath}.voice`.quiet();
+    }
+  });
 
   return module.get(VoiceModelsService);
 }
 
 describe('VoiceModelsService', () => {
-  const database = temporaryDatabase();
   const signal = AbortSignal.any([]);
-
-  afterEach(() => Bun.$`rm -rf ${database}.voice`.quiet());
 
   it('downloads only on an explicit install and publishes verified files', async () => {
     let requests = 0;
-    const service = await voiceModels(database, async () => {
+    const service = await voiceModels(async () => {
       requests += 1;
 
       return new Response(payload);
@@ -58,10 +64,7 @@ describe('VoiceModelsService', () => {
   });
 
   it('rejects files that fail the integrity check and leaves nothing staged', async () => {
-    const service = await voiceModels(
-      database,
-      async () => new Response(new Uint8Array(payload.length))
-    );
+    const service = await voiceModels(async () => new Response(new Uint8Array(payload.length)));
     const models = service.model('models/test', [asset]);
 
     await expect(models.install(signal)).rejects.toMatchObject({ kind: 'invalid_input' });
@@ -71,7 +74,7 @@ describe('VoiceModelsService', () => {
 
   it('cancels an install that is aborted and downloads nothing', async () => {
     let requests = 0;
-    const service = await voiceModels(database, async () => {
+    const service = await voiceModels(async () => {
       requests += 1;
 
       return new Response(payload);
@@ -84,7 +87,7 @@ describe('VoiceModelsService', () => {
   });
 
   it('has no model directory for an in-memory database', async () => {
-    const service = await voiceModels(':memory:', async () => new Response(payload));
+    const service = await voiceModels(async () => new Response(payload), ':memory:');
 
     expect(() => service.model('', [asset])).toThrow(
       expect.objectContaining({ kind: 'unsupported' })

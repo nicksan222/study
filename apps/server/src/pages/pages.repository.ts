@@ -7,13 +7,13 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, eq, sql } from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
+import { pageReads } from './content/page-content.repository.ts';
+import type { StoreContext } from './content/page-content.repository.types.ts';
+import { pageEditing, pageGeneration } from './content/page-editing.repository.ts';
 import * as featureErrors from './errors.ts';
-import { pageReads } from './page-content.repository.ts';
-import type { StoreContext } from './page-content.repository.types.ts';
-import { pageEditing, pageGeneration } from './page-editing.repository.ts';
-import { pageHistory } from './page-history.repository.ts';
-import { pageProposals } from './page-proposals.repository.ts';
-import { transformSnapshot } from './page-transforms.repository.ts';
+import { pageHistory } from './retirement/page-history.repository.ts';
+import { pageProposals } from './transforms/page-proposals.repository.ts';
+import { transformSnapshot } from './transforms/page-transforms.repository.ts';
 
 // Note membership and backup
 

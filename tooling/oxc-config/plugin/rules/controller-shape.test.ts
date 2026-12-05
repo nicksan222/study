@@ -20,7 +20,7 @@ export class NotesController {
 }`,
         'apps/server/src/auth/auth.controller.ts': `import { Contract } from '../core/rpc/contract.decorator.ts';
 import { AuthService } from './auth.service.ts';
-import { SessionsService } from './sessions.service.ts';
+import { SessionsService } from './sessions/sessions.service.ts';
 @Contract('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService, private readonly sessions: SessionsService) {}

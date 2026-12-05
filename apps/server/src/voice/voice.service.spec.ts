@@ -17,8 +17,9 @@ describe('VoiceService', () => {
     const requested = Promise.withResolvers<void>();
 
     fixture = await openVoiceModule({
-      speechFetch: (url, options) => {
-        if (url.endsWith('/speech.gguf')) return Promise.resolve(new Response(speechBytes));
+      fetch: (url, options) => {
+        if (typeof url === 'string' && url.endsWith('/speech.gguf'))
+          return Promise.resolve(new Response(speechBytes));
 
         return new Promise<Response>((_, reject) => {
           const signal = options?.signal;

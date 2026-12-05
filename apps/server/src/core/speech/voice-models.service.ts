@@ -3,11 +3,9 @@ import { StudyError } from '@study/contracts';
 
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
+import { HttpFetch } from '../http/http-fetch.service.ts';
 import { VoiceModels } from './voice-models.ts';
-import type { SpeechAsset, SpeechFetch } from './voice-models.ts';
-
-/** Transport used to download speech model assets. */
-export const SPEECH_FETCH = Symbol('SPEECH_FETCH');
+import type { SpeechAsset } from './voice-models.ts';
 
 /**
  * Speech model files live beside the database in `<database>.voice`; an in-memory database has
@@ -20,7 +18,7 @@ export class VoiceModelsService {
 
   constructor(
     @Inject(STUDY_OPTIONS) options: StudyOptions,
-    @Inject(SPEECH_FETCH) private readonly request: SpeechFetch
+    private readonly http: HttpFetch
   ) {
     this.directory =
       options.databasePath === ':memory:' ? undefined : `${options.databasePath}.voice`;
@@ -37,7 +35,7 @@ export class VoiceModelsService {
     const root = path ? `${this.directory}/${path}` : this.directory;
     let models = this.models.get(root);
 
-    if (!models) this.models.set(root, (models = new VoiceModels(root, assets, this.request)));
+    if (!models) this.models.set(root, (models = new VoiceModels(root, assets, this.http.fetch)));
 
     return models;
   }

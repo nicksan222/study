@@ -3,8 +3,10 @@ import { defaultVoiceSettings } from '@study/contracts';
 import { CryptoHasher } from 'bun';
 
 import { STUDY_OPTIONS } from '../../core/config/config.tokens.ts';
+import { HttpFetch } from '../../core/http/http-fetch.service.ts';
+import type { Fetch } from '../../core/http/http-fetch.service.ts';
 import { SpeechService } from '../../core/speech/speech.service.ts';
-import { SPEECH_FETCH, VoiceModelsService } from '../../core/speech/voice-models.service.ts';
+import { VoiceModelsService } from '../../core/speech/voice-models.service.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { parakeetStrategy } from '../strategies/parakeet.strategy.ts';
 import { VoiceController } from '../voice.controller.ts';
@@ -25,7 +27,7 @@ export const fixtureStrategy = {
 interface VoiceTestingOptions {
   readonly databasePath?: string;
   readonly recognize?: SpeechService['transcribe'];
-  readonly speechFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  readonly fetch?: Fetch;
 }
 
 const defaultPreferences: Pick<SettingsService, 'voiceSettings'> = {
@@ -35,7 +37,7 @@ const defaultPreferences: Pick<SettingsService, 'voiceSettings'> = {
 export async function openVoiceModule({
   databasePath = `/tmp/study-voice-${crypto.randomUUID()}.sqlite`,
   recognize,
-  speechFetch = async () => new Response(speechBytes)
+  fetch = async () => new Response(speechBytes)
 }: VoiceTestingOptions = {}) {
   const builder = Test.createTestingModule({
     controllers: [VoiceController],
@@ -45,7 +47,7 @@ export async function openVoiceModule({
       VoiceModelsService,
       { provide: STUDY_OPTIONS, useValue: { databasePath } },
       { provide: SPEECH_RECOGNITION, useValue: fixtureStrategy },
-      { provide: SPEECH_FETCH, useValue: speechFetch },
+      { provide: HttpFetch, useValue: { fetch } },
       { provide: SettingsService, useValue: defaultPreferences }
     ]
   });
@@ -54,7 +56,13 @@ export async function openVoiceModule({
 
   const module = await builder.compile();
 
-  await module.init();
+  try {
+    await module.init();
+  } catch (error) {
+    await module.close();
+
+    throw error;
+  }
 
   return { module, databasePath };
 }

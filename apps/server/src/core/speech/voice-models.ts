@@ -3,6 +3,7 @@ import { StudyError } from '@study/contracts';
 import { $, CryptoHasher } from 'bun';
 
 import { normalizeError } from '../errors/classify-error.ts';
+import type { Fetch } from '../http/http-fetch.service.ts';
 
 export interface SpeechAsset {
   readonly filename: string;
@@ -10,8 +11,6 @@ export interface SpeechAsset {
   readonly size: number;
   readonly sha256: string;
 }
-
-export type SpeechFetch = (url: string, options?: RequestInit) => Promise<Response>;
 
 export interface VoiceModelStatus {
   readonly state: 'downloading' | 'ready' | 'missing';
@@ -57,7 +56,7 @@ export class VoiceModels {
   constructor(
     readonly root: string,
     private readonly assets: readonly SpeechAsset[],
-    private readonly request: SpeechFetch = fetch
+    private readonly request: Fetch = fetch
   ) {
     this.totalBytes = assets.reduce((sum, item) => sum + item.size, 0);
   }

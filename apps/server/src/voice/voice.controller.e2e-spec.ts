@@ -27,7 +27,7 @@ test('dictation needs an explicit install, runs alone and uses saved voice prefe
   };
 
   app = await createTestApp({
-    speechFetch: async () => new Response(speechBytes),
+    fetch: async () => new Response(speechBytes),
     configure(builder) {
       builder.overrideProvider(SPEECH_RECOGNITION).useValue(fixtureStrategy);
       builder.overrideProvider(SpeechService).useValue({ transcribe: recognize });

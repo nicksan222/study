@@ -28,8 +28,8 @@ import type {
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
-import { PageRetirementService } from './page-retirement.service.ts';
 import { PagesService } from './pages.service.ts';
+import { PageRetirementService } from './retirement/page-retirement.service.ts';
 
 @Contract('pages')
 export class PagesController implements ContractImplementation<'pages'> {

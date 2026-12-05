@@ -17,7 +17,13 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, pathBelow, resolveRelative, withoutExtension } from '../application-layout.ts';
+import {
+  featureOf,
+  kebab,
+  pathBelow,
+  resolveRelative,
+  withoutExtension
+} from '../application-layout.ts';
 
 function parameterType(parameter: any): any {
   const binding = parameter?.type === 'TSParameterProperty' ? parameter.parameter : parameter;
@@ -76,7 +82,7 @@ export default defineRule({
 
     if (feature === undefined) return {};
 
-    const service = new RegExp(`^${feature}/[a-z0-9-]+\\.service$`);
+    const service = new RegExp(`^${feature}/(?:${kebab}/)*${kebab}\\.service$`);
     const serviceFields = new Set<string>();
     const serviceBindings = new Set<string>();
     const injectMessage = `Controllers inject services owned by the ${feature} feature.`;

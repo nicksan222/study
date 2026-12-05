@@ -57,7 +57,7 @@ import type {
   CitationEvidence
 } from './sources.service.types.ts';
 
-export { SourceRetirementService } from './source-retirement.service.ts';
+export { SourceRetirementService } from './retirement/source-retirement.service.ts';
 export { SourceConversionService } from './source-conversion.service.ts';
 
 const changes = ['sources'] as const;

@@ -261,7 +261,7 @@ export class AgentRunner {
     const names = new Map<string, string>();
     const chunks = stream.toUIMessageStream({ errorText: () => '' });
 
-    for await (const chunk of chunks.values({ preventCancel: true })) {
+    for await (const chunk of chunks.values()) {
       const update = agentUpdate(chunk, names, tools);
 
       if (update) publish(update);

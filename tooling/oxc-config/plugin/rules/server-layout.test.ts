@@ -26,6 +26,10 @@ test.unit.stable(
       'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',
       'apps/server/src/notes/workflows/support/retry-budget.ts': 'export {};',
       'apps/server/src/notes/assistant/note-assistant.module.ts': 'export {};',
+      'apps/server/src/notes/assistant/assistant-tool.interceptor.spec.ts': 'export {};',
+      'apps/server/src/notes/assistant/assistant-scope.guard.ts': 'export {};',
+      'apps/server/src/notes/assistant/assistant-error.filter.ts': 'export {};',
+      'apps/server/src/notes/assistant/assistant-request.middleware.ts': 'export {};',
       'apps/server/src/notes/assistant/note-assistant.service.types.ts':
         'export type Text = string;',
       'apps/server/src/notes/assistant/agents/notebook.agent.spec.ts': 'export {};',

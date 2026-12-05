@@ -1,3 +1,4 @@
+import type { LogLevel } from '@nestjs/common';
 import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
 import { StudyError } from '@study/contracts';
 import { z } from 'zod';
@@ -77,4 +78,9 @@ export function studyOptions(
 /** The OS directory for transient server files. */
 export function temporaryRoot(): string {
   return Bun.env.TMPDIR ?? Bun.env.TEMP ?? Bun.env.TMP ?? '/tmp';
+}
+
+/** Preserve Study's defaults unless the operator supplies Nest's own log-level setting. */
+export function serverLogLevels(): LogLevel[] | undefined {
+  return Bun.env.NEST_LOG_LEVEL?.trim() ? undefined : ['log', 'warn', 'error', 'fatal'];
 }

@@ -51,4 +51,4 @@ export interface RecordingReceiptInput {
   readonly durationMs: number;
 }
 
-export type SourceRow = typeof sources.$inferSelect & { project_name: string | null };
+export type SourceRow = typeof sources.$inferSelect & { project: { name: string } | null };

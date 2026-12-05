@@ -45,7 +45,6 @@ import {
   content_snapshots,
   desc,
   eq,
-  getTableColumns,
   gt,
   inArray,
   isNull,
@@ -108,30 +107,19 @@ function storedBlock(row: typeof blocks.$inferSelect): Block {
 }
 
 function uploadedFor(project: ProjectId | null | undefined) {
-  if (project === undefined) return undefined;
+  if (project === undefined) return {};
 
-  const originals = inArray(sources.origin, [...uploadedSourceOrigins]);
-
-  return project === null ? originals : and(originals, inProject(project));
+  return {
+    origin: { in: [...uploadedSourceOrigins] },
+    ...(project === null ? {} : inProject(project))
+  };
 }
 
-function inProject(project: ProjectId) {
-  return or(
-    eq(sources.project_id, project),
-    sql`EXISTS (
-      SELECT 1 FROM ${project_sources}
-      WHERE ${project_sources.source_id} = ${sources.id}
-        AND ${project_sources.project_id} = ${project}
-    )`
-  );
+function inProject(projectId: ProjectId) {
+  return { OR: [{ project_id: projectId }, { projectLinks: { project_id: projectId } }] };
 }
 
-function selectSources(tx: Transaction) {
-  return tx.orm
-    .select({ ...getTableColumns(sources), project_name: projects.name })
-    .from(sources)
-    .leftJoin(projects, eq(projects.id, sources.project_id));
-}
+const projectName = { project: { columns: { name: true } } } as const;
 
 function sourceRow(row: SourceRow): Source {
   return {
@@ -141,7 +129,7 @@ function sourceRow(row: SourceRow): Source {
     mime: row.mime,
     origin: row.origin,
     projectId: row.project_id,
-    projectName: row.project_name,
+    projectName: row.project?.name ?? null,
     sizeBytes: row.size_bytes,
     sha256: new Uint8Array(row.sha256),
     uri: row.uri,
@@ -153,7 +141,7 @@ function sourceRow(row: SourceRow): Source {
 @Injectable()
 export class SourcesRepository {
   find(tx: Transaction, id: SourceId): Source | null {
-    const row = selectSources(tx).where(eq(sources.id, id)).get();
+    const row = tx.orm.query.sources.findFirst({ where: { id }, with: projectName }).sync();
 
     return row ? sourceRow(row) : null;
   }
@@ -167,20 +155,25 @@ export class SourcesRepository {
   }
 
   list(tx: Transaction, input: SourcePageInput) {
-    const rows = selectSources(tx)
-      .where(
-        and(
-          uploadedFor(input.uploadedFor),
-          input.nameContains
-            ? sql`instr(lower(${sources.name}), lower(${input.nameContains})) > 0`
-            : undefined,
-          input.before === undefined ? undefined : lt(sources.id, input.before),
-          input.projectId === undefined ? undefined : eq(sources.project_id, input.projectId)
-        )
-      )
-      .orderBy(desc(sources.id))
-      .limit(input.limit + 1)
-      .all()
+    const { before, nameContains, projectId } = input;
+    const rows = tx.orm.query.sources
+      .findMany({
+        with: projectName,
+        where: {
+          ...uploadedFor(input.uploadedFor),
+          ...(nameContains
+            ? {
+                RAW: (source: typeof sources) =>
+                  sql`instr(lower(${source.name}), lower(${nameContains})) > 0`
+              }
+            : {}),
+          ...(before === undefined ? {} : { id: { lt: before } }),
+          ...(projectId === undefined ? {} : { project_id: projectId })
+        },
+        orderBy: { id: 'desc' },
+        limit: input.limit + 1
+      })
+      .sync()
       .map(sourceRow);
 
     return pageById(rows, input.limit);
@@ -198,11 +191,9 @@ export class SourcesRepository {
 
   belongsToProject(tx: Transaction, id: SourceId, projectId: ProjectId): boolean {
     return (
-      tx.orm
-        .select({ id: sources.id })
-        .from(sources)
-        .where(and(eq(sources.id, id), inProject(projectId)))
-        .get() !== undefined
+      tx.orm.query.sources
+        .findFirst({ columns: { id: true }, where: { id, ...inProject(projectId) } })
+        .sync() !== undefined
     );
   }
 

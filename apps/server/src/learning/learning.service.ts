@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleInit } from '@nestjs/common';
 import type {
   AnswerPracticeQuestionInput,
   AnswerQuestionInput,
@@ -9,10 +8,8 @@ import type {
   DueCardsInput,
   DueCardsPage,
   GradingSnapshot,
-  MaterialId,
   MaterialProgress,
   MaterialProgressInput,
-  MaterialVersionId,
   Practice,
   PracticeInput,
   PracticeSlot,
@@ -42,18 +39,12 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
-import { MaterialRetirementService } from '../materials/materials.module.ts';
-import type { MaterialLearningParticipant } from '../materials/materials.module.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { LearningReviewRepository } from './learning-review.repository.ts';
-import { LearningRepository } from './learning.repository.ts';
-import type {
-  SubmittedAnswer,
-  PracticeSlotFailure,
-  MaterialHistoryInspection
-} from './learning.service.types.ts';
-import { PracticeRepository } from './practice.repository.ts';
+import type { SubmittedAnswer, PracticeSlotFailure } from './learning.service.types.ts';
+import { PracticeRepository } from './practice/practice.repository.ts';
+import { LearningRepository } from './quizzes/learning.repository.ts';
+import { LearningReviewRepository } from './review/learning-review.repository.ts';
 
 const changes = ['learning'] as const;
 
@@ -63,7 +54,7 @@ const changes = ['learning'] as const;
  */
 @Injectable()
 @BackupParticipant()
-export class LearningService implements OnModuleInit, BackupHooks, MaterialLearningParticipant {
+export class LearningService implements BackupHooks {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: LearningRepository,
@@ -71,13 +62,8 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
     private readonly reviews: LearningReviewRepository,
     private readonly outbox: OutboxService,
     private readonly materials: MaterialsService,
-    private readonly retirement: MaterialRetirementService,
     private readonly settings: SettingsService
   ) {}
-
-  onModuleInit(): void {
-    this.retirement.registerLearningParticipant(this);
-  }
 
   validateBackup(tx: Transaction): boolean {
     this.practiceSlots.validateSlots(tx);
@@ -253,32 +239,6 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   reviewHistory(input: ReviewHistoryInput): ReviewHistoryPage {
     return this.database.read((tx) => this.reviews.reviewHistory(tx, input));
-  }
-
-  // Material retirement
-
-  inspectMaterialHistory(
-    tx: Transaction,
-    ids: readonly MaterialVersionId[]
-  ): MaterialHistoryInspection {
-    return this.repository.inspectHistory(tx, ids);
-  }
-
-  prepareMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): readonly string[] {
-    return this.repository.cancelSlots(tx, ids);
-  }
-
-  scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): void {
-    this.repository.scrubVersions(tx, ids);
-  }
-
-  prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): readonly string[] {
-    return this.repository.cancelSlots(tx, this.repository.materialVersionIds(tx, ids));
-  }
-
-  scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): void {
-    this.repository.scrubVersions(tx, this.repository.materialVersionIds(tx, ids));
-    this.repository.deleteSchedules(tx, ids);
   }
 
   private requestSlot(

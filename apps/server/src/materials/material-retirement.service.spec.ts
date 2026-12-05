@@ -1,33 +1,40 @@
+import type { Type } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
 import type { MaterialContentInput } from '@study/contracts';
-import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { eq, workflowEvents } from '../core/database/index.ts';
-import { MaterialContentRepository } from './material-content.repository.ts';
-import { MaterialDeletionOwnershipRepository } from './material-deletion-ownership.repository.ts';
-import { MaterialDeletionRepository } from './material-deletion.repository.ts';
-import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
-import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
-import { MaterialHistoryRepository } from './material-history.repository.ts';
-import { MaterialReadsRepository } from './material-reads.repository.ts';
-import { MaterialRetirementService } from './material-retirement.service.ts';
-import { MaterialWritesRepository } from './material-writes.repository.ts';
+import { MaterialContentRepository } from './library/material-content.repository.ts';
+import { MaterialExactInputsRepository } from './library/material-exact-inputs.repository.ts';
+import { MaterialReadsRepository } from './library/material-reads.repository.ts';
+import { MaterialWritesRepository } from './library/material-writes.repository.ts';
+import {
+  MaterialRetirementParticipant,
+  MaterialRetirementService
+} from './material-retirement.service.ts';
+import type { MaterialLearningParticipant } from './material-retirement.service.types.ts';
 import { MaterialsRepository } from './materials.repository.ts';
+import { MaterialDeletionOwnershipRepository } from './retirement/material-deletion-ownership.repository.ts';
+import { MaterialDeletionRepository } from './retirement/material-deletion.repository.ts';
+import { MaterialGenerationCleanupRepository } from './retirement/material-generation-cleanup.repository.ts';
+import { MaterialHistoryRepository } from './retirement/material-history.repository.ts';
 
 const cards = {
   kind: 'flashcards',
   cards: [{ front: 'What carries energy?', back: 'ATP' }]
 } satisfies MaterialContentInput;
 
-let module: TestingModule;
-
-beforeEach(async () => {
-  module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot(), WorkflowTestingModule.forRoot({ worker: false })],
+async function openRetirement(...participants: Type<MaterialLearningParticipant>[]) {
+  const module = await Test.createTestingModule({
+    imports: [
+      DiscoveryModule,
+      DatabaseTestingModule.forRoot(),
+      WorkflowTestingModule.forRoot({ worker: false })
+    ],
     providers: [
       MaterialContentRepository,
       MaterialDeletionOwnershipRepository,
@@ -38,15 +45,42 @@ beforeEach(async () => {
       MaterialReadsRepository,
       MaterialRetirementService,
       MaterialWritesRepository,
-      MaterialsRepository
+      MaterialsRepository,
+      ...participants
     ]
   }).compile();
-  await module.init();
-});
 
-afterEach(async () => module?.close());
+  onTestFinished(() => module.close());
+
+  return module.init();
+}
+
+@MaterialRetirementParticipant()
+class TestLearningParticipant implements MaterialLearningParticipant {
+  readonly failure = new Error('Learning preparation is unavailable');
+  blocked = true;
+
+  inspectMaterialHistory() {
+    return { token: 'learning-revision', requestIds: [] };
+  }
+
+  prepareMaterialHistory() {
+    return [];
+  }
+
+  scrubMaterialHistory() {}
+
+  prepareMaterialDeletion() {
+    if (this.blocked) throw this.failure;
+
+    return [];
+  }
+
+  scrubMaterialDeletion() {}
+}
 
 test('a participant that fails preparation rolls back the deletion fence and outbox intent', async () => {
+  const module = await openRetirement(TestLearningParticipant);
   const database = module.get(DatabaseService);
   const writes = module.get(MaterialWritesRepository);
   const reads = module.get(MaterialReadsRepository);
@@ -54,21 +88,7 @@ test('a participant that fails preparation rolls back the deletion fence and out
   const material = database.transaction(['materials'], (tx) =>
     writes.createMaterial(tx, { title: 'Cell energy', content: cards, publish: true })
   );
-  const failure = new Error('Learning preparation is unavailable');
-  let blocked = true;
-
-  retirement.registerLearningParticipant({
-    inspectMaterialHistory: () => ({ token: 'learning-revision', requestIds: [] }),
-    prepareMaterialHistory: () => [],
-    scrubMaterialHistory: () => undefined,
-    prepareMaterialDeletion: () => {
-      if (blocked) throw failure;
-
-      return [];
-    },
-    scrubMaterialDeletion: () => undefined
-  });
-
+  const participant = module.get(TestLearningParticipant);
   const scope = { materialId: material.id };
   const preview = await retirement.previewDeletion(scope);
   const request = { ...scope, token: preview.token };
@@ -81,18 +101,28 @@ test('a participant that fails preparation rolls back the deletion fence and out
         .all()
     );
 
-  await expect(retirement.requestDeletion(request)).rejects.toBe(failure);
+  await expect(retirement.requestDeletion(request)).rejects.toBe(participant.failure);
   expect(database.read((tx) => reads.readMaterial(tx, material.id))?.id).toBe(material.id);
   expect(intents()).toEqual([]);
 
-  blocked = false;
+  participant.blocked = false;
   const accepted = await retirement.requestDeletion(request);
 
   expect(accepted).toMatchObject({ status: 'pending', materialId: material.id, attempt: 1 });
   expect(intents()).toMatchObject([{ correlationId: accepted.operationId }]);
 });
 
+test('rejects multiple learning participants during module initialization', async () => {
+  @MaterialRetirementParticipant()
+  class DuplicateLearningParticipant extends TestLearningParticipant {}
+
+  await expect(
+    openRetirement(TestLearningParticipant, DuplicateLearningParticipant)
+  ).rejects.toThrow('Material retirement requires at most one learning participant');
+});
+
 test('retrying a failed history prune fences its former attempt and commits one event per attempt', async () => {
+  const module = await openRetirement();
   const database = module.get(DatabaseService);
   const writes = module.get(MaterialWritesRepository);
   const retirement = module.get(MaterialRetirementService);

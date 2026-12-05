@@ -299,6 +299,55 @@ async function expiredAsyncScopes({
 
 test('expired async scopes cannot use orm, raw SQL, or start transactions', expiredAsyncScopes);
 
+test('relational queries preserve SQLite integers and stay inside their transaction', async ({
+  databases,
+  expect
+}) => {
+  const db = await (await databases()).open();
+  const createdAt = 9007199254740993n;
+  const [relations, find, query, prepared] = db.transaction(({ orm }) => {
+    const project = orm
+      .insert(projects)
+      .values({ name: 'Relational fixture', created_at: 1n, updated_at: 1n })
+      .returning({ id: projects.id })
+      .get();
+    const source = orm
+      .insert(sources)
+      .values({
+        origin: 'attachment',
+        kind: 'text',
+        project_id: project.id,
+        mime: 'text/plain',
+        name: 'relational.txt',
+        size_bytes: 1n,
+        sha256: new Uint8Array(32),
+        created_at: createdAt
+      })
+      .returning({ id: sources.id })
+      .get();
+    const relations = orm.query;
+    const find = relations.sources.findFirst;
+    const query = find({
+      columns: { created_at: true },
+      where: { id: source.id },
+      with: { project: { columns: { name: true } } }
+    });
+    const prepared = query.prepare();
+
+    expect(query.sync()).toStrictEqual({
+      created_at: createdAt,
+      project: { name: 'Relational fixture' }
+    });
+
+    return [relations, find, query, prepared] as const;
+  });
+
+  expect(() => relations.sources.findFirst()).toThrow('transaction scope has ended');
+  expect(() => find()).toThrow('transaction scope has ended');
+  expect(() => query.sync()).toThrow('transaction scope has ended');
+  expect(() => prepared.execute().sync()).toThrow('transaction scope has ended');
+});
+
 test('binary columns read back as plain bytes', async ({ databases, expect }) => {
   const db = await (await databases()).open();
   const bytes = new Uint8Array([0, 1, 254, 255]);

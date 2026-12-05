@@ -12,9 +12,8 @@ import { DatabaseService } from '../../src/core/database/database.service.ts';
 import { sql } from '../../src/core/database/index.ts';
 import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
-import { SPEECH_FETCH } from '../../src/core/speech/voice-models.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
-import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
+import type { SpeechAsset } from '../../src/core/speech/voice-models.ts';
 import {
   removeDatabase,
   temporaryDatabase
@@ -41,8 +40,6 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly configure?: (builder: TestingModuleBuilder) => void;
   /** A registered speech model to dictate with instead of the default one. */
   readonly speechModelId?: string;
-  /** Delivers speech model downloads instead of the network. */
-  readonly speechFetch?: SpeechFetch;
   /** Answers every outbound HTTP request, such as ChatGPT sign-in, catalogs and releases. */
   readonly fetch?: Fetch;
   /** The ChatGPT account model work runs on; omitted, the application stays signed out. */
@@ -96,8 +93,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 type ResolvedOptions = TestAppOptions & { readonly databasePath: string };
 
 async function listenTestApp(options: ResolvedOptions) {
-  const { clock, port, configure, speechModelId, speechFetch, fetch, account, ...settings } =
-    options;
+  const { clock, port, configure, speechModelId, fetch, account, ...settings } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { applicationOptions, listen }] = await Promise.all([
     import('../../src/app.module.ts'),
@@ -111,8 +107,6 @@ async function listenTestApp(options: ResolvedOptions) {
     builder = builder
       .overrideProvider(SPEECH_RECOGNITION)
       .useValue(selectSpeechRecognitionStrategy(speechModelId));
-
-  if (speechFetch) builder = builder.overrideProvider(SPEECH_FETCH).useValue(speechFetch);
 
   if (fetch) builder = builder.overrideProvider(HttpFetch).useValue({ fetch });
 

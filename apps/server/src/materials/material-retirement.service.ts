@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 import type {
   ErrorKind,
   HistoryPreview,
@@ -18,12 +20,12 @@ import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import * as featureErrors from './errors.ts';
-import { MaterialDeletionOwnershipRepository } from './material-deletion-ownership.repository.ts';
-import { MaterialDeletionRepository } from './material-deletion.repository.ts';
-import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
-import { MaterialHistoryRepository } from './material-history.repository.ts';
 import type { MaterialLearningParticipant } from './material-retirement.service.types.ts';
 import { MaterialsRepository } from './materials.repository.ts';
+import { MaterialDeletionOwnershipRepository } from './retirement/material-deletion-ownership.repository.ts';
+import { MaterialDeletionRepository } from './retirement/material-deletion.repository.ts';
+import { MaterialGenerationCleanupRepository } from './retirement/material-generation-cleanup.repository.ts';
+import { MaterialHistoryRepository } from './retirement/material-history.repository.ts';
 
 const changes = ['materials'] as const;
 
@@ -44,8 +46,11 @@ const noLearning: MaterialLearningParticipant = {
   scrubMaterialDeletion: () => undefined
 };
 
+/** Marks the provider that retires learning state within a material transaction. */
+export const MaterialRetirementParticipant = DiscoveryService.createDecorator();
+
 @Injectable()
-export class MaterialRetirementService {
+export class MaterialRetirementService implements OnModuleInit {
   private learning: MaterialLearningParticipant = noLearning;
 
   constructor(
@@ -56,12 +61,23 @@ export class MaterialRetirementService {
     private readonly deletionOwnership: MaterialDeletionOwnershipRepository,
     private readonly generation: MaterialGenerationCleanupRepository,
     private readonly retirement: WorkflowRetirementService,
-    private readonly outbox: OutboxService
+    private readonly outbox: OutboxService,
+    private readonly discovery: DiscoveryService
   ) {}
 
-  /** Lets learning take part in material deletion and history pruning. */
-  registerLearningParticipant(participant: MaterialLearningParticipant): void {
-    this.learning = participant;
+  onModuleInit(): void {
+    const [participant, duplicate] = this.discovery.getProviders({
+      metadataKey: MaterialRetirementParticipant.KEY
+    });
+
+    if (duplicate)
+      throw featureErrors.fromFailure(
+        'internal',
+        'Material retirement requires at most one learning participant'
+      );
+
+    this.learning =
+      (participant?.instance as MaterialLearningParticipant | undefined) ?? noLearning;
   }
 
   // History pruning

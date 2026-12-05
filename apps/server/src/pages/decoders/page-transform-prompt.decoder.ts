@@ -1,7 +1,7 @@
 import type { PageTransformContext, PageVersionId, TransformSnapshot } from '@study/contracts';
 
 import * as featureErrors from '../errors.ts';
-import { authorizedTransformAssets } from './page-transform.decoder.ts';
+import { authorizedTransformAssets } from '../transforms/decoders/page-transform.decoder.ts';
 
 // Bound the entire serialized captured request, including rich content and metadata.
 const maxPromptBytes = 256_000;

@@ -84,7 +84,14 @@ describe('PagesService', () => {
     const latest = pages.version({ id: saved.submittedVersionId });
 
     expect(latest.document.blocks.map((block) => block.text)).toStrictEqual(['alpha revised']);
-    expect(pages.versions({ pageId: page.id, limit: 10 }).items).toHaveLength(3);
+    const allVersions = pages.versions({ pageId: page.id, limit: 10 }).items;
+    const firstVersions = pages.versions({ pageId: page.id, limit: 1 });
+
+    expect(allVersions).toHaveLength(3);
+    expect(firstVersions.items).toStrictEqual(allVersions.slice(0, 1));
+    expect(
+      pages.versions({ pageId: page.id, limit: 10, cursor: firstVersions.nextCursor! })
+    ).toEqual({ items: allVersions.slice(1), nextCursor: null });
     expect(pages.list({ limit: 10, archived: false }).items.map((item) => item.id)).toStrictEqual([
       page.id
     ]);

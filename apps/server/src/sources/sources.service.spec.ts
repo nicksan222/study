@@ -3,6 +3,8 @@ import { expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../test/testing/source-workflows.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { NotesService } from '../notes/notes.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SourcesService } from './sources.service.ts';
 
@@ -32,6 +34,19 @@ test('creates, reads, pages and counts sources by recency', async () => {
   expect(page.items.map((item) => item.id)).toStrictEqual([second.id]);
   expect(sources.list({ limit: 1, before: page.next! }).items.map((item) => item.id)).toStrictEqual(
     [first.id]
+  );
+
+  const note = app.get(NotesService).create({ title: 'Linked sources', project: project.id });
+
+  app.get(DatabaseService).transaction(['sources'], (tx) => {
+    sources.attachInTransaction(tx, { noteId: note.id, sourceId: second.id });
+  });
+  expect(sources.list({ limit: 10, uploadedFor: project.id }).items).toStrictEqual([second, first]);
+  expect(
+    sources.list({ limit: 10, uploadedFor: project.id, nameContains: 'SECOND' }).items
+  ).toStrictEqual([second]);
+  expect(sources.list({ limit: 10, uploadedFor: project.id, projectId: project.id }).items).toEqual(
+    [first]
   );
 
   const unknown = { id: sourceIdSchema.parse(999n) };

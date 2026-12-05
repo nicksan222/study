@@ -13,8 +13,8 @@ import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import type { AssistantReplyOptions } from './assistant-replies.types.ts';
+import { AssistantRuns } from './assistant-runs.service.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
-import { AssistantRuns } from './support/assistant-tool.ts';
 
 const memoryPreface = 'Summary of earlier note (context, not a new request):\n';
 
