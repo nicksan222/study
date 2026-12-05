@@ -50,7 +50,12 @@ export const edges = [sql];`,
         'apps/server/src/core/live/live.gateway.ts': `import { NotesService } from '../../notes/notes.service.ts';
 export const edges = [NotesService];`,
         'apps/server/src/notes/notes.service.spec.ts': `import { sql } from '../core/database/index.ts';
-export const edges = [sql];`
+import { AppModule } from '../app.module.ts';
+export const edges = [sql, AppModule];`,
+        'apps/server/src/notes/bootstrap.spec.ts': `import { serve } from '../bootstrap.ts';
+export const edge = serve;`,
+        'apps/server/src/notes/production.module.ts': `import { AppModule } from '../app.module.ts';
+export const edge = AppModule;`
       },
       true
     );
@@ -61,6 +66,7 @@ export const edges = [sql];`
         .sort()
     ).toEqual([
       'core/live/live.gateway.ts: Core modules never depend on a feature.',
+      'notes/bootstrap.spec.ts: Core and feature modules never depend on application bootstrap files.',
       'notes/notes.controller.ts: Controllers call their service and never import a repository.',
       'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
       'notes/notes.repository.ts: Repositories do not depend on feature services.',
@@ -70,6 +76,7 @@ export const edges = [sql];`
       'notes/notes.service.ts: Nest modules are imported by other modules.',
       'notes/notes.service.ts: Server modules use relative imports so injected classes keep runtime metadata.',
       'notes/overview.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
+      'notes/production.module.ts: Core and feature modules never depend on application bootstrap files.',
       'notes/summarise.workflow.ts: Features import core only through its exported providers and modules.',
       'notes/summarise.workflow.ts: Nest modules are imported by other modules.'
     ]);

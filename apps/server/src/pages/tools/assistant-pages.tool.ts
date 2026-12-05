@@ -15,9 +15,8 @@ import {
 import type { EditOutcome, Page, PageList, PageVersion, PageVersionPage } from '@study/contracts';
 import type { z } from 'zod';
 
-import { PagesService } from '../../pages/pages.service.ts';
-import { NotesService } from '../notes.service.ts';
-import { AssistantTool } from '../support/assistant-tool.ts';
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+import { PagesService } from '../pages.service.ts';
 
 const membership = {
   limits:
@@ -27,10 +26,7 @@ const membership = {
 /** Authored pages the Assistant can find, read, write, restore and link. */
 @Injectable()
 export class AssistantPagesTools {
-  constructor(
-    private readonly pages: PagesService,
-    private readonly notes: NotesService
-  ) {}
+  constructor(private readonly pages: PagesService) {}
 
   @AssistantTool({
     name: 'list_pages',
@@ -71,7 +67,7 @@ export class AssistantPagesTools {
       'Use a stable createKey for retries of one intent, and a new key for a different intent. Supply canonical anchored blocks and truthful exact inputs/citations, using empty evidence arrays for original prose. Optional projectId and noteId link existing entities.'
   })
   createPage(input: z.infer<typeof createSchema>): Page {
-    if (input.noteId !== undefined) this.notes.notebookNote(input.noteId);
+    if (input.noteId !== undefined) this.pages.notes().notebookNote(input.noteId);
 
     return this.pages.create(input);
   }
@@ -198,7 +194,7 @@ export class AssistantPagesTools {
     ...membership
   })
   linkPageNote(input: z.infer<typeof linkSchema>): boolean {
-    this.notes.notebookNote(input.noteId);
+    this.pages.notes().notebookNote(input.noteId);
     this.pages.attach(input);
 
     return true;
@@ -214,7 +210,7 @@ export class AssistantPagesTools {
     ...membership
   })
   unlinkPageNote(input: z.infer<typeof linkSchema>): boolean {
-    this.notes.notebookNote(input.noteId);
+    this.pages.notes().notebookNote(input.noteId);
     this.pages.detach(input);
 
     return true;

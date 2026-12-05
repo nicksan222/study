@@ -1,6 +1,6 @@
-import { AgentFunction, AiExecutionContext } from '@nestjs/ai';
-import type { AgentFunctionContext } from '@nestjs/ai';
-import { applyDecorators, Injectable, UseInterceptors } from '@nestjs/common';
+import { AiExecutionContext } from '@nestjs/ai';
+import type { AgentFunctionContext, AiContextType } from '@nestjs/ai';
+import { Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { JsonValue, NoteId, VersionId } from '@study/contracts';
@@ -8,10 +8,9 @@ import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
 import { ToolGuide } from '../../core/ai/tools/tool-guide.decorator.ts';
-import type { ToolGuideOptions } from '../../core/ai/tools/tool-guide.decorator.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAssistantService } from '../note-assistant.service.ts';
-import { modelInput, modelJson, sortedJson } from './assistant-json.ts';
+import { modelJson, sortedJson } from './assistant-json.ts';
 
 /** What a tool call of an Assistant reply receives about its run. */
 export type AssistantToolContext = AgentFunctionContext<{ readonly runId: string }>;
@@ -85,12 +84,17 @@ export class AssistantToolInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType<AiContextType>() !== 'ai') return next.handle();
+
+    const guide = this.reflector.get(ToolGuide, context.getHandler());
+
+    if (!guide?.assistant) return next.handle();
+
     const call = AiExecutionContext.create(context);
     const tool = call.getContext<NonNullable<AssistantToolContext['request']>>();
-    const mutates = this.reflector.get(ToolGuide, context.getHandler())?.mutates;
     const run = async () => modelJson(await lastValueFrom(next.handle()));
 
-    return from(mutates ? this.durable(tool, modelJson(call.getInput()), run) : run());
+    return from(guide.mutates ? this.durable(tool, modelJson(call.getInput()), run) : run());
   }
 
   private async durable(
@@ -113,19 +117,4 @@ export class AssistantToolInterceptor implements NestInterceptor {
 
     return this.assistant.completeAssistantTool({ ...key, result: await run() });
   }
-}
-
-/**
- * An `@AgentFunction()` of the Assistant: identifiers are decimal strings for the model, and a
- * changing call is durable for the question it answers.
- */
-export function AssistantTool<Input>(options: ToolGuideOptions<Input>): MethodDecorator {
-  const { name, description } = options;
-  const inputSchema = modelInput(options.inputSchema);
-
-  return applyDecorators(
-    AgentFunction({ name, description, inputSchema }),
-    ToolGuide({ ...options, inputSchema }),
-    UseInterceptors(AssistantToolInterceptor)
-  );
 }

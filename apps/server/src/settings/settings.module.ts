@@ -7,6 +7,7 @@ import { SettingsController } from './settings.controller.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import { SettingsService } from './settings.service.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
+import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
 
 /** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
 @Global()
@@ -18,8 +19,11 @@ import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts'
     ModelSelectionService,
     SettingsRepository,
     ApiKeyCatalogStrategy,
+    AssistantSettingsTools,
     { provide: AI_PREFERENCES, useExisting: SettingsService }
   ],
   exports: [SettingsService, AI_PREFERENCES]
 })
 export class SettingsModule {}
+
+export { AssistantSettingsTools };

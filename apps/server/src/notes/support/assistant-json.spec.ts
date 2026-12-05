@@ -1,28 +1,6 @@
-import { pageIdSchema } from '@study/contracts';
 import { expect, test } from 'vite-plus/test';
-import { z } from 'zod';
 
-import { modelInput, modelJson, sortedJson } from './assistant-json.ts';
-
-test('round-trips an exact note tool identifier through its model transport schema', () => {
-  const schema = modelInput(z.object({ id: pageIdSchema }));
-  const id = pageIdSchema.parse(9007199254740993n);
-  const encoded = { id: '9007199254740993' };
-
-  expect(z.encode(schema, { id })).toEqual(encoded);
-  expect(z.decode(schema, encoded)).toEqual({ id });
-});
-
-test('retains nested identifier constraints and defaults when decoding model arguments', () => {
-  const schema = modelInput(
-    z.object({ pages: z.array(pageIdSchema).min(1), exact: pageIdSchema.nullable().default(null) })
-  );
-  const id = pageIdSchema.parse(9007199254740995n);
-
-  expect(schema.parse({ pages: [String(id)] })).toStrictEqual({ pages: [id], exact: null });
-  expect(schema.safeParse({ pages: [] }).success).toBe(false);
-  expect(schema.safeParse({ pages: ['0'] }).success).toBe(false);
-});
+import { modelJson, sortedJson } from './assistant-json.ts';
 
 test('canonicalizes replay arguments independently of property order while preserving array order', () => {
   const first = modelJson({ pages: [9n, 2n], target: { note: 12n, active: true } });

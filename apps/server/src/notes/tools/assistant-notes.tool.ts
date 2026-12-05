@@ -10,9 +10,9 @@ import {
 import type { Note, NotePage, ThreadPage } from '@study/contracts';
 import type { z } from 'zod';
 
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
 import { NotesService } from '../notes.service.ts';
-import { AssistantTool } from '../support/assistant-tool.ts';
 
 const membership = {
   when: 'Change which subjects contain a note.',

@@ -28,6 +28,8 @@ const persistence = /^drizzle-orm(?:\/|$)/;
 
 const persistenceMessage = 'Drizzle queries belong in repositories, core stores and core/database.';
 
+const specFile = /\.(?:e2e-)?spec\.ts$/;
+
 /**
  * Core files features may import: providers, modules, guards, validation pipes, injection
  * tokens, decorators and the agent base class.
@@ -95,7 +97,11 @@ function relativeEdge(
 
   if (target.startsWith('..')) return undefined;
 
-  if (path.includes('/') && !target.includes('/'))
+  if (
+    path.includes('/') &&
+    !target.includes('/') &&
+    !(specFile.test(path) && target === 'app.module')
+  )
     return 'Core and feature modules never depend on application bootstrap files.';
 
   if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
@@ -137,7 +143,7 @@ export default defineRule({
 
     if (path === null) return {};
 
-    const spec = /\.(?:e2e-)?spec\.ts$/.test(path);
+    const spec = specFile.test(path);
     const persistenceOwner =
       spec ||
       path.endsWith('.repository.ts') ||

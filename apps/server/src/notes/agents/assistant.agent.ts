@@ -3,12 +3,12 @@ import { AgentRule, assistantAgentNames, Language, replyInputSchema } from '@stu
 import type { z } from 'zod';
 
 import { Agent } from '../../core/ai/agent.base.ts';
+import { AssistantPagesTools } from '../../pages/pages.module.ts';
+import { AssistantSubjectsTools } from '../../projects/projects.module.ts';
+import { AssistantSettingsTools } from '../../settings/settings.module.ts';
+import { AssistantThemesTools } from '../../themes/themes.module.ts';
 import { transcript } from '../support/assistant-text.ts';
 import { AssistantNotesTools } from '../tools/assistant-notes.tool.ts';
-import { AssistantPagesTools } from '../tools/assistant-pages.tool.ts';
-import { AssistantSettingsTools } from '../tools/assistant-settings.tool.ts';
-import { AssistantSubjectsTools } from '../tools/assistant-subjects.tool.ts';
-import { AssistantThemesTools } from '../tools/assistant-themes.tool.ts';
 
 type ReplyInput = z.infer<typeof replyInputSchema>;
 

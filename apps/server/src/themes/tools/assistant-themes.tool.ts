@@ -5,8 +5,8 @@ import { serializeTheme, themeFileSchema } from '@study/theme';
 import type { ThemeFile } from '@study/theme';
 import { z } from 'zod';
 
-import { ThemesService } from '../../themes/themes.service.ts';
-import { AssistantTool } from '../support/assistant-tool.ts';
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+import { ThemesService } from '../themes.service.ts';
 
 const noInput = z.strictObject({});
 

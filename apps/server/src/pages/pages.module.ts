@@ -7,6 +7,7 @@ import { PageRetirementService } from './page-retirement.service.ts';
 import { PagesController } from './pages.controller.ts';
 import { PagesRepository } from './pages.repository.ts';
 import { PagesService } from './pages.service.ts';
+import { AssistantPagesTools } from './tools/assistant-pages.tool.ts';
 import { TransformWorkflow } from './workflows/transform.workflow.ts';
 
 @Module({
@@ -16,9 +17,12 @@ import { TransformWorkflow } from './workflows/transform.workflow.ts';
     PagesService,
     PageRetirementService,
     PagesRepository,
+    AssistantPagesTools,
     PageTransformAgent,
     TransformWorkflow
   ],
   exports: [PagesService, PageRetirementService]
 })
 export class PagesModule {}
+
+export { AssistantPagesTools };

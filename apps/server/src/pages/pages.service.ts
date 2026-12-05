@@ -18,6 +18,7 @@ import type {
   ListPagesInput,
   ListVersionsInput,
   MergeRequest,
+  Note,
   NoteId,
   Page,
   PageKey,
@@ -83,6 +84,7 @@ export type TransformFailure = {
 
 /** Note operations that coordinate captured note context for page generation and proposals. */
 export interface NotePageWork {
+  notebookNote(id: NoteId): Note;
   generateStudyNotes(input: StudyNotesRequest): TransformSnapshot | Promise<TransformSnapshot>;
   requestPageTransform(input: TransformRequest): TransformSnapshot | Promise<TransformSnapshot>;
   retryPageTransform(input: TransformRetry): TransformSnapshot | Promise<TransformSnapshot>;

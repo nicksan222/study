@@ -19,7 +19,9 @@ export interface ToolGuideOptions<Input> extends Omit<ToolCapability, 'name'> {
 }
 
 /** Adds Study's capability guide and fixture schema to a Nest agent function. */
-export const ToolGuide = Reflector.createDecorator<ToolGuideOptions<unknown>>();
+export const ToolGuide = Reflector.createDecorator<
+  ToolGuideOptions<unknown> & { readonly assistant?: true }
+>();
 
 /** Marks an injectable capability executed by the model provider. */
 export const ProviderTool = Reflector.createDecorator<ToolCapability & { name: 'web_search' }>();

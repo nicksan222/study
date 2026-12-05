@@ -1,6 +1,7 @@
-import { AiModule, AiTools } from '@nestjs/ai';
-import { FakeModel } from '@nestjs/ai/testing';
+import { AiModule } from '@nestjs/ai';
+import { callTool, FakeModel } from '@nestjs/ai/testing';
 import { Injectable } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { noteIdSchema, versionIdSchema } from '@study/contracts';
@@ -8,8 +9,9 @@ import type { AssistantToolKey, AssistantToolReceipt } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
 import { NoteAssistantService } from '../note-assistant.service.ts';
-import { AssistantRuns, AssistantTool, AssistantToolInterceptor } from './assistant-tool.ts';
+import { AssistantRuns, AssistantToolInterceptor } from './assistant-tool.ts';
 
 const noteId = noteIdSchema.parse(1n);
 
@@ -40,7 +42,6 @@ class AddNotebookMarker {
 describe('AssistantToolInterceptor', () => {
   let module: TestingModule;
   let runs: AssistantRuns;
-  let tools: AiTools;
 
   beforeEach(async () => {
     const receipts = new Map<string, AssistantToolReceipt>();
@@ -70,31 +71,38 @@ describe('AssistantToolInterceptor', () => {
       providers: [
         AddNotebookMarker,
         AssistantRuns,
-        AssistantToolInterceptor,
+        { provide: APP_INTERCEPTOR, useClass: AssistantToolInterceptor },
         { provide: NoteAssistantService, useValue: storage }
       ]
     }).compile();
     module.useLogger(false);
     await module.init();
     runs = module.get(AssistantRuns);
-    tools = module.get(AiTools);
   });
 
   afterEach(async () => module.close());
 
   test('replays a committed tool result on a fresh run for the same question', async () => {
     const close = runs.open('first', { noteId, versionId });
-    const result = await tools.call(
+    const result = await callTool(
+      module,
       'add_marker',
       { label: 'Review' },
-      { request: { runId: 'first' } }
+      {
+        caller: { request: { runId: 'first' } }
+      }
     );
 
     close();
     const closeRetry = runs.open('retry', { noteId, versionId });
 
     await expect(
-      tools.call('add_marker', { label: 'Review' }, { request: { runId: 'retry' } })
+      callTool(
+        module,
+        'add_marker',
+        { label: 'Review' },
+        { caller: { request: { runId: 'retry' } } }
+      )
     ).resolves.toStrictEqual(result);
     expect(result).toStrictEqual({ label: 'Review', id: '9007199254740993' });
     closeRetry();
@@ -102,17 +110,27 @@ describe('AssistantToolInterceptor', () => {
 
   test('refuses changed retry arguments without overwriting the first result', async () => {
     const close = runs.open('first', { noteId, versionId });
-    const result = await tools.call(
+    const result = await callTool(
+      module,
       'add_marker',
       { label: 'Review' },
-      { request: { runId: 'first' } }
+      {
+        caller: { request: { runId: 'first' } }
+      }
     );
 
     close();
     const closeMismatch = runs.open('mismatch', { noteId, versionId });
 
     await expect(
-      tools.call('add_marker', { label: 'Rewrite' }, { request: { runId: 'mismatch' } })
+      callTool(
+        module,
+        'add_marker',
+        { label: 'Rewrite' },
+        {
+          caller: { request: { runId: 'mismatch' } }
+        }
+      )
     ).rejects.toMatchObject({
       cause: { kind: 'invalid_input' },
       toolName: 'add_marker'
@@ -121,7 +139,12 @@ describe('AssistantToolInterceptor', () => {
     const closeRetry = runs.open('retry', { noteId, versionId });
 
     await expect(
-      tools.call('add_marker', { label: 'Review' }, { request: { runId: 'retry' } })
+      callTool(
+        module,
+        'add_marker',
+        { label: 'Review' },
+        { caller: { request: { runId: 'retry' } } }
+      )
     ).resolves.toStrictEqual(result);
     closeRetry();
   });

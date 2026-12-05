@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 
 import { PagesModule } from '../pages/pages.module.ts';
 import { PAGE_NOTE_WORK } from '../pages/pages.service.ts';
@@ -45,10 +46,6 @@ import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
 import { AssistantNotesTools } from './tools/assistant-notes.tool.ts';
-import { AssistantPagesTools } from './tools/assistant-pages.tool.ts';
-import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
-import { AssistantSubjectsTools } from './tools/assistant-subjects.tool.ts';
-import { AssistantThemesTools } from './tools/assistant-themes.tool.ts';
 import { NotebookAssistantTools } from './tools/notebook-assistant.tool.ts';
 import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
@@ -88,15 +85,11 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     NoteAssistantRepository,
     AssistantRepliesService,
     AssistantRuns,
-    AssistantToolInterceptor,
+    { provide: APP_INTERCEPTOR, useClass: AssistantToolInterceptor },
     AssistantAgent,
     NoteAssistantAgent,
     AssistantCompactionAgent,
     AssistantNotesTools,
-    AssistantPagesTools,
-    AssistantSettingsTools,
-    AssistantSubjectsTools,
-    AssistantThemesTools,
     NotebookAssistantTools,
     NotePagesService,
     NoteRepliesService,

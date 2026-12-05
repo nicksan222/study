@@ -19,10 +19,11 @@ import type {
 } from '@study/contracts';
 import { z } from 'zod';
 
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
 import { NotesService } from '../notes.service.ts';
-import { AssistantRuns, AssistantTool } from '../support/assistant-tool.ts';
+import { AssistantRuns } from '../support/assistant-tool.ts';
 import type { AssistantToolContext } from '../support/assistant-tool.ts';
 
 type ToolContext = AssistantToolContext;

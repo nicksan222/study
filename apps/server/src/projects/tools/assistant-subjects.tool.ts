@@ -10,8 +10,8 @@ import {
 import type { Project, ProjectPage } from '@study/contracts';
 import type { z } from 'zod';
 
-import { ProjectsService } from '../../projects/projects.service.ts';
-import { AssistantTool } from '../support/assistant-tool.ts';
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
+import { ProjectsService } from '../projects.service.ts';
 
 /** Subjects the Assistant can list, read, create, rename, schedule and restyle. */
 @Injectable()

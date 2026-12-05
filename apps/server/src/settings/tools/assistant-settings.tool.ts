@@ -12,9 +12,9 @@ import {
 } from '@study/contracts';
 import { z } from 'zod';
 
-import { SettingsService } from '../../settings/settings.service.ts';
+import { AssistantTool } from '../../core/ai/tools/assistant-tool.decorator.ts';
 import * as featureErrors from '../errors.ts';
-import { AssistantTool } from '../support/assistant-tool.ts';
+import { SettingsService } from '../settings.service.ts';
 
 const noInput = z.strictObject({});
 
