@@ -26,6 +26,7 @@ test.browser.stable(
       .getByRole('navigation', { name: copy.Notes })
       .locator('a[href^="/notes/"]');
     const pending = page.getByRole('status').filter({ hasText: copy.NoteAutosaving });
+    const saved = page.getByRole('status').and(page.getByText(copy.NoteAutosaved, { exact: true }));
     const uncertainty = page.getByText(copy.NoteCreationUncertain, { exact: true });
     const loss = loseCreationResponse();
 
@@ -83,7 +84,7 @@ test.browser.stable(
     await expect(page).toHaveURL(savedUrl);
     await expect(editor).toHaveText(original, { useInnerText: true });
     await editor.fill(updated);
-    await expect(page.getByRole('status').filter({ hasText: copy.NoteAutosaved })).toBeVisible();
+    await expect(saved).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(savedUrl);
@@ -96,9 +97,7 @@ test.browser.stable(
       target: 'viewport',
       ready: async () => {
         await expect(editor).toHaveText(updated, { useInnerText: true });
-        await expect(
-          page.getByRole('status').filter({ hasText: copy.NoteAutosaved })
-        ).toBeVisible();
+        await expect(saved).toBeVisible();
         await expect(
           page.getByText(updated.split('\n\n').at(-1)!, { exact: true })
         ).toBeInViewport();
