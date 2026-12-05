@@ -3,7 +3,7 @@ import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 
 import type { Contract } from './contract.ts';
-import { isFailure, StudyError } from './errors.ts';
+import { asStudyError, isFailure } from './errors.ts';
 import { rpcPath } from './protocol.ts';
 import { wireJsonSerializers } from './wire.ts';
 
@@ -46,13 +46,7 @@ export function createStudyLink(
 }
 
 function studyErrorOf(error: unknown): unknown {
-  if (error instanceof ORPCError && isFailure(error.data))
-    return new StudyError(error.data.kind, error.data.message, {
-      cause: error,
-      retryAfterMs: error.data.retryAfterMs,
-      reason: error.data.reason,
-      ...(error.data.resource ? { resource: error.data.resource } : {})
-    });
+  if (error instanceof ORPCError && isFailure(error.data)) return asStudyError(error.data, error);
 
   return error;
 }

@@ -1,7 +1,7 @@
 export type { Contract } from './contract.ts';
 export { contract } from './contract.ts';
 export type { ErrorKind } from './errors.ts';
-export { errorKindSchema, isFailure, isRetryable, StudyError } from './errors.ts';
+export { asStudyError, errorKindSchema, isFailure, isRetryable, StudyError } from './errors.ts';
 export type {
   ContentSnapshotId,
   MaterialId,

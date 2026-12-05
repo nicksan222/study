@@ -81,6 +81,18 @@ export class StudyError extends Error {
   }
 }
 
+/** Restore a decoded failure with its public fields and the local rejection as its cause. */
+export function asStudyError(failure: Failure, cause?: unknown): StudyError {
+  if (failure instanceof StudyError) return failure;
+
+  return new StudyError(failure.kind, failure.message, {
+    cause,
+    retryAfterMs: failure.retryAfterMs,
+    resource: failure.resource,
+    reason: failure.reason
+  });
+}
+
 export function isRetryable(kind: ErrorKind): boolean {
   return kind === 'transient' || kind === 'rate_limited';
 }

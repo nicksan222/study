@@ -1,9 +1,9 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { encodeFailure, StudyError } from '../../api/errors.ts';
+import { asStudyError, encodeFailure, StudyError } from '../../api/errors.ts';
 import { DrizzleQueryError } from '../database/index.ts';
-import { asStudyError, classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
+import { classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
 
 describe('classifyError', () => {
   test('normalization preserves domain failure identity and retry metadata', () => {

@@ -3,7 +3,7 @@
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { z } from 'zod';
 
-import { encodeFailure, failureReasonSchema, StudyError } from '../../api/errors.ts';
+import { asStudyError, encodeFailure, failureReasonSchema, StudyError } from '../../api/errors.ts';
 import type { ErrorKind, Failure } from '../../api/errors.ts';
 
 const messages = {
@@ -124,25 +124,7 @@ export function classifyError(error: unknown): Failure {
 export function normalizeError(error: unknown): StudyError {
   if (error instanceof StudyError) return error;
 
-  const classified = classifyError(error);
-
-  return new StudyError(classified.kind, classified.message, {
-    cause: error,
-    retryAfterMs: classified.retryAfterMs,
-    resource: classified.resource,
-    reason: classified.reason
-  });
-}
-
-/** The `StudyError` for a typed failure: an instance is kept, a decoded plain `Failure` is rebuilt. */
-export function asStudyError(failure: Failure): StudyError {
-  if (failure instanceof StudyError) return failure;
-
-  return new StudyError(failure.kind, failure.message, {
-    retryAfterMs: failure.retryAfterMs,
-    resource: failure.resource,
-    reason: failure.reason
-  });
+  return asStudyError(classifyError(error), error);
 }
 
 /** A `catch` handler that keeps a thrown `StudyError` and wraps any other cause as `kind`. */
