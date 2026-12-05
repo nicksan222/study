@@ -23,6 +23,8 @@ const kindByCode = new Map<string, ClassifiedKind>([
   ['ETIMEDOUT', 'transient'],
   ['EINTR', 'transient'],
   ['ECONNRESET', 'transient'],
+  ['ECONNREFUSED', 'transient'],
+  ['EPIPE', 'transient'],
   ['ECONNABORTED', 'transient'],
   ['EINVAL', 'invalid_input'],
   ['ERR_INVALID_ARG_TYPE', 'invalid_input'],
@@ -49,14 +51,21 @@ const kindBySqliteErrno = new Map<number, ClassifiedKind>([
   [2067, 'invalid_input'] // SQLITE_CONSTRAINT_UNIQUE
 ]);
 
-type SystemFailure = { code?: string; errno?: number; cause?: unknown };
+const systemFailureSchema = z.object({
+  code: z.string().optional().catch(undefined),
+  errno: z.number().int().optional().catch(undefined),
+  cause: z.unknown().optional()
+});
 
-/** The failure itself, or the driver failure a query wrapper without a code of its own carries. */
-function systemFailure(error: unknown): SystemFailure {
-  const failure = (error ?? {}) as SystemFailure;
-  const cause = (failure.cause ?? {}) as SystemFailure;
+/** A driver error can also arrive as the cause of a query wrapper. */
+function systemFailure(error: unknown): { code?: string; errno?: number } {
+  const failure = systemFailureSchema.safeParse(error).data;
 
-  return failure.code === undefined && cause.code?.startsWith('SQLITE_') ? cause : failure;
+  if (!failure || failure.code !== undefined) return failure ?? {};
+
+  const cause = systemFailureSchema.safeParse(failure.cause).data;
+
+  return cause?.code?.startsWith('SQLITE_') ? cause : failure;
 }
 
 const nestReasonSchema = z.object({ error: failureReasonSchema });

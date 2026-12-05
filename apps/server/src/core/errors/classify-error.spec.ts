@@ -27,6 +27,11 @@ describe('classifyError', () => {
     const kinds = [
       [{ code: 'ENOENT' }, 'not_found'],
       [{ code: 'ECONNRESET' }, 'transient'],
+      [{ code: 'ECONNREFUSED' }, 'transient'],
+      [{ code: 'EPIPE' }, 'transient'],
+      [{ cause: { code: 123 } }, 'internal'],
+      [{ code: 123 }, 'internal'],
+      [{ code: 'SQLITE_ERROR', errno: '5' }, 'internal'],
       [{ code: 'ERR_OUT_OF_RANGE' }, 'invalid_input'],
       [sqlite(787), 'not_found'],
       [sqlite(517), 'transient'],
