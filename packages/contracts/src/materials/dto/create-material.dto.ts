@@ -49,18 +49,18 @@ export const createInputSchema = createMaterialInputSchema;
 
 export type CreateMaterialInput = z.infer<typeof createInputSchema>;
 
-export const createVersionInputSchema = z.object({
+const createVersionInputSchema = z.object({
   ...materialVersionShape,
   materialId: materialIdSchema
 });
 
 export type CreateMaterialVersionInput = z.infer<typeof createVersionInputSchema>;
 
-export const attachInputSchema = z.object({ noteId: noteIdSchema, materialId: materialIdSchema });
+const attachInputSchema = z.object({ noteId: noteIdSchema, materialId: materialIdSchema });
 
 export type AttachMaterialInput = z.infer<typeof attachInputSchema>;
 
-export const setCitationsInputSchema = z.object({
+const setCitationsInputSchema = z.object({
   id: materialVersionIdSchema,
   citations: z.array(materialCitationSchema).max(10000)
 });

@@ -128,12 +128,8 @@ export type {
   SetMaterialCitationsInput
 } from './materials/dto/create-material.dto.ts';
 export {
-  attachInputSchema,
-  createInputSchema,
   createMaterialInputSchema,
-  createMaterialVersionInputSchema,
-  createVersionInputSchema,
-  setCitationsInputSchema
+  createMaterialVersionInputSchema
 } from './materials/dto/create-material.dto.ts';
 export type { RequestMaterialDeletion } from './materials/dto/delete-material.dto.ts';
 export { requestMaterialDeletionSchema } from './materials/dto/delete-material.dto.ts';
@@ -145,15 +141,8 @@ export type {
   MaterialVersionsInput
 } from './materials/dto/get-material.dto.ts';
 export {
-  archiveInputSchema,
-  citationsInputSchema,
   countInputSchema as materialCountInputSchema,
-  materialInputSchema,
-  materialsInputSchema,
-  materialVersionInputSchema,
-  materialVersionsInputSchema,
-  publishVersionInputSchema,
-  unarchiveInputSchema
+  materialsInputSchema
 } from './materials/dto/get-material.dto.ts';
 export type { RequestHistoryPrune } from './materials/dto/prune-history.dto.ts';
 export {

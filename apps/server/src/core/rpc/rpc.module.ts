@@ -14,7 +14,6 @@ import { StudyErrorFilter } from './study-error.filter.ts';
     RpcRouterService,
     { provide: APP_FILTER, useClass: StudyErrorFilter },
     { provide: APP_INTERCEPTOR, useClass: RpcChangesInterceptor }
-  ],
-  exports: [RpcRouterService]
+  ]
 })
 export class RpcModule {}

@@ -1,8 +1,8 @@
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { StudyConfigModule } from './config.module.ts';
-import { STUDY_OPTIONS, studyOptions, validateEnvironment } from './study-options.ts';
+import { STUDY_OPTIONS, studyConfig, studyOptions } from './study-options.ts';
 import type { StudyOptions } from './study-options.ts';
 
 describe('studyOptions', () => {
@@ -34,17 +34,23 @@ describe('studyOptions', () => {
   });
 
   test('rejects an environment value outside its schema', () => {
-    expect(() => validateEnvironment({ STUDY_MODEL_UPDATE_NOTICES: 'yes' })).toThrow();
+    expect(() =>
+      studyOptions({ databasePath: ':memory:' }, { STUDY_MODEL_UPDATE_NOTICES: 'yes' })
+    ).toThrow();
   });
 
-  test('the module serves typed options', async () => {
+  test('the configuration namespace serves the same options as the injection token', async () => {
     const module = await Test.createTestingModule({
-      imports: [StudyConfigModule.forRoot({ databasePath: ':memory:', reconciliationMs: 50 })]
+      imports: [studyConfig({ databasePath: ':memory:', reconciliationMs: 50 })]
     }).compile();
 
-    expect(module.get<StudyOptions>(STUDY_OPTIONS)).toMatchObject({
+    const options = module.get<StudyOptions>(STUDY_OPTIONS);
+
+    expect(module.get(ConfigService).getOrThrow<StudyOptions>('study')).toBe(options);
+    expect(options).toMatchObject({
       databasePath: ':memory:',
       reconciliationMs: 50
     });
+    await module.close();
   });
 });

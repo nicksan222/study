@@ -41,6 +41,7 @@ import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
 import { ReplyAttachmentsWakeService } from './reply-attachments-wake.service.ts';
+import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
 import { AssistantNotesTools } from './tools/assistant-notes.tool.ts';
@@ -62,6 +63,7 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
   providers: [
     NotesService,
     NotesRepository,
+    ReplyCaptureRepository,
     NoteContextService,
     NoteContextRepository,
     NoteDeletionWorkflow,

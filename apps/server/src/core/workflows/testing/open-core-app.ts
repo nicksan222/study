@@ -3,7 +3,7 @@ import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { Clock } from '../../clock/clock.service.ts';
-import { StudyConfigModule } from '../../config/config.module.ts';
+import { studyConfig } from '../../config/study-options.ts';
 import { DatabaseModule } from '../../database/database.module.ts';
 import { OutboxModule } from '../../outbox/outbox.module.ts';
 import { WorkflowEngineModule } from '../workflow-engine.module.ts';
@@ -28,7 +28,7 @@ export async function openCoreApp(
   @Global()
   @Module({
     imports: [
-      StudyConfigModule.forRoot({ databasePath: path }),
+      studyConfig({ databasePath: path }),
       DatabaseModule,
       WorkflowEngineModule.forRoot({}),
       OutboxModule.forRoot({})

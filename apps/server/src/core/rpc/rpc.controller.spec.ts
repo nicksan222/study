@@ -38,7 +38,7 @@ let client: RouterClient<typeof router>;
 beforeAll(async () => {
   const module = await Test.createTestingModule({
     controllers: [RpcController],
-    providers: [{ provide: RpcRouterService, useValue: { router } }]
+    providers: [{ provide: RpcRouterService, useValue: { build: () => router } }]
   }).compile();
 
   app = module.createNestApplication({ bodyParser: false, logger: false });

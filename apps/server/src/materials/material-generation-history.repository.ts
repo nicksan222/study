@@ -1,14 +1,16 @@
+/** @file Reads a bounded comparison history from published study materials. */
+
+import { Injectable } from '@nestjs/common';
 import type { materialGenerationSnapshotSchema } from '@study/contracts';
 import type { materialGenerationHistoryReferencesSchema } from '@study/contracts';
 import { materialQuestionInputSchema } from '@study/contracts';
 import type { materialGenerationHistorySchema as generationHistorySchema } from '@study/contracts';
-/** @file Read a bounded comparison history; source evidence and publication remain independently owned. */
 import type { z } from 'zod';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import { and, asc, desc, eq, inArray, or, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { materialNoveltyItems } from './decoders/generation-novelty.decoder.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
 function historyIsLimited(
   versions: readonly { id: (typeof s.material_versions.$inferSelect)['id'] }[],
@@ -22,11 +24,13 @@ function historyIsLimited(
   );
 }
 
-export function makeGenerationHistory({ db }: StoreResources) {
-  return (
+@Injectable()
+export class MaterialGenerationHistoryRepository {
+  history(
+    tx: Transaction,
     request: z.output<typeof materialGenerationSnapshotSchema>,
     snapshot?: z.output<typeof materialGenerationHistoryReferencesSchema>
-  ): z.output<typeof generationHistorySchema> => {
+  ): z.output<typeof generationHistorySchema> {
     const evidence = s.material_evidence_inputs;
     const overlap = request.inputs.map((input) => {
       switch (input.kind) {
@@ -43,7 +47,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
           )`;
       }
     });
-    const versions = db.orm
+    const versions = tx.orm
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .innerJoin(
@@ -62,7 +66,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
           sql`NOT EXISTS (SELECT 1 FROM material_history_members h WHERE h.version_id = ${s.material_versions.id})`,
           inArray(
             s.material_versions.id,
-            db.orm
+            tx.orm
               .select({ id: s.material_evidence_inputs.version_id })
               .from(s.material_evidence_inputs)
               .where(or(...overlap))
@@ -80,7 +84,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
     for (const version of versions.slice(0, 20)) {
       const entries =
         request.kind === 'flashcards'
-          ? db.orm
+          ? tx.orm
               .select({
                 prompt: sql<string>`substr(${s.material_flashcard_entries.front}, 1, 4001)`
               })
@@ -96,7 +100,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
                   cards: [{ front: prompt, back: '' }]
                 })[0]!.key
               }))
-          : db.orm
+          : tx.orm
               .select({
                 id: s.material_quiz_questions.id,
                 kind: s.material_quiz_questions.kind,
@@ -119,7 +123,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
 
                 const items =
                   question.kind === 'ordering'
-                    ? db.orm
+                    ? tx.orm
                         .select({
                           text: sql<string>`substr(${s.material_quiz_ordering_items.text}, 1, 2001)`
                         })
@@ -177,5 +181,5 @@ export function makeGenerationHistory({ db }: StoreResources) {
     }
 
     return { items, limited };
-  };
+  }
 }

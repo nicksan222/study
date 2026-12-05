@@ -1,5 +1,6 @@
 import { createBrowserTestApi } from '@study/testing/playwright';
 
+import { creationResponse } from './creation-response.ts';
 import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
 import { transferFile } from './file-transfer.ts';
 import { routeLiveReads } from './live-reads.ts';
@@ -15,7 +16,8 @@ const testE2e = harness.browser.stable.extend<{
   failRowReads: (table: 'notes' | 'projects', id: bigint) => Promise<AsyncDisposable>;
   /** Makes the real server reject workspace preference saves until the returned owner is disposed. */
   rejectWorkspacePreferenceWrites: () => Promise<AsyncDisposable>;
-  loseCreationResponse: Journey['loseCreationResponse'];
+  /** Withholds the receipt after the next real note creation commits. */
+  loseCreationResponse: ReturnType<typeof creationResponse>['arm'];
   setVisualViewport: Journey['setVisualViewport'];
   transferFile: typeof transferFile;
   placeCaretAtEnd: typeof placeCaretAtEnd;
@@ -43,7 +45,16 @@ const testE2e = harness.browser.stable.extend<{
         }
       };
     }),
-  loseCreationResponse: async ({ journey }, provide) => provide(journey.loseCreationResponse),
+  loseCreationResponse: async ({ page }, provide) => {
+    const creation = creationResponse();
+
+    try {
+      await creation.route(page);
+      await provide(creation.arm);
+    } finally {
+      creation.close();
+    }
+  },
   placeCaretAtEnd: async ({ browserName: _browserName }, provide) => provide(placeCaretAtEnd),
   selectEditorText: async ({ browserName: _browserName }, provide) => provide(selectEditorText),
   transferFile: async ({ browserName: _browserName }, provide) => provide(transferFile),

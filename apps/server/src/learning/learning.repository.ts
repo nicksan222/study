@@ -32,7 +32,7 @@ import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, asc, desc, eq, inArray, lt, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
-import { quizReferenceAnswers } from '../core/database/learning-content.ts';
+import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learning-content.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 
@@ -370,16 +370,7 @@ export class LearningRepository {
     attemptId: QuizAttemptId,
     versionId: MaterialVersionId
   ) {
-    const all = tx.orm
-      .select({ choice: s.material_quiz_choices })
-      .from(s.material_quiz_choices)
-      .innerJoin(
-        s.material_quiz_questions,
-        eq(s.material_quiz_questions.id, s.material_quiz_choices.question_id)
-      )
-      .where(eq(s.material_quiz_questions.version_id, versionId))
-      .orderBy(asc(s.material_quiz_choices.position))
-      .all();
+    const all = quizVersionChoices(tx, versionId);
     const positions = new Map(
       tx.orm
         .select()
@@ -390,7 +381,7 @@ export class LearningRepository {
     );
     const byQuestion = new Map<QuizQuestionId, ChoiceRow[]>();
 
-    for (const { choice } of all) {
+    for (const choice of all) {
       const presented = { ...choice, position: positions.get(choice.id) ?? choice.position };
       const options = byQuestion.get(choice.question_id);
 

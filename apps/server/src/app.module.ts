@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 
 import { AuthModule } from './auth/auth.module.ts';
+import { studyConfig } from './core/config/study-options.ts';
 import type { StudyOptionsInput } from './core/config/study-options.ts';
 import { CoreModule } from './core/core.module.ts';
 import { IntegrationsModule } from './integrations/integrations.module.ts';
@@ -18,27 +19,28 @@ import { ThemesModule } from './themes/themes.module.ts';
 import { VoiceModule } from './voice/voice.module.ts';
 import { WorkflowsModule } from './workflows/workflows.module.ts';
 
-const features = [
-  AuthModule,
-  IntegrationsModule,
-  LearningModule,
-  MaterialsModule,
-  NotesModule,
-  PagesModule,
-  ProjectsModule,
-  RecordingsModule,
-  SettingsModule,
-  SourcesModule,
-  SystemModule,
-  ThemesModule,
-  VoiceModule,
-  WorkflowsModule
-];
-
-@Module({})
+@Module({
+  imports: [
+    CoreModule,
+    AuthModule,
+    IntegrationsModule,
+    LearningModule,
+    MaterialsModule,
+    NotesModule,
+    PagesModule,
+    ProjectsModule,
+    RecordingsModule,
+    SettingsModule,
+    SourcesModule,
+    SystemModule,
+    ThemesModule,
+    VoiceModule,
+    WorkflowsModule
+  ]
+})
 export class AppModule {
   /** Options not given here come from the validated process environment. */
   static forRoot(options: StudyOptionsInput = {}): DynamicModule {
-    return { module: AppModule, imports: [CoreModule.forRoot(options), ...features] };
+    return { module: AppModule, imports: [studyConfig(options)] };
   }
 }

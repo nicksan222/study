@@ -6,7 +6,6 @@ import { createTestResources } from '@study/testing/resources';
 import type { Locator, Page } from 'playwright';
 
 import { boardScreenshots, boardSettings, boardWorkflow } from './board-captures.ts';
-import { creationResponse } from './creation-response.ts';
 import { assertCapturePlatform } from './environment.ts';
 import { titleSlug, workflowName } from './identity.ts';
 import { controlMicrophone } from './microphone.ts';
@@ -25,8 +24,6 @@ type VisualBounds = Partial<Pick<VisualViewport, 'height' | 'width' | 'offsetLef
 export type Journey = {
   page: Page;
   expectScreenshot: ExpectScreenshot;
-  /** Lets the real server commit the next note creation while the page never receives the reply. */
-  loseCreationResponse: ReturnType<typeof creationResponse>['arm'];
   setVisualViewport: (bounds: VisualBounds | null, event?: 'resize' | 'scroll') => Promise<void>;
 };
 
@@ -146,9 +143,6 @@ const testHarness = testBrowser.extend<Fixtures>({
   journey: async ({ page, captureWorkflow, boardCaptures, browser }, provide, info) => {
     const workflow = captureWorkflow || workflowName(info.title);
     const settings = { ...journeySettings, ...(boardCaptures ? boardSettings : {}) };
-    const creation = creationResponse();
-
-    await creation.route(page);
 
     updateAllowed(workflow, 'preflight');
     const screenshots = screenshotAssertions(
@@ -183,7 +177,6 @@ const testHarness = testBrowser.extend<Fixtures>({
 
     await provide({
       page,
-      loseCreationResponse: creation.arm,
       setVisualViewport: (bounds, event = 'resize') =>
         page.evaluate(
           ({ bounds, event }) => {
@@ -207,8 +200,6 @@ const testHarness = testBrowser.extend<Fixtures>({
           )
         : expectScreenshot
     });
-
-    creation.close();
 
     if (info.status === info.expectedStatus) {
       screenshots.verify();

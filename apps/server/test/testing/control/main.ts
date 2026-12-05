@@ -4,11 +4,12 @@
  * line, and it closes when signalled or when its standard input ends.
  */
 import 'reflect-metadata';
+import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { rpcPath, wireJsonSerializers } from '@study/contracts';
 
 import { announceServer } from '../../../src/bootstrap.ts';
-import { toORPCError } from '../../../src/core/rpc/failures.ts';
+import { throwRpcFailure } from '../../../src/core/rpc/failures.ts';
 import { SpeechService } from '../../../src/core/speech/speech.service.ts';
 import { SPEECH_RECOGNITION } from '../../../src/voice/voice.service.ts';
 import { createTestApp, speechRecognitionStrategies, TestClock } from '../create-test-app.ts';
@@ -47,15 +48,7 @@ const app = await createTestApp({
 
 const handler = new RPCHandler(controlRouter(app, clock), {
   customJsonSerializers: wireJsonSerializers,
-  clientInterceptors: [
-    async ({ next }) => {
-      try {
-        return await next();
-      } catch (error) {
-        throw toORPCError(error);
-      }
-    }
-  ]
+  clientInterceptors: [onError(throwRpcFailure)]
 });
 
 const control = Bun.serve({

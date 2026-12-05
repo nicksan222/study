@@ -1,5 +1,6 @@
 /** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 import { contentInputKey, contentInputSchema } from '@study/contracts';
@@ -7,12 +8,12 @@ import type { ContentInput } from '@study/contracts';
 import { materialCitationSchema } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import { and, asc, eq } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
 import { contentInputColumns } from '../core/database/learning-content.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
 
@@ -31,17 +32,16 @@ function materialInputValue(row: typeof s.material_evidence_inputs.$inferSelect)
   });
 }
 
-export function makeExactInputs({ db }: StoreResources) {
-  const orm = db.orm;
+function ownerFilter(owner: Owner) {
+  return owner.kind === 'version'
+    ? eq(s.material_evidence_inputs.version_id, owner.id)
+    : eq(s.material_evidence_inputs.request_id, owner.id);
+}
 
-  function ownerFilter(owner: Owner) {
-    return owner.kind === 'version'
-      ? eq(s.material_evidence_inputs.version_id, owner.id)
-      : eq(s.material_evidence_inputs.request_id, owner.id);
-  }
-
-  function rows(owner: Owner) {
-    return orm
+@Injectable()
+export class MaterialExactInputsRepository {
+  private rows(tx: Transaction, owner: Owner) {
+    return tx.orm
       .select()
       .from(s.material_evidence_inputs)
       .where(ownerFilter(owner))
@@ -49,16 +49,16 @@ export function makeExactInputs({ db }: StoreResources) {
       .all();
   }
 
-  function inputs(owner: Owner) {
-    return rows(owner).map(materialInputValue);
+  inputs(tx: Transaction, owner: Owner) {
+    return this.rows(tx, owner).map(materialInputValue);
   }
 
-  function insertInputs(owner: Owner, references: readonly ContentInput[]) {
+  insertInputs(tx: Transaction, owner: Owner, references: readonly ContentInput[]) {
     if (new Set(references.map(contentInputKey)).size !== references.length)
       throw new StudyError('invalid_input', 'Duplicate exact learning inputs');
 
     for (const [position, input] of references.entries())
-      orm
+      tx.orm
         .insert(s.material_evidence_inputs)
         .values({
           version_id: owner.kind === 'version' ? owner.id : null,
@@ -69,8 +69,8 @@ export function makeExactInputs({ db }: StoreResources) {
         .run();
   }
 
-  function citationValue(row: typeof s.material_evidence_citations.$inferSelect) {
-    const reference = orm
+  citationValue(tx: Transaction, row: typeof s.material_evidence_citations.$inferSelect) {
+    const reference = tx.orm
       .select()
       .from(s.material_evidence_inputs)
       .where(
@@ -93,22 +93,23 @@ export function makeExactInputs({ db }: StoreResources) {
     });
   }
 
-  function citations(versionId: MaterialVersionId) {
-    return orm
+  citations(tx: Transaction, versionId: MaterialVersionId) {
+    return tx.orm
       .select()
       .from(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, versionId))
       .orderBy(asc(s.material_evidence_citations.marker))
       .all()
-      .map(citationValue);
+      .map((row) => this.citationValue(tx, row));
   }
 
-  function replaceCitations(
+  replaceCitations(
+    tx: Transaction,
     versionId: MaterialVersionId,
     values: readonly z.output<typeof materialCitationSchema>[]
   ) {
     const references = new Map(
-      rows({ kind: 'version', id: versionId }).map((row) => [
+      this.rows(tx, { kind: 'version', id: versionId }).map((row) => [
         contentInputKey(materialInputValue(row)),
         row.id
       ])
@@ -117,7 +118,7 @@ export function makeExactInputs({ db }: StoreResources) {
     if (new Set(values.map((value) => value.marker)).size !== values.length)
       throw new StudyError('invalid_input', 'Duplicate learning citation markers');
 
-    orm
+    tx.orm
       .delete(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, versionId))
       .run();
@@ -130,7 +131,7 @@ export function makeExactInputs({ db }: StoreResources) {
 
       const encoded = JSON.parse(stringify(materialCitationSchema.parse(value)));
 
-      orm
+      tx.orm
         .insert(s.material_evidence_citations)
         .values({
           version_id: versionId,
@@ -143,12 +144,10 @@ export function makeExactInputs({ db }: StoreResources) {
         .run();
     }
 
-    return citations(versionId);
+    return this.citations(tx, versionId);
   }
 
-  function releaseInputs(owner: Owner) {
-    orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
+  releaseInputs(tx: Transaction, owner: Owner) {
+    tx.orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
   }
-
-  return { rows, inputs, insertInputs, citations, replaceCitations, releaseInputs, citationValue };
 }

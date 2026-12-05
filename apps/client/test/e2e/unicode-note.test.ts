@@ -1,4 +1,4 @@
-import { Language } from '@study/contracts';
+import { Language, noteIdSchema, rpcPath } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -38,12 +38,12 @@ test.browser.stable(
     await page.goto('/notes');
     const starter = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
-    const status = page.getByRole('status').filter({ hasText: /^Saved$/ });
 
     await starter.fill(original);
     await expect(page).toHaveURL(/\/notes\/\d+$/);
     const noteUrl = page.url();
     const notePath = new URL(noteUrl).pathname;
+    const noteId = noteIdSchema.parse(BigInt(notePath.slice(notePath.lastIndexOf('/') + 1)));
     const start = editor.getByText(opening, { exact: true });
 
     await start.scrollIntoViewIfNeeded();
@@ -57,8 +57,16 @@ test.browser.stable(
       .replace('東京の庭で植物を観察します。', '東京の温室で植物を観察します。')
       .replace('نهاية الملاحظات.', 'نهاية السجل.');
 
+    const saved = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `${rpcPath}/notes/saveBody` && response.ok()
+    );
+
     await editor.fill(changed);
-    await expect(status).toBeVisible();
+    await saved;
+    const body = await rpc.client.notes.body({ noteId });
+
+    expect(body.text.split(/\n+/)).toEqual(changed.split(/\n+/));
     await page.goto('/notes');
     await starter.fill('Second notebook: an independent English observation.');
     await expect(page).toHaveURL(/\/notes\/\d+$/);

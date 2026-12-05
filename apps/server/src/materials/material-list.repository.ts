@@ -1,5 +1,6 @@
 /** @file Lists project materials with the requested filters and ordering. */
 
+import { Injectable } from '@nestjs/common';
 import type {
   MaterialId,
   materialCountInputSchema as countInputSchema,
@@ -7,6 +8,7 @@ import type {
 } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import {
   and,
@@ -20,18 +22,20 @@ import {
   lt,
   sql
 } from '../core/database/index.ts';
-import { makeReads, required } from './material-reads.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
-import { makeWrites } from './material-writes.repository.ts';
+import { MaterialReadsRepository, required } from './material-reads.repository.ts';
+import { MaterialWritesRepository } from './material-writes.repository.ts';
 
 type Input = z.output<typeof materialsInputSchema>;
 
-export function makeList(resources: StoreResources) {
-  const { db: store } = resources;
-  const { materialRow, readMaterialSummaries } = makeReads(resources);
-  const { assertProject, assertNote, assertMembership } = makeWrites(resources);
-  const filtersFor = (input: z.output<typeof countInputSchema>) => {
-    if (input.projectId !== undefined) assertProject(input.projectId);
+@Injectable()
+export class MaterialListRepository {
+  constructor(
+    private readonly reads: MaterialReadsRepository,
+    private readonly writes: MaterialWritesRepository
+  ) {}
+
+  private filtersFor(tx: Transaction, input: z.output<typeof countInputSchema>) {
+    if (input.projectId !== undefined) this.writes.assertProject(tx, input.projectId);
 
     return [
       inArray(s.materials.kind, ['quiz', 'flashcards']),
@@ -40,32 +44,34 @@ export function makeList(resources: StoreResources) {
         ? undefined
         : inArray(
             s.materials.id,
-            store.orm
+            tx.orm
               .select({ id: s.project_materials.material_id })
               .from(s.project_materials)
               .where(eq(s.project_materials.project_id, input.projectId))
           ),
       input.archived ? isNotNull(s.materials.archived_at) : isNull(s.materials.archived_at)
     ];
-  };
-  const list = (input: Input) => {
-    const filters = filtersFor(input);
+  }
+
+  list(tx: Transaction, input: Input) {
+    const filters = this.filtersFor(tx, input);
 
     if (input.cursor !== undefined) {
-      materialRow(input.cursor);
+      this.reads.materialRow(tx, input.cursor);
 
-      if (input.projectId !== undefined) assertMembership(input.projectId, input.cursor);
+      if (input.projectId !== undefined)
+        this.writes.assertMembership(tx, input.projectId, input.cursor);
     }
 
     let ids: MaterialId[];
 
     if (input.noteId !== undefined) {
-      assertNote(input.noteId);
+      this.writes.assertNote(tx, input.noteId);
       const cursor =
         input.cursor === undefined
           ? undefined
           : required(
-              store.orm
+              tx.orm
                 .select()
                 .from(s.note_materials)
                 .where(
@@ -77,7 +83,7 @@ export function makeList(resources: StoreResources) {
                 .get()
             );
 
-      ids = store.orm
+      ids = tx.orm
         .select({ id: s.materials.id })
         .from(s.materials)
         .innerJoin(s.note_materials, eq(s.materials.id, s.note_materials.material_id))
@@ -93,7 +99,7 @@ export function makeList(resources: StoreResources) {
         .all()
         .map((row) => row.id);
     } else
-      ids = store.orm
+      ids = tx.orm
         .select({ id: s.materials.id })
         .from(s.materials)
         .where(
@@ -107,29 +113,27 @@ export function makeList(resources: StoreResources) {
     const page = ids.slice(0, input.limit);
 
     return {
-      items: readMaterialSummaries(page),
+      items: this.reads.readMaterialSummaries(tx, page),
       nextCursor: ids.length > input.limit ? page.at(-1)! : null
     };
-  };
+  }
 
-  const count = (input: z.output<typeof countInputSchema>) => {
-    const filters = filtersFor(input);
+  count(tx: Transaction, input: z.output<typeof countInputSchema>) {
+    const filters = this.filtersFor(tx, input);
 
     if (input.noteId !== undefined) {
-      assertNote(input.noteId);
+      this.writes.assertNote(tx, input.noteId);
       filters.push(
         sql`EXISTS(SELECT 1 FROM note_materials n WHERE n.material_id=${s.materials.id} AND n.note_id=${input.noteId})`
       );
     }
 
     return required(
-      store.orm
+      tx.orm
         .select({ count: sql<bigint>`count(*)` })
         .from(s.materials)
         .where(and(...filters))
         .get()
     ).count;
-  };
-
-  return { list, count };
+  }
 }

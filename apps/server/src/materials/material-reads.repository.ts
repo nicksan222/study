@@ -1,5 +1,6 @@
-/** @file Groups read-side material store operations and their typed query definitions. */
+/** @file Loads material details and summaries from the caller’s transaction. */
 
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import { materialVersionIdSchema } from '@study/contracts';
 import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '@study/contracts';
@@ -15,11 +16,11 @@ import type {
   MaterialVersionDetailDto
 } from '@study/contracts';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import { eq, and, asc, desc, sql, inArray } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
-import { quizReferenceAnswers } from '../core/database/learning-content.ts';
-import { makeExactInputs } from './material-exact-inputs.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learning-content.ts';
+import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 
 type QuizQuestionDetailDto = Extract<
   MaterialVersionDetailDto,
@@ -33,13 +34,26 @@ export function required<T>(value: T | null | undefined): T {
   return value;
 }
 
-/** Reads exact material versions while preserving each canonical question variant. */
-export function makeReads(resources: StoreResources) {
-  const store = resources.db;
+function isPublished(
+  version: MaterialVersionDetailDto
+): version is MaterialVersionDetailDto & { status: 'published'; published_at: bigint } {
+  return version.status === 'published' && version.published_at !== null;
+}
 
-  function assertAvailable(id: MaterialId) {
+function isDraft(
+  version: MaterialVersionDetailDto
+): version is MaterialVersionDetailDto & { status: 'draft'; published_at: null } {
+  return version.status === 'draft' && version.published_at === null;
+}
+
+/** Reads exact material versions while preserving each canonical question variant. */
+@Injectable()
+export class MaterialReadsRepository {
+  constructor(private readonly exact: MaterialExactInputsRepository) {}
+
+  private assertAvailable(tx: Transaction, id: MaterialId) {
     if (
-      store.orm
+      tx.orm
         .select()
         .from(s.material_deletion_members)
         .where(eq(s.material_deletion_members.material_id, id))
@@ -48,10 +62,10 @@ export function makeReads(resources: StoreResources) {
       throw new StudyError('not_found', 'Material is unavailable');
   }
 
-  function materialRow(id: MaterialId, active = false) {
-    assertAvailable(id);
+  materialRow(tx: Transaction, id: MaterialId, active = false) {
+    this.assertAvailable(tx, id);
 
-    const row = required(store.orm.select().from(s.materials).where(eq(s.materials.id, id)).get());
+    const row = required(tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get());
 
     if (active && row.archived_at !== null)
       throw new StudyError('invalid_input', 'Material is archived');
@@ -59,9 +73,9 @@ export function makeReads(resources: StoreResources) {
     return row;
   }
 
-  function assertVersionAvailable(id: MaterialVersionId) {
+  private assertVersionAvailable(tx: Transaction, id: MaterialVersionId) {
     if (
-      store.orm
+      tx.orm
         .select()
         .from(s.material_history_members)
         .where(eq(s.material_history_members.version_id, id))
@@ -70,27 +84,27 @@ export function makeReads(resources: StoreResources) {
       throw new StudyError('not_found', 'Material version has been pruned');
   }
 
-  function versionRow(id: MaterialVersionId, draft = false) {
-    assertVersionAvailable(id);
+  versionRow(tx: Transaction, id: MaterialVersionId, draft = false) {
+    this.assertVersionAvailable(tx, id);
 
     const row = required(
-      store.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
+      tx.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
     );
 
-    assertAvailable(row.material_id);
+    this.assertAvailable(tx, row.material_id);
 
     if (draft && row.status !== 'draft')
       throw new StudyError('invalid_input', 'Published versions are immutable');
 
-    if (draft) materialRow(row.material_id, true);
+    if (draft) this.materialRow(tx, row.material_id, true);
 
     return row;
   }
 
-  function readVersion(id: MaterialVersionId): MaterialVersionDetailDto | null {
-    assertVersionAvailable(id);
+  readVersion(tx: Transaction, id: MaterialVersionId): MaterialVersionDetailDto | null {
+    this.assertVersionAvailable(tx, id);
 
-    const row = store.orm
+    const row = tx.orm
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.id, id))
@@ -98,18 +112,18 @@ export function makeReads(resources: StoreResources) {
 
     if (!row) return null;
 
-    assertAvailable(row.material_id);
+    this.assertAvailable(tx, row.material_id);
 
-    return readVersionContent(row);
+    return this.readVersionContent(tx, row);
   }
 
-  function readVersionBase(row: typeof s.material_versions.$inferSelect) {
+  private readVersionBase(tx: Transaction, row: typeof s.material_versions.$inferSelect) {
     const id = row.id;
 
     return {
       ...materialVersionSummarySchema.parse(row),
-      inputs: makeExactInputs(resources).inputs({ kind: 'version', id }),
-      parents: store.orm
+      inputs: this.exact.inputs(tx, { kind: 'version', id }),
+      parents: tx.orm
         .select()
         .from(s.material_version_parents)
         .where(eq(s.material_version_parents.version_id, id))
@@ -119,53 +133,46 @@ export function makeReads(resources: StoreResources) {
     };
   }
 
-  function readVersionContent(
+  private readVersionContent(
+    tx: Transaction,
     row: typeof s.material_versions.$inferSelect
   ): MaterialVersionDetailDto {
-    const base = readVersionBase(row);
+    const base = this.readVersionBase(tx, row);
 
     switch (row.kind) {
       case 'quiz':
-        return readQuiz(base);
+        return this.readQuiz(tx, base);
       case 'flashcards':
-        return readFlashcards(base);
+        return this.readFlashcards(tx, base);
       default:
         throw new StudyError('not_found', 'Learning artifact is unavailable');
     }
   }
 
   /** Reconstruct complete version content, including matching keys for material review and export. */
-  function readQuiz(
-    base: ReturnType<typeof readVersionBase>
+  private readQuiz(
+    tx: Transaction,
+    base: ReturnType<MaterialReadsRepository['readVersionBase']>
   ): Extract<MaterialVersionDetailDto, { kind: 'quiz' }> {
     const id = base.id;
 
-    const choiceRows = store.orm
-      .select({ choice: s.material_quiz_choices })
-      .from(s.material_quiz_choices)
-      .innerJoin(
-        s.material_quiz_questions,
-        eq(s.material_quiz_questions.id, s.material_quiz_choices.question_id)
-      )
-      .where(eq(s.material_quiz_questions.version_id, id))
-      .orderBy(asc(s.material_quiz_choices.question_id), asc(s.material_quiz_choices.position))
-      .all();
+    const choiceRows = quizVersionChoices(tx, id);
 
     const byQuestion = new Map<
       QuizQuestionId,
       { id: QuizChoiceId; text: string; isCorrect: boolean }[]
     >();
 
-    for (const { choice: c } of choiceRows) {
+    for (const c of choiceRows) {
       const group = byQuestion.get(c.question_id) ?? [];
 
       group.push({ id: c.id, text: c.text, isCorrect: c.is_correct });
       byQuestion.set(c.question_id, group);
     }
 
-    const references = quizReferenceAnswers(store, id);
+    const references = quizReferenceAnswers(tx, id);
 
-    const questions: QuizQuestionDetailDto[] = store.orm
+    const questions: QuizQuestionDetailDto[] = tx.orm
       .select()
       .from(s.material_quiz_questions)
       .where(eq(s.material_quiz_questions.version_id, id))
@@ -178,7 +185,7 @@ export function makeReads(resources: StoreResources) {
           return {
             ...questionBase,
             kind: q.kind,
-            items: store.orm
+            items: tx.orm
               .select()
               .from(s.material_quiz_ordering_items)
               .where(eq(s.material_quiz_ordering_items.question_id, q.id))
@@ -207,12 +214,13 @@ export function makeReads(resources: StoreResources) {
     return { ...base, kind: 'quiz', content: { kind: 'quiz', questions } };
   }
 
-  function readFlashcards(
-    base: ReturnType<typeof readVersionBase>
+  private readFlashcards(
+    tx: Transaction,
+    base: ReturnType<MaterialReadsRepository['readVersionBase']>
   ): Extract<MaterialVersionDetailDto, { kind: 'flashcards' }> {
     const id = base.id;
 
-    const cards = store.orm
+    const cards = tx.orm
       .select()
       .from(s.material_flashcard_entries)
       .where(eq(s.material_flashcard_entries.version_id, id))
@@ -223,8 +231,12 @@ export function makeReads(resources: StoreResources) {
     return { ...base, kind: 'flashcards', content: { kind: 'flashcards', cards } };
   }
 
-  function latestVersion(id: MaterialId, status: typeof s.material_versions.$inferSelect.status) {
-    return store.orm
+  private latestVersion(
+    tx: Transaction,
+    id: MaterialId,
+    status: typeof s.material_versions.$inferSelect.status
+  ) {
+    return tx.orm
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .where(and(eq(s.material_versions.material_id, id), eq(s.material_versions.status, status)))
@@ -232,25 +244,25 @@ export function makeReads(resources: StoreResources) {
       .get();
   }
 
-  function readMaterial(id: MaterialId): MaterialDetailDto | null {
-    assertAvailable(id);
+  readMaterial(tx: Transaction, id: MaterialId): MaterialDetailDto | null {
+    this.assertAvailable(tx, id);
 
-    const row = store.orm.select().from(s.materials).where(eq(s.materials.id, id)).get();
+    const row = tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get();
 
     if (!row) return null;
 
-    const publishedRow = latestVersion(id, 'published');
+    const publishedRow = this.latestVersion(tx, id, 'published');
 
-    const draftRow = latestVersion(id, 'draft');
+    const draftRow = this.latestVersion(tx, id, 'draft');
 
-    const published = publishedRow ? readVersion(publishedRow.id) : null;
+    const published = publishedRow ? this.readVersion(tx, publishedRow.id) : null;
 
-    const draft = draftRow ? readVersion(draftRow.id) : null;
+    const draft = draftRow ? this.readVersion(tx, draftRow.id) : null;
 
     return {
       ...row,
       kind: materialKindSchema.parse(row.kind),
-      projectIds: store.orm
+      projectIds: tx.orm
         .select()
         .from(s.project_materials)
         .where(eq(s.project_materials.material_id, row.id))
@@ -262,24 +274,12 @@ export function makeReads(resources: StoreResources) {
     };
   }
 
-  function isPublished(
-    version: MaterialVersionDetailDto
-  ): version is MaterialVersionDetailDto & { status: 'published'; published_at: bigint } {
-    return version.status === 'published' && version.published_at !== null;
-  }
-
-  function isDraft(
-    version: MaterialVersionDetailDto
-  ): version is MaterialVersionDetailDto & { status: 'draft'; published_at: null } {
-    return version.status === 'draft' && version.published_at === null;
-  }
-
   /** Bounded collection reads: payloads are loaded only by detail endpoints. */
 
-  function readMaterialSummaries(ids: MaterialId[]): MaterialSummaryDto[] {
+  readMaterialSummaries(tx: Transaction, ids: MaterialId[]): MaterialSummaryDto[] {
     if (!ids.length) return [];
 
-    const rows = store.orm
+    const rows = tx.orm
       .select({
         material: s.materials,
         publishedId: sql<
@@ -302,7 +302,7 @@ export function makeReads(resources: StoreResources) {
     );
 
     const versions = versionIds.length
-      ? store.orm
+      ? tx.orm
           .select()
           .from(s.material_versions)
           .where(inArray(s.material_versions.id, versionIds))
@@ -324,7 +324,7 @@ export function makeReads(resources: StoreResources) {
           {
             ...r.material,
             kind: materialKindSchema.parse(r.material.kind),
-            projectIds: store.orm
+            projectIds: tx.orm
               .select()
               .from(s.project_materials)
               .where(eq(s.project_materials.material_id, r.material.id))
@@ -340,12 +340,4 @@ export function makeReads(resources: StoreResources) {
 
     return ids.map((id) => materialSummarySchema.parse(required(byMaterial.get(id))));
   }
-
-  return {
-    materialRow,
-    versionRow,
-    readVersion,
-    readMaterial,
-    readMaterialSummaries
-  };
 }

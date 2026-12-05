@@ -1,6 +1,7 @@
 /** @file Owns generation publication within this feature. */
 
-import type { resolvedContentInputSchema } from '@study/contracts';
+import { Injectable } from '@nestjs/common';
+import type { MaterialGenerationSnapshot, resolvedContentInputSchema } from '@study/contracts';
 import {
   StudyError,
   contentInputKey,
@@ -9,30 +10,27 @@ import {
 } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { eq } from '../core/database/index.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
 import { canonicalJson } from './decoders/edit-intent.decoder.ts';
 import { assertQuestionSpec, assertQuizConfig } from './decoders/question-spec.decoder.ts';
-import { makeGenerationQueries } from './material-generation-queries.repository.ts';
-import { makeSetCitations } from './material-library.repository.ts';
+import { MaterialCitationsRepository } from './material-citations.repository.ts';
+import { MaterialGenerationRepository } from './material-generation.repository.ts';
 import { required } from './material-reads.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
-import { makeWrites } from './material-writes.repository.ts';
+import { MaterialWritesRepository } from './material-writes.repository.ts';
 
-export function makeGenerationPublication(resources: StoreResources) {
-  const { db } = resources;
-  const { createMaterial, publish } = makeWrites(resources);
-  const {
-    readGeneration,
-    assertActiveScope,
-    assertGenerationEvent,
-    assertNotCancelled,
-    validateInputs
-  } = makeGenerationQueries(resources);
-  const setCitations = makeSetCitations(resources);
+@Injectable()
+export class MaterialGenerationPublicationRepository {
+  constructor(
+    private readonly generation: MaterialGenerationRepository,
+    private readonly writes: MaterialWritesRepository,
+    private readonly citations: MaterialCitationsRepository
+  ) {}
 
-  function publishGeneration(
+  publishGeneration(
+    tx: Transaction,
     input: z.output<typeof materialGenerationPublicationSchema> & {
       inputSnapshots: readonly z.output<typeof resolvedContentInputSchema>[];
     }
@@ -58,7 +56,7 @@ export function makeGenerationPublication(resources: StoreResources) {
       .digest('hex');
 
     const row = required(
-      db.orm
+      tx.orm
         .select()
         .from(s.material_generation_requests)
         .where(eq(s.material_generation_requests.id, value.requestId))
@@ -72,13 +70,9 @@ export function makeGenerationPublication(resources: StoreResources) {
       return { versionId: row.result_version_id, event: null };
     }
 
-    const request = required(readGeneration(value.requestId));
+    const request = required(this.generation.readGeneration(tx, value.requestId));
 
-    assertNotCancelled(request);
-
-    assertActiveScope(request);
-
-    validateInputs(request);
+    this.generation.assertReady(tx, request);
 
     assertGenerationContent(request, value);
 
@@ -86,11 +80,15 @@ export function makeGenerationPublication(resources: StoreResources) {
       resolveGenerationCitation(request, citation, input.inputSnapshots)
     );
 
-    const event = assertGenerationEvent(request, value.generationEventId ?? request.id);
+    const event = this.generation.assertGenerationEvent(
+      tx,
+      request,
+      value.generationEventId ?? request.id
+    );
 
-    const result = createGenerationOutput(request, value, resolved);
+    const result = this.createGenerationOutput(tx, request, value, resolved);
 
-    db.orm
+    tx.orm
       .update(s.material_generation_requests)
       .set({
         result_version_id: result.versionId,
@@ -105,8 +103,9 @@ export function makeGenerationPublication(resources: StoreResources) {
     };
   }
 
-  function createGenerationOutput(
-    request: NonNullable<ReturnType<typeof readGeneration>>,
+  private createGenerationOutput(
+    tx: Transaction,
+    request: MaterialGenerationSnapshot,
     value: z.output<typeof materialGenerationPublicationSchema>,
     resolved: ReturnType<typeof resolveGenerationCitation>[]
   ) {
@@ -118,13 +117,13 @@ export function makeGenerationPublication(resources: StoreResources) {
       publish: false
     };
 
-    const material = createMaterial({
+    const material = this.writes.createMaterial(tx, {
       ...versionInput,
       projectId: request.projectId,
       title: request.autoTitle ? required(value.title) : request.title
     });
 
-    db.orm
+    tx.orm
       .update(s.material_versions)
       .set({
         creator: 'agent',
@@ -134,68 +133,66 @@ export function makeGenerationPublication(resources: StoreResources) {
       .where(eq(s.material_versions.id, material.version.id))
       .run();
 
-    setCitations({ id: material.version.id, citations: resolved });
+    this.citations.setCitations(tx, { id: material.version.id, citations: resolved });
 
-    publish(material.version.id);
+    this.writes.publish(tx, material.version.id);
 
     return { versionId: material.version.id, materialId: material.id };
   }
+}
 
-  function resolveGenerationCitation(
-    request: NonNullable<ReturnType<typeof readGeneration>>,
-    citation: z.output<typeof materialGenerationPublicationSchema>['citations'][number],
-    snapshots: readonly z.output<typeof resolvedContentInputSchema>[]
-  ) {
-    const key = contentInputKey(citation.input);
-    const selected = snapshots.find((snapshot) => contentInputKey(snapshot.input) === key);
+function resolveGenerationCitation(
+  request: MaterialGenerationSnapshot,
+  citation: z.output<typeof materialGenerationPublicationSchema>['citations'][number],
+  snapshots: readonly z.output<typeof resolvedContentInputSchema>[]
+) {
+  const key = contentInputKey(citation.input);
+  const selected = snapshots.find((snapshot) => contentInputKey(snapshot.input) === key);
 
-    if (!selected || !request.inputs.some((input) => contentInputKey(input) === key))
-      throw new StudyError('invalid_input', 'Citation is outside exact learning inputs');
+  if (!selected || !request.inputs.some((input) => contentInputKey(input) === key))
+    throw new StudyError('invalid_input', 'Citation is outside exact learning inputs');
 
-    const block = selected.document.blocks[citation.blockOrdinal];
+  const block = selected.document.blocks[citation.blockOrdinal];
 
-    if (!block || !block.text.includes(citation.quote))
-      throw new StudyError('invalid_input', 'Citation does not match its exact source block');
+  if (!block || !block.text.includes(citation.quote))
+    throw new StudyError('invalid_input', 'Citation does not match its exact source block');
 
-    if (
-      citation.target &&
-      (citation.target.blockId !== block.id ||
-        !validBlockTextRange(selected.document, citation.target) ||
-        !block.text.slice(citation.target.start, citation.target.end).includes(citation.quote))
-    )
-      throw new StudyError(
-        'invalid_input',
-        'Citation target does not match its exact source passage'
-      );
+  if (
+    citation.target &&
+    (citation.target.blockId !== block.id ||
+      !validBlockTextRange(selected.document, citation.target) ||
+      !block.text.slice(citation.target.start, citation.target.end).includes(citation.quote))
+  )
+    throw new StudyError(
+      'invalid_input',
+      'Citation target does not match its exact source passage'
+    );
 
-    return {
-      marker: citation.marker,
-      input: citation.input,
-      anchor: block.anchor,
-      target: citation.target,
-      quote: citation.quote
-    };
-  }
+  return {
+    marker: citation.marker,
+    input: citation.input,
+    anchor: block.anchor,
+    target: citation.target,
+    quote: citation.quote
+  };
+}
 
-  function assertGenerationContent(
-    request: NonNullable<ReturnType<typeof readGeneration>>,
-    value: z.output<typeof materialGenerationPublicationSchema>
-  ) {
-    if (request.autoTitle && value.title === undefined)
-      throw new StudyError('invalid_input', 'Automatic generation requires a title');
+function assertGenerationContent(
+  request: MaterialGenerationSnapshot,
+  value: z.output<typeof materialGenerationPublicationSchema>
+) {
+  if (request.autoTitle && value.title === undefined)
+    throw new StudyError('invalid_input', 'Automatic generation requires a title');
 
-    assertQuestionSpec(request.questionSpec, value.content);
-    assertQuizConfig(request.quizConfig, value.content);
+  assertQuestionSpec(request.questionSpec, value.content);
+  assertQuizConfig(request.quizConfig, value.content);
 
-    if (value.content.kind !== request.kind)
-      throw new StudyError('invalid_input', 'Generation kind mismatch');
+  if (value.content.kind !== request.kind)
+    throw new StudyError('invalid_input', 'Generation kind mismatch');
 
-    if (value.citations.length === 0)
-      throw new StudyError('invalid_input', 'Generated content must cite captured evidence');
+  if (value.citations.length === 0)
+    throw new StudyError('invalid_input', 'Generated content must cite captured evidence');
 
-    if (new Set(value.citations.map((c) => c.marker)).size !== value.citations.length)
-      throw new StudyError('invalid_input', 'Duplicate citation markers');
-  }
-
-  return { publishGeneration };
+  if (new Set(value.citations.map((c) => c.marker)).size !== value.citations.length)
+    throw new StudyError('invalid_input', 'Duplicate citation markers');
 }

@@ -1,8 +1,9 @@
 import type { ContentInput, MaterialVersionId } from '@study/contracts';
-import { eq } from 'drizzle-orm';
+import { asc, eq, getTableColumns } from 'drizzle-orm';
 
 import type { Transaction } from './database.service.ts';
 import {
+  material_quiz_choices as choices,
   material_quiz_open_answers as answers,
   material_quiz_questions as questions
 } from './schema/learning-content.ts';
@@ -16,6 +17,17 @@ export function contentInputColumns(input: ContentInput) {
     source_revision: input.kind === 'source' ? input.revision : null,
     source_snapshot_id: input.kind === 'source' ? input.snapshotId : null
   };
+}
+
+/** Reads the authored choices of a version in their order within each question. */
+export function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId) {
+  return tx.orm
+    .select(getTableColumns(choices))
+    .from(choices)
+    .innerJoin(questions, eq(questions.id, choices.question_id))
+    .where(eq(questions.version_id, versionId))
+    .orderBy(asc(choices.question_id), asc(choices.position))
+    .all();
 }
 
 export function quizReferenceAnswers(

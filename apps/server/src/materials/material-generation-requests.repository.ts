@@ -1,39 +1,45 @@
 /** @file Owns generation requests within this feature. */
 
+import { Injectable } from '@nestjs/common';
 import type { ErrorKind } from '@study/contracts';
-import { StudyError, materialGenerationInputSchema } from '@study/contracts';
+import {
+  StudyError,
+  materialGenerationInputSchema,
+  materialGenerationPayloadSchema
+} from '@study/contracts';
 import type { z } from 'zod';
 
+import { Clock } from '../core/clock/clock.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { eq } from '../core/database/index.ts';
-import { codec, makeGenerationQueries } from './material-generation-queries.repository.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { stringify } from '../core/workflows/schema-json.service.ts';
+import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
+import { MaterialGenerationRepository } from './material-generation.repository.ts';
 import { required } from './material-reads.repository.ts';
-import { unixSeconds as now } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
-export function makeGenerationRequests(resources: StoreResources) {
-  const { db, clock } = resources;
+@Injectable()
+export class MaterialGenerationRequestsRepository {
+  constructor(
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService,
+    private readonly generation: MaterialGenerationRepository,
+    private readonly exact: MaterialExactInputsRepository
+  ) {}
 
-  const {
-    readGeneration,
-    exact,
-    assertActiveScope,
-    assertGenerationEvent,
-    assertNotCancelled,
-    validateInputs
-  } = makeGenerationQueries(resources);
-
-  function requestGenerationOnce(value: {
-    requestId: string;
-    request: z.output<typeof materialGenerationInputSchema>;
-  }) {
+  requestGenerationOnce(
+    tx: Transaction,
+    value: {
+      requestId: string;
+      request: z.output<typeof materialGenerationInputSchema>;
+    }
+  ) {
     const request = materialGenerationInputSchema.parse(value.request);
 
-    const existing = readGeneration(value.requestId);
+    const existing = this.generation.readGeneration(tx, value.requestId);
 
     if (existing) {
-      const same = (left: unknown, right: unknown) => Bun.deepEquals(left, right);
-
       const canonical = (input: typeof request) => ({
         projectId: input.projectId,
         title: input.title,
@@ -46,81 +52,57 @@ export function makeGenerationRequests(resources: StoreResources) {
         quizConfig: input.quizConfig
       });
 
-      if (!same(canonical(existing), canonical(request)))
+      if (!Bun.deepEquals(canonical(existing), canonical(request)))
         throw new StudyError('invalid_input', 'Generation request key has different intent');
 
       return { request: { id: existing.id, ...request }, created: false };
     }
 
     return {
-      request: requestGeneration({ requestId: value.requestId, request }),
+      request: this.requestGeneration(tx, { requestId: value.requestId, request }),
       created: true
     };
   }
 
-  function requestGeneration(value: {
-    requestId: string;
-    request: z.output<typeof materialGenerationInputSchema>;
-  }) {
+  requestGeneration(
+    tx: Transaction,
+    value: {
+      requestId: string;
+      request: z.output<typeof materialGenerationInputSchema>;
+    }
+  ) {
     const request = materialGenerationInputSchema.parse(value.request);
 
-    assertActiveScope(request);
+    this.generation.assertActiveScope(tx, request);
 
-    const { title, autoTitle, kind, instruction, scopeId, questionSpec, quizConfig } = request;
-
-    db.orm
+    tx.orm
       .insert(s.material_generation_requests)
       .values({
         id: value.requestId,
         project_id: request.projectId ?? null,
-        payload: codec.encode({
-          title,
-          autoTitle,
-          kind,
-          instruction,
-          scopeId,
-          questionSpec,
-          quizConfig,
-          inputs: request.inputs
-        }),
-        created_at: now(clock)
+        payload: stringify(materialGenerationPayloadSchema.parse(request)),
+        created_at: this.clock.unixSeconds()
       })
       .run();
 
-    exact.insertInputs({ kind: 'request', id: value.requestId }, request.inputs);
+    this.exact.insertInputs(tx, { kind: 'request', id: value.requestId }, request.inputs);
 
     return { id: value.requestId, ...request };
   }
 
-  function generationContext(requestId: string, eventId?: string, verifyOnly = false) {
-    const request = readGeneration(requestId);
+  prepareGenerationRetry(tx: Transaction, value: { requestId: string; retryId: string }) {
+    const request = required(this.generation.readGeneration(tx, value.requestId));
 
-    if (request && eventId !== undefined) assertGenerationEvent(request, eventId);
+    if (request.resultVersionId === null) this.generation.assertNotCancelled(request);
 
-    if (request && request.resultVersionId === null && !verifyOnly) {
-      assertNotCancelled(request);
-
-      assertActiveScope(request);
-
-      validateInputs(request);
-    }
-
-    return request;
-  }
-
-  function prepareGenerationRetry(value: { requestId: string; retryId: string }) {
-    const request = required(readGeneration(value.requestId));
-
-    if (request.resultVersionId === null) assertNotCancelled(request);
-
-    const existing = db.orm
+    const existing = tx.orm
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, value.retryId))
       .get();
 
     if (existing) {
-      assertGenerationEvent(request, value.retryId);
+      this.generation.assertGenerationEvent(tx, request, value.retryId);
 
       if (value.retryId === value.requestId)
         throw new StudyError('invalid_input', 'Retry key is the original request');
@@ -130,34 +112,33 @@ export function makeGenerationRequests(resources: StoreResources) {
 
     if (request.resultVersionId !== null) return { request, created: false };
 
-    assertNotCancelled(request);
-
-    assertActiveScope(request);
-
-    validateInputs(request);
+    this.generation.assertReady(tx, request);
 
     return { request, created: true };
   }
 
-  function prepareGenerationFailure(value: {
-    requestId: string;
-    generationEventId: string;
-    errorKind: ErrorKind;
-  }) {
-    const request = required(readGeneration(value.requestId));
+  prepareGenerationFailure(
+    tx: Transaction,
+    value: {
+      requestId: string;
+      generationEventId: string;
+      errorKind: ErrorKind;
+    }
+  ) {
+    const request = required(this.generation.readGeneration(tx, value.requestId));
 
-    const event = assertGenerationEvent(request, value.generationEventId);
+    const event = this.generation.assertGenerationEvent(tx, request, value.generationEventId);
 
     const failureId = `material-generation-failed/${new Bun.CryptoHasher('sha256').update(value.generationEventId).digest('hex')}`;
 
-    const row = db.orm
+    const row = tx.orm
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, failureId))
       .get();
 
     if (row) {
-      const existing = resources.decodeEvent(row.payload);
+      const existing = this.outbox.decode(row.payload);
 
       if (
         existing.type !== 'MaterialGenerationFailed' ||
@@ -172,12 +153,4 @@ export function makeGenerationRequests(resources: StoreResources) {
 
     return { request, event, failureId, created: !row && request.resultVersionId === null };
   }
-
-  return {
-    generationContext,
-    prepareGenerationRetry,
-    prepareGenerationFailure,
-    requestGeneration,
-    requestGenerationOnce
-  };
 }

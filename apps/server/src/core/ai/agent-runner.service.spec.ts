@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
 import { Clock } from '../clock/clock.service.ts';
-import { StudyConfigModule } from '../config/config.module.ts';
+import { studyConfig } from '../config/study-options.ts';
 import { DatabaseModule } from '../database/database.module.ts';
 import { HttpFetch } from '../http/http-fetch.service.ts';
 import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
@@ -213,7 +213,7 @@ describe('AgentRunner', () => {
 
     @Global()
     @Module({
-      imports: [StudyConfigModule.forRoot({ databasePath: path }), DatabaseModule],
+      imports: [studyConfig({ databasePath: path }), DatabaseModule],
       providers: [Clock, HttpFetch],
       exports: [Clock, HttpFetch, DatabaseModule]
     })

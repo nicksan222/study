@@ -18,8 +18,6 @@ export const unarchiveInputSchema = materialInputSchema;
 
 export const materialVersionInputSchema = z.object({ id: materialVersionIdSchema });
 
-export const publishVersionInputSchema = materialVersionInputSchema;
-
 export const materialsInputSchema = z.object({
   limit,
   cursor: materialIdSchema.optional(),
@@ -46,7 +44,7 @@ export const materialVersionsInputSchema = z.object({
 
 export type MaterialVersionsInput = z.infer<typeof materialVersionsInputSchema>;
 
-export const citationsInputSchema = z.object({
+const citationsInputSchema = z.object({
   id: materialVersionIdSchema,
   limit,
   cursor: citationMarkerSchema.optional()

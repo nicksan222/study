@@ -1,28 +1,60 @@
-/** @file Proves exact generation ownership for accepted deletion and history scopes. */
+/** @file Claims and retires generation data for accepted material deletions and history prunes. */
 
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
-import { materialIdSchema, materialVersionIdSchema } from '@study/contracts';
-import { z } from 'zod';
+import type { MaterialId, MaterialVersionId } from '@study/contracts';
 
-import { eq, inArray } from '../core/database/index.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { and, eq, inArray, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
-import { makeGenerationRetirement } from './material-generation-retirement.repository.ts';
-import { bindStore } from './material-store-resources.repository.ts';
 
-const deletionScopeSchema = z.object({ kind: z.literal('deletion'), id: materialIdSchema });
+type DeletionScope = { kind: 'deletion'; id: MaterialId };
 
-const historyScopeSchema = z.object({ kind: z.literal('history'), id: z.string() });
+type HistoryScope = { kind: 'history'; id: string };
 
-const prepareSchema = z.union([
-  deletionScopeSchema,
-  historyScopeSchema.extend({ versionIds: z.array(materialVersionIdSchema) })
-]);
+type RetirementScope = DeletionScope | HistoryScope;
 
-export const MaterialGenerationCleanupStore = bindStore((resources) => {
-  const { db } = resources;
-  const retirement = makeGenerationRetirement(resources);
+type PrepareScope = DeletionScope | (HistoryScope & { versionIds: readonly MaterialVersionId[] });
 
-  function selectedVersions(scope: z.output<typeof prepareSchema>) {
+@Injectable()
+export class MaterialGenerationCleanupRepository {
+  prepare(db: Transaction, scope: PrepareScope): void {
+    const requests = this.affectedRequests(db, this.selectedVersions(db, scope));
+
+    for (const request of requests) {
+      const owner =
+        scope.kind === 'deletion'
+          ? this.deletionOwner(db, request.id)
+          : this.historyOwner(db, request.id);
+
+      if (owner) {
+        if (owner.kind === 'generation' && owner.completed && this.isScrubbed(db, request.id))
+          continue;
+
+        throw new StudyError('invalid_input', 'Cleanup overlaps generation ownership');
+      }
+
+      this.retainRequest(db, scope, request.id);
+    }
+  }
+
+  scrub(db: Transaction, scope: RetirementScope): void {
+    const owners =
+      scope.kind === 'deletion' ? s.material_deletion_requests : s.material_history_requests;
+    const predicate =
+      scope.kind === 'deletion'
+        ? eq(s.material_deletion_requests.deletion_id, scope.id)
+        : eq(s.material_history_requests.operation_id, scope.id);
+    const requests = db.orm
+      .select({ requestId: owners.request_id })
+      .from(owners)
+      .where(and(predicate, eq(owners.kind, 'generation')))
+      .all();
+
+    for (const request of requests) this.scrubRequest(db, request.requestId);
+  }
+
+  private selectedVersions(db: Transaction, scope: PrepareScope) {
     if (scope.kind === 'history') return scope.versionIds;
 
     const members = db.orm
@@ -38,7 +70,7 @@ export const MaterialGenerationCleanupStore = bindStore((resources) => {
       .map((version) => version.id);
   }
 
-  function deletionOwner(requestId: string) {
+  private deletionOwner(db: Transaction, requestId: string) {
     const owner = db.orm
       .select({
         kind: s.material_deletion_requests.kind,
@@ -61,7 +93,7 @@ export const MaterialGenerationCleanupStore = bindStore((resources) => {
     );
   }
 
-  function historyOwner(requestId: string) {
+  private historyOwner(db: Transaction, requestId: string) {
     const owner = db.orm
       .select({
         kind: s.material_history_requests.kind,
@@ -78,33 +110,83 @@ export const MaterialGenerationCleanupStore = bindStore((resources) => {
     return owner && { kind: owner.kind, completed: owner.status === 'completed' };
   }
 
-  function prepare(scope: z.output<typeof prepareSchema>) {
-    const requests = retirement.affectedRequests(selectedVersions(scope));
-    const ownedIds: string[] = [];
+  private affectedRequests(db: Transaction, versionIds: readonly MaterialVersionId[]) {
+    const requests = db.orm
+      .select({ id: s.material_versions.generation_request_id })
+      .from(s.material_versions)
+      .where(inArray(s.material_versions.id, versionIds))
+      .all()
+      .flatMap((row) => (row.id === null ? [] : [row.id]));
 
-    for (const request of requests) {
-      const owner =
-        scope.kind === 'deletion' ? deletionOwner(request.id) : historyOwner(request.id);
-
-      if (owner) {
-        if (owner.kind === 'generation' && owner.completed && retirement.isScrubbed(request.id))
-          continue;
-
-        throw new StudyError('invalid_input', 'Cleanup overlaps generation ownership');
-      }
-
-      retirement.retainRequest(scope, request.id);
-      ownedIds.push(request.id);
-    }
-
-    return ownedIds;
+    return db.orm
+      .select()
+      .from(s.material_generation_requests)
+      .where(inArray(s.material_generation_requests.id, requests))
+      .all();
   }
 
-  return {
-    queries: {},
-    mutations: {
-      prepare: prepare,
-      scrub: retirement.scrubOwnedRequests
+  private isScrubbed(db: Transaction, requestId: string) {
+    const request = db.orm
+      .select()
+      .from(s.material_generation_requests)
+      .where(eq(s.material_generation_requests.id, requestId))
+      .get();
+
+    const input = db.orm
+      .select()
+      .from(s.material_evidence_inputs)
+      .where(eq(s.material_evidence_inputs.request_id, requestId))
+      .get();
+
+    return (
+      request?.payload === '{}' &&
+      request.cancelled &&
+      request.result_version_id === null &&
+      request.result_hash === null &&
+      input === undefined
+    );
+  }
+
+  private scrubRequest(db: Transaction, requestId: string): void {
+    db.orm
+      .update(s.material_versions)
+      .set({ instruction: null })
+      .where(
+        and(
+          eq(s.material_versions.generation_request_id, requestId),
+          sql`${s.material_versions.instruction} IS (SELECT json_extract(payload,'$.instruction') FROM material_generation_requests WHERE id=${requestId})`
+        )
+      )
+      .run();
+
+    db.orm
+      .update(s.material_generation_requests)
+      .set({
+        payload: '{}',
+        cancelled: true,
+        result_version_id: null,
+        result_hash: null
+      })
+      .where(eq(s.material_generation_requests.id, requestId))
+      .run();
+
+    db.orm
+      .delete(s.material_evidence_inputs)
+      .where(eq(s.material_evidence_inputs.request_id, requestId))
+      .run();
+  }
+
+  private retainRequest(db: Transaction, scope: RetirementScope, requestId: string): void {
+    if (scope.kind === 'deletion') {
+      db.orm
+        .insert(s.material_deletion_requests)
+        .values({ request_id: requestId, deletion_id: scope.id, kind: 'generation' })
+        .run();
+    } else {
+      db.orm
+        .insert(s.material_history_requests)
+        .values({ request_id: requestId, operation_id: scope.id, kind: 'generation' })
+        .run();
     }
-  };
-});
+  }
+}

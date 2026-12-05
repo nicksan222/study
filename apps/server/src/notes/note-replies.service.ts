@@ -37,7 +37,7 @@ import { generationRetired } from './notes.repository.ts';
 import { noteDeleting } from './notes.repository.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { assertSnapshotAttachments } from './reply-attachments.repository.ts';
-import { captureReply } from './reply-capture.repository.ts';
+import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { generationMatches } from './reply-identity.repository.ts';
 import { publishReply } from './reply-publication.repository.ts';
 import {
@@ -98,6 +98,7 @@ function automaticConversionInput(message: ChatMessage) {
 export class NoteRepliesService {
   constructor(
     private readonly repository: NotesRepository,
+    private readonly captures: ReplyCaptureRepository,
     private readonly authoring: NoteAuthoringRepository,
     private readonly context: NoteContextService,
     private readonly clock: Clock,
@@ -186,7 +187,7 @@ export class NoteRepliesService {
     input: ReplyRequestInput & { requestId: string; context?: RunSelectionContext },
     target?: ReplyGeneration & { messageId: MessageId }
   ) {
-    const snapshot = captureReply(tx, this.repository, this.clock.unixSeconds(), input, target);
+    const snapshot = this.captures.capture(tx, input, target);
     const receipt = replyRequestSchema.parse(snapshot);
 
     this.emit(tx, receipt, target && target.origin !== 'answer' ? 'rewrite' : 'reply');

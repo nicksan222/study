@@ -97,6 +97,9 @@ test.browser.stable(
       ready: async () => {
         await expect(editor).toHaveText(updated, { useInnerText: true });
         await expect(
+          page.getByRole('status').filter({ hasText: copy.NoteAutosaved })
+        ).toBeVisible();
+        await expect(
           page.getByText(updated.split('\n\n').at(-1)!, { exact: true })
         ).toBeInViewport();
       }

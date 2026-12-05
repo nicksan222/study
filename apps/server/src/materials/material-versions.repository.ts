@@ -1,23 +1,28 @@
-/** @file Builds materials versions queries and mutations with bound store resources. */
+/** @file Reads material versions and their availability after history pruning. */
 
-import * as input from '@study/contracts';
+import { Injectable } from '@nestjs/common';
+import type { MaterialVersionId, MaterialVersionsInput } from '@study/contracts';
 import { StudyError, materialVersionSummarySchema } from '@study/contracts';
-import type { z } from 'zod';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, desc, eq, lt } from '../core/database/index.ts';
-import { makeReads, required } from './material-reads.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import { MaterialReadsRepository, required } from './material-reads.repository.ts';
 
-export function makeMaterialVersionsStore(resources: StoreResources) {
-  const { db: store } = resources;
-  const { materialRow, readVersion } = makeReads(resources);
-  const listVersions = (value: z.output<typeof input.materialVersionsInputSchema>) => {
-    materialRow(value.materialId);
+@Injectable()
+export class MaterialVersionsRepository {
+  constructor(private readonly reads: MaterialReadsRepository) {}
+
+  materialVersion(tx: Transaction, value: { id: MaterialVersionId }) {
+    return required(this.reads.readVersion(tx, value.id));
+  }
+
+  materialVersions(tx: Transaction, value: MaterialVersionsInput) {
+    this.reads.materialRow(tx, value.materialId);
 
     if (
       value.cursor !== undefined &&
-      store.orm
+      tx.orm
         .select()
         .from(s.material_versions)
         .where(eq(s.material_versions.id, value.cursor))
@@ -25,7 +30,7 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
     )
       throw new StudyError('invalid_input', 'Invalid version cursor');
 
-    const rows = store.orm
+    const rows = tx.orm
         .select()
         .from(s.material_versions)
         .where(
@@ -42,7 +47,7 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
     return {
       items: page.map((v) =>
         materialVersionSummarySchema.parse(
-          store.orm
+          tx.orm
             .select()
             .from(s.material_history_members)
             .where(eq(s.material_history_members.version_id, v.id))
@@ -53,14 +58,5 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
       ),
       nextCursor: rows.length > value.limit ? page.at(-1)!.id : null
     };
-  };
-
-  return {
-    queries: {
-      materialVersion: (value: z.output<typeof input.materialVersionInputSchema>) =>
-        required(readVersion(value.id)),
-      materialVersions: listVersions
-    },
-    mutations: {}
-  };
+  }
 }

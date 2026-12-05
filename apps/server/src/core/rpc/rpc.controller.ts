@@ -1,16 +1,17 @@
 import { All, Controller, Req, Res } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/node';
 import { StudyError, wireJsonSerializers } from '@study/contracts';
 
-import { toORPCError } from './failures.ts';
+import { throwRpcFailure } from './failures.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
 
 type NodeRequest = Parameters<RPCHandler<Record<never, never>>['handle']>[0];
 
 type NodeResponse = Parameters<RPCHandler<Record<never, never>>['handle']>[1];
 
-/** Serves every contract procedure over oRPC's HTTP protocol under `/rpc`. */
+/** The browser's RPCLink needs RPCHandler's wire codec. Nest's @Implement uses the OpenAPI codec. */
 @Controller('rpc')
 export class RpcController implements OnModuleInit {
   private handler!: RPCHandler<Record<never, never>>;
@@ -18,17 +19,9 @@ export class RpcController implements OnModuleInit {
   constructor(private readonly routes: RpcRouterService) {}
 
   onModuleInit(): void {
-    this.handler = new RPCHandler(this.routes.router, {
+    this.handler = new RPCHandler(this.routes.build(), {
       customJsonSerializers: wireJsonSerializers,
-      clientInterceptors: [
-        async ({ next }) => {
-          try {
-            return await next();
-          } catch (error) {
-            throw toORPCError(error);
-          }
-        }
-      ]
+      clientInterceptors: [onError(throwRpcFailure)]
     });
   }
 

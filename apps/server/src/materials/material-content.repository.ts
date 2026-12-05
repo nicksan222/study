@@ -1,37 +1,41 @@
 /** @file Persists canonical quiz and flashcard bodies for learning versions. */
 
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import { identifyMatchingPair } from '@study/contracts';
 import { quizOrderingItemIdSchema } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 import type { MaterialContentInput } from '@study/contracts';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
 /** Persist version-owned content bodies inside the caller transaction. */
-export function makeContent({ db: store }: StoreResources) {
-  function insertContent(
+@Injectable()
+export class MaterialContentRepository {
+  insertContent(
+    tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     content: MaterialContentInput
   ) {
     switch (content.kind) {
       case 'quiz':
-        insertQuiz(version, content);
+        this.insertQuiz(tx, version, content);
         break;
       case 'flashcards':
-        insertFlashcards(version, content);
+        this.insertFlashcards(tx, version, content);
         break;
     }
   }
 
   /** Allocate independent matching identities when persisting canonical question definitions. */
-  function insertQuiz(
+  private insertQuiz(
+    tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'quiz' }>
   ) {
-    const db = store.orm,
+    const db = tx.orm,
       id = version.id;
 
     db.insert(s.material_quiz_versions)
@@ -96,11 +100,12 @@ export function makeContent({ db: store }: StoreResources) {
     });
   }
 
-  function insertFlashcards(
+  private insertFlashcards(
+    tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'flashcards' }>
   ) {
-    const db = store.orm,
+    const db = tx.orm,
       id = version.id;
 
     db.insert(s.material_flashcard_versions)
@@ -149,8 +154,8 @@ export function makeContent({ db: store }: StoreResources) {
   }
 
   /** Removes dependent content while retaining the version identity and its ownership guards. */
-  function removeContent(id: MaterialVersionId) {
-    const db = store.orm;
+  removeContent(tx: Transaction, id: MaterialVersionId) {
+    const db = tx.orm;
 
     db.delete(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, id))
@@ -181,6 +186,4 @@ export function makeContent({ db: store }: StoreResources) {
     for (const table of [s.material_quiz_versions, s.material_flashcard_versions])
       db.delete(table).where(eq(table.version_id, id)).run();
   }
-
-  return { insertContent, removeContent };
 }

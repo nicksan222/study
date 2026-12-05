@@ -61,7 +61,18 @@ import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
+import { MaterialBackupRepository } from './material-backup.repository.ts';
+import { MaterialCitationsRepository } from './material-citations.repository.ts';
+import { MaterialExportRepository } from './material-export.repository.ts';
+import { MaterialGenerationHistoryRepository } from './material-generation-history.repository.ts';
+import { MaterialGenerationPublicationRepository } from './material-generation-publication.repository.ts';
+import { MaterialGenerationRequestsRepository } from './material-generation-requests.repository.ts';
+import { MaterialGenerationRepository } from './material-generation.repository.ts';
+import { MaterialListRepository } from './material-list.repository.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
+import { MaterialVersionsRepository } from './material-versions.repository.ts';
+import { MaterialWritesRepository } from './material-writes.repository.ts';
 import { MaterialsRepository } from './materials.repository.ts';
 
 const changes = ['materials'] as const;
@@ -136,6 +147,17 @@ export class MaterialsService implements NoteMaterialLinks {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: MaterialsRepository,
+    private readonly writes: MaterialWritesRepository,
+    private readonly materialCitations: MaterialCitationsRepository,
+    private readonly materialVersions: MaterialVersionsRepository,
+    private readonly materialList: MaterialListRepository,
+    private readonly materialReads: MaterialReadsRepository,
+    private readonly backups: MaterialBackupRepository,
+    private readonly exports: MaterialExportRepository,
+    private readonly generation: MaterialGenerationRepository,
+    private readonly generationRequests: MaterialGenerationRequestsRepository,
+    private readonly generationPublication: MaterialGenerationPublicationRepository,
+    private readonly generationHistory: MaterialGenerationHistoryRepository,
     private readonly outbox: OutboxService,
     private readonly retirement: WorkflowRetirementService,
     private readonly control: WorkflowControlService,
@@ -149,33 +171,40 @@ export class MaterialsService implements NoteMaterialLinks {
   // Library
 
   get(input: { id: MaterialId }): MaterialDetailDto {
-    return this.database.read((tx) => this.repository.stores(tx).library.material(input));
+    return this.database.read((tx) => this.materialReads.readMaterial(tx, input.id)!);
   }
 
   list(input: MaterialsInput): MaterialPage {
-    return this.database.read((tx) => this.repository.stores(tx).library.materials(input));
+    return this.database.read((tx) => this.materialList.list(tx, input));
   }
 
   count(input: MaterialCountInput): bigint {
-    return this.database.read((tx) => this.repository.stores(tx).library.count(input));
+    return this.database.read((tx) => this.materialList.count(tx, input));
   }
 
   version(input: { id: MaterialVersionId }): MaterialVersionDetailDto {
-    return this.database.read((tx) => this.repository.stores(tx).versions.materialVersion(input));
+    return this.database.read((tx) => this.materialVersions.materialVersion(tx, input));
   }
 
   versions(input: MaterialVersionsInput): MaterialVersionPage {
-    return this.database.read((tx) => this.repository.stores(tx).versions.materialVersions(input));
+    return this.database.read((tx) => this.materialVersions.materialVersions(tx, input));
   }
 
   citations(input: MaterialCitationsInput): MaterialCitationPage {
-    return this.database.read((tx) => this.repository.stores(tx).citations.citations(input));
+    return this.database.read((tx) => this.materialCitations.citations(tx, input));
   }
 
   create(input: CreateMaterialInput): MaterialDetailDto {
     return this.database.transaction(changes, (tx) => {
       this.validateContentInputsInTransaction(tx, input.inputs ?? [], input.projectId);
-      const result = this.repository.stores(tx).library.create(input);
+
+      if ('sourceId' in input.content)
+        throw new StudyError(
+          'invalid_input',
+          'Source acquisition already registers its library material'
+        );
+
+      const result = this.writes.createMaterial(tx, input);
 
       this.published(tx, result.version);
 
@@ -186,7 +215,7 @@ export class MaterialsService implements NoteMaterialLinks {
   createVersion(input: CreateMaterialVersionInput): MaterialVersionDetailDto {
     return this.database.transaction(changes, (tx) => {
       this.validateContentInputsInTransaction(tx, input.inputs ?? []);
-      const result = this.repository.stores(tx).library.createVersion(input);
+      const result = this.writes.createVersion(tx, input);
 
       this.published(tx, result);
 
@@ -195,23 +224,20 @@ export class MaterialsService implements NoteMaterialLinks {
   }
 
   archive(input: { id: MaterialId }): MaterialDetailDto {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).library.archive(input)
-    );
+    return this.database.transaction(changes, (tx) => this.writes.setArchived(tx, input.id, true));
   }
 
   unarchive(input: { id: MaterialId }): MaterialDetailDto {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).library.unarchive(input)
-    );
+    return this.database.transaction(changes, (tx) => this.writes.setArchived(tx, input.id, false));
   }
 
   publishVersion(input: { id: MaterialVersionId }): MaterialVersionDetailDto {
     return this.database.transaction(changes, (tx) => {
-      const stores = this.repository.stores(tx);
-
-      this.validateContentInputsInTransaction(tx, stores.versions.materialVersion(input).inputs);
-      const result = stores.library.publishVersion(input);
+      this.validateContentInputsInTransaction(
+        tx,
+        this.materialVersions.materialVersion(tx, input).inputs
+      );
+      const result = this.writes.publishVersion(tx, input);
 
       this.published(tx, result);
 
@@ -223,7 +249,7 @@ export class MaterialsService implements NoteMaterialLinks {
     return this.database.transaction(changes, (tx) => {
       for (const citation of input.citations) this.assertCitation(tx, citation);
 
-      return this.repository.stores(tx).library.setCitations(input);
+      return this.materialCitations.setCitations(tx, input);
     });
   }
 
@@ -232,19 +258,18 @@ export class MaterialsService implements NoteMaterialLinks {
   }
 
   attachInTransaction(tx: Transaction, input: AttachMaterialInput): AttachMaterialInput {
-    return this.repository.stores(tx).library.attach(input);
+    return this.writes.attach(tx, input);
   }
 
   exportMaterialVersion(input: ExportMaterialVersionInput): MaterialVersionFile {
     return this.database.read((tx) => {
-      const stores = this.repository.stores(tx);
-      const version = stores.versions.materialVersion({ id: input.id });
+      const version = this.materialVersions.materialVersion(tx, { id: input.id });
 
       exportBudget().consume(version);
       const budget = exportBudget();
 
       budget.consume({ version, citations: [] });
-      const { citations } = stores.exportCitations.exportCitationSnapshot({
+      const { citations } = this.exports.exportCitationSnapshot(tx, {
         id: input.id,
         budget: budget.remaining()
       });
@@ -278,7 +303,7 @@ export class MaterialsService implements NoteMaterialLinks {
 
   /** Every retained version still resolves its exact inputs and citations. */
   validateBackup(tx: Transaction): void {
-    for (const version of this.repository.stores(tx).backup.backupValidation()) {
+    for (const version of this.backups.backupValidation(tx)) {
       for (const input of version.inputs) this.readContentInput(tx, input, undefined, true);
 
       for (const citation of version.citations) this.assertCitation(tx, citation, true);
@@ -366,9 +391,8 @@ export class MaterialsService implements NoteMaterialLinks {
 
   activeMaterialGenerations(input: ActiveMaterialGenerationsInput): MaterialGenerationSnapshot[] {
     return this.database.read((tx) =>
-      this.repository
-        .stores(tx)
-        .activeGenerations.activeGenerations(input)
+      this.generation
+        .activeGenerations(tx, input)
         .filter((request) => !this.generationCancelled(tx, request.id))
     );
   }
@@ -379,7 +403,7 @@ export class MaterialsService implements NoteMaterialLinks {
     verifyOnly?: boolean;
   }): MaterialGenerationSnapshot {
     return this.database.read((tx) => {
-      const request = this.repository.stores(tx).generation.materialGeneration(input);
+      const request = this.generation.materialGeneration(tx, input);
       const cancelled =
         request.resultVersionId === null &&
         (request.cancelled || this.generationCancelled(tx, request.id));
@@ -395,7 +419,7 @@ export class MaterialsService implements NoteMaterialLinks {
       const requestId = crypto.randomUUID();
 
       this.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
-      const result = this.repository.stores(tx).generation.request({ requestId, request: input });
+      const result = this.generationRequests.requestGeneration(tx, { requestId, request: input });
 
       this.emitGenerationRequested(tx, {
         eventId: requestId,
@@ -421,12 +445,14 @@ export class MaterialsService implements NoteMaterialLinks {
         input.request.projectId,
         true
       );
-      const store = this.repository.stores(tx).generation;
-      const initial = store.requestOnce(input);
+      const initial = this.generationRequests.requestGenerationOnce(tx, input);
       const prepared =
         initial.created || input.generationEventId === input.requestId
           ? initial
-          : store.prepareRetry({ requestId: input.requestId, retryId: input.generationEventId });
+          : this.generationRequests.prepareGenerationRetry(tx, {
+              requestId: input.requestId,
+              retryId: input.generationEventId
+            });
 
       if (prepared.created)
         this.emitGenerationRequested(tx, {
@@ -444,7 +470,7 @@ export class MaterialsService implements NoteMaterialLinks {
     requestId: string;
   }): Promise<MaterialGenerationSnapshot> {
     const { request, runs } = this.database.transaction(changes, (tx) => {
-      const cancelled = this.repository.stores(tx).generation.cancelGeneration(input);
+      const cancelled = this.generation.cancelGeneration(tx, input);
 
       return {
         request: cancelled,
@@ -470,7 +496,7 @@ export class MaterialsService implements NoteMaterialLinks {
 
   retryMaterialGeneration(input: RetryMaterialGenerationInput): MaterialGenerationSnapshot {
     return this.database.transaction(changes, (tx) => {
-      const { request, created } = this.repository.stores(tx).generation.prepareRetry(input);
+      const { request, created } = this.generationRequests.prepareGenerationRetry(tx, input);
 
       this.assertGenerationResumable(tx, request);
 
@@ -492,18 +518,17 @@ export class MaterialsService implements NoteMaterialLinks {
   }): MaterialGenerationHistory {
     return this.database.read((tx) => {
       this.assertGenerationActive(tx, input.requestId);
-      const store = this.repository.stores(tx).generation;
-      const request = store.materialGeneration(input);
+      const request = this.generation.materialGeneration(tx, input);
 
       this.validateContentInputsInTransaction(tx, request.inputs, request.projectId, true);
 
-      return store.generationHistory({ request, snapshot: input.snapshot });
+      return this.generationHistory.history(tx, request, input.snapshot);
     });
   }
 
   openGenerationScope(input: { scopeId: string; projectId: ProjectId }): void {
     this.database.transaction(changes, (tx) => {
-      this.repository.stores(tx).generation.openScope(input);
+      this.generation.setGenerationScope(tx, input, true);
     });
   }
 
@@ -511,7 +536,7 @@ export class MaterialsService implements NoteMaterialLinks {
     tx: Transaction,
     input: { scopeId: string; projectId: ProjectId }
   ): void {
-    this.repository.stores(tx).generation.closeScope(input);
+    this.generation.setGenerationScope(tx, input, false);
   }
 
   publishMaterialGeneration(
@@ -521,14 +546,13 @@ export class MaterialsService implements NoteMaterialLinks {
     return this.database.transaction(changes, (tx) => {
       this.retirement.assertActive(tx, owner);
 
-      const store = this.repository.stores(tx).generation;
-      const request = store.materialGeneration({
+      const request = this.generation.materialGeneration(tx, {
         requestId: publication.requestId,
         verifyOnly: true
       });
       const inputSnapshots = this.assertGenerationResumable(tx, request);
       const result = materialIntegrity(() =>
-        store.publishGeneration({ ...publication, inputSnapshots })
+        this.generationPublication.publishGeneration(tx, { ...publication, inputSnapshots })
       );
 
       if (result.event && result.materialId !== undefined)
@@ -555,9 +579,8 @@ export class MaterialsService implements NoteMaterialLinks {
     this.database.transaction(changes, (tx) => {
       this.retirement.assertActive(tx, owner);
 
-      const { request, event, failureId, created } = this.repository
-        .stores(tx)
-        .generation.prepareFailure(input);
+      const { request, event, failureId, created } =
+        this.generationRequests.prepareGenerationFailure(tx, input);
 
       if (created)
         this.outbox.emit(tx, {

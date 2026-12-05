@@ -22,10 +22,10 @@ function failureOf(error: unknown): Failure {
   return classifyError(error);
 }
 
-export function toORPCError(error: unknown): ORPCError<string, Failure> {
+export function throwRpcFailure(error: unknown): never {
   const failure = failureOf(error);
 
-  return new ORPCError(failure.kind, {
+  throw new ORPCError(failure.kind, {
     status: httpStatusOf(failure.kind),
     message: failure.message,
     data: failure,

@@ -19,6 +19,10 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { MaterialDeletionOwnershipRepository } from './material-deletion-ownership.repository.ts';
+import { MaterialDeletionRepository } from './material-deletion.repository.ts';
+import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
+import { MaterialHistoryRepository } from './material-history.repository.ts';
 import { MaterialsRepository } from './materials.repository.ts';
 
 const changes = ['materials'] as const;
@@ -62,6 +66,10 @@ export class MaterialRetirementService {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: MaterialsRepository,
+    private readonly history: MaterialHistoryRepository,
+    private readonly deletions: MaterialDeletionRepository,
+    private readonly deletionOwnership: MaterialDeletionOwnershipRepository,
+    private readonly generation: MaterialGenerationCleanupRepository,
     private readonly retirement: WorkflowRetirementService,
     private readonly outbox: OutboxService
   ) {}
@@ -80,10 +88,8 @@ export class MaterialRetirementService {
   requestHistoryPrune(input: RequestHistoryPrune): Promise<HistoryPrune> {
     return Promise.try(() =>
       this.database.transaction(changes, (tx) => {
-        const stores = this.repository.stores(tx);
-        const store = stores.history;
-
-        if (store.findMaterialHistory(input) !== undefined) return store.accept(input);
+        if (this.history.findMaterialHistory(tx, input) !== undefined)
+          return this.history.accept(tx, input);
 
         const current = this.historyPreview(tx, input);
 
@@ -93,19 +99,19 @@ export class MaterialRetirementService {
         )
           throw new StudyError('invalid_input', 'History preview changed');
 
-        const state = store.accept(input);
+        const state = this.history.accept(tx, input);
 
-        stores.cleanup.prepare({
+        this.generation.prepare(tx, {
           kind: 'history',
           id: state.operationId,
           versionIds: state.candidateIds
         });
-        store.retain({
+        this.history.retain(tx, {
           operationId: state.operationId,
-          requestIds: stores.historyPublication.materialHistoryPublication(state.candidateIds),
+          requestIds: this.history.materialHistoryPublication(tx, state.candidateIds),
           kind: 'publication'
         });
-        store.retain({
+        this.history.retain(tx, {
           operationId: state.operationId,
           requestIds: this.learning.inspectMaterialHistory(tx, state.candidateIds).requestIds,
           kind: 'learning'
@@ -120,14 +126,13 @@ export class MaterialRetirementService {
   }
 
   historyPrune(input: { operationId: string }): HistoryPrune {
-    return this.database.read((tx) => this.repository.stores(tx).history.materialHistory(input));
+    return this.database.read((tx) => this.history.materialHistory(tx, input.operationId));
   }
 
   retryHistoryPrune(input: { operationId: string }): HistoryPrune {
     return this.database.transaction(changes, (tx) => {
-      const store = this.repository.stores(tx).history;
-      const prior = store.materialHistory(input);
-      const state = store.retry({
+      const prior = this.history.materialHistory(tx, input.operationId);
+      const state = this.history.retry(tx, {
         ...input,
         pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
@@ -147,17 +152,16 @@ export class MaterialRetirementService {
 
   finishMaterialHistory(input: { operationId: string; attempt: number }): HistoryPrune {
     return this.database.transaction(changes, (tx) => {
-      const stores = this.repository.stores(tx);
-      const state = stores.history.materialHistory(input);
+      const state = this.history.materialHistory(tx, input.operationId);
 
       if (state.status === 'completed' || state.attempt !== input.attempt) return state;
 
-      stores.cleanup.scrub({ kind: 'history', id: input.operationId });
+      this.generation.scrub(tx, { kind: 'history', id: input.operationId });
       this.learning.scrubMaterialHistory(tx, state.candidateIds);
-      stores.history.scrub(input);
+      this.history.scrub(tx, input);
       this.retirement.scrub(tx, this.historyRequests(tx, input.operationId));
 
-      return stores.history.settle({ ...input, errorKind: null });
+      return this.history.settle(tx, { ...input, errorKind: null });
     });
   }
 
@@ -166,13 +170,11 @@ export class MaterialRetirementService {
     attempt: number;
     errorKind: ErrorKind;
   }): HistoryPrune {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).history.settle(input)
-    );
+    return this.database.transaction(changes, (tx) => this.history.settle(tx, input));
   }
 
   private historyPreview(tx: Transaction, scope: HistoryScope): HistoryPreview {
-    const base = this.repository.stores(tx).historyPreview.materialHistoryPreview(scope);
+    const base = this.history.materialHistoryPreview(tx, scope);
     const learning = this.learning.inspectMaterialHistory(tx, base.candidateIds);
 
     return {
@@ -183,9 +185,7 @@ export class MaterialRetirementService {
   }
 
   private historyRequests(tx: Transaction, operationId: string): string[] {
-    return [
-      ...this.repository.stores(tx).historyOwnership.materialHistoryOwnership({ operationId })
-    ];
+    return [...this.history.materialHistoryOwnership(tx, { operationId })];
   }
 
   private emitHistory(tx: Transaction, state: HistoryPrune) {
@@ -212,17 +212,14 @@ export class MaterialRetirementService {
   requestDeletion(input: RequestMaterialDeletion): Promise<MaterialDeletion> {
     return Promise.try(() =>
       this.database.transaction(changes, (tx) => {
-        const stores = this.repository.stores(tx);
-        const prior = stores.deletion.findMaterialDeletion(input.materialId);
+        const prior = this.deletions.findMaterialDeletion(tx, input.materialId);
 
         if (prior === undefined && this.deletionPreview(tx, input.materialId).token !== input.token)
           throw new StudyError('invalid_input', 'Deletion preview changed');
 
         const base =
-          prior === undefined
-            ? stores.deletionPreview.materialDeletionPreview(input.materialId)
-            : null;
-        const status = stores.deletion.accept({
+          prior === undefined ? this.deletions.materialDeletionPreview(tx, input.materialId) : null;
+        const status = this.deletions.accept(tx, {
           ...input,
           token: base?.token ?? input.token,
           operationId: crypto.randomUUID()
@@ -230,15 +227,15 @@ export class MaterialRetirementService {
 
         if (prior !== undefined) return status;
 
-        stores.cleanup.prepare({ kind: 'deletion', id: status.materialId });
-        stores.deletionOwnership.retain({
+        this.generation.prepare(tx, { kind: 'deletion', id: status.materialId });
+        this.deletionOwnership.retain(tx, {
           deletionId: status.materialId,
           requestIds: this.learning.prepareMaterialDeletion(tx, status.materialIds),
           kind: 'learning'
         });
-        stores.deletionOwnership.retain({
+        this.deletionOwnership.retain(tx, {
           deletionId: status.materialId,
-          requestIds: stores.deletionOwnership.materialDeletionOwnership(status.materialId)
+          requestIds: this.deletionOwnership.materialDeletionOwnership(tx, status.materialId)
             .publicationIds,
           kind: 'publication'
         });
@@ -251,16 +248,13 @@ export class MaterialRetirementService {
   }
 
   deletion(input: { materialId: MaterialId }): MaterialDeletion {
-    return this.database.read((tx) =>
-      this.repository.stores(tx).deletion.materialDeletion(input.materialId)
-    );
+    return this.database.read((tx) => this.deletions.materialDeletion(tx, input.materialId));
   }
 
   retryDeletion(input: { materialId: MaterialId }): MaterialDeletion {
     return this.database.transaction(changes, (tx) => {
-      const store = this.repository.stores(tx).deletion;
-      const prior = store.materialDeletion(input.materialId);
-      const status = store.retry({
+      const prior = this.deletions.materialDeletion(tx, input.materialId);
+      const status = this.deletions.retry(tx, {
         materialId: input.materialId,
         pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
@@ -280,17 +274,16 @@ export class MaterialRetirementService {
 
   finishMaterialDeletion(input: { materialId: MaterialId; attempt: number }): MaterialDeletion {
     return this.database.transaction(changes, (tx) => {
-      const stores = this.repository.stores(tx);
-      const status = stores.deletion.materialDeletion(input.materialId);
+      const status = this.deletions.materialDeletion(tx, input.materialId);
 
       if (status.status === 'completed' || status.attempt !== input.attempt) return status;
 
-      stores.cleanup.scrub({ kind: 'deletion', id: status.materialId });
+      this.generation.scrub(tx, { kind: 'deletion', id: status.materialId });
       this.learning.scrubMaterialDeletion(tx, status.materialIds);
-      stores.deletion.scrub(status.materialId);
+      this.deletions.scrub(tx, status.materialId);
       this.retirement.scrub(tx, this.deletionRequests(tx, status.materialId));
 
-      return stores.deletion.settle({ ...input, errorKind: null });
+      return this.deletions.settle(tx, { ...input, errorKind: null });
     });
   }
 
@@ -299,13 +292,11 @@ export class MaterialRetirementService {
     attempt: number;
     errorKind: ErrorKind;
   }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).deletion.settle(input)
-    );
+    return this.database.transaction(changes, (tx) => this.deletions.settle(tx, input));
   }
 
   private deletionPreview(tx: Transaction, materialId: MaterialId): MaterialDeletionPreview {
-    const base = this.repository.stores(tx).deletionPreview.materialDeletionPreview(materialId);
+    const base = this.deletions.materialDeletionPreview(tx, materialId);
     const learning = this.learning.inspectMaterialHistory(tx, base.versionIds);
 
     return {
@@ -316,10 +307,7 @@ export class MaterialRetirementService {
   }
 
   private deletionRequests(tx: Transaction, materialId: MaterialId): string[] {
-    return [
-      ...this.repository.stores(tx).deletionOwnership.materialDeletionOwnership(materialId)
-        .requestIds
-    ];
+    return [...this.deletionOwnership.materialDeletionOwnership(tx, materialId).requestIds];
   }
 
   private emitDeletion(tx: Transaction, status: MaterialDeletion) {

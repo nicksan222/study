@@ -1,51 +1,49 @@
 /** @file Validates canonical retained Material payloads and inventories unfinished generation requests for backup preparation. */
 
+import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 
+import type { Transaction } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
-import { makeExactInputs } from './material-exact-inputs.repository.ts';
-import { makeReads } from './material-reads.repository.ts';
-import { bindStore } from './material-store-resources.repository.ts';
+import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
 
-export const MaterialBackupStore = bindStore((resources) => ({
-  queries: {
-    backupValidation: () => {
-      const { db } = resources;
+@Injectable()
+export class MaterialBackupRepository {
+  constructor(
+    private readonly reads: MaterialReadsRepository,
+    private readonly evidence: MaterialExactInputsRepository
+  ) {}
 
+  backupValidation(tx: Transaction) {
+    if (
+      tx.orm.get(
+        sql`SELECT 1 FROM material_deletions WHERE status!='completed' UNION ALL SELECT 1 FROM material_history_prunes WHERE status!='completed' LIMIT 1`
+      )
+    )
+      throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
+
+    for (const row of tx.orm.select().from(s.material_generation_requests).all())
+      if (row.payload !== '{}') parseStored(materialGenerationPayloadSchema, row.payload);
+
+    const result = [];
+
+    for (const row of tx.orm.select().from(s.material_versions).all()) {
       if (
-        db.orm.get(
-          sql`SELECT 1 FROM material_deletions WHERE status!='completed' UNION ALL SELECT 1 FROM material_history_prunes WHERE status!='completed' LIMIT 1`
+        tx.orm.get(
+          sql`SELECT 1 FROM material_deletion_members WHERE material_id=${row.material_id} UNION ALL SELECT 1 FROM material_history_members WHERE version_id=${row.id} LIMIT 1`
         )
       )
-        throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
+        continue;
 
-      const generation = (payload: string) => parseStored(materialGenerationPayloadSchema, payload);
+      const version = materialVersionDetailSchema.parse(this.reads.readVersion(tx, row.id));
 
-      for (const row of db.orm.select().from(s.material_generation_requests).all())
-        if (row.payload !== '{}') generation(row.payload);
-
-      const reads = makeReads(resources);
-      const evidence = makeExactInputs(resources);
-      const result = [];
-
-      for (const row of db.orm.select().from(s.material_versions).all()) {
-        if (
-          db.orm.get(
-            sql`SELECT 1 FROM material_deletion_members WHERE material_id=${row.material_id} UNION ALL SELECT 1 FROM material_history_members WHERE version_id=${row.id} LIMIT 1`
-          )
-        )
-          continue;
-
-        const version = materialVersionDetailSchema.parse(reads.readVersion(row.id));
-
-        result.push({ inputs: version.inputs, citations: evidence.citations(row.id) });
-      }
-
-      return result;
+      result.push({ inputs: version.inputs, citations: this.evidence.citations(tx, row.id) });
     }
-  },
-  mutations: {}
-}));
+
+    return result;
+  }
+}

@@ -1,3 +1,4 @@
+import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
 import { z } from 'zod';
 
 import { ZodValidationPipe } from '../validation/zod-validation.pipe.ts';
@@ -16,7 +17,7 @@ const environmentSchema = z.object({
   STUDY_MODEL_UPDATE_NOTICES: z.enum(['0', '1']).optional()
 });
 
-export type StudyEnvironment = z.output<typeof environmentSchema>;
+const environmentValidation = new ZodValidationPipe(environmentSchema, 'Invalid Study environment');
 
 const studyOptionsSchema = z.object({
   /** A SQLite path, or `:memory:` for a private database. */
@@ -39,19 +40,30 @@ export type StudyOptions = z.output<typeof studyOptionsSchema>;
 
 export type StudyOptionsInput = Partial<z.input<typeof studyOptionsSchema>>;
 
-export const STUDY_OPTIONS = Symbol('STUDY_OPTIONS');
+const namespace = 'study';
+
+export const STUDY_OPTIONS = getConfigToken(namespace);
+
+/** Register the validated application options in Nest's configuration namespace. */
+export function studyConfig(options: StudyOptionsInput) {
+  return ConfigModule.forRoot({
+    isGlobal: true,
+    ignoreEnvFile: true,
+    load: [registerAs(namespace, () => studyOptions(options, Bun.env))]
+  });
+}
 
 /** Explicit options win over the environment; a value out of range is a `RangeError`. */
 export function studyOptions(
   options: StudyOptionsInput,
-  environment: StudyEnvironment = {}
+  environment: Record<string, unknown> = {}
 ): StudyOptions {
+  const { STUDY_DATABASE, STUDY_MODEL_UPDATE_NOTICES } =
+    environmentValidation.transform(environment);
   const parsed = studyOptionsSchema.safeParse({
-    databasePath: environment.STUDY_DATABASE,
+    databasePath: STUDY_DATABASE,
     modelUpdateNotices:
-      environment.STUDY_MODEL_UPDATE_NOTICES === undefined
-        ? undefined
-        : environment.STUDY_MODEL_UPDATE_NOTICES !== '0',
+      STUDY_MODEL_UPDATE_NOTICES === undefined ? undefined : STUDY_MODEL_UPDATE_NOTICES !== '0',
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
   });
 
@@ -59,13 +71,6 @@ export function studyOptions(
     throw new RangeError(parsed.error.issues[0]?.message, { cause: parsed.error });
 
   return parsed.data;
-}
-
-const environmentValidation = new ZodValidationPipe(environmentSchema, 'Invalid Study environment');
-
-/** `@nestjs/config` validation: only the variables Study reads are served. */
-export function validateEnvironment(environment: Record<string, unknown>): StudyEnvironment {
-  return environmentValidation.transform(environment);
 }
 
 /** The OS directory for transient server files. */
