@@ -1,11 +1,10 @@
-import { All, Controller, Get, Req, Res } from '@nestjs/common';
+import { All, Controller, NotFoundException, Get, Req, Res } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { OpenAPIHandler } from '@orpc/openapi/node';
 import { onError } from '@orpc/server';
 import type { AnyRouter } from '@orpc/server';
 import { BodyLimitPlugin } from '@orpc/server/node';
 
-import { StudyError } from '../../api/errors.ts';
 import { wireJsonSerializers } from '../../api/wire.ts';
 import { MAX_SOURCE_BYTES } from '../../sources/support/sniff.shared.ts';
 import { failureOf, throwRpcFailure } from './failures.ts';
@@ -64,6 +63,6 @@ export class OpenApiController implements OnModuleInit {
       context: {}
     });
 
-    if (!matched) throw new StudyError('not_found', 'Requested resource was not found');
+    if (!matched) throw new NotFoundException('Requested resource was not found');
   }
 }

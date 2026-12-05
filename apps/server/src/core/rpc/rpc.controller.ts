@@ -1,9 +1,8 @@
-import { All, Controller, Req, Res } from '@nestjs/common';
+import { All, Controller, NotFoundException, Req, Res } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/node';
 
-import { StudyError } from '../../api/errors.ts';
 import { wireJsonSerializers } from '../../api/wire.ts';
 import { throwRpcFailure } from './failures.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
@@ -33,6 +32,6 @@ export class RpcController implements OnModuleInit {
       context: {}
     });
 
-    if (!matched) throw new StudyError('not_found', 'Requested resource was not found');
+    if (!matched) throw new NotFoundException('Requested resource was not found');
   }
 }
