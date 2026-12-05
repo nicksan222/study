@@ -47,7 +47,7 @@ export const project = [ProjectsService, eq, Injectable, file, names];`
         (path) =>
           `${path}: Contract files are <feature>/<feature>.contract.ts, kebab-case helpers, ` +
           '<feature>/dto/*.dto.ts or <feature>/entities/*.entity.ts; shared modules sit at ' +
-          'the package root.'
+          'the package root or in ai/ and search/.'
       ),
       'projects/entities/project.entity.ts: Contracts import only their own modules and browser-safe packages.',
       ...Array.from(

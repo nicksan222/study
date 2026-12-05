@@ -1,6 +1,5 @@
-//! Preload for `bun --bun nest g`. The Nest schematics read the TypeScript 6 compiler API while
-//! the workspace compiler is TypeScript 7, and the schematics CLI treats this repository's
-//! collection, referenced by a relative path, as a dry-run debug collection.
+//! The server bunfig preloads this adapter for Nest CLI and its Angular DevKit subprocess.
+//! Nest uses the TypeScript 6 compiler API and Angular DevKit defaults local collections to debug.
 
 import { plugin } from 'bun';
 

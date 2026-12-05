@@ -8,6 +8,8 @@ import type { MaterialQuestionInput } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
+import { studyPage } from './fixtures/biology.ts';
+
 // Real persisted attempts exercise every editor, including delayed model grading.
 test.browser.use({ aiEnabled: true });
 
@@ -208,7 +210,10 @@ async function verifyGeometry(
   width: number,
   motion: 'reduce' | 'no-preference'
 ) {
-  await study.seed();
+  await study.notes.connect();
+  const project = await rpc.client.projects.create({ name: 'Cell biology' });
+
+  await studyPage(rpc, project.id, 'Cell division study notes', [study.lecture]);
   const copy = catalogs[language];
   const settings = await rpc.client.settings.appSettings({});
 

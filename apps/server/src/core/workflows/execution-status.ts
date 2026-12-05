@@ -2,7 +2,7 @@ import type { WorkflowStatus } from '@nestjs/workflows';
 import type { Execution } from '@study/contracts';
 
 const statuses = {
-  pending: 'running',
+  pending: 'queued',
   running: 'running',
   compensating: 'running',
   suspended: 'suspended',
@@ -18,5 +18,7 @@ export function executionStatus(
 ): Execution['status'] {
   const value = statuses[status];
 
-  return cancelRequested && (value === 'running' || value === 'suspended') ? 'cancelling' : value;
+  return cancelRequested && (value === 'running' || value === 'suspended' || value === 'queued')
+    ? 'cancelling'
+    : value;
 }

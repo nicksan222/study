@@ -124,8 +124,10 @@ test.browser.stable(
   async ({ page, expect, rpc, study, liveReads, expectScreenshot }) => {
     const { project, quiz: material } = await biologyLibrary(rpc, study.notes);
 
-    liveReads.withhold('materials.get');
+    const materialRead = liveReads.withhold('materials.get', { skip: 1 });
+
     await page.goto(`/practice/${material.id}?project=${project.id}`);
+    await materialRead.requested;
     const opening = page
       .getByRole('main')
       .getByText(copy.PracticeOpening.replace('{name}', material.title));

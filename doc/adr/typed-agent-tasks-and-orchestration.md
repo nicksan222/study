@@ -6,8 +6,9 @@
 ## Decision
 
 Feature modules register injectable agents, tools and workflows. Agents extend
-`Agent` and declare a stable name, model tier, instructions, Zod input and
-output schemas, and permitted tools. Shared `AgentRunner` uses `AiService`
+`Agent` and declare a stable name, model tier, localized instructions, a Zod
+input schema and permitted tools. Structured tasks also declare a Zod output
+schema. Shared `AgentRunner` uses `AiService`
 from `@nestjs/ai`, applies model admission and run limits, records usage, and
 translates failures to `StudyError`. Models use the user's ChatGPT plan through
 the provider in `core/ai`.
@@ -25,7 +26,8 @@ with exact evidence identity and explicit coverage.
 Tool providers use `@AgentTool` to declare capabilities and validated inputs
 through Nest's `@AgentFunction`. The owning service checks scope, authorization
 and current version before executing a mutation. A tool result reports the
-observed outcome. Agent output cannot grant authority or commit a result.
+observed outcome. Model output cannot grant authority or commit a result. The runner executes
+tool calls in order within an invocation and records execution timing and failure.
 
 ### Composition and durability
 

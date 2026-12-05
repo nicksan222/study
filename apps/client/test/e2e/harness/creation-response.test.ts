@@ -1,9 +1,9 @@
-import { wire } from '@study/contracts';
+import { noteSchema, wire } from '@study/contracts';
 import { test } from '@study/testing';
 
 import { createdNote, creationResponse } from './creation-response.ts';
 
-const note = {
+const note = noteSchema.parse({
   id: 7n,
   projectIds: [],
   title: 'River 日本語',
@@ -11,7 +11,7 @@ const note = {
   archivedAt: null,
   createdAt: 1n,
   updatedAt: 1n
-};
+});
 
 test.unit.stable(
   'a creation receipt is the committed note in the production wire encoding',

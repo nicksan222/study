@@ -57,7 +57,7 @@ export async function seedBiology(
   { rpc, study }: Pick<test.browser.Context, 'rpc' | 'study'>,
   body?: string
 ) {
-  await study.notes.connectAccount();
+  await study.notes.connect();
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const opened = (
     await createNotes(rpc, project.id, [

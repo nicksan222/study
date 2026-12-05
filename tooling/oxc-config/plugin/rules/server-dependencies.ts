@@ -35,8 +35,41 @@ const persistenceMessage = 'Drizzle queries belong in repositories, core stores 
 const coreProvider =
   /^core\/(?:[^/]+\/)*(?:[^/]+\.(?:service|module|guard|pipe|tokens|decorator|decorators)|agent\.base)$/;
 
-function featureProvider(target: string): boolean {
-  return coreProvider.test(target) || target === 'core/ai/tools/web-search.tool';
+const sharedCore = new Set([
+  'core/ai/context-preparation/evidence',
+  'core/ai/tools/web-search.tool',
+  'core/database/content-input',
+  'core/database/impact-token',
+  'core/database/page-by-id',
+  'core/observability/trace',
+  'core/workflows/step-outcome',
+  'core/workflows/workflow-records'
+]);
+
+function featureProvider(target: string, typeOnly: boolean): boolean {
+  return (
+    coreProvider.test(target) ||
+    sharedCore.has(target) ||
+    (typeOnly && target === 'core/speech/voice-models')
+  );
+}
+
+function roleEdge(path: string, target: string): string | undefined {
+  if (path.endsWith('.repository.ts') && featureOf(target) && target.endsWith('.service'))
+    return 'Repositories do not depend on feature services.';
+
+  const feature = featureOf(path);
+
+  if (!feature || !path.endsWith('.controller.ts')) return undefined;
+
+  if (target.endsWith('.repository'))
+    return 'Controllers call their service and never import a repository.';
+
+  if (featureOf(target) === feature && target.endsWith('.service')) return undefined;
+
+  if (/^core\/.+\.(?:guard|pipe|decorator|decorators)$/.test(target)) return undefined;
+
+  return 'Controllers import their feature services and core transport providers.';
 }
 
 /** Package and alias edges: aliases drop decorator metadata, persistence stays with its owners. */
@@ -50,7 +83,12 @@ function packageEdge(source: string, persistenceOwner: boolean): string | undefi
 }
 
 /** Relative edges inside the server source tree. */
-function relativeEdge(path: string, source: string, persistenceOwner: boolean): string | undefined {
+function relativeEdge(
+  path: string,
+  source: string,
+  persistenceOwner: boolean,
+  typeOnly: boolean
+): string | undefined {
   if (!source.startsWith('.')) return undefined;
 
   const target = withoutExtension(resolveRelative(path, source));
@@ -60,20 +98,17 @@ function relativeEdge(path: string, source: string, persistenceOwner: boolean): 
   if (path.includes('/') && !target.includes('/'))
     return 'Core and feature modules never depend on application bootstrap files.';
 
-  if (target.startsWith('core/database/') && !coreProvider.test(target))
+  if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
     return persistenceOwner ? undefined : persistenceMessage;
 
-  if (path.endsWith('.controller.ts') && target.endsWith('.repository'))
-    return 'Controllers call their service and never import a repository.';
-
-  return featureEdge(path, target);
+  return roleEdge(path, target) ?? featureEdge(path, target, typeOnly);
 }
 
-function featureEdge(path: string, target: string): string | undefined {
+function featureEdge(path: string, target: string, typeOnly: boolean): string | undefined {
   const feature = featureOf(path);
   const owner = featureOf(target);
 
-  if (feature !== undefined && target.startsWith('core/') && !featureProvider(target))
+  if (feature !== undefined && target.startsWith('core/') && !featureProvider(target, typeOnly))
     return 'Features import core only through its exported providers and modules.';
 
   if (owner === undefined || owner === feature) return undefined;
@@ -85,6 +120,14 @@ function featureEdge(path: string, target: string): string | undefined {
     return undefined;
 
   return `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`;
+}
+
+/** Module entry points may also re-export public providers used by other features. */
+function importsModuleClass(path: string, node: any, source: string): boolean {
+  if (!featureOf(path) || path.endsWith('.module.ts') || !/\.module(?:\.[jt]s)?$/.test(source))
+    return false;
+
+  return node.specifiers?.some((specifier: any) => specifier.imported?.name?.endsWith('Module'));
 }
 
 export default defineRule({
@@ -102,11 +145,18 @@ export default defineRule({
       (path.startsWith('core/') && path.endsWith('.store.ts'));
 
     return {
-      ...moduleEdges(context, (node, source) => {
+      ...moduleEdges(context, (node, source, typeOnly) => {
         if (source === null) return;
 
+        if (!spec && importsModuleClass(path, node, source)) {
+          context.report({ node, message: 'Nest modules are imported by other modules.' });
+
+          return;
+        }
+
         const message =
-          packageEdge(source, persistenceOwner) ?? relativeEdge(path, source, persistenceOwner);
+          packageEdge(source, persistenceOwner) ??
+          relativeEdge(path, source, persistenceOwner, typeOnly);
 
         if (message) context.report({ node, message });
       }),

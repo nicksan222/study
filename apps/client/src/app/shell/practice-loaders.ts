@@ -1,7 +1,7 @@
 import { materialIdSchema } from '@study/contracts';
 
 import { MaterialRouteError, materialId } from '#client/features/material-library/index.ts';
-import { orpc, queryClient } from '#client/lib/api/index.ts';
+import { orpc } from '#client/lib/api/index.ts';
 import type { AppSearch, PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { sidebarOwner } from '#client/lib/sidebar-owner.queries.ts';
 
@@ -24,10 +24,6 @@ export const materialRoute = (title: PageMetadata['title']) => ({
     attempt: search.attempt
   }),
   loader: ({ params }: Params) =>
-    queryClient
-      .ensureQueryData(
-        orpc.materials.get.queryOptions({ input: { id: materialId(params.materialId) } })
-      )
-      .catch(() => undefined),
+    orpc.materials.get.call({ id: materialId(params.materialId) }).catch(() => undefined),
   errorComponent: MaterialRouteError
 });

@@ -55,7 +55,6 @@ function connectStudyAccount(app: ControlClient) {
 function createNoteWorkspace(app: ControlClient, ai: AiMock) {
   return {
     connect: () => connectStudyAccount(app),
-    connectAccount: () => connectStudyAccount(app),
     seed: async () => {
       await connectStudyAccount(app);
 
@@ -122,7 +121,7 @@ export function createStudyMaterials(app: ControlClient, ai: AiMock) {
   let sequence = 0;
 
   function expectPlan(target: MaterialAgent, task: string, history: MaterialGenerationHistory) {
-    const kind = target.id === 'materials.quiz-titled' ? 'quiz' : 'flashcards';
+    const kind = target.id === agents.quiz.id ? 'quiz' : 'flashcards';
 
     ai.next(planner, { input: { kind, request: task, history }, output: generationTestPlan });
 

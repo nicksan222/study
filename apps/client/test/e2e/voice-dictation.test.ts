@@ -2,6 +2,8 @@ import { gradeInputSchema, gradeOutputSchema } from '@study/contracts';
 import { catalogs, countText } from '@study/localization';
 import { test } from '@study/testing';
 
+import { createNotes, studyPage } from './fixtures/biology.ts';
+
 const copy = catalogs.english;
 
 test.browser.use({
@@ -493,8 +495,10 @@ test.browser.describe('Practice dictation', () => {
   test.browser.stable(
     'Open practice answers finish dictation before submission',
     async ({ page, rpc, study, ai, microphone, expect, expectScreenshot }) => {
-      const fixture = await study.seed();
+      await study.notes.connect();
+      const project = await rpc.client.projects.create({ name: 'Cell biology' });
 
+      await studyPage(rpc, project.id, 'Cell division study notes', [study.lecture]);
       await rpc.client.voice.install({});
       const prompt = 'What does a eukaryotic cell contain?';
       const reference = 'A nucleus.';
@@ -575,7 +579,8 @@ test.browser.describe('Practice dictation', () => {
 
       await submit.click();
       await grading.called;
-      await page.goto(`/practice?project=${fixture.project.id}`);
+      await createNotes(rpc, project.id, [['Cell division lecture', study.lecture]]);
+      await page.goto(`/practice?project=${project.id}`);
       await page
         .getByRole('main')
         .getByRole('button', { name: copy.PracticeGenerate, exact: true })

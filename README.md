@@ -56,7 +56,8 @@ The shared React application in `apps/client` runs in the browser and the Tauri
 desktop host. Tauri starts the private NestJS server on Bun. The client uses oRPC
 and TanStack Query with Zod contracts in `packages/contracts`. The server stores
 your library and durable workflow state in one local SQLite database managed by
-Drizzle. Model calls use your ChatGPT provider sign-in. See
+Drizzle. The outbox admits background work after its requesting transaction commits.
+Model calls use your ChatGPT sign-in. See
 [Shared application client](doc/adr/shared-application-client.md) and
 [NestJS application server](doc/adr/nestjs-application-server.md).
 

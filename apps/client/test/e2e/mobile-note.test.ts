@@ -50,6 +50,9 @@ test.browser.stable(
     const settings = await rpc.client.settings.appSettings({});
 
     await rpc.client.settings.saveAppSettings({ ...settings, zoomPercent: 100 });
+    const preferences = await rpc.client.settings.workspacePreferences({});
+
+    await rpc.client.settings.saveWorkspacePreferences({ ...preferences, autoTitleNotes: true });
 
     const text = 'Keep the measurements beside the original observations.';
     const note = await rpc.client.notes.createUntitledNote({ initialMessage: { text } });
@@ -65,7 +68,11 @@ test.browser.stable(
     await expectScreenshot('note-actions', {
       target: 'viewport',
       zoomPercent: 100,
-      ready: () => expect(actions.getByRole('button', { name: copy.NoteHistory })).toBeVisible()
+      ready: async () => {
+        await expect(actions.getByRole('button', { name: copy.NoteHistory })).toBeVisible();
+        await expect(actions.getByText(copy.NoteWorkTitle, { exact: true })).toBeVisible();
+        await expect(actions.getByText(copy.NoteWaitAuth, { exact: true })).toBeVisible();
+      }
     });
     await actions.getByRole('button', { name: copy.NoteHistory }).tap();
     const history = page.getByRole('region', { name: copy.NoteNotebook, exact: true });

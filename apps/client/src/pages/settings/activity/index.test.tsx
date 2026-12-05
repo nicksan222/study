@@ -25,16 +25,19 @@ test.unit.stable(
   'opens terminal run details and retains the selected run across live history changes',
   async ({ rpc, react, mock, within, expect }) => {
     const { user, screen } = react;
-    const saved = execution('private-run-id', 'material-generation/v1');
+    const saved = execution('private-run-id', 'materials.generation');
     const items = [
       saved,
       // The server reports every cancelled execution as a failure of kind `cancelled`.
-      execution('cancelled-id', 'conversation-reply/v1', {
+      execution('cancelled-id', 'notes.reply', {
         status: 'cancelled',
         outcome: 'failure',
         failureKind: 'cancelled'
       }),
-      execution('failed-id', 'quiz-grading/v1', { outcome: 'failure', failureKind: 'not_enough' })
+      execution('failed-id', 'learning.quiz-grading', {
+        outcome: 'failure',
+        failureKind: 'not_enough'
+      })
     ];
     const selected = mock.fn(() => []);
 
@@ -74,7 +77,7 @@ test.unit.stable(
   'paginates older runs with fixed bounded reads and restores the newest page',
   async ({ rpc, react, expect }) => {
     const { user, screen } = react;
-    const newest = execution('newest', 'material-generation/v1');
+    const newest = execution('newest', 'materials.generation');
     const older = execution('older', 'sources.ingestion');
     const cursor = { id: newest.id, createdAtMs: newest.createdAtMs };
     const inputs: unknown[] = [];

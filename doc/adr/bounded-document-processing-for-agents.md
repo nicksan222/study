@@ -26,14 +26,15 @@ coverage.
 Preparation policies declare typed extraction and reduction agents, provenance
 markers and rendering semantics. The shared service owns default planning,
 reduction and prompt budgets. Policies override them when task semantics
-require it.
+require it. Source reference codecs stay with the captured inputs.
 
 Inputs pass directly only when the assembled final prompt fits the declared
 budget. Otherwise they use the preparation agents, including a single piece that
 would overflow when appended to the task. Admission reduces source-piece byte
 budgets to leave room for the actual preparation instruction and task before
 persisting the accepted plan. Direct passage does not manufacture an
-empty intermediate result. Stable step names include the processing policy version and invocation scope.
+empty intermediate result. Stable step names include the processing policy version and invocation scope,
+including the `document-processing-v1` segment.
 Context-agent streaming requires the same preparation and provenance guarantees.
 
 Raw media decoding, ordinary short prompts, and structured tasks such as grading

@@ -57,6 +57,14 @@ function delegatesToService(node: any, bindings: ReadonlySet<string>): boolean {
   );
 }
 
+function runtimeService(specifier: any): boolean {
+  return (
+    specifier.type === 'ImportSpecifier' &&
+    specifier.importKind !== 'type' &&
+    specifier.imported.name.endsWith('Service')
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -77,13 +85,13 @@ export default defineRule({
       ImportDeclaration(node: any) {
         const source = node.source?.value;
 
-        if (typeof source !== 'string' || !source.startsWith('.')) return;
+        if (node.importKind === 'type' || typeof source !== 'string' || !source.startsWith('.'))
+          return;
 
         if (!service.test(withoutExtension(resolveRelative(path, source)))) return;
 
         for (const specifier of node.specifiers ?? [])
-          if (specifier.type === 'ImportSpecifier' && specifier.imported.name.endsWith('Service'))
-            serviceBindings.add(specifier.local.name);
+          if (runtimeService(specifier)) serviceBindings.add(specifier.local.name);
       },
       'ClassBody:exit'(node: any) {
         const contract = node.parent.decorators?.some(

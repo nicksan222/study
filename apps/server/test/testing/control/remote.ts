@@ -1,8 +1,6 @@
 /** @file Model, tool, speech and outbound HTTP calls answered by the peer that launched the application. */
 import { StudyError } from '@study/contracts';
-import { createMockModel } from '@study/testing';
-import type { LanguageModel } from 'ai';
-import { z } from 'zod';
+import { createFixtureModel, encodeFixtureInput, fixtureGenerationSchema } from '@study/testing';
 
 import type { AgentInvocations } from '../../../src/core/ai/agent-invocations.tokens.ts';
 import type { Fetch } from '../../../src/core/http/http-fetch.service.ts';
@@ -10,15 +8,10 @@ import type { SpeechInput } from '../../../src/core/speech/speech.service.ts';
 import {
   fetchTargetHeader,
   peerFailureSchema,
-  peerGenerationSchema,
   peerPaths,
   peerSpeechReplySchema,
   peerToolReplySchema
 } from './contract.ts';
-
-type ModelV4 = Extract<LanguageModel, { readonly specificationVersion: 'v4' }>;
-
-type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
 
 function failureOf(body: unknown): Error | undefined {
   const failure = peerFailureSchema.safeParse(body);
@@ -57,45 +50,21 @@ export function remoteInvocations(peer: string): AgentInvocations {
       await call(peer, peerPaths.model, {
         invocation,
         id: definition.id,
-        input: z.encode(definition.input, input)
+        input: encodeFixtureInput(definition.input, input)
       });
 
-      const generate = async (
-        options: Parameters<ModelV4['doGenerate']>[0]
-      ): Promise<GenerateResult> => {
-        const { content, finishReason, usage } = peerGenerationSchema.parse(
-          await call(
-            peer,
-            peerPaths.generate,
-            { invocation, answered: options.prompt.some((message) => message.role === 'tool') },
-            options.abortSignal
-          )
-        );
-
-        return {
-          content,
-          finishReason: { ...finishReason, raw: undefined },
-          warnings: [],
-          usage: {
-            inputTokens: {
-              ...usage.inputTokens,
-              noCache: undefined,
-              cacheRead: undefined,
-              cacheWrite: undefined
-            },
-            outputTokens: { ...usage.outputTokens, text: undefined, reasoning: undefined }
-          }
-        };
-      };
-
-      return createMockModel(generate);
+      return createFixtureModel(async (answered, signal) =>
+        fixtureGenerationSchema.parse(
+          await call(peer, peerPaths.generate, { invocation, answered }, signal)
+        )
+      );
     },
     async executeTool({ definition, input }, run, signal) {
       const reply = peerToolReplySchema.parse(
         await call(
           peer,
           peerPaths.tool,
-          { id: definition.id, input: z.encode(definition.input, input) },
+          { id: definition.id, input: encodeFixtureInput(definition.input, input) },
           signal
         )
       );

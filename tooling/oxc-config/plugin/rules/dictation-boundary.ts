@@ -10,7 +10,7 @@
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │ // apps/client/src/features/notes/editor.tsx                                             │
- * │ rpc.voice.transcribe.call({ samples });                                                  │
+ * │ client.voice.transcribe({ samples });                                                  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 import { defineRule } from 'vite-plus/lint/plugins';
@@ -18,7 +18,6 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import {
   constantDeclarator,
   destructuredPath,
-  imported,
   lexicalResolver,
   namedProperty,
   staticMember
@@ -27,7 +26,11 @@ import { declarations, propertyName } from '../syntax.ts';
 import { webFile, webTarget } from '../web-files.ts';
 import { nativeGlobal } from './native-global.ts';
 
-const rpcSource = '@study/contracts/react';
+const clientSources = ['lib/api/index', 'lib/api/client'];
+
+function clientExport(name: string | null): boolean {
+  return name === 'client' || name === 'orpc';
+}
 
 const microphoneSources = ['lib/host', 'lib/microphone/microphone'];
 
@@ -36,7 +39,8 @@ export default defineRule({
   create(context) {
     const current = webFile(context.filename);
 
-    if (!current || current.startsWith('features/voice/')) return {};
+    if (!current || current.startsWith('features/voice/') || current.startsWith('lib/api/'))
+      return {};
 
     const capture = current === 'lib/microphone/microphone.ts';
     const ownsHost = current === 'lib/host.ts' || current.startsWith('lib/microphone/');
@@ -45,36 +49,37 @@ export default defineRule({
       typeof source === 'string' &&
       microphoneSources.includes(webTarget(context.filename, source) ?? '');
     const bindings = declarations(context);
-    const rpc = lexicalResolver(
+    const clientSource = (source: unknown) =>
+      typeof source === 'string' &&
+      clientSources.includes(webTarget(context.filename, source) ?? '');
+    const resolveCapability = lexicalResolver(
       (node, seen) => {
-        if (imported(context, node, /^@study\/contracts\/react$/, 'rpc')) return 'rpc';
-
         const definition = bindings.definition(node);
-        const namespace = namespaceCapability(context, definition);
+        const imported = importCapability(context, definition, clientSource);
 
-        if (namespace) return namespace;
+        if (imported) return imported;
 
         if (!constantDeclarator(definition)) return null;
 
-        if (definition.id.type === 'Identifier') return rpc(definition.init, seen);
+        if (definition.id.type === 'Identifier') return resolveCapability(definition.init, seen);
 
         if (definition.id.type !== 'ObjectPattern') return null;
 
-        const base = rpc(definition.init, seen);
+        const base = resolveCapability(definition.init, seen);
         const names = destructuredPath(definition.id, node.name, []);
 
         return base && names && names.every((name) => !name.includes('.'))
-          ? [base, ...names].join('.').replace(/^contracts\.rpc(?=\.|$)/, 'rpc')
+          ? [base, ...names].join('.').replace(/^api\.(?:client|orpc)(?=\.|$)/, 'client')
           : null;
       },
       (node, seen) => {
-        const base = rpc(node.object, seen);
+        const base = resolveCapability(node.object, seen);
         const name =
           !node.computed || node.property.type === 'Literal' ? propertyName(node.property) : null;
 
         if (name?.includes('.')) return null;
 
-        if (base === 'contracts' && name === 'rpc') return 'rpc';
+        if (base === 'api' && clientExport(name)) return 'client';
 
         return base && name ? `${base}.${name}` : null;
       }
@@ -88,12 +93,12 @@ export default defineRule({
 
     return {
       MemberExpression(node) {
-        const path = rpc(node);
+        const path = resolveCapability(node);
 
         if (
           path === 'host.captureMicrophone' ||
-          path === 'rpc.voice' ||
-          (path?.startsWith('rpc.voice.') && node.object.type === 'Identifier')
+          path === 'client.voice' ||
+          (path?.startsWith('client.voice.') && node.object.type === 'Identifier')
         )
           report(node);
       },
@@ -110,13 +115,13 @@ export default defineRule({
       ImportExpression(node) {
         const source = staticImportSource(node.source);
 
-        if (source === rpcSource || (protectedSource(source) && !availabilityOnly(node)))
+        if (clientSource(source) || (protectedSource(source) && !availabilityOnly(node)))
           report(node);
       },
       ExportNamedDeclaration(node) {
         if (node.exportKind === 'type') return;
 
-        if (exportsCapability(node.declaration, rpc)) {
+        if (exportsCapability(node.declaration, resolveCapability)) {
           report(node);
 
           return;
@@ -128,7 +133,13 @@ export default defineRule({
           if (item.exportKind === 'type') continue;
 
           if (
-            reexportsCapability(propertyName(item.local), source, protectedSource, rpc(item.local))
+            reexportsCapability(
+              propertyName(item.local),
+              source,
+              protectedSource,
+              clientSource,
+              resolveCapability(item.local)
+            )
           ) {
             report(node);
 
@@ -139,16 +150,16 @@ export default defineRule({
       ExportAllDeclaration(node) {
         const source = node.source.value;
 
-        if (node.exportKind !== 'type' && (protectedSource(source) || source === rpcSource))
+        if (node.exportKind !== 'type' && (protectedSource(source) || clientSource(source)))
           report(node);
       },
       CallExpression(node) {
         if (capture) return;
 
         if (node.callee.type === 'Identifier') {
-          const path = rpc(node.callee);
+          const path = resolveCapability(node.callee);
 
-          if (path === 'host.captureMicrophone' || path?.startsWith('rpc.voice.')) report(node);
+          if (path === 'host.captureMicrophone' || path?.startsWith('client.voice.')) report(node);
         }
 
         const name = nativeGlobal(bindings, node.callee)?.replace(
@@ -172,25 +183,42 @@ export default defineRule({
   }
 });
 
-function namespaceCapability(context: any, definition: any) {
-  if (definition?.type !== 'ImportNamespaceSpecifier') return null;
+function importCapability(
+  context: any,
+  definition: any,
+  clientSource: (source: unknown) => boolean
+): string | null {
+  const declaration = definition?.parent;
 
-  const source = definition.parent.source.value;
+  if (declaration?.type !== 'ImportDeclaration' || declaration.importKind === 'type') return null;
 
-  if (source === rpcSource) return 'contracts';
+  const source = declaration.source.value;
+
+  if (clientSource(source)) return clientImportCapability(definition);
+
+  if (definition.type !== 'ImportNamespaceSpecifier') return null;
 
   const target = webTarget(context.filename, source);
 
   return microphoneSources.includes(target ?? '') ? 'host' : null;
 }
 
+function clientImportCapability(definition: any): string | null {
+  if (definition.type === 'ImportNamespaceSpecifier') return 'api';
+
+  if (definition.type !== 'ImportSpecifier' || definition.importKind === 'type') return null;
+
+  return clientExport(propertyName(definition.imported)) ? 'client' : null;
+}
+
 function reexportsCapability(
   name: string | null,
   source: string | undefined,
   protectedSource: (source: unknown) => boolean,
+  clientSource: (source: unknown) => boolean,
   path: string | null
 ) {
-  if (source === rpcSource) return name === 'rpc';
+  if (clientSource(source)) return clientExport(name);
 
   if (source) return name === 'captureMicrophone' && protectedSource(source);
 
@@ -199,12 +227,12 @@ function reexportsCapability(
 
 function carriesCapability(path: string | null) {
   return (
-    path === 'contracts' ||
+    path === 'api' ||
     path === 'host' ||
     path === 'host.captureMicrophone' ||
-    path === 'rpc' ||
-    path === 'rpc.voice' ||
-    path?.startsWith('rpc.voice.')
+    path === 'client' ||
+    path === 'client.voice' ||
+    path?.startsWith('client.voice.')
   );
 }
 

@@ -22,8 +22,9 @@ overlaps and unreachable controls. Use real production services and repository s
 material; do not substitute a fake server to claim end-to-end coverage.
 
 `bun dev` starts both Vite and the NestJS server. Frontend changes update
-through Vite and backend source changes restart through Bun watch. Development data
-lives in `target/web/study.sqlite`; set `STUDY_DATABASE` for isolated fixtures. Point `STUDY_DATABASE` at a disposable path before running `bun run seed`.
+through Vite. Restart the launcher to load backend source changes. Development data
+lives in `target/web/study.sqlite`. Point `STUDY_DATABASE` at a disposable path before
+running `bun run seed`.
 
 ## Native checks are the exception
 

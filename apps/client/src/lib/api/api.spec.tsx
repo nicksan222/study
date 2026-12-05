@@ -23,7 +23,7 @@ function changeStream() {
     get connections() {
       return connections;
     },
-    open(signal: AbortSignal | undefined): AsyncIterator<Change> {
+    open(signal: AbortSignal | undefined): AsyncIterableIterator<Change> {
       connections++;
       const queue: Change[] = [];
       let wake: (() => void) | undefined;
@@ -40,6 +40,9 @@ function changeStream() {
       signal?.addEventListener('abort', () => fail?.(signal.reason), { once: true });
 
       return {
+        [Symbol.asyncIterator]() {
+          return this;
+        },
         async next() {
           for (;;) {
             if (failure) throw failure;
@@ -69,11 +72,7 @@ function fakeServer(read: Reader) {
     async call(path, input, options) {
       const tag = path.join('.');
 
-      if (tag === 'system.changes') {
-        const iterator = stream.open(options.signal);
-
-        return { ...iterator, [Symbol.asyncIterator]: () => iterator };
-      }
+      if (tag === 'system.changes') return stream.open(options.signal);
 
       calls.set(tag, (calls.get(tag) ?? 0) + 1);
 

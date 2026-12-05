@@ -1,6 +1,6 @@
 import { customType, integer, text } from '../schema-builder.ts';
 
-/** node:sqlite returns integers as bigint on Study connections, including booleans. */
+/** Bun SQLite returns integers as bigint on Study connections, including booleans. */
 export const sqliteBoolean = customType<{ data: boolean; driverData: number | bigint }>({
   dataType: () => 'integer',
   toDriver: (value) => (value ? 1 : 0),

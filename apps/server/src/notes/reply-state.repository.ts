@@ -1,6 +1,9 @@
 import type { ConvertMessageInput } from '@study/contracts';
 import { replyRequestSchema, replySnapshotSchema, StudyError } from '@study/contracts';
 import type {
+  PendingReplyAttachment,
+  SourceId,
+  WorkflowEvent,
   ReplySnapshotInput,
   ReplyRequest,
   VersionId,
@@ -26,7 +29,6 @@ import {
 } from '../core/database/index.ts';
 import { eventOf } from '../core/outbox/outbox.decorators.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
-import type { ReplyWakesInput, ReplyWake } from './notes.service.ts';
 import {
   attachmentDocument,
   retainReplySources,
@@ -130,15 +132,47 @@ export function discardPending(
   } else tx.orm.delete(messages).where(eq(messages.id, message.id)).run();
 }
 
-export function pendingVersions(tx: Transaction, noteId: typeof notes.$inferSelect.id) {
-  return tx.orm
+/** A conversion retry keeps its request ID but assigns a new generation event. */
+export function assertReplyEvent(tx: Transaction, requestId: string, eventId: string): void {
+  const current = tx.orm
+    .select({ id: workflowEvents.eventId })
+    .from(workflowEvents)
+    .where(
+      and(
+        eq(workflowEvents.type, 'NoteGenerationRequested'),
+        eq(workflowEvents.correlationId, requestId)
+      )
+    )
+    .orderBy(desc(sql`rowid`))
+    .limit(1)
+    .get();
+
+  if (current?.id !== eventId)
+    throw new StudyError('cancelled', 'Reply request has a newer generation event');
+}
+
+export function pendingVersions(
+  tx: Transaction,
+  noteId: typeof notes.$inferSelect.id,
+  messageId?: typeof messages.$inferSelect.id
+) {
+  const pending = tx.orm
     .select({ message: messages, version: message_versions })
     .from(messages)
     .innerJoin(message_versions, eq(message_versions.message_id, messages.id))
     .where(
-      and(eq(messages.note_id, noteId), sql`${message_versions.status} IN ('pending','writing')`)
+      and(
+        eq(messages.note_id, noteId),
+        messageId === undefined ? undefined : eq(messages.id, messageId),
+        sql`${message_versions.status} IN ('pending','writing')`
+      )
     )
+    .limit(101)
     .all();
+
+  if (pending.length > 100) throw new StudyError('invalid_input', 'Too many pending versions');
+
+  return pending;
 }
 
 export function sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput) {
@@ -210,6 +244,15 @@ export function sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput)
 
   return sealed;
 }
+
+export type ReplyWakesInput = { sourceId: SourceId; after?: string; limit: number };
+
+export type ReplyWake = {
+  requestId: string;
+  executionId: string;
+  event: Extract<WorkflowEvent, { type: 'NoteGenerationRequested' }>;
+  pendingAttachments: PendingReplyAttachment[];
+};
 
 export function replyWakes(tx: Transaction, input: ReplyWakesInput): ReplyWake[] {
   const rows = tx.orm

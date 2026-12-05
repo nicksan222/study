@@ -122,11 +122,15 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
 
 export type SidebarModel = ReturnType<typeof useSidebar>;
 
-/** A list fails when any of its reads fails and loads while any of them is pending. */
-function loadState(...reads: ({ isError: boolean; isPending: boolean } | undefined)[]) {
-  if (reads.some((read) => read?.isError)) return 'error' as const;
+/** Keeps previously loaded navigation available during a failed background refresh. */
+function loadState(
+  ...reads: ({ data?: unknown; isError: boolean; isPending: boolean } | undefined)[]
+) {
+  const unloaded = reads.filter((read) => read?.data === undefined);
 
-  return reads.some((read) => read?.isPending) ? ('loading' as const) : ('ready' as const);
+  if (unloaded.some((read) => read?.isError)) return 'error' as const;
+
+  return unloaded.some((read) => read?.isPending) ? ('loading' as const) : ('ready' as const);
 }
 
 function sidebarScope(

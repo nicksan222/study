@@ -179,7 +179,7 @@ test.unit.stable(
 
     rpc.processing.mockReturnValue(processing('request-1'));
     rpc.executions.mockResolvedValue({
-      items: [execution({ workflow: 'conversation-attachment-wake/v1' })],
+      items: [execution({ workflow: 'notes.question' })],
       next: null
     });
     const view = renderHook(() => useSourceProcessingExecution(source), {

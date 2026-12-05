@@ -6,6 +6,7 @@ import { Clock } from '../clock/clock.service.ts';
 import { AgentProgressRepository } from './agent-progress.repository.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
 import { SqliteWorkflowStore } from './sqlite-workflow.store.ts';
+import { WorkflowConfigurationService } from './workflow-configuration.service.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import {
   ConfigurableWorkflowEngineModule,
@@ -39,6 +40,7 @@ import { WorkflowSchedulesRepository } from './workflow-schedules.repository.ts'
     AgentProgressRepository,
     WorkflowRetirementRepository,
     WorkflowControlService,
+    WorkflowConfigurationService,
     WorkflowFailuresService,
     WorkflowRetirementService,
     AgentProgressService
@@ -46,6 +48,7 @@ import { WorkflowSchedulesRepository } from './workflow-schedules.repository.ts'
   exports: [
     WORKFLOW_ENGINE_OPTIONS,
     WorkflowControlService,
+    WorkflowConfigurationService,
     WorkflowRetirementService,
     AgentProgressService
   ]

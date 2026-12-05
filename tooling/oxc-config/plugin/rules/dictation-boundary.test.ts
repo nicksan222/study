@@ -9,14 +9,14 @@ test.unit.stable(
       { assert },
       'dictation-boundary',
       {
-        'apps/client/src/features/notes/raw.ts': `import {rpc as api} from '@study/contracts/react'; api.voice.transcribe.call({});`,
-        'apps/client/src/features/notes/alias.ts': `import {rpc} from '@study/contracts/react'; const {voice: speech} = rpc; speech.transcribe.useMutation();`,
+        'apps/client/src/features/notes/raw.ts': `import {client as api} from '#client/lib/api/index.ts'; api.voice.transcribe({});`,
+        'apps/client/src/features/notes/alias.ts': `import {orpc} from '#client/lib/api/index.ts'; const {voice: speech} = orpc; speech.transcribe.mutationOptions();`,
         'apps/client/src/features/notes/mic.ts': `const media = navigator.mediaDevices; media.getUserMedia({audio:true});`,
         'apps/client/src/pages/settings/raw.ts': `const Recorder = window.MediaRecorder; new Recorder(stream);`,
-        'apps/client/src/features/notes/nested.ts': `import {rpc} from '@study/contracts/react'; const {voice: {transcribe}} = rpc; transcribe.call({});`,
-        'apps/client/src/features/notes/nested-alias.ts': `import {rpc as api} from '@study/contracts/react'; const {voice: {transcribe: recognize}} = api; recognize.call({});`,
-        'apps/client/src/features/notes/nested-default.ts': `import {rpc} from '@study/contracts/react'; const {voice: {transcribe = fallback}} = rpc; transcribe.call({});`,
-        'apps/client/src/features/notes/extracted-call.ts': `import {rpc} from '@study/contracts/react'; const {voice: {transcribe: {call: recognize}}} = rpc; recognize({});`,
+        'apps/client/src/features/notes/nested.ts': `import {client} from '#client/lib/api/index.ts'; const {voice: {transcribe}} = client; transcribe({});`,
+        'apps/client/src/features/notes/nested-alias.ts': `import {client as api} from '#client/lib/api/index.ts'; const {voice: {transcribe: recognize}} = api; recognize({});`,
+        'apps/client/src/features/notes/nested-default.ts': `import {client} from '#client/lib/api/index.ts'; const {voice: {transcribe = fallback}} = client; transcribe({});`,
+        'apps/client/src/features/notes/extracted-call.ts': `import {client} from '#client/lib/api/index.ts'; const {voice: {transcribe: recognize}} = client; recognize({});`,
         'apps/client/src/features/notes/host.ts': `import {captureMicrophone as capture} from '#client/lib/host.ts'; capture({});`
       },
       true
@@ -34,15 +34,15 @@ test.unit.stable(
         { assert },
         'dictation-boundary',
         {
-          'apps/client/src/features/voice/button.tsx': `import {rpc} from '@study/contracts/react'; rpc.voice.transcribe.call({});`,
+          'apps/client/src/features/voice/button.tsx': `import {client} from '#client/lib/api/index.ts'; client.voice.transcribe({});`,
           'apps/client/src/lib/microphone/microphone.ts': `navigator.mediaDevices.getUserMedia({audio:true}); new MediaRecorder(stream);`,
           'apps/client/src/lib/host.ts': `export {captureMicrophone} from './microphone/microphone.ts';`,
           'apps/client/src/features/notes/wrapped.tsx': `import {DictationButton} from '#client/features/voice/index.ts';`,
           'apps/client/src/features/notes/capture-type.ts': `import type {captureMicrophone} from '#client/lib/host.ts';`,
           'apps/client/src/features/notes/capture-specifier-type.ts': `import {type captureMicrophone} from '#client/lib/host.ts';`,
-          'apps/client/src/features/notes/local.ts': `const rpc = {voice: {transcribe: {call(){}}}}; const {voice: {transcribe}} = rpc; transcribe.call({});`,
-          'apps/client/src/features/notes/local-call.ts': `const rpc = {voice: {transcribe: {call(){}}}}; const {voice: {transcribe: {call: recognize}}} = rpc; recognize({});`,
-          'apps/client/src/features/notes/other.ts': `const rpc = {voice: {transcribe(){}}}; rpc.voice.transcribe();`,
+          'apps/client/src/features/notes/local.ts': `const client = {voice: {transcribe(){}}}; const {voice: {transcribe}} = client; transcribe({});`,
+          'apps/client/src/features/notes/local-call.ts': `const client = {voice: {transcribe(){}}}; const {voice: {transcribe: recognize}} = client; recognize({});`,
+          'apps/client/src/features/notes/other.ts': `const client = {voice: {transcribe(){}}}; client.voice.transcribe();`,
           'apps/client/src/features/notes/raw.test.ts': `navigator.mediaDevices.getUserMedia({audio:true});`
         },
         true
@@ -62,21 +62,21 @@ test.unit.stable(
         'apps/client/src/features/notes/native.ts': `import {captureMicrophone} from '#client/lib/host.ts'; captureMicrophone({});`,
         'apps/client/src/features/notes/direct.ts': `import {captureMicrophone} from '#client/lib/microphone/microphone.ts'; captureMicrophone({});`,
         'apps/client/src/features/notes/direct-namespace.ts': `import * as native from '#client/lib/microphone/microphone.ts'; native.captureMicrophone({});`,
-        'apps/client/src/features/notes/destructured-rpc.ts': `import * as contracts from '@study/contracts/react'; const {rpc: api} = contracts; api.voice.transcribe.call({});`,
-        'apps/client/src/features/notes/deep-rpc.ts': `import * as contracts from '@study/contracts/react'; const {rpc: {voice: {transcribe: recognize}}} = contracts; recognize.call({});`,
-        'apps/client/src/features/notes/rpc.ts': `import * as contracts from '@study/contracts/react'; contracts.rpc.voice.transcribe.call({});`
+        'apps/client/src/features/notes/destructured-client.ts': `import * as application from '#client/lib/api/index.ts'; const {client: api} = application; api.voice.transcribe({});`,
+        'apps/client/src/features/notes/deep-client.ts': `import * as application from '#client/lib/api/index.ts'; const {client: {voice: {transcribe: recognize}}} = application; recognize({});`,
+        'apps/client/src/features/notes/client.ts': `import * as application from '#client/lib/api/index.ts'; application.client.voice.transcribe({});`
       },
       true
     );
 
     expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toEqual([
-      'deep-rpc.ts',
-      'destructured-rpc.ts',
+      'client.ts',
+      'deep-client.ts',
+      'destructured-client.ts',
       'direct-namespace.ts',
       'direct.ts',
       'namespace.ts',
-      'native.ts',
-      'rpc.ts'
+      'native.ts'
     ]);
   }
 );
@@ -105,7 +105,7 @@ test.unit.stable(
           'apps/client/src/features/notes/local-global.ts': `const window = {navigator: {mediaDevices: {getUserMedia(){}}}}; const {navigator: {mediaDevices}} = window; mediaDevices.getUserMedia();`,
           'apps/client/src/features/notes/dotted-destructure.ts': `const {'mediaDevices.getUserMedia': read} = navigator; read?.();`,
           'apps/client/src/features/notes/dotted-member.ts': `navigator['mediaDevices.getUserMedia']?.();`,
-          'apps/client/src/features/notes/dotted-rpc.ts': `import {rpc} from '@study/contracts/react'; const {'voice.transcribe': transmit} = rpc; transmit.call({});`
+          'apps/client/src/features/notes/dotted-client.ts': `import {client} from '#client/lib/api/index.ts'; const {'voice.transcribe': transmit} = client; transmit({});`
         },
         true
       )
@@ -120,13 +120,13 @@ test.unit.stable(
       { assert },
       'dictation-boundary',
       {
-        'apps/client/src/features/notes/asserted.ts': `import {rpc} from '@study/contracts/react'; const api = rpc as typeof rpc; api.voice.transcribe.call({});`,
-        'apps/client/src/features/notes/satisfies.ts': `import {rpc} from '@study/contracts/react'; const api = rpc satisfies typeof rpc; api.voice.transcribe.call({});`,
-        'apps/client/src/features/notes/non-null.ts': `import {rpc} from '@study/contracts/react'; const api = rpc!; api.voice.transcribe.call({});`,
-        'apps/client/src/features/notes/type-assertion.ts': `import {rpc} from '@study/contracts/react'; const api = <typeof rpc>rpc; api.voice.transcribe.call({});`,
+        'apps/client/src/features/notes/asserted.ts': `import {client} from '#client/lib/api/index.ts'; const api = client as typeof client; api.voice.transcribe({});`,
+        'apps/client/src/features/notes/satisfies.ts': `import {client} from '#client/lib/api/index.ts'; const api = client satisfies typeof client; api.voice.transcribe({});`,
+        'apps/client/src/features/notes/non-null.ts': `import {client} from '#client/lib/api/index.ts'; const api = client!; api.voice.transcribe({});`,
+        'apps/client/src/features/notes/type-assertion.ts': `import {client} from '#client/lib/api/index.ts'; const api = <typeof client>client; api.voice.transcribe({});`,
         'apps/client/src/features/notes/asserted-media.ts': `const media = navigator.mediaDevices as typeof navigator.mediaDevices; media.getUserMedia({audio:true});`,
         'apps/client/src/features/notes/asserted-recorder.ts': `const Record = (globalThis.MediaRecorder satisfies typeof MediaRecorder)!; new Record(stream);`,
-        'apps/client/src/features/notes/nested-assertion.ts': `import {rpc} from '@study/contracts/react'; const {voice: {transcribe: {call: recognize}}} = (rpc as typeof rpc)!; recognize({});`
+        'apps/client/src/features/notes/nested-assertion.ts': `import {client} from '#client/lib/api/index.ts'; const {voice: {transcribe: recognize}} = (client as typeof client)!; recognize({});`
       },
       true
     );
@@ -137,7 +137,7 @@ test.unit.stable(
         { assert },
         'dictation-boundary',
         {
-          'apps/client/src/features/notes/asserted-local.ts': `const local = {voice: {transcribe: {call(){}}}}; const api = local as typeof local; api.voice.transcribe.call({});`
+          'apps/client/src/features/notes/asserted-local.ts': `const local = {voice: {transcribe(){}}}; const api = local as typeof local; api.voice.transcribe({});`
         },
         true
       )
@@ -188,14 +188,14 @@ test.unit.stable(
       {
         'apps/client/src/features/notes/dynamic-capture.ts':
           "const {captureMicrophone} = await import('#client/lib/host.ts'); void captureMicrophone({});",
-        'apps/client/src/features/notes/dynamic-rpc.ts':
-          "const {rpc} = await import('@study/contracts/react'); rpc.voice.transcribe.call({});",
-        'apps/client/src/features/notes/exports-rpc.ts':
-          "export {rpc as voiceClient} from '@study/contracts/react';",
+        'apps/client/src/features/notes/dynamic-client.ts':
+          "const {client} = await import('#client/lib/api/index.ts'); client.voice.transcribe({});",
+        'apps/client/src/features/notes/exports-client.ts':
+          "export {client as voiceClient} from '#client/lib/api/index.ts';",
         'apps/client/src/features/notes/dynamic-template.ts':
           'const host = await import(`#client/lib/host.ts`); void host.captureMicrophone({});',
         'apps/client/src/features/notes/exports-namespace.ts':
-          "import * as contracts from '@study/contracts/react'; export {contracts};",
+          "import * as application from '#client/lib/api/index.ts'; export {application};",
         'apps/client/src/features/notes/exports-capture.ts':
           "import * as host from '#client/lib/host.ts'; const {captureMicrophone: raw} = host; export {raw};",
         'apps/client/src/features/notes/exports-available.ts':
@@ -207,11 +207,11 @@ test.unit.stable(
         'apps/client/src/features/notes/dynamic-host-escape.ts':
           "const {microphoneAvailable, ...raw} = await import('#client/lib/host.ts'); use(raw);",
         'apps/client/src/features/notes/exports-voice-declaration.ts':
-          "import {rpc} from '@study/contracts/react'; export const {voice: raw} = rpc;",
+          "import {client} from '#client/lib/api/index.ts'; export const {voice: raw} = client;",
         'apps/client/src/features/notes/exports-settings-declaration.ts':
-          "import {rpc} from '@study/contracts/react'; export const {settings} = rpc;",
+          "import {client} from '#client/lib/api/index.ts'; export const {settings} = client;",
         'apps/client/src/features/notes/exports-voice.ts':
-          "import {rpc} from '@study/contracts/react'; const {voice} = rpc; export {voice};",
+          "import {client} from '#client/lib/api/index.ts'; const {voice} = client; export {voice};",
         'apps/client/src/features/notes/frame.ts':
           'const { 0: firstFrame } = window.frames; firstFrame.focus();'
       },
@@ -220,12 +220,12 @@ test.unit.stable(
 
     expect(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort()).toEqual([
       'dynamic-capture.ts',
+      'dynamic-client.ts',
       'dynamic-host-escape.ts',
-      'dynamic-rpc.ts',
       'dynamic-template.ts',
       'exports-capture.ts',
+      'exports-client.ts',
       'exports-namespace.ts',
-      'exports-rpc.ts',
       'exports-voice-declaration.ts',
       'exports-voice.ts'
     ]);

@@ -6,9 +6,10 @@
 ## Decision
 
 NestJS feature modules register their controllers, services and private repositories.
-Controllers implement the oRPC contract and call the owning service. Services
-own application decisions and transaction boundaries. A feature uses another
-feature through its exported service. Repositories own Drizzle access and respect
+Controllers implement the oRPC contract and call their local services. Shared
+transport validates requests and maps failures. Services own application
+decisions, authorization and transaction boundaries. Cross-feature operations
+use explicitly exported services. Repositories own Drizzle access and respect
 feature table ownership when writing shared data.
 
 ### Queries
@@ -26,7 +27,8 @@ and durable outbox intent in one transaction. Where a transaction spans features
 use public synchronous service participants with the caller's transaction.
 Finish network calls and asynchronous processing outside the transaction. Writes
 that publish work validate current authority and operation scope in the
-publication transaction.
+publication transaction. Capture or claim the exact work scope before I/O, and
+revalidate the target when recording the result.
 
 ## Rationale
 

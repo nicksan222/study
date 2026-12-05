@@ -17,7 +17,6 @@ import {
 } from '@angular-devkit/schematics';
 import type { Rule, Tree } from '@angular-devkit/schematics';
 import { ModuleDeclarator } from '@nestjs/schematics/dist/utils/module.declarator.js';
-import { ModuleFinder } from '@nestjs/schematics/dist/utils/module.finder.js';
 import { NameParser } from '@nestjs/schematics/dist/utils/name.parser.js';
 
 export interface ProviderOptions {
@@ -32,40 +31,57 @@ export function providerSchematic(
   type: 'agent' | 'tool' | 'workflow' | 'repository'
 ): (options: ProviderOptions) => Rule {
   return (options) => {
-    if (!options.name) throw new SchematicsException('Option (name) is required.');
-
-    const sourceRoot = normalize(options.sourceRoot ?? 'src');
-    const location = new NameParser().parse({ name: options.name, path: options.path });
-    const name = strings.dasherize(location.name);
-    const parent = location.path.replace(/^\//, '');
-    const feature = type === 'repository' ? name : parent.split('/').filter(Boolean).at(-1);
-
-    if (!feature) throw new SchematicsException(`Name the feature: <feature>/${name}.`);
-
-    const folder =
-      type === 'repository' ? join(normalize(parent), name) : join(normalize(parent), `${type}s`);
-    const path = join(sourceRoot, folder);
-    const depth =
-      path.split('/').filter(Boolean).length - sourceRoot.split('/').filter(Boolean).length;
+    const sourceRoot = normalize(`/${options.sourceRoot ?? 'src'}`);
+    const { name, feature } = providerNames(type, options);
+    const repository = type === 'repository';
+    const featureFolder = join(sourceRoot, feature);
+    const module = join(featureFolder, `${feature}.module.ts`);
+    const path = repository ? featureFolder : join(featureFolder, `${type}s`);
     const values = {
       ...strings,
       name,
       feature,
-      core: depth === 0 ? './core' : `${'../'.repeat(depth)}core`
+      core: repository ? '../core' : '../../core'
     };
 
     return chain([
+      (tree: Tree) => {
+        if (!tree.exists(module))
+          throw new SchematicsException(`Create ${module} before generating its providers.`);
+
+        return tree;
+      },
       mergeWith(apply(url('./files'), [applyTemplates(values), move(path)])),
-      (tree: Tree) => (options.skipImport ? tree : register(tree, path, name, type))
+      (tree: Tree) => (options.skipImport ? tree : register(tree, module, path, name, type))
     ]);
   };
 }
 
-function register(tree: Tree, path: Path, name: string, type: string): Tree {
-  const module = new ModuleFinder(tree).find({ name, path });
+function providerNames(type: string, options: ProviderOptions) {
+  if (!options.name) throw new SchematicsException('Option (name) is required.');
 
-  if (!module) throw new SchematicsException(`No module found above ${path} to register ${name}.`);
+  const location = new NameParser().parse({ name: options.name, path: options.path });
+  const name = strings.dasherize(location.name);
+  const parent = location.path.replace(/^\//, '');
 
+  if (type === 'repository') {
+    if (parent !== '' || !isKebabCase(name))
+      throw new SchematicsException('Use <feature> to name a repository.');
+
+    return { name, feature: name };
+  }
+
+  if (!isKebabCase(name) || !isKebabCase(parent))
+    throw new SchematicsException(`Use <feature>/<name> to name a ${type}.`);
+
+  return { name, feature: parent };
+}
+
+function isKebabCase(name: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+}
+
+function register(tree: Tree, module: Path, path: Path, name: string, type: string): Tree {
   const declared: string = new ModuleDeclarator().declare(tree.readText(module), {
     name,
     path,

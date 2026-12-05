@@ -14,6 +14,7 @@ import {
   note_deletion_correlations,
   note_run_contexts,
   notes as noteRows,
+  workflowEvents,
   sql
 } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
@@ -52,6 +53,68 @@ const invalid = expect.objectContaining({ kind: 'invalid_input' });
 const missing = expect.objectContaining({ kind: 'not_found' });
 
 describe('NotesService', () => {
+  test('reanswer replaces unfinished work on the same assistant message', async () => {
+    const { notes } = await open();
+    const chat = notes.newAssistantNote({ key: 'cells' });
+    const first = notes.ask({
+      noteId: chat.id,
+      intentKey: 'cells',
+      expectedSelectionRevision: 0n,
+      text: 'What divides?'
+    });
+    const next = notes.reanswer({ messageId: first.messageId });
+
+    expect(next.messageId).toBe(first.messageId);
+    expect(next.versionId).not.toBe(first.versionId);
+    expect(() =>
+      notes.publishReply({ requestId: first.requestId, text: 'Too late', citations: [] })
+    ).toThrow(missing);
+    expect(notes.replySnapshot(next).messages).toMatchObject([{ messageId: first.userMessageId }]);
+    expect(
+      notes.publishReply({ requestId: next.requestId, text: 'The cell.', citations: [] })
+    ).toBe(next.versionId);
+  });
+
+  test('schedules automatic conversion and preserves an edit made before publication', async () => {
+    const { app, notes } = await open();
+    const settings = app.get(SettingsService);
+
+    settings.saveWorkspacePreferences({
+      ...settings.workspacePreferences(),
+      textConversionMode: 'automatic'
+    });
+    const note = notes.create({ title: 'Cell biology' });
+    const message = notes.postMessage({
+      noteId: note.id,
+      text: 'Cells divide.\nRibosomes build proteins.',
+      requestReply: false
+    });
+    const version = message.activeVersionId!;
+    const receipt = notes.convertMessage({
+      messageId: message.id,
+      expectedActiveVersionId: version,
+      strategyId: 'chatgpt'
+    });
+
+    expect(notes.message({ id: message.id })).toMatchObject({
+      activeVersionId: version,
+      versions: [
+        expect.objectContaining({ origin: 'typed', status: 'complete' }),
+        expect.objectContaining({ id: receipt.versionId, origin: 'convert', status: 'pending' })
+      ]
+    });
+    const edited = notes.editMessage({ messageId: message.id, text: 'Keep my own note.' });
+
+    expect(
+      notes.publishReply({
+        requestId: receipt.requestId,
+        text: 'Cells divide. Ribosomes build proteins.',
+        citations: []
+      })
+    ).toBe(receipt.versionId);
+    expect(notes.message({ id: message.id }).activeVersionId).toBe(edited.activeVersionId);
+  });
+
   test('creates, renames, filters by collection and pages by recency', async () => {
     const { notes, projects, clock } = await open();
     const physics = projects.create({ name: 'Physics' });
@@ -507,12 +570,26 @@ test('automatically converts a multiline note and retries its failed conversion 
   const receipt = notes.convertMessage(input);
 
   expect(receipt.versionId).toBe(version?.id);
+  const event = app
+    .get(DatabaseService)
+    .read((tx) =>
+      tx.orm
+        .select()
+        .from(workflowEvents)
+        .where(eq(workflowEvents.correlationId, receipt.requestId))
+        .get()!
+    );
+
+  expect(notes.requireReplySnapshot(receipt, event.eventId).versionId).toBe(receipt.versionId);
   expect(
     app
       .get(DatabaseService)
       .transaction(['notes'], (tx) => app.get(NoteRepliesService).failConversion(tx, receipt))
   ).toBe(true);
   expect(notes.convertMessage(input)).toStrictEqual(receipt);
+  expect(() => notes.requireReplySnapshot(receipt, event.eventId)).toThrow(
+    expect.objectContaining({ kind: 'cancelled' })
+  );
   notes.publishReply({ requestId: receipt.requestId, text: 'Cell cycle: mitosis.', citations: [] });
   expect(notes.message({ id: posted.id }).activeVersionId).toBe(version?.id);
 });

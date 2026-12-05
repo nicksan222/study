@@ -10,7 +10,7 @@ import type { AnyProcedure, AnyRouter } from '@orpc/server';
 import { contract, policyOf } from '@study/contracts';
 import type { Policy } from '@study/contracts';
 
-import { CONTRACT_KEY } from './contract.decorator.ts';
+import { contractFeature } from './contract.decorator.ts';
 import { rpcPolicy } from './rpc-changes.interceptor.ts';
 
 export interface RpcEntry {
@@ -45,9 +45,7 @@ export class RpcRouterService implements OnModuleInit {
 
   onModuleInit(): void {
     for (const wrapper of this.discovery.getControllers()) {
-      const feature = wrapper.metatype
-        ? (Reflect.getMetadata(CONTRACT_KEY, wrapper.metatype) as keyof typeof contract | undefined)
-        : undefined;
+      const feature = this.discovery.getMetadataByDecorator(contractFeature, wrapper);
 
       if (!feature) continue;
 

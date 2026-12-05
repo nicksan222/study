@@ -89,7 +89,6 @@ function MaterialInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
-  const localization = useI18n();
   const extraction = useQuery(
     orpc.sources.currentExtraction.queryOptions({ input: { id: source.id } })
   );
@@ -97,15 +96,14 @@ function MaterialInput({
   const current = extraction.data;
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);
   const ready = current?.document.blocks.some((block) => hasTextualContent(block.content));
-  const pages = current?.document.meta.pageCount;
   const Icon = sourceIcons[source.kind];
-  const description = materialInputDescription(localization, {
-    pending: extraction.isPending,
+  const description = useMaterialDescription(
+    source.kind,
+    extraction.isPending,
     ready,
-    status: job.status,
-    kind: source.kind,
-    pages
-  });
+    current?.document.meta.pageCount,
+    job.status
+  );
 
   return (
     <Settings.ToggleRow
@@ -139,34 +137,29 @@ function MaterialInput({
   );
 }
 
-function materialInputDescription(
-  { t, count }: ReturnType<typeof useI18n>,
-  {
-    pending,
-    ready,
-    status,
-    kind,
-    pages
-  }: {
-    pending: boolean;
-    ready: boolean | undefined;
-    status: ReturnType<typeof useExtractionJob>['status'];
-    kind: Source['kind'];
-    pages: number | null | undefined;
+function useMaterialDescription(
+  sourceKind: Source['kind'],
+  loading: boolean,
+  ready: boolean | undefined,
+  pages: number | null | undefined,
+  status: ReturnType<typeof useExtractionJob>['status']
+): string {
+  const { t, count } = useI18n();
+  const kind = t(`sourceKind.${sourceKind}`);
+
+  if (loading) return t('LoadingStudy');
+
+  if (ready) {
+    const description = [kind];
+
+    if (pages) description.push(count('page', pages));
+
+    description.push(t('PracticeMaterialTextExtracted'));
+
+    return description.join(' · ');
   }
-) {
-  if (pending) return t('LoadingStudy');
-
-  const label = t(`sourceKind.${kind}`);
-
-  if (ready)
-    return [
-      label,
-      ...(pages ? [count('page', pages)] : []),
-      t('PracticeMaterialTextExtracted')
-    ].join(' · ');
 
   if (status === 'queued' || status === 'running') return t('PracticeMaterialExtracting');
 
-  return `${label} · ${t('PracticeMaterialNeedsExtraction')}`;
+  return `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
 }

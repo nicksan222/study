@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ZodValidationPipe } from '../validation/zod-validation.pipe.ts';
+
 const desktopOrigins = [
   'tauri://localhost',
   'http://tauri.localhost',
@@ -59,9 +61,11 @@ export function studyOptions(
   return parsed.data;
 }
 
+const environmentValidation = new ZodValidationPipe(environmentSchema, 'Invalid Study environment');
+
 /** `@nestjs/config` validation: only the variables Study reads are served. */
 export function validateEnvironment(environment: Record<string, unknown>): StudyEnvironment {
-  return environmentSchema.parse(environment);
+  return environmentValidation.transform(environment);
 }
 
 /** The OS directory for transient server files. */

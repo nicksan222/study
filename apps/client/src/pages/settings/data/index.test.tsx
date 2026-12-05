@@ -64,8 +64,7 @@ const backup = {
   bytes: 100,
   scope,
   credentials: 'excluded' as const,
-  nativeWork: 'preserved' as const,
-  compatibility: 'exact-schema' as const
+  nativeWork: 'preserved' as const
 };
 
 function model({ vi }: Pick<test.unit.Context, 'vi'>) {

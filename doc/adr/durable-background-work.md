@@ -8,7 +8,7 @@
 Use `@nestjs/workflows` in the private Bun application process. A feature
 registers its `@Workflow` providers and owns the meaning of its steps and
 outcomes. The shared engine in `core/workflows` persists execution state,
-completed steps and waits through its SQLite store. Use stable workflow and
+completed steps, schedules and signals through its SQLite store. Use stable workflow and
 step identities and validate persisted inputs and outputs.
 
 ### Admission and recovery
@@ -26,7 +26,10 @@ execution, and startup resumes eligible work using persisted step results.
 Recovering an accepted workflow does not replay its initiating client command.
 See [Local mutation retry policy](local-mutation-retry-policy.md).
 
-Bound retries by failure kind and attempt count. An external attempt interrupted
+Bound retries by failure kind and attempt count. Provider work that waits for
+configuration records its observed auth and settings revisions. Committed
+configuration changes send a durable signal, with revision reconciliation on
+startup and periodically while running. An external attempt interrupted
 before its result is persisted may run again. Report unsupported definitions
 with a typed outcome and allow the user to request a fresh run.
 
@@ -45,9 +48,10 @@ execution data according to its feature's deletion and retention rules.
 ### Database and resources
 
 Drizzle owns domain, outbox, dependency revisions and workflow tables in one
-SQLite database. Startup migrates the database before enabling consumers.
-Backup captures a consistent SQLite snapshot, and restore validates it before
-writers and workers resume.
+SQLite database. The application fences independent owners of each database
+file. Startup migrates the database before enabling consumers. Backup captures
+a consistent SQLite snapshot, including schema history and pending work.
+Restore validates the replacement before writers and workers resume.
 
 Bound dispatch batches, task fanout, concurrent work and individual resources.
 Release permits on cancellation or failure. Keep waits and external I/O outside

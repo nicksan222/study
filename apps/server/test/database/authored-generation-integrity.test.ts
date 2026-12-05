@@ -93,13 +93,13 @@ const mutations = [
     true
   ],
   [
-    'cancelled native execution',
-    `INSERT INTO workflow_executions(execution_id,workflow_tag,version,payload,status,created_at,updated_at) VALUES('cancelled','DocumentTransformWorkflow',1,'{"event":{"correlationId":"document/capture"}}','cancelled',1,1)`,
+    'cancelled workflow execution',
+    `INSERT INTO workflow_instances(id,workflow,version,input,status,signal_cursor,created_at,updated_at) VALUES('cancelled','pages.transform',1,'{"event":{"correlationId":"document/capture"}}','cancelled',0,1,1)`,
     true
   ],
   [
     'retired request correlation',
-    "INSERT INTO workflow_retired_correlations(correlation_id,event_type) VALUES('document/capture','DocumentGenerationRequested')",
+    "INSERT INTO workflow_retired_correlations(correlation_id,event_type) VALUES('document/capture','PageGenerationRequested')",
     true
   ],
   [

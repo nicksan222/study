@@ -1,3 +1,4 @@
+import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
 import type { SourceId, ContentSnapshotId, SourceCopyInput, Page, Source } from '@study/contracts';
 import { skipToken, useQuery } from '@tanstack/react-query';
 
@@ -29,7 +30,7 @@ export function useSourceExtraction(
   return exact ? pinned : current;
 }
 
-const extractionWorkflows = ['sources.ingestion', 'sources.correction'];
+const extractionWorkflows = [sourceIngestionWorkflow, sourceCorrectionWorkflow];
 
 /** The bounded live workflow view follows the source's current request identity. */
 export function useSourceProcessingExecution(id: SourceId, enabled = true) {
@@ -51,7 +52,9 @@ export function useSourceProcessingExecution(id: SourceId, enabled = true) {
     isPending: processing.isPending || (correlationId !== undefined && executions.isPending),
     isError: processing.isError || (correlationId !== undefined && executions.isError),
     data: executions.data?.items.find(
-      (item) => item.correlationId === correlationId && extractionWorkflows.includes(item.workflow)
+      (item) =>
+        item.correlationId === correlationId &&
+        extractionWorkflows.some((workflow) => workflow === item.workflow)
     )
   };
 }

@@ -1,4 +1,4 @@
-import type { PageVersionId, PageSummary } from '@study/contracts';
+import type { PageId, PageVersionId, PageSummary } from '@study/contracts';
 import { Button, DangerDialog, Loading, VersionDeletionList } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
@@ -105,11 +105,16 @@ function usePageDeletionCopy(model: Model) {
   return { label, title, description, confirmation };
 }
 
-function usePageVersionHistory(pageId: PageSummary['id'], enabled: boolean) {
+type DeletionMode = 'item' | 'version';
+
+function usePageVersionHistory(pageId: PageId, mode: DeletionMode | undefined) {
   const pagination = useCursorWindow<PageVersionId>(String(pageId));
   const historyQuery = useQuery(
     orpc.pages.versions.queryOptions({
-      input: enabled ? { pageId, limit: pagination.limit, cursor: pagination.cursor } : skipToken
+      input:
+        mode === 'version'
+          ? { pageId, limit: pagination.limit, cursor: pagination.cursor }
+          : skipToken
     })
   );
 
@@ -125,8 +130,8 @@ function usePageVersionHistory(pageId: PageSummary['id'], enabled: boolean) {
 }
 
 function usePageDeletionPreview(
-  pageId: PageSummary['id'],
-  mode: 'item' | 'version' | undefined,
+  pageId: PageId,
+  mode: DeletionMode | undefined,
   versionId: PageVersionId | undefined
 ) {
   const whole = useQuery(
@@ -147,9 +152,9 @@ function usePageDeletionPreview(
 }
 
 function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
-  const [mode, setMode] = useState<'item' | 'version'>();
+  const [mode, setMode] = useState<DeletionMode>();
   const [versionId, setVersionId] = useState<PageVersionId>();
-  const history = usePageVersionHistory(page.id, mode === 'version');
+  const history = usePageVersionHistory(page.id, mode);
   const preview = usePageDeletionPreview(page.id, mode, versionId);
   const remove = useMutation({
     mutationFn: async () => {
@@ -173,7 +178,7 @@ function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
   const confirming = preview.isSuccess && !preview.isFetching && !blocked && !remove.isError;
   const selectedVersion = history.data?.items.find((version) => version.id === versionId);
 
-  function open(next: 'item' | 'version') {
+  function open(next: DeletionMode) {
     remove.reset();
     setVersionId(undefined);
     setMode(next);

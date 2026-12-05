@@ -15,8 +15,9 @@ const rename = useMutation(orpc.sources.rename.mutationOptions());
 ```
 
 Imperative calls and route loaders use the same typed API. The client owns the
-query cache and transport. Host endpoint discovery stays at the client host
-boundary. Local drafts and interaction state belong to React.
+query cache and transport. The host boundary resolves the browser origin or the
+private Tauri server. Wire serializers preserve values such as bigint IDs and
+dates in calls and cache keys. Local drafts and interaction state belong to React.
 
 Each read declares the scopes that can change its answer, including membership,
 ordering and dependent data. A successful mutation invalidates its declared
@@ -27,8 +28,8 @@ stream procedures.
 ### Committed changes
 
 A transaction advances durable revisions for the scopes it changes. After
-commit, the server publishes a hint. The `system.changes` stream supplies changed
-scopes to the client and reconciles revisions periodically. Clients invalidate
+commit, the server publishes a hint. Each connected provider consumes `system.changes`, keeping the latest event.
+The server reconciles committed revisions periodically to recover missed hints. Clients invalidate
 queries whose declared read scopes intersect the change. Reconnect invalidates
 all queries so the client converges on current state. Database replacement
 changes the revision generation and invalidates every scope.
@@ -55,4 +56,5 @@ through the same policy as changes made from the current view.
 - Coarse dependency scopes may refresh reads unaffected by a particular change.
 - Refresh is asynchronous. A committed write may complete before related screens
   render their updated data.
-- Reconnect refreshes cached reads even if their revisions did not change.
+- Each connected provider owns a change stream. Reconnect refreshes cached reads
+  even if their revisions did not change.

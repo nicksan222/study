@@ -343,10 +343,8 @@ export class NoteRepliesService {
   }
 
   private retireTarget(tx: Transaction, message: ChatMessage) {
-    for (const pending of pendingVersions(tx, message.noteId)) {
-      if (pending.message.id === message.id)
-        this.retire(tx, pending.message, pending.version, true);
-    }
+    for (const pending of pendingVersions(tx, message.noteId, message.id))
+      this.retire(tx, pending.message, pending.version, true);
   }
 
   target(tx: Transaction, input: RewriteMessageInput | { origin: 'answer'; messageId: MessageId }) {

@@ -11,7 +11,7 @@ const assistant = { id: 'notes.assistant', input: replyInputSchema, output: repl
 test.browser.stable(
   'Assistant restores a saved reply and keeps new chats separate',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
-    await study.notes.connectAccount();
+    await study.notes.connect();
     await rpc.client.projects.create({ name: 'Cell biology' });
     const firstQuestion = 'How does condensation form clouds?';
     const firstTitle = 'Water droplets in clouds';

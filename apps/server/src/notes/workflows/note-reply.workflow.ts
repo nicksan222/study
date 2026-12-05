@@ -7,6 +7,7 @@ import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
 import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
 import { NoteReplyGenerationService } from '../note-reply-generation.service.ts';
 import { NotesService } from '../notes.service.ts';
@@ -37,35 +38,71 @@ function verifyEvent(snapshot: ReplySnapshot, event: ReplyEvent): void {
   subscription: 'notes/reply',
   emits: ['NoteTitleRequested']
 })
-@Workflow('conversation-reply')
+@Workflow('notes.reply')
 export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly notes: NotesService,
     private readonly generation: NoteReplyGenerationService,
-    private readonly progress: AgentProgressService
+    private readonly progress: AgentProgressService,
+    private readonly configuration: WorkflowConfigurationService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input);
 
-    if (event.type !== 'NoteGenerationRequested')
-      throw new StudyError('invalid_input', 'Reply event is required');
+    if (event.type !== 'NoteGenerationRequested' || event.requestId !== event.correlationId)
+      throw new StudyError('invalid_input', 'Reply event identity mismatch');
 
     const request = { requestId: event.requestId };
     const attachments = await this.awaitAttachments(ctx, request);
 
     if (!attachments.ok) return this.fail(ctx, event, attachments);
 
-    const generation = await ctx
-      .step(generateStep, async ({ signal, attempt }) => {
+    const generation = await this.configuration.runWhenConfigured<string>(ctx, (round) => {
+      const step = round === 1 ? generateStep : `${generateStep}/${round}`;
+
+      return this.generateReply(ctx, request, event, step);
+    });
+
+    if (!generation.ok) return this.fail(ctx, event, generation);
+
+    const publication = parseStored(publishReplyInputSchema, generation.value);
+    const published = await ctx
+      .step(publishStep, ({ attempt }) =>
+        outcome(() =>
+          String(
+            this.notes.publishReply(publication, {
+              eventId: event.eventId,
+              instanceId: ctx.workflowId,
+              step: publishStep,
+              attempt
+            })
+          )
+        )
+      )
+      .catch(exhausted);
+
+    if (!published.ok) return this.fail(ctx, event, published);
+
+    return published.value;
+  }
+
+  private generateReply(
+    ctx: WorkflowContext,
+    request: ReplySnapshotInput,
+    event: ReplyEvent,
+    step: string
+  ) {
+    return ctx
+      .step(step, async ({ signal, attempt }) => {
         const result = await outcome(async () => {
-          const owner = { instanceId: ctx.workflowId, step: generateStep, attempt };
+          const owner = { eventId: event.eventId, instanceId: ctx.workflowId, step, attempt };
           const snapshot = this.notes.sealReplyAttachments(request, owner);
 
           verifyEvent(snapshot, event);
           const verify = () => {
             signal.throwIfAborted();
-            this.notes.requireReplySnapshot(request);
+            this.notes.requireReplySnapshot(request, event.eventId);
           };
           const reply = await this.generation.generate(
             snapshot,
@@ -89,27 +126,6 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
         return result;
       })
       .catch(exhausted);
-
-    if (!generation.ok) return this.fail(ctx, event, generation);
-
-    const publication = parseStored(publishReplyInputSchema, generation.value);
-    const published = await ctx
-      .step(publishStep, ({ attempt }) =>
-        outcome(() =>
-          String(
-            this.notes.publishReply(publication, {
-              instanceId: ctx.workflowId,
-              step: publishStep,
-              attempt
-            })
-          )
-        )
-      )
-      .catch(exhausted);
-
-    if (!published.ok) return this.fail(ctx, event, published);
-
-    return published.value;
   }
 
   private async awaitAttachments(ctx: WorkflowContext, input: ReplySnapshotInput) {
@@ -136,7 +152,12 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     failure: { kind: ErrorKind; message: string }
   ): Promise<never> {
     await ctx.step('settle-failed-reply', ({ attempt }) => {
-      const owner = { instanceId: ctx.workflowId, step: 'settle-failed-reply', attempt };
+      const owner = {
+        eventId: event.eventId,
+        instanceId: ctx.workflowId,
+        step: 'settle-failed-reply',
+        attempt
+      };
 
       try {
         const snapshot = this.notes.replySnapshot({ requestId: event.requestId });

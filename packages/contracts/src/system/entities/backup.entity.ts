@@ -46,8 +46,7 @@ export const backupManifestSchema = z.object({
   bytes: z.int().min(1).max(MAX_BACKUP_BYTES),
   scope: backupScopeSchema,
   credentials: z.literal('excluded'),
-  nativeWork: z.literal('preserved'),
-  compatibility: z.literal('exact-schema')
+  nativeWork: z.literal('preserved')
 });
 
 export type BackupManifest = z.infer<typeof backupManifestSchema>;

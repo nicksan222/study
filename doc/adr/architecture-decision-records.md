@@ -31,9 +31,8 @@ Every record must contain:
 - **Accepted tradeoffs:** identify the costs and limitations deliberately accepted.
 
 Add constraints, scope, or reconsideration criteria when they clarify the
-decision. Describe the required architecture directly. Exclude discussion
-transcripts, proposals, previous architecture, migration steps, implementation
-activity logs, and lists of abandoned alternatives.
+decision. Describe the required architecture directly and keep the record focused
+on the accepted decision, rationale, and tradeoffs.
 
 Records must stay concise and avoid duplicating implementation details that are
 better expressed in code, types, tests, or lints.

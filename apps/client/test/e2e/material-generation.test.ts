@@ -772,11 +772,17 @@ async function noveltyOutcome(
     const error = scenario === 'exhausted repair' ? 'not_enough' : 'invalid_input';
 
     await expect.poll(async () => (await study.snapshot(requestId)).errorKind).toBe(error);
+    const failedPurpose =
+      scenario === 'invalid review' ? copy.AgentRunNovelty : copy.AgentRunMaterial;
+
     await expectScreenshot('failed-inspector', {
       target: details,
       ready: () =>
         expect(
-          details.getByText(copy.AgentActivityStepFailed, { exact: true }).first()
+          details.getByRole('button', {
+            name: `${failedPurpose} ${copy.AgentActivityStepFailed}`,
+            exact: true
+          })
         ).toBeVisible()
     });
     expect((await study.snapshot(requestId)).resultVersionId).toBeNull();

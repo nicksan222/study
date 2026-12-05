@@ -80,8 +80,8 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 Rust owns the desktop shell and its private server process. Each server feature lives at
 `apps/server/src/<feature>`. Its module registers a controller, service, repository and
 any agents, tools, decoders or workflows. Shared infrastructure lives under `core`.
-Use the Nest CLI and the local schematics in `tooling/nest-schematics` when generating
-files. The [NestJS application server](doc/adr/nestjs-application-server.md) records the
+From `apps/server`, use `bun --bun nest generate resource <feature>` to generate and
+register a feature. The local schematics live in `tooling/nest-schematics`. The [NestJS application server](doc/adr/nestjs-application-server.md) records the
 layout and responsibilities.
 
 Browser-safe oRPC contracts and Zod schemas live in `packages/contracts`. React calls
@@ -126,7 +126,7 @@ services guard domain publication within their write transactions.
   missing sign-in or unreachable control is a verification limitation, not a reproduced
   product failure or a passing check. Never reset existing user data to prepare a test.
 - Synchronize asynchronous tests on observable state, events or completion signals; use
-  the test clock for time-dependent behavior. Do not hide races with fixed sleeps,
+  the test application clock for time-dependent behavior. Do not hide races with fixed sleeps,
   polling loops, retries or larger timeouts. Use the browser runner's assertion waiting
   for browser state.
 - Performance claims name the workload, baseline, measurement and limits. Measure the
@@ -183,7 +183,7 @@ services guard domain publication within their write transactions.
   `bun run format` applies formatting; `bun run format:check` checks it.
 - `bun run check-crate <package>`: focused Rust formatting, lint, tests and docs.
 - `bun gen` / `bun gen:check`: generate/check database schema; generation also
-  refreshes web routes. Feature and platform behavior has real SQLite and real oRPC transport tests.
+  refreshes web routes. Feature and infrastructure tests use real SQLite and oRPC transport.
 - `bun dev`: start the web app and NestJS server at localhost:5173.
 - `bun run run` / `bun run desktop`: opt-in native shell launchers for Tauri-specific checks; no noVNC startup.
 - `bun run desktop-attach`: explicit noVNC opt-in; manually forward port 5900 if needed.

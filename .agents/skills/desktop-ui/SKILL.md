@@ -11,7 +11,8 @@ description: Use when adding, moving or reviewing desktop React pages, shared UI
 - The native shell is `apps/desktop/src-tauri`: only native capabilities and transport.
   Business behavior belongs in `apps/server`; typed oRPC contracts live in `packages/contracts`.
 - React consumers use `orpc` from `apps/client/src/lib/api` with TanStack Query.
-  Application composition supplies transport. Protocol definitions remain React-free.
+  Application composition supplies transport and the shared query cache.
+  Protocol definitions remain React-free.
 - Access native capabilities through `apps/client/src/lib/host.ts`; shared components
   use this host boundary instead of importing Tauri APIs or detecting the native host.
 - All user-visible copy comes from `@study/localization` in English and Italian; run

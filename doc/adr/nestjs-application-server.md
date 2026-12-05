@@ -51,8 +51,8 @@ Features are `auth`, `integrations`, `learning`, `materials`, `notes`, `pages`,
 
 ### Responsibilities
 
-- A controller decodes, calls its service and translates errors. It holds no
-  behavior.
+- A controller calls its feature service. Shared transport infrastructure
+  validates requests and maps errors.
 - Services own the feature's behavior. A controller may call cohesive local
   services directly. Cross-feature calls use explicitly exported providers of
   the owning feature module, usually its primary service. Repositories, agents,
@@ -60,9 +60,10 @@ Features are `auth`, `integrations`, `learning`, `materials`, `notes`, `pages`,
 - A repository is the only place a feature touches Drizzle. Domain schema stays
   in `apps/server/src/core/database`.
 - An agent is an injectable class that declares its model tier, instructions,
-  input schema and output schema, and runs through `AiService` from `@nestjs/ai`.
-  Tools are injectable classes with `@AgentTool` methods backed by `@AgentFunction`. Model access stays
-  on the user's ChatGPT plan through the provider in `core/ai`.
+  input schema and an output schema for structured tasks. The shared agent runner
+  uses `AiService` from `@nestjs/ai`. Tools are injectable providers with
+  `@AgentTool` methods backed by `@AgentFunction`. The provider in `core/ai` uses
+  the user's ChatGPT plan.
 - A workflow is a `@Workflow` class from `@nestjs/workflows`. Its state lives in
   Drizzle-owned tables in the single SQLite database through the store in
   `core/workflows`. Workflows start from outbox events committed in the same

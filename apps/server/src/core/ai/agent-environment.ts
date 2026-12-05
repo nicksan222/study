@@ -1,6 +1,8 @@
 import type { sourcesOutputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
+import type { AgentToolSequence } from './tools/agent-tool-sequence.ts';
+
 export type SourceEvidence = z.infer<typeof sourcesOutputSchema>;
 
 /** What a run offers its tools, as `context.request` of `AgentFunctionContext`. */
@@ -10,6 +12,8 @@ export interface AgentEnvironment {
   readonly depth: number;
   /** The tool call of the parent run that started this run. */
   readonly toolCallId?: string;
+  /** Preserves the order of the tools this run requested. */
+  readonly tools: AgentToolSequence;
   /** Searches the passages captured for this run. */
   readonly searchSources?: (
     query: string,

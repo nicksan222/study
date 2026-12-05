@@ -87,7 +87,7 @@ function execution(row: ExecutionRow): Execution {
     status,
     ...outcomeOf(row),
     configurationWaitReason: configurationWaitOf(row, status),
-    canCancel: status === 'running' || status === 'suspended',
+    canCancel: status === 'queued' || status === 'running' || status === 'suspended',
     createdAtMs: BigInt(row.createdAt),
     updatedAtMs: BigInt(row.updatedAt)
   });

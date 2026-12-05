@@ -111,7 +111,7 @@ const testHarness = testBrowser.extend<Fixtures>({
     using voice = microphoneEnabled ? createVoiceMock() : undefined;
 
     await using stack = await openWebStack({
-      ai: aiEnabled ? ai : undefined,
+      ai: aiEnabled ? ai.transport : undefined,
       firstRun,
       modelUpdateNotices,
       voice,

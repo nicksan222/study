@@ -18,10 +18,7 @@ export class <%= classify(name) %>Tool {
     examples: ['A request that should use it.'],
     limits: 'What it cannot do.'
   })
-  async run(
-    { query }: z.infer<typeof inputSchema>,
-    context: AgentFunctionContext
-  ): Promise<string> {
+  run({ query }: z.infer<typeof inputSchema>, context: AgentFunctionContext): string {
     context.signal.throwIfAborted();
 
     return query;

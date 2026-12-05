@@ -74,19 +74,26 @@ function mount(
   const cards = fixture('flashcards', 42n);
   const extra = fixture('quiz', 43n);
   let restored = false;
+
+  function cursorForFixture(
+    cursor: Parameters<StudyClient['materials.list']>[0]['cursor'],
+    limit: number | undefined
+  ) {
+    return paginated && !cursor && limit !== undefined && limit <= 30 ? extra.summary.id : null;
+  }
+
   const rpc = {
     ...base,
     'materials.list': vi
       .fn<StudyClient['materials.list']>()
       .mockImplementation(async ({ cursor, limit }) => {
-        const firstPage = paginated && !cursor && limit !== undefined && limit <= 30;
-        const items = firstPage
-          ? [extra.summary]
-          : restored
-            ? [cards.summary]
-            : [quiz.summary, cards.summary];
+        const nextCursor = cursorForFixture(cursor, limit);
 
-        return { items: empty ? [] : items, nextCursor: firstPage ? extra.summary.id : null };
+        if (empty) return { items: [], nextCursor };
+
+        if (nextCursor !== null) return { items: [extra.summary], nextCursor };
+
+        return { items: restored ? [cards.summary] : [quiz.summary, cards.summary], nextCursor };
       }),
     'materials.get': vi
       .fn<StudyClient['materials.get']>()

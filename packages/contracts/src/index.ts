@@ -654,17 +654,19 @@ export type {
 export type { ExecutionsInput, ExecutionsPage } from './workflows/dto/execution-page.dto.ts';
 export type { AgentPhase } from './workflows/entities/agent-phase.entity.ts';
 export type { ConfigurationWaitReason } from './workflows/entities/configuration-wait.entity.ts';
-export {
-  configurationWaitReasons,
-  configurationWaitReasonSchema
-} from './workflows/entities/configuration-wait.entity.ts';
+export { configurationWaitReasonSchema } from './workflows/entities/configuration-wait.entity.ts';
 export type {
   Execution,
   ExecutionCursor,
   ExecutionId,
   ExecutionStatus
 } from './workflows/entities/execution.entity.ts';
-export { executionIdSchema, executionSchema } from './workflows/entities/execution.entity.ts';
+export {
+  executionIdSchema,
+  executionSchema,
+  sourceCorrectionWorkflow,
+  sourceIngestionWorkflow
+} from './workflows/entities/execution.entity.ts';
 export { wire, wireJsonSerializers } from './wire.ts';
 export type { AiProvider } from './auth/entities/ai-provider.entity.ts';
 export type { SignInAttempt, SignInStatus } from './auth/entities/sign-in.entity.ts';
@@ -810,7 +812,7 @@ export {
   agentToolProgressSchema,
   procedureTraceSchema
 } from './ai/progress.ts';
-export { replyInputSchema, replyOutputSchema } from './ai/reply.ts';
+export { assistantAgentNames, replyInputSchema, replyOutputSchema } from './ai/reply.ts';
 export { promptInputSchema } from './ai/shared.ts';
 export { sourcesInputSchema, sourcesOutputSchema } from './ai/sources.ts';
 export { titleInputSchema } from './ai/title.ts';

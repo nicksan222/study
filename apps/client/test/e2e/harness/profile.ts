@@ -5,7 +5,7 @@ export const captureProfile = {
 } as const;
 
 /** The canonical store clock, which fixtures can rewind while they record earlier activity. */
-export function captureTimestamps(adjust: (millis: number) => Promise<unknown>) {
+export function captureTimestamps(adjust: (millis: number) => void | Promise<void>) {
   let rewound = false;
 
   /** Commits the writes of `run` as if they happened `seconds` before the canonical wall time. */

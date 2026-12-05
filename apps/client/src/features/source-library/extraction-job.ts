@@ -1,4 +1,4 @@
-import { isRetryable } from '@study/contracts';
+import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
 import type { Execution, ImportCapability, SourceProcessingJob } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
 
@@ -52,8 +52,6 @@ export function isPublished(processing: Processing | undefined) {
 function executionStatus(execution: Execution): Status {
   if (execution.status === 'cancelled' || execution.failureKind === 'cancelled') return 'cancelled';
 
-  if (execution.status === 'blocked') return 'unavailable';
-
   if (execution.outcome === 'failure')
     return execution.failureKind === 'unsupported' ? 'unsupported' : 'failed';
 
@@ -101,7 +99,7 @@ function isExtractionRetryable(kind: Execution['failureKind']) {
 
 function retryRevision(status: Status, { processing, execution, capability }: JobInput) {
   // Retrying ingestion would discard the original operation for a failed correction.
-  if (!processing || execution?.workflow !== 'sources.ingestion') return;
+  if (!processing || execution?.workflow !== sourceIngestionWorkflow) return;
 
   if (status === 'cancelled') return processing.revision;
 
@@ -118,7 +116,7 @@ function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
 
   if (status === 'unsupported' && !execution) return 'MaterialExtractionNoDecoder';
 
-  if (status === 'running' && execution?.workflow === 'sources.correction')
+  if (status === 'running' && execution?.workflow === sourceCorrectionWorkflow)
     return 'MaterialCorrectionRunning';
 
   return statusLabels[status];

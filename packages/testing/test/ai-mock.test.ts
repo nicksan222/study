@@ -246,15 +246,20 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'bigint agent outputs cross the JSON codec boundary and stream through model events',
+  'agent input keeps raw bigint references and output keeps its JSON codec',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const definition = { ...agent, output: z.object({ count: bigintString }) };
-
-    mock.next(definition, { input: { text: 'one' }, output: { count: 3n } });
-    const model = await resolveModel(mock, definition);
+    const definition = {
+      ...agent,
+      input: agent.input.extend({ history: z.array(z.object({ versionId: z.bigint() })) }),
+      output: z.object({ count: bigintString })
+    };
+    const input = { text: 'one', history: [{ versionId: 9007199254740993n }] };
+    const planned = mock.next(definition, { input, output: { count: 3n } });
+    const model = await resolveModel(mock, definition, input);
     const parts = await stream(model);
 
+    expect((await planned.called).input).toStrictEqual(input);
     expect(z.decode(definition.output, JSON.parse(streamedText(parts)))).toEqual({ count: 3n });
     expect(parts.at(-1)?.type).toBe('finish');
     mock.verify();

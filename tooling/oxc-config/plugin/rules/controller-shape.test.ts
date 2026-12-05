@@ -44,6 +44,10 @@ export class PagesController {
     try { return this.pages.list(); } catch { return []; }
   }
 }`,
+        'apps/server/src/projects/projects.controller.ts': `import type { ProjectsService } from './projects.service.ts';
+export class ProjectsController {
+  constructor(private readonly projects: ProjectsService) {}
+}`,
         'apps/server/src/core/rpc/rpc.controller.ts': `import { RpcRouterService } from './rpc-router.service.ts';
 export class RpcController {
   constructor(private readonly router: RpcRouterService) {}
@@ -60,7 +64,8 @@ export class RpcController {
       'pages.controller.ts: Controllers inject services owned by the pages feature.',
       'pages.controller.ts: Controllers inject services owned by the pages feature.',
       'pages.controller.ts: Controllers inject services owned by the pages feature.',
-      'pages.controller.ts: Controllers let failures reach the exception filter; do not use try.'
+      'pages.controller.ts: Controllers let failures reach the exception filter; do not use try.',
+      'projects.controller.ts: Controllers inject services owned by the projects feature.'
     ]);
   }
 );

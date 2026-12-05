@@ -1,6 +1,6 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { correctBlockText, StudyError } from '@study/contracts';
+import { correctBlockText, sourceCorrectionWorkflow, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
@@ -13,7 +13,7 @@ import { assertCurrent, encodeDocument, settle } from './source-ingestion.workfl
   subscription: 'sources/correction',
   emits: ['SourceIndexed', 'SourceProcessingFailed']
 })
-@Workflow('sources.correction')
+@Workflow(sourceCorrectionWorkflow)
 export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(private readonly sources: SourcesService) {}
 

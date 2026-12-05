@@ -633,7 +633,7 @@ export class MaterialsService implements NoteMaterialLinks {
   // Written exam
 
   /** Runs one exam turn over the selected exact inputs; the transcript is never stored. */
-  async writtenExam(input: WrittenExamInput): Promise<WrittenExamResult> {
+  async writtenExam(input: WrittenExamInput, signal?: AbortSignal): Promise<WrittenExamResult> {
     const { projectId, inputs, step } = input;
 
     if (step.kind === 'hint' && step.current.hint !== undefined)
@@ -659,6 +659,7 @@ export class MaterialsService implements NoteMaterialLinks {
         WrittenExamAgent,
         { step: request, evidence: shown },
         {
+          signal,
           maxRetries: 0,
           recordInput: false,
           searchSources: (query) => {

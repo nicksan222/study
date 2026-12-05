@@ -363,14 +363,13 @@ test.browser.stable(
 test.browser.stable(
   'Sidebar settings apply density and time display to all saved notes',
   async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
-    const titles = ['Field observations', 'Reading list'];
-
     const subject = await rpc.client.projects.create({ name: 'Biology' });
-
-    for (const title of titles) {
-      await rpc.client.notes.create({ title });
-      await rpc.client.notes.create({ title, project: subject.id });
-    }
+    const field = await rpc.client.notes.create({ title: 'Field observations' });
+    const reading = await rpc.client.notes.create({ title: 'Reading list' });
+    const memberships = [field, reading].map((note) => ({
+      projectId: subject.id,
+      noteId: note.id
+    }));
 
     await page.goto('/notes');
     const rows = page
@@ -393,6 +392,8 @@ test.browser.stable(
       ready: () => expect(rows).toHaveCount(2)
     });
 
+    for (const membership of memberships) await rpc.client.projects.addNote(membership);
+
     await page.goto('/projects/' + subject.id + '/notes');
     // Inside a subject the switcher names the subject, so each row names the note kind.
     const switcher = page.getByRole('combobox', { name: 'Biology', exact: true });
@@ -406,6 +407,9 @@ test.browser.stable(
       ready: () =>
         expect(rows.first().locator('.study-note-meta')).toContainText(copy.NoteEntryNote)
     });
+
+    for (const membership of memberships) await rpc.client.projects.removeNote(membership);
+
     await page.goto('/notes');
 
     await openSettings();
@@ -2058,7 +2062,7 @@ test.browser.stable(
 
 test.browser.stable(
   'Integrations settings preview, cancel and import a real vault with warnings',
-  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+  async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
     await page.goto('/notes');
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: copy.Settings });
@@ -2087,11 +2091,13 @@ test.browser.stable(
     await name.fill('Cancelled settings vault');
     const vaultPath = Bun.fileURLToPath(new URL('../fixtures/settings-vault', import.meta.url));
     const picker = dialog.getByLabel(copy.IntegrationChooseVault, { exact: true });
-
-    await picker.setInputFiles(vaultPath);
     const switches = dialog.getByRole('switch');
 
-    await expect(switches).toHaveCount(2);
+    // The test clock is fixed. Give the first import its own history timestamp.
+    await rpc.ago(1, async () => {
+      await picker.setInputFiles(vaultPath);
+      await expect(switches).toHaveCount(2);
+    });
     await expect(switches.nth(0)).toBeChecked();
     await expect(switches.nth(1)).toBeChecked();
     const destination = dialog.getByRole('combobox', {

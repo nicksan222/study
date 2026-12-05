@@ -31,11 +31,10 @@ function rebuild(schema: z.ZodType): z.ZodType {
 
   switch (def.type) {
     case 'bigint':
-      return z
-        .string()
-        .regex(digits)
-        .transform((value) => BigInt(value))
-        .pipe(schema as z.ZodType<unknown, bigint>);
+      return z.codec(z.string().regex(digits), schema as z.ZodType<bigint, bigint>, {
+        decode: (value) => BigInt(value),
+        encode: (value) => value.toString()
+      });
     case 'object':
       return rebuildObject(schema as z.ZodObject);
     case 'optional':

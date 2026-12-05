@@ -100,6 +100,7 @@ describe('WorkflowsService', () => {
 
   test('reports status, outcome and the configuration a suspended run waits for', async () => {
     const { workflows } = await open([
+      run('queued', { status: 'pending' }),
       run('done'),
       run('failed', { status: 'failed' }),
       run('refused', {
@@ -117,6 +118,13 @@ describe('WorkflowsService', () => {
       return { status, outcome, failureKind, configurationWaitReason, canCancel };
     };
 
+    expect(view('queued')).toStrictEqual({
+      status: 'queued',
+      outcome: null,
+      failureKind: null,
+      configurationWaitReason: null,
+      canCancel: true
+    });
     expect(view('done')).toStrictEqual({
       status: 'completed',
       outcome: 'success',

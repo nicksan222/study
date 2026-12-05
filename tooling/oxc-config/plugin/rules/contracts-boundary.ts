@@ -53,7 +53,7 @@ export default defineRule({
             message:
               'Contract files are <feature>/<feature>.contract.ts, kebab-case helpers, ' +
               '<feature>/dto/*.dto.ts or <feature>/entities/*.entity.ts; shared modules sit at ' +
-              'the package root.'
+              'the package root or in ai/ and search/.'
           });
       },
       ...moduleEdges(context, (node, source) => {

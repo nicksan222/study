@@ -16,6 +16,7 @@ libayatana-appindicator3-dev
 librsvg2-dev
 dbus
 dbus-x11
+libdbus-1-dev
 libsoup-3.0-dev
 mesa-vulkan-drivers
 vulkan-tools

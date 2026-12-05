@@ -241,3 +241,18 @@ test.unit.stable(
     assert.ok(diagnostics[0]?.filename.endsWith('/unwrapped.ts'));
   }
 );
+
+test.unit.stable(
+  'the native voice fixture cache may acquire and hold its own file lock',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const diagnostics = await lintRule({ assert }, 'database-ownership', {
+      'tooling/testing/voice/cache-lock.ts': "import { Database } from 'bun:sqlite';",
+      'tooling/testing/voice/other-lock.ts': "import { Database } from 'bun:sqlite';"
+    });
+
+    expect(diagnostics.map(({ filename }) => filename.split('/tooling/').at(-1))).toEqual([
+      'testing/voice/other-lock.ts'
+    ]);
+  }
+);

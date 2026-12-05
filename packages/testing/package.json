@@ -16,6 +16,7 @@
     "test": "bun --bun vp test run --config ../../vite.config.ts --project tooling packages/testing && bun --bun vp test run --config ../../vite.config.ts --project @study/client packages/testing/test/react.test.ts"
   },
   "dependencies": {
+    "@study/contracts": "*",
     "ai": "7.1.0",
     "zod": "4.6.7"
   },

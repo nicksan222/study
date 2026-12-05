@@ -11,11 +11,14 @@ import {
   peerToolRequestSchema
 } from '@study/server/testing/control';
 import type { LaunchOptions } from '@study/server/testing/control';
+import { testPolicy } from '@study/testing';
 import type { createAiMock } from '@study/testing';
+import { spawnScopedProcess } from '@study/testing/process';
+import { createTestResources } from '@study/testing/resources';
 
 import type { createVoiceMock } from './voice.ts';
 
-type Ai = ReturnType<typeof createAiMock>;
+type Ai = ReturnType<typeof createAiMock>['transport'];
 
 export interface PeerOptions {
   ai?: Ai;
@@ -62,13 +65,13 @@ async function forward(request: Request, { fetch: send, voice }: PeerOptions): P
 type PeerHandler = (request: Request) => Promise<Response>;
 
 function agentHandlers(ai: Ai): Record<string, PeerHandler> {
-  const models = new Map<string, ReturnType<Ai['remoteModel']>>();
+  const models = new Map<string, ReturnType<Ai['generate']>>();
 
   return {
     async [peerPaths.model](request) {
       const { invocation, id, input } = peerModelRequestSchema.parse(await request.json());
 
-      models.set(invocation, ai.remoteModel(id, input));
+      models.set(invocation, ai.generate(id, input));
 
       return Response.json(null);
     },
@@ -78,17 +81,14 @@ function agentHandlers(ai: Ai): Record<string, PeerHandler> {
 
       if (!model) throw new Error('Unexpected generation');
 
-      const result = await model.doGenerate({
-        prompt: answered ? [{ role: 'tool', content: [] }] : [],
-        abortSignal: request.signal
-      });
+      const result = await model(answered, request.signal);
 
       return Response.json(result);
     },
     async [peerPaths.tool](request) {
       const { id, input } = peerToolRequestSchema.parse(await request.json());
 
-      return Response.json(await ai.remoteTool(id, input, request.signal));
+      return Response.json(await ai.tool(id, input, request.signal));
     }
   };
 }
@@ -131,46 +131,54 @@ export function openPeer(options: PeerOptions) {
   });
 }
 
-/** Owns both the application's standard input and its lifetime. */
+async function startupLine(stdout: ReadableStream<Uint8Array>) {
+  const reader = stdout.getReader();
+  const decoder = new TextDecoder();
+  let output = '';
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+
+      if (done) throw new Error(`Study subprocess exited before announcing its ports: ${output}`);
+
+      output += decoder.decode(value, { stream: true });
+      const end = output.indexOf('\n');
+
+      if (end >= 0) return launchedSchema.parse(JSON.parse(output.slice(0, end)));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+/** Starts one real application and leaves its loopback control surface in the test process. */
 export async function launchServer(options: LaunchOptions) {
-  const child = Bun.spawn([process.execPath, launcher.entry, JSON.stringify(options)], {
+  await using resources = createTestResources();
+  const child = spawnScopedProcess([process.execPath, launcher.entry, JSON.stringify(options)], {
     cwd: launcher.cwd,
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'inherit'
   });
-  const reader = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let announcement = '';
 
-  try {
-    while (!announcement.includes('\n')) {
-      const { done, value } = await reader.read();
+  resources.defer(() => child[Symbol.asyncDispose]());
 
-      if (done) throw new Error(`Application exited before startup (${await child.exited})`);
+  const deadline = Promise.withResolvers<never>();
+  const timer = setTimeout(
+    () => deadline.reject(new Error('Study subprocess did not announce its ports')),
+    testPolicy.processStartupTimeout
+  );
+  const launched = await Promise.race([startupLine(child.stdout), deadline.promise]).finally(() =>
+    clearTimeout(timer)
+  );
+  const owner = resources.move();
 
-      announcement += value;
-    }
-
-    const { url, control } = launchedSchema.parse(JSON.parse(announcement.split('\n')[0]!));
-
-    return {
-      url,
-      controlUrl: control,
-      client: createStudyClient({ url }),
-      control: createControlClient(control),
-      async close() {
-        child.stdin.end();
-        const status = await child.exited;
-
-        if (status !== 0) throw new Error(`Application exited with status ${status}`);
-      }
-    };
-  } catch (error) {
-    child.kill();
-    await child.exited;
-
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
+  return {
+    url: launched.url,
+    controlUrl: launched.control,
+    client: createStudyClient({ url: launched.url }),
+    control: createControlClient(launched.control),
+    close: owner.close
+  };
 }

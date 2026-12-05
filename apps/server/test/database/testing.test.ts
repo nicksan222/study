@@ -55,7 +55,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'isolated fixtures use real migrated databases and remove their files',
+  'isolated fixtures use real SQLite databases and remove their files',
   async ({ createTestDatabase, assert: assertions }) => {
     const assert: test.Assert = assertions;
 

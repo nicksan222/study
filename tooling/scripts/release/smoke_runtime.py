@@ -1,4 +1,4 @@
-"""Verify the shipped server starts, migrates a fresh database and shuts down on stdin EOF."""
+"""Verify the shipped server starts, initializes a fresh database and shuts down on stdin EOF."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os

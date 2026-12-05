@@ -342,6 +342,13 @@ test.browser.stable(
       .getByText(copy['workspace.state.running'], { exact: true });
 
     await choose(copy.AiActivityTitle);
+
+    for (const name of [copy.AgentRunTitle, copy['workspace.task.conversation-question']]) {
+      await expect(dialog.getByRole('button', { name, exact: true })).toContainText(
+        copy['workspace.state.completed']
+      );
+    }
+
     await dialog
       .getByRole('searchbox', { name: copy.SearchSettings, exact: true })
       .scrollIntoViewIfNeeded();

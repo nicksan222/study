@@ -156,6 +156,7 @@
     "packages/testing": {
       "name": "@study/testing",
       "dependencies": {
+        "@study/contracts": "*",
         "ai": "7.1.0",
         "zod": "4.6.7",
       },

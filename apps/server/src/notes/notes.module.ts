@@ -28,6 +28,7 @@ import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
+import { NoteMessagesService } from './note-messages.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
@@ -97,6 +98,7 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     NotePagesService,
     NoteRepliesService,
     NoteMergeRepository,
+    NoteMessagesService,
     NoteRecordingPostsRepository,
     EnglishTitleSuggestionAgent,
     ItalianTitleSuggestionAgent,

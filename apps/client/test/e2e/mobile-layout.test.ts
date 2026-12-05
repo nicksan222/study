@@ -202,7 +202,8 @@ test.browser.stable(
     await expectScreenshot('navigation-drawer', {
       target: 'viewport',
       zoomPercent: 100,
-      ready: () => expect(drawer).toBeInViewport()
+      ready: () =>
+        expect(drawer.getByRole('link', { name: note.title, exact: false })).toBeVisible()
     });
     await drawer.getByRole('link', { name: copy.Practice, exact: false }).tap();
     await expect(page).toHaveURL(/\/practice/);

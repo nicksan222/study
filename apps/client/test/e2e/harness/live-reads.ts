@@ -21,14 +21,23 @@ export async function routeLiveReads(page: Page) {
   return {
     /**
      * The read, named `feature.procedure`, stays pending until released, which forwards its
-     * request to the server. `requested` settles once the page has asked for it.
+     * request to the server. `skip` lets earlier reads through, such as a route loader that
+     * supplies the initial title. `requested` settles once a request is actually withheld.
      */
-    withhold(name: `${string}.${string}`) {
+    withhold(name: `${string}.${string}`, { skip = 0 }: { skip?: number } = {}) {
       const procedure = name.replace('.', '/');
       const requested = Promise.withResolvers<void>();
       const held: Route[] = [];
+      let remaining = skip;
 
       rules.set(procedure, (route) => {
+        if (remaining > 0) {
+          remaining--;
+          void route.fallback();
+
+          return;
+        }
+
         held.push(route);
         requested.resolve();
       });

@@ -1,16 +1,12 @@
 import { z } from 'zod';
 
 import { transformReportSchema } from '../pages/entities/page-transform.entity.ts';
-import { blockContentSchema } from '../sources/entities/document.entity.ts';
+import { blockContentOf } from '../sources/entities/document.entity.ts';
 
 const transformReportNoteSchema = transformReportSchema.shape.notes.element;
 
-/** Provider JSON carries image source identifiers as decimal strings. */
-const providerBlockContentSchema = z.union(
-  blockContentSchema.options.map((option) =>
-    'sourceId' in option.shape ? option.extend({ sourceId: z.string().regex(/^-?\d+$/) }) : option
-  )
-);
+// Provider JSON carries image source identifiers as decimal strings.
+const providerBlockContentSchema = blockContentOf(z.string().regex(/^-?\d+$/));
 
 /** Transient provider output uses ordinals until fresh canonical blocks exist. */
 export const pageTransformOutputSchema = z.object({

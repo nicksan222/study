@@ -42,7 +42,7 @@ const roleFolders = new RegExp(
 
 function featureFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
-  const extra = new RegExp(`^${kebab}\\.(?:controller|procedure|service|repository)\\.ts$`);
+  const extra = new RegExp(`^${kebab}\\.(?:controller|service|repository)\\.ts$`);
 
   return own.test(rest) || extra.test(rest) || roleFolders.test(rest);
 }

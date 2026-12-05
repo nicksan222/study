@@ -65,14 +65,17 @@ async function validated(path: readonly string[], value: unknown): Promise<unkno
 }
 
 /** A change stream that opens at once and stays silent until `signal` aborts. */
-function idle(signal: AbortSignal | undefined): AsyncIterableIterator<never> {
+function idle(signal?: AbortSignal): AsyncIterableIterator<never> {
+  const end = { done: true, value: undefined } as const;
+
   return {
     [Symbol.asyncIterator]() {
       return this;
     },
     next: () =>
-      new Promise<never>((_resolve, reject) => {
-        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      new Promise((resolve) => {
+        if (signal?.aborted) resolve(end);
+        else signal?.addEventListener('abort', () => resolve(end), { once: true });
       })
   };
 }

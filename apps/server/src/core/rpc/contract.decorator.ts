@@ -1,12 +1,13 @@
-import { applyDecorators, Controller, SetMetadata } from '@nestjs/common';
+import { applyDecorators, Controller } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 import type { AnySchema, InferSchemaInput, InferSchemaOutput } from '@orpc/contract';
 import type { Contract as StudyContract } from '@study/contracts';
 
-export const CONTRACT_KEY = Symbol('study:contract');
+export const contractFeature = DiscoveryService.createDecorator<keyof StudyContract>();
 
 /** Marks a controller as the implementation of one feature entry of the root contract. */
 export function Contract(feature: keyof StudyContract): ClassDecorator {
-  return applyDecorators(Controller(), SetMetadata(CONTRACT_KEY, feature));
+  return applyDecorators(Controller(), contractFeature(feature));
 }
 
 /** Per-call context; `signal` aborts when the client goes away, which ends a stream. */

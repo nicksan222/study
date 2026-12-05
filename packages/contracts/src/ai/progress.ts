@@ -68,7 +68,9 @@ const agentUpdateSchema = z.union([
     ...toolIdentity,
     outcome: z.enum(['success', 'failure', 'cancelled']),
     output: agentToolDetailSchema.optional(),
-    errorKind: errorKindSchema.optional()
+    errorKind: errorKindSchema.optional(),
+    startedAtMs: z.bigint().optional(),
+    finishedAtMs: z.bigint().optional()
   })
 ]);
 

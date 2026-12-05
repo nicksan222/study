@@ -87,9 +87,9 @@ image independently of its path filters.
 Use the local web app in a browser for routine development and UI verification. First
 check `http://localhost:5173` and reuse it if Study is already working. Only otherwise
 run `bun dev` from the repository root inside the devcontainer to start the web app and
-NestJS server. Vite updates frontend modules; Bun watch restarts the backend when
-its imported source changes. The native Vite config loader avoids temporary bundled-config
-restart loops. Development data lives in `target/web/study.sqlite`; set
+NestJS server. Vite updates frontend modules. Restart the launcher to load backend
+source changes. The native Vite config loader avoids temporary bundled-config restart
+loops. Development data lives in `target/web/study.sqlite`; set
 `STUDY_DATABASE` to use another database.
 
 The devcontainer forwards web port 5173 without opening a browser. Native desktop and
@@ -111,7 +111,7 @@ for the combined format/lint gate with warnings denied.
 The Vite+ pipeline uses syntax-only lint analysis, React stability rules and package-manifest
 sorting; dedicated TypeScript checks and Study's architecture rules remain required. Database test fixtures lazily copy an empty database migrated once per test module, then
 open it through the regular `Db.open` path. Each test still owns a private file with WAL,
-foreign keys and recursive triggers; custom migration folders always run their own migrations.
+foreign keys and recursive triggers. Custom schema folders apply their own SQL.
 Server tests use the Bun
 runtime (`bun run server:test`) with one result per test. Passing server test files hide
 stdout, stderr and fixture diagnostics; a failing file prints its captured output alongside
@@ -311,7 +311,8 @@ coverage.
 
 `packages/contracts` owns the oRPC contracts and Zod schemas. The shared desktop and
 browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
-Generate server files with the Nest CLI. See [NestJS application server](../doc/adr/nestjs-application-server.md).
+Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
+register a feature. See [NestJS application server](../doc/adr/nestjs-application-server.md).
 
 Feature service specs live beside the code under test. RPC `.controller.e2e-spec.ts` files live
 beside their controllers and use real HTTP transport, isolated SQLite and Nest providers.
@@ -548,11 +549,10 @@ Affected checks do not establish that the entire repository passes. `bun run che
 full CI gates remain required; native launchers and desktop lifecycle commands keep their
 existing interface. The standalone landing workspace is checked as an uncached root task.
 
-Tests import one facade and name the execution environment explicitly: `test.unit` for
-logic and component tests, `test.server` for real database, services and RPC tests, and
-`test.browser` for Playwright journeys. Runner configuration supplies the corresponding
-fixture graph; unavailable environments and fixtures are rejected by TypeScript. There
-are no flat `test.stable` registrations or root-level hooks.
+Shared fixtures use `test.unit` for logic and component tests, `test.server` for
+database suites, and `test.browser` for Playwright journeys. Server feature specs
+use Vitest and Nest testing helpers directly. Runner configuration supplies the
+fixture graph for each environment.
 
 ```tsx
 import { test } from '@study/testing';
@@ -615,12 +615,15 @@ test.unit.stable.for(['english', 'italian'] as const)(
 | `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.   |
 | `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                  |
 | `db`          | One isolated SQLite connection, opened only when requested.                                       |
-| `databases`   | An owned factory for tests requiring several independent databases or migration inputs.           |
-| `server`      | Real NestJS application and its service providers, backed by isolated SQLite.                     |
-| Server `rpc`  | Typed client on the app’s real HTTP endpoint.                                                     |
+| `databases`   | An owned factory for tests requiring several independent databases or custom schema inputs.       |
 | Browser `rpc` | Typed client connected to the same isolated server used by the browser page.                      |
 
-Stable, regression, migration and characterization classifications share the prepared
+Server RPC specs use `createTestApp()` for a Nest application, isolated SQLite,
+a typed HTTP client and optional clock, model and network inputs. Call `reopen()`
+to exercise recovery with the same database. Browser journeys run the test app in
+a separate Bun process with a typed test-control endpoint alongside production RPC.
+
+Stable, regression and characterization classifications share the prepared
 runner: `test.server.regression({ regression: 'evidence_integrity' })(name, callback)` receives
 the same fixtures. Keep catalog metadata literal. For a localized React case, use
 `test.unit.stable.extend('locale', 'italian')(name, callback)`.

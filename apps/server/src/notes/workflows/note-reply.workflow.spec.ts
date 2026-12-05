@@ -1,5 +1,5 @@
 import { WorkflowEvents } from '@nestjs/workflows';
-import { executionIdSchema } from '@study/contracts';
+import { executionIdSchema, StudyError } from '@study/contracts';
 import { createAiMock } from '@study/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, onTestFinished, test } from 'vite-plus/test';
@@ -36,7 +36,7 @@ test('an assistant question publishes one reply and leaves readable progress', a
   const request = await notes.assistantAsk({ noteId: chat.id, text: question, intentKey: 'one' });
 
   await app.get(OutboxDispatcher).dispatch();
-  const runs = await control.list({ workflow: 'conversation-reply' });
+  const runs = await control.list({ workflow: 'notes.reply' });
 
   expect(runs).toHaveLength(1);
   const run = runs[0]!;
@@ -55,7 +55,46 @@ test('an assistant question publishes one reply and leaves readable progress', a
   ]);
 
   await app.get(OutboxDispatcher).dispatch();
-  expect(await control.list({ workflow: 'conversation-reply' })).toHaveLength(1);
+  expect(await control.list({ workflow: 'notes.reply' })).toHaveLength(1);
+  ai.verify();
+});
+
+test('a suspended reply retries after a committed configuration change', async () => {
+  const ai = createAiMock();
+  const app = await createTestApp({ ai: ai.runtime });
+
+  onTestFinished(() => app.close());
+  const notes = app.get(NotesService);
+  const control = app.get(WorkflowControlService);
+  const chat = notes.newAssistantNote({ key: 'configure' });
+  const question = 'What stores DNA?';
+  const input = { messages: [{ role: 'user' as const, content: question }] };
+
+  ai.failNext(app.get(AssistantAgent), {
+    input,
+    error: new StudyError('config', 'Select a model')
+  });
+  const suspended = firstValueFrom(
+    app
+      .get(WorkflowEvents)
+      .events$.pipe(
+        filter((event) => event.type === 'workflow-suspended' && event.workflow === 'notes.reply')
+      )
+  );
+  const request = await notes.assistantAsk({ noteId: chat.id, text: question, intentKey: 'one' });
+
+  await app.get(OutboxDispatcher).dispatch();
+  const { id } = await suspended;
+
+  expect(notes.message({ id: request.messageId }).versions[0]?.status).toBe('pending');
+  ai.next(app.get(AssistantAgent), { input, output: 'The nucleus.' });
+  const preferences = await app.client.settings.appSettings({});
+
+  await app.client.settings.saveAppSettings({ ...preferences, zoomPercent: 110 });
+  await expect(control.result(id)).resolves.toBe(String(request.versionId));
+  expect(notes.message({ id: request.messageId }).versions).toMatchObject([
+    { id: request.versionId, status: 'complete', text: 'The nucleus.' }
+  ]);
   ai.verify();
 });
 
@@ -81,7 +120,12 @@ test('a stale settlement cannot discard a pending reply or mark a conversion fai
     expectedActiveVersionId: posted.activeVersionId!,
     strategyId: 'chatgpt'
   });
-  const owner = { instanceId: 'retired', step: 'settle-failed-reply', attempt: 1 };
+  const owner = {
+    eventId: 'retired-event',
+    instanceId: 'retired',
+    step: 'settle-failed-reply',
+    attempt: 1
+  };
   const cancelled = expect.objectContaining({ kind: 'cancelled' });
 
   expect(() => notes.abandonReply(reply, owner)).toThrow(cancelled);
@@ -133,9 +177,7 @@ test('a moved source wakes a reply while a different attachment is still process
     app
       .get(WorkflowEvents)
       .events$.pipe(
-        filter(
-          (event) => event.type === 'workflow-suspended' && event.workflow === 'conversation-reply'
-        )
+        filter((event) => event.type === 'workflow-suspended' && event.workflow === 'notes.reply')
       )
   );
 

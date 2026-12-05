@@ -12,8 +12,6 @@
   "scripts": {
     "build": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run build --concurrency=1",
     "typecheck": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck --concurrency=1",
-    "server:build": "bun --cwd apps/server --bun tsc --noEmit -p tsconfig.json",
-    "server:start": "bun --cwd apps/server --bun src/main.ts",
     "server:typecheck": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck --filter=@study/server --concurrency=1",
     "server:test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test test:database --filter=@study/server... --filter=!@study/tooling --concurrency=1",
     "lint": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run lint:repo",

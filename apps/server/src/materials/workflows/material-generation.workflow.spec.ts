@@ -19,6 +19,7 @@ import { WorkflowControlService } from '../../core/workflows/workflow-control.se
 import { NotesService } from '../../notes/notes.service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
+import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
@@ -200,6 +201,14 @@ describe('MaterialGenerationWorkflow', () => {
 
     expect(runs).toStrictEqual([{ status: 'fulfilled', value: String(settled.resultVersionId) }]);
     expect(settled).toMatchObject({ errorKind: null, cancelled: false });
+    expect(app.get(WorkflowsService).agentProgress({ correlationId: request.id })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'completed',
+          trace: expect.objectContaining({ purpose: 'publish' })
+        })
+      ])
+    );
 
     const version = materials.version({ id: settled.resultVersionId! });
 
@@ -322,6 +331,31 @@ describe('MaterialGenerationWorkflow', () => {
 
     expect(() => materials.publishMaterialGeneration(publication, stale)).toThrow(cancelled);
 
+    const progress = app.get(WorkflowsService).agentProgress({ correlationId: request.id });
+    const root = progress.find((run) => run.trace?.purpose === 'material');
+
+    expect(root).toMatchObject({ status: 'running', trace: { parentRunId: null } });
+    expect(progress.filter((run) => run.trace?.parentRunId === root?.runId)).toMatchObject([
+      { status: 'completed', trace: { purpose: 'history', attempt: 1 } },
+      { status: 'completed', trace: { purpose: 'plan', attempt: 1 } },
+      {
+        status: 'running',
+        trace: {
+          kind: 'procedure',
+          purpose: 'draft',
+          attempt: 1,
+          input: { truncated: false }
+        }
+      }
+    ]);
+
+    const draft = progress.find((run) => run.trace?.purpose === 'draft');
+
+    expect(progress.find((run) => run.trace?.parentRunId === draft?.runId)).toMatchObject({
+      status: 'running',
+      trace: { kind: 'agent', purpose: 'flashcards' }
+    });
+    expect(JSON.parse(draft?.trace?.input?.text ?? 'null')).toEqual({ sources: 1, candidate: 1 });
     await materials.cancelMaterialGeneration({ requestId: request.id });
     const interrupted = { instanceId: run!.id, step: 'candidate-0', attempt: 1 };
 

@@ -6,14 +6,12 @@ import type { DependencyScope } from '@study/contracts';
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseLeaseHolder } from './database-lease.ts';
-import { sql } from './index.ts';
-import { Db } from './index.ts';
-import type { DbTransaction } from './index.ts';
+import { Db } from './db.ts';
+import type { DbTransaction } from './db.ts';
+import { RevisionRepository } from './revision.repository.ts';
+import type { RevisionSnapshot } from './revision.repository.ts';
 
-export interface RevisionSnapshot {
-  readonly generation: string;
-  readonly scopes: Readonly<Partial<Record<DependencyScope, bigint>>>;
-}
+export type { RevisionSnapshot } from './revision.repository.ts';
 
 /** A synchronous transaction capability; it expires when its callback returns. */
 export interface Transaction {
@@ -35,16 +33,13 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly db: Db,
     private readonly lease: DatabaseLeaseHolder,
-    private readonly feed: ChangeFeedService
-  ) {
-    db.transaction((tx) => {
-      tx.orm.run(sql`INSERT INTO reactive_generation (singleton, generation)
-        VALUES (1, ${crypto.randomUUID()}) ON CONFLICT DO NOTHING`);
-    });
-  }
+    private readonly feed: ChangeFeedService,
+    private readonly revisionRepository: RevisionRepository
+  ) {}
 
   /** A restored file carries counters a client may already have seen; its token fences them. */
   async onModuleInit(): Promise<void> {
+    this.db.transaction((tx) => this.revisionRepository.seed(tx));
     const restored = await appliedRestoreGeneration(this.lease.path);
 
     if (restored !== undefined) this.rotateRevisionGeneration(restored);
@@ -52,7 +47,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T {
     const before = this.revisions();
-    const result = this.db.transaction((db) => runTracked(db, changes, work, this.tracking));
+    const result = this.db.transaction((db) =>
+      runTracked(db, changes, work, this.tracking, this.revisionRepository)
+    );
     const after = this.revisions();
     const changed = changedScopes(before, after);
 
@@ -72,26 +69,21 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     readonly revisions: RevisionSnapshot;
   } {
     return this.db.transaction((db) => {
-      const value = assertSynchronous(work(capability(db, this.tracking)));
+      const value = assertSynchronous(work(capability(db, this.tracking, this.revisionRepository)));
 
-      return { value, revisions: readRevisions(db) };
+      return { value, revisions: this.revisionRepository.read(db) };
     });
   }
 
   revisions(): RevisionSnapshot {
-    return this.db.transaction(readRevisions);
+    return this.db.transaction((tx) => this.revisionRepository.read(tx));
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */
   rotateRevisionGeneration(generation: string = crypto.randomUUID()): void {
     if (this.revisions().generation === generation) return;
 
-    this.db.transaction((db) => {
-      db.orm.run(
-        sql`UPDATE reactive_generation SET generation = ${generation} WHERE singleton = 1`
-      );
-      db.orm.run(sql`DELETE FROM reactive_revisions WHERE revision > 0`);
-    });
+    this.db.transaction((tx) => this.revisionRepository.rotate(tx, generation));
     this.feed.publish(allDependencies);
   }
 
@@ -104,23 +96,6 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       await this.lease.release();
     }
   }
-}
-
-function readRevisions(db: DbTransaction): RevisionSnapshot {
-  const row = db.orm.get<{ generation: string }>(
-    sql`SELECT generation FROM reactive_generation WHERE singleton = 1`
-  );
-
-  if (!row) throw new Error('Revision generation is missing');
-
-  const scopes: Partial<Record<DependencyScope, bigint>> = {};
-
-  for (const { scope, revision } of db.orm.all<{ scope: DependencyScope; revision: bigint }>(
-    sql`SELECT scope, revision FROM reactive_revisions`
-  ))
-    scopes[scope] = revision;
-
-  return { generation: row.generation, scopes };
 }
 
 function changedScopes(
@@ -147,51 +122,46 @@ function assertSynchronous<T>(value: T): T {
   return value;
 }
 
-function totalChanges(db: DbTransaction): bigint {
-  const row: { n: bigint } | undefined = db.orm.get(sql`SELECT total_changes() AS n`);
-
-  if (!row) throw new Error('SQLite returned no total_changes() row');
-
-  return row.n;
-}
-
 function runTracked<T>(
   db: DbTransaction,
   changes: readonly DependencyScope[],
   work: (tx: Transaction) => T,
-  tracking: Tracking
+  tracking: Tracking,
+  revisions: RevisionRepository
 ): T {
   if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
     throw new TypeError('transaction callback must be synchronous');
 
-  const before = totalChanges(db);
+  const before = revisions.totalChanges(db);
   const ignoredBefore = tracking.rolledBackChanges;
 
   try {
-    const result = assertSynchronous(work(capability(db, tracking)));
+    const result = assertSynchronous(work(capability(db, tracking, revisions)));
 
     // total_changes includes rolled-back savepoints; exclude them before deciding whether this
     // transaction changed persistent state.
-    if (totalChanges(db) - before > tracking.rolledBackChanges - ignoredBefore)
-      for (const scope of new Set(changes))
-        db.orm.run(sql`INSERT INTO reactive_revisions (scope, revision) VALUES (${scope}, 1)
-          ON CONFLICT (scope) DO UPDATE SET revision = revision + 1`);
+    if (revisions.totalChanges(db) - before > tracking.rolledBackChanges - ignoredBefore)
+      revisions.advance(db, changes);
 
     return result;
   } catch (error) {
     tracking.rolledBackChanges +=
-      totalChanges(db) - before - (tracking.rolledBackChanges - ignoredBefore);
+      revisions.totalChanges(db) - before - (tracking.rolledBackChanges - ignoredBefore);
 
     throw error;
   }
 }
 
-function capability(db: DbTransaction, tracking: Tracking): Transaction {
+function capability(
+  db: DbTransaction,
+  tracking: Tracking,
+  revisions: RevisionRepository
+): Transaction {
   return {
     get orm() {
       return db.orm;
     },
     transaction: (changes, work) =>
-      db.transaction((nested) => runTracked(nested, changes, work, tracking))
+      db.transaction((nested) => runTracked(nested, changes, work, tracking, revisions))
   };
 }

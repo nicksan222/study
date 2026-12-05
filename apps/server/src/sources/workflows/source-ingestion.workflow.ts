@@ -1,11 +1,14 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { documentSchema, StudyError } from '@study/contracts';
+import { documentSchema, sourceIngestionWorkflow, StudyError } from '@study/contracts';
 import type { Document, ErrorKind, SourceKind, SourcePublicationRequested } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
+import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
+import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
 import type { StepOutcome } from '../../core/workflows/workflow-engine.module.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
@@ -41,13 +44,15 @@ interface FetchedPage {
   subscription: 'sources/ingestion',
   emits: ['SourceIndexed', 'SourceProcessingFailed']
 })
-@Workflow('sources.ingestion')
+@Workflow(sourceIngestionWorkflow)
 export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly conversion: SourceConversionService,
     private readonly sources: SourcesService,
     private readonly settings: SettingsService,
-    private readonly agents: AgentRunner
+    private readonly agents: AgentRunner,
+    private readonly progress: AgentProgressService,
+    private readonly configuration: WorkflowConfigurationService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
@@ -89,19 +94,48 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
           .catch(exhausted)
       : fetched;
     const decoded = strategy.ok
-      ? await ctx
-          .step('decode-source', ({ signal }) =>
-            outcome(async () => {
-              assertCurrent(this.sources, event);
-              const source = this.decodingInput(event, fetched.ok ? fetched.value : null);
-
-              return encodeDocument(await this.decode(source, strategy.value, signal));
-            }, signal)
-          )
-          .catch(exhausted)
+      ? await this.decodeWhenConfigured(
+          ctx,
+          event,
+          fetched.ok ? fetched.value : null,
+          strategy.value
+        )
       : strategy;
 
     return settle(ctx, this.sources, event, decoded);
+  }
+
+  /** Leaves a configuration failure parked while retaining completed fetch and decode attempts. */
+  private async decodeWhenConfigured(
+    ctx: WorkflowContext,
+    event: OutboxEventOf<'SourceProcessingRequested'>,
+    page: FetchedPage | null,
+    strategy: string | null
+  ): Promise<StepOutcome<string>> {
+    return this.configuration.runWhenConfigured<string>(ctx, (run) => {
+      const step = run === 1 ? 'decode-source' : `decode-source/${run}`;
+
+      return ctx
+        .step(step, async ({ signal, attempt }) => {
+          const result = await outcome(async () => {
+            assertCurrent(this.sources, event);
+            const owner = { instanceId: ctx.workflowId, step, attempt };
+            const document = await this.decode(
+              this.decodingInput(event, page),
+              strategy,
+              signal,
+              owner
+            );
+
+            return encodeDocument(document);
+          });
+
+          signal.throwIfAborted();
+
+          return result;
+        })
+        .catch(exhausted);
+    });
   }
 
   /** The retained capture, or for a link the page fetched for it. */
@@ -121,14 +155,21 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
   private async decode(
     input: DecodingInput,
     strategy: string | null,
-    signal: AbortSignal
+    signal: AbortSignal,
+    owner: AgentRunOwner
   ): Promise<Document> {
     const path = decoderPath(input);
 
     if (path === 'vision') {
       const context: ConversionContext = {
         generate: (agent, data) =>
-          this.agents.run(agent, data, { signal, maxRetries: 0, recordInput: false })
+          this.agents.run(agent, data, {
+            signal,
+            maxRetries: 0,
+            attempt: owner.attempt,
+            recordInput: false,
+            observe: (observation) => this.progress.observe(owner, observation)
+          })
       };
 
       if (input.kind !== 'pdf') return this.conversion.transcribeImage(input, context);
@@ -182,7 +223,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
   }
 }
 
-/** Failures the user resolves elsewhere (sign-in, setup, cancellation) settle without a notice. */
+/** Failures requiring account or model configuration, or cancellation. */
 const silentFailures: readonly ErrorKind[] = ['auth', 'config', 'model_unavailable', 'cancelled'];
 
 /** The document as journaled text. */

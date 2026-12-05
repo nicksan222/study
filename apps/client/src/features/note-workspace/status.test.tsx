@@ -62,7 +62,7 @@ test.unit.stable(
       items: [
         {
           id: 'reply',
-          workflow: 'conversation-reply',
+          workflow: 'notes.reply',
           createdAtMs: 1000n,
           updatedAtMs: 2000n,
           status: 'running',
@@ -95,7 +95,7 @@ test.unit.stable(
       items: [
         {
           id: 'reply',
-          workflow: 'conversation-reply',
+          workflow: 'notes.reply',
           createdAtMs: 1000n,
           updatedAtMs: 2000n,
           status: 'completed',
@@ -118,7 +118,7 @@ test.unit.stable(
       items: [
         {
           id: 'wait',
-          workflow: 'document-transform/v1',
+          workflow: 'pages.transform',
           createdAtMs: 1000n,
           updatedAtMs: 2000n,
           status: 'suspended',
@@ -140,16 +140,16 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'labels unsupported persisted work as blocked with its typed error',
+  'labels an unsupported workflow as a failure',
   async ({ expect, screen, rpcTestTransport, render }) => {
     api.executions.mockResolvedValue({
       items: [
         {
-          id: 'blocked',
-          workflow: 'conversation-reply',
+          id: 'unsupported',
+          workflow: 'notes.reply',
           createdAtMs: 1000n,
           updatedAtMs: 2000n,
-          status: 'blocked',
+          status: 'completed',
           outcome: 'failure',
           failureKind: 'unsupported'
         }
@@ -158,8 +158,7 @@ test.unit.stable(
     });
     mount({ rpcTestTransport, render });
     expect(
-      await screen.findByText(catalogs.english['workspace.state.blocked'])
+      await screen.findByText(catalogs.english['workspace.state.failure'])
     ).toBeInTheDocument();
-    expect(screen.queryByText(catalogs.english['workspace.state.failure'])).not.toBeInTheDocument();
   }
 );

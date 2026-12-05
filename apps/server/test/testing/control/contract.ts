@@ -44,15 +44,17 @@ export interface ContextCall {
 export const controlContract = {
   clock: {
     /** Moves the application clock; negative values rewind it. */
-    adjust: oc.input(z.object({ millis: z.number().int() })),
-    /** Advance scheduled retries of one run until it terminates. */
-    finishRetries: oc.input(z.object({ id: executionIdSchema }))
+    adjust: oc.input(z.object({ millis: z.number().int() })).output(z.void()),
+    /** Advances to a parked workflow’s next deadline, once that deadline is committed. */
+    advanceToWake: oc.input(z.object({ id: executionIdSchema })).output(z.boolean()),
+    /** Advances scheduled retries of one run until it terminates. */
+    finishRetries: oc.input(z.object({ id: executionIdSchema })).output(z.void())
   },
   account: {
     /** Saves ChatGPT credentials as a completed sign-in would. */
-    connect: oc.input(
-      z.object({ subject: z.string(), clientId: z.string(), refreshToken: z.string() })
-    )
+    connect: oc
+      .input(z.object({ subject: z.string(), clientId: z.string(), refreshToken: z.string() }))
+      .output(z.void())
   },
   faults: {
     /** Reading the row of `table` whose `id` matches fails until released. */
@@ -61,7 +63,7 @@ export const controlContract = {
       .output(faultSchema),
     /** Saving workspace preferences fails until released. */
     rejectWorkspacePreferenceWrites: oc.output(faultSchema),
-    release: oc.input(faultSchema)
+    release: oc.input(faultSchema).output(z.void())
   },
   workers: {
     /** Durable work stays queued until resumed. */
@@ -137,8 +139,8 @@ export const launchOptionsSchema = z.object({
   /** Where model, speech and outbound HTTP calls are answered. */
   peer: z.url(),
   databasePath: z.string().min(1),
-  port: z.number().int().optional(),
-  controlPort: z.number().int().optional(),
+  port: z.number().int().min(0).max(65535).optional(),
+  controlPort: z.number().int().min(0).max(65535).optional(),
   wallTime: z.number(),
   modelUpdateNotices: z.boolean(),
   /** Model and tool calls go to the peer; otherwise they use the configured models. */
@@ -187,28 +189,6 @@ export const peerGenerateRequestSchema = z.object({
   invocation: z.string(),
   /** Whether a tool result is already in the prompt. */
   answered: z.boolean()
-});
-
-const tokens = z.number().int().nonnegative();
-
-/** Content and accounting emitted by the scripted model across the subprocess boundary. */
-export const peerGenerationSchema = z.object({
-  content: z.array(
-    z.discriminatedUnion('type', [
-      z.object({ type: z.literal('text'), text: z.string() }),
-      z.object({
-        type: z.literal('tool-call'),
-        toolCallId: z.string(),
-        toolName: z.string(),
-        input: z.string()
-      })
-    ])
-  ),
-  finishReason: z.object({ unified: z.enum(['stop', 'tool-calls']) }),
-  usage: z.object({
-    inputTokens: z.object({ total: tokens }),
-    outputTokens: z.object({ total: tokens })
-  })
 });
 
 export const peerToolRequestSchema = z.object({ id: z.string().optional(), input: json });

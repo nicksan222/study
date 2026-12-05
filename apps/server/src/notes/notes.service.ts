@@ -1,13 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import {
-  citedMarkers,
-  NoteMode as NoteModes,
-  notebookBodyCaptureKey,
-  renumberCitations,
-  StudyError,
-  validateCitations
-} from '@study/contracts';
+import { NoteMode as NoteModes, notebookBodyCaptureKey, StudyError } from '@study/contracts';
 import type {
   AttachMaterialInput,
   ApplyProposalInput,
@@ -56,13 +49,11 @@ import type {
   NotePageInput,
   NoteSelection,
   NoteSelectionInput,
-  PartId,
   NoteSummaries,
   NoteWorkInput,
   NoteWorkPage,
   PageTransformContext,
   PageVersionId,
-  PendingReplyAttachment,
   PostMessageInput,
   ProjectId,
   ProposalOutcome,
@@ -103,7 +94,7 @@ import type {
   VersionId,
   WorkflowEvent
 } from '@study/contracts';
-import { mentionLabel, text } from '@study/localization';
+import { text } from '@study/localization';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
@@ -120,10 +111,10 @@ import { NoteContextService } from './note-context.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
 import type { MergedLinks } from './note-merge.repository.ts';
+import { NoteMessagesService } from './note-messages.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
-import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
@@ -131,11 +122,15 @@ import { NotesRepository } from './notes.repository.ts';
 import { noteDeleting, readNotebookBody, requireNote } from './notes.repository.ts';
 import {
   replyContext,
+  assertReplyEvent,
   replyAttachmentWaitKeys,
   replyWakes,
   sealReplyAttachments
 } from './reply-state.repository.ts';
+import type { ReplyWakesInput, ReplyWake } from './reply-state.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
+
+type ReplyExecution = AgentRunOwner & { eventId: string };
 
 export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
 
@@ -155,15 +150,6 @@ export type SectionTitleSnapshot = {
   text: string;
   title: string | null;
   requestEventIds: string[];
-};
-
-export type ReplyWakesInput = { sourceId: SourceId; after?: string; limit: number };
-
-export type ReplyWake = {
-  requestId: string;
-  executionId: string;
-  event: Extract<WorkflowEvent, { type: 'NoteGenerationRequested' }>;
-  pendingAttachments: PendingReplyAttachment[];
 };
 
 export type { RecordingMessageInput } from './note-recording-posts.repository.ts';
@@ -214,49 +200,8 @@ function noteTitle(value: string): string {
   return title;
 }
 
-function textOf(value: string, allowEmpty: boolean): string {
-  const trimmed = value.trim();
-
-  if ((!trimmed && !allowEmpty) || [...trimmed].length > 100_000)
-    throw new StudyError('invalid_input', 'invalid message text');
-
-  return trimmed;
-}
-
-function requireMessage(message: ChatMessage | null): ChatMessage {
-  return message ?? failWith('not_found', 'message not found');
-}
-
-function assertCaptureMatches(existing: ChatMessage, input: PostMessageInput) {
-  if (
-    existing.format !== (input.format ?? 'text') ||
-    existing.threadRoot !== (input.threadRoot ?? null) ||
-    existing.versions[0]?.text !== input.text.trim()
-  )
-    throw new StudyError('invalid_input', 'capture key already belongs to another note');
-}
-
 function requireSelection(selection: NoteSelection | null): NoteSelection {
   return selection ?? failWith('not_found', 'Note is unavailable');
-}
-
-/**
- * Selecting `versionId` keeps the question classification when it belongs to that version or
- * was set by hand; an automatic classification of another version is dropped.
- */
-function questionSelection(message: ChatMessage, versionId: VersionId) {
-  const question = message.question;
-  const retained =
-    question !== undefined &&
-    (question.versionId === versionId || question.answerVersionId === versionId);
-  const carry = retained || question?.origin === 'manual';
-
-  return {
-    active_version_id: versionId,
-    question_kind: carry ? question!.kind : null,
-    question_origin: carry ? question!.origin : null,
-    question_version_id: retained ? question!.versionId : carry ? versionId : null
-  };
 }
 
 type NewNote = {
@@ -279,7 +224,7 @@ export class NotesService {
     private readonly sectionTitles: SectionTitlesService,
     private readonly overview: NoteOverviewService,
     private readonly assistant: NoteAssistantService,
-    private readonly recordingPosts: NoteRecordingPostsRepository,
+    private readonly messages: NoteMessagesService,
     private readonly notePages: NotePagesService,
     private readonly replies: NoteRepliesService,
     private readonly context: NoteContextService,
@@ -404,11 +349,6 @@ export class NotesService {
       throw new StudyError('not_found', 'Note is unavailable');
   }
 
-  private assertThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): void {
-    if (!this.repository.isThreadRoot(tx, noteId, threadRoot))
-      throw new StudyError('invalid_input', 'invalid thread root');
-  }
-
   private bodyOf(tx: Transaction, noteId: NoteId): NoteBody {
     this.assertAvailable(tx, noteId);
     this.requireNotebook(tx, noteId);
@@ -449,68 +389,6 @@ export class NotesService {
     this.repository.touch(tx, input.noteId, timestamp);
 
     return { text: input.text, versionId };
-  }
-
-  /** A repeated capture returns the message it created; a conflicting one is rejected. */
-  private capturedReplay(tx: Transaction, input: PostMessageInput): ChatMessage | null {
-    if (input.captureKey === undefined) return null;
-
-    if (input.captureKey === notebookBodyCaptureKey)
-      throw new StudyError('invalid_input', 'Capture key is reserved for the notebook body');
-
-    if (input.requestReply !== false || (input.sourceIds?.length ?? 0) > 0)
-      throw new StudyError('invalid_input', 'capture keys require a text-only note');
-
-    const id = this.repository.capturedMessage(tx, input.noteId, input.captureKey);
-
-    if (id === null) return null;
-
-    const existing = requireMessage(this.repository.message(tx, id));
-
-    assertCaptureMatches(existing, input);
-
-    return existing;
-  }
-
-  private editInTransaction(tx: Transaction, input: EditMessageInput): ChatMessage {
-    const message = requireMessage(this.repository.message(tx, input.messageId));
-
-    if (
-      input.expectedActiveVersionId !== undefined &&
-      message.activeVersionId !== input.expectedActiveVersionId
-    )
-      throw new StudyError('invalid_input', 'active message version changed');
-
-    const edited = textOf(input.text, false);
-    const markers = citedMarkers(edited);
-    const kept = message.citations.filter((citation) => markers.includes(citation.marker));
-
-    validateCitations(kept);
-    const timestamp = this.clock.unixSeconds();
-    const versionId = this.repository.insertVersion(tx, {
-      message_id: message.id,
-      number: this.repository.latestVersionNumber(tx, message.id) + 1n,
-      origin: 'edited',
-      status: 'complete',
-      text: renumberCitations(
-        edited,
-        markers,
-        kept.map((citation) => citation.marker)
-      ),
-      based_on: message.activeVersionId,
-      created_at: timestamp
-    });
-
-    this.repository.copyCitations(tx, versionId, kept);
-    this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
-    this.repository.touch(tx, message.noteId, timestamp);
-
-    const updated = requireMessage(this.repository.message(tx, message.id));
-
-    this.questions.scheduleQuestion(tx, updated);
-    this.sectionTitles.scheduleSectionTitle(tx, updated);
-
-    return updated;
   }
 
   body(input: NoteBodyInput): NoteBody {
@@ -670,13 +548,19 @@ export class NotesService {
           text: initial.text,
           expectedVersionId: null
         });
-      else if (initial)
-        this.postMessageInTransaction(tx, {
+      else if (initial) {
+        const message = this.postMessageInTransaction(tx, {
           noteId: note.id,
           text: initial.text,
           ...(initial.sourceIds ? { sourceIds: initial.sourceIds } : {}),
           requestReply: false
         });
+
+        this.replies.automaticConversion(tx, message);
+      }
+
+      if (initial && this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
+        this.titles.scheduleAutomaticTitle(tx, note.id);
 
       return requireNote(this.repository.find(tx, note.id));
     });
@@ -705,152 +589,35 @@ export class NotesService {
   }
 
   message(input: MessageIdInput): ChatMessage {
-    return this.database.read((tx) => requireMessage(this.repository.message(tx, input.id)));
+    return this.messages.message(input);
   }
 
   thread(input: ThreadInput): ThreadPage {
-    return this.database.read((tx) => {
-      requireNote(this.repository.find(tx, input.noteId));
-
-      if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
-
-      const ids = this.repository.threadIds(tx, input);
-      const first = ids[0];
-      const more =
-        first !== undefined &&
-        ids.length === input.limit &&
-        this.repository.threadIds(tx, { ...input, limit: 1, before: first }).length > 0;
-
-      const items = ids.map((id) => requireMessage(this.repository.message(tx, id)));
-
-      for (const message of items) this.sectionTitles.scheduleSectionTitle(tx, message);
-
-      return { items, next: more ? first : null };
-    });
+    return this.messages.thread(input);
   }
 
   postMessage(input: PostMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.postMessageInTransaction(tx, input);
-      const mentioned = [...input.text.matchAll(/(?:^|\s)(@[\p{L}\p{M}\p{N}_]+)/gu)].some(
-        (match) => match[1]!.toLowerCase() === mentionLabel('assistant')
-      );
-
-      if (input.requestReply ?? mentioned)
-        this.replies.requestReply(tx, { noteId: input.noteId, threadRoot: input.threadRoot });
-
-      this.replies.automaticConversion(tx, message);
-
-      if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
-        this.titles.scheduleAutomaticTitle(tx, input.noteId);
-
-      return requireMessage(this.repository.message(tx, message.id));
-    });
+    return this.messages.postMessage(input);
   }
 
   updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
-
-      if (message.role !== 'user')
-        throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
-
-      if (noteDeleting(tx, message.noteId))
-        throw new StudyError('invalid_input', 'Note is being deleted');
-
-      const description = input.description?.trim() || null;
-      const current = message.description ?? null;
-
-      if (current !== input.expectedDescription && current !== description)
-        throw new StudyError('invalid_input', 'Message description changed');
-
-      this.repository.updateMessage(tx, message.id, { description });
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
-
-      return requireMessage(this.repository.message(tx, message.id));
-    });
+    return this.messages.updateMessageDescription(input);
   }
 
   editMessage(input: EditMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => this.editInTransaction(tx, input));
+    return this.messages.editMessage(input);
   }
 
   deleteMessage(input: MessageIdInput): boolean {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.repository.message(tx, input.id);
-
-      if (!message) return false;
-
-      this.repository.deleteMessage(tx, message.id);
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
-
-      return true;
-    });
+    return this.messages.deleteMessage(input);
   }
 
   deleteMessageVersion(input: SetActiveVersionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const { message, version } = this.storedVersion(tx, input, true);
-      const remaining = message.versions.filter(
-        (v) => v.id !== version.id && v.status === 'complete'
-      );
-      const last = remaining.at(-1);
-
-      if (!last)
-        throw new StudyError('invalid_input', 'Delete the item to remove its final version');
-
-      if (message.activeVersionId === version.id)
-        this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
-
-      this.repository.deleteVersion(tx, message.id, version.id);
-
-      return this.finishVersionSelection(tx, message);
-    });
+    return this.messages.deleteMessageVersion(input);
   }
 
   setActiveVersion(input: SetActiveVersionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const { message, version } = this.storedVersion(tx, input, false);
-
-      if (message.activeVersionId === version.id) return message;
-
-      this.repository.updateMessage(tx, message.id, questionSelection(message, version.id));
-
-      return this.finishVersionSelection(tx, message);
-    });
-  }
-
-  private storedVersion(
-    tx: Transaction,
-    input: SetActiveVersionInput,
-    allowFailedConversion: boolean
-  ) {
-    const message = requireMessage(this.repository.message(tx, input.messageId));
-    const version = message.versions.find((v) => v.id === input.versionId);
-
-    if (
-      !version ||
-      !(
-        version.status === 'complete' ||
-        (allowFailedConversion && version.status === 'failed' && version.origin === 'convert')
-      )
-    )
-      throw new StudyError('invalid_input', 'Invalid message version');
-
-    return { message, version };
-  }
-
-  private finishVersionSelection(tx: Transaction, message: ChatMessage) {
-    this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
-
-    const updated = requireMessage(this.repository.message(tx, message.id));
-
-    if (updated.activeVersionId !== message.activeVersionId) {
-      this.questions.scheduleQuestion(tx, updated, true);
-      this.sectionTitles.scheduleSectionTitle(tx, updated);
-    }
-
-    return updated;
+    return this.messages.setActiveVersion(input);
   }
 
   rename(input: RenameNoteInput): Note {
@@ -891,19 +658,7 @@ export class NotesService {
   }
 
   messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
-    return this.database.read((tx) => {
-      if (noteDeleting(tx, input.noteId)) throw new StudyError('not_found', 'Note is unavailable');
-
-      const message = requireMessage(this.repository.message(tx, input.messageId));
-
-      if (
-        message.noteId !== input.noteId ||
-        !message.versions.some((version) => version.id === input.versionId)
-      )
-        throw new StudyError('not_found', 'message version not found');
-
-      return { ...input, citations: this.repository.citations(tx, input.versionId) };
-    });
+    return this.messages.messageVersionCitations(input);
   }
 
   list(input: NotePageInput): NotePage {
@@ -966,30 +721,12 @@ export class NotesService {
   }
 
   editNoteNote(noteId: NoteId, input: EditMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
-
-      if (message.noteId !== noteId) throw new StudyError('not_found', 'message not found');
-
-      return this.editInTransaction(tx, input);
-    });
+    return this.messages.editNoteNote(noteId, input);
   }
 
   /** Posts a recording's audio source as a note message once per request. */
   postRecordingMessage(input: RecordingMessageInput): MessageId {
-    return this.database.transaction(changes, (tx) => {
-      const existing = this.recordingPosts.prepare(tx, input);
-
-      if (existing !== null) return existing;
-
-      const message = this.postMessageInTransaction(tx, {
-        noteId: input.noteId,
-        text: '',
-        sourceIds: [input.sourceId]
-      });
-
-      return this.recordingPosts.finish(tx, input, message.id);
-    });
+    return this.messages.postRecordingMessage(input);
   }
 
   questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
@@ -1019,8 +756,12 @@ export class NotesService {
     return this.titles.publishTitle(input);
   }
 
-  requireReplySnapshot(input: ReplySnapshotInput): ReplySnapshot {
-    return this.database.read((tx) => this.replies.snapshot(tx, input));
+  requireReplySnapshot(input: ReplySnapshotInput, eventId?: string): ReplySnapshot {
+    return this.database.read((tx) => {
+      if (eventId !== undefined) assertReplyEvent(tx, input.requestId, eventId);
+
+      return this.replies.snapshot(tx, input);
+    });
   }
 
   replyAttachmentWaitKeys(input: ReplySnapshotInput): SourceId[] {
@@ -1031,36 +772,41 @@ export class NotesService {
     return this.database.read((tx) => replyWakes(tx, input));
   }
 
-  sealReplyAttachments(input: ReplySnapshotInput, owner: AgentRunOwner): ReplySnapshot {
+  sealReplyAttachments(input: ReplySnapshotInput, owner: ReplyExecution): ReplySnapshot {
     return this.database.transaction(changes, (tx) => {
-      this.retirement.assertActive(tx, owner);
+      this.assertReplyOwner(tx, input.requestId, owner);
 
       return sealReplyAttachments(tx, input);
     });
   }
 
-  failConversion(input: ReplyRequest, owner: AgentRunOwner): boolean {
+  failConversion(input: ReplyRequest, owner: ReplyExecution): boolean {
     return this.database.transaction(changes, (tx) => {
-      this.retirement.assertActive(tx, owner);
+      this.assertReplyOwner(tx, input.requestId, owner);
 
       return this.replies.failConversion(tx, input);
     });
   }
 
-  abandonReply(input: ReplyRequest, owner: AgentRunOwner): boolean {
+  abandonReply(input: ReplyRequest, owner: ReplyExecution): boolean {
     return this.database.transaction(changes, (tx) => {
-      this.retirement.assertActive(tx, owner);
+      this.assertReplyOwner(tx, input.requestId, owner);
 
       return this.replies.abandonReply(tx, input);
     });
   }
 
-  publishReply(input: PublishReplyInput, owner?: AgentRunOwner): VersionId {
+  publishReply(input: PublishReplyInput, owner?: ReplyExecution): VersionId {
     return this.database.transaction(changes, (tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
+      if (owner) this.assertReplyOwner(tx, input.requestId, owner);
 
       return this.replies.publish(tx, input);
     });
+  }
+
+  private assertReplyOwner(tx: Transaction, requestId: string, owner: ReplyExecution): void {
+    this.retirement.assertActive(tx, owner);
+    assertReplyEvent(tx, requestId, owner.eventId);
   }
 
   retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
@@ -1134,55 +880,7 @@ export class NotesService {
   }
 
   postMessageInTransaction(tx: Transaction, input: PostMessageInput): ChatMessage {
-    requireNote(this.repository.find(tx, input.noteId));
-    const replay = this.capturedReplay(tx, input);
-
-    if (replay) return replay;
-
-    if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
-
-    const sourceIds = input.sourceIds ?? [];
-    const body = textOf(input.text, sourceIds.length > 0);
-
-    if (new Set(sourceIds).size !== sourceIds.length)
-      throw new StudyError('invalid_input', 'duplicate attachment');
-
-    const attachments = sourceIds.map(
-      (id) => this.repository.attachment(tx, id) ?? failWith('not_found', 'attachment not found')
-    );
-    const timestamp = this.clock.unixSeconds();
-    const messageId = this.repository.insertMessage(tx, {
-      note_id: input.noteId,
-      role: 'user',
-      capture_key: input.captureKey ?? null,
-      format: input.format ?? 'text',
-      thread_root: input.threadRoot ?? null,
-      created_at: timestamp
-    });
-
-    this.repository.insertSelectedVersion(tx, {
-      message_id: messageId,
-      number: 1n,
-      origin: 'typed',
-      status: 'complete',
-      text: body,
-      created_at: timestamp
-    });
-
-    for (const [ordinal, source] of attachments.entries())
-      this.repository.insertPart(tx, { messageId, ordinal, source });
-
-    this.repository.touch(tx, input.noteId, timestamp);
-
-    const message = requireMessage(this.repository.message(tx, messageId));
-
-    this.questions.scheduleQuestion(tx, message);
-    this.sectionTitles.scheduleSectionTitle(tx, message);
-
-    for (const sourceId of sourceIds)
-      this.sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
-
-    return message;
+    return this.messages.postMessageInTransaction(tx, input);
   }
 
   studyEvidenceInTransaction(

@@ -422,7 +422,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   async claim(request: WorkflowClaimRequest): Promise<WorkflowClaim> {
-    return this.database.transaction([], (tx) => {
+    return this.database.transaction(['workflows'], (tx) => {
       const versions = new Set(request.workflows.map((w) => `${w.version}:${w.name}`));
       const candidates = tx.orm
         .select()

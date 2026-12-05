@@ -1,4 +1,4 @@
-import { Language, LlmProvider } from '@study/contracts';
+import { sourceIngestionWorkflow, Language, LlmProvider } from '@study/contracts';
 import type { SourceId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
@@ -86,7 +86,7 @@ function extractionReader({
         const runs = processing.requestId
           ? await client.workflows.executions({
               correlationId: processing.requestId,
-              workflows: ['sources.ingestion'],
+              workflows: [sourceIngestionWorkflow],
               limit: 1
             })
           : undefined;
@@ -136,6 +136,24 @@ test.browser.stable(
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(current);
+    const queued = await client.sources.sourceProcessing({ id: source.id });
+
+    if (!queued.requestId) throw new Error('Queued material has no extraction request');
+
+    const queueRequest = queued.requestId;
+
+    await expect
+      .poll(
+        async () =>
+          (
+            await client.workflows.executions({
+              correlationId: queueRequest,
+              workflows: [sourceIngestionWorkflow],
+              limit: 1
+            })
+          ).items[0]?.status
+      )
+      .toBe('queued');
     await check('queued', copy.MaterialExtractionQueued);
     await app.workers.resume();
     await first.called;
@@ -177,7 +195,7 @@ test.browser.stable(
       items: [execution]
     } = await client.workflows.executions({
       correlationId: processing.requestId,
-      workflows: ['sources.ingestion'],
+      workflows: [sourceIngestionWorkflow],
       limit: 1
     });
 
@@ -253,7 +271,7 @@ test.browser.stable(
 
     const executions = await client.workflows.executions({
       correlationId: processing.requestId,
-      workflows: ['sources.ingestion'],
+      workflows: [sourceIngestionWorkflow],
       limit: 1
     });
     const execution = executions.items[0];
@@ -389,7 +407,7 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
 
         const executions = await client.workflows.executions({
           correlationId: processing.requestId,
-          workflows: ['sources.ingestion'],
+          workflows: [sourceIngestionWorkflow],
           limit: 1
         });
         const execution = executions.items[0];

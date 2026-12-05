@@ -96,6 +96,7 @@
           "**/*.e2e-spec.ts",
           "**/test/**",
           "**/tests/**",
+          "apps/server/src/core/workflows/testing/**",
           "packages/testing/**",
           "packages/contracts/src/testing.ts",
           "packages/contracts/src/react-testing.ts"

@@ -2,14 +2,7 @@ import type { MessageId, NoteId, ChatMessage } from '@study/contracts';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { client, orpc } from '#client/lib/api/index.ts';
-
-/** Route preparation is a bounded one-shot read; mounted views always open live snapshots. */
-export async function loadAssistant() {
-  const note = await client.notes.assistantNote({});
-
-  await client.notes.thread({ noteId: note.id, limit: 30 });
-}
+import { orpc } from '#client/lib/api/index.ts';
 
 /** Explicit cursor navigation replaces the visible page rather than accumulating stale membership. */
 export function useAssistantChats() {

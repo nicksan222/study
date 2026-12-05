@@ -31,6 +31,10 @@ test.browser.stable(
     await expect(reader.getByRole('cell', { name: 'Profase', exact: true })).toBeVisible();
     await expect(reader.getByRole('cell', { name: 'Apice radicale' }).first()).toBeVisible();
     await expect(reader.getByRole('button', { name: copy.MaterialPreview })).toHaveCount(0);
+    await expectScreenshot('extracted-worksheets', {
+      target: 'viewport',
+      ready: () => expect(reader.getByRole('heading', { name: 'Conteggio' })).toBeVisible()
+    });
 
     const pending = page.waitForEvent('download');
 
@@ -40,9 +44,5 @@ test.browser.stable(
     expect(file.suggestedFilename()).toBe(source.name);
     expect(await Bun.file(await file.path()).bytes()).toEqual(bytes);
     await expect(page).toHaveURL(new URL(path, page.url()).href);
-    await expectScreenshot('extracted-worksheets', {
-      target: 'viewport',
-      ready: () => expect(reader.getByRole('heading', { name: 'Conteggio' })).toBeVisible()
-    });
   }
 );

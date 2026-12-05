@@ -12,7 +12,7 @@
  * │   import './reads.ts';                                                                   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import '../../platform/database/context.ts';                                           │
+ * │   import '../../core/database/database.service.ts';                                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 

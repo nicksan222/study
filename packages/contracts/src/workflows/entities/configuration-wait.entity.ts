@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const configurationWaitReasons = ['auth', 'config', 'model_unavailable'] as const;
+const configurationWaitReasons = ['auth', 'config', 'model_unavailable'] as const;
 
 export const configurationWaitReasonSchema = z.enum(configurationWaitReasons);
 

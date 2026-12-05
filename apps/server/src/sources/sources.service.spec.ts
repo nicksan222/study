@@ -1,6 +1,8 @@
-import { sourceIdSchema } from '@study/contracts';
+import { WorkflowEvents } from '@nestjs/workflows';
+import { sourceIdSchema, sourceIngestionWorkflow, StudyError } from '@study/contracts';
 import type { Source } from '@study/contracts';
 import { createAiMock } from '@study/testing';
+import { filter, firstValueFrom } from 'rxjs';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
@@ -251,6 +253,48 @@ describe('SourcesService', () => {
       meta: { extractor: 'vision', pageCount: 1, provider: 'chatgpt' }
     });
     mock.verify();
+  });
+
+  test('resumes image transcription after a committed configuration change without a failure notice', async () => {
+    using mock = createAiMock();
+    const { app, sources } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const agent = app.get(VisionTranscriptionAgent);
+    const input = {
+      prompt: 'Transcribe all 1 page(s) in order.',
+      data: png.toBase64(),
+      mediaType: 'image/png'
+    };
+
+    mock.failNext(agent, { input, error: new StudyError('auth', 'Sign in to transcribe') });
+    mock.next(agent, {
+      input,
+      output: { pages: [{ page: 1, blocks: [{ kind: 'heading', text: 'Cells' }] }] }
+    });
+    const waiting = firstValueFrom(
+      app
+        .get(WorkflowEvents)
+        .events$.pipe(
+          filter(
+            (event) =>
+              event.type === 'workflow-suspended' && event.workflow === sourceIngestionWorkflow
+          )
+        )
+    );
+    const source = sources.create({ name: 'cells.png', bytes: png, projectId: null });
+    const suspended = await waiting;
+
+    expect(sources.currentExtraction({ id: source.id })).toBeNull();
+    expect(events(app, 'SourceProcessingFailed', source)).toBe(0);
+    const settings = app.get(SettingsService);
+
+    settings.saveWorkspacePreferences({
+      ...settings.workspacePreferences(),
+      textConversionStrategy: 'vision'
+    });
+    await app.get(WorkflowControlService).result(suspended.id);
+    expect(sources.currentExtraction({ id: source.id })?.document.blocks[0]?.text).toBe('Cells');
+    expect(events(app, 'SourceIndexed', source)).toBe(1);
+    expect(events(app, 'SourceProcessingFailed', source)).toBe(0);
   });
 
   test('a PDF fails without a model call when the preferred strategy is unavailable', async () => {

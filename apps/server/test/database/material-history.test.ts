@@ -2,7 +2,7 @@ import { test } from '@study/testing';
 import { sql as dbSql } from 'drizzle-orm';
 
 test.server.stable(
-  'migrated pruning guards retain current roots, require exact proof and forbid body resurrection',
+  'pruning guards retain current roots, require exact proof and forbid body resurrection',
   async ({ databases, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -59,7 +59,7 @@ test.server.stable(
 );
 
 test.server.stable(
-  'upgraded membership proof counts retained newer roots and binds exact operation and candidate ownership',
+  'membership proof counts retained newer roots and binds exact operation and candidate ownership',
   async ({ databases, assert: assertions, expect }) => {
     const assert: test.Assert = assertions;
 

@@ -130,6 +130,7 @@ test.unit.stable(
         ...valid['apps/server'],
         exports: {
           './testing': './test/testing/create-test-app.ts',
+          './testing/control': './test/testing/seed.ts',
           './private': './src/private.ts'
         }
       }
@@ -137,7 +138,12 @@ test.unit.stable(
 
     expect(issues.some((issue) => issue.includes('packages/ui'))).toBe(true);
     expect(issues.some((issue) => issue.includes('packages/testing'))).toBe(true);
-    expect(issues.some((issue) => issue.includes('apps/server'))).toBe(true);
+    expect(issues).toContain(
+      'apps/server: ./testing/control must target an explicit source file inside its workspace.'
+    );
+    expect(issues).toContain(
+      'apps/server: ./private is not an approved package export; use the package root.'
+    );
   }
 );
 
@@ -148,7 +154,7 @@ test.unit.stable(
       ...valid,
       'apps/server': {
         ...valid['apps/server'],
-        dependencies: { ...valid['apps/server'].dependencies, effect: '4' },
+        dependencies: { ...valid['apps/server'].dependencies, [runtimeFamily]: '4' },
         devDependencies: { 'class-validator': '0.14' }
       },
       'packages/testing': {

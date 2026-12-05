@@ -132,6 +132,33 @@ describe('note authoring', () => {
     expect(events()).toBe(1);
   });
 
+  test.each([false, true])(
+    'captures a title when creating a note with text (body: %s)',
+    async (notebookBody) => {
+      const { app, notes, database } = await open();
+      const preferences = await app.client.settings.workspacePreferences({});
+      const text = 'Cellular division starts with DNA replication.';
+
+      await app.client.settings.saveWorkspacePreferences({ ...preferences, autoTitleNotes: true });
+      const note = notes.createUntitledNote({
+        initialMessage: notebookBody ? { text, notebookBody: true } : { text }
+      });
+      const events = database.read((tx) =>
+        tx.orm
+          .select()
+          .from(workflowEvents)
+          .where(eq(workflowEvents.type, 'NoteTitleRequested'))
+          .all()
+      );
+
+      expect(events).toHaveLength(1);
+      expect(notes.titleSnapshot({ requestId: events[0]!.correlationId })).toMatchObject({
+        noteId: note.id,
+        messages: [{ role: 'user', text }]
+      });
+    }
+  );
+
   test('rejects empty and oversized generated titles', () => {
     expect(generatedTitle('  Mitosis ')).toBe('Mitosis');
     expect(() => generatedTitle(' ')).toThrow(invalid);

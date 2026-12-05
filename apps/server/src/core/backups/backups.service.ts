@@ -46,11 +46,11 @@ import {
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import type { BackupHooks } from './backup-participant.decorator.ts';
 import {
-  BackupSnapshotsStore,
+  BackupSnapshotsRepository,
   validateSnapshotSchema,
   withSnapshot
-} from './backup-snapshots.store.ts';
-import type { Snapshot, SnapshotTransaction } from './backup-snapshots.store.ts';
+} from './backup-snapshots.repository.ts';
+import type { Snapshot, SnapshotTransaction } from './backup-snapshots.repository.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
@@ -72,7 +72,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
   private preview: RestorePreview | undefined;
 
   constructor(
-    private readonly db: BackupSnapshotsStore,
+    private readonly db: BackupSnapshotsRepository,
     private readonly discovery: DiscoveryService,
     private readonly clock: Clock
   ) {
@@ -127,8 +127,7 @@ export class BackupsService implements OnApplicationBootstrap, OnApplicationShut
           bytes: bytes.length,
           scope,
           credentials: 'excluded',
-          nativeWork: 'preserved',
-          compatibility: 'exact-schema'
+          nativeWork: 'preserved'
         });
 
         await durableWrite(this.artifact(manifest.id), encodeArtifact(manifest, bytes));

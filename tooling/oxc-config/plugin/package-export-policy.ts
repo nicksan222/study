@@ -82,6 +82,12 @@ function exportEntryIssues(
   return [];
 }
 
+function facetPrefix(path: string, key: string, fallback: string): string {
+  if (path !== 'apps/server' || !key.startsWith('./testing')) return fallback;
+
+  return key === './testing/control' ? './test/testing/control/' : './test/testing/';
+}
+
 /** Keep package export maps consistent with the shared root-first import policy. */
 export function packageExportIssues(path: string, exportsValue: unknown): string[] {
   const scope = packageScope(path, exportsValue);
@@ -103,15 +109,7 @@ export function packageExportIssues(path: string, exportsValue: unknown): string
 
   for (const [key, target] of Object.entries(exports))
     issues.push(
-      ...exportEntryIssues(
-        path,
-        key,
-        target,
-        allowed,
-        path === 'apps/server' && key.startsWith('./testing')
-          ? './test/testing/'
-          : scope.sourcePrefix
-      )
+      ...exportEntryIssues(path, key, target, allowed, facetPrefix(path, key, scope.sourcePrefix))
     );
 
   return issues;

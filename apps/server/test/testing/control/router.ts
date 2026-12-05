@@ -8,8 +8,8 @@ import { planSourcePassages } from '../../../src/core/ai/context-preparation/pla
 import { DatabaseService } from '../../../src/core/database/database.service.ts';
 import { ChangeStreamService } from '../../../src/core/live/change-stream.service.ts';
 import { UsageRepository } from '../../../src/core/observability/usage.repository.ts';
-import { OutboxDispatcher } from '../../../src/core/outbox/outbox-dispatcher.service.ts';
 import { SqliteWorkflowStore } from '../../../src/core/workflows/sqlite-workflow.store.ts';
+import { WorkflowControlService } from '../../../src/core/workflows/workflow-control.service.ts';
 import { GenerationPlanAgent } from '../../../src/materials/agents/generation-plan.agent.ts';
 import { materialGenerationPrompt } from '../../../src/materials/decoders/generation-novelty.decoder.ts';
 import { MaterialsService } from '../../../src/materials/materials.service.ts';
@@ -33,23 +33,17 @@ function studyNotebook(app: TestApp, title: string) {
   return { note: notes.rename({ id: note.id, title }), project };
 }
 
-/** Pause delivery before admission and hold claims already admitted by the dispatcher. */
+/** Holds every claim of durable work while paused. */
 function workerGate(app: TestApp) {
   const store = app.get(SqliteWorkflowStore);
   const claim = store.claim.bind(store);
-  const dispatcher = app.get(OutboxDispatcher);
-  const dispatch = dispatcher.dispatch.bind(dispatcher);
 
   return {
     pause() {
-      dispatcher.dispatch = () => Promise.resolve();
       store.claim = (request) => claim({ ...request, workflows: [] });
     },
     resume() {
       store.claim = claim;
-      dispatcher.dispatch = dispatch;
-
-      return dispatch();
     }
   };
 }
@@ -109,6 +103,15 @@ export function controlRouter(app: TestApp, clock: TestClock) {
   return os.router({
     clock: {
       adjust: os.clock.adjust.handler(({ input }) => clock.adjust(input.millis)),
+      advanceToWake: os.clock.advanceToWake.handler(async ({ input }) => {
+        const { wakeAt, status } = await app.get(WorkflowControlService).status(input.id);
+
+        if (wakeAt === null || wakeAt <= clock.now() || status !== 'suspended') return false;
+
+        clock.set(wakeAt);
+
+        return true;
+      }),
       finishRetries: os.clock.finishRetries.handler(({ input, signal }) =>
         finishRetries(app, clock, input.id, signal)
       )
