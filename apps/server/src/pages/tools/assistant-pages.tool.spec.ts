@@ -13,7 +13,9 @@ test('creates a page for a notebook and refuses an assistant chat as its owner',
   const module = await Test.createTestingModule({
     imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false })]
   }).compile();
+
   onTestFinished(() => module.close());
+  module.useLogger(false);
   await module.init();
   const notes = module.get(NotesService);
   const notebook = notes.create({ title: 'Biology' });
