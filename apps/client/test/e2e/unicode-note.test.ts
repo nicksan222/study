@@ -68,14 +68,19 @@ test.browser.stable(
 
     expect(body.text.split(/\n+/)).toEqual(changed.split(/\n+/));
     await page.goto('/notes');
-    await starter.fill('Second notebook: an independent English observation.');
+    const secondNote = 'Second notebook: an independent English observation.';
+
+    await starter.fill(secondNote);
     await expect(page).toHaveURL(/\/notes\/\d+$/);
     expect(page.url()).not.toBe(noteUrl);
+    await expect(editor).toHaveText(secondNote, { useInnerText: true });
+    await expect(editor).toBeFocused();
 
     const search = page.getByRole('searchbox', { name: copy.Search, exact: true });
     const result = page.locator(`a[href="${notePath}"]`).filter({ hasText: 'lucciolaperché' });
 
     await search.fill('lucciolacittà');
+    await expect(search).toHaveValue('lucciolacittà');
     await expect(
       page
         .getByRole('status')
