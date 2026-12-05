@@ -13,8 +13,8 @@ import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import type { QuestionVersion } from './note-authoring.repository.ts';
-import type { QuestionSnapshot } from './notes.service.ts';
+import type { QuestionVersion } from './note-authoring.types.ts';
+import type { QuestionSnapshot } from './notes.types.ts';
 
 const changes = ['notes'] as const;
 

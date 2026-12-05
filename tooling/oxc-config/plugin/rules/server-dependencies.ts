@@ -52,7 +52,7 @@ function featureProvider(target: string, typeOnly: boolean): boolean {
   return (
     coreProvider.test(target) ||
     sharedCore.has(target) ||
-    (typeOnly && target === 'core/speech/voice-models')
+    (typeOnly && (target.endsWith('.types') || target === 'core/speech/voice-models'))
   );
 }
 
@@ -90,6 +90,10 @@ function importsApplicationEntry(path: string, target: string): boolean {
   return path.includes('/') && !target.includes('/');
 }
 
+function schemaTypeImport(path: string, target: string, typeOnly: boolean): boolean {
+  return typeOnly && path.endsWith('.types.ts') && target === 'core/database/index';
+}
+
 /** Relative edges inside the server source tree. */
 function relativeEdge(
   path: string,
@@ -107,9 +111,19 @@ function relativeEdge(
     return 'Core and feature modules never depend on application bootstrap files.';
 
   if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
-    return persistenceOwner ? undefined : persistenceMessage;
+    return persistenceOwner || schemaTypeImport(path, target, typeOnly)
+      ? undefined
+      : persistenceMessage;
 
   return roleEdge(path, target) ?? featureEdge(path, target, typeOnly);
+}
+
+function publicFeatureImport(feature: string, target: string, typeOnly: boolean): boolean {
+  return (
+    target === `${feature}/${feature}.service` ||
+    target === `${feature}/${feature}.module` ||
+    (typeOnly && target.endsWith('.types'))
+  );
 }
 
 function featureEdge(path: string, target: string, typeOnly: boolean): string | undefined {
@@ -124,8 +138,7 @@ function featureEdge(path: string, target: string, typeOnly: boolean): string | 
   if (feature === undefined)
     return path.startsWith('core/') ? 'Core modules never depend on a feature.' : undefined;
 
-  if (target === `${owner}/${owner}.service` || target === `${owner}/${owner}.module`)
-    return undefined;
+  if (publicFeatureImport(owner, target, typeOnly)) return undefined;
 
   return `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`;
 }

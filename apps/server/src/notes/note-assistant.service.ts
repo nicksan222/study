@@ -27,16 +27,11 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
+import type { AssistantState } from './note-assistant.types.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
 import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;
-
-/** Where a reply's Assistant context starts: the memory it follows and the turns it omits. */
-interface AssistantState {
-  readonly memory: AssistantMemory | null;
-  readonly characters: number;
-}
 
 /** Assistant chats, their compacted memory and the receipts of the actions their tools took. */
 @Injectable()

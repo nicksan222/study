@@ -4,7 +4,6 @@ import type {
   MessageId,
   NoteId,
   NoteMessageSnapshot,
-  PageId,
   PageVersionId,
   PartId,
   SourceId,
@@ -35,24 +34,11 @@ import {
   sql
 } from '../core/database/index.ts';
 import * as featureErrors from './errors.ts';
+import type { ContextRow, HistoryPolicy, NoteMembership } from './note-context.types.ts';
 import { activeMessageCondition, selectedMessages } from './notes.repository.ts';
-
-type ContextRow = typeof note_run_contexts.$inferSelect;
 
 /** Size limit, in characters, of captured message history. */
 export const historyLimit = 200_000;
-
-export interface NoteMembership {
-  pages: PageId[];
-  sources: SourceId[];
-  deferredSourceIds: SourceId[];
-}
-
-export interface HistoryPolicy {
-  pendingAssistant?: 'omit';
-  bounded?: boolean;
-  authoredOnly?: boolean;
-}
 
 /** Captured run context rows, exact input pins and the note history they read. */
 @Injectable()

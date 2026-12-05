@@ -25,7 +25,7 @@ import { featureOf, kebab, pathBelow } from '../application-layout.ts';
 const root = /^(?:main|bootstrap|app\.module)\.ts$/;
 
 const core = new RegExp(
-  `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.d)?\\.ts)$`
+  `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.(?:types|schema|d))?\\.ts)$`
 );
 
 const tests = new RegExp(
@@ -33,18 +33,33 @@ const tests = new RegExp(
     `database/(?:fixtures/)?${kebab}(?:\\.(?:test|fixture|d))?)\\.ts$`
 );
 
-/** Role folders inside a feature and the suffix their files carry. */
+const capability = `(?!(?:agents|tools|workflows|support|decoders|strategies|codecs|conversion)/)${kebab}/`;
+
+/** Role folders inside a feature capability and the suffix their files carry. */
 const roleFolders = new RegExp(
-  `^(?:agents/${kebab}\\.agent|tools/${kebab}\\.tool|workflows/${kebab}\\.workflow|` +
+  `^(?:${capability})*(?:agents/${kebab}\\.agent|tools/${kebab}\\.tool|workflows/${kebab}\\.workflow|` +
     `workflows/support/${kebab}|support/${kebab}|decoders/${kebab}\\.decoder|strategies/${kebab}\\.strategy|` +
     `codecs/${kebab}\\.codec|conversion/${kebab}\\.(?:registry|conversion))\\.ts$`
 );
 
+const implementation = '(?:controller|service|repository|pipe)';
+
+const capabilityFiles = new RegExp(
+  `^(?:${capability})*${kebab}\\.(?:${implementation}|(?:(?:service|repository)\\.)?(?:schema|types))\\.ts$`
+);
+
+const nestedModules = new RegExp(`^(?:${capability})+${kebab}\\.module\\.ts$`);
+
 function featureFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
-  const extra = new RegExp(`^${kebab}\\.(?:controller|service|repository|pipe)\\.ts$`);
 
-  return rest === 'errors.ts' || own.test(rest) || extra.test(rest) || roleFolders.test(rest);
+  return (
+    rest === 'errors.ts' ||
+    own.test(rest) ||
+    capabilityFiles.test(rest) ||
+    nestedModules.test(rest) ||
+    roleFolders.test(rest)
+  );
 }
 
 function sourceFile(path: string): boolean {
@@ -64,7 +79,16 @@ function sourceFile(path: string): boolean {
 const message =
   'Place server files in core/ or a feature folder with their role suffix: ' +
   '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
-  'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; tests are *.spec.ts beside their file.';
+  'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; keep named types in adjacent *.types.ts files.';
+
+function topLevelDeclaration(node: any): boolean {
+  const parent = node.parent;
+
+  return (
+    parent.type === 'Program' ||
+    (parent.type === 'ExportNamedDeclaration' && parent.parent.type === 'Program')
+  );
+}
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -74,7 +98,18 @@ export default defineRule({
 
     if (source === null && test === null) return {};
 
+    const implementationFile = source !== null && /\.(?:service|repository)\.ts$/.test(source);
+    const checkType = (node: any) => {
+      if (implementationFile && topLevelDeclaration(node))
+        context.report({
+          node,
+          message: 'Move named service and repository types into an adjacent .types.ts file.'
+        });
+    };
+
     return {
+      TSInterfaceDeclaration: checkType,
+      TSTypeAliasDeclaration: checkType,
       Program(node: any) {
         const valid = source === null ? tests.test(test ?? '') : sourceFile(source);
 

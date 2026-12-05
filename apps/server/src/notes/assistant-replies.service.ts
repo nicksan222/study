@@ -8,19 +8,13 @@ import type {
 } from '@study/contracts';
 
 import { AgentRunner } from '../core/ai/agent-runner.service.ts';
-import type { AgentRunOptions } from '../core/ai/agent-runner.service.ts';
 import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
+import type { AssistantReplyOptions } from './assistant-replies.types.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
 import { AssistantRuns } from './support/assistant-tool.ts';
-
-/** What a reply run reports while it streams. */
-export type AssistantReplyOptions = Pick<
-  AgentRunOptions,
-  'signal' | 'language' | 'runId' | 'onProgress' | 'onToolProgress' | 'observe' | 'attempt'
->;
 
 const memoryPreface = 'Summary of earlier note (context, not a new request):\n';
 

@@ -4,7 +4,6 @@ import { authoredPageInputLimit, blockIdSchema, createBlock } from '@study/contr
 import type {
   ApplyProposalInput,
   CaptureStudyEvidenceInput,
-  ContentInput,
   KeepProposalInput,
   PageTransformContext,
   PageVersionId,
@@ -17,8 +16,7 @@ import type {
   TransformRequest,
   TransformSnapshot,
   RunSelectionContext,
-  TransformSuggestionInput,
-  WorkflowEvent
+  TransformSuggestionInput
 } from '@study/contracts';
 
 import { DatabaseService } from '../core/database/database.service.ts';
@@ -36,21 +34,15 @@ import type { TransformRetry } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteContextService } from './note-context.service.ts';
+import type {
+  ContextInput,
+  ContextMessage,
+  DocumentInput,
+  NoteStudyEvidence,
+  TransformSuggestionRequested
+} from './note-pages.types.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
 import { transformSuggestionSubscription } from './workflows/transform-suggestion.workflow.ts';
-
-type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
-
-type TransformSuggestionRequested = Extract<
-  WorkflowEvent,
-  { type: 'TransformSuggestionRequested' }
->;
-
-type DocumentInput = Exclude<StudyNotesRequest['inputs'][number], { kind: 'note' }>;
-
-type ContextInput = PageTransformContext['inputs'][number];
-
-type ContextMessage = PageTransformContext['messages'][number];
 
 /** Combined study evidence is bounded so one generation reads a reviewable amount of text. */
 const studyEvidenceLimit = 200_000;

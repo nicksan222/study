@@ -8,12 +8,9 @@ import type {
 } from '@study/contracts';
 import { text } from '@study/localization';
 
-import type { note_reply_requests, notes } from '../core/database/index.ts';
+import type { note_reply_requests } from '../core/database/index.ts';
 import { and, eq, message_versions, messages } from '../core/database/index.ts';
-
-type MessageRow = typeof messages.$inferSelect;
-
-type VersionRow = typeof message_versions.$inferSelect;
+import type { MessageRow, NoteRow, VersionRow } from './notes.types.ts';
 
 /** Joins a reply request's target version to the message and note that own it. */
 export function replyTargetPredicate(input: Omit<ReplyRequest, 'requestId'>) {
@@ -93,10 +90,7 @@ export function keepsOriginalSelection(
 }
 
 /** Captured and conversion replies survive unrelated edits; uncaptured ones stay fenced. */
-export function replyContextMatches(
-  snapshot: ReplySnapshot,
-  note: typeof notes.$inferSelect
-): boolean {
+export function replyContextMatches(snapshot: ReplySnapshot, note: NoteRow): boolean {
   return (
     snapshot.context !== undefined ||
     snapshot.generation?.conversion !== undefined ||

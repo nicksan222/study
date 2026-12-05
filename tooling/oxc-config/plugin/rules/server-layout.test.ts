@@ -12,6 +12,7 @@ test.unit.stable(
       'apps/server/src/app.module.ts': 'export {};',
       'apps/server/src/core/core.module.ts': 'export {};',
       'apps/server/src/core/database/database.service.ts': 'export {};',
+      'apps/server/src/core/database/database.service.types.ts': 'export interface Row {}',
       'apps/server/src/core/rpc/contract.decorator.ts': 'export {};',
       'apps/server/src/notes/notes.module.ts': 'export {};',
       'apps/server/src/notes/errors.ts': 'export function noteNotFound() {}',
@@ -24,6 +25,12 @@ test.unit.stable(
       'apps/server/src/notes/support/excerpt.ts': 'export {};',
       'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',
       'apps/server/src/notes/workflows/support/retry-budget.ts': 'export {};',
+      'apps/server/src/notes/assistant/note-assistant.module.ts': 'export {};',
+      'apps/server/src/notes/assistant/note-assistant.service.types.ts':
+        'export type Text = string;',
+      'apps/server/src/notes/assistant/agents/notebook.agent.spec.ts': 'export {};',
+      'apps/server/src/notes/replies/reply-capture.repository.ts': 'interface Capture {}',
+      'apps/server/src/notes/agents/misplaced.service.ts': 'export {};',
       'apps/server/src/sources/decoders/pdf.decoder.ts': 'export {};',
       'apps/server/src/notes/notes.controller.e2e-spec.ts': 'export {};',
       'apps/server/src/notes/notes.service.e2e-spec.ts': 'export {};',
@@ -47,10 +54,12 @@ test.unit.stable(
       'apps/server/src/core/clock.ts',
       'apps/server/src/glossary/wrong-name.module.ts',
       'apps/server/src/helpers.ts',
+      'apps/server/src/notes/agents/misplaced.service.ts',
       'apps/server/src/notes/agents/reply.ts',
       'apps/server/src/notes/create-note.procedure.ts',
       'apps/server/src/notes/helpers.ts',
       'apps/server/src/notes/notes.service.e2e-spec.ts',
+      'apps/server/src/notes/replies/reply-capture.repository.ts',
       'apps/server/test/main.test.ts',
       'apps/server/test/notes.e2e-spec.ts'
     ]);

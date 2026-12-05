@@ -1,17 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { MessageId, NoteId, ProjectId, SourceId } from '@study/contracts';
+import type { MessageId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { eq, messages, note_recording_posts, notes, sources } from '../core/database/index.ts';
 import * as featureErrors from './errors.ts';
-
-export interface RecordingMessageInput {
-  readonly requestId: string;
-  readonly noteId: NoteId;
-  readonly sourceId: SourceId;
-  readonly projectId: ProjectId | null;
-  readonly durationMs: number;
-}
+import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 
 function inputHash(input: RecordingMessageInput): string {
   return new Bun.CryptoHasher('sha256')

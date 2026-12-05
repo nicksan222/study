@@ -1,9 +1,6 @@
 import type { ConvertMessageInput } from '@study/contracts';
 import { replyRequestSchema, replySnapshotSchema } from '@study/contracts';
 import type {
-  PendingReplyAttachment,
-  SourceId,
-  WorkflowEvent,
   ReplySnapshotInput,
   ReplyRequest,
   VersionId,
@@ -42,6 +39,7 @@ import {
   replyContextMatches,
   replySelectionMatches
 } from './reply-identity.repository.ts';
+import type { ReplyWake, ReplyWakesInput } from './reply-state.types.ts';
 
 export function replyContext(tx: Transaction, requestId: string) {
   const row = tx.orm
@@ -245,15 +243,6 @@ export function sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput)
 
   return sealed;
 }
-
-export type ReplyWakesInput = { sourceId: SourceId; after?: string; limit: number };
-
-export type ReplyWake = {
-  requestId: string;
-  executionId: string;
-  event: Extract<WorkflowEvent, { type: 'NoteGenerationRequested' }>;
-  pendingAttachments: PendingReplyAttachment[];
-};
 
 export function replyWakes(tx: Transaction, input: ReplyWakesInput): ReplyWake[] {
   const generationEvent = and(

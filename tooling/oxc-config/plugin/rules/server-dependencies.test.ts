@@ -39,6 +39,10 @@ export const edges = [StartsOn, OutboxService, Agent, ToolGuide, AGENT_INVOCATIO
 import { NotesService } from './notes.service.ts';
 import { notes } from '../core/database/index.ts';
 export const edges = [eq, notes];`,
+        'apps/server/src/notes/notes.repository.types.ts': `import type { notes } from '../core/database/index.ts';
+import { eq } from 'drizzle-orm';
+export type Row = typeof notes.$inferSelect;
+export const invalid = eq;`,
         'apps/server/src/notes/notes.controller.ts': `import { NotesRepository } from './notes.repository.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { NoteInputPipe } from './note-input.pipe.ts';
@@ -70,6 +74,7 @@ export const edge = AppModule;`
       'notes/notes.controller.ts: Controllers call their service and never import a repository.',
       'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
       'notes/notes.repository.ts: Repositories do not depend on feature services.',
+      'notes/notes.repository.types.ts: Drizzle queries belong in repositories, core stores and core/database.',
       'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
       'notes/notes.service.ts: Features import core only through its exported providers and modules.',
       'notes/notes.service.ts: Import the projects feature only through projects.service.ts or projects.module.ts.',

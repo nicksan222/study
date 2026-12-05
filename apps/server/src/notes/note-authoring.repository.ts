@@ -5,7 +5,6 @@ import type {
   MessageId,
   NoteId,
   NoteWorkKind,
-  NoteSummaries,
   QuestionClassification,
   QuestionVersionInput,
   VersionId
@@ -31,34 +30,17 @@ import {
   workflow_instances,
   workflowEvents
 } from '../core/database/index.ts';
+import type {
+  QuestionVersion,
+  ReplyRequestRow,
+  RunContextRow,
+  SectionVersion,
+  StoredEventRow,
+  SummaryRow,
+  WorkRow
+} from './note-authoring.types.ts';
 import { activeMessageCondition, noteDeleting } from './notes.repository.ts';
-
-type MessageRow = typeof messages.$inferSelect;
-
-type VersionRow = typeof message_versions.$inferSelect;
-
-export type NoteRow = typeof notes.$inferSelect;
-
-export type QuestionVersion = { row: MessageRow; version: VersionRow };
-
-export type SectionVersion = { message: MessageRow; version: VersionRow };
-
-export type RunContextRow = typeof note_run_contexts.$inferSelect;
-
-export type ReplyRequestRow = typeof note_reply_requests.$inferSelect;
-
-export type StoredEventRow = typeof workflowEvents.$inferSelect;
-
-export type WorkRow = {
-  executionId: string;
-  kind: NoteWorkKind;
-  title: string | null;
-  requestId: string;
-};
-
-export type SummaryRow = Omit<NoteSummaries['items'][number], 'excerpt' | 'running'> & {
-  text: string | null;
-};
+import type { MessageRow, NoteRow, VersionRow } from './notes.types.ts';
 
 const excerptSourceLength = 2000;
 

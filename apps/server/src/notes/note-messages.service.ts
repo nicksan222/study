@@ -31,7 +31,7 @@ import { SourcesService } from '../sources/sources.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
-import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
+import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesRepository, noteDeleting, requireNote } from './notes.repository.ts';

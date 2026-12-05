@@ -17,7 +17,7 @@ import { parseStored } from '../core/workflows/schema-json.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import type { ReplyRequestRow, RunContextRow } from './note-authoring.repository.ts';
+import type { ReplyRequestRow, RunContextRow } from './note-authoring.types.ts';
 import { generationRetired } from './notes.repository.ts';
 import { noteDeleting } from './notes.repository.ts';
 import { noteExcerpt } from './support/excerpt.ts';

@@ -5,7 +5,6 @@ import type {
   PartId,
   PendingReplyAttachment,
   ReplyGeneration,
-  ReplyRequestInput,
   ReplySnapshot,
   RunSelectionContext
 } from '@study/contracts';
@@ -28,10 +27,10 @@ import {
 import { stringify } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
 import { NotesRepository } from './notes.repository.ts';
+import type { MessageRow } from './notes.types.ts';
 import { attachmentDocument, retainReplySources } from './reply-attachments.repository.ts';
+import type { CaptureInput, Destination, ReplyTarget } from './reply-capture.types.ts';
 import { isAnswerTarget, keepsOriginalSelection } from './reply-identity.repository.ts';
-
-type ReplyTarget = ReplyGeneration & { messageId: MessageId };
 
 function generationOf(target?: ReplyTarget): ReplyGeneration | undefined {
   if (!target) return undefined;
@@ -51,17 +50,6 @@ function historyBoundary(
       excludedMessages: context.excludedMessages,
       reason: 'note-boundary'
     };
-}
-
-type MessageRow = typeof messages.$inferSelect;
-
-type CaptureInput = ReplyRequestInput & { requestId: string; context?: RunSelectionContext };
-
-interface Destination {
-  note: typeof notes.$inferSelect;
-  existing: MessageRow | undefined;
-  threadRoot: PartId | undefined;
-  target: ReplyTarget | undefined;
 }
 
 function assertSnapshotTarget(

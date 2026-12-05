@@ -5,8 +5,7 @@ import type {
   PublishTitleInput,
   TitleRequest,
   TitleSnapshot,
-  TitleSnapshotInput,
-  WorkflowEvent
+  TitleSnapshotInput
 } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
@@ -16,10 +15,9 @@ import { eventOf } from '../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import type { NoteRow } from './note-authoring.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
-
-type TitleEvent = Extract<WorkflowEvent, { type: 'NoteTitleRequested' }>;
+import type { TitleEvent } from './note-titles.types.ts';
+import type { NoteRow } from './notes.types.ts';
 
 const changes = ['notes'] as const;
 

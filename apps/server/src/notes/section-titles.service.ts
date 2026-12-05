@@ -7,12 +7,12 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
-import type { SectionVersion } from './note-authoring.repository.ts';
+import type { SectionVersion } from './note-authoring.types.ts';
 import type {
   PublishSectionTitleInput,
   SectionTitleInput,
   SectionTitleSnapshot
-} from './notes.service.ts';
+} from './notes.types.ts';
 
 const changes = ['notes'] as const;
 

@@ -1,11 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type {
-  ErrorKind,
-  NoteId,
-  NoteIdInput,
-  NoteDeletion,
-  WorkflowEventType
-} from '@study/contracts';
+import type { NoteId, NoteIdInput, NoteDeletion, WorkflowEventType } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
@@ -13,13 +7,10 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import * as featureErrors from './errors.ts';
+import type { NoteDeletionAttempt, NoteDeletionSettlement } from './note-deletion.types.ts';
 import { NotesRepository } from './notes.repository.ts';
 
 const changes = ['notes'] as const;
-
-type NoteDeletionAttempt = { noteId: NoteId; attempt: number };
-
-type NoteDeletionSettlement = NoteDeletionAttempt & { errorKind: ErrorKind | null };
 
 /** Every event that may carry a deleted note's content; their correlations are retired with it. */
 const deletionEventTypes: readonly WorkflowEventType[] = [

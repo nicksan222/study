@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { NoteMode as NoteModes } from '@study/contracts';
 import type {
-  AttachMaterialInput,
   ApplyProposalInput,
   ArchivedNoteItem,
   AskInput,
@@ -23,7 +22,6 @@ import type {
   CaptureNoteContext,
   CaptureStudyEvidenceInput,
   ChatMessage,
-  ContentInput,
   ConvertMessageInput,
   CountNotesInput,
   CreateNoteInput,
@@ -60,7 +58,6 @@ import type {
   PublishReplyInput,
   PublishTitleInput,
   QuestionClassification,
-  QuestionKind,
   QuestionVersionInput,
   ReanswerInput,
   RenameNoteInput,
@@ -91,8 +88,7 @@ import type {
   TransformSuggestionInput,
   UpdateMessageDescriptionInput,
   UpdateNoteSelection,
-  VersionId,
-  WorkflowEvent
+  VersionId
 } from '@study/contracts';
 import { text } from '@study/localization';
 
@@ -111,17 +107,27 @@ import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
-import type { MergedLinks } from './note-merge.repository.ts';
+import type { MergedLinks } from './note-merge.types.ts';
 import { NoteMessagesService } from './note-messages.service.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
+import type { NoteStudyEvidence, TransformSuggestionRequested } from './note-pages.types.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
-import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
+import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotebookBodyService } from './notebook-body.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { noteDeleting, requireNote } from './notes.repository.ts';
+import type {
+  NewNote,
+  NoteMaterialLinks,
+  PublishSectionTitleInput,
+  QuestionSnapshot,
+  ReplyExecution,
+  SectionTitleInput,
+  SectionTitleSnapshot
+} from './notes.types.ts';
 import {
   replyContext,
   assertReplyEvent,
@@ -129,48 +135,16 @@ import {
   replyWakes,
   sealReplyAttachments
 } from './reply-state.repository.ts';
-import type { ReplyWakesInput, ReplyWake } from './reply-state.repository.ts';
+import type { ReplyWake, ReplyWakesInput } from './reply-state.types.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 
-type ReplyExecution = AgentRunOwner & { eventId: string };
-
-export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
-
-export type QuestionSnapshot = {
-  text: string;
-  manual: boolean;
-  kind: QuestionKind | null;
-  scheduled: boolean;
-};
-
-export type SectionTitleInput = { messageId: MessageId; expectedActiveVersionId: VersionId };
-
-export type PublishSectionTitleInput = SectionTitleInput & { title: string };
-
-export type SectionTitleSnapshot = {
-  noteId: NoteId;
-  text: string;
-  title: string | null;
-  requestEventIds: string[];
-};
-
-export type { RecordingMessageInput } from './note-recording-posts.repository.ts';
-
-/** Links a material to a note inside the caller's transaction, as note merges require. */
-export interface NoteMaterialLinks {
-  attachInTransaction(tx: Transaction, input: AttachMaterialInput): unknown;
-}
+export type { NoteMaterialLinks } from './notes.types.ts';
 
 /**
  * Provided by the materials module as an alias of its service. Notes resolve it on demand so
  * neither module imports the other's module.
  */
 export const NOTE_MATERIAL_LINKS = Symbol('NOTE_MATERIAL_LINKS');
-
-export type TransformSuggestionRequested = Extract<
-  WorkflowEvent,
-  { type: 'TransformSuggestionRequested' }
->;
 
 const changes = ['notes'] as const;
 
@@ -204,12 +178,6 @@ function noteTitle(value: string): string {
 function requireSelection(selection: NoteSelection | null): NoteSelection {
   return selection ?? failWith('not_found', 'Note is unavailable');
 }
-
-type NewNote = {
-  project: ProjectId | undefined;
-  title: string;
-  titleSource: 'user' | 'provisional';
-};
 
 @Injectable()
 export class NotesService {

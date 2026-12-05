@@ -32,6 +32,7 @@ import {
 } from '../core/database/index.ts';
 import type { SQL } from '../core/database/index.ts';
 import * as featureErrors from './errors.ts';
+import type { StoredReceipt } from './note-assistant.types.ts';
 import { decodeJson } from './support/assistant-json.ts';
 
 /** Turns read at once when choosing the prefix to compact. */
@@ -39,11 +40,6 @@ const compactionRows = 1000;
 
 /** Characters of earlier turns one compaction call may summarize. */
 const compactionCharacters = 120000;
-
-export interface StoredReceipt {
-  readonly input: JsonValue;
-  readonly result?: JsonValue;
-}
 
 /** Assistant chat identities, compacted memory and durable tool receipts. */
 @Injectable()

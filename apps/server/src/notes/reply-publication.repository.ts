@@ -1,5 +1,5 @@
 import { anchorSchema, selectionReferenceKey, replySnapshotSchema } from '@study/contracts';
-import type { PublishReplyInput, RunPreferences, RunSelectionContext } from '@study/contracts';
+import type { PublishReplyInput, RunPreferences } from '@study/contracts';
 import { z } from 'zod';
 
 import type { Transaction } from '../core/database/database.service.ts';
@@ -27,16 +27,13 @@ import {
   replyContextMatches,
   replyVersionSelection
 } from './reply-identity.repository.ts';
+import type { ReceiptCitation, ReplyCitation, SelectedInput } from './reply-publication.types.ts';
 import { replyContext } from './reply-state.repository.ts';
 
 const publishedReplySchema = replySnapshotSchema.safeExtend({
   publication: z.string().optional(),
   publicationText: z.string().optional()
 });
-
-type ReplyCitation = PublishReplyInput['citations'][number];
-
-type SelectedInput = RunSelectionContext['inputs'][number];
 
 function citationExcerpt(selected: SelectedInput, citation: ReplyCitation) {
   const range = citation.selectedRange;
@@ -73,9 +70,10 @@ const receiptCitationFields = [
   'quote'
 ] as const;
 
-type ReceiptCitation = Pick<typeof citations.$inferSelect, (typeof receiptCitationFields)[number]>;
-
-function sameReceiptCitation(actual: ReceiptCitation, expected: ReceiptCitation) {
+function sameReceiptCitation(
+  actual: ReceiptCitation<(typeof receiptCitationFields)[number]>,
+  expected: ReceiptCitation<(typeof receiptCitationFields)[number]>
+) {
   return receiptCitationFields.every((key) => actual[key] === expected[key]);
 }
 

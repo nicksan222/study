@@ -58,6 +58,7 @@ import {
 } from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
+import type { CitationRow, NoteRow, VersionInsert } from './notes.types.ts';
 
 export function selectedMessages(tx: Transaction) {
   return tx.orm
@@ -114,12 +115,6 @@ export function generationRetired(tx: Transaction, requestId: string): boolean {
       .get() !== undefined
   );
 }
-
-type NoteRow = typeof notes.$inferSelect;
-
-type CitationRow = typeof citations.$inferSelect;
-
-type VersionRow = typeof message_versions.$inferInsert;
 
 /** Membership filter: `undefined` is every note, `null` notes outside any project. */
 function projectMembership(project: ProjectId | null | undefined) {
@@ -566,7 +561,7 @@ export class NotesRepository {
   }
 
   /** Inserts a version and makes it the message's active version. */
-  insertSelectedVersion(tx: Transaction, values: VersionRow): VersionId {
+  insertSelectedVersion(tx: Transaction, values: VersionInsert): VersionId {
     const version = tx.orm
       .insert(message_versions)
       .values(values)
@@ -582,7 +577,7 @@ export class NotesRepository {
     return version.id;
   }
 
-  insertVersion(tx: Transaction, values: VersionRow): VersionId {
+  insertVersion(tx: Transaction, values: VersionInsert): VersionId {
     return tx.orm
       .insert(message_versions)
       .values(values)

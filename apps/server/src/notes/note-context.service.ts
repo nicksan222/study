@@ -27,21 +27,9 @@ import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import * as featureErrors from './errors.ts';
 import { historyLimit, NoteContextRepository } from './note-context.repository.ts';
-import type { HistoryPolicy } from './note-context.repository.ts';
+import type { ActiveScope, CaptureInput, HistoryPolicy } from './note-context.types.ts';
 import { generationRetired } from './notes.repository.ts';
 import { noteDeleting, readNotebookBody } from './notes.repository.ts';
-
-export interface CaptureInput extends NoteContextIntent {
-  requestId: string;
-  authoredOnly?: boolean;
-  inputs: ResolvedSelection[];
-}
-
-export interface ActiveScope {
-  throughMessageId?: MessageId;
-  threadRoot?: PartId;
-  deferPendingAttachments?: boolean;
-}
 
 /** Comparable form of an intent; Ask digests replace their message boundary. */
 function canonicalIntent(input: NoteContextIntent) {

@@ -17,14 +17,9 @@ import { ReplyAgent } from './agents/reply.agent.ts';
 import { RewriteAgent } from './agents/rewrite.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
 import * as featureErrors from './errors.ts';
+import type { Attachment, Reference } from './note-reply-generation.types.ts';
 
 const replyLanguages = { english: Language.ENGLISH, italian: Language.ITALIAN } as const;
-
-type Citation = PublishReplyInput['citations'][number];
-
-type Reference = Pick<Citation, 'sourceId' | 'input' | 'selectedRange' | 'documentId'>;
-
-type Attachment = ReplySnapshot['messages'][number]['attachments'][number];
 
 @Injectable()
 export class NoteReplyGenerationService {

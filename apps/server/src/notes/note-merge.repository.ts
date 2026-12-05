@@ -1,16 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { NoteMode, selectionTargetsSchema } from '@study/contracts';
-import type {
-  MaterialId,
-  MergeNotesInput,
-  MessageId,
-  NoteId,
-  PageId,
-  PartId,
-  RecordingCopy,
-  SourceId,
-  VersionId
-} from '@study/contracts';
+import type { MergeNotesInput, MessageId, NoteId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import {
@@ -36,26 +26,8 @@ import {
 } from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import * as featureErrors from './errors.ts';
-
-type MessageRow = typeof messages.$inferSelect;
-
-type Copies = {
-  messages: Map<MessageId, MessageId>;
-  versions: Map<VersionId, VersionId>;
-  parts: Map<PartId, PartId>;
-};
-
-export type MergedLinks = {
-  pages: { id: PageId; archivedAt: bigint | null }[];
-  sources: { id: SourceId; archivedAt: bigint | null }[];
-  materials: MaterialId[];
-};
-
-export type MessageCopyInput = {
-  noteIds: readonly NoteId[];
-  targetNoteId: NoteId;
-  recordingCopies: readonly RecordingCopy[];
-};
+import type { Copies, MergedLinks, MessageCopyInput } from './note-merge.types.ts';
+import type { MessageRow } from './notes.types.ts';
 
 function remapped<T>(id: T | null, copies: Map<T, T>): T | null {
   return id === null ? null : (copies.get(id) ?? null);
