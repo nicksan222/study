@@ -33,6 +33,7 @@ const router = {
 const streams = { closed: false };
 
 let app: INestApplication;
+
 let client: RouterClient<typeof router>;
 
 beforeAll(async () => {

@@ -13,7 +13,8 @@ import type {
 
 import { signedOutCredentials } from '../core/ai/ai.tokens.ts';
 import type { Account, AiCredentials } from '../core/ai/ai.tokens.ts';
-import { ChatGptSignIn, signInCallbackPage } from '../core/ai/providers/chatgpt/chatgpt-signin.ts';
+import { ChatGptSignInService } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
+import type { ChatGptSignIn } from '../core/ai/providers/chatgpt/chatgpt-signin.service.ts';
 import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
 import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
 import { Clock } from '../core/clock/clock.service.ts';
@@ -87,7 +88,8 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: AuthRepository,
-    private readonly clock: Clock
+    private readonly clock: Clock,
+    private readonly chatGpt: ChatGptSignInService
   ) {}
 
   providers(): AiProvider[] {
@@ -136,7 +138,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     this.cancel();
 
     const hostId = this.database.transaction(changes, (tx) => this.repository.ensureHostId(tx));
-    const signin = ChatGptSignIn.start({
+    const signin = this.chatGpt.start({
       issuer: this.issuer,
       hostId,
       callbackUrl,
@@ -167,7 +169,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
 
   /** The page the browser shows once the callback has been handled. */
   signInCallbackPage(accepted: boolean): string {
-    return signInCallbackPage(accepted);
+    return this.chatGpt.callbackPage(accepted);
   }
 
   async finishSignIn({ attemptId }: FinishSignInInput): Promise<SignInStatus> {

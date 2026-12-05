@@ -4,8 +4,8 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { RunSelectionContext } from '@study/contracts';
 
-import type { Agent } from '../../core/ai/agent.base.ts';
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
+import type { Agent } from '../../core/ai/agent.base.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import {

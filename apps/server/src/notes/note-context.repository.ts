@@ -88,7 +88,9 @@ export class NoteContextRepository {
     return tx.orm
       .select()
       .from(note_run_contexts)
-      .where(and(eq(note_run_contexts.note_id, noteId), eq(note_run_contexts.intent_key, intentKey)))
+      .where(
+        and(eq(note_run_contexts.note_id, noteId), eq(note_run_contexts.intent_key, intentKey))
+      )
       .get();
   }
 
@@ -135,7 +137,13 @@ export class NoteContextRepository {
 
   insert(
     tx: Transaction,
-    values: { requestId: string; noteId: NoteId; intentKey: string; intent: string; snapshot: string }
+    values: {
+      requestId: string;
+      noteId: NoteId;
+      intentKey: string;
+      intent: string;
+      snapshot: string;
+    }
   ): void {
     tx.orm
       .insert(note_run_contexts)
@@ -202,7 +210,7 @@ export class NoteContextRepository {
   messageCount(tx: Transaction, noteId: NoteId): number {
     return (
       tx.orm
-        .select({ count: sql<number>`count(*)` })
+        .select({ count: sql<number>`count(*)`.mapWith(Number) })
         .from(messages)
         .where(eq(messages.note_id, noteId))
         .get()?.count ?? 0
@@ -255,7 +263,10 @@ export class NoteContextRepository {
               : lte(messages.id, scope.throughMessageId),
             scope.threadRoot === undefined
               ? isNull(messages.thread_root)
-              : or(eq(messages.thread_root, scope.threadRoot), eq(message_parts.id, scope.threadRoot))
+              : or(
+                  eq(messages.thread_root, scope.threadRoot),
+                  eq(message_parts.id, scope.threadRoot)
+                )
           )
         )
         .all()
@@ -331,8 +342,11 @@ export class NoteContextRepository {
             version?.status === 'pending'
           )
       );
-    const mode = tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, noteId)).get()
-      ?.mode;
+    const mode = tx.orm
+      .select({ mode: notes.mode })
+      .from(notes)
+      .where(eq(notes.id, noteId))
+      .get()?.mode;
     const bounded = policy.bounded ?? this.isMerged(tx, noteId);
     let remaining = historyLimit;
     const history: NoteMessageSnapshot[] = [];

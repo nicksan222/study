@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { modelTiers } from '@study/contracts';
 
+import { HttpFetch } from '../http/http-fetch.service.ts';
 import { ObservabilityModule } from '../observability/observability.module.ts';
 import { AdmissionService } from './admission.service.ts';
 import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.tokens.ts';
@@ -10,9 +11,8 @@ import { AgentRunner } from './agent-runner.service.ts';
 import { AI_PREFERENCES, defaultPreferences } from './ai.tokens.ts';
 import type { AiPreferences } from './ai.tokens.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
-import { HttpFetch } from '../http/http-fetch.service.ts';
-import { chatGptApiUrl } from './providers/chatgpt/chatgpt-fetch.ts';
 import { ModelPolicyService } from './model-policy.service.ts';
+import { chatGptApiUrl } from './providers/chatgpt/chatgpt-fetch.ts';
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
 import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';

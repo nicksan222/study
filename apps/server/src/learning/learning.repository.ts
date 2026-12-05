@@ -730,11 +730,12 @@ export class LearningRepository {
   }
 
   private scoredAnswer(tx: Transaction, q: QuestionRow, answer: AnswerQuestionInput['answer']) {
-    if (answer.type === 'ordering')
-      return {
-        answer: z.encode(orderingAnswerJsonSchema, answer),
-        score: this.orderingScore(tx, q.id, answer.itemIds)
-      };
+    if (answer.type === 'ordering') {
+      // Scoring validates the permutation before the answer is encoded.
+      const score = this.orderingScore(tx, q.id, answer.itemIds);
+
+      return { answer: z.encode(orderingAnswerJsonSchema, answer), score };
+    }
 
     if (answer.type === 'matching')
       return {

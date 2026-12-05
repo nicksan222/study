@@ -68,7 +68,10 @@ function statusOf({ status, cancelRequested }: ExecutionRow): Execution['status'
   }
 }
 
-function outcomeOf({ status, failureName }: ExecutionRow): Pick<Execution, 'outcome' | 'failureKind'> {
+function outcomeOf({
+  status,
+  failureName
+}: ExecutionRow): Pick<Execution, 'outcome' | 'failureKind'> {
   switch (status) {
     case 'completed':
       return { outcome: 'success', failureKind: null };

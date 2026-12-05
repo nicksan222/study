@@ -8,6 +8,8 @@ import {
 import type { Block, Document } from '@study/contracts';
 import { z } from 'zod';
 
+import { stringify } from '../../workflows/schema-json.service.ts';
+
 const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);
 
 const natural = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -153,9 +155,9 @@ function validPiece<Ref>(
   );
 }
 
-/** UTF-8 bytes of a value's JSON. */
+/** UTF-8 bytes of a value's JSON, with bigints as decimal strings. */
 export function serializedBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+  return new TextEncoder().encode(stringify(value)).byteLength;
 }
 
 /** Runs `operation`, keeping a `StudyError` and wrapping any other failure as `invalid_input`. */

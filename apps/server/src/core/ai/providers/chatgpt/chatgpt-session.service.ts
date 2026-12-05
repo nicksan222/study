@@ -117,22 +117,24 @@ export class ChatGptSession implements ChatGptAccess {
 
     if (!account?.refreshToken) throw new StudyError('auth', 'ChatGPT is not signed in');
 
-    const response = await this.http.fetch(issuerUrl(this.credentials.issuer, '/api/accounts/oauth/token'), {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        accept: 'application/json'
-      },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: account.refreshToken,
-        client_id: account.clientId
-      }).toString(),
-      redirect: 'error',
-      signal: AbortSignal.timeout(30_000)
-    }).catch((cause: unknown) => {
-      throw new StudyError('transient', 'ChatGPT token refresh failed', { cause });
-    });
+    const response = await this.http
+      .fetch(issuerUrl(this.credentials.issuer, '/api/accounts/oauth/token'), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json'
+        },
+        body: new URLSearchParams({
+          grant_type: 'refresh_token',
+          refresh_token: account.refreshToken,
+          client_id: account.clientId
+        }).toString(),
+        redirect: 'error',
+        signal: AbortSignal.timeout(30_000)
+      })
+      .catch((cause: unknown) => {
+        throw new StudyError('transient', 'ChatGPT token refresh failed', { cause });
+      });
 
     assertTokenResponse(response.status, 'ChatGPT token refresh failed');
 

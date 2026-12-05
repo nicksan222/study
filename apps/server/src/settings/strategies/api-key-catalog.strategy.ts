@@ -229,13 +229,15 @@ export class ApiKeyCatalogStrategy {
 
   private async download(signal?: AbortSignal): Promise<unknown> {
     const timeout = AbortSignal.timeout(8_000);
-    const response = await this.http.fetch(catalogUrl, {
-      headers: { accept: 'application/json' },
-      redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
-    }).catch((cause: unknown) => {
-      throw new StudyError('transient', 'Model catalog unavailable', { cause });
-    });
+    const response = await this.http
+      .fetch(catalogUrl, {
+        headers: { accept: 'application/json' },
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+      })
+      .catch((cause: unknown) => {
+        throw new StudyError('transient', 'Model catalog unavailable', { cause });
+      });
 
     if (!response.ok) {
       await response.body?.cancel();

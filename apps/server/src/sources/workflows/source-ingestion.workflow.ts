@@ -1,16 +1,12 @@
 import { StepFailedError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { documentSchema, errorKindSchema, isRetryable, StudyError } from '@study/contracts';
-import type {
-  Document,
-  ErrorKind,
-  SourceKind,
-  SourcePublicationRequested
-} from '@study/contracts';
+import type { Document, ErrorKind, SourceKind, SourcePublicationRequested } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { SettingsService } from '../../settings/settings.service.ts';
 import { decoderPath } from '../decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../decoders/common.decoder.ts';
 import { decodeHtml } from '../decoders/html.decoder.ts';
@@ -18,7 +14,6 @@ import { fetchLink } from '../decoders/link.decoder.ts';
 import { decodeOffice } from '../decoders/office.decoder.ts';
 import { decodeSpreadsheet } from '../decoders/spreadsheet.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
 import type { ConversionContext } from '../sources.service.ts';
 
@@ -84,9 +79,10 @@ export class SourceIngestionWorkflow {
             outcome(() => {
               if (this.decodingInput(event, fetched.value).kind !== 'pdf') return null;
 
-              const { textConversionStrategy } = this.settings.workspacePreferences();
-
-              return this.sources.conversionStrategyForInput(textConversionStrategy, 'pdf').id;
+              return this.sources.conversionStrategyForInput(
+                this.settings.textConversionStrategy(),
+                'pdf'
+              ).id;
             })
           )
           .catch(exhausted)
@@ -218,17 +214,19 @@ export async function settle(
   decoded: StepOutcome<string>
 ): Promise<string> {
   const published = decoded.ok
-    ? await ctx.step('publish-source', ({ attempt }) =>
-        outcome(() =>
-          String(
-            sources.publishSourceDocument({
-              event,
-              document: documentSchema.parse(JSON.parse(decoded.value)),
-              owner: { instanceId: ctx.workflowId, step: 'publish-source', attempt }
-            })
+    ? await ctx
+        .step('publish-source', ({ attempt }) =>
+          outcome(() =>
+            String(
+              sources.publishSourceDocument({
+                event,
+                document: documentSchema.parse(JSON.parse(decoded.value)),
+                owner: { instanceId: ctx.workflowId, step: 'publish-source', attempt }
+              })
+            )
           )
         )
-      ).catch(exhausted)
+        .catch(exhausted)
     : decoded;
 
   if (published.ok) return published.value;

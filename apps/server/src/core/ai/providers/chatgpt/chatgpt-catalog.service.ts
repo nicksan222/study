@@ -106,17 +106,19 @@ export class ChatGptCatalog {
   private async request(signal?: AbortSignal): Promise<readonly string[]> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.session.token(signal);
-      const response = await this.http.fetch(`${chatGptApiUrl}/models`, {
-        headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
-        redirect: 'error',
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-          : AbortSignal.timeout(10_000)
-      }).catch((cause: unknown) => {
-        signal?.throwIfAborted();
+      const response = await this.http
+        .fetch(`${chatGptApiUrl}/models`, {
+          headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+          redirect: 'error',
+          signal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+            : AbortSignal.timeout(10_000)
+        })
+        .catch((cause: unknown) => {
+          signal?.throwIfAborted();
 
-        throw new StudyError('transient', 'ChatGPT model catalog request failed', { cause });
-      });
+          throw new StudyError('transient', 'ChatGPT model catalog request failed', { cause });
+        });
 
       if (response.ok) {
         const parsed = catalogSchema.safeParse(

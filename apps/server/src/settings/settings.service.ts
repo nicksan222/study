@@ -316,7 +316,10 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
         const current = this.savedLlmSettings(tx);
 
         this.validateChoice(setup, current[tier], this.visibleCatalog(tx, account).catalog);
-        this.repository.replace(tx, 'llm', { ...current, [tier]: withoutRetired(setup, this.policy) });
+        this.repository.replace(tx, 'llm', {
+          ...current,
+          [tier]: withoutRetired(setup, this.policy)
+        });
       })
     );
   }

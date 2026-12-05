@@ -9,6 +9,7 @@ import {
   validateCitations
 } from '@study/contracts';
 import type {
+  AttachMaterialInput,
   ApplyProposalInput,
   ArchivedNoteItem,
   AskInput,
@@ -109,24 +110,22 @@ import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import type { TransformRetry } from '../pages/pages.service.ts';
 import { RecordingsService } from '../recordings/recordings.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
-import { NOTE_MATERIAL_LINKS } from './note-material-links.tokens.ts';
-import type { NoteMaterialLinks } from './note-material-links.tokens.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
 import type { MergedLinks } from './note-merge.repository.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
-import { NoteTitlesService } from './note-titles.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
+import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { requireNote } from './notes.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
@@ -162,6 +161,17 @@ export type ReplyWake = {
 
 export type { RecordingMessageInput } from './note-recording-posts.repository.ts';
 
+/** Links a material to a note inside the caller's transaction, as note merges require. */
+export interface NoteMaterialLinks {
+  attachInTransaction(tx: Transaction, input: AttachMaterialInput): unknown;
+}
+
+/**
+ * Provided by the materials module as an alias of its service. Notes resolve it on demand so
+ * neither module imports the other's module.
+ */
+export const NOTE_MATERIAL_LINKS = Symbol('NOTE_MATERIAL_LINKS');
+
 export type NoteDeletionAttempt = { noteId: NoteId; attempt: number };
 
 export type NoteDeletionSettlement = NoteDeletionAttempt & { errorKind: ErrorKind | null };
@@ -182,7 +192,9 @@ function archivedLinks<T extends { id: bigint; archivedAt: bigint | null }>(
   const active = new Set(links.filter((link) => link.archivedAt === null).map((link) => link.id));
 
   return links.flatMap((link) =>
-    link.archivedAt !== null && !active.has(link.id) ? [{ ...link, archivedAt: link.archivedAt }] : []
+    link.archivedAt !== null && !active.has(link.id)
+      ? [{ ...link, archivedAt: link.archivedAt }]
+      : []
   );
 }
 
@@ -309,7 +321,11 @@ export class NotesService {
     for (const link of links.pages) this.pages.attachInTransaction(tx, { noteId, pageId: link.id });
 
     for (const link of archivedLinks(links.pages))
-      this.pages.archiveNoteInTransaction(tx, { noteId, pageId: link.id, archivedAt: link.archivedAt });
+      this.pages.archiveNoteInTransaction(tx, {
+        noteId,
+        pageId: link.id,
+        archivedAt: link.archivedAt
+      });
 
     for (const link of links.sources)
       this.sources.attachInTransaction(tx, { noteId, sourceId: link.id });
@@ -326,11 +342,15 @@ export class NotesService {
 
     const materials = this.materialLinks();
 
-    for (const materialId of links.materials) materials.attachInTransaction(tx, { noteId, materialId });
+    for (const materialId of links.materials)
+      materials.attachInTransaction(tx, { noteId, materialId });
   }
 
   private recordings(): RecordingsService {
-    return this.optional<RecordingsService>(RecordingsService) ?? failWith('internal', 'Recordings are unavailable');
+    return (
+      this.optional<RecordingsService>(RecordingsService) ??
+      failWith('internal', 'Recordings are unavailable')
+    );
   }
 
   private materialLinks(): NoteMaterialLinks {

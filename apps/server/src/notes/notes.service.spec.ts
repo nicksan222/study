@@ -1,4 +1,9 @@
-import { noteIdSchema, notebookBodyCaptureKey, projectIdSchema } from '@study/contracts';
+import {
+  createBlock,
+  noteIdSchema,
+  notebookBodyCaptureKey,
+  projectIdSchema
+} from '@study/contracts';
 import {
   eq,
   note_deletion_correlations,
@@ -13,6 +18,7 @@ import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { NotesService } from './notes.service.ts';
 
@@ -29,7 +35,8 @@ async function open() {
     clock,
     notes: app.get(NotesService),
     database: app.get(DatabaseService),
-    projects: app.get(ProjectsService)
+    projects: app.get(ProjectsService),
+    pages: app.get(PagesService)
   };
 }
 
@@ -327,5 +334,58 @@ describe('NotesService', () => {
     });
     expect(notes.retryNoteDeletion({ id: note.id }).attempt).toBe(2);
     expect(() => notes.noteDeletion({ id: kept.id })).toThrow(missing);
+  });
+
+  test('merges notebooks once per intent and archives the originals', async () => {
+    const { notes, pages } = await open();
+    const first = notes.create({ title: 'First' });
+    const second = notes.create({ title: 'Second' });
+
+    notes.saveBody({ noteId: first.id, text: 'Alpha body', expectedVersionId: null });
+    notes.saveBody({ noteId: second.id, text: 'Beta body', expectedVersionId: null });
+    notes.postMessage({ noteId: second.id, text: 'A question about beta' });
+    const page = pages.create({
+      createKey: crypto.randomUUID(),
+      inputs: [],
+      citations: [],
+      title: 'Linked',
+      noteId: first.id,
+      document: {
+        blocks: [
+          createBlock({ type: 'paragraph', inlines: [{ type: 'text', text: 'Linked', marks: [] }] })
+        ],
+        meta: {
+          extractor: null,
+          extractorVersion: 1,
+          provider: null,
+          durationMs: null,
+          pageCount: null,
+          refiners: [],
+          waitingFor: [],
+          corrected: false,
+          omissions: []
+        }
+      }
+    });
+    const input = { noteIds: [first.id, second.id], intentKey: crypto.randomUUID() };
+    const merged = await notes.mergeNotes(input);
+
+    expect(notes.body({ noteId: merged.id }).text).toBe('Alpha body\n\nBeta body');
+    const versions = notes
+      .thread({ noteId: merged.id, limit: 100 })
+      .items.flatMap((message) => message.versions);
+
+    expect(versions.map((version) => version.text)).toContain('A question about beta');
+    expect(
+      pages.list({ noteId: merged.id, limit: 10, archived: false }).items.map((item) => item.id)
+    ).toStrictEqual([page.id]);
+
+    for (const note of [first, second])
+      expect(notes.get({ id: note.id }).archivedAt).not.toBeNull();
+
+    expect((await notes.mergeNotes(input)).id).toBe(merged.id);
+    await expect(
+      notes.mergeNotes({ ...input, noteIds: [second.id, first.id, merged.id] })
+    ).rejects.toThrow(invalid);
   });
 });

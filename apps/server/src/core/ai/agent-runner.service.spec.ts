@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Clock } from '../clock/clock.service.ts';
 import { StudyConfigModule } from '../config/config.module.ts';
 import { DatabaseModule } from '../database/database.module.ts';
+import { HttpFetch } from '../http/http-fetch.service.ts';
 import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
 import type { AgentInvocation, AgentInvocations } from './agent-invocations.tokens.ts';
@@ -211,8 +212,8 @@ describe('AgentRunner', () => {
     @Global()
     @Module({
       imports: [StudyConfigModule.forRoot({ databasePath: path }), DatabaseModule],
-      providers: [Clock],
-      exports: [Clock, DatabaseModule]
+      providers: [Clock, HttpFetch],
+      exports: [Clock, HttpFetch, DatabaseModule]
     })
     class StorageModule {}
 

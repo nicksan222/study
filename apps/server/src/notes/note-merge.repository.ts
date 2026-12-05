@@ -95,7 +95,8 @@ export class NoteMergeRepository {
       .get();
 
     if (receipt) {
-      if (receipt.note_ids !== intent) throw new StudyError('invalid_input', 'Merge intent changed');
+      if (receipt.note_ids !== intent)
+        throw new StudyError('invalid_input', 'Merge intent changed');
 
       return { id: receipt.note_id, created: false };
     }
@@ -195,7 +196,9 @@ export class NoteMergeRepository {
 
   /** Copies every message, part and version of the notes into the target, remapping links. */
   copyMessages(tx: Transaction, input: MessageCopyInput): void {
-    const recordingIds = new Map(input.recordingCopies.map((row) => [row.originalId, row.copiedId]));
+    const recordingIds = new Map(
+      input.recordingCopies.map((row) => [row.originalId, row.copiedId])
+    );
     const rows = tx.orm
       .select()
       .from(messages)

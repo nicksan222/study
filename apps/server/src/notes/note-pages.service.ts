@@ -23,8 +23,10 @@ import type {
 
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { encodeEvent } from '../core/outbox/event-codec.ts';
-import { triggeredExecutionId } from '../core/outbox/outbox-dispatcher.service.ts';
+import {
+  OutboxDispatcher,
+  triggeredExecutionId
+} from '../core/outbox/outbox-dispatcher.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
@@ -34,10 +36,7 @@ import type { TransformRetry } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
-import {
-  TransformSuggestionWorkflow,
-  transformSuggestionSubscription
-} from './workflows/transform-suggestion.workflow.ts';
+import { transformSuggestionSubscription } from './workflows/transform-suggestion.workflow.ts';
 
 type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
 
@@ -80,7 +79,8 @@ export class NotePagesService {
     private readonly pages: PagesService,
     private readonly sources: SourcesService,
     private readonly context: NoteContextService,
-    private readonly control: WorkflowControlService
+    private readonly control: WorkflowControlService,
+    private readonly dispatcher: OutboxDispatcher
   ) {}
 
   generateStudyNotes(input: StudyNotesRequest): TransformSnapshot {
@@ -239,9 +239,12 @@ export class NotePagesService {
   async suggestTransformField(input: TransformSuggestionInput): Promise<string> {
     const event = this.requestTransformSuggestion(input);
     const context = this.context.noteContext({ requestId: event.contextRequestId });
-    const id = triggeredExecutionId(event, { subscription: transformSuggestionSubscription, version: 1 });
+    const id = triggeredExecutionId(event, {
+      subscription: transformSuggestionSubscription,
+      version: 1
+    });
 
-    await this.control.start(TransformSuggestionWorkflow, { event: encodeEvent(event) }, { id });
+    await this.dispatcher.dispatch();
     const suggestion = await this.control.result<string>(id);
     const current = this.context.captureNoteContext({
       noteId: input.noteId,

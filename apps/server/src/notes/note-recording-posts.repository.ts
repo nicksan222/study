@@ -48,7 +48,11 @@ export class NoteRecordingPostsRepository {
       return receipt.message_id;
     }
 
-    const note = tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.id, input.noteId)).get();
+    const note = tx.orm
+      .select({ id: notes.id })
+      .from(notes)
+      .where(eq(notes.id, input.noteId))
+      .get();
     const source = tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
 
     if (
