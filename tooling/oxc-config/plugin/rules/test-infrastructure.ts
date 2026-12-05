@@ -96,7 +96,7 @@ function promiseExecutor(fn: any): boolean {
 function canonicalTestBody(registration: any): boolean {
   return (
     registration?.source === '@study/testing' &&
-    /^test\.(?:unit|server|browser)\.stable(?:\.|$)/.test(registration.name)
+    /^test\.(?:unit|browser)\.stable(?:\.|$)/.test(registration.name)
   );
 }
 
@@ -133,30 +133,14 @@ function directTestBody(context: any, node: any): boolean {
   return canonicalTestBody(registration);
 }
 
-function disposableFixture(context: any, node: any): boolean {
-  const value = importedValue(context, node);
-
-  if (!value) return false;
-
-  return (
-    ['createTestDatabase', 'createServerFixture', 'createServerTest'].includes(value.name) ||
-    (value.name === 'App.open' && value.source.includes('server'))
-  );
-}
-
 function directDatabaseOpen(context: any, node: any): boolean {
   const value = importedValue(context, node);
 
   return value?.name === 'Db.open' && /\/core\/database\/(?:db|index)\.ts$/.test(value.source);
 }
 
-function directTestFixtureApi(context: any, node: any): boolean {
-  const value = importedValue(context, node);
-
-  return (
-    value?.source === '@study/testing' &&
-    ['test.createTestDatabase', 'test.createServerFixture'].includes(value.name)
-  );
+function databaseFixture(context: any, node: any): boolean {
+  return importedValue(context, node)?.name === 'createTestDatabase';
 }
 
 function testModulePath(path: string): boolean {
@@ -230,7 +214,7 @@ function checkTestFixtureEdge(context: any, node: any, edge: Edge, source: strin
 }
 
 function checkFixtureOwnership(context: any, node: any): void {
-  if (!disposableFixture(context, node.callee) || !directTestBody(context, node)) return;
+  if (!databaseFixture(context, node.callee) || !directTestBody(context, node)) return;
 
   const declaration = node.parent?.type === 'AwaitExpression' ? node.parent.parent : node.parent;
 
@@ -277,7 +261,7 @@ function checkNestedRegistration(context: any, node: any): void {
 
   if (
     registration?.source === '@study/testing' &&
-    /^test\.(?:unit|server|browser)\.stable$/.test(registration.name) &&
+    /^test\.(?:unit|browser)\.stable$/.test(registration.name) &&
     nestedRegistration(node)
   )
     context.report({ node, messageId: 'registration' });
@@ -294,9 +278,7 @@ function checkTestCall(context: any, node: any, fixtureOwner: boolean): void {
 
   if (
     !fixtureOwner &&
-    (directDatabaseOpen(context, node.callee) ||
-      disposableFixture(context, node.callee) ||
-      directTestFixtureApi(context, node.callee))
+    (directDatabaseOpen(context, node.callee) || databaseFixture(context, node.callee))
   )
     context.report({ node, messageId: 'fixtureAcquisition' });
 
@@ -306,7 +288,7 @@ function checkTestCall(context: any, node: any, fixtureOwner: boolean): void {
   if (localPolicy(context, node.callee)) context.report({ node, messageId: 'policy' });
 }
 
-const testHook = /^test\.(?:unit|server|browser)\.(?:beforeEach|afterEach)$/;
+const testHook = /^test\.(?:unit|browser)\.(?:beforeEach|afterEach)$/;
 
 /** A test body or hook callback receives its fixtures as the first parameter, after case data for `.for`. */
 function testCallbackFixtures(
@@ -465,7 +447,6 @@ function staticMockSubjects(context: any): (node: any) => void {
 
 const testNamespaceMembers = new Set([
   'unit',
-  'server',
   'browser',
   'stable',
   'beforeEach',

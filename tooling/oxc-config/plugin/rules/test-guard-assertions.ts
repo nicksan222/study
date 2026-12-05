@@ -28,7 +28,7 @@ const runners = /^(?:vitest|vite-plus\/test|bun:test|@study\/testing(?:\/vitest)
 const tests = new Set([
   'test',
   'it',
-  ...['unit', 'server', 'browser'].map((environment) => `test.${environment}.stable`)
+  ...['unit', 'browser'].map((environment) => `test.${environment}.stable`)
 ]);
 
 const modifiers = new Set(['each', 'for', 'concurrent', 'sequential', 'only', 'skip', 'todo']);
@@ -68,7 +68,7 @@ export default defineRule({
 
       if (base === '*') return tests.has(name) ? name : undefined;
 
-      if (base === 'test' && ['unit', 'server', 'browser'].includes(name)) return `test.${name}`;
+      if (base === 'test' && ['unit', 'browser'].includes(name)) return `test.${name}`;
 
       if (base?.startsWith('test.') && name === 'stable') return `${base}.${name}`;
 

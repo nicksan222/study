@@ -187,7 +187,7 @@ test.unit.stable(
       'apps/client/src/lib/bad.ts':
         "import { rpcValuesTransport } from '@study/contracts/react/testing';",
       'apps/server/src/settings/settings.service.ts':
-        "import { createServerFixture } from '@study/server/testing';",
+        "import { createTestApp } from '@study/server/testing';",
       'apps/client/src/lib/api/control.ts': "export * from '@study/server/testing/control';",
       'packages/contracts/src/bad.ts': "export * from '@study/contracts/testing';",
       'apps/client/src/test/good.ts':
@@ -195,7 +195,9 @@ test.unit.stable(
       'apps/client/src/render.test.ts':
         "import { renderInRouter } from '#client/test/render-in-router.tsx';",
       'apps/server/src/notes/good.test.ts':
-        "import { createServerFixture } from '@study/server/testing';"
+        "import { createTestApp } from '@study/server/testing';",
+      'apps/server/src/notes/notes.controller.e2e-spec.ts':
+        "import { createTestApp } from '@study/server/testing';"
     });
 
     expect([...new Set(paths)].sort()).toEqual([
@@ -224,7 +226,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'application tests cannot construct database or server fixtures directly',
+  'standalone tests acquire database fixtures through the database test runner',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
@@ -232,28 +234,14 @@ test.unit.stable(
       'apps/server/test/database/bad.test.ts': `import { createTestDatabase } from './test-database.ts';
       import { test } from '@study/testing';
       test.unit.stable('database', async () => { const fixture = await createTestDatabase(); });`,
-      'apps/server/test/bad.test.ts': `import { createServerFixture } from '@study/server/testing';
-      import { test } from '@study/testing';
-      test.unit.stable('RPC', async () => { await using fixture = await createServerFixture(); });`,
-      'apps/server/test/testing/owned.ts': `import { createServerFixture } from '@study/server/testing';
-      export const fixture = () => createServerFixture();`,
       'apps/client/src/bad.test.ts': `import { Db } from '../core/database/index.ts';
       import { test } from '@study/testing';
-      test.unit.stable('database', async () => { await Db.open(':memory:'); });`,
-      'apps/server/test/server-open.test.ts': `import { App } from '@study/server/testing';
-      import { test } from '@study/testing';
-      test.unit.stable('server', async () => { await App.open(); });`,
-      'apps/server/test/server-test.test.ts': `import { createServerTest } from '#testing/server-test';
-      import { test } from '@study/testing';
-      test.unit.stable('server', async () => { await createServerTest(); });`
+      test.unit.stable('database', async () => { await Db.open(':memory:'); });`
     });
 
     expect([...new Set(paths)]).toEqual([
       'apps/client/src/bad.test.ts',
-      'apps/server/test/bad.test.ts',
-      'apps/server/test/database/bad.test.ts',
-      'apps/server/test/server-open.test.ts',
-      'apps/server/test/server-test.test.ts'
+      'apps/server/test/database/bad.test.ts'
     ]);
   }
 );
@@ -266,11 +254,11 @@ test.unit.stable(
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/client/src/ui.test.tsx': `import { render } from '@testing-library/react';`,
       'apps/client/src/protocol.test.ts': `import { rpcValuesTransport } from '@study/contracts/react/testing';`,
-      'apps/server/test/service.test.ts': `import { createServerFixture } from '@study/server/testing';`,
+      'apps/server/test/service.test.ts': `import { createTestApp } from '@study/server/testing';`,
       'apps/server/test/database/paths.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
-      'apps/server/test/types.test.ts': `import type { ServerTestContext } from '@study/server/testing';`,
+      'apps/server/test/types.test.ts': `import type { TestApp } from '@study/server/testing';`,
       'apps/client/src/test/scenarios.tsx': `import { render } from '@testing-library/react';`,
-      'apps/server/test/testing/scenarios.ts': `import { createTestDatabase } from '../database/test-database.ts';`,
+      'apps/server/test/database/database.fixture.ts': `import { createTestDatabase } from './test-database.ts';`,
       'apps/client/src/features/material-library/test/support.tsx': `import { render } from '@testing-library/react';
       import { rpcHandlersTransport } from '@study/contracts/react/testing';`,
       'apps/server/test/testing/page-transform.ts': `import { createTestResources } from '@study/testing/resources';`,
@@ -294,30 +282,13 @@ test.unit.stable(
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/server/test/database/testing.test.ts': `import { test } from '@study/testing';
       import { createTestDatabase } from './test-database.ts';
-      test.unit.stable('fixture disposal', async () => { await using fixture = await test.createTestDatabase(); });`,
+      test.unit.stable('fixture disposal', async () => { await using fixture = await createTestDatabase(); });`,
       'packages/testing/test/resources.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
       'packages/testing/test/process.test.ts': `import { spawnScopedProcess } from '@study/testing/process';`,
       'packages/testing/test/ordinary.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`
     });
 
     expect(paths).toEqual(['packages/testing/test/ordinary.test.ts']);
-  }
-);
-
-test.unit.stable(
-  'public namespace cannot expose fixture constructors to ordinary tests',
-  async ({ expect, assert: assertions }) => {
-    const assert: test.Assert = assertions;
-
-    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/server/test/direct.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('database', async () => { await test.createTestDatabase(); });
-      test.unit.stable('server', async () => { await test.createServerFixture(); });`,
-      'apps/server/test/testing/scenarios.ts': `import { test } from '@study/testing';
-      test.createServerFixture();`
-    });
-
-    expect([...new Set(paths)]).toEqual(['apps/server/test/direct.test.ts']);
   }
 );
 
@@ -329,8 +300,8 @@ test.unit.stable(
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/client/src/valid.test.ts': `import {test} from '#client/test/scenarios.tsx';
 test.unit.stable('reader', async ({react}) => { await react.render(<div />); });`,
-      'apps/server/test/valid.test.ts': `import {test} from '#testing/scenarios';
-test.unit.stable('service', async ({server}) => { await server.run(); });`,
+      'apps/server/src/notes/notes.service.spec.ts': `import { test } from 'vite-plus/test';
+test('service', async () => { await run(); });`,
       'apps/client/src/hidden.test.ts': `import {test} from '#client/test/scenarios.tsx';
 function wrap(fn) { return test.unit.stable('reader', fn); }`
     });

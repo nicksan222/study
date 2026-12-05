@@ -265,7 +265,6 @@
     "packages/testing/test/api.types.ts",
     "packages/testing/test/vitest.types.ts",
     // Compile-only fixture boundaries are checked by their environment-specific tsconfigs.
-    "apps/server/test/testing/scenarios.types.ts",
     "apps/client/test/e2e/harness/fixtures.types.ts",
     "tooling/testing/integrations/run.ts",
     // Explicit opt-in real speech integration runner; models are supplied by the caller.

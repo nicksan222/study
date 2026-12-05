@@ -18,7 +18,7 @@ const declarations = [
   { selector: 'Program > VariableDeclaration' }
 ];
 
-const classifiedTestBlocks = ['unit', 'server', 'browser'].flatMap((environment) => [
+const classifiedTestBlocks = ['unit', 'browser'].flatMap((environment) => [
   `test.${environment}.stable`,
   `test.${environment}.stable.extend`,
   `test.${environment}.stable.each`,

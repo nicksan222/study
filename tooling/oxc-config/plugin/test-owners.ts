@@ -33,12 +33,8 @@ export function testApiOwnerPath(path: string): boolean {
     path.includes('/packages/testing/src/') ||
     coreTestOwnerPath(path) ||
     databaseScenarioOwnerPath(path) ||
-    workspaceFile(path, [
-      'apps/client/src/test/scenarios.tsx',
-      'apps/server/test/testing/scenarios.ts'
-    ]) ||
     browserTestOwnerPath(path) ||
-    workspaceFile(path, ['apps/client/src/test/setup.ts', 'apps/server/test/testing/setup.ts'])
+    workspaceFile(path, ['apps/client/src/test/scenarios.tsx', 'apps/client/src/test/setup.ts'])
   );
 }
 
