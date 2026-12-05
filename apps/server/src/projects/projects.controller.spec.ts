@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
+import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { DatabaseTestingModule } from '#test/database-testing.module';
+
 import { projectIdSchema } from '../api/ids.ts';
 import { ProjectsController } from './projects.controller.ts';
 import { ProjectsModule } from './projects.module.ts';

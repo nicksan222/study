@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { WorkflowClient } from '@nestjs/workflows';
+import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { AgentRunner } from '#core/ai';
@@ -7,7 +8,6 @@ import { DatabaseService } from '#core/database/database.service';
 import { eq, workflowEvents } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 
-import { createTestApp } from '../../../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
 import {
   settleSourceIngestion,

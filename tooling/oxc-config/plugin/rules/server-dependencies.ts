@@ -35,6 +35,8 @@ const persistenceMessage = 'Drizzle queries belong in repositories, core stores 
 
 const specFile = /\.spec\.ts$/;
 
+const testFixtureAlias = /^#test\/[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
+
 /**
  * Core files features may import: providers, modules, guards, validation pipes, injection
  * tokens, decorators and the agent base class.
@@ -187,7 +189,8 @@ export default defineRule({
 
     return {
       ...moduleEdges(context, (node, source, typeOnly) => {
-        if (source === null) return;
+        if (source === null || (spec && testFixtureAlias.test(source) && !source.endsWith('.ts')))
+          return;
 
         const target = serverImportTarget(context.filename, source);
 

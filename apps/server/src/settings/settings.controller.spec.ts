@@ -1,13 +1,13 @@
 import type { TestingModule } from '@nestjs/testing';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import { sql } from '#core/database/index';
 import { UsageService } from '#core/observability/usage.service';
+import { openSettingsModule } from '#test/settings-testing';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { openSettingsModule } from '../../test/testing/settings-testing.ts';
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { SettingsController } from './settings.controller.ts';

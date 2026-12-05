@@ -1,6 +1,6 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
 import { NotesService } from '../notes/notes.service.ts';
 
 test('recording RPC preserves bigint counters and returns typed missing-recording failures', async () => {

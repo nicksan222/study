@@ -1,7 +1,7 @@
 import { createBlock } from '@study/server/api';
+import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import { noteIdSchema, projectIdSchema } from '../api/ids.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';

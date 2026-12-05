@@ -1,6 +1,5 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
-
-import { createTestApp } from '../../test/testing/create-test-app.ts';
 
 test('previews a provider import over RPC, retains warnings and returns typed lifecycle failures', async () => {
   await using app = await createTestApp();

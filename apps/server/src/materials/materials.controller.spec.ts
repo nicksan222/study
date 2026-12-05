@@ -1,6 +1,5 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
-
-import { createTestApp } from '../../test/testing/create-test-app.ts';
 
 test('a published flashcard set can be reopened through its material and version IDs', async () => {
   const app = await createTestApp();

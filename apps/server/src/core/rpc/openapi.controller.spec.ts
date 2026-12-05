@@ -1,8 +1,8 @@
 import type { OpenAPI } from '@orpc/openapi';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { contract } from '../../api/contract.ts';
 import { projectIdSchema } from '../../api/ids.ts';
 import { DatabaseService } from '../database/database.service.ts';

@@ -1,9 +1,9 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp } from '../../../test/testing/create-test-app.ts';
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import { MaterialRetirementService } from '../material-retirement.service.ts';
 import { MaterialsService } from '../materials.service.ts';

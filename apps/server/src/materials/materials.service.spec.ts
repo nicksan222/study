@@ -1,9 +1,9 @@
+import { createTestApp, TestClock } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { jsonSafe, revive } from '#core/workflows/schema-json.service';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { materialVersionIdSchema } from '../api/ids.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { materialAidExportSchema } from './entities/material-version-file.entity.ts';

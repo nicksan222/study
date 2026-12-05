@@ -1,4 +1,6 @@
 import { Test } from '@nestjs/testing';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -6,8 +8,6 @@ import { sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
 import type { PageId } from '../api/ids.ts';

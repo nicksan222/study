@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
+import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import { eq, workflowEvents } from '#core/database/index';
 
-import { createTestApp } from '../../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../../test/testing/source-workflows.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';

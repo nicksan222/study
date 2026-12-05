@@ -1,9 +1,9 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { ChangeFeedService } from '#core/database/change-feed.service';
+import { awaitChange } from '#test/live-queries';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import { awaitChange } from '../../test/testing/live-queries.ts';
 import { createStudyClient } from '../api/client.ts';
 import type { Change } from '../api/protocol.ts';
 

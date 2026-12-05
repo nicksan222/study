@@ -1,7 +1,7 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../../../test/testing/create-test-app.ts';
 import type { TransformSuggestionInput } from '../../dto/suggest-transform-field.dto.ts';
 import { NotesService } from '../../notes.service.ts';
 

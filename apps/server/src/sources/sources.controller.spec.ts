@@ -1,10 +1,10 @@
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
 import { sql } from '#core/database/index';
+import { expectRejectedBackup } from '#test/backup-assertions';
 
-import { expectRejectedBackup } from '../../test/testing/backup-assertions.ts';
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { sourceIdSchema } from '../api/ids.ts';
 
 let app: TestApp;

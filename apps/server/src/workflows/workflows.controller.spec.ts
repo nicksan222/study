@@ -1,16 +1,16 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Workflow, WorkflowWorker } from '@nestjs/workflows';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import { workflow_instances } from '#core/database/index';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseTestingModule } from '#test/database-testing.module';
+import { WorkflowTestingModule } from '#test/workflow-testing.module';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
-import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
 import { executionIdSchema } from './entities/execution.entity.ts';
 import { WorkflowsController } from './workflows.controller.ts';
 import { WorkflowsModule } from './workflows.module.ts';

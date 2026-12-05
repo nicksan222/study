@@ -1,8 +1,8 @@
+import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../test/testing/source-workflows.ts';
 import { sourceIdSchema } from '../api/ids.ts';
 import { NotesService } from '../notes/notes.service.ts';

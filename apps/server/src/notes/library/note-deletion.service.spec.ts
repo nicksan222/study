@@ -1,3 +1,4 @@
+import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -11,7 +12,6 @@ import {
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import { noteIdSchema } from '../../api/ids.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';

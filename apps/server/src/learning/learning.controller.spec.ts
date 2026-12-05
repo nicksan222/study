@@ -1,8 +1,8 @@
 import { createBlock } from '@study/server/api';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, assert, beforeEach, expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import type { QuizAttemptId } from '../api/ids.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
 import { PagesService } from '../pages/pages.service.ts';

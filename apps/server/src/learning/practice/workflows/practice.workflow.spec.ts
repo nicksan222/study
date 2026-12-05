@@ -1,6 +1,8 @@
 import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import type { Type } from '@nestjs/common';
 import { createBlock, Language } from '@study/server/api';
+import { createTestApp, TestClock } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -10,8 +12,6 @@ import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp, TestClock } from '../../../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../../../test/testing/create-test-app.ts';
 import type { WorkflowEvent } from '../../../api/events.ts';
 import type { ContentInput } from '../../../api/inputs.ts';
 import { MaterialsService } from '../../../materials/materials.service.ts';

@@ -1,11 +1,11 @@
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, expectTypeOf, test } from 'vite-plus/test';
 
 import type { ContractInput } from '#core/rpc/contract.decorator';
 import { SpeechService } from '#core/speech/speech.service';
 import type { SpeechInput } from '#core/speech/speech.service';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { parakeetStrategy } from './strategies/parakeet.strategy.ts';
 import { fixtureStrategy, openVoiceModule, speechBytes } from './support/voice-testing.ts';
 import { VoiceController } from './voice.controller.ts';

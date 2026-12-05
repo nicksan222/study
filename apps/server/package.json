@@ -5,7 +5,8 @@
   "imports": {
     "#core": "./src/core/core.module.ts",
     "#core/ai": "./src/core/ai/index.ts",
-    "#core/*": "./src/core/*.ts"
+    "#core/*": "./src/core/*.ts",
+    "#test/*": "./test/testing/*.ts"
   },
   "exports": {
     "./api": "./src/api/index.ts",

@@ -1,12 +1,12 @@
 import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import { WorkflowEvents } from '@nestjs/workflows';
 import { sourceIngestionWorkflow } from '@study/server/api';
+import { createTestApp } from '@study/server/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, test } from 'vite-plus/test';
 
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp } from '../../../../test/testing/create-test-app.ts';
 import {
   settleSourceIngestion,
   sourceEventCount

@@ -1,8 +1,8 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
+import { createTestApp } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
-import { createTestApp } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { noteIdSchema } from '../api/ids.ts';
 
 let app: TestApp;

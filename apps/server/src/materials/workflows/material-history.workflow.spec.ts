@@ -1,3 +1,4 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -5,7 +6,6 @@ import { eq, material_flashcard_entries } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
-import { createTestApp } from '../../../test/testing/create-test-app.ts';
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import { MaterialRetirementService } from '../material-retirement.service.ts';
 import { MaterialsService } from '../materials.service.ts';

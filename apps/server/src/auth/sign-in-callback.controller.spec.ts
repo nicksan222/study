@@ -1,6 +1,5 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
-
-import { createTestApp } from '../../test/testing/create-test-app.ts';
 
 test('the callback returns an HTML page and accepts only the pending sign-in state', async () => {
   await using app = await createTestApp();

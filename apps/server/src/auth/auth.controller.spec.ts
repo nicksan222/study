@@ -1,6 +1,5 @@
+import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
-
-import { createTestApp } from '../../test/testing/create-test-app.ts';
 
 test('procedures report status and configured providers without secrets', async () => {
   await using app = await createTestApp();

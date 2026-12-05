@@ -2,15 +2,15 @@ import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import type { FakeAnswer } from '@nestjs/ai/testing';
 import { createBlock } from '@study/server/api';
 import type { Block } from '@study/server/api';
+import { createTestApp, TestClock } from '@study/server/testing';
+import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { eq, page_citations, sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { expectRejectedBackup } from '#test/backup-assertions';
 
-import { expectRejectedBackup } from '../../test/testing/backup-assertions.ts';
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
 import type { PageVersionId } from '../api/ids.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
