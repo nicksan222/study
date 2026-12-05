@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const conversionStrategiesInputSchema = z.object({});
+
 export const textConversionInputSchema = z.object({
   text: z
     .string()

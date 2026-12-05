@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { setExamInputSchema } from '@study/contracts';
+import { createProjectInputSchema, setExamInputSchema } from '@study/contracts';
 import type {
   CreateProjectInput,
   Project,
@@ -21,11 +21,12 @@ import { requireProject } from './projects.repository.ts';
 const changes = ['projects'] as const;
 
 function nameOf(value: string): string {
-  const name = value.trim();
+  const parsed = createProjectInputSchema.shape.name.safeParse(value);
 
-  if (!name || [...name].length > 100) throw featureErrors.invalidInput('invalid project name');
+  if (!parsed.success || !parsed.data || [...parsed.data].length > 100)
+    throw featureErrors.invalidInput('invalid project name');
 
-  return name;
+  return parsed.data;
 }
 
 @Injectable()

@@ -1,6 +1,20 @@
 import { expect, test } from 'vite-plus/test';
 
-import { setExamInputSchema } from './project-inputs.dto.ts';
+import {
+  createProjectInputSchema,
+  renameProjectInputSchema,
+  setExamInputSchema
+} from './project-inputs.dto.ts';
+
+test('create and rename normalize the project name the same way', () => {
+  expect(createProjectInputSchema.parse({ name: '\tPhysics\n' })).toStrictEqual({
+    name: 'Physics'
+  });
+  expect(renameProjectInputSchema.parse({ id: 1n, name: '\tMathematics\n' })).toStrictEqual({
+    id: 1n,
+    name: 'Mathematics'
+  });
+});
 
 test('exam days are real calendar days written as YYYY-MM-DD', () => {
   for (const day of ['2024-02-29', '2027-01-20', '0001-12-31'])

@@ -10,6 +10,8 @@ export const callbackQuerySchema = z
   .refine((value) => URL.canParse(value, loopbackOrigin))
   .transform((value) => new URL(value, loopbackOrigin).searchParams);
 
+export type CallbackQuery = z.output<typeof callbackQuerySchema>;
+
 @Injectable()
 export class SignInCallbackPipe extends StandardSchemaValidationPipe {
   constructor() {

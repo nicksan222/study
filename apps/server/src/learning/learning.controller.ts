@@ -1,10 +1,8 @@
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type { ContractImplementation, ContractInput } from '../core/rpc/contract.decorator.ts';
 import { LearningService } from './learning.service.ts';
 
-type Input<K extends keyof LearningService> = LearningService[K] extends (input: infer I) => unknown
-  ? I
-  : never;
+type Input<K extends keyof ContractImplementation<'learning'>> = ContractInput<'learning', K>;
 
 @Contract('learning')
 export class LearningController implements ContractImplementation<'learning'> {

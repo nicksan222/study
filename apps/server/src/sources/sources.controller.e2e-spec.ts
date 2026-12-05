@@ -45,6 +45,10 @@ test('procedures return sources, original bytes and typed failures', async () =>
   const bytes = new TextEncoder().encode('a,b\n1,2\n');
 
   await expect(sources.get({ id })).rejects.toMatchObject({ kind: 'not_found' });
+  await expect(sources.preview({ id: 0n })).rejects.toMatchObject({ kind: 'invalid_input' });
+  await expect(sources.currentExtraction({ id: 0n })).rejects.toMatchObject({
+    kind: 'invalid_input'
+  });
   expect(await sources.find({ id })).toBeNull();
   await expect(
     sources.addLink({ url: 'file:///etc/hosts', projectId: null })
@@ -53,6 +57,15 @@ test('procedures return sources, original bytes and typed failures', async () =>
 
   expect(created).toMatchObject({ name: 'table.csv', origin: 'attachment' });
   expect(await sources.get({ id: created.id })).toStrictEqual(created);
+  expect(await sources.preview({ id: created.id })).toStrictEqual({
+    kind: 'table',
+    columns: 2,
+    rows: [
+      ['a', 'b'],
+      ['1', '2']
+    ],
+    limited: false
+  });
   expect((await sources.sourceExport({ id: created.id })).bytes).toStrictEqual(bytes);
   expect(await sources.sourceProcessing({ id: created.id })).toMatchObject({
     sourceId: created.id,

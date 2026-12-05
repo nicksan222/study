@@ -6,7 +6,9 @@ import type { Contract as StudyContract } from '@study/contracts';
 export const contractFeature = DiscoveryService.createDecorator<keyof StudyContract>();
 
 /** Marks a controller as the implementation of one feature entry of the root contract. */
-export function Contract(feature: keyof StudyContract): ClassDecorator {
+export function Contract<K extends keyof StudyContract>(
+  feature: K
+): (target: abstract new (...args: never[]) => ContractImplementation<K>) => void {
   return applyDecorators(Controller(), contractFeature(feature));
 }
 
@@ -29,3 +31,9 @@ type Encodable<S> = S extends AnySchema ? InferSchemaInput<S> : unknown;
 export type ContractImplementation<K extends keyof StudyContract> = {
   [P in keyof StudyContract[K]]: Handler<StudyContract[K][P]>;
 };
+
+/** The parsed request DTO, after the contract's defaults and transforms have run. */
+export type ContractInput<
+  K extends keyof StudyContract,
+  P extends keyof StudyContract[K]
+> = Parameters<ContractImplementation<K>[P]>[0];

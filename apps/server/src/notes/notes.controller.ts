@@ -1,60 +1,97 @@
+import type {
+  AskInput,
+  AssistantAskInput,
+  AssistantChatStart,
+  AssistantChatsInput,
+  AssistantContextInput,
+  AssistantNoteInput,
+  CaptureNoteContext,
+  CaptureStudyEvidenceInput,
+  ConvertMessageInput,
+  CountNotesInput,
+  CreateNoteInput,
+  CreateUntitledNoteInput,
+  EditMessageInput,
+  MergeNotesInput,
+  MessageIdInput,
+  NoteArchiveInput,
+  NoteAssistantInput,
+  NoteBodyInput,
+  NoteIdInput,
+  NotePageInput,
+  NoteSelectionInput,
+  NoteWorkInput,
+  PostMessageInput,
+  QuestionVersionInput,
+  ReanswerInput,
+  RenameNoteInput,
+  ReplyRequestInput,
+  ReplySnapshotInput,
+  ReplyVersionInput,
+  RewriteMessageInput,
+  SaveNoteBodyInput,
+  SetActiveVersionInput,
+  SetMessageKindInput,
+  SetNoteItemArchived,
+  ThreadInput,
+  TransformSuggestionInput,
+  UpdateMessageDescriptionInput,
+  UpdateNoteSelection
+} from '@study/contracts';
+
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { NotesService } from './notes.service.ts';
 
-type Input<K extends keyof NotesService> = NotesService[K] extends (input: infer I) => unknown
-  ? I
-  : never;
-
 @Contract('notes')
 export class NotesController implements ContractImplementation<'notes'> {
   constructor(private readonly notes: NotesService) {}
 
-  body(input: Input<'body'>) {
+  body(input: NoteBodyInput) {
     return this.notes.body(input);
   }
 
-  saveBody(input: Input<'saveBody'>) {
+  saveBody(input: SaveNoteBodyInput) {
     return this.notes.saveBody(input);
   }
 
-  count(input: Input<'count'>) {
+  count(input: CountNotesInput) {
     return this.notes.count(input);
   }
 
   @RequiresAccount()
-  mergeNotes(input: Input<'mergeNotes'>) {
+  mergeNotes(input: MergeNotesInput) {
     return this.notes.mergeNotes(input);
   }
 
-  newAssistantNote(input: Input<'newAssistantNote'>) {
+  newAssistantNote(input: AssistantChatStart) {
     return this.notes.newAssistantNote(input);
   }
 
-  assistantChats(input: Input<'assistantChats'>) {
+  assistantChats(input: AssistantChatsInput) {
     return this.notes.assistantChats(input);
   }
 
-  assistantContext(input: Input<'assistantContext'>) {
+  assistantContext(input: AssistantContextInput) {
     return this.notes.assistantContext(input);
   }
 
   @RequiresAccount()
-  suggestTransformField(input: Input<'suggestTransformField'>) {
+  suggestTransformField(input: TransformSuggestionInput) {
     return this.notes.suggestTransformField(input);
   }
 
-  setMessageKind(input: Input<'setMessageKind'>) {
+  setMessageKind(input: SetMessageKindInput) {
     return this.notes.setMessageKind(input);
   }
 
   @RequiresAccount()
-  answerQuestion(input: Input<'answerQuestion'>) {
+  answerQuestion(input: QuestionVersionInput) {
     return this.notes.answerQuestion(input);
   }
 
-  noteWork(input: Input<'noteWork'>) {
+  noteWork(input: NoteWorkInput) {
     return this.notes.noteWork(input);
   }
 
@@ -63,153 +100,153 @@ export class NotesController implements ContractImplementation<'notes'> {
   }
 
   @RequiresAccount()
-  ask(input: Input<'ask'>) {
+  ask(input: AskInput) {
     return this.notes.ask(input);
   }
 
-  replyVersion(input: Input<'replyVersion'>) {
+  replyVersion(input: ReplyVersionInput) {
     return this.notes.replyVersion(input);
   }
 
-  archivedItems(input: Input<'archivedItems'>) {
+  archivedItems(input: NoteArchiveInput) {
     return this.notes.archivedItems(input);
   }
 
-  setItemArchived(input: Input<'setItemArchived'>) {
+  setItemArchived(input: SetNoteItemArchived) {
     this.notes.setItemArchived(input);
   }
 
-  noteSelection(input: Input<'noteSelection'>) {
+  noteSelection(input: NoteSelectionInput) {
     return this.notes.noteSelection(input);
   }
 
-  updateNoteSelection(input: Input<'updateNoteSelection'>) {
+  updateNoteSelection(input: UpdateNoteSelection) {
     return this.notes.updateNoteSelection(input);
   }
 
-  captureStudyEvidence(input: Input<'captureStudyEvidence'>) {
+  captureStudyEvidence(input: CaptureStudyEvidenceInput) {
     return this.notes.captureStudyEvidence(input);
   }
 
-  captureNoteContext(input: Input<'captureNoteContext'>) {
+  captureNoteContext(input: CaptureNoteContext) {
     return this.notes.captureNoteContext(input);
   }
 
-  inspectNoteContext(input: Input<'inspectNoteContext'>) {
+  inspectNoteContext(input: ReplySnapshotInput) {
     return this.notes.inspectNoteContext(input);
   }
 
-  noteContext(input: Input<'noteContext'>) {
+  noteContext(input: ReplySnapshotInput) {
     return this.notes.noteContext(input);
   }
 
-  replySnapshot(input: Input<'replySnapshot'>) {
+  replySnapshot(input: ReplySnapshotInput) {
     return this.notes.replySnapshot(input);
   }
 
-  createUntitledNote(input: Input<'createUntitledNote'>) {
+  createUntitledNote(input: CreateUntitledNoteInput) {
     return this.notes.createUntitledNote(input);
   }
 
   @RequiresAccount()
-  requestTitle(input: Input<'requestTitle'>) {
+  requestTitle(input: ReplyRequestInput) {
     return this.notes.requestTitle(input);
   }
 
   @RequiresAccount()
-  requestReply(input: Input<'requestReply'>) {
+  requestReply(input: ReplyRequestInput) {
     return this.notes.requestReply(input);
   }
 
   @RequiresAccount()
-  reanswer(input: Input<'reanswer'>) {
+  reanswer(input: ReanswerInput) {
     return this.notes.reanswer(input);
   }
 
   @RequiresAccount()
-  convertMessage(input: Input<'convertMessage'>) {
+  convertMessage(input: ConvertMessageInput) {
     return this.notes.convertMessage(input);
   }
 
   @RequiresAccount()
-  rewriteMessage(input: Input<'rewriteMessage'>) {
+  rewriteMessage(input: RewriteMessageInput) {
     return this.notes.rewriteMessage(input);
   }
 
-  message(input: Input<'message'>) {
+  message(input: MessageIdInput) {
     return this.notes.message(input);
   }
 
-  thread(input: Input<'thread'>) {
+  thread(input: ThreadInput) {
     return this.notes.thread(input);
   }
 
-  postMessage(input: Input<'postMessage'>) {
+  postMessage(input: PostMessageInput) {
     return this.notes.postMessage(input);
   }
 
-  updateMessageDescription(input: Input<'updateMessageDescription'>) {
+  updateMessageDescription(input: UpdateMessageDescriptionInput) {
     return this.notes.updateMessageDescription(input);
   }
 
-  editMessage(input: Input<'editMessage'>) {
+  editMessage(input: EditMessageInput) {
     return this.notes.editMessage(input);
   }
 
-  deleteMessage(input: Input<'deleteMessage'>) {
+  deleteMessage(input: MessageIdInput) {
     return this.notes.deleteMessage(input);
   }
 
-  deleteMessageVersion(input: Input<'deleteMessageVersion'>) {
+  deleteMessageVersion(input: SetActiveVersionInput) {
     return this.notes.deleteMessageVersion(input);
   }
 
-  setActiveVersion(input: Input<'setActiveVersion'>) {
+  setActiveVersion(input: SetActiveVersionInput) {
     return this.notes.setActiveVersion(input);
   }
 
-  rename(input: Input<'rename'>) {
+  rename(input: RenameNoteInput) {
     return this.notes.rename(input);
   }
 
   @RequiresAccount()
-  assistantAsk(input: Input<'assistantAsk'>) {
+  assistantAsk(input: AssistantAskInput) {
     return this.notes.assistantAsk(input);
   }
 
-  noteAssistant(input: Input<'noteAssistant'>) {
+  noteAssistant(input: NoteAssistantInput) {
     return this.notes.noteAssistant(input);
   }
 
-  assistantNote(input: Input<'assistantNote'>) {
+  assistantNote(input: AssistantNoteInput) {
     return this.notes.assistantNote(input);
   }
 
-  get(input: Input<'get'>) {
+  get(input: NoteIdInput) {
     return this.notes.get(input);
   }
 
-  messageVersionCitations(input: Input<'messageVersionCitations'>) {
+  messageVersionCitations(input: ReplyVersionInput) {
     return this.notes.messageVersionCitations(input);
   }
 
-  list(input: Input<'list'>) {
+  list(input: NotePageInput) {
     return this.notes.list(input);
   }
 
-  create(input: Input<'create'>) {
+  create(input: CreateNoteInput) {
     return this.notes.create(input);
   }
 
-  noteDeletion(input: Input<'noteDeletion'>) {
+  noteDeletion(input: NoteIdInput) {
     return this.notes.noteDeletion(input);
   }
 
-  retryNoteDeletion(input: Input<'retryNoteDeletion'>) {
+  retryNoteDeletion(input: NoteIdInput) {
     return this.notes.retryNoteDeletion(input);
   }
 
-  delete(input: Input<'delete'>) {
+  delete(input: NoteIdInput) {
     return this.notes.delete(input);
   }
 }

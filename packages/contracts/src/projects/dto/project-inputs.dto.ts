@@ -3,11 +3,16 @@ import { z } from 'zod';
 import { noteIdSchema, projectIdSchema } from '../../ids.ts';
 import { projectIconSchema } from '../entities/project.entity.ts';
 
-export const createProjectInputSchema = z.object({ name: z.string() });
+const projectNameInputSchema = z.string().trim();
+
+export const createProjectInputSchema = z.object({ name: projectNameInputSchema });
 
 export const projectIdInputSchema = z.object({ id: projectIdSchema });
 
-export const renameProjectInputSchema = z.object({ id: projectIdSchema, name: z.string() });
+export const renameProjectInputSchema = z.object({
+  id: projectIdSchema,
+  name: projectNameInputSchema
+});
 
 export const setProjectIconInputSchema = z.object({ id: projectIdSchema, icon: projectIconSchema });
 

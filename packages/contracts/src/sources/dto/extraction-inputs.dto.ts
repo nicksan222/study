@@ -6,6 +6,7 @@ import {
   extractionKeySchema,
   extractionRevisionSchema
 } from '../entities/extraction.entity.ts';
+import { sourceIdInputSchema } from './source-inputs.dto.ts';
 
 export const exactExtractionInputSchema = extractionKeySchema;
 
@@ -20,7 +21,7 @@ export const revisionExportInputSchema = z.object({
   revision: extractionRevisionSchema
 });
 
-export const currentExtractionInputSchema = z.object({ id: sourceIdSchema });
+export const currentExtractionInputSchema = sourceIdInputSchema;
 
 export type ExactExtractionInput = z.infer<typeof exactExtractionInputSchema>;
 

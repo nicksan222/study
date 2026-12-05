@@ -9,8 +9,8 @@ export const signInStatusSchema = z.object({
 export type SignInStatus = z.infer<typeof signInStatusSchema>;
 
 export const signInAttemptSchema = z.object({
-  url: z.string(),
-  attemptId: z.string()
+  url: z.url({ protocol: /^https?$/ }),
+  attemptId: z.uuid()
 });
 
 export type SignInAttempt = z.infer<typeof signInAttemptSchema>;

@@ -1,7 +1,11 @@
 import type { CancelInstallInput, DictationInput } from '@study/contracts';
 
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type {
+  CallOptions,
+  ContractImplementation,
+  ContractInput
+} from '../core/rpc/contract.decorator.ts';
 import { VoiceService } from './voice.service.ts';
 
 @Contract('voice')
@@ -12,7 +16,7 @@ export class VoiceController implements ContractImplementation<'voice'> {
     return this.voice.status();
   }
 
-  install(_input: object, { signal }: CallOptions) {
+  install(_input: ContractInput<'voice', 'install'>, { signal }: CallOptions) {
     return this.voice.install(signal);
   }
 

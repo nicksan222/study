@@ -1,7 +1,7 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 
-import { sourceIdSchema } from '../../ids.ts';
+import { sourceIdInputSchema } from './source-inputs.dto.ts';
 
-export const sourcePreviewInputSchema = z.object({ id: sourceIdSchema });
+export const sourcePreviewInputSchema = sourceIdInputSchema;
 
 export type SourcePreviewInput = z.infer<typeof sourcePreviewInputSchema>;

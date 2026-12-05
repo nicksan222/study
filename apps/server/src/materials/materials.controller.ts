@@ -1,13 +1,14 @@
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type {
+  CallOptions,
+  ContractImplementation,
+  ContractInput
+} from '../core/rpc/contract.decorator.ts';
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
 
-type Services = Pick<MaterialsService, keyof MaterialsService> &
-  Pick<MaterialRetirementService, keyof MaterialRetirementService>;
-
-type Input<K extends keyof Services> = Services[K] extends (input: infer I) => unknown ? I : never;
+type Input<K extends keyof ContractImplementation<'materials'>> = ContractInput<'materials', K>;
 
 @Contract('materials')
 export class MaterialsController implements ContractImplementation<'materials'> {

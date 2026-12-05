@@ -23,15 +23,22 @@ test('procedures return projects and typed failures', async () => {
 
   await expect(projects.get({ id })).rejects.toMatchObject({ kind: 'not_found' });
   expect(await projects.find({ id })).toBeNull();
-  await expect(projects.create({ name: ' ' })).rejects.toMatchObject({ kind: 'invalid_input' });
-  const created = await projects.create({ name: 'Test' });
+  const invalidName = { kind: 'invalid_input', message: 'invalid project name' };
+
+  await expect(projects.create({ name: ' ' })).rejects.toMatchObject(invalidName);
+  const created = await projects.create({ name: ' Test ' });
+
+  expect(created.name).toBe('Test');
+  await expect(projects.rename({ id: created.id, name: '😀'.repeat(101) })).rejects.toMatchObject(
+    invalidName
+  );
 
   expect(created.icon).toStrictEqual({ kind: 'automatic', color: 'neutral' });
   const monogram = { kind: 'monogram', value: 'BIO', color: 'neutral' } as const;
 
   expect((await projects.setIcon({ id: created.id, icon: monogram })).icon).toStrictEqual(monogram);
   expect((await projects.get({ id: created.id })).icon).toStrictEqual(monogram);
-  await expect(projects.rename({ id: created.id, name: 'Cell Biology' })).resolves.toMatchObject({
+  await expect(projects.rename({ id: created.id, name: ' Cell Biology ' })).resolves.toMatchObject({
     id: created.id,
     name: 'Cell Biology',
     icon: monogram

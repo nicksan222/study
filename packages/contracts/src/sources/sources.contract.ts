@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { allDependencies, mutation, query } from '../protocol.ts';
 import { importCapabilityInputSchema } from './dto/check-import-capability.dto.ts';
+import { conversionStrategiesInputSchema } from './dto/convert-text.dto.ts';
 import {
   currentExtractionInputSchema,
   exactExtractionInputSchema,
@@ -47,7 +48,11 @@ const reads = { dependencies: allDependencies, refresh: 'database' } as const;
 const writes = { changes: ['sources'] } as const;
 
 export const sourcesContract = {
-  conversionStrategies: query(z.object({}), z.array(conversionStrategySchema), reads),
+  conversionStrategies: query(
+    conversionStrategiesInputSchema,
+    z.array(conversionStrategySchema),
+    reads
+  ),
   previewHistory: query(sourceHistoryInputSchema, sourceHistoryPreviewSchema, reads),
   retireHistory: mutation(sourceHistoryRetireSchema, sourceHistoryPreviewSchema, writes),
   extractions: query(extractionHistoryInputSchema, extractionPageSchema, reads),

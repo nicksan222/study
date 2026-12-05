@@ -6,7 +6,11 @@ import type {
 } from '@study/contracts';
 
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type {
+  CallOptions,
+  ContractImplementation,
+  ContractInput
+} from '../core/rpc/contract.decorator.ts';
 import { SystemService } from './system.service.ts';
 
 @Contract('system')
@@ -65,7 +69,7 @@ export class SystemController implements ContractImplementation<'system'> {
     return this.system.stopWorkers();
   }
 
-  changes(_input: object, { signal }: CallOptions) {
+  changes(_input: ContractInput<'system', 'changes'>, { signal }: CallOptions) {
     return this.system.changes(signal);
   }
 }
