@@ -799,17 +799,19 @@ export class SourcesRepository {
   noteSources(tx: Transaction, input: NoteSourcesInput): NoteSource[] {
     this.assertNote(tx, input.noteId);
 
+    const sourceWithRevisions = {
+      id: sources.id,
+      name: sources.name,
+      kind: sources.kind,
+      revision: source_processing.revision,
+      snapshotId: source_processing.document_id,
+      position: note_sources.position,
+      requestId: source_processing.request_id,
+      publishedRequestId: source_processing.published_request_id
+    };
+
     return tx.orm
-      .select({
-        id: sources.id,
-        name: sources.name,
-        kind: sources.kind,
-        revision: source_processing.revision,
-        snapshotId: source_processing.document_id,
-        position: note_sources.position,
-        requestId: source_processing.request_id,
-        publishedRequestId: source_processing.published_request_id
-      })
+      .select(sourceWithRevisions)
       .from(note_sources)
       .innerJoin(sources, eq(sources.id, note_sources.source_id))
       .innerJoin(source_processing, eq(source_processing.source_id, sources.id))

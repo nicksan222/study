@@ -47,6 +47,23 @@ export class MaterialGenerationHistoryRepository {
           )`;
       }
     });
+    const overlappingVersions = tx.orm
+      .select({ id: evidence.version_id })
+      .from(evidence)
+      .where(or(...overlap));
+    const selectedVersions = snapshot
+      ? inArray(s.material_versions.id, snapshot.versions)
+      : sql`${s.material_versions.id} = (
+          SELECT v.id FROM material_versions v
+          WHERE v.material_id = ${s.material_versions.material_id} AND v.status = 'published'
+          ORDER BY v.number DESC LIMIT 1
+        )`;
+    const materialStillAvailable = sql`NOT EXISTS (
+      SELECT 1 FROM material_deletion_members d WHERE d.material_id = ${s.material_versions.material_id}
+    )`;
+    const versionStillAvailable = sql`NOT EXISTS (
+      SELECT 1 FROM material_history_members h WHERE h.version_id = ${s.material_versions.id}
+    )`;
     const versions = tx.orm
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
@@ -59,18 +76,10 @@ export class MaterialGenerationHistoryRepository {
           eq(s.project_materials.project_id, request.projectId!),
           eq(s.material_versions.kind, request.kind),
           eq(s.material_versions.status, 'published'),
-          snapshot
-            ? inArray(s.material_versions.id, snapshot.versions)
-            : sql`${s.material_versions.id} = (SELECT v.id FROM material_versions v WHERE v.material_id = ${s.material_versions.material_id} AND v.status = 'published' ORDER BY v.number DESC LIMIT 1)`,
-          sql`NOT EXISTS (SELECT 1 FROM material_deletion_members d WHERE d.material_id = ${s.material_versions.material_id})`,
-          sql`NOT EXISTS (SELECT 1 FROM material_history_members h WHERE h.version_id = ${s.material_versions.id})`,
-          inArray(
-            s.material_versions.id,
-            tx.orm
-              .select({ id: s.material_evidence_inputs.version_id })
-              .from(s.material_evidence_inputs)
-              .where(or(...overlap))
-          )
+          selectedVersions,
+          materialStillAvailable,
+          versionStillAvailable,
+          inArray(s.material_versions.id, overlappingVersions)
         )
       )
       .orderBy(desc(s.material_versions.published_at), desc(s.material_versions.id))

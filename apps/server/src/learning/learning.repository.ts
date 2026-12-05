@@ -857,6 +857,12 @@ export class LearningRepository {
     event: SubmittedAnswer,
     version: typeof s.material_versions.$inferSelect
   ) {
+    const submittedResponse = and(
+      eq(s.material_quiz_responses.question_id, s.material_quiz_questions.id),
+      eq(s.material_quiz_responses.version_id, s.material_quiz_questions.version_id),
+      eq(s.material_quiz_responses.attempt_id, event.attemptId)
+    );
+
     return tx.orm
       .select({
         question: s.material_quiz_questions,
@@ -864,14 +870,7 @@ export class LearningRepository {
         reference: s.material_quiz_open_answers
       })
       .from(s.material_quiz_questions)
-      .innerJoin(
-        s.material_quiz_responses,
-        and(
-          eq(s.material_quiz_responses.question_id, s.material_quiz_questions.id),
-          eq(s.material_quiz_responses.version_id, s.material_quiz_questions.version_id),
-          eq(s.material_quiz_responses.attempt_id, event.attemptId)
-        )
-      )
+      .innerJoin(s.material_quiz_responses, submittedResponse)
       .innerJoin(
         s.material_quiz_open_answers,
         eq(s.material_quiz_open_answers.question_id, s.material_quiz_questions.id)

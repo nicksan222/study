@@ -90,6 +90,7 @@ export const lint = {
     'study/no-deep-relative-imports': 'error',
     'study/guarded-mutations': 'error',
     'study/executed-query': 'error',
+    'study/readable-query': 'error',
     'study/sql-null-comparison': 'error',
 
     // Persistence integrity and typed failure handling.

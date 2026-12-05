@@ -255,6 +255,25 @@ export type ReplyWake = {
 };
 
 export function replyWakes(tx: Transaction, input: ReplyWakesInput): ReplyWake[] {
+  const generationEvent = and(
+    eq(workflowEvents.type, 'NoteGenerationRequested'),
+    eq(workflowEvents.correlationId, note_reply_requests.request_id)
+  );
+  const replyReceipt = and(
+    eq(workflowReceipts.eventId, workflowEvents.eventId),
+    eq(workflowReceipts.subscription, 'notes/reply'),
+    eq(workflowReceipts.workflowVersion, 1),
+    eq(workflowReceipts.inputVersion, workflowEvents.inputVersion)
+  );
+  const sourceId = String(input.sourceId);
+  const holdsSource = sql`(EXISTS (
+    SELECT 1 FROM json_each(${note_reply_requests.snapshot}, '$.pendingAttachments') AS pending
+    WHERE json_extract(pending.value, '$.sourceId') = ${sourceId}
+  ) OR EXISTS (
+    SELECT 1 FROM json_each(${note_reply_requests.snapshot}, '$.messages') AS captured
+    JOIN json_each(captured.value, '$.attachments') AS attachment
+    WHERE json_extract(attachment.value, '$.sourceId') = ${sourceId}
+  ))`;
   const rows = tx.orm
     .select({
       request: note_reply_requests,
@@ -262,27 +281,13 @@ export function replyWakes(tx: Transaction, input: ReplyWakesInput): ReplyWake[]
       receipt: workflowReceipts
     })
     .from(note_reply_requests)
-    .innerJoin(
-      workflowEvents,
-      and(
-        eq(workflowEvents.type, 'NoteGenerationRequested'),
-        eq(workflowEvents.correlationId, note_reply_requests.request_id)
-      )
-    )
-    .innerJoin(
-      workflowReceipts,
-      and(
-        eq(workflowReceipts.eventId, workflowEvents.eventId),
-        eq(workflowReceipts.subscription, 'notes/reply'),
-        eq(workflowReceipts.workflowVersion, 1),
-        eq(workflowReceipts.inputVersion, workflowEvents.inputVersion)
-      )
-    )
+    .innerJoin(workflowEvents, generationEvent)
+    .innerJoin(workflowReceipts, replyReceipt)
     .where(
       and(
         input.after ? sql`${note_reply_requests.request_id} > ${input.after}` : sql`1`,
         sql`json_array_length(${note_reply_requests.snapshot}, '$.pendingAttachments') > 0`,
-        sql`(EXISTS (SELECT 1 FROM json_each(${note_reply_requests.snapshot}, '$.pendingAttachments') AS pending WHERE json_extract(pending.value, '$.sourceId') = ${String(input.sourceId)}) OR EXISTS (SELECT 1 FROM json_each(${note_reply_requests.snapshot}, '$.messages') AS captured JOIN json_each(captured.value, '$.attachments') AS attachment WHERE json_extract(attachment.value, '$.sourceId') = ${String(input.sourceId)}))`
+        holdsSource
       )
     )
     .orderBy(asc(note_reply_requests.request_id))

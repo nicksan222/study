@@ -206,6 +206,16 @@ export class LearningReviewRepository {
   }
 
   private eligibleCards(tx: Transaction, input: Eligibility & Pick<DueCardsInput, 'cursor'>) {
+    const afterCursor = input.cursor
+      ? or(
+          gt(dueAt, input.cursor.due),
+          and(
+            eq(dueAt, input.cursor.due),
+            gt(s.material_flashcard_entries.card_id, input.cursor.cardId)
+          )
+        )
+      : undefined;
+
     return tx.orm
       .select({
         snapshot: s.material_flashcard_entries,
@@ -222,20 +232,7 @@ export class LearningReviewRepository {
         s.material_card_schedules,
         eq(s.material_card_schedules.card_id, s.material_flashcard_entries.card_id)
       )
-      .where(
-        and(
-          ...this.eligible(tx, input),
-          input.cursor
-            ? or(
-                gt(dueAt, input.cursor.due),
-                and(
-                  eq(dueAt, input.cursor.due),
-                  gt(s.material_flashcard_entries.card_id, input.cursor.cardId)
-                )
-              )
-            : undefined
-        )
-      );
+      .where(and(...this.eligible(tx, input), afterCursor));
   }
 
   dueCards(tx: Transaction, input: DueCardsInput & { newCardsPerDay: number }): DueCardsPage {

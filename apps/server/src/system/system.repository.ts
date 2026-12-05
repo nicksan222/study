@@ -45,6 +45,39 @@ type Row = Record<string, unknown>;
 
 const catalogKinds: readonly SearchKind[] = ['project', 'note', 'source', 'material', 'question'];
 
+// Shared by the search and presentation queries, with m for materials and v for versions.
+const visibleMaterial = sql`m.archived_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM material_deletion_members d WHERE d.material_id = m.id)`;
+
+const latestPublishedMaterialVersion = sql`v.status = 'published' AND v.number = (
+  SELECT max(latest.number) FROM material_versions latest
+  WHERE latest.material_id = m.id AND latest.status = 'published'
+)`;
+
+const retainedMaterialVersion = sql`NOT EXISTS (
+  SELECT 1 FROM material_history_members h WHERE h.version_id = v.id
+)`;
+
+function catalogProjectScope(project: ProjectId | null): SQL {
+  return sql`(${project} IS NULL OR
+    (kind = 'material' AND EXISTS (
+      SELECT 1 FROM project_materials pm
+      WHERE pm.material_id = CAST(target_id AS INTEGER) AND pm.project_id = ${project}
+    )) OR
+    (kind = 'question' AND EXISTS (
+      SELECT 1 FROM project_materials pm
+      JOIN material_versions v ON v.material_id = pm.material_id
+      JOIN material_quiz_questions q ON q.version_id = v.id
+      WHERE q.id = CAST(target_id AS INTEGER) AND pm.project_id = ${project}
+    )) OR
+    (kind = 'note' AND EXISTS (
+      SELECT 1 FROM project_notes ps
+      WHERE ps.note_id = CAST(target_id AS INTEGER) AND ps.project_id = ${project}
+    )) OR
+    (kind NOT IN ('material', 'question', 'note') AND CAST(project_id AS INTEGER) = ${project})
+  )`;
+}
+
 function id(value: unknown): bigint {
   return BigInt(value as string | number | bigint);
 }
@@ -177,21 +210,38 @@ export class SystemRepository {
 
   private catalog(tx: Transaction, expression: string, input: SearchQuery): Match[] {
     const kinds = input.kinds.filter((kind) => catalogKinds.includes(kind));
-    const project = input.project;
 
     if (!kinds.length) return [];
 
-    return tx.orm
-      .all<Row>(
-        sql`SELECT kind,target_id,text,bm25(catalog_fts) AS rank FROM catalog_fts WHERE catalog_fts MATCH ${expression} AND kind IN (${sql.join(
-          kinds.map((kind) => sql`${kind}`),
-          sql`, `
-        )}) AND (kind != 'note' OR EXISTS(SELECT 1 FROM notes s WHERE s.id=CAST(target_id AS INTEGER) AND s.mode=${NoteMode.Notebook})) AND (kind NOT IN ('material','question') OR EXISTS(SELECT 1 FROM materials m WHERE m.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM material_deletion_members d WHERE d.material_id=m.id) AND EXISTS(SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.status='published' AND v.number=(SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id=m.id AND latest.status='published') AND NOT EXISTS(SELECT 1 FROM material_history_members h WHERE h.version_id=v.id) AND (catalog_fts.kind='material' AND m.id=CAST(target_id AS INTEGER) OR catalog_fts.kind='question' AND EXISTS(SELECT 1 FROM material_quiz_questions q WHERE q.version_id=v.id AND q.id=CAST(target_id AS INTEGER)))))) AND (${project} IS NULL OR
- (kind='material' AND EXISTS(SELECT 1 FROM project_materials pm WHERE pm.material_id=CAST(target_id AS INTEGER) AND pm.project_id=${project})) OR
- (kind='question' AND EXISTS(SELECT 1 FROM project_materials pm JOIN material_versions v ON v.material_id=pm.material_id JOIN material_quiz_questions q ON q.version_id=v.id WHERE q.id=CAST(target_id AS INTEGER) AND pm.project_id=${project})) OR
- (kind='note' AND EXISTS(SELECT 1 FROM project_notes ps WHERE ps.note_id=CAST(target_id AS INTEGER) AND ps.project_id=${project})) OR
- (kind NOT IN ('material','question','note') AND CAST(project_id AS INTEGER)=${project})) ORDER BY rank,kind,CAST(target_id AS INTEGER) LIMIT ${input.limit}`
+    const kindsToSearch = sql.join(
+      kinds.map((kind) => sql`${kind}`),
+      sql`, `
+    );
+    const visibleNotebook = sql`(kind != 'note' OR EXISTS (
+      SELECT 1 FROM notes s WHERE s.id = CAST(target_id AS INTEGER) AND s.mode = ${NoteMode.Notebook}
+    ))`;
+    const matchingMaterial = sql`(catalog_fts.kind = 'material' AND m.id = CAST(target_id AS INTEGER)
+      OR catalog_fts.kind = 'question' AND EXISTS (
+        SELECT 1 FROM material_quiz_questions q
+        WHERE q.version_id = v.id AND q.id = CAST(target_id AS INTEGER)
+      ))`;
+    const visibleMaterialMatch = sql`(kind NOT IN ('material', 'question') OR EXISTS (
+      SELECT 1 FROM materials m WHERE ${visibleMaterial} AND EXISTS (
+        SELECT 1 FROM material_versions v
+        WHERE v.material_id = m.id AND ${latestPublishedMaterialVersion}
+          AND ${retainedMaterialVersion} AND ${matchingMaterial}
       )
+    ))`;
+
+    return tx.orm
+      .all<Row>(sql`
+        SELECT kind, target_id, text, bm25(catalog_fts) AS rank
+        FROM catalog_fts
+        WHERE catalog_fts MATCH ${expression} AND kind IN (${kindsToSearch})
+          AND ${visibleNotebook} AND ${visibleMaterialMatch} AND ${catalogProjectScope(input.project)}
+        ORDER BY rank, kind, CAST(target_id AS INTEGER)
+        LIMIT ${input.limit}
+      `)
       .flatMap((row) => {
         const target = catalogTarget(row.kind, id(row.target_id));
 
@@ -270,22 +320,29 @@ export class SystemRepository {
     const project = input.project;
     const body = sql`coalesce((SELECT group_concat(b.text,char(10)) FROM blocks b WHERE b.document_id=v.content_snapshot_id),'')`;
     const searchable = sql`d.title || char(10) || coalesce(d.description,'') || char(10) || ${body}`;
+    const latestPublishedPage = sql`v.page_id = d.id AND v.status = 'published' AND v.number = (
+      SELECT max(h.number) FROM page_versions h WHERE h.page_id = d.id AND h.status = 'published'
+    )`;
+    const visiblePage = sql`d.archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM page_deletions x WHERE x.page_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM page_retirements x WHERE x.version_id = v.id)`;
+    const inProject = sql`(${project} IS NULL OR EXISTS (
+      SELECT 1 FROM project_pages p WHERE p.page_id = d.id AND p.project_id = ${project}
+    ))`;
+    const hasEveryToken = sql.join(
+      tokens.map((token) => sql`instr(lower(${searchable}), lower(${token})) > 0`),
+      sql` AND `
+    );
 
     return tx.orm
-      .all<Row>(
-        sql`SELECT d.id,substr(${searchable},1,400) AS text
-      FROM pages d JOIN page_versions v ON v.page_id=d.id
-      AND v.status='published' AND v.number=(SELECT max(h.number) FROM page_versions h
-        WHERE h.page_id=d.id AND h.status='published')
-      WHERE d.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM page_deletions x WHERE x.page_id=d.id)
-      AND NOT EXISTS(SELECT 1 FROM page_retirements x WHERE x.version_id=v.id)
-      AND (${project} IS NULL OR EXISTS(SELECT 1 FROM project_pages p WHERE p.page_id=d.id AND p.project_id=${project}))
-      AND ${sql.join(
-        tokens.map((token) => sql`instr(lower(${searchable}),lower(${token}))>0`),
-        sql` AND `
-      )}
-      ORDER BY d.updated_at DESC,d.id DESC LIMIT ${input.limit}`
-      )
+      .all<Row>(sql`
+        SELECT d.id, substr(${searchable}, 1, 400) AS text
+        FROM pages d
+        JOIN page_versions v ON ${latestPublishedPage}
+        WHERE ${visiblePage} AND ${inProject} AND ${hasEveryToken}
+        ORDER BY d.updated_at DESC, d.id DESC
+        LIMIT ${input.limit}
+      `)
       .map((row) => ({
         target: { type: 'page', id: id(row.id) as PageId },
         text: row.text as string,
@@ -419,9 +476,17 @@ export class SystemRepository {
     target: Extract<Target, { type: 'material' | 'question' }>,
     text: string
   ): SearchHit[] {
-    const row = tx.orm.get<Row>(
-      sql`SELECT m.id AS material_id,m.kind AS material_kind,m.title,m.updated_at,v.id AS version_id,q.id AS question_id FROM materials m JOIN material_versions v ON v.material_id=m.id AND v.status='published' AND v.number=(SELECT max(h.number) FROM material_versions h WHERE h.material_id=m.id AND h.status='published') LEFT JOIN material_quiz_questions q ON q.version_id=v.id WHERE m.archived_at IS NULL AND NOT EXISTS(SELECT 1 FROM material_deletion_members d WHERE d.material_id=m.id) AND NOT EXISTS(SELECT 1 FROM material_history_members h WHERE h.version_id=v.id) AND ((${target.type}='material' AND m.id=${target.id}) OR (${target.type}='question' AND q.id=${target.id})) LIMIT 1`
-    );
+    const targetMatches = sql`((${target.type} = 'material' AND m.id = ${target.id})
+      OR (${target.type} = 'question' AND q.id = ${target.id}))`;
+    const row = tx.orm.get<Row>(sql`
+      SELECT m.id AS material_id, m.kind AS material_kind, m.title, m.updated_at,
+             v.id AS version_id, q.id AS question_id
+      FROM materials m
+      JOIN material_versions v ON v.material_id = m.id AND ${latestPublishedMaterialVersion}
+      LEFT JOIN material_quiz_questions q ON q.version_id = v.id
+      WHERE ${visibleMaterial} AND ${retainedMaterialVersion} AND ${targetMatches}
+      LIMIT 1
+    `);
 
     if (!row) return [];
 

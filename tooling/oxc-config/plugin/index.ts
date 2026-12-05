@@ -25,6 +25,7 @@ import noLossyIds from './rules/no-lossy-ids.ts';
 import noNonNullQueryResults from './rules/no-non-null-query-results.ts';
 import parameterizedSql from './rules/parameterized-sql.ts';
 import preserveErrorCause from './rules/preserve-error-cause.ts';
+import readableQuery from './rules/readable-query.ts';
 import serverConfiguration from './rules/server-configuration.ts';
 import serverDependencies from './rules/server-dependencies.ts';
 import serverLayout from './rules/server-layout.ts';
@@ -75,6 +76,7 @@ export default definePlugin({
     'no-non-null-query-results': noNonNullQueryResults,
     'parameterized-sql': parameterizedSql,
     'preserve-error-cause': preserveErrorCause,
+    'readable-query': readableQuery,
     'server-configuration': serverConfiguration,
     'server-dependencies': serverDependencies,
     'server-layout': serverLayout,

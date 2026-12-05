@@ -243,51 +243,51 @@ export class NoteAuthoringRepository {
 
   /** Every note with its published page count, current background work and opening text. */
   summaries(tx: Transaction): SummaryRow[] {
-    return tx.orm
-      .select({
-        id: notes.id,
-        generatedPageCount: sql<bigint>`(
-          SELECT count(*) FROM note_pages sd
-          JOIN pages d ON d.id = sd.page_id
-          WHERE sd.note_id = ${ownerNote} AND d.archived_at IS NULL AND sd.archived_at IS NULL
-          AND NOT EXISTS(SELECT 1 FROM page_deletions deleted WHERE deleted.page_id=d.id)
-          AND EXISTS (SELECT 1 FROM page_versions v WHERE v.page_id = d.id
-            AND v.status = 'published' AND v.creator = 'agent'
-            AND NOT EXISTS(SELECT 1 FROM page_retirements r WHERE r.version_id=v.id))
-        )`,
-        activity: sql<'idle' | 'generating' | 'processing' | 'answering'>`CASE
-          WHEN EXISTS (
-            SELECT 1 FROM page_transform_requests gr
-            JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = gr.id
-            WHERE gr.note_id = ${ownerNote} AND gr.cancelled = 0 AND gr.result_version_id IS NULL
-              AND w.status IN ('running', 'suspended')
-          ) THEN 'generating'
-          WHEN EXISTS (
-            SELECT 1 FROM note_reply_requests rr
-            JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = rr.request_id
-            WHERE rr.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
-          ) THEN 'answering'
-          WHEN EXISTS (
-            SELECT 1 FROM messages msg JOIN message_parts part ON part.message_id = msg.id
-            JOIN source_processing sp ON sp.source_id = part.source_id
-            JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = sp.request_id
-            WHERE msg.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
-              AND (sp.published_request_id IS NULL OR sp.published_request_id != sp.request_id)
-          ) THEN 'processing' ELSE 'idle' END`,
-        text: sql<string | null>`substr(COALESCE((
-          SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
-          WHERE ${messages.note_id} = ${ownerNote} AND ${messages.capture_key} = ${notebookBodyCaptureKey}
-            AND v.status = 'complete'
-        ), (
-          SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
-          WHERE ${messages.note_id} = ${ownerNote} AND ${messages.role} = 'user'
-            AND ${messages.thread_root} IS NULL AND v.status = 'complete' AND trim(v.text) != ''
-            AND ${activeMessageCondition()}
-          ORDER BY ${messages.id} LIMIT 1
-        )), 1, ${excerptSourceLength})`
-      })
-      .from(notes)
-      .all();
+    const generatedPageCount = sql<bigint>`(
+      SELECT count(*) FROM note_pages sd
+      JOIN pages d ON d.id = sd.page_id
+      WHERE sd.note_id = ${ownerNote} AND d.archived_at IS NULL AND sd.archived_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM page_deletions deleted WHERE deleted.page_id=d.id)
+      AND EXISTS (SELECT 1 FROM page_versions v WHERE v.page_id = d.id
+        AND v.status = 'published' AND v.creator = 'agent'
+        AND NOT EXISTS(SELECT 1 FROM page_retirements r WHERE r.version_id=v.id))
+    )`;
+    const generating = sql`EXISTS (
+      SELECT 1 FROM page_transform_requests gr
+      JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = gr.id
+      WHERE gr.note_id = ${ownerNote} AND gr.cancelled = 0 AND gr.result_version_id IS NULL
+        AND w.status IN ('running', 'suspended')
+    )`;
+    const answering = sql`EXISTS (
+      SELECT 1 FROM note_reply_requests rr
+      JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = rr.request_id
+      WHERE rr.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
+    )`;
+    const processing = sql`EXISTS (
+      SELECT 1 FROM messages msg JOIN message_parts part ON part.message_id = msg.id
+      JOIN source_processing sp ON sp.source_id = part.source_id
+      JOIN workflow_instances w ON json_extract(w.input, '$.event.correlationId') = sp.request_id
+      WHERE msg.note_id = ${ownerNote} AND w.status IN ('running', 'suspended')
+        AND (sp.published_request_id IS NULL OR sp.published_request_id != sp.request_id)
+    )`;
+    const activity = sql<SummaryRow['activity']>`CASE
+      WHEN ${generating} THEN 'generating'
+      WHEN ${answering} THEN 'answering'
+      WHEN ${processing} THEN 'processing'
+      ELSE 'idle' END`;
+    const text = sql<string | null>`substr(COALESCE((
+      SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
+      WHERE ${messages.note_id} = ${ownerNote} AND ${messages.capture_key} = ${notebookBodyCaptureKey}
+        AND v.status = 'complete'
+    ), (
+      SELECT v.text FROM ${messages} JOIN ${message_versions} v ON v.id = ${messages.active_version_id}
+      WHERE ${messages.note_id} = ${ownerNote} AND ${messages.role} = 'user'
+        AND ${messages.thread_root} IS NULL AND v.status = 'complete' AND trim(v.text) != ''
+        AND ${activeMessageCondition()}
+      ORDER BY ${messages.id} LIMIT 1
+    )), 1, ${excerptSourceLength})`;
+
+    return tx.orm.select({ id: notes.id, generatedPageCount, activity, text }).from(notes).all();
   }
 
   /** A note's unfinished runs, newest first, each with the request that owns it. */
@@ -323,6 +323,22 @@ export class NoteAuthoringRepository {
     const title = sql`(${event('type')} = 'NoteTitleRequested'
       AND ${event('noteId')} = ${String(noteId)}) OR (${sectionTitle})`;
     const admission = sql`${workflow_instances}.rowid`;
+    const workTitle = sql<string | null>`CASE WHEN ${transform} THEN (
+      SELECT json_extract(r.request, '$.title') FROM page_transform_requests r
+      WHERE r.note_id = ${noteId} AND r.id = ${eventCorrelation}
+    ) WHEN ${attachment} THEN (
+      SELECT p.source_name FROM messages m
+      JOIN message_parts p ON p.message_id = m.id
+      JOIN source_processing sp ON sp.source_id = p.source_id
+      WHERE m.note_id = ${noteId} AND sp.request_id = ${eventCorrelation}
+      ORDER BY p.id LIMIT 1
+    ) ELSE NULL END`;
+    const beforeCursor =
+      before === undefined
+        ? undefined
+        : sql`(${workflow_instances.created_at}, ${admission}) < (${before.createdAtMs},
+          (SELECT cursor.rowid FROM ${workflow_instances} cursor
+           WHERE cursor.${sql.identifier(workflow_instances.id.name)} = ${before.id}))`;
 
     return tx.orm
       .select({
@@ -330,27 +346,14 @@ export class NoteAuthoringRepository {
         requestId: eventCorrelation,
         kind: sql<NoteWorkKind>`CASE WHEN ${transform} THEN 'transform'
           WHEN ${reply} THEN 'reply' WHEN ${attachment} THEN 'attachment' ELSE 'title' END`,
-        title: sql<string | null>`CASE WHEN ${transform} THEN (
-          SELECT json_extract(r.request, '$.title') FROM page_transform_requests r
-          WHERE r.note_id = ${noteId} AND r.id = ${eventCorrelation}
-        ) WHEN ${attachment} THEN (
-          SELECT p.source_name FROM messages m
-          JOIN message_parts p ON p.message_id = m.id
-          JOIN source_processing sp ON sp.source_id = p.source_id
-          WHERE m.note_id = ${noteId} AND sp.request_id = ${eventCorrelation}
-          ORDER BY p.id LIMIT 1
-        ) ELSE NULL END`
+        title: workTitle
       })
       .from(workflow_instances)
       .where(
         and(
           inArray(workflow_instances.status, ['pending', 'running', 'compensating', 'suspended']),
           or(transform, reply, attachment, sql`(${title})`),
-          before === undefined
-            ? undefined
-            : sql`(${workflow_instances.created_at}, ${admission}) < (${before.createdAtMs},
-                (SELECT cursor.rowid FROM ${workflow_instances} cursor
-                 WHERE cursor.${sql.identifier(workflow_instances.id.name)} = ${before.id}))`
+          beforeCursor
         )
       )
       .orderBy(desc(workflow_instances.created_at), desc(admission))
