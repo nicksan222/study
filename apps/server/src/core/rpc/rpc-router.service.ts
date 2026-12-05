@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleInit } from '@nestjs/common';
-import { DiscoveryService } from '@nestjs/core';
-import { ExternalContextCreator } from '@nestjs/core/helpers/external-context-creator.js';
+import type { CanActivate, OnModuleInit, Type } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
+import { DiscoveryService, ModuleRef } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host.js';
 import { isContractProcedure } from '@orpc/contract';
 import type { AnyContractProcedure } from '@orpc/contract';
 import { call, implement } from '@orpc/server';
 import type { AnyProcedure, AnyRouter } from '@orpc/server';
-import { contract, policyOf } from '@study/contracts';
+import { contract, policyOf, StudyError } from '@study/contracts';
 import type { Policy } from '@study/contracts';
 
 import { ChangeFeedService } from '../database/change-feed.service.ts';
@@ -34,7 +35,7 @@ export class RpcRouterService implements OnModuleInit {
 
   constructor(
     private readonly discovery: DiscoveryService,
-    private readonly context: ExternalContextCreator,
+    private readonly modules: ModuleRef,
     private readonly feed: ChangeFeedService
   ) {}
 
@@ -69,20 +70,23 @@ export class RpcRouterService implements OnModuleInit {
           throw new Error(`${wrapper.name} does not implement ${feature}.${key}`);
 
         const policy = policyOf(procedure);
-        const guarded = this.context.create(
-          instance,
-          method as Handler,
-          key,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          { guards: true, interceptors: false, filters: false },
-          'rpc'
-        ) as Handler;
+        const guards = this.guardsOf(wrapper.metatype as Type, method as Handler);
         const implemented = implement(procedure as AnyContractProcedure).handler(
           async ({ input, signal }) => {
-            const output = await guarded(input, { signal });
+            const args = [input, { signal }] as const;
+            const context = new ExecutionContextHost(
+              [...args],
+              wrapper.metatype as Type,
+              method as Handler
+            );
+
+            context.setType('rpc');
+
+            for (const guard of guards)
+              if (!(await guard.canActivate(context)))
+                throw new StudyError('auth', 'This action is not allowed');
+
+            const output = await (method as Handler).call(instance, ...args);
 
             if (policy.kind === 'mutation') this.feed.publish(policy.changes);
 
@@ -102,5 +106,19 @@ export class RpcRouterService implements OnModuleInit {
 
       this.built[feature] = procedures;
     }
+  }
+
+  /** The guards `@UseGuards` declares on the controller and then on the procedure. */
+  private guardsOf(controller: Type, method: Handler): CanActivate[] {
+    const declared = [
+      ...((Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[] | undefined) ?? []),
+      ...((Reflect.getMetadata(GUARDS_METADATA, method) as unknown[] | undefined) ?? [])
+    ];
+
+    return declared.map((guard) =>
+      typeof guard === 'function'
+        ? this.modules.get(guard as Type<CanActivate>, { strict: false })
+        : (guard as CanActivate)
+    );
   }
 }

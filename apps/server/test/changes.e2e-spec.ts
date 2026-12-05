@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { ChangeFeedService } from '../src/core/database/change-feed.service.ts';
 import { createTestApp } from './testing/create-test-app.ts';
 import type { TestApp } from './testing/create-test-app.ts';
+import { awaitChange } from './testing/live-queries.ts';
 
 let app: TestApp;
 
@@ -23,15 +24,11 @@ async function next(changes: AsyncIterator<Change>): Promise<Change> {
 }
 
 test('streams the scopes of a commit made by another client', async () => {
-  const controller = new AbortController();
-  const changes = await app.client.system.changes({}, { signal: controller.signal });
   const writer = createStudyClient({ url: app.url });
 
-  await writer.projects.create({ name: 'Biology' });
-
-  expect(await next(changes)).toContain('projects');
-
-  controller.abort();
+  expect(
+    await awaitChange(app, 'projects', () => writer.projects.create({ name: 'Biology' }))
+  ).toContain('projects');
 });
 
 test('reports commits a hint did not announce from committed revisions', async () => {

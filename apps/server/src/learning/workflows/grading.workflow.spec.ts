@@ -1,4 +1,4 @@
-import type { QuizAttempt, WorkflowEvent } from '@study/contracts';
+import type { WorkflowEvent } from '@study/contracts';
 import * as s from '@study/db';
 import { eq, sql } from '@study/db';
 import { createAiMock } from '@study/testing';
@@ -21,6 +21,19 @@ const apps: TestApp[] = [];
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
+
+/** A test clock that, while `stride` is set, moves forward on every read so step retries fall due. */
+class SteppingClock extends TestClock {
+  stride = 0;
+
+  override now(): number {
+    const now = super.now();
+
+    this.adjust(this.stride);
+
+    return now;
+  }
+}
 
 function services(app: TestApp) {
   const database = app.get(DatabaseService);
@@ -67,8 +80,9 @@ function services(app: TestApp) {
 describe('GradingWorkflow', () => {
   test('grades the latest submission once and fences stale, racing and edited answers', async () => {
     const ai = createAiMock();
+    const clock = new SteppingClock(1_000_000_000);
     const app = await createTestApp({
-      clock: new TestClock(1_000_000_000),
+      clock,
       overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
     });
 
@@ -111,6 +125,7 @@ describe('GradingWorkflow', () => {
       `CREATE TRIGGER fail_grade BEFORE UPDATE OF score ON material_quiz_responses WHEN NEW.score IS NOT NULL BEGIN SELECT RAISE(ABORT, 'publication unavailable'); END`
     );
     expectGrade('same', 'partly');
+    clock.stride = 2_000;
     const stale = submit('same');
     const current = submit('same');
     const staleRun = await host.run(stale);
@@ -118,6 +133,7 @@ describe('GradingWorkflow', () => {
 
     await expect(host.control.result(staleRun)).rejects.toBeDefined();
     await expect(host.control.result(currentRun)).rejects.toBeDefined();
+    clock.stride = 0;
     ai.verify();
     expect(host.response()?.score).toBeNull();
     host.exec('DROP TRIGGER fail_grade');
@@ -153,7 +169,7 @@ describe('GradingWorkflow', () => {
     const finished = submit('finished');
 
     host.learning.finishQuiz({ attemptId: attempt.id });
-    expect(await host.control.result<QuizAttempt>(await host.run(finished))).toMatchObject({
+    expect(await host.control.result(await host.run(finished))).toMatchObject({
       status: 'completed',
       scoring: { score: 0.5 }
     });

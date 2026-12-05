@@ -3,9 +3,16 @@ import { Test } from '@nestjs/testing';
 import { createStudyClient } from '@study/contracts';
 import type { StudyClient } from '@study/contracts';
 
+import { AGENT_INVOCATIONS } from '../../src/core/ai/agent-invocations.tokens.ts';
+import type { AgentInvocations } from '../../src/core/ai/agent-invocations.tokens.ts';
+import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
+import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
 import { studyOptions } from '../../src/core/config/study-options.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
+import { DatabaseService } from '../../src/core/database/database.service.ts';
+import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
+import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
 import { VoiceModelsService } from '../../src/core/speech/voice-models.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
@@ -38,6 +45,11 @@ export class TestClock extends Clock {
   adjust(millis: number): void {
     this.millis += millis;
   }
+
+  /** The time `millis` before now, for seeding rows that are already old. */
+  ago(millis: number): number {
+    return this.millis - millis;
+  }
 }
 
 export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {
@@ -50,6 +62,12 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly speechModelId?: string;
   /** Delivers speech model downloads instead of the network. */
   readonly speechFetch?: SpeechFetch;
+  /** Answers model and tool calls, such as `createAiMock().runtime` from `@study/testing`. */
+  readonly ai?: AgentInvocations;
+  /** Answers every outbound HTTP request, such as ChatGPT sign-in, catalogs and releases. */
+  readonly fetch?: Fetch;
+  /** The ChatGPT account model work runs on; omitted, the application stays signed out. */
+  readonly account?: ChatGptAccount;
 }
 
 export interface TestOverride {
@@ -63,6 +81,10 @@ export interface TestApp {
   readonly databasePath: string;
   readonly client: StudyClient;
   get<T>(token: Type<T>): T;
+  /** Reading the row of `table` whose `id` matches fails until disposed. */
+  failRowReads(table: string, id: bigint | number | string): Disposable;
+  /** Saving workspace preferences fails until disposed. */
+  rejectWorkspacePreferenceWrites(): Disposable;
   /** Restart on the same database file, as a relaunched process would. */
   reopen(): Promise<TestApp>;
   close(): Promise<void>;
@@ -80,6 +102,28 @@ async function remove(path: string): Promise<void> {
   }
 }
 
+function sqlLiteral(value: bigint | number | string): string {
+  return typeof value === 'string' ? `'${value.replaceAll("'", "''")}'` : String(value);
+}
+
+/** Installs temporary SQL objects on the application's connection; disposing drops them. */
+function fault(database: DatabaseService, statements: readonly string[]): Disposable {
+  database.transaction([], (tx) => {
+    for (const statement of statements) tx.exec(statement);
+  });
+
+  return {
+    [Symbol.dispose]: () =>
+      database.transaction([], (tx) => {
+        for (const statement of statements) {
+          const [, kind, object] = /CREATE TEMP (VIEW|TRIGGER) (\S+)/.exec(statement) ?? [];
+
+          if (kind && object) tx.exec(`DROP ${kind} IF EXISTS temp.${object}`);
+        }
+      })
+  };
+}
+
 /** The full application on loopback over its own SQLite database. */
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const owned = options.databasePath === undefined;
@@ -92,7 +136,16 @@ async function start(
   options: TestAppOptions & { readonly databasePath: string },
   owned: boolean
 ): Promise<TestApp> {
-  const { clock, overrides = [], speechModelId, speechFetch, ...settings } = options;
+  const {
+    clock,
+    overrides = [],
+    speechModelId,
+    speechFetch,
+    ai,
+    fetch,
+    account,
+    ...settings
+  } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { listen }] = await Promise.all([
     import('../../src/app.module.ts'),
@@ -111,6 +164,17 @@ async function start(
     builder = builder
       .overrideProvider(VoiceModelsService)
       .useValue(new VoiceModelsService(studyOptions(settings), speechFetch));
+
+  if (ai) builder = builder.overrideProvider(AGENT_INVOCATIONS).useValue(ai);
+
+  if (fetch) builder = builder.overrideProvider(HttpFetch).useValue({ fetch });
+
+  if (account)
+    builder = builder.overrideProvider(AI_CREDENTIALS).useValue({
+      issuer: 'https://auth.openai.com',
+      account: () => Promise.resolve(account),
+      saveRefresh: () => Promise.resolve()
+    });
 
   for (const { provide, useValue } of overrides)
     builder = builder.overrideProvider(provide).useValue(useValue);
@@ -132,6 +196,21 @@ async function start(
     databasePath: options.databasePath,
     client: createStudyClient({ url: server.url }),
     get: (token) => app.get(token),
+    failRowReads: (table, id) =>
+      fault(app.get(DatabaseService), [
+        `CREATE TEMP VIEW "${table}" AS SELECT * FROM main."${table}"
+          WHERE CASE WHEN id = ${sqlLiteral(id)} THEN json('unreadable') ELSE 1 END`
+      ]),
+    rejectWorkspacePreferenceWrites: () =>
+      fault(
+        app.get(DatabaseService),
+        (['INSERT', 'UPDATE', 'DELETE'] as const).map(
+          (event) => `CREATE TEMP TRIGGER reject_workspace_preferences_${event.toLowerCase()}
+            BEFORE ${event} ON main.preferences
+            WHEN ${event === 'INSERT' ? 'NEW' : 'OLD'}.scope = 'workspace'
+            BEGIN SELECT RAISE(ABORT, 'workspace preferences are read-only'); END`
+        )
+      ),
     reopen: async () => {
       await close(false);
 

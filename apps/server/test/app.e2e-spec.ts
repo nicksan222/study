@@ -76,25 +76,28 @@ test('the process prints its URL, serves typed procedures and exits when stdin e
   }
 });
 
-test.each(['SIGTERM', 'SIGINT'] as const)('the process closes on %s and releases its database', async (signal) => {
-  const databasePath = temporaryPath();
+test.each(['SIGTERM', 'SIGINT'] as const)(
+  'the process closes on %s and releases its database',
+  async (signal) => {
+    const databasePath = temporaryPath();
 
-  try {
-    const first = start(databasePath);
+    try {
+      const first = start(databasePath);
 
-    await firstLine(first.stdout);
-    first.kill(signal);
-    expect(await first.exited).toBe(0);
+      await firstLine(first.stdout);
+      first.kill(signal);
+      expect(await first.exited).toBe(0);
 
-    const second = start(databasePath);
+      const second = start(databasePath);
 
-    expect(JSON.parse(await firstLine(second.stdout))).toHaveProperty('url');
-    await second.stdin.end();
-    expect(await second.exited).toBe(0);
-  } finally {
-    await removeDatabase(databasePath);
+      expect(JSON.parse(await firstLine(second.stdout))).toHaveProperty('url');
+      await second.stdin.end();
+      expect(await second.exited).toBe(0);
+    } finally {
+      await removeDatabase(databasePath);
+    }
   }
-});
+);
 
 test('the process refuses to start without a database path', async () => {
   const child = start();
