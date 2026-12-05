@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BulkheadPolicy, FallbackPolicy } from '@nestjs/resilience';
 import {
   llmSettingsSchema,
   LlmProvider,
@@ -76,20 +77,20 @@ function tierDefaults(catalog: ProviderCatalog) {
   );
 }
 
-/** Resolves with the value, or undefined for an expected failure; defects still reject. */
-function expected<T>(promise: Promise<T>): Promise<T | undefined> {
-  return promise.catch((error: unknown) => {
-    if (!(error instanceof StudyError)) throw error;
-
-    return undefined;
-  });
-}
+const unavailableCatalog = new FallbackPolicy(() => undefined, {
+  name: 'model-catalog-unavailable',
+  handleIf: (error) => error instanceof StudyError
+});
 
 /** Resolves model selections and maintains provider catalogs and upgrade offers. */
 @Injectable()
 export class ModelSettingsService {
   private readonly logger = new Logger(ModelSettingsService.name);
-  private refreshing: Promise<unknown> = Promise.resolve();
+  private readonly refreshQueue = new BulkheadPolicy({
+    name: 'model-catalog-refresh',
+    maxConcurrent: 1,
+    maxQueue: Infinity
+  });
 
   constructor(
     private readonly database: DatabaseService,
@@ -158,14 +159,7 @@ export class ModelSettingsService {
 
   /** One refresh at a time; a second request waits for the first rather than racing it. */
   refreshModelCatalog(): Promise<ModelCatalogRefresh> {
-    const next = this.refreshing.then(
-      () => this.refresh(),
-      () => this.refresh()
-    );
-
-    this.refreshing = next;
-
-    return next;
+    return this.refreshQueue.execute(() => this.refresh());
   }
 
   applyModelUpdate(input: ModelUpdate): Promise<Saved> {
@@ -300,8 +294,12 @@ export class ModelSettingsService {
 
   private async fetchCatalogs(startedAccount: string | null) {
     const [api, chat] = await Promise.all([
-      expected(this.apiCatalog.catalogs(this.auth.providerIds())),
-      startedAccount ? expected(this.chatCatalog.models()) : Promise.resolve(undefined)
+      unavailableCatalog.execute<readonly (readonly [string, ProviderCatalog])[] | undefined>(() =>
+        this.apiCatalog.catalogs(this.auth.providerIds())
+      ),
+      startedAccount
+        ? unavailableCatalog.execute<readonly string[] | undefined>(() => this.chatCatalog.models())
+        : undefined
     ]);
 
     if (!api || (startedAccount && !chat)) this.logger.warn('model.update.record.failure');

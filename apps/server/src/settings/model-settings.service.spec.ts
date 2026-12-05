@@ -1,5 +1,5 @@
 import type { TestingModule } from '@nestjs/testing';
-import { LlmModel, LlmProvider } from '@study/contracts';
+import { LlmModel, LlmProvider, StudyError } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import {
@@ -73,6 +73,62 @@ async function close() {
 }
 
 describe('ModelSettingsService', () => {
+  test('refresh keeps a successful catalog when another provider fails', async () => {
+    const catalogs = new Catalogs();
+
+    catalogs.account = 'account';
+    catalogs.api = { anthropic: { models: ['claude-sonnet-5-5'] } };
+    catalogs.chatModels = () => Promise.reject(new StudyError('transient', 'Catalog unavailable'));
+    const settings = await open(catalogs);
+
+    await expect(settings.refreshModelCatalog()).resolves.toStrictEqual({
+      apiAvailable: true,
+      chatAvailable: false
+    });
+    expect((await settings.modelCatalog()).models).toStrictEqual({
+      anthropic: ['claude-sonnet-5-5']
+    });
+  });
+
+  test('a waiting refresh runs after an unexpected failure releases the slot', async () => {
+    const catalogs = new Catalogs();
+    const entered = Promise.withResolvers<void>();
+    const firstCatalog = Promise.withResolvers<string[]>();
+    const failure = new Error('Unexpected refresh failure');
+    let calls = 0;
+
+    catalogs.account = 'account';
+    catalogs.chatModels = () => {
+      calls++;
+
+      if (calls === 1) {
+        entered.resolve();
+
+        return firstCatalog.promise;
+      }
+
+      return Promise.resolve(['gpt-6.1-sol']);
+    };
+    const settings = await open(catalogs);
+    const first = settings.refreshModelCatalog().catch((error: unknown) => error);
+
+    await entered.promise;
+    const second = settings.refreshModelCatalog();
+
+    try {
+      await new Promise<void>(queueMicrotask);
+      expect(calls).toBe(1);
+    } finally {
+      firstCatalog.reject(failure);
+    }
+
+    expect(await first).toBe(failure);
+    await expect(second).resolves.toStrictEqual({ apiAvailable: true, chatAvailable: true });
+    expect((await settings.modelCatalog()).models[String(LlmProvider.CHAT_GPT)]).toStrictEqual([
+      'gpt-6.1-sol'
+    ]);
+  });
+
   test('refresh discards models returned after switching accounts', async () => {
     const catalogs = new Catalogs();
 
