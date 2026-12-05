@@ -18,10 +18,10 @@ test.browser.stable(
     };
 
     const { version } = await rpc.client.materials.create({
-        projectId: project.id,
-        title,
-        content: { kind: 'flashcards', cards: [first, second] }
-      });
+      projectId: project.id,
+      title,
+      content: { kind: 'flashcards', cards: [first, second] }
+    });
 
     if (version.kind !== 'flashcards') throw new Error('Expected a flashcard deck');
 

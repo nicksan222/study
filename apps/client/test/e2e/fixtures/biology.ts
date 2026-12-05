@@ -1,10 +1,10 @@
 import { plainBlock } from '@study/contracts';
-import type { ProjectId } from '@study/contracts';
+import type { CreateMaterialInput, MaterialQuestionInput, ProjectId } from '@study/contracts';
 import type { test } from '@study/testing';
 
 type Rpc = test.browser.Context['rpc'];
 
-type MaterialInputs = Parameters<Rpc['client']['materials.create']>[0]['inputs'];
+type MaterialInputs = CreateMaterialInput['inputs'];
 
 const meta = {
   extractor: null,
@@ -23,20 +23,20 @@ type Line = string | [Parameters<typeof plainBlock>[0], string];
 /** Creates a page of authored blocks in a subject; plain strings are paragraphs. */
 export function studyPage(rpc: Rpc, projectId: ProjectId, title: string, lines: Line[]) {
   return rpc.client.pages.create({
-      createKey: crypto.randomUUID(),
-      projectId,
-      title,
-      document: {
-        blocks: lines.map((line) => {
-          const [kind, text] = typeof line === 'string' ? (['paragraph', line] as const) : line;
+    createKey: crypto.randomUUID(),
+    projectId,
+    title,
+    document: {
+      blocks: lines.map((line) => {
+        const [kind, text] = typeof line === 'string' ? (['paragraph', line] as const) : line;
 
-          return plainBlock(kind, text, { type: 'authored' });
-        }),
-        meta
-      },
-      inputs: [],
-      citations: []
-    });
+        return plainBlock(kind, text, { type: 'authored' });
+      }),
+      meta
+    },
+    inputs: [],
+    citations: []
+  });
 }
 
 /** The Biology subject of the design boards, with the page its practice draws from. */
@@ -65,14 +65,14 @@ const whereQuestion = {
     { text: 'In the nucleus', isCorrect: false },
     { text: 'On the inner membrane', isCorrect: false }
   ]
-} as const;
+} satisfies MaterialQuestionInput;
 
 const oxygenQuestion = {
   kind: 'true_false',
   prompt: 'Glycolysis requires oxygen.',
   explanation: 'Glycolysis is anaerobic.',
   isTrue: false
-} as const;
+} satisfies MaterialQuestionInput;
 
 export const yieldQuestion = {
   kind: 'single_choice',
@@ -84,7 +84,7 @@ export const yieldQuestion = {
     { text: '36 ATP', isCorrect: false },
     { text: 'No ATP, only NADH', isCorrect: false }
   ]
-} as const;
+} satisfies MaterialQuestionInput;
 
 export const traceQuestion = {
   kind: 'open',
@@ -92,7 +92,7 @@ export const traceQuestion = {
   explanation: 'Glycolysis, then pyruvate oxidation.',
   referenceAnswer:
     'Glucose is split into two pyruvate, which enter the mitochondrion and become acetyl-CoA.'
-} as const;
+} satisfies MaterialQuestionInput;
 
 /** The "Glycolysis" quiz; the overview board's second question differs from the session's. */
 function glycolysisQuiz(
@@ -102,18 +102,18 @@ function glycolysisQuiz(
   second: 'oxygen' | 'yield'
 ) {
   return rpc.client.materials.create({
-      projectId,
-      title: 'Glycolysis',
-      inputs,
-      content: {
-        kind: 'quiz',
-        questions: [
-          whereQuestion,
-          second === 'oxygen' ? oxygenQuestion : yieldQuestion,
-          traceQuestion
-        ]
-      }
-    });
+    projectId,
+    title: 'Glycolysis',
+    inputs,
+    content: {
+      kind: 'quiz',
+      questions: [
+        whereQuestion,
+        second === 'oxygen' ? oxygenQuestion : yieldQuestion,
+        traceQuestion
+      ]
+    }
+  });
 }
 
 export const keyConcepts = [
@@ -130,11 +130,11 @@ export function keyConceptsDeck(
   cards = keyConcepts
 ) {
   return rpc.client.materials.create({
-      projectId,
-      title: 'Key concepts',
-      inputs,
-      content: { kind: 'flashcards', cards }
-    });
+    projectId,
+    title: 'Key concepts',
+    inputs,
+    content: { kind: 'flashcards', cards }
+  });
 }
 
 const day = 24 * 60 * 60;
@@ -165,9 +165,9 @@ export async function createNotes(
   for (const [title, text, age = 0] of notes) {
     const note = await rpc.ago(age, async () => {
       const untitled = await rpc.client.notes.createUntitledNote({
-          project,
-          initialMessage: { text, notebookBody: true }
-        });
+        project,
+        initialMessage: { text, notebookBody: true }
+      });
 
       await rpc.client.notes.rename({ id: untitled.id, title });
 
@@ -217,10 +217,10 @@ export async function biologyLibrary(
 
   for (const card of concepts.version.content.cards.slice(0, 18)) {
     await rpc.client.learning.reviewCard({
-        versionId: concepts.version.id,
-        cardId: card.cardId,
-        rating: 'easy'
-      });
+      versionId: concepts.version.id,
+      cardId: card.cardId,
+      rating: 'easy'
+    });
   }
 
   const quiz = await glycolysisQuiz(rpc, project.id, inputs, second);
@@ -237,10 +237,10 @@ export async function biologyLibrary(
     );
 
     await rpc.client.learning.answerQuestion({
-        attemptId: attempt.id,
-        questionId: question.id,
-        answer: { type: 'choice', choiceIds: [correct!.id] }
-      });
+      attemptId: attempt.id,
+      questionId: question.id,
+      answer: { type: 'choice', choiceIds: [correct!.id] }
+    });
   }
 
   await rpc.client.learning.finishQuiz({ attemptId: attempt.id });

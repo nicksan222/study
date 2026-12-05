@@ -138,8 +138,8 @@ test.browser.stable(
   async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
     const draft = 'A field observation is saved directly in the notebook editor.';
     const { id } = await rpc.client.notes.createUntitledNote({
-        initialMessage: { notebookBody: true, text: draft }
-      });
+      initialMessage: { notebookBody: true, text: draft }
+    });
 
     await page.goto('/notes/' + id);
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -284,11 +284,11 @@ test.browser.stable(
     const pageText = 'Field observation report';
 
     await rpc.client.notes.postMessage({
-        noteId: id,
-        format: 'document',
-        requestReply: false,
-        text: pageText
-      });
+      noteId: id,
+      format: 'document',
+      requestReply: false,
+      text: pageText
+    });
     const openHistoricalPage = async () => {
       await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
       await page

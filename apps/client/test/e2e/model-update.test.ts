@@ -1,7 +1,6 @@
 import { Language, LlmProvider } from '@study/contracts';
 import { catalogs, createLocalization } from '@study/localization';
 import { test } from '@study/testing';
-import { Schema } from 'effect';
 import type { Page } from 'playwright';
 
 const earlier = { model: 'gpt-6.1-sol', title: 'Cell Study' };
@@ -14,62 +13,17 @@ const english = catalogs.english;
 
 const italian = catalogs.italian;
 
-const frame = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      _tag: Schema.String,
-      id: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
-      tag: Schema.optional(Schema.String),
-      requestId: Schema.optional(Schema.Union([Schema.String, Schema.Number])),
-      values: Schema.optional(
-        Schema.Array(
-          Schema.Struct({
-            _tag: Schema.String,
-            result: Schema.optional(Schema.Struct({ _tag: Schema.String }))
-          })
-        )
-      )
-    })
-  )
-);
-
 function afterFrame() {
   return new Promise<boolean>((resolve) => {
     requestAnimationFrame(() => resolve(true));
   });
 }
 
+/** Resolves when the reloaded window has read the pending model update notices. */
 function waitForNoticeSnapshot(page: Page) {
-  const ready = Promise.withResolvers<void>();
-
-  page.once('websocket', (socket) => {
-    let requestId: string | number | undefined;
-
-    socket.on('framesent', ({ payload }) => {
-      const request = frame(String(payload).trim());
-
-      if (request._tag === 'Some' && request.value.tag === 'settings.modelUpdates.live')
-        requestId = request.value.id;
-    });
-    socket.on('framereceived', ({ payload }) => {
-      for (const line of String(payload).trim().split('\n')) {
-        const message = frame(line);
-
-        if (
-          requestId !== undefined &&
-          message._tag === 'Some' &&
-          message.value._tag === 'Chunk' &&
-          message.value.requestId === requestId &&
-          message.value.values?.some(
-            (value) => value._tag === 'Snapshot' && value.result?._tag === 'Success'
-          )
-        )
-          ready.resolve();
-      }
-    });
-  });
-
-  return ready.promise;
+  return page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/rpc/settings/modelUpdates' && response.ok()
+  );
 }
 
 test.browser.use({
@@ -87,22 +41,25 @@ test.browser.stable(
   'New model version appears once and stays dismissed',
   async ({ page, rpc, expect, expectScreenshot, selectChatGptRelease }) => {
     const note = await rpc.client.notes.createUntitledNote({
-        initialMessage: { text: 'Mitosis produces two daughter cells.' }
-      });
+      initialMessage: { text: 'Mitosis produces two daughter cells.' }
+    });
     const configured = await rpc.client.settings.llmSettings({});
 
     await rpc.client.settings.saveLlmSettings({
-        ...configured,
-        tiny: { provider: LlmProvider.CHAT_GPT, model: earlier.model },
-        medium: { provider: 'deepseek' },
-        smart: { provider: 'deepseek' }
-      });
+      ...configured,
+      tiny: { provider: LlmProvider.CHAT_GPT, model: earlier.model },
+      medium: { provider: 'deepseek' },
+      smart: { provider: 'deepseek' }
+    });
     const generateTitle = async () => {
       const request = await rpc.client.notes.requestTitle({ noteId: note.id });
 
       await expect
         .poll(async () => {
-          const { items } = await rpc.client.workflows.executions({ correlationId: request.requestId, limit: 1 });
+          const { items } = await rpc.client.workflows.executions({
+            correlationId: request.requestId,
+            limit: 1
+          });
 
           return items[0]?.outcome;
         })
@@ -133,9 +90,7 @@ test.browser.stable(
     await selectChatGptRelease(newer.model);
     await generateTitle();
     await expect(title(earlier.title)).toBeVisible();
-    expect((await rpc.client.settings.llmSettings({})).tiny.model).toBe(
-      earlier.model
-    );
+    expect((await rpc.client.settings.llmSettings({})).tiny.model).toBe(earlier.model);
     const versions = { previous: earlier.model, model: newer.model };
     const description = createLocalization('english').t('ModelUpdateOffer', {
       ...versions,
@@ -150,10 +105,10 @@ test.browser.stable(
     });
 
     await rpc.client.settings.saveAppSettings({
-        ...settings,
-        language: Language.ITALIAN,
-        zoomPercent: 100
-      });
+      ...settings,
+      language: Language.ITALIAN,
+      zoomPercent: 100
+    });
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileDescription = createLocalization('italian').t('ModelUpdateOffer', {
       ...versions,

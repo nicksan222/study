@@ -1,4 +1,5 @@
 import { plainBlock } from '@study/contracts';
+import type { MaterialContentInput } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -18,44 +19,44 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
 
   for (const [title, text] of notes) {
     const note = await rpc.client.notes.createUntitledNote({
-        project: project.id,
-        initialMessage: { text, notebookBody: true }
-      });
+      project: project.id,
+      initialMessage: { text, notebookBody: true }
+    });
 
     await rpc.client.notes.rename({ id: note.id, title });
   }
 
   await rpc.client.pages.create({
-      createKey: crypto.randomUUID(),
-      projectId: project.id,
-      title: 'Cell division study notes',
-      document: {
-        blocks: [plainBlock('paragraph', 'Mitosis makes two cells.', { type: 'authored' })],
-        meta: {
-          extractor: null,
-          extractorVersion: 1,
-          provider: null,
-          durationMs: null,
-          pageCount: null,
-          refiners: [],
-          waitingFor: [],
-          corrected: false,
-          omissions: []
-        }
-      },
-      inputs: [],
-      citations: []
-    });
+    createKey: crypto.randomUUID(),
+    projectId: project.id,
+    title: 'Cell division study notes',
+    document: {
+      blocks: [plainBlock('paragraph', 'Mitosis makes two cells.', { type: 'authored' })],
+      meta: {
+        extractor: null,
+        extractorVersion: 1,
+        provider: null,
+        durationMs: null,
+        pageCount: null,
+        refiners: [],
+        waitingFor: [],
+        corrected: false,
+        omissions: []
+      }
+    },
+    inputs: [],
+    citations: []
+  });
 
   for (const [name, format] of [
     ['Lecture 8 slides.pptx', materialFormats.pptx],
     ['Lecture 7.pdf', materialFormats.pdf]
   ] as const)
     await rpc.client.sources.create({
-        projectId: project.id,
-        name,
-        bytes: await Bun.file(format.path).bytes()
-      });
+      projectId: project.id,
+      name,
+      bytes: await Bun.file(format.path).bytes()
+    });
 
   for (const [title, content] of [
     [
@@ -80,7 +81,7 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
         ]
       }
     ]
-  ] as const) {
+  ] satisfies [string, MaterialContentInput][]) {
     const material = await rpc.client.materials.create({ projectId: project.id, title, content });
 
     if (content.kind === 'quiz') {
@@ -89,13 +90,13 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
 
       if (question?.kind === 'true_false')
         await rpc.client.learning.answerQuestion({
-            attemptId: attempt.id,
-            questionId: question.id,
-            answer: {
-              type: 'choice',
-              choiceIds: question.choices.filter((c) => c.text === 'true').map((c) => c.id)
-            }
-          });
+          attemptId: attempt.id,
+          questionId: question.id,
+          answer: {
+            type: 'choice',
+            choiceIds: question.choices.filter((c) => c.text === 'true').map((c) => c.id)
+          }
+        });
 
       await rpc.client.learning.finishQuiz({ attemptId: attempt.id });
     }
@@ -104,7 +105,7 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
   return project;
 }
 
-test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScreenshot }) => {
+test.browser.stable('Board subjects none yet', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/projects');
   const heading = page.getByRole('heading', { name: copy.SubjectsEmptyTitle });
 
@@ -127,7 +128,7 @@ test.browser.stable('Parity subjects none yet', async ({ page, expect, expectScr
   });
 });
 
-test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expectScreenshot }) => {
+test.browser.stable('Board subject overview', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await seedBiology({ rpc });
 
   await page.goto(`/projects?project=${project.id}`);
@@ -161,36 +162,33 @@ test.browser.stable('Parity subject overview', async ({ page, rpc, expect, expec
   });
 });
 
-test.browser.stable(
-  'Parity subject new dialog',
-  async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await seedBiology({ rpc });
+test.browser.stable('Board subject new dialog', async ({ page, rpc, expect, expectScreenshot }) => {
+  const project = await seedBiology({ rpc });
 
-    await page.goto(`/projects?project=${project.id}`);
-    const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+  await page.goto(`/projects?project=${project.id}`);
+  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
 
-    await sidebar.getByRole('button', { name: copy.NewProject }).click();
-    const create = page.getByRole('dialog', { name: copy.NewProject });
+  await sidebar.getByRole('button', { name: copy.NewProject }).click();
+  const create = page.getByRole('dialog', { name: copy.NewProject });
 
-    await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
-    await expectScreenshot('DialogNewSubject', {
-      target: create,
-      ready: () => expect(create).toBeVisible()
-    });
-    await expectScreenshot('DialogNewSubject', {
-      target: create,
-      theme: 'light',
-      ready: () => expect(create).toBeVisible()
-    });
-    await expectScreenshot('DialogNewSubjectPhone', {
-      target: 'viewport',
-      ready: () => expect(create).toBeVisible()
-    });
-  }
-);
+  await create.getByRole('textbox', { name: copy.ProjectName }).fill('Organic chemistry');
+  await expectScreenshot('DialogNewSubject', {
+    target: create,
+    ready: () => expect(create).toBeVisible()
+  });
+  await expectScreenshot('DialogNewSubject', {
+    target: create,
+    theme: 'light',
+    ready: () => expect(create).toBeVisible()
+  });
+  await expectScreenshot('DialogNewSubjectPhone', {
+    target: 'viewport',
+    ready: () => expect(create).toBeVisible()
+  });
+});
 
 test.browser.stable(
-  'Parity subject icon dialog',
+  'Board subject icon dialog',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const project = await seedBiology({ rpc });
 
@@ -221,7 +219,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity subject delete dialog',
+  'Board subject delete dialog',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const project = await seedBiology({ rpc });
 
@@ -251,11 +249,11 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity subject loading',
+  'Board subject loading',
   async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
     const project = await seedBiology({ rpc });
 
-    liveReads.withhold('projects.project');
+    liveReads.withhold('projects.get');
     await page.goto(`/projects?project=${project.id}`);
     const opening = page.getByText(copy.SubjectOpening.replace('{name}', 'Biology'));
 
@@ -280,7 +278,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity subject error',
+  'Board subject error',
   async ({ page, rpc, failRowReads, expect, expectScreenshot }) => {
     // The server's health probe reads the first subject row, so an earlier subject keeps it
     // readable while Biology's own row fails.

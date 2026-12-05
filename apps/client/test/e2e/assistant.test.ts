@@ -6,7 +6,7 @@ test.browser.use({ aiEnabled: true });
 
 const copy = catalogs.english;
 
-const assistant = { id: 'assistant', input: replyInputSchema, output: replyOutputSchema };
+const assistant = { id: 'notes.assistant', input: replyInputSchema, output: replyOutputSchema };
 
 test.browser.stable(
   'Assistant restores a saved reply and keeps new chats separate',

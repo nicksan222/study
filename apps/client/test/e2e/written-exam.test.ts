@@ -122,22 +122,22 @@ async function startExam(
   const start = { kind: 'start' as const, topic: concept };
 
   await rpc.client.pages.create({
-      createKey: crypto.randomUUID(),
-      projectId: fixture.project.id,
-      title: extraPage,
-      document: {
-        blocks: [
-          plainBlock(
-            'paragraph',
-            'Phases of the Moon change with its position relative to the Sun.',
-            { type: 'authored' }
-          )
-        ],
-        meta: fixture.page.version!.document.meta
-      },
-      inputs: [],
-      citations: []
-    });
+    createKey: crypto.randomUUID(),
+    projectId: fixture.project.id,
+    title: extraPage,
+    document: {
+      blocks: [
+        plainBlock(
+          'paragraph',
+          'Phases of the Moon change with its position relative to the Sun.',
+          { type: 'authored' }
+        )
+      ],
+      meta: fixture.page.version!.document.meta
+    },
+    inputs: [],
+    citations: []
+  });
   await study.settings({ language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH });
   await page.setViewportSize(viewport);
   await page.goto(`/practice?project=${fixture.project.id}`);
@@ -386,7 +386,7 @@ async function continueExam(
   await confirm.getByRole('button', { name: copy.WrittenExamContinue }).click();
   await expect(confirm).toBeHidden();
   await expect(answer).toHaveValue(incomplete);
-  const history = [{ question, hint, answer: incomplete }] as const;
+  const history = [{ question, hint, answer: incomplete }];
   const step = { kind: 'answer' as const, concept, history };
 
   ai.failNext(agent, {
@@ -472,8 +472,7 @@ async function checkArchivedPageRecovery(
 ) {
   const copy = catalogs.english;
   const draft = cases.english.final;
-  const archive = (archived: boolean) =>
-    rpc.client.pages.archive({ id: pageId, archived });
+  const archive = (archived: boolean) => rpc.client.pages.archive({ id: pageId, archived });
 
   await archive(true);
   await answer.fill(draft);
@@ -554,7 +553,7 @@ async function checkUnansweredTranscript(
 ) {
   const { concept, question, incomplete, followup, reply, hint, feedback } = cases.english;
   const copy = catalogs.english;
-  const history = [{ question, answer: incomplete }] as const;
+  const history = [{ question, answer: incomplete }];
   const current = { question: followup, reply };
   const agent = study.agents.writtenExam;
 
@@ -755,15 +754,13 @@ test.browser.stable(
     const draft = cases.english.incomplete;
     const evidence = [{ name: seed.page.title, preview: study.lecture }];
     const material = await rpc.client.materials.create({
-        projectId: seed.project.id,
-        title: 'Cell division quiz',
-        content: {
-          kind: 'quiz',
-          questions: [
-            { kind: 'open', prompt: question, referenceAnswer: draft, explanation: draft }
-          ]
-        }
-      });
+      projectId: seed.project.id,
+      title: 'Cell division quiz',
+      content: {
+        kind: 'quiz',
+        questions: [{ kind: 'open', prompt: question, referenceAnswer: draft, explanation: draft }]
+      }
+    });
 
     await page.setViewportSize({ width: 900, height: 850 });
     const practiceUrl = `/projects/${seed.project.id}/practice`;

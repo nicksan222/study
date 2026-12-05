@@ -71,7 +71,7 @@ async function examSession(
   });
   await actions.getByRole('button', { name: copy.WrittenExamHint }).click();
   await expect(log.getByText(hint)).toBeVisible();
-  const history = [{ question, hint, answer: incomplete }] as const;
+  const history = [{ question, hint, answer: incomplete }];
 
   ai.next(agent, {
     input: { step: { kind: 'answer', concept, history }, evidence },
@@ -94,7 +94,7 @@ async function examSession(
   const step = {
     kind: 'answer' as const,
     concept,
-    history: [...history, { question: followup, reply, answer: final }] as const
+    history: [...history, { question: followup, reply, answer: final }]
   };
 
   ai.failNext(agent, {
@@ -121,7 +121,7 @@ async function examSession(
 }
 
 test.browser.stable(
-  'Parity practice written exam',
+  'Board practice written exam',
   async ({ page, study, ai, expect, expectScreenshot }) => {
     const main = page.locator('main');
 
@@ -171,7 +171,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice written exam handheld',
+  'Board practice written exam handheld',
   async ({ page, study, ai, expect, expectScreenshot }) => {
     const main = page.locator('main');
     const toggle = page.getByRole('button', { name: copy.PracticeActions, exact: true });

@@ -2,10 +2,8 @@ import { StudyError } from '@study/contracts';
 import type { ProjectId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect } from 'effect';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
-import { materialFormats } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
 
@@ -29,13 +27,15 @@ const minute = 60;
 
 const lectureName = 'Lecture 7.md';
 
-function note(rpc: Rpc, project: ProjectId, title: string, text: string) {
-  return rpc.runPromise(
-    rpc.client.notes.createUntitledNote({
-      project,
-      initialMessage: { text, notebookBody: true }
-    }).pipe(Effect.tap((created) => rpc.client.notes.rename({ id: created.id, title })))
-  );
+async function note(rpc: Rpc, project: ProjectId, title: string, text: string) {
+  const created = await rpc.client.notes.createUntitledNote({
+    project,
+    initialMessage: { text, notebookBody: true }
+  });
+
+  await rpc.client.notes.rename({ id: created.id, title });
+
+  return created;
 }
 
 /**
@@ -49,15 +49,18 @@ async function membraneTransport(rpc: Rpc, study: test.browser.Context['study'])
 
   for (const note of [membrane!, krebs!])
     inputs.push(
-      await rpc.client.notes.captureStudyEvidence({ noteId: note.id, projectId: library.project.id })
+      await rpc.client.notes.captureStudyEvidence({
+        noteId: note.id,
+        projectId: library.project.id
+      })
     );
 
   return { ...library, inputs, history: study.history(library.concepts.version) };
 }
 
 test.browser.stable(
-  'Parity practice generate',
-  async ({ page, app, rpc, study, expect, expectScreenshot }) => {
+  'Board practice generate',
+  async ({ page, rpc, study, sourcePeer, expect, expectScreenshot }) => {
     study.notes.connect();
     const project = await rpc.client.projects.create({ name: 'Biology' });
 
@@ -75,10 +78,10 @@ test.browser.stable(
     // The board's lecture is a PDF; PDF text conversion needs a model call the AI mock
     // cannot plan, so the fixture uses a Markdown lecture that extracts locally.
     await rpc.client.sources.create({
-        projectId: project.id,
-        name: lectureName,
-        bytes: new TextEncoder().encode('# Lecture 7\n\nThe Krebs cycle runs in the matrix.\n')
-      });
+      projectId: project.id,
+      name: lectureName,
+      bytes: new TextEncoder().encode('# Lecture 7\n\nThe Krebs cycle runs in the matrix.\n')
+    });
 
     await page.goto(`/practice?project=${project.id}`);
     await page.getByRole('button', { name: copy.PracticeGenerate, exact: true }).first().click();
@@ -90,15 +93,17 @@ test.browser.stable(
     const studyNotes = dialog.getByRole('switch', { name: 'Cell division study notes' });
 
     await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
-    // The slides stay queued for extraction while the workers are stopped, as on the board.
-    // Materials list newest first, so the queued slides sit above the extracted lecture;
+    // The slides stay in extraction while their download is held, as on the board.
+    // Materials list newest first, so the extracting slides sit above the extracted lecture;
     // the board lists them the other way round.
-    await app.workers.stop();
-    await rpc.client.sources.create({
-        projectId: project.id,
-        name: 'Lecture 8 slides.pptx',
-        bytes: await Bun.file(materialFormats.pptx.path).bytes()
-      });
+    const slides = sourcePeer.next('Lecture 8 slides', { hold: true });
+
+    await rpc.client.sources.addLink({
+      projectId: project.id,
+      name: 'Lecture 8 slides.pptx',
+      url: sourcePeer.url
+    });
+    await slides.called;
     await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
     await expect(studyNotes).toBeChecked();
     await studyNotes.click();
@@ -141,12 +146,12 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(quiz).toBeChecked()
     });
-    await app.workers.start();
+    slides.release();
   }
 );
 
 test.browser.stable(
-  'Parity practice generating',
+  'Board practice generating',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     const library = await membraneTransport(rpc, study);
     const generation = study.generate(
@@ -215,7 +220,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice generation failed',
+  'Board practice generation failed',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     const library = await membraneTransport(rpc, study);
     const failure = study.failGeneration(

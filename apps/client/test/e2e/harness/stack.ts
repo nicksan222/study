@@ -1,21 +1,16 @@
-import { StudyRpc, Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
-import type { appSettingsSchema } from '@study/contracts';
-import { makeStudyClient } from '@study/server/client';
-import { createChatGptReleasePeer, createServerFixture } from '@study/server/testing';
-import { testPolicy } from '@study/testing';
-import { runTestEffect } from '@study/testing/effect';
+import { Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
+import type { AppSettings } from '@study/contracts';
+import { createTestApp } from '@study/server/testing';
+import type { TestAppOptions } from '@study/server/testing';
 import { createTestResources } from '@study/testing/resources';
 import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
-import { Effect, Exit, Scope } from 'effect';
 import { preview } from 'vite-plus';
 
-import { creationResponse } from './creation-response.ts';
+import { createChatGptReleasePeer, publicCatalogFetch } from './chatgpt-releases.ts';
+import type { ChatGptRelease } from './chatgpt-releases.ts';
 import { captureTimestamps } from './profile.ts';
 
-export type JourneySettings = Pick<
-  typeof appSettingsSchema.Type,
-  'language' | 'appearance' | 'zoomPercent'
->;
+export type JourneySettings = Pick<AppSettings, 'language' | 'appearance' | 'zoomPercent'>;
 
 /** Journeys start onboarded with these settings unless a file overrides some of them. */
 export const journeySettings: JourneySettings = {
@@ -26,92 +21,52 @@ export const journeySettings: JourneySettings = {
 
 /** Each test owns a real application, database and preview; disposal follows acquisition order in reverse. */
 export async function openWebStack(
-  options: Pick<
-    NonNullable<Parameters<Awaited<ReturnType<typeof createServerFixture>>['openApp']>[0]>,
-    'ai' | 'voice' | 'modelUpdateNotices'
-  > & {
-    chatGptReleases?: Parameters<typeof createChatGptReleasePeer>[0];
+  options: Pick<TestAppOptions, 'ai' | 'overrides' | 'speechFetch' | 'modelUpdateNotices'> & {
+    chatGptReleases?: readonly ChatGptRelease[];
     firstRun?: boolean;
     useDefaultNoteAppearance?: boolean;
     settings?: Partial<JourneySettings>;
   } = {}
 ) {
-  const { ai, voice, chatGptReleases } = options;
+  const { chatGptReleases } = options;
   const chatGpt = chatGptReleases?.length ? createChatGptReleasePeer(chatGptReleases) : undefined;
 
   await using resources = createTestResources();
-  const fixture = resources.manage(await createServerFixture());
   const timestamps = captureTimestamps();
-  const { app, server } = await fixture.openRpc({
-    timestampClock: timestamps.clock,
+  const app = await createTestApp({
+    clock: timestamps.clock,
     modelUpdateNotices: options.modelUpdateNotices ?? false,
-    ai,
-    voice,
-    fetch:
-      chatGpt?.fetch ??
-      ((...args) => {
-        const request = new Request(...args);
-
-        return request.url === 'https://models.dev/api.json'
-          ? Promise.resolve(Response.json({}))
-          : fetch(request);
-      })
+    ai: options.ai,
+    overrides: options.overrides,
+    speechFetch: options.speechFetch,
+    fetch: chatGpt?.fetch ?? publicCatalogFetch
   });
 
-  await app.workers.start();
-  const scope = Scope.makeUnsafe();
+  resources.defer(() => app.close());
+  const { client } = app;
+  const settings = await client.settings.appSettings({});
 
-  resources.defer(() => Effect.runPromise(Scope.close(scope, Exit.void)));
-  const client = await Effect.runPromise(
-    Scope.provide(makeStudyClient(StudyRpc, { baseUrl: server.url }), scope)
-  );
-  const rpc = {
-    client,
-    runPromise: <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-      runTestEffect(Scope.provide(effect, scope), { timeout: testPolicy.processStartupTimeout }),
-    ago: timestamps.ago
-  };
+  if (options.firstRun) {
+    if (options.settings && Object.keys(options.settings).length > 0)
+      await client.settings.saveAppSettings({ ...settings, ...options.settings });
+  } else {
+    await client.settings.saveAppSettings({
+      ...settings,
+      ...journeySettings,
+      ...options.settings,
+      onboarded: true
+    });
 
-  await rpc.runPromise(
-    Effect.gen(function* () {
-      const settings = yield* client['settings.appSettings']({});
-
-      if (options.firstRun) {
-        if (options.settings && Object.keys(options.settings).length > 0)
-          yield* client['settings.saveAppSettings']({ ...settings, ...options.settings });
-
-        return;
-      }
-
-      yield* client['settings.saveAppSettings']({
-        ...settings,
-        ...journeySettings,
-        ...options.settings,
-        onboarded: true
+    if (!options.useDefaultNoteAppearance)
+      await client.settings.saveAppearancePreferences({
+        ...defaultAppearancePreferences,
+        noteWidth: 'comfortable'
       });
+  }
 
-      if (!options.useDefaultNoteAppearance) {
-        yield* client['settings.saveAppearancePreferences']({
-          ...defaultAppearancePreferences,
-          noteWidth: 'comfortable'
-        });
-      }
-    })
-  );
-  const creation = creationResponse();
-
-  resources.manage(creation);
-  const proxy = studyRpcProxy(server.url);
-
-  proxy['/rpc'] = creation.proxy(proxy['/rpc']!);
   const web = await preview({
     configFile: Bun.fileURLToPath(new URL('../../../vite.config.ts', import.meta.url)),
-    preview: {
-      host: '127.0.0.1',
-      port: 0,
-      strictPort: false,
-      proxy
-    }
+    preview: { host: '127.0.0.1', port: 0, strictPort: false, proxy: studyRpcProxy(app.url) }
   });
 
   resources.manage(web);
@@ -123,9 +78,8 @@ export async function openWebStack(
 
   return {
     app,
-    rpc,
+    rpc: { client, ago: timestamps.ago },
     url: `http://127.0.0.1:${address.port}`,
-    loseCreationResponse: creation.arm,
     selectChatGptRelease: (model: string) => {
       if (!chatGpt) throw new Error('No scripted ChatGPT releases configured');
 

@@ -24,13 +24,13 @@ function locatorBoard(area: string, width: number): boolean {
   return componentAreas.has(area) || dialogWidths.has(width);
 }
 
-/** Journeys titled "Parity …" compare captures with design boards. */
-export function parityWorkflow(workflow: string): boolean {
-  return workflow.startsWith('parity-');
+/** Journeys titled "Board …" compare captures with design boards. */
+export function boardWorkflow(workflow: string): boolean {
+  return workflow.startsWith('board-');
 }
 
-/** Parity journeys render at the designs' 1:1 scale and follow the emulated system theme. */
-export const paritySettings = {
+/** Board journeys render at the designs' 1:1 scale and follow the emulated system theme. */
+export const boardSettings = {
   zoomPercent: 100,
   appearance: Appearance.SYSTEM
 } as const satisfies Partial<JourneySettings>;
@@ -41,7 +41,7 @@ function boardCaptureName(board: string, theme: 'dark' | 'light' = 'dark'): stri
 }
 
 /**
- * In parity journeys each screenshot name is a design board. Screen boards set the board's
+ * In board journeys each screenshot name is a design board. Screen boards set the board's
  * viewport (and touch input for tablets and phones) and capture it; panel boards set only the
  * board's height and capture their locator target; component and dialog boards capture their
  * locator target in a desktop window at least the board's height. Boards default to the designs' dark theme.

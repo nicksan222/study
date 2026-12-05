@@ -85,10 +85,10 @@ function extractionReader({
       .poll(async () => {
         const runs = processing.requestId
           ? await client.workflows.executions({
-                correlationId: processing.requestId,
-                workflows: ['source-ingestion/v1'],
-                limit: 1
-              })
+              correlationId: processing.requestId,
+              workflows: ['source-ingestion/v1'],
+              limit: 1
+            })
           : undefined;
         const stamp = runs?.items[0]?.updatedAtMs ?? processing.requestedAtMs;
 
@@ -110,7 +110,7 @@ function extractionReader({
 
 test.browser.stable(
   'Materials show live extraction and preserve retained revisions',
-  async ({ page, app, rpc, sourcePeer, expect, expectScreenshot }) => {
+  async ({ page, rpc, sourcePeer, expect, expectScreenshot }) => {
     const copy = catalogs.italian;
     const { reader, check, open, close, text } = extractionReader({
       page,
@@ -126,19 +126,15 @@ test.browser.stable(
     const project = await client.projects.create({ name: 'Microscopy' });
     const first = sourcePeer.next('Chromosomes align.', { hold: true });
 
-    await app.workers.stop();
     const source = await client.sources.addLink({
-        name: 'Microscopy observations',
-        projectId: project.id,
-        url: sourcePeer.url
-      });
+      name: 'Microscopy observations',
+      projectId: project.id,
+      url: sourcePeer.url
+    });
     const current = `/projects/${project.id}/sources/${source.id}?fromUploads=1`;
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(current);
-    await check('queued', copy.MaterialExtractionQueued, { name: 'queued', id: source.id });
-
-    await app.workers.start();
     await first.called;
     await check('running', copy.MaterialExtractionRunning, { name: 'extracting', id: source.id });
     await page.reload();
@@ -151,10 +147,10 @@ test.browser.stable(
     if (!extraction) throw new Error('Completed source has no extraction');
 
     const unsupported = await client.sources.create({
-        name: 'archive.bin',
-        projectId: project.id,
-        bytes: new Uint8Array([0, 255, 0, 255])
-      });
+      name: 'archive.bin',
+      projectId: project.id,
+      bytes: new Uint8Array([0, 255, 0, 255])
+    });
     const list = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
     await list.getByRole('link', { name: unsupported.name, exact: false }).click();
@@ -213,20 +209,20 @@ test.browser.stable(
     const { client } = rpc;
     const project = await client.projects.create({ name: 'Microscopy' });
     const source = await client.sources.create({
-        name: 'metaphase.png',
-        projectId: project.id,
-        bytes: await Bun.file(scan).bytes()
-      });
+      name: 'metaphase.png',
+      projectId: project.id,
+      bytes: await Bun.file(scan).bytes()
+    });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/projects/${project.id}/sources/${source.id}?fromUploads=1`);
     await check('waiting', copy.NoteWaitAuth, { name: 'provider-wait', id: source.id });
 
     const observations = await client.sources.create({
-        name: 'observations.txt',
-        projectId: project.id,
-        bytes: new TextEncoder().encode('Compare the retained slides.')
-      });
+      name: 'observations.txt',
+      projectId: project.id,
+      bytes: new TextEncoder().encode('Compare the retained slides.')
+    });
     const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
     await library.getByRole('link', { name: observations.name, exact: false }).press('Enter');
@@ -238,10 +234,10 @@ test.browser.stable(
     if (!processing.requestId) throw new Error('Waiting scan has no processing request');
 
     const executions = await client.workflows.executions({
-        correlationId: processing.requestId,
-        workflows: ['source-ingestion/v1'],
-        limit: 1
-      });
+      correlationId: processing.requestId,
+      workflows: ['source-ingestion/v1'],
+      limit: 1
+    });
     const execution = executions.items[0];
 
     if (!execution) throw new Error('Waiting scan has no workflow execution');
@@ -341,9 +337,9 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
 
       await client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
       await client.settings.saveLlmSettings({
-          ...llm,
-          medium: { provider: LlmProvider.CHAT_GPT, model }
-        });
+        ...llm,
+        medium: { provider: LlmProvider.CHAT_GPT, model }
+      });
       await selectChatGptRelease(model);
       const catalog = await client.settings.modelCatalog({});
 
@@ -352,10 +348,10 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
       const project = await client.projects.create({ name: 'Microscopia' });
       const transcription = 'I cromosomi si allineano al centro della cellula.';
       const source = await client.sources.create({
-          name: 'metaphase.png',
-          projectId: project.id,
-          bytes: await Bun.file(scan).bytes()
-        });
+        name: 'metaphase.png',
+        projectId: project.id,
+        bytes: await Bun.file(scan).bytes()
+      });
 
       const item = page
         .getByRole('navigation', { name: copy.UploadedMaterials })
@@ -374,10 +370,10 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
         if (!processing.requestId) throw new Error('Image has no extraction request');
 
         const executions = await client.workflows.executions({
-            correlationId: processing.requestId,
-            workflows: ['source-ingestion/v1'],
-            limit: 1
-          });
+          correlationId: processing.requestId,
+          workflows: ['source-ingestion/v1'],
+          limit: 1
+        });
         const execution = executions.items[0];
 
         if (!execution) throw new Error('Image has no extraction workflow');

@@ -48,25 +48,25 @@ async function checkFeedbackTiming(
   expect(preferences.feedbackTiming).toBe(timing);
   await rpc.client.settings.saveQuizSettings({ ...preferences, shuffleChoices: false });
   const material = await rpc.client.materials.create({
-      title: 'Practice feedback',
-      content: {
-        kind: 'quiz',
-        questions: [
-          {
-            kind: 'true_false',
-            prompt: 'Two is prime.',
-            isTrue: true,
-            explanation: 'Two has exactly two divisors.'
-          },
-          {
-            kind: 'true_false',
-            prompt: 'Four is prime.',
-            isTrue: false,
-            explanation: 'Four has three divisors.'
-          }
-        ]
-      }
-    });
+    title: 'Practice feedback',
+    content: {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'true_false',
+          prompt: 'Two is prime.',
+          isTrue: true,
+          explanation: 'Two has exactly two divisors.'
+        },
+        {
+          kind: 'true_false',
+          prompt: 'Four is prime.',
+          isTrue: false,
+          explanation: 'Four has three divisors.'
+        }
+      ]
+    }
+  });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();
@@ -101,9 +101,9 @@ async function checkFeedbackTiming(
   await expect(page.getByRole('heading', { name: 'Four is prime.' })).toBeVisible();
   // Changing the preference must not change this attempt's captured mode.
   await rpc.client.settings.saveQuizSettings({
-      ...defaultQuizSettings,
-      feedbackTiming: timing === 'end' ? 'immediate' : 'end'
-    });
+    ...defaultQuizSettings,
+    feedbackTiming: timing === 'end' ? 'immediate' : 'end'
+  });
   await page.getByRole('radio', { name: copy.PracticeTrue, exact: false }).check();
   await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
 
@@ -207,24 +207,24 @@ test.browser.stable(
   'Practice feedback preserves question and control geometry',
   async ({ page, rpc, expect, expectScreenshot }) => {
     await rpc.client.settings.saveQuizSettings({
-        ...defaultQuizSettings,
-        feedbackTiming: 'immediate',
-        shuffleChoices: false
-      });
+      ...defaultQuizSettings,
+      feedbackTiming: 'immediate',
+      shuffleChoices: false
+    });
     const material = await rpc.client.materials.create({
-        title: 'Stable practice',
-        content: {
-          kind: 'quiz',
-          questions: [
-            {
-              kind: 'true_false',
-              prompt: 'The cell membrane regulates what enters and leaves the cell.',
-              isTrue: true,
-              explanation: 'A selectively permeable membrane controls the passage of substances.'
-            }
-          ]
-        }
-      });
+      title: 'Stable practice',
+      content: {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'true_false',
+            prompt: 'The cell membrane regulates what enters and leaves the cell.',
+            isTrue: true,
+            explanation: 'A selectively permeable membrane controls the passage of substances.'
+          }
+        ]
+      }
+    });
 
     await page.goto(`/practice/${material.id}`);
     await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();

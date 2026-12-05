@@ -34,13 +34,13 @@ test.browser.stable(
     const preferences = await rpc.client.settings.workspacePreferences({});
 
     await rpc.client.settings.saveWorkspacePreferences({
-        ...preferences,
-        autosaveIntervalSeconds: 1
-      });
+      ...preferences,
+      autosaveIntervalSeconds: 1
+    });
 
     const note = await rpc.client.notes.createUntitledNote({
-        initialMessage: { text: original, notebookBody: true }
-      });
+      initialMessage: { text: original, notebookBody: true }
+    });
 
     await page.goto(`/notes/${note.id}`);
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });

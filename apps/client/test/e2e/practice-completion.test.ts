@@ -27,30 +27,30 @@ async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'im
   const { page, rpc, expect } = context;
 
   await rpc.client.settings.saveQuizSettings({
-      ...defaultQuizSettings,
-      feedbackTiming: timing,
-      shuffleChoices: false
-    });
+    ...defaultQuizSettings,
+    feedbackTiming: timing,
+    shuffleChoices: false
+  });
   const material = await rpc.client.materials.create({
-      title: 'Cell biology practice',
-      content: {
-        kind: 'quiz',
-        questions: [
-          {
-            kind: 'true_false',
-            prompt: 'The cell membrane regulates what enters and leaves the cell.',
-            isTrue: true,
-            explanation: 'A selectively permeable membrane regulates transport.'
-          },
-          {
-            kind: 'true_false',
-            prompt: 'The nucleus stores genetic information.',
-            isTrue: true,
-            explanation: 'The nucleus contains most of the cell’s DNA.'
-          }
-        ]
-      }
-    });
+    title: 'Cell biology practice',
+    content: {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'true_false',
+          prompt: 'The cell membrane regulates what enters and leaves the cell.',
+          isTrue: true,
+          explanation: 'A selectively permeable membrane regulates transport.'
+        },
+        {
+          kind: 'true_false',
+          prompt: 'The nucleus stores genetic information.',
+          isTrue: true,
+          explanation: 'The nucleus contains most of the cell’s DNA.'
+        }
+      ]
+    }
+  });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();
@@ -100,9 +100,9 @@ async function checkSizes(context: Context, language: 'english' | 'italian', wid
   const settings = await rpc.client.settings.appSettings({});
 
   await rpc.client.settings.saveAppSettings({
-      ...settings,
-      language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
-    });
+    ...settings,
+    language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
+  });
   await page.setViewportSize({ width, height: 900 });
 
   for (const timing of ['end', 'immediate'] as const)

@@ -39,7 +39,7 @@ async function flashcardSession(
 }
 
 test.browser.stable(
-  'Parity practice flashcards',
+  'Board practice flashcards',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const main = page.getByRole('main');
 
@@ -73,7 +73,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice flashcards handheld',
+  'Board practice flashcards handheld',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const main = page.getByRole('main');
 
@@ -136,7 +136,7 @@ async function studyNotes({ rpc }: Pick<Context, 'rpc'>) {
 }
 
 test.browser.stable(
-  'Parity practice study notes list',
+  'Board practice study notes list',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const { project } = await studyNotes({ rpc });
 
@@ -164,7 +164,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice study notes',
+  'Board practice study notes',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const { project, cellDivision } = await studyNotes({ rpc });
 

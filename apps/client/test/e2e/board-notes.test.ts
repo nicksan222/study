@@ -8,7 +8,7 @@ test.browser.use({ aiEnabled: true });
 const copy = catalogs.english;
 
 test.browser.stable(
-  'Parity notes with content',
+  'Board notes with content',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     await page.goto((await seedBiology({ rpc, study })).path);
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -56,7 +56,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes sidebar search',
+  'Board notes sidebar search',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     await page.goto((await seedBiology({ rpc, study })).path);
     const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
@@ -80,7 +80,7 @@ test.browser.stable(
   }
 );
 
-test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScreenshot }) => {
+test.browser.stable('Board notes empty', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const note = await rpc.client.notes.createUntitledNote({ project: project.id });
 
@@ -107,7 +107,7 @@ test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScre
 });
 
 test.browser.stable(
-  'Parity notes actions',
+  'Board notes actions',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     const { noteId, path } = await seedBiology({ rpc, study });
     const text = 'Fermentation regenerates NAD+ when oxygen is missing.';
@@ -149,7 +149,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes edit source',
+  'Board notes edit source',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     await page.goto((await seedBiology({ rpc, study })).path);
     const toggle = page.getByRole('button', { name: copy.NoteActions });
@@ -197,7 +197,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes item actions',
+  'Board notes item actions',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     study.notes.connectAccount();
     const project = await rpc.client.projects.create({ name: 'Biology' });
@@ -235,66 +235,63 @@ test.browser.stable(
   }
 );
 
-test.browser.stable(
-  'Parity notes pages',
-  async ({ page, rpc, study, expect, expectScreenshot }) => {
-    await page.goto((await seedBiology({ rpc, study })).path);
-    const toggle = page.getByRole('button', { name: copy.NoteActions });
-    const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
+test.browser.stable('Board notes pages', async ({ page, rpc, study, expect, expectScreenshot }) => {
+  await page.goto((await seedBiology({ rpc, study })).path);
+  const toggle = page.getByRole('button', { name: copy.NoteActions });
+  const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
 
-    await toggle.click();
-    await card.getByRole('button', { name: copy.NoteHistory }).click();
-    const back = page.getByRole('button', { name: copy.NoteBackToEditor });
-    const first = page.locator('.chat-message').first();
+  await toggle.click();
+  await card.getByRole('button', { name: copy.NoteHistory }).click();
+  const back = page.getByRole('button', { name: copy.NoteBackToEditor });
+  const first = page.locator('.chat-message').first();
 
-    await expect(back).toBeVisible();
-    await toggle.click();
-    await expect(card).toBeVisible();
-    await first.getByRole('heading', { name: 'Glycolysis overview' }).hover();
+  await expect(back).toBeVisible();
+  await toggle.click();
+  await expect(card).toBeVisible();
+  await first.getByRole('heading', { name: 'Glycolysis overview' }).hover();
 
-    await expectScreenshot('NotesPages', {
-      target: 'viewport',
-      ready: () => expect(back).toBeVisible()
-    });
-    await expectScreenshot('NotesPages', {
-      target: 'viewport',
-      theme: 'light',
-      ready: () => expect(back).toBeVisible()
-    });
-    await toggle.click();
-    await expect(card).toBeHidden();
-    await expectScreenshot('NotesPagesTablet', {
-      target: 'viewport',
-      ready: async () => {
-        await first.getByRole('heading', { name: 'Glycolysis overview' }).click();
-        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
-          'opacity',
-          '1'
-        );
-        await expect(back).toBeVisible();
-      }
-    });
-    await expectScreenshot('NotesPagesPhone', {
-      target: 'viewport',
-      ready: async () => {
-        await first.locator('..').blur();
-        await back.hover();
-        await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
-          'opacity',
-          '0'
-        );
-        await expect(back).toBeVisible();
-      }
-    });
-  }
-);
+  await expectScreenshot('NotesPages', {
+    target: 'viewport',
+    ready: () => expect(back).toBeVisible()
+  });
+  await expectScreenshot('NotesPages', {
+    target: 'viewport',
+    theme: 'light',
+    ready: () => expect(back).toBeVisible()
+  });
+  await toggle.click();
+  await expect(card).toBeHidden();
+  await expectScreenshot('NotesPagesTablet', {
+    target: 'viewport',
+    ready: async () => {
+      await first.getByRole('heading', { name: 'Glycolysis overview' }).click();
+      await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+        'opacity',
+        '1'
+      );
+      await expect(back).toBeVisible();
+    }
+  });
+  await expectScreenshot('NotesPagesPhone', {
+    target: 'viewport',
+    ready: async () => {
+      await first.locator('..').blur();
+      await back.hover();
+      await expect(first.getByRole('group', { name: copy.NoteItemActions })).toHaveCSS(
+        'opacity',
+        '0'
+      );
+      await expect(back).toBeVisible();
+    }
+  });
+});
 
 test.browser.stable(
-  'Parity notes loading',
+  'Board notes loading',
   async ({ page, rpc, study, liveReads, expect, expectScreenshot }) => {
     const { path } = await seedBiology({ rpc, study });
 
-    liveReads.withhold('notes.note');
+    liveReads.withhold('notes.get');
     await page.goto(path);
     const opening = page
       .getByRole('main')
@@ -322,7 +319,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes error',
+  'Board notes error',
   async ({ page, rpc, study, failRowReads, expect, expectScreenshot }) => {
     const { projectId, noteId } = await seedBiology(
       { rpc, study },

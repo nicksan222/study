@@ -147,10 +147,10 @@ test.browser.stable(
     for (const format of formats) {
       const { name, path } = materialFormats[format];
       const source = await rpc.client.sources.create({
-          projectId: project.id,
-          name,
-          bytes: await Bun.file(path).bytes()
-        });
+        projectId: project.id,
+        name,
+        bytes: await Bun.file(path).bytes()
+      });
 
       sources.set(format, `/projects/${project.id}/sources/${source.id}?fromUploads=1`);
     }
@@ -161,11 +161,11 @@ test.browser.stable(
 
     const setup = async (viewport: typeof desktop, appearance: Appearance) => {
       await rpc.client.settings.saveAppSettings({
-          ...settings,
-          appearance,
-          zoomPercent: viewport === phone ? 100 : settings.zoomPercent,
-          language: Language.ITALIAN
-        });
+        ...settings,
+        appearance,
+        zoomPercent: viewport === phone ? 100 : settings.zoomPercent,
+        language: Language.ITALIAN
+      });
       await page.setViewportSize(viewport);
       await page.goto(sources.get('docx')!);
     };

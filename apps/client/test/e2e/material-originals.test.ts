@@ -52,10 +52,7 @@ const localFiles = [
   }
 ];
 
-const fixtureDirectory = new URL(
-  '../../../server/src/features/sources/decoders/fixtures/',
-  import.meta.url
-);
+const fixtureDirectory = new URL('../../../server/src/sources/decoders/fixtures/', import.meta.url);
 
 test.browser.stable(
   'Materials retain distinct originals when extraction is unavailable',
@@ -77,9 +74,7 @@ test.browser.stable(
     const sources = [];
 
     for (const { name, bytes } of originals)
-      sources.push(
-        await rpc.client.sources.create({ name, bytes, projectId: project.id })
-      );
+      sources.push(await rpc.client.sources.create({ name, bytes, projectId: project.id }));
 
     await page.goto(`/projects/${project.id}/uploads`);
     const library = page.getByRole('navigation', { name: copy.UploadedMaterials });

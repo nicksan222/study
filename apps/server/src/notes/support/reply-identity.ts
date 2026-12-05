@@ -2,7 +2,10 @@ import { NoteMode } from '@study/contracts';
 import type {
   PublishReplyInput,
   ReplyRequest,
-  ReplySnapshot, RunPreferences, VersionId } from '@study/contracts';
+  ReplySnapshot,
+  RunPreferences,
+  VersionId
+} from '@study/contracts';
 import type { note_reply_requests, notes } from '@study/db';
 import { and, eq, message_versions, messages } from '@study/db';
 import { text } from '@study/localization';

@@ -16,7 +16,6 @@
     "e2e:desktop": "bun test/e2e/harness/desktop.ts"
   },
   "dependencies": {
-    "@effect/atom-react": "4.0.7",
     "@fontsource-variable/inter": "^5.3.0",
     "@orpc/client": "1.17.3",
     "@orpc/contract": "1.17.3",
@@ -32,14 +31,12 @@
     "@tanstack/react-router": "^1.170.46",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-opener": "^2.7.2",
-    "effect": "4.0.7",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-pdf": "11.1.0"
   },
   "devDependencies": {
-    "@effect/platform-bun": "4.0.7",
     "@orpc/server": "1.17.3",
     "@study/db": "*",
     "@study/testing": "*",

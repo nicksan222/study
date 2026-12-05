@@ -4,7 +4,7 @@ import {
   gradeInputSchema,
   gradeOutputSchema
 } from '@study/contracts';
-import type { materialQuestionInputSchema } from '@study/contracts';
+import type { MaterialQuestionInput } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -15,7 +15,7 @@ type BrowserContext = Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai'
 
 type Copy = (typeof catalogs)['english' | 'italian'];
 
-type Question = typeof materialQuestionInputSchema.Type;
+type Question = MaterialQuestionInput;
 
 type Outcome = 'correct' | 'incorrect' | 'partly';
 
@@ -108,7 +108,7 @@ async function fillText(
 
   const grading = ai.next(
     {
-      id: 'learning-grade',
+      id: 'learning.grade',
       input: gradeInputSchema,
       output: gradeOutputSchema,
       mode: 'object'
@@ -213,9 +213,9 @@ async function verifyGeometry(
   const settings = await rpc.client.settings.appSettings({});
 
   await rpc.client.settings.saveAppSettings({
-      ...settings,
-      language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
-    });
+    ...settings,
+    language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
+  });
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: motion });
 
@@ -223,10 +223,10 @@ async function verifyGeometry(
     cases.map((item) => ({ timing, ...item }))
   )) {
     await rpc.client.settings.saveQuizSettings({
-        ...defaultQuizSettings,
-        feedbackTiming: timing,
-        shuffleChoices: false
-      });
+      ...defaultQuizSettings,
+      feedbackTiming: timing,
+      shuffleChoices: false
+    });
 
     const context = `${language}/${width}/${motion}/${timing}/${question.kind}/${outcome}`;
 
@@ -243,9 +243,9 @@ async function verifyCase(
   context: string
 ) {
   const material = await rpc.client.materials.create({
-      title: context,
-      content: { kind: 'quiz', questions: [question] }
-    });
+    title: context,
+    content: { kind: 'quiz', questions: [question] }
+  });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();

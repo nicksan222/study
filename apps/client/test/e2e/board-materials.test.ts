@@ -104,7 +104,7 @@ async function fixture(format: keyof typeof materialFormats) {
 }
 
 async function addMaterial(rpc: Rpc, projectId: ProjectId, name: string, bytes: Uint8Array) {
-  return rpc.client.sources.create({ projectId, name, bytes });
+  return rpc.client.sources.create({ projectId, name, bytes: new Uint8Array(bytes) });
 }
 
 /** The boards' sidebar lists the same four Biology materials, newest first. */
@@ -154,7 +154,7 @@ async function biologyLibrary(
 }
 
 test.browser.stable(
-  'Parity materials markdown preview',
+  'Board materials markdown preview',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc);
     const reader = page.locator('[data-materials-reader]');
@@ -183,7 +183,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials inline editor',
+  'Board materials inline editor',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc);
     const contents = page.getByRole('textbox', { name: copy.MaterialFileContents });
@@ -214,7 +214,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials version history',
+  'Board materials version history',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc);
     const history = page.getByRole('dialog', { name: copy.ReaderHistory });
@@ -237,7 +237,7 @@ test.browser.stable(
   }
 );
 
-test.browser.describe('Parity materials read by the model', () => {
+test.browser.describe('Board materials read by the model', () => {
   const model = 'gpt-6.1-sol';
 
   test.browser.use({
@@ -245,7 +245,7 @@ test.browser.describe('Parity materials read by the model', () => {
   });
 
   test.browser.stable(
-    'Parity materials PDF original',
+    'Board materials PDF original',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
       const llm = await rpc.client.settings.llmSettings({});
       const chatGpt = { provider: LlmProvider.CHAT_GPT, model };
@@ -312,7 +312,7 @@ test.browser.describe('Parity materials read by the model', () => {
 });
 
 test.browser.stable(
-  'Parity materials extracted table text',
+  'Board materials extracted table text',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc, {
       name: 'Cell counts.csv',
@@ -341,7 +341,7 @@ test.browser.stable(
   }
 );
 
-test.browser.describe('Parity materials transcription states', () => {
+test.browser.describe('Board materials transcription states', () => {
   const model = 'gpt-6.1-sol';
   let slidesRead = Promise.withResolvers<void>();
   let slidesReleased = Promise.withResolvers<void>();
@@ -375,7 +375,7 @@ test.browser.describe('Parity materials transcription states', () => {
   test.browser.afterEach(() => slidesReleased.resolve());
 
   test.browser.stable(
-    'Parity materials extracting',
+    'Board materials extracting',
     async ({ page, rpc, expect, expectScreenshot }) => {
       const library = await biologyLibrary(rpc, undefined, undefined, {
         slides: { name: 'Lecture 8 slides.pdf', bytes: cellDivisionPdf() }
@@ -433,7 +433,7 @@ test.browser.describe('Parity materials transcription states', () => {
   );
 
   test.browser.stable(
-    'Parity materials extraction failed',
+    'Board materials extraction failed',
     async ({ page, rpc, expect, expectScreenshot }) => {
       const library = await biologyLibrary(rpc, undefined, undefined, { scan: labReportPdf() });
       const reader = page.locator('[data-materials-reader]');
@@ -478,7 +478,7 @@ test.browser.describe('Parity materials transcription states', () => {
   );
 });
 
-test.browser.stable('Parity materials empty', async ({ page, rpc, expect, expectScreenshot }) => {
+test.browser.stable('Board materials empty', async ({ page, rpc, expect, expectScreenshot }) => {
   const project = await rpc.client.projects.create({ name: 'Biology' });
 
   await page.goto(`/uploads?project=${project.id}`);
@@ -506,7 +506,7 @@ test.browser.stable('Parity materials empty', async ({ page, rpc, expect, expect
 });
 
 test.browser.stable(
-  'Parity materials loading',
+  'Board materials loading',
   async ({ page, rpc, liveReads, expect, expectScreenshot }) => {
     const library = await biologyLibrary(rpc, undefined, lecturePdf());
     // The page's socket holds the query for the original's bytes until the boards are captured.
@@ -608,7 +608,7 @@ async function openFormat(
 }
 
 test.browser.stable(
-  'Parity materials image original',
+  'Board materials image original',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[0]);
 
@@ -633,7 +633,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials slides extracted text',
+  'Board materials slides extracted text',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[1]);
 
@@ -658,7 +658,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials document extracted text',
+  'Board materials document extracted text',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[2]);
 
@@ -683,7 +683,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials spreadsheet extracted text',
+  'Board materials spreadsheet extracted text',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[3]);
 
@@ -708,7 +708,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials CSV preview',
+  'Board materials CSV preview',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[4]);
 
@@ -733,7 +733,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials code preview',
+  'Board materials code preview',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[5]);
 
@@ -758,7 +758,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials audio transcript',
+  'Board materials audio transcript',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[6]);
 
@@ -783,7 +783,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials video original',
+  'Board materials video original',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[7]);
 
@@ -808,7 +808,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity materials archive original only',
+  'Board materials archive original only',
   async ({ page, rpc, expect, expectScreenshot }) => {
     const visible = await openFormat({ page, rpc, expect }, formatScreens[8]);
 
@@ -832,7 +832,7 @@ test.browser.stable(
   }
 );
 
-test.browser.describe('Parity materials image reading', () => {
+test.browser.describe('Board materials image reading', () => {
   const model = 'gpt-6.1-sol';
   const reply = Promise.withResolvers<string>();
   const requested = Promise.withResolvers<void>();
@@ -853,14 +853,14 @@ test.browser.describe('Parity materials image reading', () => {
   });
 
   test.browser.stable(
-    'Parity materials image extraction in progress',
+    'Board materials image extraction in progress',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
       const llm = await rpc.client.settings.llmSettings({});
 
       await rpc.client.settings.saveLlmSettings({
-          ...llm,
-          medium: { provider: LlmProvider.CHAT_GPT, model }
-        });
+        ...llm,
+        medium: { provider: LlmProvider.CHAT_GPT, model }
+      });
       await selectChatGptRelease(model);
       const library = await biologyLibrary(rpc, {
         name: 'Mitosis diagram.png',
@@ -903,14 +903,14 @@ test.browser.describe('Parity materials image reading', () => {
   );
 
   test.browser.stable(
-    'Parity materials image extracted text',
+    'Board materials image extracted text',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
       const llm = await rpc.client.settings.llmSettings({});
 
       await rpc.client.settings.saveLlmSettings({
-          ...llm,
-          medium: { provider: LlmProvider.CHAT_GPT, model }
-        });
+        ...llm,
+        medium: { provider: LlmProvider.CHAT_GPT, model }
+      });
       await selectChatGptRelease(model);
       // This reading needs no held reply, so the model answers as soon as it is asked.
       reply.resolve(mitosisReading);

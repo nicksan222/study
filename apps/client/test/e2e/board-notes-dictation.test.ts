@@ -44,7 +44,7 @@ async function openDictationNote({
 }
 
 test.browser.stable(
-  'Parity notes dictating',
+  'Board notes dictating',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
     await rpc.client.voice.install({});
     const { editor, toggle, card } = await openDictationNote({ page, rpc, study, expect });
@@ -72,7 +72,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes transcribing',
+  'Board notes transcribing',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
     await rpc.client.voice.install({});
     const { editor, toggle, card } = await openDictationNote({ page, rpc, study, expect });
@@ -105,7 +105,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes transcription failed',
+  'Board notes transcription failed',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
     await rpc.client.voice.install({});
     const { toggle, card } = await openDictationNote({ page, rpc, study, expect });
@@ -143,7 +143,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity notes dictation download',
+  'Board notes dictation download',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     const { toggle, card } = await openDictationNote({ page, rpc, study, expect });
 

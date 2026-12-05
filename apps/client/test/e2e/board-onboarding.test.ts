@@ -14,7 +14,7 @@ async function advance(page: Page, from: readonly string[]) {
       .click();
 }
 
-test.browser.stable('Parity onboarding welcome', async ({ page, expect, expectScreenshot }) => {
+test.browser.stable('Board onboarding welcome', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   const language = page
     .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
@@ -39,7 +39,7 @@ test.browser.stable('Parity onboarding welcome', async ({ page, expect, expectSc
   });
 });
 
-test.browser.stable('Parity onboarding subjects', async ({ page, expect, expectScreenshot }) => {
+test.browser.stable('Board onboarding subjects', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   await advance(page, [
     copy.OnboardingWelcomeTitle,
@@ -70,7 +70,7 @@ test.browser.stable('Parity onboarding subjects', async ({ page, expect, expectS
   });
 });
 
-test.browser.stable('Parity onboarding provider', async ({ page, expect, expectScreenshot }) => {
+test.browser.stable('Board onboarding provider', async ({ page, expect, expectScreenshot }) => {
   await page.goto('/notes');
   await advance(page, [
     copy.OnboardingWelcomeTitle,

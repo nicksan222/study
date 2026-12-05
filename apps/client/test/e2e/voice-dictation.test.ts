@@ -21,7 +21,9 @@ async function openNotebook(
   { page, rpc, expect }: Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>,
   content: string
 ) {
-  const note = await rpc.client.notes.createUntitledNote({ initialMessage: { text: content, sourceIds: [] } });
+  const note = await rpc.client.notes.createUntitledNote({
+    initialMessage: { text: content, sourceIds: [] }
+  });
 
   await page.goto(`/notes/${note.id}`);
   const body = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -278,10 +280,10 @@ test.browser.stable(
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
     await rpc.client.voice.install({});
     await rpc.client.settings.saveVoiceSettings({
-        filterSilence: true,
-        chunkSeconds: 10,
-        denoise: true
-      });
+      filterSilence: true,
+      chunkSeconds: 10,
+      denoise: true
+    });
     await page.setViewportSize({ width: 1280, height: 800 });
     const draft = 'Field notes.';
     const firstText = 'The river rose overnight.';
@@ -498,19 +500,19 @@ test.browser.describe('Practice dictation', () => {
       const reference = 'A nucleus.';
       const finalAnswer = 'A eukaryotic cell contains a nucleus.';
       const material = await rpc.client.materials.create({
-          title: 'Cell structure',
-          content: {
-            kind: 'quiz',
-            questions: [
-              {
-                kind: 'open',
-                prompt,
-                referenceAnswer: reference,
-                explanation: 'The nucleus contains the cell’s genetic material.'
-              }
-            ]
-          }
-        });
+        title: 'Cell structure',
+        content: {
+          kind: 'quiz',
+          questions: [
+            {
+              kind: 'open',
+              prompt,
+              referenceAnswer: reference,
+              explanation: 'The nucleus contains the cell’s genetic material.'
+            }
+          ]
+        }
+      });
 
       await page.setViewportSize({ width: 1100, height: 850 });
       await page.goto(`/practice/${material.id}`);
@@ -560,7 +562,7 @@ test.browser.describe('Practice dictation', () => {
 
       const grading = ai.next(
         {
-          id: 'learning-grade',
+          id: 'learning.grade',
           input: gradeInputSchema,
           output: gradeOutputSchema,
           mode: 'object'

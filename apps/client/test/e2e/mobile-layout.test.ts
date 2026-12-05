@@ -100,34 +100,34 @@ test.browser.stable(
       main.getByRole('heading', { level: 2, name, exact: true });
 
     const quiz = await rpc.client.materials.create({
-        title: 'Chromosome check',
-        projectId: project.id,
-        content: {
-          kind: 'quiz',
-          questions: [
-            {
-              kind: 'true_false',
-              prompt: 'Mitosis produces two daughter cells.',
-              isTrue: true,
-              explanation: 'Each daughter cell receives the same number of chromosomes.'
-            }
-          ]
-        }
-      });
+      title: 'Chromosome check',
+      projectId: project.id,
+      content: {
+        kind: 'quiz',
+        questions: [
+          {
+            kind: 'true_false',
+            prompt: 'Mitosis produces two daughter cells.',
+            isTrue: true,
+            explanation: 'Each daughter cell receives the same number of chromosomes.'
+          }
+        ]
+      }
+    });
     const deck = await rpc.client.materials.create({
-        title: 'Cell division cards',
-        projectId: project.id,
-        content: {
-          kind: 'flashcards',
-          cards: [{ front: 'How many daughter cells?', back: 'Two.' }]
-        }
-      });
+      title: 'Cell division cards',
+      projectId: project.id,
+      content: {
+        kind: 'flashcards',
+        cards: [{ front: 'How many daughter cells?', back: 'Two.' }]
+      }
+    });
     const sourceText = 'Chromosomes carry genetic information.';
     const source = await rpc.client.sources.create({
-        name: 'Study reference.txt',
-        bytes: new TextEncoder().encode(sourceText),
-        projectId: project.id
-      });
+      name: 'Study reference.txt',
+      bytes: new TextEncoder().encode(sourceText),
+      projectId: project.id
+    });
 
     expect(settings.zoomPercent).toBe(125);
     await capture(

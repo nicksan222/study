@@ -8,8 +8,8 @@ test.browser.stable(
   async ({ page, rpc, expect, expectScreenshot, expectAccessibility }) => {
     const original = 'Willowbank survey\n\nMeasure the river beside the footbridge.';
     const note = await rpc.client.notes.createUntitledNote({
-        initialMessage: { text: original, sourceIds: [] }
-      });
+      initialMessage: { text: original, sourceIds: [] }
+    });
 
     await page.goto('/notes');
     const search = page.getByRole('searchbox', { name: copy.Search, exact: true });

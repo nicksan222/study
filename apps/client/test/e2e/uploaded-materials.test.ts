@@ -19,17 +19,17 @@ test.browser.stable(
     const project = await rpc.client.projects.create({ name: 'Ecology' });
     const other = await rpc.client.projects.create({ name: 'Geometry' });
     const attachment = await rpc.client.sources.create({
-        name: 'river-notebook.md',
-        bytes: new TextEncoder().encode(content),
-        projectId: null
-      });
+      name: 'river-notebook.md',
+      bytes: new TextEncoder().encode(content),
+      projectId: null
+    });
 
     const [note] = await Promise.all(
       ['First field notebook', 'Second field notebook'].map((text) =>
         rpc.client.notes.createUntitledNote({
-            project: project.id,
-            initialMessage: { text, sourceIds: [attachment.id] }
-          })
+          project: project.id,
+          initialMessage: { text, sourceIds: [attachment.id] }
+        })
       )
     );
 
@@ -148,10 +148,10 @@ test.browser.stable(
     await expect(page.locator('[data-materials-reader] strong')).toHaveText('trees');
 
     const unassigned = await rpc.client.sources.create({
-        name: 'unassigned.md',
-        bytes: new TextEncoder().encode(content),
-        projectId: null
-      });
+      name: 'unassigned.md',
+      bytes: new TextEncoder().encode(content),
+      projectId: null
+    });
 
     await page.goto('/notes');
     await materials.click();
@@ -207,10 +207,10 @@ test.browser.stable(
     ].join('\r\n');
     const bytes = new TextEncoder().encode(original);
     const file = await rpc.client.sources.create({
-        projectId: subject.id,
-        name: 'lecture.md',
-        bytes
-      });
+      projectId: subject.id,
+      name: 'lecture.md',
+      bytes
+    });
 
     await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
     const reader = page.locator('[data-materials-reader]');
@@ -279,10 +279,10 @@ test.browser.stable(
     const original = '# First draft\r\n\r\nWritten during class.';
     const bytes = new TextEncoder().encode(original);
     const file = await rpc.client.sources.create({
-        projectId: subject.id,
-        name: 'lecture.md',
-        bytes
-      });
+      projectId: subject.id,
+      name: 'lecture.md',
+      bytes
+    });
 
     await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
     await page.getByRole('button', { name: 'Edit file', exact: true }).click();
@@ -328,10 +328,10 @@ test.browser.stable(
     );
     const deck = await Bun.file(new URL('phases.pptx', dataFixtures)).bytes();
     const presentation = await rpc.client.sources.create({
-        projectId: project.id,
-        name: 'lecture.pptx',
-        bytes: deck
-      });
+      projectId: project.id,
+      name: 'lecture.pptx',
+      bytes: deck
+    });
 
     const presentationRoute = `/projects/${project.id}/sources/${presentation.id}?fromUploads=1`;
 

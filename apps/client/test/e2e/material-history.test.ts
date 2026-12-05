@@ -56,10 +56,10 @@ test.browser.stable(
       ].join('\n\n');
 
       await rpc.client.sources.create({
-          name: file.name,
-          bytes: new TextEncoder().encode(markdown),
-          projectId: project.id
-        });
+        name: file.name,
+        bytes: new TextEncoder().encode(markdown),
+        projectId: project.id
+      });
     }
 
     await page.goto(uploads);

@@ -1,8 +1,7 @@
 import { plainBlock, replyInputSchema, replyOutputSchema, StudyError } from '@study/contracts';
+import type { JsonValue } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
-import { Effect, Stream } from 'effect';
-import type { Schema } from 'effect';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
 
@@ -12,7 +11,7 @@ test.browser.use({ aiEnabled: true });
 
 type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
 
-const assistant = { id: 'assistant', input: replyInputSchema, output: replyOutputSchema };
+const assistant = { id: 'notes.assistant', input: replyInputSchema, output: replyOutputSchema };
 
 const settingsQuestion =
   'Set my new cards per day to 20 and tell me how many flashcards are due today.';
@@ -43,15 +42,24 @@ const earlier = [
 const asked = (content: string) => ({ messages: [{ role: 'user' as const, content }] });
 
 /** Resolves once the reply workflow of an Assistant request has committed its result. */
-function replied(rpc: Context['rpc'], requestId: string) {
-  return rpc.runPromise(
-    rpc.client['workflows.agentProgress.live']({ correlationId: requestId }).pipe(
-      Stream.filter((frame) => frame._tag === 'Snapshot'),
-      Stream.mapEffect((frame) => Effect.fromResult(frame.result)),
-      Stream.filter((runs) => runs.some((run) => run.executionStatus === 'completed')),
-      Stream.runHead
-    )
-  );
+async function replied(rpc: Context['rpc'], requestId: string) {
+  const subscription = new AbortController();
+  const completed = async () =>
+    (await rpc.client.workflows.agentProgress({ correlationId: requestId })).some(
+      (run) => run.executionStatus === 'completed'
+    );
+
+  try {
+    const changes = await rpc.client.system.changes({}, { signal: subscription.signal });
+
+    if (await completed()) return;
+
+    for await (const _change of changes) if (await completed()) return;
+
+    throw new Error('Changes ended before the Assistant reply committed');
+  } finally {
+    subscription.abort();
+  }
 }
 
 type Held = { readonly called: Promise<unknown>; readonly release: () => void };
@@ -88,8 +96,7 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
     'Glycolysis splits glucose into two pyruvate in the cytoplasm.'
   ]);
 
-  for (const name of ['Chemistry', 'Physics'])
-    await rpc.client.projects.create({ name });
+  for (const name of ['Chemistry', 'Physics']) await rpc.client.projects.create({ name });
 
   for (const chat of earlier) {
     await rpc.ago(chat.daysAgo * day, async () => {
@@ -97,10 +104,10 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
 
       ai.next(assistant, { input: asked(chat.question), output: chat.answer });
       const ask = await rpc.client.notes.assistantAsk({
-          noteId: note.id,
-          text: chat.question,
-          intentKey: crypto.randomUUID()
-        });
+        noteId: note.id,
+        text: chat.question,
+        intentKey: crypto.randomUUID()
+      });
 
       await replied(rpc, ask.requestId);
       await rpc.client.notes.rename({ id: note.id, title: chat.title });
@@ -134,7 +141,7 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
 }
 
 test.browser.stable(
-  'Parity assistant reply',
+  'Board assistant reply',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
@@ -186,7 +193,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant thinking',
+  'Board assistant thinking',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
     const thinking = ai.next(assistant, {
@@ -229,7 +236,7 @@ const summaryReply =
 function summaryTools(
   chat: { project: { id: unknown }; lecture: { id: unknown } },
   held: boolean
-): { name: string; params: Schema.Json; hold?: boolean }[] {
+): { name: string; params: JsonValue; hold?: boolean }[] {
   return [
     { name: 'read_page', params: { id: String(chat.lecture.id) } },
     {
@@ -267,7 +274,7 @@ function summaryTools(
 }
 
 test.browser.stable(
-  'Parity assistant working',
+  'Board assistant working',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
     const reply = ai.next(assistant, {
@@ -304,7 +311,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant sources',
+  'Board assistant sources',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
@@ -342,7 +349,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant tool failed',
+  'Board assistant tool failed',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
     const question = 'Summarize Lecture 8 slides.pptx into a page.';
@@ -381,7 +388,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant setup',
+  'Board assistant setup',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
@@ -414,7 +421,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant reply error',
+  'Board assistant reply error',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
@@ -452,7 +459,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant loading',
+  'Board assistant loading',
   async ({ page, rpc, study, ai, expect, expectScreenshot, liveReads }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
@@ -484,7 +491,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity assistant empty',
+  'Board assistant empty',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 

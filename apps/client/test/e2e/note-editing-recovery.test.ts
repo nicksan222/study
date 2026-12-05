@@ -17,8 +17,8 @@ test.browser.stable(
       (_, index) => `Observation ${index + 1}: retain the complete river survey and its evidence.`
     ).join('\n\n');
     const note = await rpc.client.notes.createUntitledNote({
-        initialMessage: { text: original, sourceIds: [] }
-      });
+      initialMessage: { text: original, sourceIds: [] }
+    });
 
     await page.goto('/notes/' + String(note.id));
     await openHistory(page);
@@ -66,12 +66,12 @@ test.browser.stable(
     const note = await rpc.client.notes.createUntitledNote({});
 
     await rpc.client.notes.postMessage({
-        noteId: note.id,
-        format: 'document',
-        requestReply: false,
-        text: '# River garden\n\nKeep the complete survey evidence',
-        sourceIds: []
-      });
+      noteId: note.id,
+      format: 'document',
+      requestReply: false,
+      text: '# River garden\n\nKeep the complete survey evidence',
+      sourceIds: []
+    });
     await page.goto('/notes/' + String(note.id));
     await openHistory(page);
     const card = page.locator('.workspace-desk-page').filter({ hasText: 'River garden' });

@@ -35,7 +35,7 @@ export type ExpectScreenshot = (
     zoomPercent?: number;
     /** Keep intentional focus snapshots; otherwise normalize only passive notebook entry focus. */
     focus?: 'preserve';
-    /** Parity journeys only: the board theme to emulate; defaults to dark. */
+    /** Board journeys only: the board theme to emulate; defaults to dark. */
     theme?: 'dark' | 'light';
   }
 ) => Promise<void>;

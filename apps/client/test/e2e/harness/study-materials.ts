@@ -75,18 +75,14 @@ function candidateOf(output: AgentOutput<MaterialAgent>): MaterialContentInput {
 
 /** Only credentials are synthetic; every notebook operation uses application services. */
 function connectStudyAccount(app: TestApp) {
-  app
-    .get(DatabaseService)
-    .transaction(['auth'], (tx) =>
-      app
-        .get(AuthRepository)
-        .saveAccount(tx, {
-          subject: 'e2e-student',
-          clientId: 'e2e',
-          refreshToken: 'e2e',
-          sharing: true
-        })
-    );
+  app.get(DatabaseService).transaction(['auth'], (tx) =>
+    app.get(AuthRepository).saveAccount(tx, {
+      subject: 'e2e-student',
+      clientId: 'e2e',
+      refreshToken: 'e2e',
+      sharing: true
+    })
+  );
 }
 
 /** A named notebook, so unrelated automatic notebook naming never runs. */
@@ -231,7 +227,9 @@ export function createStudyMaterials(app: TestApp, ai: AiMock) {
 
   function expectPlan(target: MaterialAgent, task: string, history: MaterialGenerationHistory) {
     const kind =
-      target.id === 'materials.quiz-titled' || target.id === 'materials.quiz' ? 'quiz' : 'flashcards';
+      target.id === 'materials.quiz-titled' || target.id === 'materials.quiz'
+        ? 'quiz'
+        : 'flashcards';
 
     ai.next(planner, { input: { kind, request: task, history }, output: generationTestPlan });
 
@@ -307,7 +305,12 @@ export function createStudyMaterials(app: TestApp, ai: AiMock) {
     );
     const repair = ai.next<MaterialAgent>(target, {
       input: {
-        prompt: materialGenerationPrompt(options.input.prompt, generationTestPlan, history, feedback)
+        prompt: materialGenerationPrompt(
+          options.input.prompt,
+          generationTestPlan,
+          history,
+          feedback
+        )
       },
       output: options.repair,
       hold: true
@@ -336,7 +339,11 @@ export function createStudyMaterials(app: TestApp, ai: AiMock) {
     });
   }
 
-  function contextInputs(fixture: StudyFixture, title: string, stage: 'plan' | 'candidate' = 'plan') {
+  function contextInputs(
+    fixture: StudyFixture,
+    title: string,
+    stage: 'plan' | 'candidate' = 'plan'
+  ) {
     const plan = planSourcePassages({
       selection: { mode: 'complete' },
       referenceSchema: contentInputSchema,

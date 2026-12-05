@@ -23,10 +23,10 @@ async function quizSession(
   const { project, quiz: material } = await biologyLibrary(rpc, study.notes, { second: 'yield' });
 
   await rpc.client.settings.saveQuizSettings({
-      ...defaultQuizSettings,
-      feedbackTiming: 'immediate',
-      shuffleChoices: false
-    });
+    ...defaultQuizSettings,
+    feedbackTiming: 'immediate',
+    shuffleChoices: false
+  });
   const submit = page.getByRole('button', { name: copy.SubmitAnswer, exact: true });
   const next = page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true });
 
@@ -46,7 +46,7 @@ async function quizSession(
   await expect(submit).toBeEnabled();
   await at.written();
   const grading = ai.next(
-    { id: 'learning-grade', input: gradeInputSchema, output: gradeOutputSchema, mode: 'object' },
+    { id: 'learning.grade', input: gradeInputSchema, output: gradeOutputSchema, mode: 'object' },
     {
       input: {
         prompt: JSON.stringify({
@@ -72,7 +72,7 @@ async function quizSession(
 }
 
 test.browser.stable(
-  'Parity practice quiz overview',
+  'Board practice quiz overview',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
     const library = await biologyLibrary(rpc, study.notes);
     const { project, inputs, quiz: material } = library;
@@ -120,11 +120,11 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice loading',
+  'Board practice loading',
   async ({ page, expect, rpc, study, liveReads, expectScreenshot }) => {
     const { project, quiz: material } = await biologyLibrary(rpc, study.notes);
 
-    liveReads.withhold('materials.material');
+    liveReads.withhold('materials.get');
     await page.goto(`/practice/${material.id}?project=${project.id}`);
     const opening = page
       .getByRole('main')
@@ -151,7 +151,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice empty',
+  'Board practice empty',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
     study.notes.connect();
     const { project } = await biology(rpc, { sources: false });
@@ -180,7 +180,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice quiz',
+  'Board practice quiz',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const main = page.getByRole('main');
 
@@ -225,7 +225,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity practice quiz handheld',
+  'Board practice quiz handheld',
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const main = page.getByRole('main');
     const details = page.getByRole('button', { name: copy.PracticeActions, exact: true });

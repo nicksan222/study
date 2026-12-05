@@ -18,9 +18,9 @@ test.browser.stable(
     const preferences = await rpc.client.settings.workspacePreferences({});
 
     await rpc.client.settings.saveWorkspacePreferences({
-        ...preferences,
-        autosaveIntervalSeconds: 1
-      });
+      ...preferences,
+      autosaveIntervalSeconds: 1
+    });
 
     await page.goto('/notes');
     const starter = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });

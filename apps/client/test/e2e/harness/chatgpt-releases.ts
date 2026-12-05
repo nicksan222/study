@@ -69,7 +69,10 @@ export function createChatGptReleasePeer(releases: readonly ChatGptRelease[]) {
 
       if (request.url === 'https://models.dev/api.json') return Response.json({});
 
-      if (url.origin === 'https://auth.openai.com' && url.pathname === '/api/accounts/oauth/token') {
+      if (
+        url.origin === 'https://auth.openai.com' &&
+        url.pathname === '/api/accounts/oauth/token'
+      ) {
         const form = tokenRequest.safeParse(
           Object.fromEntries(new URLSearchParams(await request.text()))
         );
@@ -116,16 +119,14 @@ export function createChatGptReleasePeer(releases: readonly ChatGptRelease[]) {
     async select(app: TestApp, model: string) {
       if (indexOf(model) < 0) throw new Error(`Unknown scripted ChatGPT model ${model}`);
 
-      app
-        .get(DatabaseService)
-        .transaction(['auth'], (tx) =>
-          app.get(AuthRepository).saveAccount(tx, {
-            subject: `release-${model}`,
-            clientId: 'release',
-            refreshToken: model,
-            sharing: true
-          })
-        );
+      app.get(DatabaseService).transaction(['auth'], (tx) =>
+        app.get(AuthRepository).saveAccount(tx, {
+          subject: `release-${model}`,
+          clientId: 'release',
+          refreshToken: model,
+          sharing: true
+        })
+      );
       await app.client.settings.refreshModelCatalog({});
     }
   };

@@ -8,7 +8,7 @@ const copy = catalogs.english;
 test.browser.use({ aiEnabled: true });
 
 test.browser.stable(
-  'Parity shell note open',
+  'Board shell note open',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
     await page.goto(
       (await seedBiology({ rpc, study }, 'Glycolysis splits one glucose into two pyruvate.')).path

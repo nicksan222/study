@@ -68,7 +68,7 @@ function usageHistory() {
 
       return {
         id: `${model}-${slot.call}`,
-        runId: agentRunIdSchema.make(`${model}-run-${slot.call}`),
+        runId: agentRunIdSchema.parse(`${model}-run-${slot.call}`),
         agent: 'assistant',
         provider: 'chatgpt',
         model,
@@ -135,20 +135,19 @@ async function openSettings(page: test.browser.Context['page']) {
   return { dialog, toggle, choose };
 }
 
-const vault = Bun.fileURLToPath(new URL('../fixtures/parity-vault', import.meta.url));
+const vault = Bun.fileURLToPath(new URL('../fixtures/board-vault', import.meta.url));
 
 test.browser.stable(
-  'Parity settings sections',
+  'Board settings sections',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
-    for (const name of subjects)
-      await rpc.client.projects.create({ name });
+    for (const name of subjects) await rpc.client.projects.create({ name });
 
     await rpc.client.voice.install({});
     await rpc.client.settings.saveVoiceSettings({
-        chunkSeconds: 10,
-        denoise: true,
-        filterSilence: false
-      });
+      chunkSeconds: 10,
+      denoise: true,
+      filterSilence: false
+    });
     await study.usage(usageHistory());
     await rpc.client.system.createBackup({});
 
@@ -253,7 +252,7 @@ test.browser.stable(
   }
 );
 
-test.browser.stable('Parity settings subject', async ({ page, rpc, expect, expectScreenshot }) => {
+test.browser.stable('Board settings subject', async ({ page, rpc, expect, expectScreenshot }) => {
   for (const name of subjects) await rpc.client.projects.create({ name });
 
   const { dialog, choose } = await openSettings(page);
@@ -282,7 +281,7 @@ const flashcards = (front: string) => ({
 });
 
 test.browser.stable(
-  'Parity settings activity',
+  'Board settings activity',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     // Workflow executions share the fixed capture instant, so these runs all read as recent
     // and list newest admission first instead of spanning the board's day of activity.
@@ -377,7 +376,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity settings loading',
+  'Board settings loading',
   async ({ page, liveReads, expect, expectScreenshot }) => {
     liveReads.withhold('settings.workspacePreferences');
     const { dialog, toggle, choose } = await openSettings(page);
@@ -409,7 +408,7 @@ test.browser.stable(
 );
 
 test.browser.stable(
-  'Parity settings error',
+  'Board settings error',
   async ({ page, rejectWorkspacePreferenceWrites, expect, expectScreenshot }) => {
     const { dialog, toggle, choose } = await openSettings(page);
     const interval = dialog.getByRole('spinbutton', { name: copy.WorkspaceAutosave, exact: true });
