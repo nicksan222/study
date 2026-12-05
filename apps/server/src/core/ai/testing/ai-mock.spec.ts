@@ -66,7 +66,9 @@ test('fixture plans infer required inputs, outputs and decoded codec values from
   const mock = createAiMock();
   const codecTool = { input: z.strictObject({ id: bigintString }), output: z.boolean() };
 
-  type AgentOptions = Parameters<typeof mock.next<typeof agent>>[1];
+  type AgentPlan = typeof mock.next<typeof agent>;
+
+  type AgentOptions = Parameters<AgentPlan>[1];
 
   type ToolOptions = Parameters<typeof mock.next<typeof codecTool>>[1];
 
