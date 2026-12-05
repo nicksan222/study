@@ -52,16 +52,12 @@ export interface TestApp extends AsyncDisposable {
   readonly client: StudyClient;
   get<T>(token: Type<T>): T;
   /** Reading the row of `table` whose `id` matches fails until disposed. */
-  failRowReads(table: string, id: bigint | number | string): Disposable;
+  failRowReads(table: 'notes' | 'projects', id: bigint): Disposable;
   /** Saving workspace preferences fails until disposed. */
   rejectWorkspacePreferenceWrites(): Disposable;
   /** Restart on the same database file, as a relaunched process would. */
   reopen(): Promise<TestApp>;
   close(): Promise<void>;
-}
-
-function sqlLiteral(value: bigint | number | string): string {
-  return typeof value === 'string' ? `'${value.replaceAll("'", "''")}'` : String(value);
 }
 
 /** Installs temporary SQL objects on the application's connection; disposing drops them. */
@@ -149,7 +145,7 @@ async function start(options: ResolvedOptions, owned: boolean): Promise<TestApp>
     failRowReads: (table, id) =>
       fault(app.get(DatabaseService), [
         `CREATE TEMP VIEW "${table}" AS SELECT * FROM main."${table}"
-          WHERE CASE WHEN id = ${sqlLiteral(id)} THEN json('unreadable') ELSE 1 END`
+          WHERE CASE WHEN id = ${id} THEN json('unreadable') ELSE 1 END`
       ]),
     rejectWorkspacePreferenceWrites: () =>
       fault(
