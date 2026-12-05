@@ -50,7 +50,7 @@ test('creates a page for a notebook and refuses an assistant chat as its owner',
   await expect(
     callTool(module, 'create_page', { ...draft, noteId: notebook.id.toString() })
   ).resolves.toMatchObject({ title: 'Mitosis' });
-  expect(module.get(PagesService).list({ noteId: notebook.id, limit: 10 }).items).toMatchObject([
-    { title: 'Mitosis' }
-  ]);
+  expect(
+    module.get(PagesService).list({ noteId: notebook.id, limit: 10, archived: false }).items
+  ).toMatchObject([{ title: 'Mitosis' }]);
 });
