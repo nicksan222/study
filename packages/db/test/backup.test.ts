@@ -1,11 +1,7 @@
-import { BunPath } from '@effect/platform-bun';
 import { test } from '@study/testing';
-import { Effect, Path } from 'effect';
 
 import { Db } from '../src/db.ts';
 import { sql } from '../src/index.ts';
-
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 test.server.stable(
   'online backup delivers completion while the event loop is otherwise idle',
@@ -21,7 +17,7 @@ test.server.stable(
 
     delete env.NODE_TEST_CONTEXT;
     env.STUDY_BACKUP_IDLE_SOURCE = location.path;
-    env.STUDY_BACKUP_IDLE_TARGET = join(location.dir, 'idle.sqlite');
+    env.STUDY_BACKUP_IDLE_TARGET = `${location.dir}/idle.sqlite`;
 
     const child = spawnTestProcess(
       [process.execPath, Bun.fileURLToPath(new URL('./fixtures/backup-idle.ts', import.meta.url))],
@@ -59,7 +55,7 @@ test.server.stable(
           sql`INSERT INTO backup_pair VALUES(${id},1,${Buffer.alloc(1024 * 1024, 1)})`
         );
 
-      const target = join(location.dir, 'snapshot.sqlite');
+      const target = `${location.dir}/snapshot.sqlite`;
       const copying = db.snapshot(target, 8 * 1024 * 1024);
 
       writer.exec('BEGIN IMMEDIATE; UPDATE backup_pair SET revision=2; COMMIT;');
@@ -97,7 +93,7 @@ test.server.stable(
 
     const location = await databases();
     const db = await location.open();
-    const target = join(location.dir, 'snapshot.sqlite');
+    const target = `${location.dir}/snapshot.sqlite`;
 
     await db.snapshot(target);
     assert.strictEqual(await Db.validateSnapshot(target), db.schemaIdentity());
@@ -125,7 +121,7 @@ test.server.stable(
 
     const location = await databases();
     const db = await location.open();
-    const target = join(location.dir, 'bounded.sqlite');
+    const target = `${location.dir}/bounded.sqlite`;
 
     assert.throws(() => db.snapshot(target, 1), RangeError);
     assert.strictEqual(await Bun.file(target).exists(), false);

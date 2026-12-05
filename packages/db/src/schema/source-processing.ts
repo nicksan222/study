@@ -1,10 +1,10 @@
 import type { ContentSnapshotId, SourceId } from '@study/contracts';
 import type { BlockId } from '@study/contracts';
 
+import { bytes } from '../columns.ts';
 import {
   defineTable,
   sql,
-  blob,
   check,
   foreignKey,
   integer,
@@ -43,7 +43,7 @@ export const source_snapshots = defineTable({ role: 'contributes', entity: 'sour
       .notNull()
       .references(() => sources.id, { onDelete: 'cascade' }),
     revision: integer().$type<bigint>().notNull(),
-    bytes: blob({ mode: 'buffer' }).notNull(),
+    bytes: bytes().notNull(),
     kind: text({ enum: codes_source_kind.code.enumValues }).notNull().default('other'),
     mime: text().notNull().default('application/octet-stream'),
     uri: text()

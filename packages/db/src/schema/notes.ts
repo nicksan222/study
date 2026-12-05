@@ -1,12 +1,12 @@
 import type { MessageId, PartId, RecordingId, NoteId, SourceId, VersionId } from '@study/contracts';
 import { noteModes, messageFormats } from '@study/contracts';
 
+import { bytes } from '../columns.ts';
 import {
   defineTable,
   sql,
   integer,
   text,
-  blob,
   index,
   uniqueIndex,
   check
@@ -193,7 +193,7 @@ export const recording_chunks = defineTable({
         onDelete: 'cascade'
       }),
     ordinal: integer().$type<bigint>().notNull(),
-    pcm: blob({ mode: 'buffer' }).notNull()
+    pcm: bytes().notNull()
   },
   (t) => [
     uniqueIndex('recording_chunks_recording_id_ordinal_unique').on(t.recording_id, t.ordinal),

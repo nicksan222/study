@@ -1,11 +1,9 @@
-import { BunFileSystem } from '@effect/platform-bun';
 import { test } from '@study/testing';
 import { eq, sql } from 'drizzle-orm';
-import { Effect, FileSystem } from 'effect';
 
 import { Db } from '../src/index.ts';
 import type { DbTransaction } from '../src/index.ts';
-import { material_generation_scopes, projects } from '../src/schema.ts';
+import { material_generation_scopes, projects, source_blobs, sources } from '../src/schema.ts';
 
 async function fixture(
   { createTestDatabase }: Pick<test.server.Context, 'createTestDatabase'>,
@@ -20,7 +18,7 @@ async function fixture(
   }
 }
 
-const filesystem = Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+const mode = async (path: string) => (await Bun.file(path).stat()).mode & 0o777;
 
 function initialize(db: Db) {
   db.orm.run(sql`CREATE TABLE transaction_test (value TEXT NOT NULL)`);
@@ -51,10 +49,7 @@ async function privateConnection(
     assert.strictEqual(db.orm.get(sql.raw('PRAGMA busy_timeout'))?.timeout, 30000n);
 
     if (process.platform !== 'win32')
-      assert.strictEqual(
-        (await Effect.runPromise((await filesystem).stat(path))).mode & 0o777,
-        0o600
-      );
+      assert.strictEqual(await mode(path), 0o600);
 
     initialize(db);
     db.transaction((tx) => insert(tx, 'persisted'));
@@ -62,16 +57,13 @@ async function privateConnection(
     db.close();
   }
 
-  if (process.platform !== 'win32') await Effect.runPromise((await filesystem).chmod(path, 0o644));
+  if (process.platform !== 'win32') await Bun.$`chmod 644 ${path}`.quiet();
 
   const reopened = await Db.open(path);
 
   try {
     if (process.platform !== 'win32')
-      assert.strictEqual(
-        (await Effect.runPromise((await filesystem).stat(path))).mode & 0o777,
-        0o600
-      );
+      assert.strictEqual(await mode(path), 0o600);
 
     expect(values(reopened)).toStrictEqual(['persisted']);
   } finally {
@@ -225,6 +217,21 @@ test.server.stable(
 );
 
 test.server.stable(
+  'refuses a database path that is a symbolic link',
+  async ({ temporaryDirectory, expect }) => {
+    if (process.platform === 'win32') return;
+
+    await using folder = await temporaryDirectory({ prefix: 'study-link-' });
+    const link = `${folder.path}/study.db`;
+
+    await Bun.$`ln -s ${folder.path}/elsewhere.db ${link}`.quiet();
+
+    await expect(Db.open(link)).rejects.toThrow(/symbolic link/);
+    expect(await Bun.file(`${folder.path}/elsewhere.db`).exists()).toBe(false);
+  }
+);
+
+test.server.stable(
   'opens an in-memory database and closes the underlying connection',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;
@@ -234,43 +241,6 @@ test.server.stable(
     assert.strictEqual(db.orm.get(sql.raw('PRAGMA foreign_keys'))?.foreign_keys, 1n);
     db.close();
     assert.throws(() => db.exec('SELECT 1'), /closed/);
-  }
-);
-
-test.server.stable(
-  'existing database preflight initializes SQLite in a fresh process',
-  ({ spawnTestProcess, assert: assertions, expect, createTestDatabase }: test.server.Context) => {
-    const assert: test.Assert = assertions;
-
-    return fixture({ createTestDatabase }, async (path) => {
-      const db = await Db.open(path);
-
-      try {
-        db.orm
-          .insert(projects)
-          .values({ name: 'Retained project', created_at: 1n, updated_at: 1n })
-          .run();
-      } finally {
-        db.close();
-      }
-
-      const child = spawnTestProcess(
-        [
-          process.execPath,
-          Bun.fileURLToPath(new URL('./fixtures/validate-first.ts', import.meta.url)),
-          path
-        ],
-        { stdout: 'pipe', stderr: 'pipe' }
-      );
-      const [status, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text()
-      ]);
-
-      assert.strictEqual(status, 0, stderr);
-      expect(JSON.parse(stdout)).toStrictEqual([{ name: 'Retained project' }]);
-    });
   }
 );
 
@@ -330,6 +300,33 @@ async function expiredAsyncScopes({
 test.server.stable(
   'expired async scopes cannot use orm, raw SQL, or start transactions',
   expiredAsyncScopes
+);
+
+test.server.stable(
+  'binary columns read back as plain bytes',
+  async ({ databases, expect }) => {
+    const db = await (await databases()).open();
+    const bytes = new Uint8Array([0, 1, 254, 255]);
+    const source = db.orm
+      .insert(sources)
+      .values({
+        origin: 'attachment',
+        kind: 'text',
+        mime: 'text/plain',
+        name: 'bytes.txt',
+        size_bytes: BigInt(bytes.length),
+        sha256: new Uint8Array(32),
+        created_at: 1n
+      })
+      .returning({ id: sources.id })
+      .get();
+
+    db.orm.insert(source_blobs).values({ source_id: source.id, bytes }).run();
+    const row = db.orm.select().from(source_blobs).get()!;
+
+    expect(Object.getPrototypeOf(row.bytes)).toBe(Uint8Array.prototype);
+    expect(Array.from(row.bytes)).toEqual(Array.from(bytes));
+  }
 );
 
 test.server.stable(

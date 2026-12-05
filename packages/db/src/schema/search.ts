@@ -1,12 +1,11 @@
 import type { ChunkId } from '@study/contracts';
 
-import { contentSnapshotReference } from '../columns.ts';
+import { bytes, contentSnapshotReference } from '../columns.ts';
 import {
   defineTable,
   sql,
   integer,
   text,
-  blob,
   index,
   uniqueIndex,
   check
@@ -29,7 +28,7 @@ export const chunks = defineTable({
     last_block: integer().$type<bigint>().notNull(),
     anchor: text().notNull(),
     text: text().notNull(),
-    content_hash: blob({ mode: 'buffer' }).notNull()
+    content_hash: bytes().notNull()
   },
   (t) => [
     index('chunks_content_hash_idx').on(t.content_hash),

@@ -44,37 +44,33 @@ import type {
   StartQuizInput,
   StudySummary
 } from '@study/contracts';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  or,
-  sql
-} from '@study/db';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from '@study/db';
 import * as s from '@study/db';
 import { z } from 'zod';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { decodeEvent } from '../core/outbox/event-codec.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { newMemory, reviewMemory } from '../core/scheduling/fsrs.ts';
 import type { Memory } from '../core/scheduling/fsrs.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 
 type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
+
 type ResponseRow = typeof s.material_quiz_responses.$inferSelect;
+
 type ChoiceRow = typeof s.material_quiz_choices.$inferSelect;
+
 type SlotRow = typeof s.learning_practice_slots.$inferSelect;
+
 type MatchingPairs = NonNullable<QuestionRow['matching_pairs']>;
+
 type MatchingAssociations = z.infer<typeof matchingAssociationsSchema>;
+
 type SnapshotQuestion = QuestionRow & { matching_order: MatchingDefinitionId[] | null };
+
 type InProgressQuestion = QuizAttemptInProgress['questions'][number];
+
 type SubmittedAnswer = Pick<QuizAnswerSubmitted, 'attemptId' | 'questionId' | 'answerHash'>;
 
 /** The cards a review session offers, in one collection or one material. */
@@ -258,7 +254,10 @@ export function generationEventId(row: Pick<SlotRow, 'id' | 'generation_attempt'
 /** All learning persistence: quiz attempts, card schedules, practice slots and their history. */
 @Injectable()
 export class LearningRepository {
-  constructor(private readonly clock: Clock) {}
+  constructor(
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService
+  ) {}
 
   // Quiz definitions and attempt snapshots
 
@@ -425,7 +424,11 @@ export class LearningRepository {
     };
   }
 
-  private choicesByQuestion(tx: Transaction, attemptId: QuizAttemptId, versionId: MaterialVersionId) {
+  private choicesByQuestion(
+    tx: Transaction,
+    attemptId: QuizAttemptId,
+    versionId: MaterialVersionId
+  ) {
     const all = tx.orm
       .select({ choice: s.material_quiz_choices })
       .from(s.material_quiz_choices)
@@ -938,7 +941,7 @@ export class LearningRepository {
       .orderBy(sql`rowid DESC`)
       .limit(1)
       .get();
-    const stored = latest ? decodeEvent(JSON.parse(latest.payload)) : null;
+    const stored = latest ? this.outbox.decode(latest.payload) : null;
 
     return stored?.type === 'QuizAnswerSubmitted' ? stored : null;
   }
@@ -1317,7 +1320,9 @@ export class LearningRepository {
     const view = this.attemptView(tx, latest.id);
     const score = view.status === 'completed' ? view.scoring.score : null;
 
-    return score !== null && score < 1 ? { materialId: latest.materialId, title: latest.title } : null;
+    return score !== null && score < 1
+      ? { materialId: latest.materialId, title: latest.title }
+      : null;
   }
 
   /** Cards due today, the latest study activity and the latest quiz worth retrying. */
@@ -1367,7 +1372,11 @@ export class LearningRepository {
   }
 
   /** Compact progress of one material's latest published version. */
-  materialProgress(tx: Transaction, materialId: MaterialId, newCardsPerDay: number): MaterialProgress {
+  materialProgress(
+    tx: Transaction,
+    materialId: MaterialId,
+    newCardsPerDay: number
+  ): MaterialProgress {
     const version = tx.orm
       .select({ id: s.material_versions.id, kind: s.material_versions.kind })
       .from(s.material_versions)
@@ -1803,7 +1812,9 @@ export class LearningRepository {
       intent.questionSpec?.count !== 1 ||
       intent.questionSpec.kind !== row.kind ||
       intent.inputs.length !== captured.length ||
-      intent.inputs.some((input, i) => contentInputKey(input) !== contentInputKey(required(captured[i])))
+      intent.inputs.some(
+        (input, i) => contentInputKey(input) !== contentInputKey(required(captured[i]))
+      )
     )
       invalid('invalid practice generation intent');
   }

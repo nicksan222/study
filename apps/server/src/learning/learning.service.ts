@@ -161,9 +161,7 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   /** The title of a generated practice question, in the app language. */
   practiceQuestionTitle(): string {
-    return this.database.read((tx) =>
-      text(this.settings.appLanguage(tx), 'PracticeQuestionTitle')
-    );
+    return this.database.read((tx) => text(this.settings.appLanguage(tx), 'PracticeQuestionTitle'));
   }
 
   /** The slot while its practice session runs. */

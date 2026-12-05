@@ -1,8 +1,8 @@
-import type { WorkflowEvent } from '@study/contracts';
+import type { QuizAttemptId, WorkflowEvent } from '@study/contracts';
 import * as s from '@study/db';
 import { eq, sql } from '@study/db';
 import { createAiMock } from '@study/testing';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
@@ -47,11 +47,17 @@ function services(app: TestApp) {
     /** The latest committed event of `type`. */
     latest(type: WorkflowEvent['type']): WorkflowEvent {
       const row = database
-        .read((tx) => tx.orm.select().from(s.workflowEvents).orderBy(sql`rowid`).all())
+        .read((tx) =>
+          tx.orm
+            .select()
+            .from(s.workflowEvents)
+            .orderBy(sql`rowid`)
+            .all()
+        )
         .filter((event) => event.type === type)
         .at(-1);
 
-      if (!row) throw new Error(`no ${type} event`);
+      assert(row, `no ${type} event`);
 
       return outbox.decode(row.payload);
     },
@@ -64,9 +70,22 @@ function services(app: TestApp) {
           (instance.input as { event: { eventId: string } }).event.eventId === event.eventId
       );
 
-      if (!run) throw new Error(`no grading run for ${event.eventId}`);
+      assert(run, `no grading run for ${event.eventId}`);
 
       return run.id;
+    },
+    /** Writes `change` straight onto the attempt's stored response. */
+    update(
+      attemptId: QuizAttemptId,
+      change: Partial<typeof s.material_quiz_responses.$inferInsert>
+    ) {
+      database.transaction(['learning'], (tx) =>
+        tx.orm
+          .update(s.material_quiz_responses)
+          .set(change)
+          .where(eq(s.material_quiz_responses.attempt_id, attemptId))
+          .run()
+      );
     },
     exec(statement: string) {
       database.transaction(['learning'], (tx) => tx.exec(statement));
@@ -100,7 +119,7 @@ describe('GradingWorkflow', () => {
     });
     const version = material.version;
 
-    if (version.kind !== 'quiz') throw new Error('expected a quiz');
+    assert(version.kind === 'quiz', 'expected a quiz');
 
     let active = app;
     let host = services(app);
@@ -176,15 +195,7 @@ describe('GradingWorkflow', () => {
     ai.verify();
 
     for (const change of [{ score: 1 }, { answer: 'changed' }])
-      expect(() =>
-        host.database.transaction(['learning'], (tx) =>
-          tx.orm
-            .update(s.material_quiz_responses)
-            .set(change)
-            .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
-            .run()
-        )
-      ).toThrow();
+      expect(() => host.update(attempt.id, change)).toThrow();
 
     expect(() =>
       host.learning.answerQuestion({ ...ids, answer: { type: 'open', answer: 'edited' } })

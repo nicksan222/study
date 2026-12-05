@@ -59,10 +59,10 @@ export class GradingWorkflow {
         outcome(() =>
           jsonSafe(
             this.learning.publishGrade({
-            attemptId: event.attemptId,
-            questionId: event.questionId,
-            expectedAnswerHash: event.answerHash,
-            score: scores[grade.verdict],
+              attemptId: event.attemptId,
+              questionId: event.questionId,
+              expectedAnswerHash: event.answerHash,
+              score: scores[grade.verdict],
               feedback: grade.feedback
             })
           )

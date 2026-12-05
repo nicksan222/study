@@ -1,15 +1,10 @@
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { projectIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import { sql, eq, getTableName } from 'drizzle-orm';
-import { Effect, FileSystem, Path, Schema } from 'effect';
 
 import { Db } from '../src/index.ts';
 import * as schema from '../src/schema.ts';
-
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
-
-const { dirname, join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
+import { copyMigrations, directoryEntries } from './migrations.ts';
 
 function assertThrowsMatching(
   { assert: assertions }: Pick<test.unit.Context, 'assert'>,
@@ -35,25 +30,11 @@ async function fixture(
 ) {
   await using folder = await temporaryDirectory({ prefix: 'study-schema-' });
 
-  await run(join(folder.path, 'study.db'));
+  await run(`${folder.path}/study.db`);
 }
 
-async function previousMigrations(path: string, through: string) {
-  const current = Bun.fileURLToPath(new URL('../drizzle', import.meta.url));
-  const previous = join(dirname(path), 'previous-drizzle');
-
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      yield* fs.makeDirectory(previous);
-      const entries = yield* fs.readDirectory(current);
-
-      for (const entry of entries) {
-        if (entry <= through) yield* fs.copy(join(current, entry), join(previous, entry));
-      }
-    })
-  );
-
-  return previous;
+function previousMigrations(path: string, through: string) {
+  return copyMigrations(path.replace(/[^/]+$/, 'previous-drizzle'), (entry) => entry <= through);
 }
 
 test.unit.stable(
@@ -252,7 +233,7 @@ test.unit.stable(
     return fixture({ temporaryDirectory }, async (path) => {
       const connection = await Db.open(path);
       const db = connection.orm;
-      const id = Schema.decodeUnknownSync(projectIdSchema)(9007199254740993n);
+      const id = projectIdSchema.parse(9007199254740993n);
 
       try {
         db.insert(schema.projects)
@@ -284,7 +265,7 @@ test.unit.stable(
             db
               .insert(schema.project_notes)
               .values({
-                project_id: Schema.decodeUnknownSync(projectIdSchema)(id + 100n),
+                project_id: projectIdSchema.parse(id + 100n),
                 note_id: note.id
               })
               .run(),
@@ -322,13 +303,9 @@ test.unit.stable(
 
     await using folder = await temporaryDirectory({ prefix: 'study-drizzle-generate-' });
 
-    const output = join(folder.path, 'drizzle');
-
-    await Effect.runPromise(
-      fs.copy(Bun.fileURLToPath(new URL('../drizzle', import.meta.url)), output)
-    );
-    const before = await Effect.runPromise(fs.readDirectory(output));
-    const config = join(folder.path, 'drizzle.config.ts');
+    const output = await copyMigrations(`${folder.path}/drizzle`, () => true);
+    const before = directoryEntries(output);
+    const config = `${folder.path}/drizzle.config.ts`;
 
     await Bun.write(
       config,
@@ -337,15 +314,10 @@ test.unit.stable(
     const child = spawnTestProcess(
       [
         process.execPath,
-        join(
-          dirname(
-            Bun.resolveSync(
-              'drizzle-kit/package.json',
-              Bun.fileURLToPath(new URL('.', import.meta.url))
-            )
-          ),
-          'bin.cjs'
-        ),
+        Bun.resolveSync(
+          'drizzle-kit/package.json',
+          Bun.fileURLToPath(new URL('.', import.meta.url))
+        ).replace(/package\.json$/, 'bin.cjs'),
         'generate',
         '--config',
         config
@@ -361,6 +333,6 @@ test.unit.stable(
     assert.strictEqual(status, 0, stderr);
 
     expect(result).toMatch(/No schema changes/);
-    expect(await Effect.runPromise(fs.readDirectory(output))).toStrictEqual(before);
+    expect(directoryEntries(output)).toStrictEqual(before);
   }
 );

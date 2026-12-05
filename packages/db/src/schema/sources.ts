@@ -1,7 +1,8 @@
 import type { ProjectId, SourceId } from '@study/contracts';
 import { projectIconColors } from '@study/contracts';
 
-import { defineTable, sql, integer, text, blob, index, check } from '../schema-builder.ts';
+import { bytes } from '../columns.ts';
+import { defineTable, sql, integer, text, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { codes_source_kind, codes_source_origin } from './codes.ts';
 
@@ -13,7 +14,7 @@ export const source_blobs = defineTable({
     .primaryKey()
     .$type<SourceId>()
     .references((): AnySQLiteColumn => sources.id, { onDelete: 'cascade' }),
-  bytes: blob({ mode: 'buffer' }).notNull()
+  bytes: bytes().notNull()
 });
 
 export const projects = defineTable({
@@ -68,7 +69,7 @@ export const sources = defineTable({
     mime: text().notNull(),
     name: text().notNull(),
     size_bytes: integer().$type<bigint>().notNull(),
-    sha256: blob({ mode: 'buffer' }).notNull(),
+    sha256: bytes().notNull(),
     uri: text(),
     created_at: integer().$type<bigint>().notNull()
   },

@@ -1,10 +1,6 @@
-import { BunPath } from '@effect/platform-bun';
 import { test } from '@study/testing';
-import { Effect, Path } from 'effect';
 
 import { Db } from '../src/db.ts';
-
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 test.server.stable(
   'snapshot checks build one trusted reference but inspect every candidate',
@@ -15,7 +11,7 @@ test.server.stable(
 
     onTestFinished(() => location.cleanup());
     const db = await location.open();
-    const target = join(location.dir, 'snapshot.sqlite');
+    const target = `${location.dir}/snapshot.sqlite`;
     const open = vi.spyOn(Db, 'open');
 
     try {

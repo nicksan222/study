@@ -1,26 +1,18 @@
-import { BunFileSystem, BunPath } from '@effect/platform-bun';
 import { createTestResources, temporaryDirectory } from '@study/testing/resources';
-import { Effect, FileSystem, Layer, Path } from 'effect';
 
 import { Db } from './db.ts';
+import { ensurePrivateFile } from './files.ts';
 
 type TestDatabaseOpenOptions = { migrations: 'current' };
 
 let migrated: Promise<Uint8Array> | undefined;
-
-const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
-
-const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(platform)));
 
 /** An isolated on-disk database; disposal closes owned connections before removing files. */
 export async function createTestDatabase(migrationsFolder?: string) {
   const resources = createTestResources();
   const directory = await temporaryDirectory();
   const dir = directory.path;
-  const path = await run(
-    Effect.map(Path.Path, (paths) => paths.join(dir, `${crypto.randomUUID()}.db`))
-  );
+  const path = `${dir}/${crypto.randomUUID()}.db`;
 
   resources.defer(() => directory[Symbol.asyncDispose]());
   let preparing: Promise<string> | undefined;
@@ -38,19 +30,14 @@ export async function createTestDatabase(migrationsFolder?: string) {
 
         db.close();
 
-        return new Uint8Array(await Bun.file(path).arrayBuffer());
+        return Bun.file(path).bytes();
       })();
       await migrated;
     } else {
       const bytes = await migrated;
 
-      await run(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-
-          yield* fs.writeFile(path, bytes, { flag: 'wx', mode: 0o600 });
-        })
-      );
+      await ensurePrivateFile(path);
+      await Bun.write(path, bytes);
     }
 
     return path;

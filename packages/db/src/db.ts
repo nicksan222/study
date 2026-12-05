@@ -1,12 +1,11 @@
 import { Database } from 'bun:sqlite';
 
-import { BunFileSystem } from '@effect/platform-bun';
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
-import { Effect, FileSystem } from 'effect';
 
+import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import { configureSqliteRuntime } from './sqlite-runtime.ts';
 
 type QueryOrm = Omit<SQLiteBunDatabase, 'transaction'>;
@@ -14,22 +13,7 @@ type QueryOrm = Omit<SQLiteBunDatabase, 'transaction'>;
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 
 export class Db {
-  private static infrastructure:
-    | {
-        initialize: (path: string) => Promise<void>;
-        migrationIdentity: (query: Pick<QueryOrm, 'all'>) => unknown;
-      }
-    | undefined;
-
-  /** Runtime supplies the official migrator; domain persistence never duplicates its schema. */
-  static configureSnapshotInfrastructure(infrastructure: NonNullable<typeof Db.infrastructure>) {
-    Db.infrastructure = infrastructure;
-    Db.snapshotSchema = undefined;
-  }
-
-  private static snapshotSchema:
-    | { sql: string; identity: string; infrastructure: string }
-    | undefined;
+  private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
   private readonly sqlite: Database;
   private readonly database: SQLiteBunDatabase;
@@ -48,7 +32,9 @@ export class Db {
           ...bunSQLiteCodecs['integer:boolean'],
           // Database returns integer columns as bigint, including boolean storage.
           normalize: (value: unknown) => value === 1n || value === 1
-        }
+        },
+        // Binary columns read as the driver's plain bytes, matching their declared type.
+        blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
       }
     });
     this.root = guardTransaction(
@@ -64,23 +50,7 @@ export class Db {
   ): Promise<Db> {
     await configureSqliteRuntime();
 
-    if (path !== ':memory:') {
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-
-            yield* fs.open(path, {
-              flag: 'a',
-              mode: 0o600,
-              noFollow: process.platform !== 'win32'
-            });
-
-            if (process.platform !== 'win32') yield* fs.chmod(path, 0o600);
-          })
-        ).pipe(Effect.provide(BunFileSystem.layer))
-      );
-    }
+    if (path !== ':memory:') await ensurePrivateFile(path);
 
     const sqlite = new Database(path, { safeIntegers: true });
 
@@ -151,31 +121,7 @@ export class Db {
       throw error;
     }
 
-    return Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const temporary = `${path}.${crypto.randomUUID()}.partial`;
-
-          return yield* Effect.ensuring(
-            Effect.gen(function* () {
-              yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const file = yield* fs.open(temporary, { flag: 'wx', mode: 0o600 });
-
-                  yield* file.writeAll(bytes);
-                  yield* file.sync;
-                })
-              );
-              yield* fs.rename(temporary, path);
-
-              return bytes.byteLength / pageSize;
-            }),
-            fs.remove(temporary, { force: true }).pipe(Effect.ignore)
-          );
-        })
-      ).pipe(Effect.provide(BunFileSystem.layer))
-    );
+    return replaceFile(path, bytes).then(() => bytes.byteLength / pageSize);
   }
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
@@ -206,7 +152,7 @@ export class Db {
             typeof value === 'bigint'
               ? { integer: value.toString() }
               : value instanceof Uint8Array
-                ? { blob: Buffer.from(value).toString('base64') }
+                ? { blob: value.toBase64() }
                 : value
           )
         );
@@ -226,11 +172,7 @@ export class Db {
     return new CryptoHasher('sha256')
       .update(
         JSON.stringify(
-          {
-            schema,
-            migrations,
-            infrastructure: Db.infrastructure?.migrationIdentity(this.database)
-          },
+          { schema, migrations },
           (_, value) => (typeof value === 'bigint' ? value.toString() : value)
         )
       )
@@ -249,72 +191,19 @@ export class Db {
   private static async supportedSnapshotSchema() {
     if (Db.snapshotSchema) return Db.snapshotSchema;
 
-    const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
-    const folder = await Effect.runPromise(fs.makeTempDirectory({ prefix: 'study-schema-' }));
-    const path = folder + '/reference.sqlite';
-    let reference: Db | undefined;
+    await using folder = await temporaryDirectory('study-schema-');
+    const reference = await Db.open(folder.path + '/reference.sqlite');
 
     try {
-      reference = await Db.open(path);
-      reference.close();
-      reference = undefined;
-      await Db.infrastructure?.initialize(path);
-      reference = await Db.open(path);
       Db.snapshotSchema = {
-        infrastructure: reference.infrastructureIdentity(),
         sql: reference.schemaSqlIdentity(),
         identity: reference.schemaIdentity()
       };
 
       return Db.snapshotSchema;
     } finally {
-      reference?.close();
-      await Effect.runPromise(fs.remove(folder, { recursive: true, force: true }));
+      reference.close();
     }
-  }
-
-  private infrastructureIdentity(): string {
-    return JSON.stringify(
-      {
-        schema: this.sqlite
-          .prepare(
-            "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name GLOB 'cluster_*' ORDER BY type,name"
-          )
-          .all(),
-        migrations: Db.infrastructure?.migrationIdentity(this.database)
-      },
-      (_, value) => (typeof value === 'bigint' ? value.toString() : value)
-    );
-  }
-
-  /** Refuse unknown infrastructure before either migrator can alter the live database. */
-  static async validateInfrastructure(path: string): Promise<void> {
-    if (!(await Bun.file(path).exists())) return;
-
-    await configureSqliteRuntime();
-
-    const sqlite = new Database(path, { readonly: true, safeIntegers: true });
-
-    try {
-      if (!sqlite.prepare("SELECT 1 FROM sqlite_schema WHERE name GLOB 'cluster_*' LIMIT 1").get())
-        return;
-
-      const candidate = new Db(sqlite, path);
-      const reference = await Db.supportedSnapshotSchema();
-
-      if (candidate.infrastructureIdentity() !== reference.infrastructure)
-        throw new TypeError('Unsupported execution infrastructure schema');
-    } finally {
-      sqlite.close(true);
-    }
-  }
-
-  /** Validate both initialized schema owners without scanning application content. */
-  async validateInitializedSchema(): Promise<void> {
-    const reference = await Db.supportedSnapshotSchema();
-
-    if (this.schemaSqlIdentity() !== reference.sql || this.schemaIdentity() !== reference.identity)
-      throw new TypeError('Unsupported initialized database schema');
   }
 
   /** Validate untrusted schema before running integrity checks or opening it for writes. */

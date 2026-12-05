@@ -1,11 +1,9 @@
-import { BunFileSystem } from '@effect/platform-bun';
 import { test } from '@study/testing';
 import { sql } from 'drizzle-orm';
-import { Effect, FileSystem } from 'effect';
 
 import { Db } from '../src/db.ts';
 
-const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
+const exists = async (path: string) => (await Bun.$`ls ${path}`.nothrow().quiet()).exitCode === 0;
 
 test.server.stable(
   'fixture disposal closes owned connections and removes files after an exception',
@@ -29,7 +27,7 @@ test.server.stable(
       })()
     ).rejects.toThrow('scenario failed');
     assert.throws(() => connection!.exec('SELECT 1'));
-    expect(await Effect.runPromise(fs.exists(directory))).toBe(false);
+    expect(await exists(directory)).toBe(false);
   }
 );
 
@@ -40,7 +38,7 @@ test.server.stable(
 
     await using fixture = await createTestDatabase();
 
-    assert.strictEqual(await Effect.runPromise(fs.exists(fixture.path)), false);
+    assert.strictEqual(await exists(fixture.path), false);
     assert.strictEqual(await fixture.prepare(), fixture.path);
     const db = await Db.open(fixture.path);
 
@@ -84,8 +82,8 @@ test.server.stable(
       await second.cleanup();
     }
 
-    assert.strictEqual(await Effect.runPromise(fs.exists(first.dir)), false);
-    assert.strictEqual(await Effect.runPromise(fs.exists(second.dir)), false);
+    assert.strictEqual(await exists(first.dir), false);
+    assert.strictEqual(await exists(second.dir), false);
   }
 );
 
@@ -126,7 +124,7 @@ test.server.stable(
     await using fixture = await createTestDatabase('/missing-study-test-migrations');
 
     try {
-      assert.strictEqual(await Effect.runPromise(fs.exists(fixture.path)), false);
+      assert.strictEqual(await exists(fixture.path), false);
       await expect(fixture.open()).rejects.toThrow();
     } finally {
       await fixture.cleanup();

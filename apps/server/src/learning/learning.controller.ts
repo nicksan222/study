@@ -2,9 +2,7 @@ import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { LearningService } from './learning.service.ts';
 
-type Input<K extends keyof LearningService> = LearningService[K] extends (
-  input: infer I
-) => unknown
+type Input<K extends keyof LearningService> = LearningService[K] extends (input: infer I) => unknown
   ? I
   : never;
 

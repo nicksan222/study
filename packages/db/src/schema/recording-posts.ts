@@ -1,6 +1,7 @@
 import type { MessageId, ProjectId, RecordingId, NoteId, SourceId } from '@study/contracts';
 
-import { defineTable, sql, blob, check, integer, text, uniqueIndex } from '../schema-builder.ts';
+import { bytes } from '../columns.ts';
+import { defineTable, sql, check, integer, text, uniqueIndex } from '../schema-builder.ts';
 import { recordings, notes } from './notes.ts';
 import { projects } from './sources.ts';
 
@@ -21,7 +22,7 @@ export const recording_posts = defineTable({ role: 'contributes', entity: 'sourc
       .$type<ProjectId>()
       .references(() => projects.id, { onDelete: 'set null' }),
     name: text().notNull(),
-    wav: blob({ mode: 'buffer' }).notNull(),
+    wav: bytes().notNull(),
     duration_ms: integer().$type<bigint>().notNull(),
     source_id: integer().$type<SourceId>(),
     message_id: integer().$type<MessageId>(),

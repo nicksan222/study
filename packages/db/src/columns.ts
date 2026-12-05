@@ -1,6 +1,6 @@
 import type { ContentSnapshotId } from '@study/contracts';
 
-import { integer } from './schema-builder.ts';
+import { blob, integer } from './schema-builder.ts';
 import type { AnySQLiteColumn } from './schema-builder.ts';
 
 export function contentSnapshotReference(reference: () => AnySQLiteColumn) {
@@ -13,4 +13,9 @@ export function contentSnapshotReference(reference: () => AnySQLiteColumn) {
 /** A required typed identity keeps its owning table and deletion policy explicit. */
 export function requiredIdReference<Id extends bigint>(reference: () => AnySQLiteColumn) {
   return integer().$type<Id>().notNull().references(reference);
+}
+
+/** A binary column whose values are plain bytes. */
+export function bytes() {
+  return blob({ mode: 'buffer' }).$type<Uint8Array>();
 }

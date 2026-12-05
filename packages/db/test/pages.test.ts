@@ -1,9 +1,8 @@
-import { BunFileSystem } from '@effect/platform-bun';
 import { test } from '@study/testing';
 import { sql } from 'drizzle-orm';
-import { Effect, FileSystem } from 'effect';
 
 import { Db } from '../src/db.ts';
+import { copyMigrations } from './migrations.ts';
 
 type Databases = (migrationsFolder?: string) => Promise<{ open(): Promise<Db> }>;
 
@@ -147,19 +146,11 @@ test.server.stable(
   }) => {
     const assert: test.Assert = assertions;
 
-    const fs = await Effect.runPromise(Effect.provide(FileSystem.FileSystem, BunFileSystem.layer));
     await using folder = await temporaryDirectory({ prefix: 'study-page-upgrade-' });
-    const folderPath = folder.path;
-    const older = folderPath + '/drizzle';
-
-    await Effect.runPromise(
-      fs.copy(Bun.fileURLToPath(new URL('../drizzle', import.meta.url)), older)
+    const older = await copyMigrations(
+      `${folder.path}/drizzle`,
+      (entry) => entry < '20261115131448_page-deletion-owned-text'
     );
-
-    for (const entry of await Effect.runPromise(fs.readDirectory(older))) {
-      if (/^\d{14}_/.test(entry) && entry >= '20261115131448_page-deletion-owned-text')
-        await Effect.runPromise(fs.remove(older + '/' + entry, { recursive: true }));
-    }
 
     const location = await createTestDatabase(older);
 

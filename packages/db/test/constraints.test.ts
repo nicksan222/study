@@ -1,13 +1,9 @@
-import { BunPath } from '@effect/platform-bun';
 import { versionIdSchema } from '@study/contracts';
 import { test } from '@study/testing';
 import { eq, sql } from 'drizzle-orm';
-import { Effect, Path, Schema } from 'effect';
 
 import { Db } from '../src/index.ts';
 import * as schema from '../src/schema.ts';
-
-const { join } = Effect.runSync(Effect.provide(Path.Path, BunPath.layer));
 
 function assertThrowsMatching(
   { assert: assertions }: Pick<test.server.Context, 'assert'>,
@@ -167,7 +163,7 @@ test.server.stable(
     const assert: test.Assert = assertions;
 
     const folder = await temporaryDirectory({ prefix: 'study-constraint-migration-' });
-    const path = join(folder.path, 'study.db');
+    const path = `${folder.path}/study.db`;
 
     onTestFinished(() => folder[Symbol.asyncDispose]());
     const first = await Db.open(path);
@@ -251,7 +247,7 @@ for (const table of ['message_versions'] as const)
         const assert: test.Assert = assertions;
 
         const folder = await temporaryDirectory({ prefix: 'study-migration-sequences-' });
-        const path = join(folder.path, 'study.db');
+        const path = `${folder.path}/study.db`;
 
         onTestFinished(() => folder[Symbol.asyncDispose]());
         const first = await Db.open(path);
@@ -266,7 +262,7 @@ for (const table of ['message_versions'] as const)
           return db
             .insert(schema.message_versions)
             .values({
-              id: id === undefined ? undefined : Schema.decodeUnknownSync(versionIdSchema)(id),
+              id: id === undefined ? undefined : versionIdSchema.parse(id),
               message_id: message.id,
               number: ordinal + 1n,
               origin: 'answer',

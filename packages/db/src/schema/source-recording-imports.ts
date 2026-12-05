@@ -1,6 +1,7 @@
 import type { ProjectId, NoteId, SourceId } from '@study/contracts';
 
-import { defineTable, sql, blob, check, integer, text } from '../schema-builder.ts';
+import { bytes } from '../columns.ts';
+import { defineTable, sql, check, integer, text } from '../schema-builder.ts';
 import { projects } from './sources.ts';
 
 // source_id deliberately has no foreign key: a receipt survives source deletion.
@@ -13,7 +14,7 @@ export const source_recording_imports = defineTable({ role: 'contributes', entit
       .references(() => projects.id, { onDelete: 'set null' }),
     note_id: integer().$type<NoteId>().notNull(),
     source_id: integer().$type<SourceId>().notNull(),
-    input_hash: blob({ mode: 'buffer' }).notNull(),
+    input_hash: bytes().notNull(),
     duration_ms: integer().$type<bigint>().notNull()
   },
   () => [
