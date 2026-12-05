@@ -6,9 +6,7 @@ const copy = catalogs.english;
 test.browser.stable(
   'Flashcard review saves ratings and offers replay after reload',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Earth science' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Earth science' });
     const title = 'Rock cycle recall';
     const first = {
       front: 'What forms when magma cools?',
@@ -19,13 +17,11 @@ test.browser.stable(
       back: 'Heat and pressure.'
     };
 
-    const { version } = await rpc.runPromise(
-      rpc.client['materials.create']({
+    const { version } = await rpc.client.materials.create({
         projectId: project.id,
         title,
         content: { kind: 'flashcards', cards: [first, second] }
-      })
-    );
+      });
 
     if (version.kind !== 'flashcards') throw new Error('Expected a flashcard deck');
 
@@ -61,9 +57,7 @@ test.browser.stable(
     await expect(caughtUp).toBeVisible();
     const history = await Promise.all(
       version.content.cards.map(({ cardId }) =>
-        rpc.runPromise(
-          rpc.client['learning.reviewHistory']({ versionId: version.id, cardId, limit: 10 })
-        )
+        rpc.client.learning.reviewHistory({ versionId: version.id, cardId, limit: 10 })
       )
     );
 

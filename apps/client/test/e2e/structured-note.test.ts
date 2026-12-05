@@ -31,20 +31,16 @@ const original = [
 test.browser.stable(
   'Structured lecture notes preserve edits and readable layout',
   async ({ page, rpc, expectScreenshot, expect, study }) => {
-    const preferences = await rpc.runPromise(rpc.client['settings.workspacePreferences']({}));
+    const preferences = await rpc.client.settings.workspacePreferences({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveWorkspacePreferences']({
+    await rpc.client.settings.saveWorkspacePreferences({
         ...preferences,
         autosaveIntervalSeconds: 1
-      })
-    );
+      });
 
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const note = await rpc.client.notes.createUntitledNote({
         initialMessage: { text: original, notebookBody: true }
-      })
-    );
+      });
 
     await page.goto(`/notes/${note.id}`);
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });

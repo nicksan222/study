@@ -9,15 +9,13 @@ const copy = catalogs.english;
 test.browser.stable(
   'one application fixture can save private browser and SQLite state',
   async ({ page, rpc, expect }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'RPC isolation sentinel' })
-    );
+    const project = await rpc.client.projects.create({ name: 'RPC isolation sentinel' });
 
     await page.goto('/notes');
     await page.getByRole('combobox', { name: copy.ChooseProject }).click();
     await expect(page.getByRole('option', { name: project.name, exact: true })).toBeVisible();
     await page.getByRole('option', { name: project.name, exact: true }).click();
-    expect(await rpc.runPromise(rpc.client['projects.project']({ id: project.id }))).toMatchObject({
+    expect(await rpc.client.projects.get({ id: project.id })).toMatchObject({
       id: project.id,
       name: project.name
     });
@@ -31,7 +29,7 @@ test.browser.stable(
       'Isolation sentinel'
     );
     await expect(page.getByRole('status').filter({ hasText: copy.NoteAutosaved })).toBeVisible();
-    expect((await rpc.runPromise(rpc.client['notes.notes']({ limit: 10 }))).items).toHaveLength(1);
+    expect((await rpc.client.notes.list({ limit: 10 })).items).toHaveLength(1);
   }
 );
 
@@ -39,9 +37,9 @@ test.browser.stable(
   'the next application fixture has fresh browser storage and SQLite rows',
   async ({ page, rpc, expect }) => {
     expect(
-      (await rpc.runPromise(rpc.client['projects.projects']({ limit: 10 }))).items
+      (await rpc.client.projects.list({ limit: 10 })).items
     ).toHaveLength(0);
-    expect((await rpc.runPromise(rpc.client['notes.notes']({ limit: 10 }))).items).toHaveLength(0);
+    expect((await rpc.client.notes.list({ limit: 10 })).items).toHaveLength(0);
     await page.goto('/notes');
     await expect(page.getByRole('textbox', { name: copy.NoteCompose })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem('sentinel'))).toBeNull();

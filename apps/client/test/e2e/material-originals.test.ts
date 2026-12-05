@@ -60,9 +60,7 @@ const fixtureDirectory = new URL(
 test.browser.stable(
   'Materials retain distinct originals when extraction is unavailable',
   async ({ page, expectScreenshot, expect, rpc }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Fieldwork' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Fieldwork' });
     const originals = [
       ...localFiles.map((file) => ({
         name: file.name,
@@ -80,9 +78,7 @@ test.browser.stable(
 
     for (const { name, bytes } of originals)
       sources.push(
-        await rpc.runPromise(
-          rpc.client['sources.createSource']({ name, bytes, projectId: project.id })
-        )
+        await rpc.client.sources.create({ name, bytes, projectId: project.id })
       );
 
     await page.goto(`/projects/${project.id}/uploads`);

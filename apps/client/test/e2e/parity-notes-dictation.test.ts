@@ -46,7 +46,7 @@ async function openDictationNote({
 test.browser.stable(
   'Parity notes dictating',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const { editor, toggle, card } = await openDictationNote({ page, rpc, study, expect });
     const recording = await microphone.start(page);
     const stop = page.getByRole('button', { name: copy.VoiceStop, exact: true });
@@ -74,7 +74,7 @@ test.browser.stable(
 test.browser.stable(
   'Parity notes transcribing',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const { editor, toggle, card } = await openDictationNote({ page, rpc, study, expect });
     const recording = await microphone.start(page, {
       segments: { held: 'The net yield is two ATP and two NADH.' }
@@ -107,7 +107,7 @@ test.browser.stable(
 test.browser.stable(
   'Parity notes transcription failed',
   async ({ page, rpc, study, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const { toggle, card } = await openDictationNote({ page, rpc, study, expect });
     const recording = await microphone.start(page, {
       segments: { failure: { error: 'transient' } }

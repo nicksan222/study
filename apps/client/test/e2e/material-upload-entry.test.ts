@@ -6,9 +6,7 @@ const copy = catalogs.english;
 test.browser.stable(
   'Upload materials from the subject while note drafts keep their text',
   async ({ page, expect, rpc, expectScreenshot, transferFile }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Fieldwork' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Fieldwork' });
     const notes = `/projects/${project.id}/notes`;
     const compose = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -65,9 +63,7 @@ test.browser.stable(
 test.browser.stable(
   'Reopen an uploaded file from the subject overview and Materials search',
   async ({ page, expect, rpc, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Fieldwork' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Fieldwork' });
     const subject = `/projects/${project.id}`;
     const fileName = 'river-survey.md';
     const fileText = 'Measure the flow under the footbridge.';

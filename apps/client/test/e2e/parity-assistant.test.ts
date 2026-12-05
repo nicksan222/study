@@ -89,39 +89,29 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
   ]);
 
   for (const name of ['Chemistry', 'Physics'])
-    await rpc.runPromise(rpc.client['projects.createProject']({ name }));
+    await rpc.client.projects.create({ name });
 
   for (const chat of earlier) {
     await rpc.ago(chat.daysAgo * day, async () => {
-      const note = await rpc.runPromise(
-        rpc.client['notes.newAssistantNote']({ key: crypto.randomUUID() })
-      );
+      const note = await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
 
       ai.next(assistant, { input: asked(chat.question), output: chat.answer });
-      const ask = await rpc.runPromise(
-        rpc.client['notes.assistantAsk']({
+      const ask = await rpc.client.notes.assistantAsk({
           noteId: note.id,
           text: chat.question,
           intentKey: crypto.randomUUID()
-        })
-      );
+        });
 
       await replied(rpc, ask.requestId);
-      await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title: chat.title }));
-      await rpc.runPromise(
-        rpc.client['projects.addNote']({ projectId: project.id, noteId: note.id })
-      );
+      await rpc.client.notes.rename({ id: note.id, title: chat.title });
+      await rpc.client.projects.addNote({ projectId: project.id, noteId: note.id });
     });
   }
 
-  const chat = await rpc.runPromise(
-    rpc.client['notes.newAssistantNote']({ key: crypto.randomUUID() })
-  );
+  const chat = await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
 
-  await rpc.runPromise(
-    rpc.client['notes.renameNote']({ id: chat.id, title: 'ATP yield per glucose' })
-  );
-  await rpc.runPromise(rpc.client['projects.addNote']({ projectId: project.id, noteId: chat.id }));
+  await rpc.client.notes.rename({ id: chat.id, title: 'ATP yield per glucose' });
+  await rpc.client.projects.addNote({ projectId: project.id, noteId: chat.id });
 
   const main = page.getByRole('main');
   const composer = main.getByRole('textbox', { name: copy.StudyChatMessage, exact: true });
@@ -498,7 +488,7 @@ test.browser.stable(
   async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
-    await rpc.runPromise(rpc.client['notes.newAssistantNote']({ key: crypto.randomUUID() }));
+    await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
     await page.goto(`/assistant?project=${chat.project.id}`);
     const quiz = chat.main.getByRole('button', {
       name: new RegExp(copy.AssistantSuggestQuizTitle.replace('{subject}', 'Biology'))

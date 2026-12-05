@@ -51,9 +51,7 @@ function materialViews(reader: ReturnType<test.browser.Context['page']['locator'
 test.browser.stable(
   'Switch among fourteen material formats in one subject',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const subject = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Cell biology laboratory' })
-    );
+    const subject = await rpc.client.projects.create({ name: 'Cell biology laboratory' });
     const sidebar = page.getByRole('navigation', { name: copy.UploadedMaterials });
     const reader = page.locator('[data-materials-reader]');
     const selection = sidebar.locator('a[aria-current="page"]');

@@ -104,7 +104,7 @@ async function fixture(format: keyof typeof materialFormats) {
 }
 
 async function addMaterial(rpc: Rpc, projectId: ProjectId, name: string, bytes: Uint8Array) {
-  return rpc.runPromise(rpc.client['sources.createSource']({ projectId, name, bytes }));
+  return rpc.client.sources.create({ projectId, name, bytes });
 }
 
 /** The boards' sidebar lists the same four Biology materials, newest first. */
@@ -114,7 +114,7 @@ async function biologyLibrary(
   lectureBytes?: Uint8Array,
   originals: { scan?: Uint8Array; slides?: { name: string; bytes: Uint8Array } } = {}
 ) {
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  const project = await rpc.client.projects.create({ name: 'Biology' });
 
   const scan = await addMaterial(
     rpc,
@@ -247,12 +247,10 @@ test.browser.describe('Parity materials read by the model', () => {
   test.browser.stable(
     'Parity materials PDF original',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
-      const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+      const llm = await rpc.client.settings.llmSettings({});
       const chatGpt = { provider: LlmProvider.CHAT_GPT, model };
 
-      await rpc.runPromise(
-        rpc.client['settings.saveLlmSettings']({ ...llm, tiny: chatGpt, medium: chatGpt })
-      );
+      await rpc.client.settings.saveLlmSettings({ ...llm, tiny: chatGpt, medium: chatGpt });
       await selectChatGptRelease(model);
       const library = await biologyLibrary(rpc, undefined, lecturePdf());
       const reader = page.locator('[data-materials-reader]');
@@ -367,12 +365,10 @@ test.browser.describe('Parity materials transcription states', () => {
   test.browser.beforeEach(async ({ rpc, selectChatGptRelease }) => {
     slidesRead = Promise.withResolvers<void>();
     slidesReleased = Promise.withResolvers<void>();
-    const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+    const llm = await rpc.client.settings.llmSettings({});
     const chatGpt = { provider: LlmProvider.CHAT_GPT, model };
 
-    await rpc.runPromise(
-      rpc.client['settings.saveLlmSettings']({ ...llm, tiny: chatGpt, medium: chatGpt })
-    );
+    await rpc.client.settings.saveLlmSettings({ ...llm, tiny: chatGpt, medium: chatGpt });
     await selectChatGptRelease(model);
   });
 
@@ -483,7 +479,7 @@ test.browser.describe('Parity materials transcription states', () => {
 });
 
 test.browser.stable('Parity materials empty', async ({ page, rpc, expect, expectScreenshot }) => {
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  const project = await rpc.client.projects.create({ name: 'Biology' });
 
   await page.goto(`/uploads?project=${project.id}`);
   const visible = page
@@ -859,14 +855,12 @@ test.browser.describe('Parity materials image reading', () => {
   test.browser.stable(
     'Parity materials image extraction in progress',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
-      const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+      const llm = await rpc.client.settings.llmSettings({});
 
-      await rpc.runPromise(
-        rpc.client['settings.saveLlmSettings']({
+      await rpc.client.settings.saveLlmSettings({
           ...llm,
           medium: { provider: LlmProvider.CHAT_GPT, model }
-        })
-      );
+        });
       await selectChatGptRelease(model);
       const library = await biologyLibrary(rpc, {
         name: 'Mitosis diagram.png',
@@ -911,14 +905,12 @@ test.browser.describe('Parity materials image reading', () => {
   test.browser.stable(
     'Parity materials image extracted text',
     async ({ page, rpc, selectChatGptRelease, expect, expectScreenshot }) => {
-      const llm = await rpc.runPromise(rpc.client['settings.llmSettings']({}));
+      const llm = await rpc.client.settings.llmSettings({});
 
-      await rpc.runPromise(
-        rpc.client['settings.saveLlmSettings']({
+      await rpc.client.settings.saveLlmSettings({
           ...llm,
           medium: { provider: LlmProvider.CHAT_GPT, model }
-        })
-      );
+        });
       await selectChatGptRelease(model);
       // This reading needs no held reply, so the model answers as soon as it is asked.
       reply.resolve(mitosisReading);

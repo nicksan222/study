@@ -16,11 +16,9 @@ test.browser.stable(
       { length: 100 },
       (_, index) => `Observation ${index + 1}: retain the complete river survey and its evidence.`
     ).join('\n\n');
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const note = await rpc.client.notes.createUntitledNote({
         initialMessage: { text: original, sourceIds: [] }
-      })
-    );
+      });
 
     await page.goto('/notes/' + String(note.id));
     await openHistory(page);
@@ -65,17 +63,15 @@ test.browser.stable(
 test.browser.stable(
   'Rich note selection survives navigation before editing resumes',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const note = await rpc.runPromise(rpc.client['notes.createUntitledNote']({}));
+    const note = await rpc.client.notes.createUntitledNote({});
 
-    await rpc.runPromise(
-      rpc.client['notes.postMessage']({
+    await rpc.client.notes.postMessage({
         noteId: note.id,
         format: 'document',
         requestReply: false,
         text: '# River garden\n\nKeep the complete survey evidence',
         sourceIds: []
-      })
-    );
+      });
     await page.goto('/notes/' + String(note.id));
     await openHistory(page);
     const card = page.locator('.workspace-desk-page').filter({ hasText: 'River garden' });

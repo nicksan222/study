@@ -31,7 +31,7 @@ test.browser.stable(
     const outline = page.getByRole('navigation', { name: copy.NoteOutline });
     const initial = study.notes.capture(first, 'Mitosis and daughter cells');
 
-    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: fixture.note.id, text: first }));
+    await rpc.client.notes.postMessage({ noteId: fixture.note.id, text: first });
     await Promise.all([initial.classification.called, initial.naming.called]);
     await expectScreenshot('first-title-pending-fallback', {
       target: 'viewport',
@@ -57,9 +57,7 @@ test.browser.stable(
     });
     const following = study.notes.capture(second, 'DNA before division');
 
-    await rpc.runPromise(
-      rpc.client['notes.postMessage']({ noteId: fixture.note.id, text: second })
-    );
+    await rpc.client.notes.postMessage({ noteId: fixture.note.id, text: second });
     await Promise.all([following.classification.called, following.naming.called]);
     await expectScreenshot('second-title-pending', {
       target: 'viewport',

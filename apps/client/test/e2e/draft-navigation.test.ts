@@ -21,11 +21,9 @@ const scopes = ['River ecology', 'Orchard ecology'].map((name) => ({
 test.browser.stable(
   'Scoped notebook drafts autosave and reopen in their own subjects',
   async ({ page, rpc, expectScreenshot, expect }) => {
-    const initial = await rpc.runPromise(rpc.client['settings.workspacePreferences']({}));
+    const initial = await rpc.client.settings.workspacePreferences({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveWorkspacePreferences']({ ...initial, autosaveIntervalSeconds: 30 })
-    );
+    await rpc.client.settings.saveWorkspacePreferences({ ...initial, autosaveIntervalSeconds: 30 });
     const starter = page.getByRole('textbox', { name: copy.NoteCompose });
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor });
     const notes = page.getByRole('navigation', { name: copy.Notes, exact: true });
@@ -35,7 +33,7 @@ test.browser.stable(
     const saved = new Map<string, string>();
 
     for (const { name, text } of scopes) {
-      const project = await rpc.runPromise(rpc.client['projects.createProject']({ name }));
+      const project = await rpc.client.projects.create({ name });
       const scopePath = '/projects/' + project.id + '/notes';
 
       await page.goto(scopePath);
@@ -53,9 +51,7 @@ test.browser.stable(
       await expect(editor).toContainText(followup);
       await practice.click();
       await expect(page).toHaveURL(new RegExp('/projects/' + project.id + '/practice$'));
-      const listing = await rpc.runPromise(
-        rpc.client['notes.notes']({ project: project.id, limit: 10 })
-      );
+      const listing = await rpc.client.notes.list({ project: project.id, limit: 10 });
 
       expect(listing.items).toHaveLength(1);
       const { id } = listing.items[0]!;
@@ -63,7 +59,7 @@ test.browser.stable(
       expect(notePath).toBe(scopePath + '/' + id);
       await expect
         .poll(async () => {
-          const body = await rpc.runPromise(rpc.client['notes.body']({ noteId: id }));
+          const body = await rpc.client.notes.body({ noteId: id });
 
           return body.text.split(/\n+/);
         })

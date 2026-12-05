@@ -28,14 +28,12 @@ const original = [
 test.browser.stable(
   'Bilingual notes preserve Unicode edits search and locale changes',
   async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
-    const preferences = await rpc.runPromise(rpc.client['settings.workspacePreferences']({}));
+    const preferences = await rpc.client.settings.workspacePreferences({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveWorkspacePreferences']({
+    await rpc.client.settings.saveWorkspacePreferences({
         ...preferences,
         autosaveIntervalSeconds: 1
-      })
-    );
+      });
 
     await page.goto('/notes');
     const starter = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });
@@ -85,11 +83,9 @@ test.browser.stable(
     await expect(editor).toContainText('東京の温室で植物を観察します。');
     await expect(editor).toContainText('نهاية السجل.');
 
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-    );
+    await rpc.client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
     await page.setViewportSize({ width: 390, height: 520 });
     await page.reload();
     const localized = page.getByRole('textbox', { name: italian.NotePageEditor, exact: true });

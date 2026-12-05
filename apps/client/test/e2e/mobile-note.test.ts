@@ -8,9 +8,9 @@ test.browser.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTou
 test.browser.stable(
   'Touch notebook writing autosaves in a short viewport',
   async ({ page, rpc, expect, expectScreenshot, expectAccessibility }) => {
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(rpc.client['settings.saveAppSettings']({ ...settings, zoomPercent: 100 }));
+    await rpc.client.settings.saveAppSettings({ ...settings, zoomPercent: 100 });
 
     await page.goto('/notes');
     const starter = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });
@@ -47,14 +47,12 @@ test.browser.stable(
 test.browser.stable(
   'Phone notebook actions keep history and assistant available',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(rpc.client['settings.saveAppSettings']({ ...settings, zoomPercent: 100 }));
+    await rpc.client.settings.saveAppSettings({ ...settings, zoomPercent: 100 });
 
     const text = 'Keep the measurements beside the original observations.';
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({ initialMessage: { text } })
-    );
+    const note = await rpc.client.notes.createUntitledNote({ initialMessage: { text } });
 
     await page.goto('/notes/' + String(note.id));
     const context = page.getByRole('button', { name: copy.NoteActions, exact: true });
@@ -92,17 +90,15 @@ test.browser.stable(
 test.browser.stable(
   'Open notebook actions while reading a long note on a phone',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(rpc.client['settings.saveAppSettings']({ ...settings, zoomPercent: 100 }));
+    await rpc.client.settings.saveAppSettings({ ...settings, zoomPercent: 100 });
     const text = Array.from(
       { length: 32 },
       (_, index) =>
         `Field observation ${index + 1}. Record water depth and conditions below the bridge.`
     ).join('\n\n');
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({ initialMessage: { text } })
-    );
+    const note = await rpc.client.notes.createUntitledNote({ initialMessage: { text } });
 
     await page.setViewportSize({ width: 390, height: 600 });
     await page.goto(`/notes/${note.id}`);

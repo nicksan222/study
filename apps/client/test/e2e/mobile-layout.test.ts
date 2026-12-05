@@ -87,7 +87,7 @@ test.browser.stable(
   'Mobile study pages use the available screen without desktop zoom',
   async ({ desktopPage, page, study, rpc, expect, expectScreenshot }) => {
     const { project, note, page: savedPage } = await study.seed();
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
     const captureContext = { page, expect, expectScreenshot };
     const drawer = page.getByRole('complementary', { name: copy.SidebarNavigation });
     const closeDrawer = drawer.getByRole('button', drawerToggle);
@@ -99,8 +99,7 @@ test.browser.stable(
     const subjectTitle = (name: string) =>
       main.getByRole('heading', { level: 2, name, exact: true });
 
-    const quiz = await rpc.runPromise(
-      rpc.client['materials.create']({
+    const quiz = await rpc.client.materials.create({
         title: 'Chromosome check',
         projectId: project.id,
         content: {
@@ -114,26 +113,21 @@ test.browser.stable(
             }
           ]
         }
-      })
-    );
-    const deck = await rpc.runPromise(
-      rpc.client['materials.create']({
+      });
+    const deck = await rpc.client.materials.create({
         title: 'Cell division cards',
         projectId: project.id,
         content: {
           kind: 'flashcards',
           cards: [{ front: 'How many daughter cells?', back: 'Two.' }]
         }
-      })
-    );
+      });
     const sourceText = 'Chromosomes carry genetic information.';
-    const source = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const source = await rpc.client.sources.create({
         name: 'Study reference.txt',
         bytes: new TextEncoder().encode(sourceText),
         projectId: project.id
-      })
-    );
+      });
 
     expect(settings.zoomPercent).toBe(125);
     await capture(
@@ -260,7 +254,7 @@ test.browser.stable(
     await page.setViewportSize({ width: 844, height: 390 });
     await expect(html).toHaveCSS('zoom', '1');
     await expect(textSize).toHaveCount(0);
-    expect((await rpc.runPromise(rpc.client['settings.appSettings']({}))).zoomPercent).toBe(125);
+    expect((await rpc.client.settings.appSettings({})).zoomPercent).toBe(125);
 
     await page.setViewportSize(phone);
     await page.goto(`/practice${subject}`);
@@ -269,9 +263,7 @@ test.browser.stable(
     await expect(drawer).toBeHidden();
     await expect(main.getByRole('button', { name: copy.PracticeStartQuiz })).toBeInViewport();
 
-    const otherSubject = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Chemistry' })
-    );
+    const otherSubject = await rpc.client.projects.create({ name: 'Chemistry' });
     const picker = drawer.getByRole('combobox', { name: copy.ChooseProject });
 
     await page.goto('/projects');

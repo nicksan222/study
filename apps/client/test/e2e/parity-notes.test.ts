@@ -81,10 +81,8 @@ test.browser.stable(
 );
 
 test.browser.stable('Parity notes empty', async ({ page, rpc, expect, expectScreenshot }) => {
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-  const note = await rpc.runPromise(
-    rpc.client['notes.createUntitledNote']({ project: project.id })
-  );
+  const project = await rpc.client.projects.create({ name: 'Biology' });
+  const note = await rpc.client.notes.createUntitledNote({ project: project.id });
 
   await page.goto(`/notes/${note.id}?project=${project.id}`);
   const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -115,7 +113,7 @@ test.browser.stable(
     const text = 'Fermentation regenerates NAD+ when oxygen is missing.';
     const pending = study.notes.capture(text, 'Fermentation');
 
-    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId, text }));
+    await rpc.client.notes.postMessage({ noteId, text });
     await pending.naming.called;
     await page.goto(path);
     const card = page.getByRole('complementary', { name: copy.NoteContextPanel });
@@ -202,14 +200,10 @@ test.browser.stable(
   'Parity notes item actions',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     study.notes.connectAccount();
-    const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({ project: project.id })
-    );
+    const project = await rpc.client.projects.create({ name: 'Biology' });
+    const note = await rpc.client.notes.createUntitledNote({ project: project.id });
 
-    await rpc.runPromise(
-      rpc.client['notes.renameNote']({ id: note.id, title: 'Cell division lecture' })
-    );
+    await rpc.client.notes.rename({ id: note.id, title: 'Cell division lecture' });
 
     for (const [text, title] of [
       [
@@ -220,7 +214,7 @@ test.browser.stable(
     ] as const) {
       const pending = study.notes.capture(text, title);
 
-      await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: note.id, text }));
+      await rpc.client.notes.postMessage({ noteId: note.id, text });
       await pending.naming.called;
       pending.naming.release();
     }

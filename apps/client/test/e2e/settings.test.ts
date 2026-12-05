@@ -137,11 +137,9 @@ test.browser.stable(
   'Writing settings validate numbers and apply editor and page preferences',
   async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
     const draft = 'A field observation is saved directly in the notebook editor.';
-    const { id } = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const { id } = await rpc.client.notes.createUntitledNote({
         initialMessage: { notebookBody: true, text: draft }
-      })
-    );
+      });
 
     await page.goto('/notes/' + id);
     const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -285,14 +283,12 @@ test.browser.stable(
 
     const pageText = 'Field observation report';
 
-    await rpc.runPromise(
-      rpc.client['notes.postMessage']({
+    await rpc.client.notes.postMessage({
         noteId: id,
         format: 'document',
         requestReply: false,
         text: pageText
-      })
-    );
+      });
     const openHistoricalPage = async () => {
       await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
       await page
@@ -369,11 +365,11 @@ test.browser.stable(
   async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
     const titles = ['Field observations', 'Reading list'];
 
-    const subject = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+    const subject = await rpc.client.projects.create({ name: 'Biology' });
 
     for (const title of titles) {
-      await rpc.runPromise(rpc.client['notes.createNote']({ title }));
-      await rpc.runPromise(rpc.client['notes.createNote']({ title, project: subject.id }));
+      await rpc.client.notes.create({ title });
+      await rpc.client.notes.create({ title, project: subject.id });
     }
 
     await page.goto('/notes');

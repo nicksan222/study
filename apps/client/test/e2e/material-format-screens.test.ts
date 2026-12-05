@@ -139,22 +139,18 @@ function readiness(context: CaptureContext) {
 test.browser.stable(
   'Material formats render on desktop and phone',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Biologia cellulare' })
-    );
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const project = await rpc.client.projects.create({ name: 'Biologia cellulare' });
+    const settings = await rpc.client.settings.appSettings({});
     const formats = Object.keys(materialFormats) as Format[];
     const sources = new Map<Format, string>();
 
     for (const format of formats) {
       const { name, path } = materialFormats[format];
-      const source = await rpc.runPromise(
-        rpc.client['sources.createSource']({
+      const source = await rpc.client.sources.create({
           projectId: project.id,
           name,
           bytes: await Bun.file(path).bytes()
-        })
-      );
+        });
 
       sources.set(format, `/projects/${project.id}/sources/${source.id}?fromUploads=1`);
     }
@@ -164,14 +160,12 @@ test.browser.stable(
     const ready = readiness({ page, expect });
 
     const setup = async (viewport: typeof desktop, appearance: Appearance) => {
-      await rpc.runPromise(
-        rpc.client['settings.saveAppSettings']({
+      await rpc.client.settings.saveAppSettings({
           ...settings,
           appearance,
           zoomPercent: viewport === phone ? 100 : settings.zoomPercent,
           language: Language.ITALIAN
-        })
-      );
+        });
       await page.setViewportSize(viewport);
       await page.goto(sources.get('docx')!);
     };

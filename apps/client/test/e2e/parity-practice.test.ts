@@ -22,13 +22,11 @@ async function quizSession(
 ) {
   const { project, quiz: material } = await biologyLibrary(rpc, study.notes, { second: 'yield' });
 
-  await rpc.runPromise(
-    rpc.client['settings.saveQuizSettings']({
+  await rpc.client.settings.saveQuizSettings({
       ...defaultQuizSettings,
       feedbackTiming: 'immediate',
       shuffleChoices: false
-    })
-  );
+    });
   const submit = page.getByRole('button', { name: copy.SubmitAnswer, exact: true });
   const next = page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true });
 

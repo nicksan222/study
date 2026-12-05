@@ -28,7 +28,7 @@ test.browser.stable(
       await expect(control).toBeEnabled();
     };
 
-    const { id } = await rpc.runPromise(rpc.client['notes.createNote']({ title: 'River survey' }));
+    const { id } = await rpc.client.notes.create({ title: 'River survey' });
 
     await page.goto('/notes/' + id);
     const notebook = page.locator('.workspace-desk');

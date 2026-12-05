@@ -14,9 +14,9 @@ test.browser.use({
 test.browser.stable(
   'Phone notebook history keeps section headings and actions together',
   async ({ page, study, rpc, expect, expectScreenshot }) => {
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(rpc.client['settings.saveAppSettings']({ ...settings, zoomPercent: 100 }));
+    await rpc.client.settings.saveAppSettings({ ...settings, zoomPercent: 100 });
     const fixture = await study.notes.seed();
 
     for (const [text, title] of [
@@ -32,7 +32,7 @@ test.browser.stable(
     ] as const) {
       const pending = study.notes.capture(text, title);
 
-      await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: fixture.note.id, text }));
+      await rpc.client.notes.postMessage({ noteId: fixture.note.id, text });
       await pending.naming.called;
       pending.naming.release();
     }

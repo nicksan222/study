@@ -26,15 +26,12 @@ async function submit({ page }: Context, copy: Copy) {
 async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'immediate') {
   const { page, rpc, expect } = context;
 
-  await rpc.runPromise(
-    rpc.client['settings.saveQuizSettings']({
+  await rpc.client.settings.saveQuizSettings({
       ...defaultQuizSettings,
       feedbackTiming: timing,
       shuffleChoices: false
-    })
-  );
-  const material = await rpc.runPromise(
-    rpc.client['materials.create']({
+    });
+  const material = await rpc.client.materials.create({
       title: 'Cell biology practice',
       content: {
         kind: 'quiz',
@@ -53,8 +50,7 @@ async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'im
           }
         ]
       }
-    })
-  );
+    });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();
@@ -101,14 +97,12 @@ async function checkCompletion(context: Context, copy: Copy, timing: 'end' | 'im
 
 async function checkSizes(context: Context, language: 'english' | 'italian', width: number) {
   const { page, rpc } = context;
-  const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+  const settings = await rpc.client.settings.appSettings({});
 
-  await rpc.runPromise(
-    rpc.client['settings.saveAppSettings']({
+  await rpc.client.settings.saveAppSettings({
       ...settings,
       language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
-    })
-  );
+    });
   await page.setViewportSize({ width, height: 900 });
 
   for (const timing of ['end', 'immediate'] as const)

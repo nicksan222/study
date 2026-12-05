@@ -121,8 +121,7 @@ async function startExam(
   const agent = study.agents.writtenExam;
   const start = { kind: 'start' as const, topic: concept };
 
-  await rpc.runPromise(
-    rpc.client['pages.create']({
+  await rpc.client.pages.create({
       createKey: crypto.randomUUID(),
       projectId: fixture.project.id,
       title: extraPage,
@@ -138,8 +137,7 @@ async function startExam(
       },
       inputs: [],
       citations: []
-    })
-  );
+    });
   await study.settings({ language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH });
   await page.setViewportSize(viewport);
   await page.goto(`/practice?project=${fixture.project.id}`);
@@ -475,7 +473,7 @@ async function checkArchivedPageRecovery(
   const copy = catalogs.english;
   const draft = cases.english.final;
   const archive = (archived: boolean) =>
-    rpc.runPromise(rpc.client['pages.archive']({ id: pageId, archived }));
+    rpc.client.pages.archive({ id: pageId, archived });
 
   await archive(true);
   await answer.fill(draft);
@@ -635,7 +633,7 @@ async function checkSettingsExit(
   const settings = exam.getByRole('button', { name: copy.Settings, exact: true });
 
   await answer.fill(draft);
-  await rpc.runPromise(rpc.client['auth.signOut']({}));
+  await rpc.client.auth.signOut({});
   await settings.click();
   await expectScreenshot('settings-exit', {
     target: confirm,
@@ -756,8 +754,7 @@ test.browser.stable(
     const question = cases.english.question;
     const draft = cases.english.incomplete;
     const evidence = [{ name: seed.page.title, preview: study.lecture }];
-    const material = await rpc.runPromise(
-      rpc.client['materials.create']({
+    const material = await rpc.client.materials.create({
         projectId: seed.project.id,
         title: 'Cell division quiz',
         content: {
@@ -766,8 +763,7 @@ test.browser.stable(
             { kind: 'open', prompt: question, referenceAnswer: draft, explanation: draft }
           ]
         }
-      })
-    );
+      });
 
     await page.setViewportSize({ width: 900, height: 850 });
     const practiceUrl = `/projects/${seed.project.id}/practice`;
@@ -874,7 +870,7 @@ test.browser.describe('mobile browser', () => {
       );
       await (await leaveExam(page, exam, catalogs.italian, 'BackToPractice')).tap();
       await expect(exam).toBeHidden();
-      expect((await rpc.runPromise(rpc.client['settings.appSettings']({}))).zoomPercent).toBe(125);
+      expect((await rpc.client.settings.appSettings({})).zoomPercent).toBe(125);
       await expect(page.locator('html')).toHaveCSS('zoom', '1');
       await generate.tap();
       await expectScreenshot('mobile-zoom-100', {

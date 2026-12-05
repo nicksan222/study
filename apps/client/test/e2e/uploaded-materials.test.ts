@@ -16,24 +16,20 @@ test.browser.stable(
     await page.goto('/uploads');
     await expect(page.getByText(copy.UploadedMaterialsEmptyGlobal)).toBeVisible();
 
-    const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Ecology' }));
-    const other = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Geometry' }));
-    const attachment = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const project = await rpc.client.projects.create({ name: 'Ecology' });
+    const other = await rpc.client.projects.create({ name: 'Geometry' });
+    const attachment = await rpc.client.sources.create({
         name: 'river-notebook.md',
         bytes: new TextEncoder().encode(content),
         projectId: null
-      })
-    );
+      });
 
     const [note] = await Promise.all(
       ['First field notebook', 'Second field notebook'].map((text) =>
-        rpc.runPromise(
-          rpc.client['notes.createUntitledNote']({
+        rpc.client.notes.createUntitledNote({
             project: project.id,
             initialMessage: { text, sourceIds: [attachment.id] }
           })
-        )
       )
     );
 
@@ -57,7 +53,7 @@ test.browser.stable(
     await expect(standalone.getByText(copy['sourceKind.text'], { exact: true })).toBeVisible();
     await expect(standalone.getByText(copy.UploadedMaterialsReady, { exact: true })).toBeVisible();
     await expect(standalone.locator('time')).toBeVisible();
-    expect((await rpc.runPromise(rpc.client['notes.notes']({ limit: 10 }))).items).toHaveLength(2);
+    expect((await rpc.client.notes.list({ limit: 10 })).items).toHaveLength(2);
     const sidebar = page.getByRole('navigation', { name: copy.UploadedMaterials });
     const search = page.getByRole('searchbox', { name: copy.UploadedMaterialsSearch });
 
@@ -106,11 +102,9 @@ test.browser.stable(
     await sidebar.getByRole('link', { name: /river-notebook/ }).click();
     await expect(page.getByRole('heading', { name: attachment.name, exact: true })).toBeVisible();
 
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-    );
+    await rpc.client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
     await page.goto(`/projects/${project.id}/uploads`);
     const italian = catalogs.italian;
     const italianSidebar = page.getByRole('navigation', { name: italian.UploadedMaterials });
@@ -128,7 +122,7 @@ test.browser.stable(
         await expect(italianRow.locator('time')).toBeInViewport();
       }
     });
-    await rpc.runPromise(rpc.client['settings.saveAppSettings'](settings));
+    await rpc.client.settings.saveAppSettings(settings);
     await page.setViewportSize({ width: 2560, height: 1440 });
     await page.goto(`/projects/${project.id}/notes/${note!.id}`);
     await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
@@ -153,13 +147,11 @@ test.browser.stable(
     await expect(page.getByRole('heading', { name: 'Field observations' })).toBeVisible();
     await expect(page.locator('[data-materials-reader] strong')).toHaveText('trees');
 
-    const unassigned = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const unassigned = await rpc.client.sources.create({
         name: 'unassigned.md',
         bytes: new TextEncoder().encode(content),
         projectId: null
-      })
-    );
+      });
 
     await page.goto('/notes');
     await materials.click();
@@ -185,9 +177,7 @@ test.browser.stable(
 test.browser.stable(
   'Render original GitHub Flavored Markdown in Materials',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const subject = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Markdown' })
-    );
+    const subject = await rpc.client.projects.create({ name: 'Markdown' });
     const original = [
       '# Field notebook',
       '',
@@ -216,13 +206,11 @@ test.browser.stable(
       '<img src="https://example.com/raw.svg" alt="Raw sample">'
     ].join('\r\n');
     const bytes = new TextEncoder().encode(original);
-    const file = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const file = await rpc.client.sources.create({
         projectId: subject.id,
         name: 'lecture.md',
         bytes
-      })
-    );
+      });
 
     await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
     const reader = page.locator('[data-materials-reader]');
@@ -264,11 +252,9 @@ test.browser.stable(
       .press('Enter');
     await expect(extracted).toBeHidden();
 
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveAppSettings']({ ...settings, appearance: Appearance.LIGHT })
-    );
+    await rpc.client.settings.saveAppSettings({ ...settings, appearance: Appearance.LIGHT });
     await page.setViewportSize({ width: 390, height: 780 });
     await page.reload();
     await expect(page.locator('html')).not.toHaveClass(/\bdark\b/);
@@ -289,16 +275,14 @@ test.browser.stable(
 test.browser.stable(
   'Edit a Markdown material without leaving its reader',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const subject = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Editing' }));
+    const subject = await rpc.client.projects.create({ name: 'Editing' });
     const original = '# First draft\r\n\r\nWritten during class.';
     const bytes = new TextEncoder().encode(original);
-    const file = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const file = await rpc.client.sources.create({
         projectId: subject.id,
         name: 'lecture.md',
         bytes
-      })
-    );
+      });
 
     await page.goto(`/projects/${subject.id}/sources/${file.id}?fromUploads=1`);
     await page.getByRole('button', { name: 'Edit file', exact: true }).click();
@@ -325,12 +309,10 @@ test.browser.stable(
     await page.getByRole('button', { name: 'Edit file', exact: true }).click();
     await input.fill('discarded');
     await page.getByRole('button', { name: copy.Cancel, exact: true }).click();
-    const current = await rpc.runPromise(rpc.client['sources.sourceExport']({ id: file.id }));
+    const current = await rpc.client.sources.sourceExport({ id: file.id });
 
     expect(new TextDecoder().decode(current.bytes)).toBe('# Second draft\r\n\r\nReady to study.');
-    const previous = await rpc.runPromise(
-      rpc.client['sources.exportRevision']({ sourceId: file.id, revision: 1n })
-    );
+    const previous = await rpc.client.sources.exportRevision({ sourceId: file.id, revision: 1n });
 
     expect(previous.bytes).toEqual(bytes);
   }
@@ -339,21 +321,17 @@ test.browser.stable(
 test.browser.stable(
   'Read extracted PowerPoint slides in Materials',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Lectures' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Lectures' });
     const dataFixtures = new URL(
       '../../../../tooling/scripts/seed/fixtures/files/mitosis/',
       import.meta.url
     );
     const deck = await Bun.file(new URL('phases.pptx', dataFixtures)).bytes();
-    const presentation = await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    const presentation = await rpc.client.sources.create({
         projectId: project.id,
         name: 'lecture.pptx',
         bytes: deck
-      })
-    );
+      });
 
     const presentationRoute = `/projects/${project.id}/sources/${presentation.id}?fromUploads=1`;
 
@@ -362,10 +340,10 @@ test.browser.stable(
     });
     const anaphase = page.getByText('I cromatidi fratelli si separano.', { exact: true });
     const original = page.getByRole('button', { name: copy.ReaderOriginal, exact: true });
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
     const openSlides = async (appearance: Appearance) => {
-      await rpc.runPromise(rpc.client['settings.saveAppSettings']({ ...settings, appearance }));
+      await rpc.client.settings.saveAppSettings({ ...settings, appearance });
       await page.goto(presentationRoute);
       await expect(
         page.getByRole('button', { name: copy.MaterialPreview, exact: true })
@@ -430,9 +408,7 @@ test.browser.stable(
 test.browser.stable(
   'Preview documents, tables, and original-only files in Materials',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Lectures' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Lectures' });
     const dataFixtures = new URL(
       '../../../../tooling/scripts/seed/fixtures/files/mitosis/',
       import.meta.url
@@ -452,9 +428,7 @@ test.browser.stable(
     ];
 
     for (const { name, bytes } of files)
-      await rpc.runPromise(
-        rpc.client['sources.createSource']({ projectId: project.id, name, bytes })
-      );
+      await rpc.client.sources.create({ projectId: project.id, name, bytes });
 
     await page.goto(`/projects/${project.id}/uploads`);
     const preview = page.getByRole('region', { name: copy.MaterialPreview });

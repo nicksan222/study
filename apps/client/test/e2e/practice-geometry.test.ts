@@ -210,27 +210,23 @@ async function verifyGeometry(
 ) {
   await study.seed();
   const copy = catalogs[language];
-  const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+  const settings = await rpc.client.settings.appSettings({});
 
-  await rpc.runPromise(
-    rpc.client['settings.saveAppSettings']({
+  await rpc.client.settings.saveAppSettings({
       ...settings,
       language: language === 'italian' ? Language.ITALIAN : Language.ENGLISH
-    })
-  );
+    });
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: motion });
 
   for (const { timing, question, outcome } of (['end', 'immediate'] as const).flatMap((timing) =>
     cases.map((item) => ({ timing, ...item }))
   )) {
-    await rpc.runPromise(
-      rpc.client['settings.saveQuizSettings']({
+    await rpc.client.settings.saveQuizSettings({
         ...defaultQuizSettings,
         feedbackTiming: timing,
         shuffleChoices: false
-      })
-    );
+      });
 
     const context = `${language}/${width}/${motion}/${timing}/${question.kind}/${outcome}`;
 
@@ -246,12 +242,10 @@ async function verifyCase(
   copy: Copy,
   context: string
 ) {
-  const material = await rpc.runPromise(
-    rpc.client['materials.create']({
+  const material = await rpc.client.materials.create({
       title: context,
       content: { kind: 'quiz', questions: [question] }
-    })
-  );
+    });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();

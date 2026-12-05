@@ -15,14 +15,12 @@ const original = ['River garden field notebook', ...paragraphs].join('\n\n');
 test.browser.stable(
   'Create edit and reopen a plain note',
   async ({ page, rpc, expectScreenshot, placeCaretAtEnd, expect }) => {
-    const preferences = await rpc.runPromise(rpc.client['settings.workspacePreferences']({}));
+    const preferences = await rpc.client.settings.workspacePreferences({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveWorkspacePreferences']({
+    await rpc.client.settings.saveWorkspacePreferences({
         ...preferences,
         autosaveIntervalSeconds: 1
-      })
-    );
+      });
 
     await page.goto('/notes');
     const starter = page.getByRole('textbox', { name: copy.NoteCompose, exact: true });

@@ -11,13 +11,9 @@ const workbook = new URL(
 test.browser.stable(
   'Read extracted Excel sheets and download the workbook in Materials',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Cell biology' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Cell biology' });
     const bytes = await Bun.file(workbook).bytes();
-    const source = await rpc.runPromise(
-      rpc.client['sources.createSource']({ projectId: project.id, name: 'Counts.xlsx', bytes })
-    );
+    const source = await rpc.client.sources.create({ projectId: project.id, name: 'Counts.xlsx', bytes });
     const path = `/projects/${project.id}/sources/${source.id}?fromUploads=1`;
 
     await page.setViewportSize({ width: 1280, height: 800 });

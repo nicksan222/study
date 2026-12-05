@@ -58,7 +58,7 @@ export async function seedBiology(
   body?: string
 ) {
   study.notes.connectAccount();
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  const project = await rpc.client.projects.create({ name: 'Biology' });
   const opened = (
     await createNotes(rpc, project.id, [
       ...neighbours,
@@ -71,13 +71,12 @@ export async function seedBiology(
   for (const [text, title] of body === undefined ? sections : []) {
     const pending = study.notes.capture(text, title);
 
-    await rpc.runPromise(rpc.client['notes.postMessage']({ noteId: opened.id, text }));
+    await rpc.client.notes.postMessage({ noteId: opened.id, text });
     await pending.naming.called;
     pending.naming.release();
   }
 
-  await rpc.runPromise(
-    rpc.client['pages.create']({
+  await rpc.client.pages.create({
       createKey: crypto.randomUUID(),
       projectId: project.id,
       noteId: opened.id,
@@ -92,8 +91,7 @@ export async function seedBiology(
       },
       inputs: [],
       citations: []
-    })
-  );
+    });
 
   return {
     projectId: project.id,

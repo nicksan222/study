@@ -13,10 +13,8 @@ async function importPdf(
   filename: string,
   buffer: Buffer
 ) {
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Fieldwork' }));
-  const source = await rpc.runPromise(
-    rpc.client['sources.createSource']({ name: filename, bytes: buffer, projectId: project.id })
-  );
+  const project = await rpc.client.projects.create({ name: 'Fieldwork' });
+  const source = await rpc.client.sources.create({ name: filename, bytes: buffer, projectId: project.id });
 
   await page.goto(`/projects/${project.id}/sources/${source.id}?fromUploads=1`);
 }
@@ -94,14 +92,12 @@ test.browser.stable(
     await expect(viewer.getByText('Reading the results', { exact: true })).toBeInViewport();
     await expect(panel.getByRole('status').filter({ hasText: '125%' })).toBeVisible();
 
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveAppSettings']({
+    await rpc.client.settings.saveAppSettings({
         ...settings,
         language: Language.ITALIAN
-      })
-    );
+      });
     await expect(page.locator('html')).toHaveAttribute('lang', 'it');
     await expect(
       panel.getByRole('status').filter({

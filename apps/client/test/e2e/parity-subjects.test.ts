@@ -14,21 +14,18 @@ const notes = [
 ] as const;
 
 async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
-  const project = await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Biology' }));
+  const project = await rpc.client.projects.create({ name: 'Biology' });
 
   for (const [title, text] of notes) {
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const note = await rpc.client.notes.createUntitledNote({
         project: project.id,
         initialMessage: { text, notebookBody: true }
-      })
-    );
+      });
 
-    await rpc.runPromise(rpc.client['notes.renameNote']({ id: note.id, title }));
+    await rpc.client.notes.rename({ id: note.id, title });
   }
 
-  await rpc.runPromise(
-    rpc.client['pages.create']({
+  await rpc.client.pages.create({
       createKey: crypto.randomUUID(),
       projectId: project.id,
       title: 'Cell division study notes',
@@ -48,20 +45,17 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
       },
       inputs: [],
       citations: []
-    })
-  );
+    });
 
   for (const [name, format] of [
     ['Lecture 8 slides.pptx', materialFormats.pptx],
     ['Lecture 7.pdf', materialFormats.pdf]
   ] as const)
-    await rpc.runPromise(
-      rpc.client['sources.createSource']({
+    await rpc.client.sources.create({
         projectId: project.id,
         name,
         bytes: await Bun.file(format.path).bytes()
-      })
-    );
+      });
 
   for (const [title, content] of [
     [
@@ -87,29 +81,23 @@ async function seedBiology({ rpc }: Pick<test.browser.Context, 'rpc'>) {
       }
     ]
   ] as const) {
-    const material = await rpc.runPromise(
-      rpc.client['materials.create']({ projectId: project.id, title, content })
-    );
+    const material = await rpc.client.materials.create({ projectId: project.id, title, content });
 
     if (content.kind === 'quiz') {
-      const attempt = await rpc.runPromise(
-        rpc.client['learning.startQuiz']({ versionId: material.version.id })
-      );
+      const attempt = await rpc.client.learning.startQuiz({ versionId: material.version.id });
       const [question] = attempt.questions;
 
       if (question?.kind === 'true_false')
-        await rpc.runPromise(
-          rpc.client['learning.answerQuestion']({
+        await rpc.client.learning.answerQuestion({
             attemptId: attempt.id,
             questionId: question.id,
             answer: {
               type: 'choice',
               choiceIds: question.choices.filter((c) => c.text === 'true').map((c) => c.id)
             }
-          })
-        );
+          });
 
-      await rpc.runPromise(rpc.client['learning.finishQuiz']({ attemptId: attempt.id }));
+      await rpc.client.learning.finishQuiz({ attemptId: attempt.id });
     }
   }
 
@@ -296,7 +284,7 @@ test.browser.stable(
   async ({ page, rpc, failRowReads, expect, expectScreenshot }) => {
     // The server's health probe reads the first subject row, so an earlier subject keeps it
     // readable while Biology's own row fails.
-    await rpc.runPromise(rpc.client['projects.createProject']({ name: 'Chemistry' }));
+    await rpc.client.projects.create({ name: 'Chemistry' });
     const project = await seedBiology({ rpc });
     const picker = page.getByRole('combobox', { name: copy.ChooseProject });
     const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });

@@ -43,14 +43,11 @@ async function checkFeedbackTiming(
     ready: () => expect(feedback).toBeEnabled()
   });
   await page.reload();
-  const preferences = await rpc.runPromise(rpc.client['settings.quizSettings']({}));
+  const preferences = await rpc.client.settings.quizSettings({});
 
   expect(preferences.feedbackTiming).toBe(timing);
-  await rpc.runPromise(
-    rpc.client['settings.saveQuizSettings']({ ...preferences, shuffleChoices: false })
-  );
-  const material = await rpc.runPromise(
-    rpc.client['materials.create']({
+  await rpc.client.settings.saveQuizSettings({ ...preferences, shuffleChoices: false });
+  const material = await rpc.client.materials.create({
       title: 'Practice feedback',
       content: {
         kind: 'quiz',
@@ -69,8 +66,7 @@ async function checkFeedbackTiming(
           }
         ]
       }
-    })
-  );
+    });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();
@@ -104,12 +100,10 @@ async function checkFeedbackTiming(
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Four is prime.' })).toBeVisible();
   // Changing the preference must not change this attempt's captured mode.
-  await rpc.runPromise(
-    rpc.client['settings.saveQuizSettings']({
+  await rpc.client.settings.saveQuizSettings({
       ...defaultQuizSettings,
       feedbackTiming: timing === 'end' ? 'immediate' : 'end'
-    })
-  );
+    });
   await page.getByRole('radio', { name: copy.PracticeTrue, exact: false }).check();
   await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
 
@@ -176,11 +170,9 @@ test.browser.stable(
       ready: () => expect(page.getByText(/^50%/)).toBeVisible()
     });
     const italian = catalogs.italian;
-    const settings = await rpc.runPromise(rpc.client['settings.appSettings']({}));
+    const settings = await rpc.client.settings.appSettings({});
 
-    await rpc.runPromise(
-      rpc.client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-    );
+    await rpc.client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
     await page.reload();
     await page.getByRole('button', { name: italian.Settings, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: italian.Settings });
@@ -214,15 +206,12 @@ test.browser.stable(
 test.browser.stable(
   'Practice feedback preserves question and control geometry',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    await rpc.runPromise(
-      rpc.client['settings.saveQuizSettings']({
+    await rpc.client.settings.saveQuizSettings({
         ...defaultQuizSettings,
         feedbackTiming: 'immediate',
         shuffleChoices: false
-      })
-    );
-    const material = await rpc.runPromise(
-      rpc.client['materials.create']({
+      });
+    const material = await rpc.client.materials.create({
         title: 'Stable practice',
         content: {
           kind: 'quiz',
@@ -235,8 +224,7 @@ test.browser.stable(
             }
           ]
         }
-      })
-    );
+      });
 
     await page.goto(`/practice/${material.id}`);
     await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();

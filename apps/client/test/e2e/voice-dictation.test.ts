@@ -21,9 +21,7 @@ async function openNotebook(
   { page, rpc, expect }: Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>,
   content: string
 ) {
-  const note = await rpc.runPromise(
-    rpc.client['notes.createUntitledNote']({ initialMessage: { text: content, sourceIds: [] } })
-  );
+  const note = await rpc.client.notes.createUntitledNote({ initialMessage: { text: content, sourceIds: [] } });
 
   await page.goto(`/notes/${note.id}`);
   const body = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
@@ -42,7 +40,7 @@ function persistedNote(page: test.browser.Context['page']) {
 test.browser.stable(
   'Dictation preserves a note through recording failure retry and cancellation',
   async ({ page, rpc, microphone, expect, expectScreenshot, selectEditorText }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const original = 'Before the dictated words. After the dictated words.';
 
     const composer = await openNotebook({ page, rpc, expect }, original);
@@ -163,7 +161,7 @@ test.browser.stable(
 test.browser.stable(
   'Voice setup requires installation consent and persists bilingual settings',
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
-    const catalog = await rpc.runPromise(rpc.client['voice.status']({}));
+    const catalog = await rpc.client.voice.status({});
     const model = catalog.models.find(({ id }) => id === catalog.modelId);
 
     if (!model) throw new Error('Voice status must include the active model in its catalog');
@@ -269,7 +267,7 @@ test.browser.stable(
     });
     await removeDownload.press('Enter');
     await expect(localized.getByText(italian.VoiceModelMissing)).toBeVisible();
-    const status = await rpc.runPromise(rpc.client['voice.status']({}));
+    const status = await rpc.client.voice.status({});
 
     expect(status.state).toBe('missing');
   }
@@ -278,14 +276,12 @@ test.browser.stable(
 test.browser.stable(
   'Live dictation inserts each segment into the note while recording',
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
-    await rpc.runPromise(
-      rpc.client['settings.saveVoiceSettings']({
+    await rpc.client.voice.install({});
+    await rpc.client.settings.saveVoiceSettings({
         filterSilence: true,
         chunkSeconds: 10,
         denoise: true
-      })
-    );
+      });
     await page.setViewportSize({ width: 1280, height: 800 });
     const draft = 'Field notes.';
     const firstText = 'The river rose overnight.';
@@ -388,10 +384,8 @@ test.browser.stable(
 test.browser.stable(
   'Leaving a notebook cancels transcription and keeps the delivered words',
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
-    await rpc.runPromise(
-      rpc.client['settings.saveVoiceSettings']({ filterSilence: true, chunkSeconds: 10 })
-    );
+    await rpc.client.voice.install({});
+    await rpc.client.settings.saveVoiceSettings({ filterSilence: true, chunkSeconds: 10 });
     const original = 'Keep this observation when I leave the notebook.';
     const composer = await openNotebook({ page, rpc, expect }, original);
     const noteUrl = page.url();
@@ -439,7 +433,7 @@ test.browser.stable(
 test.browser.stable(
   'Changing note width preserves pending dictation',
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const input = await openNotebook({ page, rpc, expect }, 'Field observation.');
     const recording = await microphone.start(page, {
       segments: { final: 'The water reached the marker.' }
@@ -448,7 +442,7 @@ test.browser.stable(
     await recording.stop();
     await recording.segments.final.requested;
 
-    await rpc.runPromise(rpc.client['settings.saveAppearancePreferences']({ noteWidth: 'wide' }));
+    await rpc.client.settings.saveAppearancePreferences({ noteWidth: 'wide' });
     await expect(page.locator('.workspace-desk')).toHaveAttribute('data-content-width', 'wide');
     await expect(page.getByRole('status', { name: copy.VoiceTranscribing })).toBeVisible();
     await recording.segments.final.deliver();
@@ -466,7 +460,7 @@ test.browser.stable(
 test.browser.stable(
   'A recognition result completed after cancellation cannot change the note',
   async ({ page, rpc, microphone, expect, expectScreenshot }) => {
-    await rpc.runPromise(rpc.client['voice.install']({}));
+    await rpc.client.voice.install({});
     const composer = await openNotebook({ page, rpc, expect }, 'Keep this draft.');
 
     const recording = await microphone.start(page, {
@@ -499,12 +493,11 @@ test.browser.describe('Practice dictation', () => {
     async ({ page, rpc, study, ai, microphone, expect, expectScreenshot }) => {
       const fixture = await study.seed();
 
-      await rpc.runPromise(rpc.client['voice.install']({}));
+      await rpc.client.voice.install({});
       const prompt = 'What does a eukaryotic cell contain?';
       const reference = 'A nucleus.';
       const finalAnswer = 'A eukaryotic cell contains a nucleus.';
-      const material = await rpc.runPromise(
-        rpc.client['materials.create']({
+      const material = await rpc.client.materials.create({
           title: 'Cell structure',
           content: {
             kind: 'quiz',
@@ -517,8 +510,7 @@ test.browser.describe('Practice dictation', () => {
               }
             ]
           }
-        })
-      );
+        });
 
       await page.setViewportSize({ width: 1100, height: 850 });
       await page.goto(`/practice/${material.id}`);

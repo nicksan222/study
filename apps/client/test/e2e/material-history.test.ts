@@ -38,9 +38,7 @@ const observations = Array.from(
 test.browser.stable(
   'Reopen original Markdown files and their history in Materials',
   async ({ page, expectScreenshot, expect, rpc }) => {
-    const project = await rpc.runPromise(
-      rpc.client['projects.createProject']({ name: 'Fieldwork' })
-    );
+    const project = await rpc.client.projects.create({ name: 'Fieldwork' });
     const uploads = `/projects/${project.id}/uploads`;
     const panel = page.locator('[data-materials-reader]');
     const preview = panel.getByRole('article');
@@ -57,13 +55,11 @@ test.browser.stable(
         file.last
       ].join('\n\n');
 
-      await rpc.runPromise(
-        rpc.client['sources.createSource']({
+      await rpc.client.sources.create({
           name: file.name,
           bytes: new TextEncoder().encode(markdown),
           projectId: project.id
-        })
-      );
+        });
     }
 
     await page.goto(uploads);

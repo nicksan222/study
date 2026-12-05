@@ -73,8 +73,8 @@ function extractionReader({
 
     if (!capture) return close();
 
-    const { client, runPromise } = rpc;
-    const processing = await runPromise(client['sources.sourceProcessing']({ id: capture.id }));
+    const { client } = rpc;
+    const processing = await client.sources.sourceProcessing({ id: capture.id });
 
     if (state !== 'complete')
       await expect(
@@ -84,13 +84,11 @@ function extractionReader({
     await expect
       .poll(async () => {
         const runs = processing.requestId
-          ? await runPromise(
-              client['workflows.executions']({
+          ? await client.workflows.executions({
                 correlationId: processing.requestId,
                 workflows: ['source-ingestion/v1'],
                 limit: 1
               })
-            )
           : undefined;
         const stamp = runs?.items[0]?.updatedAtMs ?? processing.requestedAtMs;
 
@@ -121,23 +119,19 @@ test.browser.stable(
       rpc,
       copy
     });
-    const { client, runPromise } = rpc;
-    const settings = await runPromise(client['settings.appSettings']({}));
+    const { client } = rpc;
+    const settings = await client.settings.appSettings({});
 
-    await runPromise(
-      client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-    );
-    const project = await runPromise(client['projects.createProject']({ name: 'Microscopy' }));
+    await client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
+    const project = await client.projects.create({ name: 'Microscopy' });
     const first = sourcePeer.next('Chromosomes align.', { hold: true });
 
     await app.workers.stop();
-    const source = await runPromise(
-      client['sources.addLink']({
+    const source = await client.sources.addLink({
         name: 'Microscopy observations',
         projectId: project.id,
         url: sourcePeer.url
-      })
-    );
+      });
     const current = `/projects/${project.id}/sources/${source.id}?fromUploads=1`;
 
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -152,17 +146,15 @@ test.browser.stable(
     first.release();
     await check('complete', copy.MaterialExtractionComplete, { name: 'completed', id: source.id });
 
-    const extraction = await runPromise(client['sources.currentExtraction']({ id: source.id }));
+    const extraction = await client.sources.currentExtraction({ id: source.id });
 
     if (!extraction) throw new Error('Completed source has no extraction');
 
-    const unsupported = await runPromise(
-      client['sources.createSource']({
+    const unsupported = await client.sources.create({
         name: 'archive.bin',
         projectId: project.id,
         bytes: new Uint8Array([0, 255, 0, 255])
-      })
-    );
+      });
     const list = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
     await list.getByRole('link', { name: unsupported.name, exact: false }).click();
@@ -176,9 +168,7 @@ test.browser.stable(
 
     const failure = sourcePeer.next('Unavailable', { status: 503 });
 
-    await runPromise(
-      client['sources.requestSourceProcessing']({ id: source.id, expectedRevision: 1 })
-    );
+    await client.sources.requestProcessing({ id: source.id, expectedRevision: 1 });
     await failure.called;
     await check('failed', copy.SourceExtractionFailed, { name: 'failed', id: source.id });
     await open();
@@ -220,53 +210,47 @@ test.browser.stable(
       rpc,
       copy
     });
-    const { client, runPromise } = rpc;
-    const project = await runPromise(client['projects.createProject']({ name: 'Microscopy' }));
-    const source = await runPromise(
-      client['sources.createSource']({
+    const { client } = rpc;
+    const project = await client.projects.create({ name: 'Microscopy' });
+    const source = await client.sources.create({
         name: 'metaphase.png',
         projectId: project.id,
         bytes: await Bun.file(scan).bytes()
-      })
-    );
+      });
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/projects/${project.id}/sources/${source.id}?fromUploads=1`);
     await check('waiting', copy.NoteWaitAuth, { name: 'provider-wait', id: source.id });
 
-    const observations = await runPromise(
-      client['sources.createSource']({
+    const observations = await client.sources.create({
         name: 'observations.txt',
         projectId: project.id,
         bytes: new TextEncoder().encode('Compare the retained slides.')
-      })
-    );
+      });
     const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
     await library.getByRole('link', { name: observations.name, exact: false }).press('Enter');
     await check('complete', copy.MaterialExtractionComplete);
     await library.getByRole('link', { name: source.name, exact: false }).press('Enter');
     await check('waiting', copy.NoteWaitAuth);
-    const processing = await runPromise(client['sources.sourceProcessing']({ id: source.id }));
+    const processing = await client.sources.sourceProcessing({ id: source.id });
 
     if (!processing.requestId) throw new Error('Waiting scan has no processing request');
 
-    const executions = await runPromise(
-      client['workflows.executions']({
+    const executions = await client.workflows.executions({
         correlationId: processing.requestId,
         workflows: ['source-ingestion/v1'],
         limit: 1
-      })
-    );
+      });
     const execution = executions.items[0];
 
     if (!execution) throw new Error('Waiting scan has no workflow execution');
 
     expect(execution.status).toBe('suspended');
 
-    await runPromise(client['workflows.cancelExecution']({ id: execution.id, mode: 'safe' }));
+    await client.workflows.cancelExecution({ id: execution.id, mode: 'safe' });
     await check('cancelled', copy.MaterialExtractionCancelled);
-    const cancelled = await runPromise(client['workflows.execution']({ id: execution.id }));
+    const cancelled = await client.workflows.execution({ id: execution.id });
 
     await open();
     await expect(time).toHaveAttribute(
@@ -283,12 +267,10 @@ test.browser.stable(
     await close();
     await page.reload();
     await check('cancelled', copy.MaterialExtractionCancelled);
-    const settings = await runPromise(client['settings.appSettings']({}));
+    const settings = await client.settings.appSettings({});
     const italian = catalogs.italian;
 
-    await runPromise(
-      client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-    );
+    await client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
     await page.reload();
     const localizedReader = extractionReader({
       page,
@@ -353,33 +335,27 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
         rpc,
         copy
       });
-      const { client, runPromise } = rpc;
-      const settings = await runPromise(client['settings.appSettings']({}));
-      const llm = await runPromise(client['settings.llmSettings']({}));
+      const { client } = rpc;
+      const settings = await client.settings.appSettings({});
+      const llm = await client.settings.llmSettings({});
 
-      await runPromise(
-        client['settings.saveAppSettings']({ ...settings, language: Language.ITALIAN })
-      );
-      await runPromise(
-        client['settings.saveLlmSettings']({
+      await client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
+      await client.settings.saveLlmSettings({
           ...llm,
           medium: { provider: LlmProvider.CHAT_GPT, model }
-        })
-      );
+        });
       await selectChatGptRelease(model);
-      const catalog = await runPromise(client['settings.modelCatalog']({}));
+      const catalog = await client.settings.modelCatalog({});
 
       expect(catalog.recommendations.length).toBeGreaterThan(0);
-      expect(await runPromise(client['settings.modelUpdates']({}))).toEqual([]);
-      const project = await runPromise(client['projects.createProject']({ name: 'Microscopia' }));
+      expect(await client.settings.modelUpdates({})).toEqual([]);
+      const project = await client.projects.create({ name: 'Microscopia' });
       const transcription = 'I cromosomi si allineano al centro della cellula.';
-      const source = await runPromise(
-        client['sources.createSource']({
+      const source = await client.sources.create({
           name: 'metaphase.png',
           projectId: project.id,
           bytes: await Bun.file(scan).bytes()
-        })
-      );
+        });
 
       const item = page
         .getByRole('navigation', { name: copy.UploadedMaterials })
@@ -393,24 +369,20 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
         await expect(announcement).toContainText(copy.MaterialExtractionRunning);
         await expect(item.getByText(copy.MaterialExtractionRunning, { exact: true })).toBeVisible();
         await check('running', copy.MaterialExtractionRunning);
-        const processing = await runPromise(client['sources.sourceProcessing']({ id: source.id }));
+        const processing = await client.sources.sourceProcessing({ id: source.id });
 
         if (!processing.requestId) throw new Error('Image has no extraction request');
 
-        const executions = await runPromise(
-          client['workflows.executions']({
+        const executions = await client.workflows.executions({
             correlationId: processing.requestId,
             workflows: ['source-ingestion/v1'],
             limit: 1
-          })
-        );
+          });
         const execution = executions.items[0];
 
         if (!execution) throw new Error('Image has no extraction workflow');
 
-        const progress = await runPromise(
-          client['workflows.agentProgress']({ executionId: execution.id })
-        );
+        const progress = await client.workflows.agentProgress({ executionId: execution.id });
 
         expect(progress).toEqual(
           expect.arrayContaining([

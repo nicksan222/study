@@ -14,11 +14,9 @@ test.browser.stable(
   async ({ page, rpc, expect, expectScreenshot, expectAccessibility }) => {
     const original = 'River survey\n\nRetain the original water level measurements.';
     const corrected = original + '\n\nThe bridge gauge was recalibrated.';
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const note = await rpc.client.notes.createUntitledNote({
         initialMessage: { text: original, sourceIds: [] }
-      })
-    );
+      });
 
     await page.goto('/notes/' + String(note.id));
     await openHistory(page);

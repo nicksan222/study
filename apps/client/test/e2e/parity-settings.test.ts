@@ -141,27 +141,25 @@ test.browser.stable(
   'Parity settings sections',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
     for (const name of subjects)
-      await rpc.runPromise(rpc.client['projects.createProject']({ name }));
+      await rpc.client.projects.create({ name });
 
-    await rpc.runPromise(rpc.client['voice.install']({}));
-    await rpc.runPromise(
-      rpc.client['settings.saveVoiceSettings']({
+    await rpc.client.voice.install({});
+    await rpc.client.settings.saveVoiceSettings({
         chunkSeconds: 10,
         denoise: true,
         filterSilence: false
-      })
-    );
+      });
     await study.usage(usageHistory());
-    await rpc.runPromise(rpc.client['system.createBackup']({}));
+    await rpc.client.system.createBackup({});
 
     const { dialog, toggle, choose } = await openSettings(page);
     const search = dialog.getByRole('searchbox', { name: copy.SearchSettings, exact: true });
     let vaultStaged = false;
     // The study notes board shows saved instructions; the custom instructions board shows none.
     const studyNotes = async (pages: string) => {
-      const rules = await rpc.runPromise(rpc.client['settings.agentRules']({}));
+      const rules = await rpc.client.settings.agentRules({});
 
-      await rpc.runPromise(rpc.client['settings.saveAgentRules']({ ...rules, pages }));
+      await rpc.client.settings.saveAgentRules({ ...rules, pages });
       await expect(
         dialog.getByRole('textbox', { name: copy.AgentRulesPages, exact: true })
       ).toHaveValue(pages);
@@ -256,7 +254,7 @@ test.browser.stable(
 );
 
 test.browser.stable('Parity settings subject', async ({ page, rpc, expect, expectScreenshot }) => {
-  for (const name of subjects) await rpc.runPromise(rpc.client['projects.createProject']({ name }));
+  for (const name of subjects) await rpc.client.projects.create({ name });
 
   const { dialog, choose } = await openSettings(page);
   const subject = dialog.getByRole('heading', { level: 3, name: 'Biology' });
@@ -311,9 +309,7 @@ test.browser.stable(
     const stopped = await request('Glycolysis');
 
     await stopping.called;
-    await rpc.runPromise(
-      rpc.client['materials.cancelMaterialGeneration']({ requestId: stopped.id })
-    );
+    await rpc.client.materials.cancelMaterialGeneration({ requestId: stopped.id });
     await expect.poll(async () => (await study.snapshot(stopped.id)).cancelled).toBe(true);
     stopping.release(false);
     await expect

@@ -7,11 +7,9 @@ test.browser.stable(
   'Keyboard search expands the sidebar and recovers from no matches',
   async ({ page, rpc, expect, expectScreenshot, expectAccessibility }) => {
     const original = 'Willowbank survey\n\nMeasure the river beside the footbridge.';
-    const note = await rpc.runPromise(
-      rpc.client['notes.createUntitledNote']({
+    const note = await rpc.client.notes.createUntitledNote({
         initialMessage: { text: original, sourceIds: [] }
-      })
-    );
+      });
 
     await page.goto('/notes');
     const search = page.getByRole('searchbox', { name: copy.Search, exact: true });
