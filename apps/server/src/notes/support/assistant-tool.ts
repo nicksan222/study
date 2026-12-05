@@ -1,3 +1,4 @@
+import { AiExecutionContext } from '@nestjs/ai';
 import type { AgentFunctionContext } from '@nestjs/ai';
 import { applyDecorators, Injectable, SetMetadata, UseInterceptors } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
@@ -84,11 +85,12 @@ export class AssistantToolInterceptor implements NestInterceptor {
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const [input, tool] = context.getArgs<[unknown, AssistantToolContext]>();
+    const call = AiExecutionContext.create(context);
+    const tool = call.getContext<NonNullable<AssistantToolContext['request']>>();
     const mutates = Reflect.getMetadata(MUTATES, context.getHandler()) === true;
     const run = async () => modelJson(await lastValueFrom(next.handle()));
 
-    return from(mutates ? this.durable(tool, modelJson(input), run) : run());
+    return from(mutates ? this.durable(tool, modelJson(call.getInput()), run) : run());
   }
 
   private async durable(

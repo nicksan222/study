@@ -1,3 +1,5 @@
+import { AgentFunction } from '@nestjs/ai';
+import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import { Global, Injectable, Module } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
@@ -71,6 +73,45 @@ class TutorAgent extends Agent<{ question: string }> {
 
   instructions(): string {
     return 'Answer with the glossary.';
+  }
+
+  prompt({ question }: { question: string }): string {
+    return question;
+  }
+}
+
+@Injectable()
+class NativeLookupTool {
+  readonly lookups: string[] = [];
+  readonly started = Promise.withResolvers<void>();
+  readonly release = Promise.withResolvers<void>();
+
+  @AgentFunction({
+    name: 'native_lookup',
+    description: 'Look up a term.',
+    inputSchema: z.object({ term: z.string() })
+  })
+  async lookup({ term }: { term: string }): Promise<string> {
+    if (term === 'first') {
+      this.started.resolve();
+      await this.release.promise;
+    }
+
+    this.lookups.push(term);
+
+    return term;
+  }
+}
+
+@Injectable()
+class NativeTutorAgent extends Agent<{ question: string }> {
+  readonly name = 'testing-native-tutor';
+  readonly tier = 'tiny' as const;
+  readonly input = z.object({ question: z.string() });
+  override readonly tools = [NativeLookupTool];
+
+  instructions(): string {
+    return 'Answer using the lookup if needed.';
   }
 
   prompt({ question }: { question: string }): string {
@@ -181,17 +222,21 @@ describe('AgentRunner', () => {
   let path: string;
   let module: TestingModule;
   let mock: ReturnType<typeof createAiMock>;
+  let nativeModel: FakeModel;
   let invocations: AgentInvocation[];
   let prompts: unknown[];
 
   beforeEach(async () => {
     path = temporaryDatabase();
     mock = createAiMock();
+    nativeModel = new FakeModel();
     invocations = [];
     prompts = [];
 
     const runtime: AgentInvocations = {
       async model(tier, call) {
+        if (call.definition instanceof NativeTutorAgent) return undefined;
+
         invocations.push(call);
 
         const model = await mock.runtime.model(tier, call);
@@ -221,14 +266,23 @@ describe('AgentRunner', () => {
 
     @Module({
       imports: [AiCoreModule],
-      providers: [GlossaryTool, DefineAgent, TutorAgent, NotesAgent, ReadingAgent]
+      providers: [
+        GlossaryTool,
+        DefineAgent,
+        TutorAgent,
+        NotesAgent,
+        ReadingAgent,
+        NativeLookupTool,
+        NativeTutorAgent
+      ]
     })
     class TutoringModule {}
 
-    module = await Test.createTestingModule({ imports: [StorageModule, TutoringModule] })
+    const builder = Test.createTestingModule({ imports: [StorageModule, TutoringModule] })
       .overrideProvider(AGENT_INVOCATIONS)
-      .useValue(runtime)
-      .compile();
+      .useValue(runtime);
+
+    module = await overrideModels(builder, { tiny: nativeModel }).compile();
     module.useLogger(false);
     await module.init();
   });
@@ -318,6 +372,60 @@ describe('AgentRunner', () => {
       errorKind: 'not_found'
     });
     mock.verify();
+  });
+
+  test('runs plain Nest agent functions in order through the tool interceptor', async () => {
+    nativeModel.reply(
+      {
+        toolCalls: [
+          { name: 'native_lookup', input: { term: 'first' } },
+          { name: 'native_lookup', input: { term: 'second' } }
+        ]
+      },
+      'Compared.'
+    );
+    const lookup = module.get(NativeLookupTool);
+    const announced = Promise.withResolvers<void>();
+    let starts = 0;
+    const result = module.get(AgentRunner).run(
+      NativeTutorAgent,
+      { question: 'Compare terms.' },
+      {
+        onProgress(event) {
+          if (event.type === 'tool-start' && ++starts === 2) announced.resolve();
+        }
+      }
+    );
+
+    await Promise.all([lookup.started.promise, announced.promise]);
+    expect(lookup.lookups).toEqual([]);
+    lookup.release.resolve();
+    await expect(result).resolves.toBe('Compared.');
+    expect(lookup.lookups).toEqual(['first', 'second']);
+    expect(nativeModel.calls[0]?.tools).toEqual(['native_lookup']);
+  });
+
+  test.each([
+    { first: providerError(503), publishes: false },
+    { first: { text: 'Partial.', streamError: providerError(503) }, publishes: true }
+  ])('retries only before publishing progress: $publishes', async ({ first, publishes }) => {
+    nativeModel.reply(first, 'Recovered.');
+    const updates: AgentUpdate[] = [];
+    const run = module.get(AgentRunner).run(
+      NativeTutorAgent,
+      { question: 'Define terms.' },
+      {
+        maxRetries: 1,
+        onProgress: (event) => updates.push(event)
+      }
+    );
+
+    if (publishes) {
+      await expect(run).rejects.toMatchObject({ kind: 'transient' });
+      expect(updates).toContainEqual({ type: 'text-delta', text: 'Partial.' });
+    } else await expect(run).resolves.toBe('Recovered.');
+
+    expect(nativeModel.calls).toHaveLength(publishes ? 1 : 2);
   });
 
   test('sends PDF and image file parts in the user message', async () => {

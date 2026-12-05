@@ -1,22 +1,17 @@
+import { AgentFunction } from '@nestjs/ai';
 import type { AgentFunctionContext } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { AgentTool } from '<%= core %>/ai/tools/agent-tool.decorator.ts';
-
 const inputSchema = z.object({ query: z.string().min(1) });
 
-/** Listed in an agent's `tools`; each `@AgentTool()` method is one tool the model may call. */
+/** List the provider in an agent's `tools` to make its functions available to the model. */
 @Injectable()
 export class <%= classify(name) %>Tool {
-  @AgentTool({
+  @AgentFunction({
     name: '<%= underscore(name) %>',
     description: 'What the tool returns, in one sentence the model reads.',
-    inputSchema,
-    mutates: false,
-    when: 'When the model should call it.',
-    examples: ['A request that should use it.'],
-    limits: 'What it cannot do.'
+    inputSchema
   })
   run({ query }: z.infer<typeof inputSchema>, context: AgentFunctionContext): string {
     context.signal.throwIfAborted();

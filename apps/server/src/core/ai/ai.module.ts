@@ -1,6 +1,6 @@
 import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
-import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 import { modelTiers } from '@study/contracts';
 
 import { HttpFetch } from '../http/http-fetch.service.ts';
@@ -18,6 +18,7 @@ import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
 import { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 import { RequiresAccountGuard } from './requires-account.guard.ts';
 import { AgentToolInterceptor } from './tools/agent-tool.interceptor.ts';
+import { AgentTools } from './tools/agent-tools.service.ts';
 import { CapturedSourcesTool } from './tools/captured-sources-tool.service.ts';
 import { WebSearchTool } from './tools/web-search.tool.ts';
 
@@ -53,7 +54,8 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
   ],
   providers: [
     { provide: AGENT_INVOCATIONS, useValue: directInvocations },
-    AgentToolInterceptor,
+    { provide: APP_INTERCEPTOR, useClass: AgentToolInterceptor },
+    AgentTools,
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
@@ -64,7 +66,6 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
   ],
   exports: [
     AGENT_INVOCATIONS,
-    AgentToolInterceptor,
     AdmissionService,
     AgentRunner,
     CapturedSourcesTool,

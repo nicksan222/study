@@ -63,9 +63,12 @@ Features are `auth`, `integrations`, `learning`, `materials`, `notes`, `pages`,
   in `apps/server/src/core/database`.
 - An agent is an injectable class that declares its model tier, instructions,
   input schema and an output schema for structured tasks. The shared agent runner
-  uses `AiService` from `@nestjs/ai`. Tools are injectable providers with
-  `@AgentTool` methods backed by `@AgentFunction`. The provider in `core/ai` uses
-  the user's ChatGPT plan.
+  resolves agents through Nest dependency injection and calls `AiService` from
+  `@nestjs/ai`. List injectable tool providers in the agent's `tools` array.
+  Nest discovers their `@AgentFunction` methods and runs them through Nest
+  interceptors. Use `@AgentTool` where the model needs Study-specific capability
+  descriptions and examples. The provider in `core/ai` uses the user's ChatGPT
+  plan.
 - A workflow is a `@Workflow` class from `@nestjs/workflows`. Its state lives in
   Drizzle-owned tables in the single SQLite database through the store in
   `core/workflows`. Workflows start from outbox events committed in the same

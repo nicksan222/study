@@ -1,8 +1,9 @@
 import { AiModelError, AiOutputError, AiService } from '@nestjs/ai';
 import type { AiCallOptions, AiTextResult, AiUsageEvent } from '@nestjs/ai';
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { OnApplicationBootstrap, Type } from '@nestjs/common';
-import { DiscoveryService } from '@nestjs/core';
+import type { Type } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
+import { RetryPolicy } from '@nestjs/resilience';
 import { isWorkflowInterrupt } from '@nestjs/workflows';
 import { isRetryable, StudyError } from '@study/contracts';
 import { agentRunIdSchema } from '@study/contracts';
@@ -33,8 +34,8 @@ import type { AiPreferences } from './ai.tokens.ts';
 import { defaultChatGptModels } from './model-policy.ts';
 import type { ChatGptCallOptions } from './providers/chatgpt/chatgpt-model.ts';
 import { AgentToolSequence } from './tools/agent-tool-sequence.ts';
-import { isProviderTool, toolCapabilities } from './tools/agent-tool.decorator.ts';
 import type { ToolCapability } from './tools/agent-tool.decorator.ts';
+import { AgentTools } from './tools/agent-tools.service.ts';
 
 /** A tool's own progress, as it reports it through `context.reportProgress()`. */
 export interface ToolProgress {
@@ -89,15 +90,15 @@ const capabilitiesHeading =
  * the call, records usage per model call and maps every failure to a `StudyError`.
  */
 @Injectable()
-export class AgentRunner implements OnApplicationBootstrap {
+export class AgentRunner {
   private readonly preferences: AiPreferences;
-  private readonly agents = new Map<unknown, Agent<unknown, unknown>>();
 
   constructor(
     private readonly ai: AiService,
     private readonly admission: AdmissionService,
     private readonly usage: UsageService,
-    private readonly discovery: DiscoveryService,
+    private readonly modules: ModuleRef,
+    private readonly tools: AgentTools,
     private readonly clock: Clock,
     @Inject(AGENT_INVOCATIONS) private readonly invocations: AgentInvocations,
     @Optional() @Inject(AI_PREFERENCES) preferences?: AiPreferences
@@ -105,19 +106,13 @@ export class AgentRunner implements OnApplicationBootstrap {
     this.preferences = preferences ?? defaultPreferences;
   }
 
-  /** Every `Agent` provider of the application, by class. */
-  onApplicationBootstrap(): void {
-    for (const { instance } of this.discovery.getProviders())
-      if (instance instanceof Agent) this.agents.set(instance.constructor, instance);
-  }
-
   /** The agent provider registered for `type`. */
   agent<A extends Agent<unknown, unknown>>(type: Type<A>): A {
-    const agent = this.agents.get(type);
-
-    if (!agent) throw new StudyError('internal', `Agent ${type.name} is not a provider`);
-
-    return agent as A;
+    try {
+      return this.modules.get(type, { strict: false });
+    } catch (cause) {
+      throw new StudyError('internal', `Agent ${type.name} is not a provider`, { cause });
+    }
   }
 
   async run<A extends Agent<unknown, unknown>>(
@@ -177,7 +172,7 @@ export class AgentRunner implements OnApplicationBootstrap {
         options.language
       );
 
-      const output = await attempts(
+      const output = await withRetry(
         () =>
           this.admission.run(
             () =>
@@ -187,6 +182,7 @@ export class AgentRunner implements OnApplicationBootstrap {
             { workload: options.workload, signal }
           ),
         retries,
+        signal,
         (error) => progress.failure ?? agentFailure(error, signal),
         (failure) => !published && isRetryable(failure.kind) && failure.resource !== 'ai_capacity'
       );
@@ -227,20 +223,23 @@ export class AgentRunner implements OnApplicationBootstrap {
       this.invocations.model(agent.tier, { definition: agent, input, prompt })
     ]);
     const rules = await this.rules(agent);
-    const capabilities = agent.tools.flatMap(toolCapabilities);
+    const tools = this.tools.resolve(agent.tools);
     const chatgpt: ChatGptCallOptions = {
       model: model ?? defaultChatGptModels[agent.tier],
-      webSearch: agent.tools.some(isProviderTool)
+      webSearch: tools.webSearch
     };
 
     return {
       model: override ?? agent.tier,
       label: agent.name,
-      instructions: withCapabilities(withRules(agent.instructions(language), rules), capabilities),
+      instructions: withCapabilities(
+        withRules(agent.instructions(language), rules),
+        tools.capabilities
+      ),
       ...(typeof prompt === 'string'
         ? { prompt }
         : { messages: [{ role: 'user' as const, content: [...prompt] }] }),
-      tools: agent.tools.filter((tool) => !isProviderTool(tool)),
+      tools: tools.names,
       caller: { request: environment },
       maxSteps,
       fallback: false,
@@ -532,25 +531,33 @@ function apiCause(error: unknown, depth = 0): APICallError | undefined {
   return 'cause' in error ? apiCause(error.cause, depth + 1) : undefined;
 }
 
-/** The `StudyError` a failed run reports. */
-/** Runs `work` again after a failure `retryable` accepts, at most `retries` more times. */
-async function attempts<T>(
+/** Retries the whole admitted run, retaining the Study failure policy and publication fence. */
+function withRetry<T>(
   work: () => Promise<T>,
   retries: number,
+  signal: AbortSignal,
   failed: (error: unknown) => StudyError,
   retryable: (failure: StudyError) => boolean
 ): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await work();
-    } catch (error) {
-      const failure = failed(error);
+  const policy = new RetryPolicy({
+    attempts: retries + 1,
+    backoff: () => 0,
+    retryIf: (failure) => failure instanceof StudyError && retryable(failure)
+  });
 
-      if (attempt >= retries || !retryable(failure)) throw failure;
-    }
-  }
+  return policy.execute(
+    async () => {
+      try {
+        return await work();
+      } catch (error) {
+        throw failed(error);
+      }
+    },
+    { signal }
+  );
 }
 
+/** The `StudyError` a failed run reports. */
 function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
   if (signal?.aborted)
     return error instanceof StudyError && error.kind === 'cancelled'
