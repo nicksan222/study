@@ -32,8 +32,14 @@ describe('probe', () => {
     learning.startPractice({ projectId: project.id, inputs: [{ kind: 'page', versionId: doc.version!.id }] });
     const control = app.get(WorkflowControlService);
     await app.get(OutboxDispatcher).dispatch();
+    await new Promise((r) => setTimeout(r, 1500));
+    await app.get(OutboxDispatcher).dispatch();
+    await new Promise((r) => setTimeout(r, 3500));
     const runs = await control.list();
-    await new Promise((r) => setTimeout(r, 500));
+    const lines: string[] = [];
+    for (const run of runs) lines.push(run.workflow + ' ' + run.status + ' ' + JSON.stringify((await control.status(run.id)).journal, (_k, v) => typeof v === 'bigint' ? `${v}` : v));
+    lines.push(JSON.stringify(learning.practice({ projectId: project.id }).slots, (_k, v) => typeof v === 'bigint' ? `${v}n` : v));
+    await Bun.write('/tmp/claude-0/s/968072420980/scratchpad/out.txt', lines.join('\n'));
     await Bun.write("/tmp/claude-0/s/968072420980/scratchpad/journal.json", JSON.stringify(await Promise.all(runs.map(async (run) => (await control.status(run.id)))), (_k, v) => typeof v === "bigint" ? `${v}` : v, 1));
     console.log(JSON.stringify(learning.practice({ projectId: project.id }).slots, (_k, v) => typeof v === 'bigint' ? `${v}n` : v));
     console.log(app.get(DatabaseService).read((tx) => tx.orm.select().from(s.workflowEvents).orderBy(sql`rowid`).all()).map((e) => e.type));

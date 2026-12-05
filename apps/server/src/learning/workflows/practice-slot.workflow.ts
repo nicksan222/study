@@ -63,7 +63,12 @@ export class PracticeSlotWorkflow {
     this.materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
 
     const generationEventId = attempt === 0 ? slot.slotId : `${slot.slotId}/retry/${attempt}`;
-    const captured = this.captured(slot.slotId);
+    // A replay or retry reuses the request captured by the first attempt.
+    const captured =
+      this.materials
+        .activeMaterialGenerations({ projectId: slot.projectId })
+        .find((request) => request.id === slot.slotId) ??
+      (attempt === 0 ? undefined : this.captured(slot.slotId));
     const request: MaterialGenerationInput = captured
       ? capturedRequest(captured)
       : {
