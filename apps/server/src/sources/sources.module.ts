@@ -5,6 +5,7 @@ import { TextConversionAgent } from './agents/text-conversion.agent.ts';
 import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { SourceBackupRepository } from './source-backup.repository.ts';
 import { SourceConversionService } from './source-conversion.service.ts';
+import { SourcePublicationService } from './source-publication.service.ts';
 import { SourceRetirementRepository } from './source-retirement.repository.ts';
 import { SourceRetirementService } from './source-retirement.service.ts';
 import { SourcesController } from './sources.controller.ts';
@@ -18,6 +19,7 @@ import { SourceIngestionWorkflow } from './workflows/source-ingestion.workflow.t
   providers: [
     SourcesService,
     SourceConversionService,
+    SourcePublicationService,
     SourcesRepository,
     SourceBackupRepository,
     SourceRetirementRepository,

@@ -12,6 +12,7 @@ import { eq, workflowEvents } from '../../core/database/index.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { SourceConversionService } from '../source-conversion.service.ts';
+import { SourcePublicationService } from '../source-publication.service.ts';
 import { SourcesRepository } from '../sources.repository.ts';
 import { SourcesService } from '../sources.service.ts';
 import { SourceIngestionWorkflow } from './source-ingestion.workflow.ts';
@@ -23,6 +24,7 @@ test('fences a superseded request and only publishes the current revision', asyn
     imports: [DatabaseTestingModule.forRoot(), WorkflowTestingModule.forRoot({ retry: false })],
     providers: [
       SourceIngestionWorkflow,
+      SourcePublicationService,
       SourcesService,
       SourcesRepository,
       SourceConversionService,

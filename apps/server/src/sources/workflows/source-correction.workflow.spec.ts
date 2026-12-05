@@ -10,6 +10,7 @@ import { eq, workflowEvents } from '../../core/database/index.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { OutboxService } from '../../core/outbox/outbox.service.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
+import { SourcePublicationService } from '../source-publication.service.ts';
 import { SourcesRepository } from '../sources.repository.ts';
 import { SourcesService } from '../sources.service.ts';
 import { SourceCorrectionWorkflow } from './source-correction.workflow.ts';
@@ -17,7 +18,12 @@ import { SourceCorrectionWorkflow } from './source-correction.workflow.ts';
 test('rejects stale corrections and preserves the original extraction when correcting one block', async () => {
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot(), WorkflowTestingModule.forRoot({ retry: false })],
-    providers: [SourceCorrectionWorkflow, SourcesService, SourcesRepository]
+    providers: [
+      SourceCorrectionWorkflow,
+      SourcePublicationService,
+      SourcesService,
+      SourcesRepository
+    ]
   })
     .overrideProvider(OutboxDispatcher)
     .useValue({})

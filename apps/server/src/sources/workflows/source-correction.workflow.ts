@@ -6,8 +6,8 @@ import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
 import * as featureErrors from '../errors.ts';
+import { SourcePublicationService } from '../source-publication.service.ts';
 import { SourcesService } from '../sources.service.ts';
-import { assertCurrent, encodeDocument, settle } from './source-ingestion.workflow.ts';
 
 /** Applies one block correction to the current document and publishes it as a new snapshot. */
 @StartsOn('SourceCorrectionRequested', {
@@ -16,21 +16,24 @@ import { assertCurrent, encodeDocument, settle } from './source-ingestion.workfl
 })
 @Workflow(sourceCorrectionWorkflow)
 export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, string> {
-  constructor(private readonly sources: SourcesService) {}
+  constructor(
+    private readonly sources: SourcesService,
+    private readonly publication: SourcePublicationService
+  ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as OutboxEventOf<'SourceCorrectionRequested'>;
     const corrected = await ctx
       .step('correct-source', () =>
         outcome(() => {
-          assertCurrent(this.sources, event, String(event.documentId));
+          this.publication.assertCurrent(event, String(event.documentId));
           const { document } = this.sources.sourceDocument(event.sourceId);
           const block = document.blocks[event.ordinal];
 
           if (block?.text !== event.before)
             throw featureErrors.invalidInput('Source block is stale');
 
-          return encodeDocument({
+          return JSON.stringify({
             ...document,
             meta: {
               ...document.meta,
@@ -51,6 +54,6 @@ export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, str
       )
       .catch(exhausted);
 
-    return settle(ctx, this.sources, event, corrected);
+    return this.publication.settle(ctx, event, corrected);
   }
 }

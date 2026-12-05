@@ -1,7 +1,7 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { documentSchema, sourceIngestionWorkflow, StudyError } from '@study/contracts';
-import type { Document, ErrorKind, SourceKind, SourcePublicationRequested } from '@study/contracts';
+import { sourceIngestionWorkflow } from '@study/contracts';
+import type { Document, SourceKind } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
@@ -19,6 +19,7 @@ import { decodeText } from '../decoders/text.decoder.ts';
 import * as featureErrors from '../errors.ts';
 import { SourceConversionService } from '../source-conversion.service.ts';
 import type { ConversionContext } from '../source-conversion.service.types.ts';
+import { SourcePublicationService } from '../source-publication.service.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
 
 /** What the decoder reads: the retained bytes, or for a link the page fetched for it. */
@@ -50,6 +51,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
   constructor(
     private readonly conversion: SourceConversionService,
     private readonly sources: SourcesService,
+    private readonly publication: SourcePublicationService,
     private readonly settings: SettingsService,
     private readonly agents: AgentRunner,
     private readonly progress: AgentProgressService,
@@ -61,7 +63,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
     const fetched = await ctx
       .step('fetch-source', ({ signal }) =>
         outcome(async () => {
-          assertCurrent(this.sources, event);
+          this.publication.assertCurrent(event);
           const snapshot = this.sources.sourceSnapshot({
             id: event.sourceId,
             revision: event.inputVersion
@@ -103,7 +105,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
         )
       : strategy;
 
-    return settle(ctx, this.sources, event, decoded);
+    return this.publication.settle(ctx, event, decoded);
   }
 
   /** Leaves a configuration failure parked while retaining completed fetch and decode attempts. */
@@ -119,7 +121,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
       return ctx
         .step(step, async ({ signal, attempt }) => {
           const result = await outcome(async () => {
-            assertCurrent(this.sources, event);
+            this.publication.assertCurrent(event);
             const owner = { instanceId: ctx.workflowId, step, attempt };
             const document = await this.decode(
               this.decodingInput(event, page),
@@ -128,7 +130,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
               owner
             );
 
-            return encodeDocument(document);
+            return JSON.stringify(document);
           });
 
           signal.throwIfAborted();
@@ -221,73 +223,4 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
 
     throw featureErrors.unsupported('Source type cannot be processed');
   }
-}
-
-/** Failures requiring account or model configuration, or cancellation. */
-const silentFailures: readonly ErrorKind[] = ['auth', 'config', 'model_unavailable', 'cancelled'];
-
-/** The document as journaled text. */
-export function encodeDocument(document: Document): string {
-  return JSON.stringify(document);
-}
-
-/**
- * Publishes the decoded document for the event's request, or records the failure once and fails
- * the run with it.
- */
-export async function settle(
-  ctx: WorkflowContext,
-  sources: SourcesService,
-  event: SourcePublicationRequested,
-  decoded: StepOutcome<string>
-): Promise<string> {
-  const published = decoded.ok
-    ? await ctx
-        .step('publish-source', ({ attempt }) =>
-          outcome(() =>
-            String(
-              sources.publishSourceDocument({
-                event,
-                document: documentSchema.parse(JSON.parse(decoded.value)),
-                owner: { instanceId: ctx.workflowId, step: 'publish-source', attempt }
-              })
-            )
-          )
-        )
-        .catch(exhausted)
-    : decoded;
-
-  if (published.ok) return published.value;
-
-  if (!silentFailures.includes(published.kind))
-    await ctx.step('notice-source-failure', ({ attempt }) => {
-      try {
-        sources.noticeSourceProcessingFailure(event, {
-          instanceId: ctx.workflowId,
-          step: 'notice-source-failure',
-          attempt
-        });
-      } catch (error) {
-        if (!(error instanceof StudyError) || !['not_found', 'cancelled'].includes(error.kind))
-          throw error;
-      }
-    });
-
-  throw featureErrors.fromFailure(published.kind, published.message);
-}
-
-/** Fails with `invalid_input` unless the event still names the source's current request. */
-export function assertCurrent(
-  sources: SourcesService,
-  event: SourcePublicationRequested,
-  documentId?: string
-): void {
-  const state = sources.processingState(event.sourceId);
-
-  if (
-    state.revision !== event.inputVersion ||
-    state.requestId !== event.requestId ||
-    (documentId !== undefined && String(state.documentId) !== documentId)
-  )
-    throw featureErrors.invalidInput('Source processing is stale');
 }
