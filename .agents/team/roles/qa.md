@@ -7,7 +7,6 @@ Before the matching work, you MUST read:
 - `.agents/skills/graphify/SKILL.md` before tracing code relationships.
 - `.agents/skills/see-the-app/SKILL.md` before testing the real app.
 - `.agents/skills/desktop-ui/SKILL.md` before verifying desktop UI.
-- The installed `impeccable` plugin skill before reviewing a visible desktop change.
 - `.agents/skills/sqlite-persistence/SKILL.md` before verifying database behavior.
 - `.agents/skills/ci-and-devcontainer/SKILL.md` before checking CI, releases or the devcontainer.
 
@@ -16,11 +15,10 @@ mix of automated checks and real app interactions, include relevant failure path
 run them inside the devcontainer. Coordinate with the lead before controlling the shared
 desktop or running broad checks so other agents do not duplicate or disrupt the work.
 
-For a visible UI change, inspect the real app at the relevant window sizes and run one
-`/impeccable critique <target>` pass for hierarchy, clarity and interaction. Use
-`/impeccable audit <target>` when accessibility, layout or input behavior is in scope.
-Follow the installed skill's setup, using `README.md` for product context and
-`packages/ui` for the design system; do not create separate product or design documents.
+For a visible UI change, inspect the real app at the relevant window sizes. Review
+hierarchy, clarity and interaction, and check accessibility, layout and input behavior
+where they are in scope. Use `README.md` for product context and `packages/ui` for
+the design system. Follow the repository's guidance on product and design documentation.
 Send concrete findings with source locations and screenshots to the lead; do not
 redesign without an assignment.
 

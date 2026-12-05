@@ -42,9 +42,8 @@ through Drizzle.
 ## UI/UX skills
 
 Repository skills live in `.agents/skills`; `.claude/skills` links to the same directory.
-For UI work, start with `desktop-ui` and use `impeccable` as the default for design,
-critique, accessibility, motion and polish. Use `design-taste-frontend` only when explicitly
-requested for marketing or landing-page art direction, as an alternative to Impeccable.
+For UI work, start with `desktop-ui`. Use `design-taste-frontend` only when explicitly
+requested for marketing or landing-page art direction.
 Use one visual-design workflow per task; do not combine their aesthetic rules or run Taste
 on the desktop app. Vercel's `vercel-react-best-practices` and
 `vercel-composition-patterns` cover React performance and component APIs, respectively;
