@@ -1,4 +1,4 @@
-import { test } from '@study/testing';
+import { createFixtureModel, encodeFixtureInput, test } from '@study/testing';
 import { generateText, streamText } from 'ai';
 import { z } from 'zod';
 
@@ -9,7 +9,7 @@ const agent = {
   output: z.object({ count: z.int() })
 };
 
-const tool = { input: z.object({ id: z.int() }), output: z.string() };
+const tool = { id: 'count', input: z.object({ id: z.int() }), output: z.string() };
 
 const bigintString = z.codec(z.string().regex(/^-?\d+$/), z.bigint(), {
   decode: (value) => BigInt(value),
@@ -18,13 +18,16 @@ const bigintString = z.codec(z.string().regex(/^-?\d+$/), z.bigint(), {
 
 type Mock = ReturnType<test.unit.Context['createAiMock']>;
 
-type Model = Awaited<ReturnType<Mock['runtime']['model']>>;
+type Model = ReturnType<typeof createFixtureModel>;
 
 const resolveModel = (
   mock: Mock,
-  definition: Parameters<Mock['runtime']['model']>[1]['definition'],
-  input = { text: 'one' }
-) => mock.runtime.model('tiny', { definition, input });
+  definition: { id: string; input: z.ZodType },
+  input: unknown = { text: 'one' }
+) =>
+  createFixtureModel(
+    mock.transport.generate(definition.id, encodeFixtureInput(definition.input, input))
+  );
 
 const generate = (model: Model, abortSignal?: AbortSignal) =>
   generateText({ model, prompt: 'Count', maxRetries: 0, abortSignal });
@@ -61,7 +64,7 @@ test.unit.stable(
     const expected = mock.next(agent, { input: { text: 'one' }, output });
 
     output.count = 99;
-    const model = await resolveModel(mock, agent);
+    const model = resolveModel(mock, agent);
 
     expect(() => mock.verify()).toThrow('AI mock verification failed');
     const result = await generate(model);
@@ -70,7 +73,7 @@ test.unit.stable(
     expect((await expected.called).input.text).toBe('one');
     mock.verify();
     expect((await generate(model)).text).toBe(result.text);
-    await expect(resolveModel(mock, agent)).rejects.toThrow('unplanned');
+    expect(() => resolveModel(mock, agent)).toThrow('unplanned');
     expect(() => mock.verify()).toThrow('AI mock verification failed');
   }
 );
@@ -99,10 +102,10 @@ test.unit.stable(
 
     mock.next(agent, { input: { text: 'first' }, output: { count: 1 } });
     mock.next(agent, { input: { text: 'second' }, output: { count: 2 } });
-    const wrong = await resolveModel(mock, agent, { text: 'second' });
+    const wrong = resolveModel(mock, agent, { text: 'second' });
 
     await expect(generate(wrong)).rejects.toThrow('unexpected input');
-    const second = await resolveModel(mock, agent, { text: 'second' });
+    const second = resolveModel(mock, agent, { text: 'second' });
 
     expect((await generate(second)).text).toBe('{"count":2}');
     expect(() => mock.verify()).toThrow('AI mock verification failed');
@@ -115,8 +118,8 @@ test.unit.stable(
     const mock = createAiMock();
     const first = mock.next(agent, { input: { text: 'one' }, output: { count: 1 }, hold: true });
     const second = mock.next(agent, { input: { text: 'two' }, output: { count: 2 }, hold: true });
-    const one = await resolveModel(mock, agent);
-    const two = await resolveModel(mock, agent, { text: 'two' });
+    const one = resolveModel(mock, agent);
+    const two = resolveModel(mock, agent, { text: 'two' });
     const oneResult = generate(one);
     const twoResult = generate(two);
 
@@ -155,7 +158,7 @@ test.unit.stable.for([
   async ([, call], { createAiMock, expect }) => {
     const mock = createAiMock();
     const expected = mock.next(agent, { input: { text: 'one' }, output: { count: 1 }, hold: true });
-    const model = await resolveModel(mock, agent);
+    const model = resolveModel(mock, agent);
     const controller = new AbortController();
     const running = call(model, controller.signal);
 
@@ -168,50 +171,37 @@ test.unit.stable.for([
 );
 
 test.unit.stable(
-  'tool mocks return decoded schema values and never invoke an actual tool',
+  'the peer returns encoded tool values and rejects unplanned requests',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
-    const bigintTool = { input: bigintString, output: z.object({ id: bigintString }) };
-    let actualCalls = 0;
+    const bigintTool = {
+      id: 'bigint',
+      input: bigintString,
+      output: z.object({ id: bigintString })
+    };
+    const signal = new AbortController().signal;
 
     mock.next(bigintTool, { input: 1n, output: { id: 2n } });
-    const result = await mock.runtime.executeTool({ definition: bigintTool, input: 1n }, () => {
-      actualCalls++;
-
-      return Promise.resolve({ id: 99n });
-    });
-
-    expect(result).toEqual({ id: 2n });
-    expect(actualCalls).toBe(0);
+    await expect(
+      mock.transport.tool(bigintTool.id, encodeFixtureInput(bigintTool.input, 1n), signal)
+    ).resolves.toEqual({ value: { id: '2' } });
     mock.verify();
-    const unexpected = await mock.runtime
-      .executeTool({ definition: tool, input: { id: 1 } }, () => {
-        actualCalls++;
-
-        return Promise.resolve('must not run');
-      })
-      .catch((error: unknown) => error);
-
-    expect(unexpected).toBeInstanceOf(Error);
-    expect(actualCalls).toBe(0);
+    await expect(
+      mock.transport.tool(tool.id, encodeFixtureInput(tool.input, { id: 1 }), signal)
+    ).rejects.toThrow('unplanned');
     expect(() => mock.verify()).toThrow();
   }
 );
 
 test.unit.stable(
-  'aborting a held tool expectation does not execute the actual tool',
+  'aborting a held tool expectation settles it without returning a reply',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
     const held = mock.next(tool, { input: { id: 1 }, output: 'done', hold: true });
     const controller = new AbortController();
-    let actual = false;
-    const running = mock.runtime.executeTool(
-      { definition: tool, input: { id: 1 } },
-      () => {
-        actual = true;
-
-        return Promise.resolve('actual');
-      },
+    const running = mock.transport.tool(
+      tool.id,
+      encodeFixtureInput(tool.input, { id: 1 }),
       controller.signal
     );
 
@@ -219,28 +209,28 @@ test.unit.stable(
     controller.abort();
     await held.aborted;
     await expect(running).rejects.toThrow();
-    expect(actual).toBe(false);
     mock.verify();
   }
 );
 
 test.unit.stable(
-  'same agent id with distinct contracts stays isolated while prompt clones keep identity',
+  'the peer reserves expectations independently by agent ID',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
     const other = {
       ...agent,
+      id: 'other-counter',
       input: z.object({ text: z.string() }),
       output: z.object({ count: z.int() })
     };
 
     mock.next(agent, { input: { text: 'one' }, output: { count: 1 } });
     mock.next(other, { input: { text: 'one' }, output: { count: 2 } });
-    const otherModel = await resolveModel(mock, other);
-    const cloneModel = await resolveModel(mock, { ...agent });
+    const otherModel = resolveModel(mock, other);
+    const originalModel = resolveModel(mock, agent);
 
     expect((await generate(otherModel)).text).toBe('{"count":2}');
-    expect((await generate(cloneModel)).text).toBe('{"count":1}');
+    expect((await generate(originalModel)).text).toBe('{"count":1}');
     mock.verify();
   }
 );
@@ -256,7 +246,7 @@ test.unit.stable(
     };
     const input = { text: 'one', history: [{ versionId: 9007199254740993n }] };
     const planned = mock.next(definition, { input, output: { count: 3n } });
-    const model = await resolveModel(mock, definition, input);
+    const model = resolveModel(mock, definition, input);
     const parts = await stream(model);
 
     expect((await planned.called).input).toStrictEqual(input);
@@ -273,12 +263,12 @@ test.unit.stable(
     const failure = new Error('controlled');
 
     mock.failNext(agent, { input: { text: 'one' }, error: failure });
-    const model = await resolveModel(mock, agent);
+    const model = resolveModel(mock, agent);
 
     await expect(generate(model)).rejects.toBe(failure);
     mock.next(agent, { input: { text: 'one' }, output: { count: 5 } });
     await expect(generate(model)).rejects.toBe(failure);
-    const later = await resolveModel(mock, agent);
+    const later = resolveModel(mock, agent);
 
     expect((await generate(later)).text).toBe('{"count":5}');
     mock.verify();
@@ -307,7 +297,7 @@ test.unit.stable(
     const definition = { ...agent, mode: 'text' as const, output: z.string() };
 
     mock.next(definition, { input: { text: 'one' }, output: 'A literal answer' });
-    const model = await resolveModel(mock, definition);
+    const model = resolveModel(mock, definition);
     const result = await generate(model);
 
     expect(result.text).toBe('A literal answer');
@@ -317,7 +307,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'scripted tool calls precede the output and run the real tool behind their hold',
+  'scripted tool calls send permission to run only after their hold is released',
   async ({ createAiMock, expect }) => {
     const mock = createAiMock();
     const definition = { ...agent, mode: 'text' as const, output: z.string() };
@@ -326,20 +316,26 @@ test.unit.stable(
       output: 'Counted.',
       tools: [{ name: 'count', params: { id: 1 }, hold: true }]
     });
-    const model = await resolveModel(mock, definition);
+    const model = resolveModel(mock, definition);
     const first = await model.doStream({ prompt: [] });
     const parts = await Array.fromAsync(first.stream);
 
     expect(parts.map((part) => part.type)).toEqual(['stream-start', 'tool-call', 'finish']);
     expect(parts[1]).toMatchObject({ toolName: 'count', input: '{"id":1}' });
     expect(() => mock.verify()).toThrow('AI mock verification failed');
-    const execution = mock.runtime.executeTool({ definition: tool, input: { id: 1 } }, () =>
-      Promise.resolve('real')
-    );
+    let replied = false;
+    const execution = mock.transport
+      .tool(tool.id, encodeFixtureInput(tool.input, { id: 1 }), new AbortController().signal)
+      .then((reply) => {
+        replied = true;
+
+        return reply;
+      });
 
     await planned.tools[0]?.called;
+    expect(replied).toBe(false);
     planned.tools[0]?.release();
-    expect(await execution).toBe('real');
+    await expect(execution).resolves.toEqual({ run: true });
     const answer = await model.doGenerate({
       prompt: [
         {

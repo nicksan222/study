@@ -29,7 +29,7 @@ export const fixtureGenerationSchema = z.array(fixturePartSchema).min(1);
 
 type FixtureGeneration = z.output<typeof fixtureGenerationSchema>;
 
-/** Adapts the same scripted generation to the provider SDK in either process. */
+/** Adapts scripted generation from the test peer to the provider SDK. */
 export function createFixtureModel(
   generate: (answered: boolean, signal?: AbortSignal) => Promise<FixtureGeneration>
 ): ModelV4 {
@@ -89,8 +89,7 @@ export function createFixtureModel(
 
 /**
  * An agent or tool definition. Without `mode`, a definition whose `output` is absent or a string
- * answers in text, and any other answers with an object. A call matches a planned definition by identity, or by `id` and the
- * same input schema; a call that names no output schema matches any.
+ * answers in text, and any other answers with an object. The test peer selects a plan by `id`.
  */
 interface Target {
   readonly id?: string;
@@ -109,11 +108,6 @@ const outputOf = (target: Target): z.ZodType => target.output ?? textOutput;
 const modeOf = (target: Target) =>
   target.mode ?? (target.output && !(target.output instanceof z.ZodString) ? 'object' : 'text');
 
-interface Invocation {
-  readonly definition: Target;
-  readonly input: unknown;
-}
-
 /** A provider tool call the model requests before answering; the real tool executes it. */
 interface ScriptedTool {
   readonly name: string;
@@ -131,33 +125,20 @@ interface Plan {
   readonly definition: Target;
   readonly tools: readonly (ScriptedTool & { readonly call: ScriptedCall })[];
   readonly inputSchema: z.ZodType;
-  readonly outputSchema: z.ZodType;
   readonly id?: string;
   state: 'queued' | 'reserved' | 'running' | 'settled';
-  consume(input: unknown, signal?: AbortSignal): Promise<MockResult>;
-}
-
-interface MockResult {
-  readonly value: unknown;
-  readonly json: Json;
+  consume(input: unknown, signal?: AbortSignal): Promise<Json>;
 }
 
 /** Provider outputs must serialize directly to JSON using the declared schema. */
-function outputCodec<S extends z.ZodType>(schema: S) {
-  return {
-    encode(value: unknown): Json {
-      const encoded = z.encode(schema, value as z.output<S>);
-      const json = JSON.parse(JSON.stringify(encoded)) as Json;
+function encodeOutput<S extends z.ZodType>(schema: S, value: unknown): Json {
+  const encoded = z.encode(schema, value as z.output<S>);
+  const json = JSON.parse(JSON.stringify(encoded)) as Json;
 
-      if (!Bun.deepEquals(z.decode(schema, json as z.input<S>), value, true))
-        throw new TypeError('Value does not survive the target schema unchanged');
+  if (!Bun.deepEquals(z.decode(schema, json as z.input<S>), value, true))
+    throw new TypeError('Value does not survive the target schema unchanged');
 
-      return json;
-    },
-    decode(value: Json): z.output<S> {
-      return z.decode(schema, value as z.input<S>);
-    }
-  };
+  return json;
 }
 
 const jsonInput = z.json();
@@ -182,32 +163,11 @@ export function encodeFixtureInput(schema: z.ZodType, value: unknown): Json {
   return fixtureInput(schema, value).encoded;
 }
 
-function sameTarget(plan: Plan, call: Invocation) {
-  const target = call.definition;
-
-  return (
-    plan.inputSchema === target.input &&
-    (target.output === undefined || plan.outputSchema === target.output) &&
-    (plan.definition === target || (plan.id !== undefined && plan.id === target.id))
-  );
-}
-
 /**
- * Typed one-shot expectations for actual agent/tool definitions and decoded schema values.
- * Internal provider retries reuse their invocation's outcome. Unexpected and unused calls
- * fail verification; using scopes verify automatically. Inputs round-trip through the test wire. Outputs use the schema's JSON encoding.
- * Hold/release synchronizes tests with real execution without sleeps or prompt matching.
- *
- * @example
- * using mock = createAiMock();
- * const module = await Test.createTestingModule({ imports: [SummariesModule] })
- *   .overrideProvider(AGENT_INVOCATIONS)
- *   .useValue(mock.runtime)
- *   .compile();
- * const next = mock.next(module.get(SummaryAgent), { input, output, hold: true });
- * // Start the real application operation, then synchronize its provider boundary:
- * await next.called;
- * next.release();
+ * Scripts one-shot expectations for agent and tool calls through the test peer. Inputs round-trip
+ * through the wire and outputs use the declared schema's JSON encoding. Provider retries reuse
+ * their invocation's outcome. Holds synchronize with real execution. The disposal hook checks for
+ * unexpected and unused calls.
  */
 export function createAiMock() {
   const plans: Plan[] = [];
@@ -225,20 +185,20 @@ export function createAiMock() {
   function register<T extends Target>(
     target: T,
     input: z.output<T['input']>,
-    perform: () => MockResult,
+    perform: () => Json,
     hold = false,
     tools: readonly ScriptedTool[] = []
   ) {
     const expectedInput = fixtureInput<T['input']>(target.input, input).decoded;
-    const operation = createControlledOperation<
-      { readonly input: z.output<T['input']> },
-      MockResult
-    >(perform, {
-      hold,
-      onSettled: () => {
-        plan.state = 'settled';
+    const operation = createControlledOperation<{ readonly input: z.output<T['input']> }, Json>(
+      perform,
+      {
+        hold,
+        onSettled: () => {
+          plan.state = 'settled';
+        }
       }
-    });
+    );
 
     const scripted = tools.map((tool) => {
       const call: ScriptedCall = {
@@ -258,7 +218,6 @@ export function createAiMock() {
       definition: target,
       tools: scripted,
       inputSchema: target.input,
-      outputSchema: outputOf(target),
       id: target.id,
       state: 'queued',
       async consume(actual, signal) {
@@ -293,8 +252,8 @@ export function createAiMock() {
     };
   }
 
-  function reserve(matches: (plan: Plan) => boolean, id: string | undefined) {
-    const plan = plans.find((candidate) => candidate.state === 'queued' && matches(candidate));
+  function reserve(id: string | undefined) {
+    const plan = plans.find((candidate) => candidate.state === 'queued' && candidate.id === id);
 
     if (!plan) return fail(`AI mock received an unplanned call${id ? ` to ${id}` : ''}`);
 
@@ -303,23 +262,14 @@ export function createAiMock() {
     return plan;
   }
 
-  async function consume(call: Invocation, signal?: AbortSignal) {
-    signal?.throwIfAborted();
-
-    return reserve((plan) => sameTarget(plan, call), call.definition.id).consume(
-      call.input,
-      signal
-    );
-  }
-
   function generator(plan: Plan, input: unknown) {
-    let outcome: Promise<MockResult> | undefined;
+    let outcome: Promise<Json> | undefined;
 
     async function text(signal?: AbortSignal) {
       signal?.throwIfAborted();
       // Provider retries belong to this logical invocation, never the next expectation.
       outcome ??= plan.consume(input, signal);
-      const { json: encoded } = await outcome;
+      const encoded = await outcome;
 
       signal?.throwIfAborted();
 
@@ -352,12 +302,6 @@ export function createAiMock() {
     };
   }
 
-  function model(call: Invocation): ModelV4 {
-    const plan = reserve((entry) => sameTarget(entry, call), call.definition.id);
-
-    return createFixtureModel(generator(plan, call.input));
-  }
-
   function verify() {
     const unfinished = [
       ...plans
@@ -385,16 +329,9 @@ export function createAiMock() {
         readonly tools?: readonly ScriptedTool[];
       }
     ) {
-      const codec = outputCodec(outputOf(target));
-      const output = codec.encode(options.output);
+      const output = encodeOutput(outputOf(target), options.output);
 
-      return register(
-        target,
-        options.input,
-        () => ({ value: codec.decode(output), json: output }),
-        options.hold,
-        options.tools
-      );
+      return register(target, options.input, () => output, options.hold, options.tools);
     },
     failNext<T extends Target>(
       target: T,
@@ -416,23 +353,9 @@ export function createAiMock() {
         options.hold
       );
     },
-    runtime: {
-      model: async (_tier: unknown, call: Invocation) => model(call),
-      async executeTool(call: Invocation, actual: () => Promise<unknown>, signal?: AbortSignal) {
-        const scripted = requested.shift();
-
-        if (scripted) {
-          await scripted.operation.run(undefined, signal);
-
-          return actual();
-        }
-
-        return (await consume(call, signal)).value;
-      }
-    },
     transport: {
       generate(id: string | undefined, input: Json) {
-        const plan = reserve((entry) => entry.id === id, id);
+        const plan = reserve(id);
 
         return generator(plan, decodeFixtureInput(plan.inputSchema, input));
       },
@@ -445,10 +368,10 @@ export function createAiMock() {
           return { run: true } as const;
         }
 
-        const plan = reserve((entry) => entry.id === id, id);
-        const { json } = await plan.consume(decodeFixtureInput(plan.inputSchema, input), signal);
+        const plan = reserve(id);
+        const value = await plan.consume(decodeFixtureInput(plan.inputSchema, input), signal);
 
-        return { value: json };
+        return { value };
       }
     },
     verify,
