@@ -7,6 +7,7 @@ import {
   WorkflowStateError
 } from '@nestjs/workflows';
 import type {
+  Journaled,
   SignalWorkflowOptions,
   StartWorkflowOptions,
   WorkflowCancelResult,
@@ -105,8 +106,8 @@ export class WorkflowControlService {
   }
 
   /** Settles with the run's output, or rejects with its failure. */
-  result<O = unknown>(id: string, signal?: AbortSignal): Promise<O> {
-    return guarded(async () => (await this.client.result<O>(id, signal ? { signal } : {})) as O);
+  result<O = unknown>(id: string, signal?: AbortSignal): Promise<Journaled<O>> {
+    return guarded(() => this.client.result<O>(id, signal ? { signal } : {}));
   }
 
   /** The output of a run that stored it JSON-safe, validated with its bigints restored. */
