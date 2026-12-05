@@ -1,13 +1,17 @@
 import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
 import type { INestApplication, NestApplicationOptions } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module.ts';
 import { STUDY_OPTIONS } from './core/config/study-options.ts';
 import type { StudyOptions, StudyOptionsInput } from './core/config/study-options.ts';
+import { studyObserve } from './core/observability/observe.module.ts';
+import { ServerLogger } from './core/observability/server-logger.ts';
 
 export interface ServeOptions extends StudyOptionsInput {
   readonly port?: number;
+  readonly observe?: boolean;
 }
 
 export interface StudyServer {
@@ -54,8 +58,17 @@ export async function listen(app: INestApplication, port = 0): Promise<StudyServ
   };
 }
 
-export async function serve({ port, ...options }: ServeOptions = {}): Promise<StudyServer> {
-  const app = await NestFactory.create(AppModule.forRoot(options), applicationOptions);
+export async function serve({
+  port,
+  observe,
+  ...options
+}: ServeOptions = {}): Promise<StudyServer> {
+  const telemetry = observe ? studyObserve() : undefined;
+  const app = await NestFactory.create(AppModule.forRoot(options, telemetry?.module), {
+    ...applicationOptions,
+    logger: new ServerLogger(),
+    instrument: telemetry?.instrument
+  });
 
   return listen(app, port);
 }
@@ -66,7 +79,7 @@ export function announceServer(
   shutdown: () => Promise<unknown>
 ): void {
   const reportFailure = (error: unknown) => {
-    process.stderr.write(`${String(error)}\n`);
+    Logger.error(error, 'Server');
     process.exitCode = 1;
   };
   let closing: Promise<unknown> | undefined;

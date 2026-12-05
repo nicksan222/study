@@ -1,7 +1,6 @@
 import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
+import { StudyError } from '@study/contracts';
 import { z } from 'zod';
-
-import { ZodValidationPipe } from '../validation/zod-validation.pipe.ts';
 
 const desktopOrigins = [
   'tauri://localhost',
@@ -16,8 +15,6 @@ const environmentSchema = z.object({
   /** `0` turns off notices about newer models. */
   STUDY_MODEL_UPDATE_NOTICES: z.enum(['0', '1']).optional()
 });
-
-const environmentValidation = new ZodValidationPipe(environmentSchema, 'Invalid Study environment');
 
 const studyOptionsSchema = z.object({
   /** A SQLite path, or `:memory:` for a private database. */
@@ -58,8 +55,12 @@ export function studyOptions(
   options: StudyOptionsInput,
   environment: Record<string, unknown> = {}
 ): StudyOptions {
-  const { STUDY_DATABASE, STUDY_MODEL_UPDATE_NOTICES } =
-    environmentValidation.transform(environment);
+  const validated = environmentSchema.safeParse(environment);
+
+  if (!validated.success)
+    throw new StudyError('invalid_input', 'Invalid Study environment', { cause: validated.error });
+
+  const { STUDY_DATABASE, STUDY_MODEL_UPDATE_NOTICES } = validated.data;
   const parsed = studyOptionsSchema.safeParse({
     databasePath: STUDY_DATABASE,
     modelUpdateNotices:

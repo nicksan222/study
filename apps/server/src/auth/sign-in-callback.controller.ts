@@ -1,20 +1,12 @@
 import { Controller, Get, Header, Res } from '@nestjs/common';
-import { z } from 'zod';
 
 import { RequestUrl } from '../core/rpc/request-url.decorator.ts';
-import { ZodValidationPipe } from '../core/validation/zod-validation.pipe.ts';
 import { AuthService } from './auth.service.ts';
+import { callbackQuerySchema, SignInCallbackPipe } from './sign-in-callback.pipe.ts';
 
 interface CallbackResponse {
   status(code: number): void;
 }
-
-const loopbackOrigin = 'http://127.0.0.1';
-
-const callbackQuery = z
-  .string()
-  .refine((value) => URL.canParse(value, loopbackOrigin))
-  .transform((value) => new URL(value, loopbackOrigin).searchParams);
 
 /** The browser client forwards OpenAI's redirect here; the page tells the user to return to Study. */
 @Controller('auth')
@@ -26,7 +18,7 @@ export class SignInCallbackController {
   @Header('cache-control', 'no-store')
   @Header('referrer-policy', 'no-referrer')
   callback(
-    @RequestUrl(new ZodValidationPipe(callbackQuery, 'Invalid sign-in callback'))
+    @RequestUrl({ schema: callbackQuerySchema, pipes: [SignInCallbackPipe] })
     query: URLSearchParams,
     @Res({ passthrough: true }) response: CallbackResponse
   ): string {

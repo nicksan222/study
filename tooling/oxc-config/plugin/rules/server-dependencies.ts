@@ -65,11 +65,11 @@ function roleEdge(path: string, target: string): string | undefined {
   if (target.endsWith('.repository'))
     return 'Controllers call their service and never import a repository.';
 
-  if (featureOf(target) === feature && target.endsWith('.service')) return undefined;
+  if (featureOf(target) === feature && /\.(?:service|pipe)$/.test(target)) return undefined;
 
   if (/^core\/.+\.(?:guard|pipe|decorator|decorators)$/.test(target)) return undefined;
 
-  return 'Controllers import their feature services and core transport providers.';
+  return 'Controllers import their feature services and pipes, or core transport providers.';
 }
 
 /** Package and alias edges: aliases drop decorator metadata, persistence stays with its owners. */

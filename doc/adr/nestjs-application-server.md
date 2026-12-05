@@ -66,13 +66,18 @@ Features are `auth`, `integrations`, `learning`, `materials`, `notes`, `pages`,
   resolves agents through Nest dependency injection and calls `AiService` from
   `@nestjs/ai`. List injectable tool providers in the agent's `tools` array.
   Nest discovers their `@AgentFunction` methods and runs them through Nest
-  interceptors. Use `@AgentTool` where the model needs Study-specific capability
+  interceptors. Add `@ToolGuide` where the model needs Study-specific capability
   descriptions and examples. The provider in `core/ai` uses the user's ChatGPT
-  plan.
+  plan. `AiService` owns model calls and the tool loop. The Assistant's workflow
+  owns streamed progress and receipts for side effects across reanswers. The
+  durable Nest AI loop reports tool errors back to the model, while the Assistant
+  ends the reply on its first failed tool.
 - A workflow is a `@Workflow` class from `@nestjs/workflows`. Its state lives in
   Drizzle-owned tables in the single SQLite database through the store in
   `core/workflows`. Workflows start from outbox events committed in the same
-  transaction as the state change that requests them.
+  transaction as the state change that requests them. Use `WorkflowSchedules`
+  for recurring work that must survive a restart and `@nestjs/schedule` for
+  process-local timers.
 
 ### Contract and transport
 
@@ -112,11 +117,19 @@ provider dependencies explicit. Nest AI and Nest Workflows support typed
 agent tasks and durable execution. One oRPC contract supplies wire types to both
 client and server.
 
+Server logs use Nest's JSON `ConsoleLogger` on stderr. The desktop host reads
+the listening address on stdout. Set `STUDY_OBSERVE=1` with `OBSERVE_APP_KEY`
+and `OBSERVE_APP_SECRET` to opt in to Nest Observe. The SDK names RPC traces
+from procedure definitions and counts workflow lifecycle events by type.
+Request headers, bodies and query values are excluded from telemetry. The
+local usage history and agent progress are application data stored in SQLite.
+
 ## Accepted tradeoffs
 
 - The typed contract depends on oRPC, which is not maintained by the NestJS team.
-- The SQLite workflow store and transactional outbox dispatcher require local
-  maintenance.
+- The SQLite workflow store shares Study's database transaction with domain
+  writes and workflow starts. The outbox retains events after delivery so that
+  new subscriptions and new subscription versions can replay them.
 - Errors are thrown values checked at runtime rather than tracked in function
   types.
 - Bun must support the Express adapter and TypeScript decorator metadata.

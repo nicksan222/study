@@ -34,8 +34,8 @@ import type { AiPreferences } from './ai.tokens.ts';
 import { defaultChatGptModels } from './model-policy.ts';
 import type { ChatGptCallOptions } from './providers/chatgpt/chatgpt-model.ts';
 import { AgentToolSequence } from './tools/agent-tool-sequence.ts';
-import type { ToolCapability } from './tools/agent-tool.decorator.ts';
 import { AgentTools } from './tools/agent-tools.service.ts';
+import type { ToolCapability } from './tools/tool-guide.decorator.ts';
 
 /** A tool's own progress, as it reports it through `context.reportProgress()`. */
 export interface ToolProgress {
@@ -239,7 +239,7 @@ export class AgentRunner {
       ...(typeof prompt === 'string'
         ? { prompt }
         : { messages: [{ role: 'user' as const, content: [...prompt] }] }),
-      tools: tools.names,
+      tools: tools.providers,
       caller: { request: environment },
       maxSteps,
       fallback: false,
@@ -303,33 +303,24 @@ export class AgentRunner {
   ): Promise<string> {
     const stream = this.ai.streamText(call);
     const names = new Map<string, string>();
-    const reader = stream.toUIMessageStream({ errorText: () => '' }).getReader();
+    const chunks = stream.toUIMessageStream({ errorText: () => '' });
 
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
+    for await (const chunk of chunks.values({ preventCancel: true })) {
+      const update = agentUpdate(chunk, names, tools);
 
-        if (done) break;
+      if (update) publish(update);
 
-        const update = agentUpdate(value, names, tools);
+      if (chunk.type === 'tool-output-error') {
+        const failure =
+          tools.read(chunk.toolCallId)?.failure ?? new StudyError('internal', 'Agent tool failed');
 
-        if (update) publish(update);
+        stream.abort(failure);
 
-        if (value.type === 'tool-output-error') {
-          const failure =
-            tools.read(value.toolCallId)?.failure ??
-            new StudyError('internal', 'Agent tool failed');
-
-          stream.abort(failure);
-
-          throw failure;
-        }
-
-        if (value.type === 'data-tool-progress' && onToolProgress)
-          onToolProgress(value.data as ToolProgress);
+        throw failure;
       }
-    } finally {
-      reader.releaseLock();
+
+      if (chunk.type === 'data-tool-progress' && onToolProgress)
+        onToolProgress(chunk.data as ToolProgress);
     }
 
     const result = await stream.result;

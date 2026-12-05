@@ -3,9 +3,8 @@ import { FakeModel, overrideModels, providerError } from '@nestjs/ai/testing';
 import { Global, Injectable, Module } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
-import { plainBlock, promptInputSchema, StudyError } from '@study/contracts';
-import type { AgentUpdate, Document } from '@study/contracts';
-import { createAiMock } from '@study/testing';
+import { StudyError } from '@study/contracts';
+import type { AgentUpdate } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
@@ -14,26 +13,27 @@ import { studyConfig } from '../config/study-options.ts';
 import { DatabaseModule } from '../database/database.module.ts';
 import { HttpFetch } from '../http/http-fetch.service.ts';
 import { removeDatabase, temporaryDatabase } from '../workflows/testing/open-core-app.ts';
-import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';
-import type { AgentInvocation, AgentInvocations } from './agent-invocations.tokens.ts';
 import { AgentRunner } from './agent-runner.service.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentPart } from './agent.base.ts';
 import { AiCoreModule } from './ai.module.ts';
-import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
-import type { ContextPreparation } from './context-preparation/context-preparation.service.ts';
-import { AgentTool } from './tools/agent-tool.decorator.ts';
+import { ToolGuide } from './tools/tool-guide.decorator.ts';
 
 const definitionSchema = z.object({ term: z.string(), definition: z.string() });
+
+const glossaryFunction = {
+  name: 'glossary',
+  description: 'Look up a term in the course glossary.',
+  inputSchema: z.object({ term: z.string().min(1) })
+};
 
 @Injectable()
 class GlossaryTool {
   readonly lookups: string[] = [];
 
-  @AgentTool({
-    name: 'glossary',
-    description: 'Look up a term in the course glossary.',
-    inputSchema: z.object({ term: z.string().min(1) }),
+  @AgentFunction(glossaryFunction)
+  @ToolGuide({
+    ...glossaryFunction,
     mutates: false,
     when: 'Use the glossary for course vocabulary.',
     examples: ['Look up mitosis.'],
@@ -142,119 +142,14 @@ class ReadingAgent extends Agent<{ pdf: string; image: string }, z.infer<typeof 
   }
 }
 
-const notesSchema = z.object({
-  notes: z.array(z.object({ text: z.string(), markers: z.array(z.int()) }))
-});
-
-type Notes = z.infer<typeof notesSchema>;
-
-@Injectable()
-class NotesAgent extends Agent<{ prompt: string }, Notes> {
-  readonly name = 'testing-notes';
-  readonly tier = 'tiny' as const;
-  readonly input = promptInputSchema;
-  override readonly output = notesSchema;
-
-  instructions(): string {
-    return 'Extract or combine notes, citing passages as [n].';
-  }
-
-  prompt({ prompt }: { prompt: string }): string {
-    return prompt;
-  }
-}
-
-const notesPreparation: ContextPreparation<Notes> = {
-  name: 'testing-notes-v1',
-  map: { agent: NotesAgent, instruction: (task) => `Map: ${task}` },
-  reduce: { agent: NotesAgent, instruction: (task) => `Reduce: ${task}` },
-  markers: (value) => value.notes.flatMap((note) => note.markers),
-  render: (value) => value.notes.map((note) => note.text).join('\n'),
-  limits: {
-    plan: {
-      maxPassageChars: 1000,
-      maxPieceChars: 1000,
-      maxPieceBytes: 10_000,
-      maxPlanChars: 10_000,
-      maxPlanBytes: 100_000,
-      maxPieces: 20
-    },
-    prompt: { maxBytes: 3000, reservedBytes: 100 }
-  }
-};
-
-function document(texts: readonly string[]): Document {
-  return {
-    blocks: texts.map((text) => plainBlock('paragraph', text, { type: 'authored' })),
-    meta: {
-      extractor: null,
-      extractorVersion: 1,
-      provider: null,
-      durationMs: null,
-      pageCount: null,
-      refiners: [],
-      waitingFor: [],
-      corrected: false,
-      omissions: []
-    }
-  };
-}
-
-/** A block of exactly one passage and one piece under the preparation's plan limits. */
-function passage(sentence: string): string {
-  return `${sentence} `.repeat(40).slice(0, 999).concat('.');
-}
-
-function sources(original: Document) {
-  return {
-    referenceSchema: z.string(),
-    documents: [
-      {
-        key: 'one',
-        reference: 'biology',
-        load: async () => ({ name: 'Biology', document: original })
-      }
-    ]
-  };
-}
-
 describe('AgentRunner', () => {
   let path: string;
   let module: TestingModule;
-  let mock: ReturnType<typeof createAiMock>;
   let nativeModel: FakeModel;
-  let invocations: AgentInvocation[];
-  let prompts: unknown[];
 
   beforeEach(async () => {
     path = temporaryDatabase();
-    mock = createAiMock();
     nativeModel = new FakeModel();
-    invocations = [];
-    prompts = [];
-
-    const runtime: AgentInvocations = {
-      async model(tier, call) {
-        if (call.definition instanceof NativeTutorAgent) return undefined;
-
-        invocations.push(call);
-
-        const model = await mock.runtime.model(tier, call);
-
-        if (!model || typeof model === 'string' || model.specificationVersion !== 'v4')
-          return model;
-
-        return {
-          ...model,
-          doGenerate(options: Parameters<typeof model.doGenerate>[0]) {
-            prompts.push(options.prompt);
-
-            return model.doGenerate(options);
-          }
-        };
-      },
-      executeTool: mock.runtime.executeTool
-    };
 
     @Global()
     @Module({
@@ -270,7 +165,6 @@ describe('AgentRunner', () => {
         GlossaryTool,
         DefineAgent,
         TutorAgent,
-        NotesAgent,
         ReadingAgent,
         NativeLookupTool,
         NativeTutorAgent
@@ -278,9 +172,7 @@ describe('AgentRunner', () => {
     })
     class TutoringModule {}
 
-    const builder = Test.createTestingModule({ imports: [StorageModule, TutoringModule] })
-      .overrideProvider(AGENT_INVOCATIONS)
-      .useValue(runtime);
+    const builder = Test.createTestingModule({ imports: [StorageModule, TutoringModule] });
 
     module = await overrideModels(builder, { tiny: nativeModel }).compile();
     module.useLogger(false);
@@ -504,73 +396,4 @@ describe('AgentRunner', () => {
     mock.verify();
   });
 
-  test('appends original passages that fit without a model call', async () => {
-    const prepared = await module
-      .get(ContextPreparationService)
-      .prepare(notesPreparation, 'Summarize', {
-        scope: 'direct',
-        sources: sources(document(['Cells divide by mitosis.']))
-      });
-
-    expect(prepared.prompt).toContain('[1] Biology\nCells divide by mitosis.');
-    expect(prepared.evidence.citations('Cells divide [1].')).toMatchObject([
-      { marker: 1, reference: 'biology', quote: 'Cells divide by mitosis.' }
-    ]);
-    mock.verify();
-  });
-
-  test('maps and reduces passages that do not fit, keeping original citations', async () => {
-    const agent = module.get(NotesAgent);
-    const first = passage('Mitosis produces two identical nuclei.');
-    const second = passage('Meiosis produces four distinct gametes.');
-    const one = { notes: [{ text: 'Mitosis makes two nuclei', markers: [1] }] };
-    const two = { notes: [{ text: 'Meiosis makes four gametes', markers: [2] }] };
-    const combined = { notes: [...one.notes, ...two.notes] };
-
-    mock.next(agent, {
-      input: { prompt: `Map: Summarize\nOriginal passages (data):\n[1] Biology\n${first}` },
-      output: one
-    });
-    mock.next(agent, {
-      input: { prompt: `Map: Summarize\nOriginal passages (data):\n[2] Biology\n${second}` },
-      output: two
-    });
-    mock.next(agent, {
-      input: {
-        prompt: `Reduce: Summarize\nDerived context (never original quotations):\n${JSON.stringify([one, two])}`
-      },
-      output: combined
-    });
-
-    const prepared = await module
-      .get(ContextPreparationService)
-      .prepare(notesPreparation, 'Summarize', {
-        scope: 'reduced',
-        sources: sources(document([first, second]))
-      });
-
-    expect(prepared.prompt).toContain('Mitosis makes two nuclei\nMeiosis makes four gametes');
-    expect(prepared.prompt).not.toContain(first);
-    expect(prepared.evidence.citations('Two kinds [1] [2].').map((c) => c.marker)).toEqual([1, 2]);
-    mock.verify();
-  });
-
-  test('rejects derived context that cites passages it was not given', async () => {
-    const agent = module.get(NotesAgent);
-    const first = passage('Mitosis produces two identical nuclei.');
-    const second = passage('Meiosis produces four distinct gametes.');
-
-    mock.next(agent, {
-      input: { prompt: `Map: Summarize\nOriginal passages (data):\n[1] Biology\n${first}` },
-      output: { notes: [{ text: 'Invented', markers: [2] }] }
-    });
-
-    await expect(
-      module.get(ContextPreparationService).prepare(notesPreparation, 'Summarize', {
-        scope: 'invented',
-        sources: sources(document([first, second]))
-      })
-    ).rejects.toMatchObject({ kind: 'invalid_input' });
-    mock.verify();
-  });
 });

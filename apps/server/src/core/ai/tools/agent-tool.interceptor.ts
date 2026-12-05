@@ -10,7 +10,7 @@ import type { AgentEnvironment } from '../agent-environment.ts';
 import { AGENT_INVOCATIONS } from '../agent-invocations.tokens.ts';
 import type { AgentInvocations } from '../agent-invocations.tokens.ts';
 import type { AgentToolSequence } from './agent-tool-sequence.ts';
-import { agentToolOptions } from './agent-tool.decorator.ts';
+import { ToolGuide } from './tool-guide.decorator.ts';
 
 /** Serializes model tool calls for a Study run and exposes declared tools to its test seam. */
 @Injectable()
@@ -25,7 +25,7 @@ export class AgentToolInterceptor implements NestInterceptor {
 
     const call = AiExecutionContext.create(context);
     const tool = call.getContext<AgentEnvironment>();
-    const definition = this.reflector.get(agentToolOptions, context.getHandler());
+    const definition = this.reflector.get(ToolGuide, context.getHandler());
     const invoke = () => lastValueFrom(next.handle());
     const execute = definition
       ? () =>

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy, Type } from '@nestjs/common';
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
 import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
 import { CryptoHasher } from 'bun';
@@ -95,8 +96,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
   private readonly batchSize: number;
   private readonly retryDelay: number;
   private readonly abort = new AbortController();
-  private readonly failures = new Map<string, { attempts: number; waiting: boolean }>();
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private readonly failures = new Map<string, number>();
   private triggers: readonly Trigger[] = [];
   private handlers: readonly Handler[] = [];
   private unsubscribe: (() => void) | undefined;
@@ -111,6 +111,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     private readonly client: WorkflowClient,
     private readonly discovery: DiscoveryService,
     private readonly scanner: MetadataScanner,
+    private readonly scheduler: SchedulerRegistry,
     private readonly clock: Clock,
     @Inject(OUTBOX_OPTIONS) options: OutboxModuleOptions
   ) {
@@ -129,9 +130,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     this.abort.abort(new Error('The application is shutting down'));
     this.unsubscribe?.();
 
-    for (const timer of this.timers) clearTimeout(timer);
+    for (const retry of this.failures.keys())
+      if (this.scheduler.doesExist('timeout', retry)) this.scheduler.deleteTimeout(retry);
 
-    this.timers.clear();
     await this.running;
   }
 
@@ -252,9 +253,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
    * success. A failure stops this subscription until its retry delay, which doubles per failure.
    */
   private async handle(handler: Handler): Promise<void> {
-    const failure = this.failures.get(handler.subscription);
+    const retry = `outbox:retry:${handler.subscription}`;
 
-    if (failure?.waiting) return;
+    if (this.scheduler.doesExist('timeout', retry)) return;
 
     for (;;) {
       const rows = this.database.read((tx) => this.pending(tx, handler));
@@ -269,7 +270,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         try {
           await handler.handle(event, this.abort.signal);
         } catch (error) {
-          this.retryLater(handler, error);
+          this.retryLater(handler.subscription, retry, error);
 
           return;
         }
@@ -277,27 +278,26 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         const id = triggeredExecutionId(event, handler);
 
         this.database.transaction(['workflows'], (tx) => this.receipt(tx, event, handler, id));
-        this.failures.delete(handler.subscription);
+        this.failures.delete(retry);
       }
 
       if (rows.length < this.batchSize) return;
     }
   }
 
-  private retryLater(handler: Handler, error: unknown): void {
+  private retryLater(subscription: string, retry: string, error: unknown): void {
     if (this.abort.signal.aborted) return;
 
-    const attempts = (this.failures.get(handler.subscription)?.attempts ?? 0) + 1;
+    const attempts = (this.failures.get(retry) ?? 0) + 1;
     const delay = Math.min(this.retryDelay * 2 ** (attempts - 1), 60_000);
     const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      this.failures.set(handler.subscription, { attempts, waiting: false });
+      this.scheduler.deleteTimeout(retry);
       this.schedule();
     }, delay);
 
-    this.logger.error(`Outbox handler ${handler.subscription} failed; retrying later`, error);
-    this.failures.set(handler.subscription, { attempts, waiting: true });
-    this.timers.add(timer);
+    this.scheduler.addTimeout(retry, timer);
+    this.failures.set(retry, attempts);
+    this.logger.error(`Outbox handler ${subscription} failed; retrying later`, error);
   }
 
   private discover(): void {

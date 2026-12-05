@@ -56,7 +56,7 @@ test('finishes the issued OAuth callback with the matching client and nonce', as
   });
 });
 
-test('refreshes a refused catalog token and caches the visible, permitted models', async () => {
+test('refreshes a refused catalog token, retries transient failure and caches permitted models', async () => {
   let renewals = 0;
   const authorizations: (string | null)[] = [];
   const http: HttpFetch = {
@@ -67,6 +67,8 @@ test('refreshes a refused catalog token and caches the visible, permitted models
       authorizations.push(new Headers(init?.headers).get('authorization'));
 
       if (authorizations.length === 1) return new Response(null, { status: 401 });
+
+      if (authorizations.length === 2) return new Response(null, { status: 503 });
 
       return Response.json({
         models: [
@@ -104,7 +106,7 @@ test('refreshes a refused catalog token and caches the visible, permitted models
 
   await expect(catalog.models()).resolves.toEqual(['gpt-6-sol']);
   await expect(catalog.models()).resolves.toEqual(['gpt-6-sol']);
-  expect(authorizations).toEqual(['Bearer access-1', 'Bearer access-2']);
+  expect(authorizations).toEqual(['Bearer access-1', 'Bearer access-2', 'Bearer access-2']);
 });
 
 test('collects the response text, model identity and token counts from streamed events', async () => {

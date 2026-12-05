@@ -1,13 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
-  chatGptModelIds,
   llmSettingsSchema,
-  LlmModel,
   LlmProvider,
   modelTiers,
   saveModelTierSchema,
-  StudyError,
-  tierSetupSchema
+  StudyError
 } from '@study/contracts';
 import type {
   LlmSettings,
@@ -17,12 +14,10 @@ import type {
   ModelSuggestions,
   ModelTier,
   ModelUpdate,
-  SaveModelTierInput,
-  TierSetup
+  SaveModelTierInput
 } from '@study/contracts';
 
 import { AuthService } from '../auth/auth.service.ts';
-import { ModelPolicyService } from '../core/ai/model-policy.service.ts';
 import {
   ChatGptCatalog,
   recommendChatGptModel
@@ -33,16 +28,14 @@ import type { StudyOptions } from '../core/config/config.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import * as featureErrors from './errors.ts';
+import { ModelSelectionService } from './model-selection.service.ts';
+import type { ModelCatalog } from './model-selection.service.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import type { CatalogIdentities, CatalogIdentity, CatalogSnapshot } from './settings.repository.ts';
 import type { Saved } from './settings.service.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
 import type { ProviderCatalog } from './strategies/api-key-catalog.strategy.ts';
 import { parseSetting } from './support/settings-input.ts';
-
-type Catalog = Readonly<Record<string, readonly string[]>>;
-
-const defaultModels = { tiny: LlmModel.LUNA, medium: LlmModel.SOL, smart: LlmModel.SOL } as const;
 
 function sameNotice(a: ModelUpdate, b: ModelUpdate) {
   return (
@@ -51,58 +44,6 @@ function sameNotice(a: ModelUpdate, b: ModelUpdate) {
     a.previousModel === b.previousModel &&
     a.model === b.model
   );
-}
-
-/** The retired family resolves to Sol; a disabled model is dropped from the selection. */
-function withoutRetired(setup: TierSetup, policy: ModelPolicyService): TierSetup {
-  if (typeof setup.provider === 'string')
-    return policy.allows(setup.model) ? setup : { provider: setup.provider };
-
-  return setup.model === LlmModel.ASTRA ||
-    !policy.allows(typeof setup.model === 'string' ? setup.model : undefined)
-    ? { ...setup, model: LlmModel.SOL }
-    : setup;
-}
-
-function llmSettingsFrom(values: Record<string, unknown>, policy: ModelPolicyService): LlmSettings {
-  const setup = (tier: ModelTier): TierSetup => {
-    const value = values[tier];
-    const parsed = tierSetupSchema.safeParse(value);
-
-    if (parsed.success) return withoutRetired(parsed.data, policy);
-
-    return withoutRetired(
-      {
-        provider: LlmProvider.CHAT_GPT,
-        model: Object.values(LlmModel).find((model) => model === value)
-      },
-      policy
-    );
-  };
-
-  return { tiny: setup('tiny'), medium: setup('medium'), smart: setup('smart') };
-}
-
-/** The provider and model a tier uses; ChatGPT work ignores tiers set to an API-key provider. */
-function selectedModel(settings: LlmSettings, tier: ModelTier, requiredProvider?: LlmProvider) {
-  const setup = settings[tier];
-
-  if (typeof setup.provider === 'string' && requiredProvider !== LlmProvider.CHAT_GPT)
-    return { provider: setup.provider, modelId: setup.model };
-
-  const model =
-    typeof setup.provider === 'string' ? defaultModels[tier] : (setup.model ?? defaultModels[tier]);
-
-  return {
-    provider: LlmProvider.CHAT_GPT,
-    modelId: typeof model === 'string' ? model : chatGptModelIds[model]
-  };
-}
-
-function stillSelected(settings: LlmSettings, notice: ModelUpdate) {
-  const current = selectedModel(settings, notice.tier);
-
-  return current.provider === notice.provider && current.modelId === notice.previousModel;
 }
 
 /** The snapshot without ChatGPT entries recorded for a different account. */
@@ -130,58 +71,6 @@ function tierDefaults(catalog: ProviderCatalog) {
   );
 }
 
-/** Offers for each tier whose selected model its provider's catalog would replace. */
-function catalogRecommendations(
-  settings: LlmSettings,
-  catalogs: ReadonlyMap<string, ProviderCatalog>,
-  previous: CatalogIdentities
-): ModelUpdate[] {
-  return modelTiers.flatMap((tier) => {
-    const { provider, modelId } = selectedModel(settings, tier);
-    const model = catalogs.get(String(provider))?.recommend(modelId, tier, previous[provider]);
-
-    return model && model !== modelId
-      ? [{ tier, provider, model, ...(modelId === undefined ? {} : { previousModel: modelId }) }]
-      : [];
-  });
-}
-
-/** Offers for a provider's new default model, once its catalog has been seen before. */
-function newlySuggested(settings: LlmSettings, previous: Catalog, suggestions: ModelSuggestions) {
-  return modelTiers.flatMap((tier) => {
-    const { provider, modelId } = selectedModel(settings, tier);
-    const known = previous[String(provider)];
-    const model = suggestions[String(provider)]?.[tier];
-
-    return known?.length && model && modelId && !known.includes(model) && model !== modelId
-      ? [{ tier, provider, model, previousModel: modelId }]
-      : [];
-  });
-}
-
-/** Keeps the identity of each selected model a provider stopped listing. */
-function retainSelectedIdentities(
-  settings: LlmSettings,
-  previous: CatalogIdentities,
-  incoming: CatalogIdentities
-) {
-  const merged: Record<string, CatalogIdentity[]> = { ...previous, ...incoming };
-
-  for (const tier of modelTiers) {
-    const { provider, modelId } = selectedModel(settings, tier);
-    const key = String(provider);
-    const current = merged[key];
-
-    if (!modelId || !current || current.some(({ id }) => id === modelId)) continue;
-
-    const kept = previous[key]?.find(({ id }) => id === modelId);
-
-    if (kept) merged[key] = [...current, kept];
-  }
-
-  return merged;
-}
-
 /** Resolves with the value, or undefined for an expected failure; defects still reject. */
 function expected<T>(promise: Promise<T>): Promise<T | undefined> {
   return promise.catch((error: unknown) => {
@@ -192,7 +81,7 @@ function expected<T>(promise: Promise<T>): Promise<T | undefined> {
 }
 
 interface CatalogRefresh {
-  readonly catalog: Catalog;
+  readonly catalog: ModelCatalog;
   readonly recommendations: readonly ModelUpdate[];
   readonly suggestions: ModelSuggestions;
   readonly identities: CatalogIdentities;
@@ -212,7 +101,7 @@ export class ModelSettingsService {
     private readonly session: ChatGptSession,
     private readonly chatCatalog: ChatGptCatalog,
     private readonly apiCatalog: ApiKeyCatalogStrategy,
-    private readonly policy: ModelPolicyService,
+    private readonly selection: ModelSelectionService,
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions
   ) {}
 
@@ -223,10 +112,14 @@ export class ModelSettingsService {
       this.write((tx) => {
         const current = this.savedLlmSettings(tx);
 
-        this.validateChoice(setup, current[tier], this.visibleCatalog(tx, account).catalog);
+        this.selection.validateChoice(
+          setup,
+          current[tier],
+          this.visibleCatalog(tx, account).catalog
+        );
         this.repository.replace(tx, 'llm', {
           ...current,
-          [tier]: withoutRetired(setup, this.policy)
+          [tier]: this.selection.normalize(setup)
         });
       })
     );
@@ -242,7 +135,8 @@ export class ModelSettingsService {
       const { recommendations, dismissed } = this.visibleCatalog(tx, account);
       const settings = this.savedLlmSettings(tx);
       const open = (notice: ModelUpdate) =>
-        stillSelected(settings, notice) && !dismissed.some((entry) => sameNotice(entry, notice));
+        this.selection.isCurrent(settings, notice) &&
+        !dismissed.some((entry) => sameNotice(entry, notice));
 
       return recommendations.filter(open);
     });
@@ -257,7 +151,9 @@ export class ModelSettingsService {
         return {
           models: catalog,
           suggestions: suggestions ?? {},
-          recommendations: recommendations.filter((notice) => stillSelected(settings, notice))
+          recommendations: recommendations.filter((notice) =>
+            this.selection.isCurrent(settings, notice)
+          )
         };
       })
     );
@@ -295,12 +191,13 @@ export class ModelSettingsService {
         const catalog = this.visibleCatalog(tx, account).catalog;
         const current = this.savedLlmSettings(tx);
 
-        for (const tier of modelTiers) this.validateChoice(value[tier], current[tier], catalog);
+        for (const tier of modelTiers)
+          this.selection.validateChoice(value[tier], current[tier], catalog);
 
         this.repository.replace(tx, 'llm', {
-          tiny: withoutRetired(value.tiny, this.policy),
-          medium: withoutRetired(value.medium, this.policy),
-          smart: withoutRetired(value.smart, this.policy)
+          tiny: this.selection.normalize(value.tiny),
+          medium: this.selection.normalize(value.medium),
+          smart: this.selection.normalize(value.smart)
         });
       })
     );
@@ -309,7 +206,7 @@ export class ModelSettingsService {
   /** The configured model for a tier; a choice that becomes unavailable is a `config` error. */
   model(tier: ModelTier, requiredProvider?: LlmProvider): ModelSelection {
     try {
-      const selection = selectedModel(this.llmSettings(), tier, requiredProvider);
+      const selection = this.selection.select(this.llmSettings(), tier, requiredProvider);
 
       if (typeof selection.provider === 'string') this.auth.requireProvider(selection.provider);
 
@@ -325,7 +222,9 @@ export class ModelSettingsService {
   }
 
   modelFor(tier: ModelTier): Promise<string | undefined> {
-    return Promise.resolve(selectedModel(this.llmSettings(), tier, LlmProvider.CHAT_GPT).modelId);
+    return Promise.resolve(
+      this.selection.select(this.llmSettings(), tier, LlmProvider.CHAT_GPT).modelId
+    );
   }
 
   private write(run: (tx: Transaction) => void): Saved {
@@ -335,7 +234,7 @@ export class ModelSettingsService {
   }
 
   private savedLlmSettings(tx: Transaction): LlmSettings {
-    return llmSettingsFrom(this.repository.preference(tx, 'llm'), this.policy);
+    return this.selection.restore(this.repository.preference(tx, 'llm'));
   }
 
   private visibleCatalog(tx: Transaction, account: string | null): CatalogSnapshot {
@@ -346,35 +245,20 @@ export class ModelSettingsService {
     return run((await this.session.accountKey()) ?? null);
   }
 
-  private validateChoice(setup: TierSetup, current: TierSetup, catalog: Catalog): void {
-    if (typeof setup.provider === 'string') this.auth.requireProvider(setup.provider);
-
-    if (setup.model === undefined) return;
-
-    const id = typeof setup.model === 'number' ? chatGptModelIds[setup.model] : setup.model;
-    const available =
-      catalog[String(setup.provider)] ??
-      (setup.provider === LlmProvider.CHAT_GPT ? Object.values(chatGptModelIds) : []);
-    const unchanged = current.provider === setup.provider && current.model === setup.model;
-
-    if (!this.policy.allows(id) || (!unchanged && !available.includes(id)))
-      throw featureErrors.invalidInput('Unknown provider model');
-  }
-
   private updateModel(notice: ModelUpdate, apply: boolean): Promise<Saved> {
     return this.withAccount((account) =>
       this.write((tx) => {
         const stored = this.repository.catalogSnapshot(tx);
         const snapshot = accountCatalog(stored, account);
         const settings = this.savedLlmSettings(tx);
-        const current = selectedModel(settings, notice.tier);
+        const current = this.selection.select(settings, notice.tier);
 
         if (apply && current.provider === notice.provider && current.modelId === notice.model)
           return;
 
         if (
           !snapshot.recommendations.some((entry) => sameNotice(entry, notice)) ||
-          !stillSelected(settings, notice) ||
+          !this.selection.isCurrent(settings, notice) ||
           snapshot.dismissed.some((entry) => sameNotice(entry, notice)) ||
           !snapshot.catalog[String(notice.provider)]?.includes(notice.model)
         ) {
@@ -438,7 +322,7 @@ export class ModelSettingsService {
         catalog: Object.fromEntries(
           [...catalogs].map(([id, catalog]) => [id, [...catalog.models]])
         ),
-        recommendations: catalogRecommendations(
+        recommendations: this.catalogRecommendations(
           this.savedLlmSettings(tx),
           catalogs,
           this.repository.catalogSnapshot(tx).identities ?? {}
@@ -454,6 +338,62 @@ export class ModelSettingsService {
     );
   }
 
+  /** Offers for each tier whose selected model its provider's catalog would replace. */
+  private catalogRecommendations(
+    settings: LlmSettings,
+    catalogs: ReadonlyMap<string, ProviderCatalog>,
+    previous: CatalogIdentities
+  ): ModelUpdate[] {
+    return modelTiers.flatMap((tier) => {
+      const { provider, modelId } = this.selection.select(settings, tier);
+      const model = catalogs.get(String(provider))?.recommend(modelId, tier, previous[provider]);
+
+      return model && model !== modelId
+        ? [{ tier, provider, model, ...(modelId === undefined ? {} : { previousModel: modelId }) }]
+        : [];
+    });
+  }
+
+  /** Offers for a provider's new default model, once its catalog has been seen before. */
+  private newlySuggested(
+    settings: LlmSettings,
+    previous: ModelCatalog,
+    suggestions: ModelSuggestions
+  ) {
+    return modelTiers.flatMap((tier) => {
+      const { provider, modelId } = this.selection.select(settings, tier);
+      const known = previous[String(provider)];
+      const model = suggestions[String(provider)]?.[tier];
+
+      return known?.length && model && modelId && !known.includes(model) && model !== modelId
+        ? [{ tier, provider, model, previousModel: modelId }]
+        : [];
+    });
+  }
+
+  /** Keeps the identity of each selected model a provider stopped listing. */
+  private retainSelectedIdentities(
+    settings: LlmSettings,
+    previous: CatalogIdentities,
+    incoming: CatalogIdentities
+  ) {
+    const merged: Record<string, CatalogIdentity[]> = { ...previous, ...incoming };
+
+    for (const tier of modelTiers) {
+      const { provider, modelId } = this.selection.select(settings, tier);
+      const key = String(provider);
+      const current = merged[key];
+
+      if (!modelId || !current || current.some(({ id }) => id === modelId)) continue;
+
+      const kept = previous[key]?.find(({ id }) => id === modelId);
+
+      if (kept) merged[key] = [...current, kept];
+    }
+
+    return merged;
+  }
+
   /** Merges a refresh into the snapshot, keeping offers the new catalog does not contradict. */
   private saveRefresh(tx: Transaction, refresh: CatalogRefresh): void {
     const stored = this.repository.catalogSnapshot(tx);
@@ -461,7 +401,7 @@ export class ModelSettingsService {
     const settings = this.savedLlmSettings(tx);
     const candidates = [
       ...refresh.recommendations,
-      ...newlySuggested(settings, previous.catalog, refresh.suggestions).filter(
+      ...this.newlySuggested(settings, previous.catalog, refresh.suggestions).filter(
         (entry) => !refresh.recommendations.some(({ tier }) => tier === entry.tier)
       )
     ];
@@ -476,14 +416,18 @@ export class ModelSettingsService {
       recommendations: [
         ...previous.recommendations.filter(
           (entry) =>
-            stillSelected(settings, entry) &&
+            this.selection.isCurrent(settings, entry) &&
             !candidates.some(({ tier }) => tier === entry.tier) &&
             (refresh.catalog[String(entry.provider)]?.includes(entry.model) ?? true)
         ),
         ...candidates
       ],
       dismissed: previous.dismissed,
-      identities: retainSelectedIdentities(settings, previous.identities ?? {}, refresh.identities),
+      identities: this.retainSelectedIdentities(
+        settings,
+        previous.identities ?? {},
+        refresh.identities
+      ),
       suggestions: { ...previous.suggestions, ...refresh.suggestions }
     };
 

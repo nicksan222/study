@@ -28,21 +28,21 @@ export const edges = [ProjectsService, ProjectsModule, ProjectsRepository, Datab
         'apps/server/src/notes/summarise.workflow.ts': `import { StartsOn } from '../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { Agent } from '../core/ai/agent.base.ts';
-import { AgentTool } from '../core/ai/tools/agent-tool.decorator.ts';
+import { ToolGuide } from '../core/ai/tools/tool-guide.decorator.ts';
 import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
-import { ZodValidationPipe } from '../core/validation/zod-validation.pipe.ts';
 import { AiCoreModule } from '../core/ai/ai.module.ts';
 import { WebSearchTool } from '../core/ai/tools/web-search.tool.ts';
 import { AgentToolInterceptor } from '../core/ai/tools/agent-tool.interceptor.ts';
-export const edges = [StartsOn, OutboxService, Agent, AgentTool, AGENT_INVOCATIONS, RequiresAccount, ZodValidationPipe, AiCoreModule, AgentToolInterceptor];`,
+export const edges = [StartsOn, OutboxService, Agent, ToolGuide, AGENT_INVOCATIONS, RequiresAccount, AiCoreModule, AgentToolInterceptor];`,
         'apps/server/src/notes/notes.repository.ts': `import { eq } from 'drizzle-orm';
 import { NotesService } from './notes.service.ts';
 import { notes } from '../core/database/index.ts';
 export const edges = [eq, notes];`,
         'apps/server/src/notes/notes.controller.ts': `import { NotesRepository } from './notes.repository.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
-export const edges = [NotesRepository, ProjectsService];`,
+import { NoteInputPipe } from './note-input.pipe.ts';
+export const edges = [NotesRepository, ProjectsService, NoteInputPipe];`,
         'apps/server/src/core/database/database.service.ts': `import { sql } from './index.ts';
 export const edges = [sql];`,
         'apps/server/src/core/workflows/sqlite-workflow.store.ts': `import { sql } from '../database/index.ts';
@@ -62,7 +62,7 @@ export const edges = [sql];`
     ).toEqual([
       'core/live/live.gateway.ts: Core modules never depend on a feature.',
       'notes/notes.controller.ts: Controllers call their service and never import a repository.',
-      'notes/notes.controller.ts: Controllers import their feature services and core transport providers.',
+      'notes/notes.controller.ts: Controllers import their feature services and pipes, or core transport providers.',
       'notes/notes.repository.ts: Repositories do not depend on feature services.',
       'notes/notes.service.ts: Drizzle queries belong in repositories, core stores and core/database.',
       'notes/notes.service.ts: Features import core only through its exported providers and modules.',

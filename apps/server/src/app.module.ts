@@ -40,7 +40,7 @@ import { WorkflowsModule } from './workflows/workflows.module.ts';
 })
 export class AppModule {
   /** Options not given here come from the validated process environment. */
-  static forRoot(options: StudyOptionsInput = {}): DynamicModule {
-    return { module: AppModule, imports: [studyConfig(options)] };
+  static forRoot(options: StudyOptionsInput = {}, observe?: DynamicModule): DynamicModule {
+    return { module: AppModule, imports: [studyConfig(options), ...(observe ? [observe] : [])] };
   }
 }

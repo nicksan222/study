@@ -35,9 +35,9 @@ describe('AgentTools', () => {
     await module?.close();
   });
 
-  test('uses Nest tool names and lists only selected functions once', () => {
+  test('passes each selected Nest tool provider once', () => {
     expect(tools.resolve([PlainTool, PlainTool])).toEqual({
-      names: ['example'],
+      providers: [PlainTool],
       capabilities: [],
       webSearch: false
     });
@@ -46,7 +46,7 @@ describe('AgentTools', () => {
   test('offers Study capability descriptions without registering web search as a local function', () => {
     const selection = tools.resolve([WebSearchTool, PlainTool, CapturedSourcesTool]);
 
-    expect(selection.names).toEqual(['example', 'sources']);
+    expect(selection.providers).toEqual([PlainTool, CapturedSourcesTool]);
     expect(selection.capabilities).toEqual([
       expect.objectContaining({ name: 'web_search' }),
       expect.objectContaining({ name: 'sources', mutates: false, examples: expect.any(Array) })

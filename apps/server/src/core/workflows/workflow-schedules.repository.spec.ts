@@ -1,8 +1,71 @@
-import { WorkflowStorage } from '@nestjs/workflows';
-import type { WorkflowScheduleSave } from '@nestjs/workflows';
+import { Module } from '@nestjs/common';
+import { Workflow, WorkflowSchedules, WorkflowStorage, WorkflowWorker } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowScheduleSave } from '@nestjs/workflows';
 import { expect, test } from 'vite-plus/test';
 
+import { Clock } from '../clock/clock.service.ts';
 import { openCoreApp, removeDatabase, temporaryDatabase } from './testing/open-core-app.ts';
+import { WorkflowControlService } from './workflow-control.service.ts';
+
+@Workflow('testing.scheduled-review')
+class ScheduledReviewWorkflow {
+  async run(context: WorkflowContext, input: { deck: string }) {
+    return { deck: input.deck, at: context.schedule?.at };
+  }
+}
+
+@Module({ providers: [ScheduledReviewWorkflow] })
+class ReviewModule {}
+
+class ScheduleClock extends Clock {
+  constructor(public time: number) {
+    super();
+  }
+
+  override now(): number {
+    return this.time;
+  }
+}
+
+test('Nest runs a saved cron occurrence once after reopening the database', async () => {
+  const path = temporaryDatabase();
+  const opensAt = Date.parse('2026-03-20T07:59:59Z');
+  const dueAt = Date.parse('2026-03-20T08:00:00Z');
+  const clock = new ScheduleClock(opensAt);
+  let app = await openCoreApp(path, [ReviewModule], {
+    clock,
+    workflows: { worker: { enabled: false } }
+  });
+
+  try {
+    expect(app.get(WorkflowControlService).workersRunning()).toBe(false);
+    const saved = await app.get(WorkflowSchedules).upsert('daily-review', {
+      workflow: ScheduledReviewWorkflow,
+      cron: '0 9 * * *',
+      tz: 'Europe/Rome',
+      input: { deck: 'cells' }
+    });
+
+    expect(saved.nextAt).toBe(dueAt);
+    await app.close();
+
+    clock.time = dueAt;
+    app = await openCoreApp(path, [ReviewModule], { clock, workflows: { worker: false } });
+    const worker = app.get(WorkflowWorker);
+    const control = app.get(WorkflowControlService);
+
+    expect(control.workersRunning()).toBe(false);
+    expect(await worker.drain()).toBe(1);
+    expect(await worker.drain()).toBe(0);
+    const runs = await control.list({ workflow: 'testing.scheduled-review' });
+
+    expect(runs).toMatchObject([{ scheduleId: 'daily-review', scheduledAt: dueAt }]);
+    await expect(control.result(runs[0]!.id)).resolves.toEqual({ deck: 'cells', at: dueAt });
+  } finally {
+    await app.close();
+    await removeDatabase(path);
+  }
+});
 
 test('persists schedule revisions and fences writes from an expired claim', async () => {
   const path = temporaryDatabase();

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
@@ -58,6 +59,7 @@ class CleanupModule {}
 class Ledger {
   readonly calls: string[] = [];
   failing = false;
+  onForget?: (eventId: string) => void;
 }
 
 @Injectable()
@@ -67,6 +69,7 @@ class SourceIndex {
   @OnOutboxEvent('SourceDeleted', handler)
   forget(event: OutboxEventOf<'SourceDeleted'>): void {
     this.ledger.calls.push(`${event.eventId}:${event.sourceId}`);
+    this.ledger.onForget?.(event.eventId);
 
     if (this.ledger.failing) throw new Error('Index offline');
   }
@@ -102,8 +105,12 @@ const paths: string[] = [];
 
 const apps: CoreApp[] = [];
 
-async function open(imports: Parameters<typeof openCoreApp>[1], path = temporaryDatabase()) {
-  const app = await openCoreApp(path, imports);
+async function open(
+  imports: Parameters<typeof openCoreApp>[1],
+  path = temporaryDatabase(),
+  options?: Parameters<typeof openCoreApp>[2]
+) {
+  const app = await openCoreApp(path, imports, options);
 
   if (!paths.includes(path)) paths.push(path);
 
@@ -205,7 +212,11 @@ describe('OutboxDispatcher', () => {
     await first.get(OutboxDispatcher).dispatch();
     expect(ledger.calls).toEqual(['flaky:9007199254740993']);
     expect(receipts(first, 'flaky')).toEqual([]);
+    const scheduler = first.get(SchedulerRegistry);
+
+    expect(scheduler.getTimeouts()).toHaveLength(1);
     await first.close();
+    expect(scheduler.getTimeouts()).toEqual([]);
 
     ledger.failing = false;
     const second = await open([indexModule(ledger)], first.path);
@@ -223,6 +234,44 @@ describe('OutboxDispatcher', () => {
 
     await third.get(OutboxDispatcher).dispatch();
     expect(ledger.calls).toHaveLength(2);
+  });
+
+  test('scheduled retries recover a failed handler and preserve event order', async () => {
+    const ledger = new Ledger();
+    const retried = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
+    const app = await open([indexModule(ledger)], undefined, { outbox: { retryDelay: 25 } });
+    const dispatcher = app.get(OutboxDispatcher);
+    const scheduler = app.get(SchedulerRegistry);
+
+    ledger.onForget = (eventId) => {
+      if (ledger.calls.length === 2) retried.resolve();
+
+      if (eventId === 'second') delivered.resolve();
+    };
+    ledger.failing = true;
+    emit(app, deleted('first'));
+    emit(app, deleted('second'));
+    await dispatcher.dispatch();
+    expect(scheduler.getTimeouts()).toHaveLength(1);
+    expect(ledger.calls).toEqual(['first:9007199254740993']);
+
+    await retried.promise;
+    expect(receipts(app, 'first')).toEqual([]);
+    expect(receipts(app, 'second')).toEqual([]);
+    ledger.failing = false;
+
+    await delivered.promise;
+    await dispatcher.dispatch();
+    expect(ledger.calls).toEqual([
+      'first:9007199254740993',
+      'first:9007199254740993',
+      'first:9007199254740993',
+      'second:9007199254740993'
+    ]);
+    expect(receipts(app, 'first')).toHaveLength(1);
+    expect(receipts(app, 'second')).toHaveLength(1);
+    expect(scheduler.getTimeouts()).toEqual([]);
   });
 
   test('a workflow and an aliased handler on the same event each receive it once', async () => {

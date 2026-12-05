@@ -19,6 +19,7 @@ test.unit.stable(
       'apps/server/src/notes/notes.service.spec.ts': 'export {};',
       'apps/server/src/notes/note-assistant.controller.ts': 'export {};',
       'apps/server/src/notes/note-titles.service.ts': 'export {};',
+      'apps/server/src/notes/note-input.pipe.ts': 'export {};',
       'apps/server/src/notes/note-context.repository.ts': 'export {};',
       'apps/server/src/notes/support/excerpt.ts': 'export {};',
       'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { RetryPolicy } from '@nestjs/resilience';
 import { StudyError } from '@study/contracts';
 import { z } from 'zod';
 
@@ -69,6 +70,13 @@ export function recommendChatGptModel(
 
 const ttlMs = 5 * 60_000;
 
+const catalogRetry = new RetryPolicy({
+  name: 'chatgpt-model-catalog',
+  attempts: 2,
+  backoff: () => 0,
+  retryIf: (failure) => failure instanceof StudyError && failure.kind === 'transient'
+});
+
 /** The models the signed-in account may use, cached for five minutes per account. */
 @Injectable()
 export class ChatGptCatalog {
@@ -88,34 +96,24 @@ export class ChatGptCatalog {
     if (this.cached?.account === account && this.clock.now() < this.cached.expiresAt)
       return this.cached.models;
 
-    let models: readonly string[];
-
-    try {
-      models = await this.request(signal);
-    } catch (error) {
-      if (!(error instanceof StudyError) || error.kind !== 'transient') throw error;
-
-      models = await this.request(signal);
-    }
+    const models = await catalogRetry.execute(({ signal }) => this.request(signal), { signal });
 
     this.cached = { account, models, expiresAt: this.clock.now() + ttlMs };
 
     return models;
   }
 
-  private async request(signal?: AbortSignal): Promise<readonly string[]> {
+  private async request(signal: AbortSignal): Promise<readonly string[]> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.session.token(signal);
       const response = await this.http
         .fetch(`${chatGptApiUrl}/models`, {
           headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
           redirect: 'error',
-          signal: signal
-            ? AbortSignal.any([signal, AbortSignal.timeout(10_000)])
-            : AbortSignal.timeout(10_000)
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])
         })
         .catch((cause: unknown) => {
-          signal?.throwIfAborted();
+          signal.throwIfAborted();
 
           throw new StudyError('transient', 'ChatGPT model catalog request failed', { cause });
         });

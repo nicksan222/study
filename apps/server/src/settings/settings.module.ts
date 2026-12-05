@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 
 import { AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
+import { ModelSelectionService } from './model-selection.service.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsController } from './settings.controller.ts';
 import { SettingsRepository } from './settings.repository.ts';
@@ -14,6 +15,7 @@ import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts'
   providers: [
     SettingsService,
     ModelSettingsService,
+    ModelSelectionService,
     SettingsRepository,
     ApiKeyCatalogStrategy,
     { provide: AI_PREFERENCES, useExisting: SettingsService }

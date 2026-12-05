@@ -9,6 +9,6 @@ export function cancelled() {
   return new StudyError('cancelled', 'Sign-in cancelled');
 }
 
-export function invalidInput(message: string) {
-  return new StudyError('invalid_input', message);
+export function invalidInput(message: string, options?: StudyErrorOptions) {
+  return new StudyError('invalid_input', message, options);
 }

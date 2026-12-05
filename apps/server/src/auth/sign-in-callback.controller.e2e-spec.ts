@@ -9,6 +9,7 @@ test('the callback returns an HTML page and accepts only the pending sign-in sta
   const state = new URL(attempt.url).searchParams.get('state')!;
 
   callback.searchParams.set('state', 'unrelated');
+  callback.searchParams.append('state', state);
   callback.searchParams.set('code', 'provider-code');
   const rejected = await fetch(callback);
 
@@ -19,6 +20,7 @@ test('the callback returns an HTML page and accepts only the pending sign-in sta
   const failure = await rejected.text();
 
   callback.searchParams.set('state', state);
+  callback.searchParams.append('state', 'unrelated');
   const accepted = await fetch(callback);
 
   expect(accepted.status).toBe(200);

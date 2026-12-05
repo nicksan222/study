@@ -1,13 +1,14 @@
-import { AiExecutionContext } from '@nestjs/ai';
+import { AgentFunction, AiExecutionContext } from '@nestjs/ai';
 import type { AgentFunctionContext } from '@nestjs/ai';
-import { applyDecorators, Injectable, SetMetadata, UseInterceptors } from '@nestjs/common';
+import { applyDecorators, Injectable, UseInterceptors } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { JsonValue, NoteId, VersionId } from '@study/contracts';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
-import { AgentTool } from '../../core/ai/tools/agent-tool.decorator.ts';
-import type { AgentToolOptions } from '../../core/ai/tools/agent-tool.decorator.ts';
+import { ToolGuide } from '../../core/ai/tools/tool-guide.decorator.ts';
+import type { ToolGuideOptions } from '../../core/ai/tools/tool-guide.decorator.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAssistantService } from '../note-assistant.service.ts';
 import { modelInput, modelJson, sortedJson } from './assistant-json.ts';
@@ -71,8 +72,6 @@ export class AssistantRuns {
   }
 }
 
-const MUTATES = Symbol('ASSISTANT_TOOL_MUTATES');
-
 /**
  * Runs a changing tool call at most once per question. The call is recorded before execution.
  * A retry or reanswer receives the recorded result as JSON.
@@ -81,13 +80,14 @@ const MUTATES = Symbol('ASSISTANT_TOOL_MUTATES');
 export class AssistantToolInterceptor implements NestInterceptor {
   constructor(
     private readonly runs: AssistantRuns,
-    private readonly assistant: NoteAssistantService
+    private readonly assistant: NoteAssistantService,
+    private readonly reflector: Reflector
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const call = AiExecutionContext.create(context);
     const tool = call.getContext<NonNullable<AssistantToolContext['request']>>();
-    const mutates = Reflect.getMetadata(MUTATES, context.getHandler()) === true;
+    const mutates = this.reflector.get(ToolGuide, context.getHandler())?.mutates;
     const run = async () => modelJson(await lastValueFrom(next.handle()));
 
     return from(mutates ? this.durable(tool, modelJson(call.getInput()), run) : run());
@@ -116,13 +116,16 @@ export class AssistantToolInterceptor implements NestInterceptor {
 }
 
 /**
- * An `@AgentTool()` of the Assistant: identifiers are decimal strings for the model, and a
+ * An `@AgentFunction()` of the Assistant: identifiers are decimal strings for the model, and a
  * changing call is durable for the question it answers.
  */
-export function AssistantTool<Input>(options: AgentToolOptions<Input>): MethodDecorator {
+export function AssistantTool<Input>(options: ToolGuideOptions<Input>): MethodDecorator {
+  const { name, description } = options;
+  const inputSchema = modelInput(options.inputSchema);
+
   return applyDecorators(
-    AgentTool({ ...options, inputSchema: modelInput(options.inputSchema) }),
-    SetMetadata(MUTATES, options.mutates),
+    AgentFunction({ name, description, inputSchema }),
+    ToolGuide({ ...options, inputSchema }),
     UseInterceptors(AssistantToolInterceptor)
   );
 }

@@ -65,7 +65,9 @@ export class WorkflowControlService {
 
   /** Whether this process runs the workflow worker; it runs for the whole life of the process. */
   workersRunning(): boolean {
-    return this.options.worker !== false;
+    const worker = this.options.worker;
+
+    return worker !== false && worker?.enabled !== false;
   }
 
   /**

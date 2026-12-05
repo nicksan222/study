@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { createORPCClient } from '@orpc/client';
+import { RPCLink } from '@orpc/client/fetch';
+import type { ContractRouterClient } from '@orpc/contract';
+import type { contract } from '@study/contracts';
 import { spawnScopedProcess } from '@study/testing/process';
 import { temporaryDirectory } from '@study/testing/resources';
 import { expect, test } from 'vite-plus/test';
@@ -84,4 +88,64 @@ test('runs shutdown when the parent closes its pipes before readiness', async ()
 
   expect(await child.exited).toBe(0);
   expect(await new Response(child.stderr).text()).toBe('closed');
+});
+
+test('exports Nest telemetry and keeps the desktop readiness channel separate from logs', async () => {
+  const batches: string[] = [];
+
+  await using collector = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = await request.bytes();
+
+      batches.push(new TextDecoder().decode(Bun.gunzipSync(body)));
+
+      return Response.json({});
+    }
+  });
+  await using child = spawnScopedProcess([process.execPath, 'src/main.ts'], {
+    cwd: Bun.fileURLToPath(new URL('../', import.meta.url)),
+    env: {
+      STUDY_DATABASE: ':memory:',
+      STUDY_OBSERVE: '1',
+      OBSERVE_ENDPOINT: collector.url.origin,
+      OBSERVE_APP_KEY: '',
+      OBSERVE_APP_SECRET: ''
+    },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe'
+  });
+  const stderr = new Response(child.stderr).text();
+  const stdout = child.stdout.pipeThrough(new TextDecoderStream());
+  let readiness = '';
+
+  for await (const chunk of stdout.values({ preventCancel: true })) {
+    readiness += chunk;
+
+    if (readiness.includes('\n')) break;
+  }
+
+  const { url } = JSON.parse(readiness) as { url: string };
+  const client: ContractRouterClient<typeof contract> = createORPCClient(
+    new RPCLink({ url: `${url}/rpc` })
+  );
+
+  await expect(client.system.health({})).resolves.toMatchObject({ protocolVersion: 1 });
+  const callback = await fetch(`${url}/auth/callback?extra=private-callback-value`);
+
+  expect(callback.status).toBe(400);
+  await callback.text();
+  await child.stdin.end();
+  expect(await child.exited).toBe(0);
+
+  for await (const chunk of stdout) expect(chunk).toBe('');
+
+  expect(await stderr).toContain('"message":"auth.callback.rejected"');
+  const reported = batches.join('\n');
+
+  expect(reported).toContain('"system.health"');
+  expect(reported).toContain('auth.callback.rejected');
+  expect(reported).not.toContain('private-callback-value');
 });

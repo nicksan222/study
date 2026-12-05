@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import { ExternalContextCreator } from '@nestjs/core/helpers/external-context-creator.js';
+import { TracerService } from '@nestjs/observe';
 import { isContractProcedure } from '@orpc/contract';
 import type { AnyContractProcedure } from '@orpc/contract';
 import { implement } from '@orpc/nest';
@@ -18,7 +19,8 @@ import { rpcPolicy } from './rpc-changes.interceptor.ts';
 export class RpcRouterService {
   constructor(
     private readonly discovery: DiscoveryService,
-    private readonly execution: ExternalContextCreator
+    private readonly execution: ExternalContextCreator,
+    @Optional() private readonly tracer?: TracerService
   ) {}
 
   build(): AnyRouter {
@@ -64,8 +66,14 @@ export class RpcRouterService {
           'rpc'
         );
 
+        const operation = `${feature}.${key}`;
+
         procedures[key] = implement(procedure as AnyContractProcedure).handler(
-          ({ input, signal }) => invoke(input, { signal })
+          ({ input, signal }) => {
+            this.tracer?.setOperationId(operation);
+
+            return invoke(input, { signal });
+          }
         ) as AnyProcedure;
       }
 

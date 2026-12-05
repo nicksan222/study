@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { ProviderTool } from './agent-tool.decorator.ts';
+import { ProviderTool } from './tool-guide.decorator.ts';
 
 /** Web search run by the model provider. Listing it in an agent's `tools` offers it to the model. */
 @Injectable()
