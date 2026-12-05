@@ -2,8 +2,5 @@
   "$schema": "https://json.schemastore.org/nest-cli",
   "collection": "../../tooling/nest-schematics/collection.json",
   "sourceRoot": "src",
-  "entryFile": "main",
-  "generateOptions": {
-    "spec": false
-  }
+  "entryFile": "main"
 }

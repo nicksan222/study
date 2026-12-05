@@ -22,6 +22,7 @@ export default defineConfig({
           name: 'server',
           setupFiles: ['apps/server/test/testing/reflect.ts'],
           environment: 'node',
+          globals: true,
           include: [
             'apps/server/src/**/*.spec.ts',
             'apps/server/src/**/*.controller.e2e-spec.ts',

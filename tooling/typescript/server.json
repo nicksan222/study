@@ -12,7 +12,7 @@
     "emitDecoratorMetadata": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "types": ["bun"]
+    "types": ["bun", "vite-plus/test/globals"]
   },
   "include": [
     "../../apps/server/src/**/*.ts",
