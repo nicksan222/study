@@ -94,37 +94,41 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     step: string
   ) {
     return ctx
-      .step(step, async ({ signal, attempt }) => {
-        const result = await outcome(async () => {
-          const owner = { eventId: event.eventId, instanceId: ctx.workflowId, step, attempt };
-          const snapshot = this.notes.sealReplyAttachments(request, owner);
+      .step(
+        step,
+        async ({ signal, attempt }) => {
+          const result = await outcome(async () => {
+            const owner = { eventId: event.eventId, instanceId: ctx.workflowId, step, attempt };
+            const snapshot = this.notes.sealReplyAttachments(request, owner);
 
-          verifyEvent(snapshot, event);
-          const verify = () => {
-            signal.throwIfAborted();
-            this.notes.requireReplySnapshot(request, event.eventId);
-          };
-          const reply = await this.generation.generate(
-            snapshot,
-            this.notes.noteMode(snapshot.noteId),
-            {
-              signal,
-              attempt,
-              phase: 'generating',
-              observe: (observation) => this.progress.observe(owner, observation)
-            },
-            verify
-          );
+            verifyEvent(snapshot, event);
+            const verify = () => {
+              signal.throwIfAborted();
+              this.notes.requireReplySnapshot(request, event.eventId);
+            };
+            const reply = await this.generation.generate(
+              snapshot,
+              this.notes.noteMode(snapshot.noteId),
+              {
+                signal,
+                attempt,
+                phase: 'generating',
+                observe: (observation) => this.progress.observe(owner, observation)
+              },
+              verify
+            );
 
-          verify();
+            verify();
 
-          return stringify(publishReplyInputSchema.parse(reply));
-        });
+            return stringify(publishReplyInputSchema.parse(reply));
+          });
 
-        signal.throwIfAborted();
+          signal.throwIfAborted();
 
-        return result;
-      })
+          return result;
+        },
+        { retry: { attempts: 4 } }
+      )
       .catch(exhausted);
   }
 

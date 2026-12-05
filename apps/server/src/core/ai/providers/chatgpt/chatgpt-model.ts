@@ -1,4 +1,3 @@
-import { createOpenAI } from '@ai-sdk/openai';
 import type { ModelTier } from '@study/contracts';
 import type { LanguageModel } from 'ai';
 
@@ -137,6 +136,7 @@ export class ChatGptLanguageModel implements ModelV4 {
   async doStream(options: CallOptions): Promise<StreamResult> {
     const { chatgpt, ...providerOptions } = options.providerOptions ?? {};
     const call = (chatgpt ?? {}) as ChatGptCallOptions;
+    const { createOpenAI } = await import('@ai-sdk/openai');
     const model = createOpenAI({
       baseURL: this.baseURL,
       apiKey: 'chatgpt-plan',

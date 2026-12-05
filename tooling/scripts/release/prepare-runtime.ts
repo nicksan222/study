@@ -77,6 +77,25 @@ for (const [name, directory] of workspaces) {
   if (name !== '@study/server') await $`cp -R ${server}/${directory} ${link}`;
 }
 
+// The public contract contains every route. Compile its internal modules once for the
+// desktop runtime while keeping shared dependencies, including Zod and oRPC, external.
+const contracts = `${server}/node_modules/@study/contracts`;
+
+const contractManifest = Bun.file(`${contracts}/package.json`);
+
+const contractPackage = (await contractManifest.json()) as { exports: { '.': string } };
+
+await Bun.build({
+  entrypoints: [`${contracts}/${contractPackage.exports['.']}`],
+  outdir: contracts,
+  naming: 'index.js',
+  target: 'bun',
+  packages: 'external',
+  throw: true
+});
+contractPackage.exports['.'] = './index.js';
+await Bun.write(contractManifest, JSON.stringify(contractPackage));
+
 const bun = `${output}/${process.platform === 'win32' ? 'bun.exe' : 'bun'}`;
 
 await Bun.write(bun, Bun.file(process.execPath));
