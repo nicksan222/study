@@ -44,7 +44,9 @@ describe('MaterialsService', () => {
 
     expect(materials.get({ id: first.id }).title).toBe('Cards');
     expect(materials.count({ archived: false })).toBe(2n);
-    expect(materials.list({ limit: 1, archived: false }).items.map((item) => item.id)).toStrictEqual([second.id]);
+    expect(
+      materials.list({ limit: 1, archived: false }).items.map((item) => item.id)
+    ).toStrictEqual([second.id]);
 
     const next = materials.createVersion({
       materialId: first.id,
@@ -52,9 +54,9 @@ describe('MaterialsService', () => {
       publish: true
     });
 
-    expect(materials.versions({ materialId: first.id, limit: 10 }).items.map((item) => item.id)).toContain(
-      next.id
-    );
+    expect(
+      materials.versions({ materialId: first.id, limit: 10 }).items.map((item) => item.id)
+    ).toContain(next.id);
     expect(materials.archive({ id: first.id }).archived_at).not.toBeNull();
     expect(materials.unarchive({ id: first.id }).archived_at).toBeNull();
     expect(() => materials.create({ title: ' ', content: flashcards })).toThrow(invalid);

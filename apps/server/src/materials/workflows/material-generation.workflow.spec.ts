@@ -70,8 +70,7 @@ async function open(options: { kind?: 'flashcards' | 'quiz'; from?: 'page' | 'no
 
   const materials = app.get(MaterialsService);
   const project = app.get(ProjectsService).create({ name: 'Biology' });
-  const input =
-    options.from === 'note' ? noteInput(app, project.id) : pageInput(app, project.id);
+  const input = options.from === 'note' ? noteInput(app, project.id) : pageInput(app, project.id);
   const request = materials.requestMaterialGeneration({
     projectId: project.id,
     title: 'Cell division',

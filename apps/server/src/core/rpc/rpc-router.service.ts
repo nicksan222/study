@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
+import { ExternalContextCreator } from '@nestjs/core/helpers/external-context-creator.js';
 import { isContractProcedure } from '@orpc/contract';
 import type { AnyContractProcedure } from '@orpc/contract';
 import { call, implement } from '@orpc/server';
@@ -22,7 +23,10 @@ export interface RpcEntry {
   invoke(input: unknown): Promise<unknown>;
 }
 
-/** Builds the oRPC router from controllers marked with `@Contract`. */
+/**
+ * Builds the oRPC router from controllers marked with `@Contract`. Each procedure runs behind
+ * the guards its controller declares, such as `@RequiresAccount()`.
+ */
 @Injectable()
 export class RpcRouterService implements OnModuleInit {
   private readonly entries = new Map<string, RpcEntry>();
@@ -30,6 +34,7 @@ export class RpcRouterService implements OnModuleInit {
 
   constructor(
     private readonly discovery: DiscoveryService,
+    private readonly context: ExternalContextCreator,
     private readonly feed: ChangeFeedService
   ) {}
 
@@ -64,9 +69,20 @@ export class RpcRouterService implements OnModuleInit {
           throw new Error(`${wrapper.name} does not implement ${feature}.${key}`);
 
         const policy = policyOf(procedure);
+        const guarded = this.context.create(
+          instance,
+          method as Handler,
+          key,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { guards: true, interceptors: false, filters: false },
+          'rpc'
+        ) as Handler;
         const implemented = implement(procedure as AnyContractProcedure).handler(
           async ({ input, signal }) => {
-            const output = await (method as Handler).call(instance, input, { signal });
+            const output = await guarded(input, { signal });
 
             if (policy.kind === 'mutation') this.feed.publish(policy.changes);
 
