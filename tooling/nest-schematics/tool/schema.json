@@ -5,7 +5,7 @@
   "properties": {
     "name": {
       "type": "string",
-      "description": "<feature>/<name>: the file is created in the feature folder and registered in its module.",
+      "description": "<feature>[/<capability>...]/<name>: create the provider in its owner folder and register it in that module.",
       "$default": { "$source": "argv", "index": 0 }
     },
     "path": { "type": "string", "format": "path" },

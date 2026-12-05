@@ -1,10 +1,10 @@
 //! Shared rule for Study's provider schematics: renders the file where the server layout puts
 //! it, registers the class in the feature module's `providers` and imports it with a `.ts`
-//! specifier. `agent`, `tool` and `workflow` take `<feature>/<name>` and write
-//! `<feature>/<role>s/<name>.<role>.ts`; `repository` takes `<feature>` and writes
+//! specifier. `agent`, `tool` and `workflow` take `<owner>/<name>` and write
+//! `<owner>/<role>s/<name>.<role>.ts`; `repository` takes `<feature>` and writes
 //! `<feature>/<feature>.repository.ts`.
 
-import { join, normalize, strings } from '@angular-devkit/core';
+import { join, normalize, relative, strings } from '@angular-devkit/core';
 import type { Path } from '@angular-devkit/core';
 import {
   apply,
@@ -30,30 +30,24 @@ export interface ProviderOptions {
 export function providerSchematic(
   type: 'agent' | 'tool' | 'workflow' | 'repository'
 ): (options: ProviderOptions) => Rule {
-  return (options) => {
+  return (options) => (tree, context) => {
     const sourceRoot = normalize(`/${options.sourceRoot ?? 'src'}`);
-    const { name, feature } = providerNames(type, options);
+    const { name, owner } = providerNames(type, options);
     const repository = type === 'repository';
-    const featureFolder = join(sourceRoot, feature);
-    const module = join(featureFolder, `${feature}.module.ts`);
-    const path = repository ? featureFolder : join(featureFolder, `${type}s`);
+    const folder = join(sourceRoot, owner);
+    const module = ownerModule(tree, folder, owner);
+    const path = repository ? folder : join(folder, `${type}s`);
     const values = {
       ...strings,
       name,
-      feature,
-      core: repository ? '../core' : '../../core'
+      feature: owner.replaceAll('/', '.'),
+      core: relative(path, join(sourceRoot, 'core'))
     };
 
     return chain([
-      (tree: Tree) => {
-        if (!tree.exists(module))
-          throw new SchematicsException(`Create ${module} before generating its providers.`);
-
-        return tree;
-      },
       mergeWith(apply(url('./files'), [applyTemplates(values), move(path)])),
       (tree: Tree) => (options.skipImport ? tree : register(tree, module, path, name, type))
-    ]);
+    ])(tree, context);
   };
 }
 
@@ -68,17 +62,35 @@ function providerNames(type: string, options: ProviderOptions) {
     if (parent !== '' || !isKebabCase(name))
       throw new SchematicsException('Use <feature> to name a repository.');
 
-    return { name, feature: name };
+    return { name, owner: name };
   }
 
-  if (!isKebabCase(name) || !isKebabCase(parent))
-    throw new SchematicsException(`Use <feature>/<name> to name a ${type}.`);
+  if (!isKebabCase(name) || !parent.split('/').every(isKebabCase))
+    throw new SchematicsException(`Use <feature>[/<capability>...]/<name> to name a ${type}.`);
 
-  return { name, feature: parent };
+  return { name, owner: parent };
 }
 
 function isKebabCase(name: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name);
+}
+
+function ownerModule(tree: Tree, folder: Path, owner: string): Path {
+  if (owner.includes('/')) {
+    const modules = tree.getDir(folder).subfiles.filter((file) => file.endsWith('.module.ts'));
+
+    if (modules.length !== 1)
+      throw new SchematicsException(`Expected exactly one Nest module in ${folder}.`);
+
+    return join(folder, modules[0]!);
+  }
+
+  const module = join(folder, `${owner}.module.ts`);
+
+  if (!tree.exists(module))
+    throw new SchematicsException(`Create ${module} before generating its providers.`);
+
+  return module;
 }
 
 function register(tree: Tree, module: Path, path: Path, name: string, type: string): Tree {
@@ -98,14 +110,15 @@ function register(tree: Tree, module: Path, path: Path, name: string, type: stri
 
   const statement = lines.splice(index, 1)[0]?.replace(/\.js';$/, ".ts';") ?? '';
   const target = specifier(statement);
-  const relative = lines.flatMap((line, at) =>
+  const relativeImportLines = lines.flatMap((line, at) =>
     /^import .* from '\.{1,2}\//.test(line) ? [at] : []
   );
   // Relative imports form one group after the package imports, sorted by specifier.
-  const next = relative.find((at) => specifier(lines[at] ?? '') > target);
+  const next = relativeImportLines.find((at) => specifier(lines[at] ?? '') > target);
 
   if (next !== undefined) lines.splice(next, 0, statement);
-  else if (relative.length > 0) lines.splice((relative.at(-1) ?? 0) + 1, 0, statement);
+  else if (relativeImportLines.length > 0)
+    lines.splice((relativeImportLines.at(-1) ?? 0) + 1, 0, statement);
   else lines.splice(index, 0, '', statement);
 
   tree.overwrite(module, lines.join('\n'));

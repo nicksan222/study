@@ -312,9 +312,8 @@ browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/
 Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
 register a feature with a Nest module wiring test. Define the
 procedures in the feature's oRPC contract and bind them from its controller.
-For an existing feature, `nest generate agent`, `nest generate tool` and
-`nest generate workflow` take a `<feature>/<name>` argument and register the
-provider in the feature module.
+`nest generate agent`, `nest generate tool` and `nest generate workflow` register a provider
+in its owning module. For a nested module, include its path, such as `notes/context/<name>`.
 
 Feature specs live beside the code under test and use Vitest. Use
 `Test.createTestingModule()` to exercise provider wiring and
