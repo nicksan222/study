@@ -1,7 +1,7 @@
-import { isFailure } from '@study/server/api';
 import { LoadMoreButton, Button } from '@study/ui';
 import { useCallback, useEffect, useState } from 'react';
 
+import { toStudyError } from './api/errors.ts';
 import { useI18n } from './i18n';
 
 /** Interaction state only: each window is read by its owning canonical live query. */
@@ -62,12 +62,11 @@ export function useCursorRecovery(
   const { cursor, reset } = window;
 
   useEffect(() => {
-    if (
-      cursor !== undefined &&
-      isFailure(error) &&
-      (error.kind === 'not_found' || error.kind === 'invalid_input')
-    )
-      reset();
+    if (cursor === undefined || error == null) return;
+
+    const kind = toStudyError(error).kind;
+
+    if (kind === 'not_found' || kind === 'invalid_input') reset();
   }, [cursor, error, reset]);
 }
 

@@ -1,11 +1,10 @@
 import { DownloadIcon } from '@study/icons';
-import { isFailure } from '@study/server/api';
 import type { VoiceStatus as VoiceStatusOutput } from '@study/server/api';
 import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { serverOnThisDevice } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -22,7 +21,7 @@ function useModelControls() {
   const remove = useMutation(orpc.voice.remove.mutationOptions());
   const state = status.data?.state;
   const busy = cancel.isPending || remove.isPending;
-  const cancelled = isFailure(install.error) && install.error.kind === 'cancelled';
+  const cancelled = install.isError && toStudyError(install.error).kind === 'cancelled';
   const error =
     status.isError || (install.isError && !cancelled) || cancel.isError || remove.isError;
 
