@@ -1,5 +1,10 @@
 import { createBlock } from '@study/contracts';
-import type { MaterialContentInput, MaterialGenerationSnapshot } from '@study/contracts';
+import type {
+  ContentInput,
+  MaterialContentInput,
+  MaterialGenerationSnapshot,
+  ProjectId
+} from '@study/contracts';
 import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
@@ -8,11 +13,13 @@ import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { NotesService } from '../../notes/notes.service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
 import { NoveltyReviewAgent } from '../agents/novelty-review.agent.ts';
+import { QuizAgent } from '../agents/quiz.agent.ts';
 import {
   materialGenerationPrompt,
   materialRepairFeedback
@@ -34,9 +41,13 @@ const meta = {
   omissions: []
 };
 
+const evidence = 'Mitosis produces two identical nuclei.';
+
 const plan = { focus: ['How cells divide'] };
 
 type Flashcards = Extract<MaterialContentInput, { kind: 'flashcards' }>;
+
+type Quiz = Extract<MaterialContentInput, { kind: 'quiz' }>;
 
 const cards = (front: string): Flashcards => ({
   kind: 'flashcards',
@@ -47,8 +58,8 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-/** Opens the application with a scripted model and requests flashcards from one published Page. */
-async function open() {
+/** Opens the application with a scripted model and requests material from one published Page or notebook. */
+async function open(options: { kind?: 'flashcards' | 'quiz'; from?: 'page' | 'note' } = {}) {
   const ai = createAiMock();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
@@ -58,8 +69,23 @@ async function open() {
   apps.push(app);
 
   const materials = app.get(MaterialsService);
-  const pages = app.get(PagesService);
   const project = app.get(ProjectsService).create({ name: 'Biology' });
+  const input =
+    options.from === 'note' ? noteInput(app, project.id) : pageInput(app, project.id);
+  const request = materials.requestMaterialGeneration({
+    projectId: project.id,
+    title: 'Cell division',
+    kind: options.kind ?? 'flashcards',
+    inputs: [input]
+  });
+  const history = materials.materialGenerationHistory({ requestId: request.id });
+  const task = materialGenerationTask(request);
+
+  return { ai, app, materials, request, history, task };
+}
+
+function pageInput(app: TestApp, projectId: ProjectId): ContentInput {
+  const pages = app.get(PagesService);
   const page = pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
@@ -69,25 +95,25 @@ async function open() {
       blocks: [
         createBlock({
           type: 'paragraph',
-          inlines: [{ type: 'text', text: 'Mitosis produces two identical nuclei.', marks: [] }]
+          inlines: [{ type: 'text', text: evidence, marks: [] }]
         })
       ],
       meta
     }
   });
 
-  pages.attachProject({ pageId: page.id, projectId: project.id });
+  pages.attachProject({ pageId: page.id, projectId });
 
-  const request = materials.requestMaterialGeneration({
-    projectId: project.id,
-    title: 'Cell division',
-    kind: 'flashcards',
-    inputs: [{ kind: 'page', versionId: page.version!.id }]
-  });
-  const history = materials.materialGenerationHistory({ requestId: request.id });
-  const task = materialGenerationTask(request);
+  return { kind: 'page', versionId: page.version!.id };
+}
 
-  return { ai, app, materials, request, history, task };
+function noteInput(app: TestApp, projectId: ProjectId): ContentInput {
+  const notes = app.get(NotesService);
+  const note = notes.create({ project: projectId, title: 'Biology notebook' });
+
+  notes.postMessage({ noteId: note.id, text: evidence });
+
+  return notes.captureStudyEvidence({ noteId: note.id, projectId });
 }
 
 type Opened = Awaited<ReturnType<typeof open>>;
@@ -95,20 +121,20 @@ type Opened = Awaited<ReturnType<typeof open>>;
 /** Scripts the plan and a candidate written with optional repair feedback. */
 function expectCandidate(
   { ai, app, history, task }: Opened,
-  content: Flashcards,
+  content: Flashcards | Quiz,
   options: { feedback?: string; hold?: boolean; planned?: boolean } = {}
 ) {
   if (options.planned !== false)
     ai.next(app.get(GenerationPlanAgent), {
-      input: { kind: 'flashcards', request: task, history },
+      input: { kind: content.kind, request: task, history },
       output: plan
     });
 
-  return ai.next(app.get(FlashcardsAgent), {
-    input: { prompt: materialGenerationPrompt(task, plan, history, options.feedback) },
-    output: content,
-    hold: options.hold
-  });
+  const input = { prompt: materialGenerationPrompt(task, plan, history, options.feedback) };
+
+  return content.kind === 'quiz'
+    ? ai.next(app.get(QuizAgent), { input, output: content, hold: options.hold })
+    : ai.next(app.get(FlashcardsAgent), { input, output: content, hold: options.hold });
 }
 
 function expectReview(
@@ -154,7 +180,58 @@ describe('MaterialGenerationWorkflow', () => {
 
     expect(version.content).toMatchObject(content);
     expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
-      { quote: 'Mitosis produces two identical nuclei.' }
+      { quote: evidence }
+    ]);
+    ai.verify();
+  });
+
+  test('publishes a cited quiz', async () => {
+    const opened = await open({ kind: 'quiz' });
+    const { ai, app, materials, request } = opened;
+    const content: Quiz = {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'single_choice',
+          prompt: 'What does mitosis produce?',
+          explanation: 'Two identical nuclei [1]',
+          choices: [
+            { text: 'Two identical nuclei', isCorrect: true },
+            { text: 'Four distinct gametes', isCorrect: false }
+          ]
+        }
+      ]
+    };
+
+    expectCandidate(opened, content);
+    expectReview(opened, content);
+
+    expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
+
+    const version = materials.version({ id: generation(materials, request).resultVersionId! });
+
+    expect(version.content).toMatchObject(content);
+    expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
+      { quote: evidence }
+    ]);
+    ai.verify();
+  });
+
+  test('publishes flashcards cited from a notebook', async () => {
+    const opened = await open({ from: 'note' });
+    const { ai, app, materials, request } = opened;
+    const content = cards('What does mitosis produce?');
+
+    expectCandidate(opened, content);
+    expectReview(opened, content);
+
+    expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
+
+    const version = materials.version({ id: generation(materials, request).resultVersionId! });
+
+    expect(version.inputs).toStrictEqual(request.inputs);
+    expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
+      { input: request.inputs[0], quote: evidence }
     ]);
     ai.verify();
   });

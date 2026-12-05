@@ -1,0 +1,82 @@
+import { recordingPostSchema } from '@study/contracts';
+import { sql } from '@study/db';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../../test/testing/create-test-app.ts';
+import { DatabaseService } from '../../core/database/database.service.ts';
+import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
+import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
+import { NotesService } from '../../notes/notes.service.ts';
+import { SourcesService } from '../../sources/sources.service.ts';
+import { RecordingsService } from '../recordings.service.ts';
+
+const apps: TestApp[] = [];
+
+async function open() {
+  const app = await createTestApp({ clock: new TestClock(1_000_000) });
+
+  apps.push(app);
+
+  return { app, recordings: app.get(RecordingsService), notes: app.get(NotesService) };
+}
+
+/** Dispatches pending events and waits for every post run to settle with its output. */
+async function settle(app: TestApp) {
+  await app.get(OutboxDispatcher).dispatch();
+  const control = app.get(WorkflowControlService);
+  const runs = await control.list({ workflow: 'recordings.post' });
+
+  return Promise.allSettled(runs.map((run) => control.resultOf(run.id, recordingPostSchema)));
+}
+
+function count(app: TestApp, table: string): number {
+  return app
+    .get(DatabaseService)
+    .read((tx) =>
+      Number(tx.orm.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`))[0]!.n)
+    );
+}
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+describe('RecordingPostWorkflow', () => {
+  test('imports the recording as a source and attaches it to the note once', async () => {
+    const { app, recordings, notes } = await open();
+    const note = notes.create({ title: 'Lecture' });
+    const recording = recordings.create(note.id);
+
+    recordings.append({ id: recording.id, samples: [-32768, 0, 32767] });
+    const post = recordings.postRecording({
+      note: note.id,
+      recording: recording.id,
+      name: 'lecture.wav'
+    });
+    const [run] = await settle(app);
+
+    expect(run?.status === 'fulfilled' ? run.value : run).toMatchObject({
+      requestId: post.requestId,
+      sourceId: expect.any(BigInt),
+      messageId: expect.any(BigInt)
+    });
+    const finished = recordings.recordingPost({ requestId: post.requestId });
+
+    expect(app.get(SourcesService).get({ id: finished.sourceId! })).toMatchObject({
+      kind: 'audio',
+      origin: 'recording'
+    });
+    expect(count(app, 'sources')).toBe(1);
+    expect(recordings.list({ limit: 10 }).items).toHaveLength(0);
+
+    const reopened = await app.reopen();
+
+    apps.push(reopened);
+    await settle(reopened);
+    expect(count(reopened, 'sources')).toBe(1);
+    expect(
+      reopened.get(RecordingsService).recordingPost({ requestId: post.requestId })
+    ).toStrictEqual(finished);
+  });
+});

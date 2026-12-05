@@ -21,6 +21,7 @@ import type {
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
 import { PageTransformAgent } from '../agents/page-transform.agent.ts';
 import { EvidenceCatalog } from '../decoders/evidence-catalog.decoder.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
@@ -92,12 +93,13 @@ export class TransformWorkflow {
       .catch(exhausted);
     const published = generated.ok
       ? await ctx
-          .step('publish-authored-document', () =>
+          .step('publish-authored-document', ({ attempt }) =>
             outcome(async () =>
               String(
                 await this.publish(
                   request,
-                  decodeStored(transformPublicationSchema, generated.value)
+                  decodeStored(transformPublicationSchema, generated.value),
+                  { instanceId: ctx.workflowId, step: 'publish-authored-document', attempt }
                 )
               )
             )
@@ -120,13 +122,14 @@ export class TransformWorkflow {
 
   private publish(
     request: TransformSnapshot,
-    publication: TransformPublication
+    publication: TransformPublication,
+    owner: AgentRunOwner
   ): PageVersionId | Promise<PageVersionId> {
-    if (request.studyNotes) return this.pages.notes().publishStudyNotes(publication);
+    if (request.studyNotes) return this.pages.notes().publishStudyNotes(publication, owner);
 
     return request.merge
-      ? this.pages.publishMerge(publication)
-      : this.pages.notes().publishPageTransform(publication);
+      ? this.pages.publishMerge(publication, owner)
+      : this.pages.notes().publishPageTransform(publication, owner);
   }
 
   private context(

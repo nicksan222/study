@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { NotesModule } from '../notes/notes.module.ts';
+import { NOTE_MATERIAL_LINKS } from '../notes/notes.service.ts';
 import { PagesModule } from '../pages/pages.module.ts';
 import { SourcesModule } from '../sources/sources.module.ts';
 import { FlashcardsTitledAgent } from './agents/flashcards-titled.agent.ts';
@@ -34,7 +35,8 @@ import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.t
     FlashcardsTitledAgent,
     MaterialGenerationWorkflow,
     MaterialDeletionWorkflow,
-    MaterialHistoryWorkflow
+    MaterialHistoryWorkflow,
+    { provide: NOTE_MATERIAL_LINKS, useExisting: MaterialsService }
   ],
   exports: [MaterialsService]
 })

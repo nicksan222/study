@@ -1,10 +1,10 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { messageIdSchema, sourceIdSchema, StudyError } from '@study/contracts';
-import type { RecordingPost } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { jsonSafe } from '../../core/workflows/schema-json.service.ts';
 import { NotesService } from '../../notes/notes.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
 import { RecordingsService } from '../recordings.service.ts';
@@ -12,6 +12,8 @@ import { RecordingsService } from '../recordings.service.ts';
 /**
  * Publishes a posted recording: imports its WAV as a source, attaches it to the note as a
  * message, then records both on the post. Each step is journaled, so a restart resumes it.
+ * The output is the `RecordingPost` with its ids as text; read it with
+ * `WorkflowControlService.resultOf(id, recordingPostSchema)`.
  */
 @StartsOn('RecordingPostRequested', {
   subscription: 'recordings/post',
@@ -25,7 +27,7 @@ export class RecordingPostWorkflow {
     private readonly notes: NotesService
   ) {}
 
-  async run(ctx: WorkflowContext, input: OutboxInput): Promise<RecordingPost> {
+  async run(ctx: WorkflowContext, input: OutboxInput): Promise<unknown> {
     const event = eventOf(input) as OutboxEventOf<'RecordingPostRequested'>;
     const { requestId } = event;
     const snapshot = this.recordings.recordingPostSnapshot({ requestId });
@@ -38,7 +40,7 @@ export class RecordingPostWorkflow {
     )
       throw new StudyError('invalid_input', 'Recording event does not match captured intent');
 
-    if (snapshot.messageId !== null) return this.recordings.recordingPost({ requestId });
+    if (snapshot.messageId !== null) return jsonSafe(this.recordings.recordingPost({ requestId }));
 
     const source = await ctx.step('import-recording', () =>
       String(
@@ -66,6 +68,6 @@ export class RecordingPostWorkflow {
     );
     const messageId = messageIdSchema.parse(BigInt(message));
 
-    return this.recordings.finishRecordingPost({ requestId, sourceId, messageId });
+    return jsonSafe(this.recordings.finishRecordingPost({ requestId, sourceId, messageId }));
   }
 }

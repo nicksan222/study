@@ -4,6 +4,7 @@ import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts'
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import { NotesService } from '../notes/notes.service.ts';
 import { MaterialsService } from './materials.service.ts';
 
 const apps: TestApp[] = [];
@@ -143,5 +144,29 @@ describe('MaterialsService', () => {
     );
 
     expect(csv).toContain(`"'+1 why?"`);
+  });
+
+  test('carries material links onto a merged notebook', async () => {
+    const { app, materials } = await open();
+    const notes = app.get(NotesService);
+    const first = notes.create({ title: 'First' });
+    const second = notes.create({ title: 'Second' });
+    const linked = materials.create({
+      title: 'Linked cards',
+      content: flashcards,
+      noteId: first.id,
+      publish: true
+    });
+
+    materials.create({ title: 'Unlinked cards', content: flashcards, publish: true });
+
+    const merged = await notes.mergeNotes({
+      noteIds: [first.id, second.id],
+      intentKey: crypto.randomUUID()
+    });
+
+    expect(
+      materials.list({ noteId: merged.id, limit: 10, archived: false }).items.map((item) => item.id)
+    ).toStrictEqual([linked.id]);
   });
 });

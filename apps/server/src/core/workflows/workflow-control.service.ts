@@ -16,8 +16,10 @@ import type {
   WorkflowStartResult
 } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
+import type { z } from 'zod';
 
 import type { Transaction } from '../database/database.service.ts';
+import { revive } from './schema-json.service.ts';
 import { WORKFLOW_ENGINE_OPTIONS } from './workflow-engine.module-definition.ts';
 import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
 
@@ -97,6 +99,17 @@ export class WorkflowControlService {
   /** Settles with the run's output, or rejects with its failure. */
   result<O = unknown>(id: string, signal?: AbortSignal): Promise<O> {
     return guarded(async () => (await this.client.result<O>(id, signal ? { signal } : {})) as O);
+  }
+
+  /** The output of a run that stored it JSON-safe, validated with its bigints restored. */
+  async resultOf<S extends z.ZodType>(
+    id: string,
+    schema: S,
+    signal?: AbortSignal
+  ): Promise<z.infer<S>> {
+    const stored = await this.result(id, signal);
+
+    return guarded(async () => schema.parse(revive(schema, stored)));
   }
 
   /** The run with its journal: every step's status, attempts and last reported progress. */

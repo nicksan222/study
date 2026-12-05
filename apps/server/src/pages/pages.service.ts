@@ -52,6 +52,8 @@ import { mergeRequestSchema, StudyError, transformKeySchema } from '@study/contr
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
+import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
@@ -90,8 +92,14 @@ export interface NotePageWork {
   keepPageProposal(input: KeepProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
   pageTransformContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
   studyNotesContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
-  publishPageTransform(input: TransformPublication): PageVersionId | Promise<PageVersionId>;
-  publishStudyNotes(input: TransformPublication): PageVersionId | Promise<PageVersionId>;
+  publishPageTransform(
+    input: TransformPublication,
+    owner?: AgentRunOwner
+  ): PageVersionId | Promise<PageVersionId>;
+  publishStudyNotes(
+    input: TransformPublication,
+    owner?: AgentRunOwner
+  ): PageVersionId | Promise<PageVersionId>;
 }
 
 /**
@@ -122,6 +130,7 @@ export class PagesService {
     private readonly outbox: OutboxService,
     private readonly workflows: WorkflowsService,
     private readonly sources: SourcesService,
+    private readonly retirement: WorkflowRetirementService,
     private readonly modules: ModuleRef
   ) {}
 
@@ -352,8 +361,11 @@ export class PagesService {
     return this.database.read((tx) => this.mergeContextIn(tx, input));
   }
 
-  publishMerge(input: TransformPublication): PageVersionId {
+  /** With `owner`, publishes only while that workflow step still owns its run. */
+  publishMerge(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
     return this.write((tx) => {
+      if (owner) this.retirement.assertActive(tx, owner);
+
       const request = this.repository.on(tx).transform(input);
 
       if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');

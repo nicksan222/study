@@ -60,6 +60,7 @@ import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
+import type { NoteMaterialLinks } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
@@ -155,7 +156,7 @@ function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult 
 }
 
 @Injectable()
-export class MaterialsService {
+export class MaterialsService implements NoteMaterialLinks {
   private learning: MaterialLearningParticipant = noLearning;
 
   constructor(

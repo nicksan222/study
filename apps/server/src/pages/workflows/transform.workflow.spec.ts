@@ -9,6 +9,7 @@ import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { PageTransformAgent } from '../agents/page-transform.agent.ts';
+import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
 import { pageTransformPrompt } from '../decoders/page-transform-prompt.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService } from '../pages.service.ts';
 
@@ -126,6 +127,45 @@ describe('TransformWorkflow', () => {
       errorKind: 'invalid_input',
       resultVersionId: null
     });
+
+    for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
+
+    mock.verify();
+  });
+
+  test('refuses a merge publication from an attempt that no longer owns its run', async () => {
+    using mock = createAiMock();
+    const { app, pages } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
+    const { originals, request, prompt } = requestMerge(pages);
+
+    mock.next(app.get(PageTransformAgent), {
+      input: { prompt },
+      output: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] }
+    });
+    await settle(app);
+
+    const [run] = await app.get(WorkflowControlService).list({ workflow: PAGE_TRANSFORM_WORKFLOW });
+    const publication = {
+      ...canonicalPageTransformOutput(merged),
+      requestId: request.id,
+      generationEventId: request.eventId,
+      language: 'english',
+      citations: []
+    };
+
+    expect(() =>
+      pages.publishMerge(publication, {
+        instanceId: run!.id,
+        step: 'publish-authored-document',
+        attempt: 1
+      })
+    ).toThrow(
+      expect.objectContaining({
+        kind: 'cancelled',
+        message: 'Workflow publication is no longer active'
+      })
+    );
+    expect(pages.transform({ requestId: request.id }).resultVersionId).toBeNull();
 
     for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
 
