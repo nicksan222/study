@@ -52,7 +52,7 @@ test.server.stable(
     try {
       for (const id of [1, 2])
         writer.orm.run(
-          sql`INSERT INTO backup_pair VALUES(${id},1,${Buffer.alloc(1024 * 1024, 1)})`
+          sql`INSERT INTO backup_pair VALUES(${id},1,${new Uint8Array(1024 * 1024).fill(1)})`
         );
 
       const target = `${location.dir}/snapshot.sqlite`;

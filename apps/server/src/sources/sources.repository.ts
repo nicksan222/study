@@ -143,11 +143,6 @@ export function impactToken(value: unknown): string {
     .digest('hex');
 }
 
-/** Blob columns are declared as Node buffers; SQLite stores any Uint8Array view the same way. */
-function blob(bytes: Uint8Array): typeof source_blobs.$inferInsert.bytes {
-  return bytes as typeof source_blobs.$inferInsert.bytes;
-}
-
 function checkedBytes(value: Uint8Array): Uint8Array {
   if (!value.byteLength || value.byteLength > MAX_SOURCE_BYTES)
     throw new StudyError('invalid_input', 'source size is outside the allowed range');
@@ -372,14 +367,14 @@ export class SourcesRepository {
             project_id: input.projectId,
             uri: input.uri,
             size_bytes: BigInt(bytes.byteLength),
-            sha256: blob(sha256(bytes)),
+            sha256: sha256(bytes),
             created_at: createdAt
           })
           .run().lastInsertRowid
       )
     );
 
-    tx.orm.insert(source_blobs).values({ source_id: id, bytes: blob(bytes) }).run();
+    tx.orm.insert(source_blobs).values({ source_id: id, bytes: bytes }).run();
     tx.orm
       .insert(source_processing)
       .values({ source_id: id, revision: 1n, request_id: input.requestId })
@@ -389,7 +384,7 @@ export class SourcesRepository {
       .values({
         source_id: id,
         revision: 1n,
-        bytes: blob(bytes),
+        bytes: bytes,
         kind: input.kind,
         mime: input.mime,
         uri: input.uri
@@ -419,11 +414,11 @@ export class SourcesRepository {
         kind: input.kind,
         mime: input.mime,
         size_bytes: BigInt(bytes.byteLength),
-        sha256: blob(sha256(bytes))
+        sha256: sha256(bytes)
       })
       .where(eq(sources.id, input.id))
       .run();
-    tx.orm.update(source_blobs).set({ bytes: blob(bytes) }).where(eq(source_blobs.source_id, input.id)).run();
+    tx.orm.update(source_blobs).set({ bytes: bytes }).where(eq(source_blobs.source_id, input.id)).run();
     const updated = this.require(tx, input.id);
 
     tx.orm
@@ -431,7 +426,7 @@ export class SourcesRepository {
       .values({
         source_id: input.id,
         revision: next,
-        bytes: blob(bytes),
+        bytes: bytes,
         kind: updated.kind,
         mime: updated.mime,
         uri: updated.uri
@@ -547,7 +542,7 @@ export class SourcesRepository {
           last_block: BigInt(index),
           anchor: JSON.stringify(block.anchor),
           text: block.text,
-          content_hash: blob(sha256(block.text))
+          content_hash: sha256(block.text)
         })
         .run();
     });
@@ -613,7 +608,7 @@ export class SourcesRepository {
     return row
       ? {
           revision: Number(row.revision),
-          bytes: new Uint8Array(row.bytes),
+          bytes: row.bytes,
           kind: row.kind,
           mime: row.mime,
           uri: row.uri
@@ -634,7 +629,7 @@ export class SourcesRepository {
       .where(eq(source_recording_imports.request_id, requestId))
       .get();
 
-    return row ? { sourceId: row.source_id, hash: new Uint8Array(row.input_hash) } : null;
+    return row ? { sourceId: row.source_id, hash: row.input_hash } : null;
   }
 
   saveRecordingReceipt(tx: Transaction, input: RecordingReceiptInput): void {
@@ -645,7 +640,7 @@ export class SourcesRepository {
         project_id: input.projectId,
         note_id: input.noteId,
         source_id: input.sourceId,
-        input_hash: blob(input.hash),
+        input_hash: input.hash,
         duration_ms: BigInt(input.durationMs)
       })
       .run();
@@ -1037,7 +1032,7 @@ export class SourcesRepository {
     for (const source of tx.orm.select().from(sources).all()) {
       const bytes = this.original(tx, source.id) ?? invalid();
 
-      if (BigInt(bytes.byteLength) !== source.size_bytes || !sameBytes(sha256(bytes), new Uint8Array(source.sha256)))
+      if (BigInt(bytes.byteLength) !== source.size_bytes || !sameBytes(sha256(bytes), source.sha256))
         invalid();
     }
 
@@ -1073,7 +1068,7 @@ export class SourcesRepository {
 
       const bytes = this.original(tx, blob.source_id);
 
-      if (bytes && !sameBytes(bytes, new Uint8Array(blob.bytes))) invalid();
+      if (bytes && !sameBytes(bytes, blob.bytes)) invalid();
     }
 
     return true;

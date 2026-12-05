@@ -45,7 +45,7 @@ function seed(db: Db['orm']) {
       mime: 'text/plain',
       name: 'N',
       size_bytes: 1n,
-      sha256: Buffer.alloc(32),
+      sha256: new Uint8Array(32),
       created_at: 1n
     })
     .returning()

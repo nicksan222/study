@@ -1,6 +1,6 @@
 /** @file Serializes exact learning versions using bounded canonical export representations. */
 
-import { MAX_EXPORT_BYTES, StudyError } from '@study/contracts';
+import { materialAidExportSchema, MAX_EXPORT_BYTES, StudyError } from '@study/contracts';
 import type {
   exportOmissionSchema,
   learningExportFormatSchema,
@@ -8,7 +8,6 @@ import type {
   MaterialVersionDetailDto,
   MaterialVersionFile
 } from '@study/contracts';
-
 import type { z } from 'zod';
 
 import { stringify } from '../../core/workflows/schema-json.service.ts';
@@ -89,7 +88,8 @@ export function serializeMaterialVersion(
     if (version.kind !== 'quiz' && version.kind !== 'flashcards')
       throw new StudyError('unsupported', 'Typed aid export requires an aid');
 
-    body = stringify({ schemaVersion: 1, version, citations });
+    // Parsing keeps exactly the fields the published contract declares.
+    body = stringify(materialAidExportSchema.parse({ schemaVersion: 1, version, citations }));
   } else {
     omissions.push({ code: 'csv_structure' });
     body = serializeCsv(csvRows(version), [

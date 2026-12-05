@@ -16,11 +16,9 @@
     "typecheck": "bun --bun tsc --noEmit -p ../../tooling/typescript/database-tests.json"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.0.7",
     "@study/contracts": "*",
     "@study/theme": "*",
-    "drizzle-orm": "1.0.0-rc.5",
-    "effect": "4.0.7"
+    "drizzle-orm": "1.0.0-rc.5"
   },
   "devDependencies": {
     "@study/testing": "*",

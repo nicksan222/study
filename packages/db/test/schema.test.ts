@@ -149,7 +149,7 @@ test.unit.stable(
     fixture({ temporaryDirectory }, async (path) => {
       const previous = await previousMigrations(path, '20261121085327_remove_note_settlement');
       const original = await Db.open(path, previous);
-      const bytes = Buffer.from('Original file contents');
+      const bytes = new TextEncoder().encode('Original file contents');
 
       try {
         const ids = original.orm
@@ -173,7 +173,7 @@ test.unit.stable(
             mime: 'text/plain',
             name: 'original.txt',
             size_bytes: BigInt(bytes.length),
-            sha256: Buffer.alloc(32),
+            sha256: new Uint8Array(32),
             created_at: 1n
           })
           .returning({ id: schema.sources.id })

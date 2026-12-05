@@ -1,8 +1,10 @@
+import { materialAidExportSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
+import { jsonSafe, revive } from '../core/workflows/schema-json.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { MaterialsService } from './materials.service.ts';
@@ -25,6 +27,16 @@ afterEach(async () => {
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
 const decoder = new TextDecoder();
+
+/** Decodes an aid export and checks that the contract accounts for every exported field. */
+function decodeAid(bytes: Uint8Array) {
+  const raw: unknown = JSON.parse(decoder.decode(bytes));
+  const aid = materialAidExportSchema.parse(revive(materialAidExportSchema, raw));
+
+  expect(jsonSafe(aid)).toStrictEqual(raw);
+
+  return aid;
+}
 
 const flashcards = {
   kind: 'flashcards' as const,
@@ -77,7 +89,19 @@ describe('MaterialsService', () => {
     const json = materials.exportMaterialVersion({ id: version.id, format: 'aid_json' });
 
     expect(json.filename).toBe(`material-${version.id}.json`);
-    expect(decoder.decode(json.bytes)).toContain('"schemaVersion":1');
+    expect(decodeAid(json.bytes)).toMatchObject({
+      version: { id: version.id, content: { kind: 'flashcards' } },
+      citations: []
+    });
+  });
+
+  test('reports an unknown generation request as not found', async () => {
+    const { materials } = await open();
+
+    for (const verifyOnly of [true, false])
+      expect(() => materials.materialGeneration({ requestId: 'unknown', verifyOnly })).toThrow(
+        expect.objectContaining({ kind: 'not_found' })
+      );
   });
 
   test('deletion requires the previewed token and completes through its workflow', async () => {
@@ -123,7 +147,7 @@ describe('MaterialsService', () => {
     expect(preview.token).not.toBe('');
   });
 
-  test('exports quiz answers as formula-safe CSV', async () => {
+  test('exports quiz answers as formula-safe CSV and typed aid JSON', async () => {
     const { materials } = await open();
     const material = materials.create({
       title: 'Quiz',
@@ -146,6 +170,12 @@ describe('MaterialsService', () => {
     );
 
     expect(csv).toContain(`"'+1 why?"`);
+
+    const aid = decodeAid(
+      materials.exportMaterialVersion({ id: version.id, format: 'aid_json' }).bytes
+    );
+
+    expect(aid.version.content).toMatchObject({ questions: [{ referenceAnswer: 'It follows' }] });
   });
 
   test('carries material links onto a merged notebook', async () => {

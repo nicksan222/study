@@ -105,12 +105,26 @@ class RefusedWorkflow {
   }
 }
 
+@Workflow('testing.misconfigured')
+class MisconfiguredWorkflow {
+  constructor(@Inject(WORLD) private readonly world: World) {}
+
+  async run(ctx: WorkflowContext): Promise<void> {
+    await ctx.step('configure', () => {
+      this.world.attempts += 1;
+
+      throw new StudyError('config', 'Choose a model first');
+    });
+  }
+}
+
 function fixture(world: World) {
   @Module({
     providers: [
       { provide: WORLD, useValue: world },
       DurableWorkflow,
       GatedWorkflow,
+      MisconfiguredWorkflow,
       RefusedWorkflow,
       ReportingWorkflow
     ]
@@ -209,6 +223,19 @@ describe('WorkflowControlService', () => {
       status: 'failed',
       error: { name: 'auth', message: 'Sign in to continue' }
     });
+  });
+
+  test('a domain error inside a step fails it once and keeps its kind', async () => {
+    const world = new World();
+    const control = (await open(world)).get(WorkflowControlService);
+    const { id } = await control.start(MisconfiguredWorkflow, undefined);
+
+    await expect(control.result(id)).rejects.toThrow('Choose a model first');
+    expect(await control.status(id)).toMatchObject({
+      status: 'failed',
+      error: { name: 'config', message: 'Choose a model first' }
+    });
+    expect(world.attempts).toBe(1);
   });
 
   test('unknown runs surface as not_found', async () => {

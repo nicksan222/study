@@ -214,7 +214,7 @@ export class RecordingsService {
       ...required(this.repository.postOf(tx, requestId)),
       projectId: row.project_id,
       name: row.name,
-      bytes: new Uint8Array(row.wav),
+      bytes: row.wav,
       durationMs: Number(row.duration_ms)
     };
   }

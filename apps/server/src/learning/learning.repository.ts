@@ -51,8 +51,8 @@ import { z } from 'zod';
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { newMemory, reviewMemory } from '../core/scheduling/fsrs.ts';
-import type { Memory } from '../core/scheduling/fsrs.ts';
+import { ReviewSchedulerService } from '../core/scheduling/review-scheduler.service.ts';
+import type { Memory } from '../core/scheduling/review-scheduler.service.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 
 type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
@@ -256,7 +256,8 @@ export function generationEventId(row: Pick<SlotRow, 'id' | 'generation_attempt'
 export class LearningRepository {
   constructor(
     private readonly clock: Clock,
-    private readonly outbox: OutboxService
+    private readonly outbox: OutboxService,
+    private readonly reviews: ReviewSchedulerService
   ) {}
 
   // Quiz definitions and attempt snapshots
@@ -1084,7 +1085,7 @@ export class LearningRepository {
       .where(eq(s.material_card_schedules.card_id, cardId))
       .get();
 
-    if (!schedule) return newMemory(at);
+    if (!schedule) return this.reviews.first(at);
 
     return {
       stability: schedule.stability,
@@ -1114,7 +1115,7 @@ export class LearningRepository {
     if (before.lastReview !== null && at < before.lastReview)
       invalid('review precedes previous review');
 
-    const next = reviewMemory(before, rating, at);
+    const next = this.reviews.review(before, rating, at);
     const values = {
       card_id: cardId,
       due: next.due,

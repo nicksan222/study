@@ -1,4 +1,4 @@
-import { Clock, Context, Effect } from 'effect';
+import { TestClock } from '@study/server/testing';
 
 /** Canonical wall time is shared by browser presentation and committed store timestamps. */
 export const captureProfile = {
@@ -8,31 +8,21 @@ export const captureProfile = {
 
 /** The canonical store clock, which fixtures can rewind while they record earlier activity. */
 export function captureTimestamps() {
-  const live = Context.get(Context.empty(), Clock.Clock);
-  const wall = Date.parse(captureProfile.wallTime);
-  let rewound = 0;
-  const millis = () => wall - rewound;
-  const nanos = () => BigInt(millis()) * 1_000_000n;
-  const clock: Clock.Clock = {
-    monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
-    monotonicTimeNanos: live.monotonicTimeNanos,
-    sleep: (duration) => live.sleep(duration),
-    currentTimeMillisUnsafe: millis,
-    currentTimeMillis: Effect.sync(millis),
-    currentTimeNanosUnsafe: nanos,
-    currentTimeNanos: Effect.sync(nanos)
-  };
+  const clock = new TestClock(Date.parse(captureProfile.wallTime));
+  let rewound = false;
 
   /** Commits the writes of `run` as if they happened `seconds` before the canonical wall time. */
   async function ago<A>(seconds: number, run: () => Promise<A>) {
-    if (rewound !== 0) throw new Error('Timestamp rewinds cannot overlap');
+    if (rewound) throw new Error('Timestamp rewinds cannot overlap');
 
-    rewound = seconds * 1000;
+    rewound = true;
+    clock.adjust(-seconds * 1000);
 
     try {
       return await run();
     } finally {
-      rewound = 0;
+      clock.adjust(seconds * 1000);
+      rewound = false;
     }
   }
 

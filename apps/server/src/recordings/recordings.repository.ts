@@ -40,10 +40,6 @@ export interface CapturedPost {
   readonly createdAt: bigint;
 }
 
-function pcm(bytes: Uint8Array): typeof recording_chunks.$inferInsert.pcm {
-  return bytes as typeof recording_chunks.$inferInsert.pcm;
-}
-
 function postOf(row: PostRow): RecordingPost {
   return {
     requestId: row.request_id,
@@ -124,7 +120,7 @@ export class RecordingsRepository {
 
     tx.orm
       .insert(recording_chunks)
-      .values({ recording_id: id, ordinal: last ? last.ordinal + 1n : 0n, pcm: pcm(bytes) })
+      .values({ recording_id: id, ordinal: last ? last.ordinal + 1n : 0n, pcm: bytes })
       .run();
     tx.orm.update(recordings).set({ updated_at: at }).where(eq(recordings.id, id)).run();
   }
@@ -136,7 +132,7 @@ export class RecordingsRepository {
       .where(eq(recording_chunks.recording_id, id))
       .orderBy(asc(recording_chunks.ordinal))
       .all()
-      .map((row) => new Uint8Array(row.pcm));
+      .map((row) => row.pcm);
   }
 
   delete(tx: Transaction, id: RecordingId): boolean {
