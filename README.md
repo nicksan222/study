@@ -57,9 +57,7 @@ desktop host. Tauri starts the private NestJS server on Bun. The client uses oRP
 and TanStack Query with Zod contracts in `packages/contracts`. The server stores
 your library and durable workflow state in one local SQLite database managed by
 Drizzle. The outbox admits background work after its requesting transaction commits.
-Model calls use your ChatGPT sign-in. See
-[Shared application client](doc/adr/shared-application-client.md) and
-[NestJS application server](doc/adr/nestjs-application-server.md).
+Model calls use your ChatGPT sign-in.
 
 ## License
 

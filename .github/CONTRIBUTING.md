@@ -7,8 +7,6 @@ Thank you for helping with Study.
 - **Read [AGENTS.md](../AGENTS.md) first.** Its architecture rules and commands apply to
   everyone. Use its package map to find the code that owns the behavior.
 - **One branch per change.** Open a pull request to `main`; nothing goes to `main` directly.
-- **Record agreed architecture requirements in `doc/adr`.** Follow
-  [Architecture decision records](../doc/adr/architecture-decision-records.md).
 - Dependabot pull requests targeting `main` use squash auto-merge after the required
   `Test and build` check passes on the current base.
 - **Run `bun run check` before you push.** Turbo owns the verification graph for local
@@ -312,12 +310,11 @@ coverage.
 `packages/contracts` owns the oRPC contracts and Zod schemas. The shared desktop and
 browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
 Run `bun --bun nest generate resource <feature>` from `apps/server` to generate and
-register a feature. Add `--spec` to generate a Nest module wiring test. Define the
+register a feature with a Nest module wiring test. Define the
 procedures in the feature's oRPC contract and bind them from its controller.
 For an existing feature, `nest generate agent`, `nest generate tool` and
 `nest generate workflow` take a `<feature>/<name>` argument and register the
-provider in the feature module. See
-[NestJS application server](../doc/adr/nestjs-application-server.md).
+provider in the feature module.
 
 Feature specs live beside the code under test and use Vitest. Use
 `Test.createTestingModule()` to exercise provider wiring and

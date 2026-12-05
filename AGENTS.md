@@ -25,8 +25,7 @@ through Drizzle.
    Speech model downloads require an explicit install.
 8. **The code is the source of truth.** Explain crate responsibilities in `//!` docs and put
    rules in types, tests and lints. Read product context in `README.md` and the application.
-   The design system lives in `packages/ui`. Use `doc/adr` for accepted architecture decisions
-   under [Architecture decision records](doc/adr/architecture-decision-records.md).
+   The design system lives in `packages/ui`.
    Do not add `PRODUCT.md`, `DESIGN.md`, speculative plans or per-crate guides.
 9. **Drizzle owns SQLite schema and migrations.** Domain, outbox, dependency revisions
    and workflow state live in `apps/server/src/core/database`. Use Drizzle Kit for
@@ -80,8 +79,7 @@ Rust owns the desktop shell and its private server process. Each server feature 
 `apps/server/src/<feature>`. Its module registers a controller, service, repository and
 any agents, tools, decoders or workflows. Shared infrastructure lives under `core`.
 From `apps/server`, use `bun --bun nest generate resource <feature>` to generate and
-register a feature. The local schematics live in `tooling/nest-schematics`. The [NestJS application server](doc/adr/nestjs-application-server.md) records the
-layout and responsibilities.
+register a feature. The local schematics live in `tooling/nest-schematics`.
 
 Browser-safe oRPC contracts and Zod schemas live in `packages/contracts`. React calls
 use `orpc` from `apps/client/src/lib/api` with TanStack Query. The committed change
@@ -168,8 +166,7 @@ services guard domain publication within their write transactions.
 - Update existing guidance when a change makes it inaccurate. Do not narrate code, retain
   a second implementation checklist, or add a rule already enforced by a type or lint
   without explaining a constraint the code cannot show. Keep `AGENTS.md` broadly applicable;
-  specialized operating procedures belong in the existing repository skills, and accepted
-  architectural reasoning belongs in `doc/adr`.
+  specialized operating procedures belong in the existing repository skills.
 
 ## Commands
 
