@@ -48,86 +48,102 @@ function materialViews(reader: ReturnType<test.browser.Context['page']['locator'
   };
 }
 
+const circuit = transitionOrder();
+
+const midpoint = Math.floor(circuit.length / 2);
+
+async function switchMaterials(
+  { page, rpc, expect }: Pick<test.browser.Context, 'page' | 'rpc' | 'expect'>,
+  order: Format[]
+) {
+  const subject = await rpc.client.projects.create({ name: 'Cell biology laboratory' });
+  const sidebar = page.getByRole('navigation', { name: copy.UploadedMaterials });
+  const reader = page.locator('[data-materials-reader]');
+  const selection = sidebar.locator('a[aria-current="page"]');
+  const views = materialViews(reader);
+  const links = new Map(
+    formats.map((format) => [
+      format,
+      sidebar.getByRole('link', { name: materialFormats[format].name, exact: true })
+    ])
+  );
+  // Materials open on their one view; the reader offers no alternate view to leave behind.
+  const toggles = reader.locator('button[aria-pressed]');
+
+  await page.goto(`/projects/${subject.id}/uploads`);
+  const picker = page.locator('input[type="file"]');
+  const upload = page.getByRole('button', { name: copy.UploadedMaterialsAdd, exact: true });
+
+  await picker.setInputFiles(
+    await Promise.all(
+      Object.values(materialFormats).map(async ({ name, mimeType, path }) => ({
+        name,
+        mimeType,
+        buffer: Buffer.from(await Bun.file(path).arrayBuffer())
+      }))
+    )
+  );
+
+  for (const format of formats) await expect(links.get(format)!).toBeVisible();
+
+  await expect(upload).toBeEnabled();
+  await expect(sidebar.getByRole('link')).toHaveCount(formats.length);
+
+  const hrefs = new Map(
+    await Promise.all(
+      formats.map(
+        async (format) => [format, await links.get(format)!.getAttribute('href')] as const
+      )
+    )
+  );
+
+  async function verify(format: Format) {
+    const { name } = materialFormats[format];
+
+    await Promise.all([
+      expect(selection).toContainText([name]),
+      expect(page).toHaveURL(new URL(hrefs.get(format)!, page.url()).href),
+      expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible(),
+      expect(views[format]).toBeVisible(),
+      expect(toggles).toHaveCount(0)
+    ]);
+    await expect(selection).toHaveCount(1);
+  }
+
+  const visited = new Set<Format>();
+
+  for (const [index, format] of order.entries()) {
+    const link = links.get(format)!;
+    const before = order[index - 1];
+
+    await link.click();
+    await verify(format);
+
+    if (before) await expect(views[before]).toHaveCount(0);
+
+    if (!visited.has(format)) {
+      visited.add(format);
+      await link.click();
+      await verify(format);
+    }
+  }
+
+  return { sidebar, links, views, verify };
+}
+
+// Both journeys visit the midpoint so the transition across the cut remains covered.
 test.browser.stable(
   'Switch among fourteen material formats in one subject',
   async ({ page, rpc, expect, expectScreenshot }) => {
-    const subject = await rpc.client.projects.create({ name: 'Cell biology laboratory' });
-    const sidebar = page.getByRole('navigation', { name: copy.UploadedMaterials });
-    const reader = page.locator('[data-materials-reader]');
-    const selection = sidebar.locator('a[aria-current="page"]');
-    const views = materialViews(reader);
-    const links = new Map(
-      formats.map((format) => [
-        format,
-        sidebar.getByRole('link').filter({
-          has: page.getByText(materialFormats[format].name, { exact: true })
-        })
-      ])
-    );
-    // Materials open on their one view; the reader offers no alternate view to leave behind.
-    const toggles = reader.locator('button[aria-pressed]');
-
-    await page.goto(`/projects/${subject.id}/uploads`);
-    const picker = page.locator('input[type="file"]');
-    const upload = page.getByRole('button', { name: copy.UploadedMaterialsAdd, exact: true });
-
-    await picker.setInputFiles(
-      await Promise.all(
-        Object.values(materialFormats).map(async ({ name, mimeType, path }) => ({
-          name,
-          mimeType,
-          buffer: Buffer.from(await Bun.file(path).arrayBuffer())
-        }))
-      )
+    const { sidebar, links, views, verify } = await switchMaterials(
+      { page, rpc, expect },
+      circuit.slice(0, midpoint + 1)
     );
 
-    for (const format of formats) await expect(links.get(format)!).toBeVisible();
-
-    await expect(upload).toBeEnabled();
-    await expect(sidebar.getByRole('link')).toHaveCount(formats.length);
-
-    const hrefs = new Map(
-      await Promise.all(
-        formats.map(
-          async (format) => [format, await links.get(format)!.getAttribute('href')] as const
-        )
-      )
-    );
-
-    async function verify(format: Format) {
-      const { name } = materialFormats[format];
-
-      await Promise.all([
-        expect(selection).toContainText([name]),
-        expect(page).toHaveURL(new URL(hrefs.get(format)!, page.url()).href),
-        expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible(),
-        expect(views[format]).toBeVisible(),
-        expect(toggles).toHaveCount(0)
-      ]);
-      await expect(selection).toHaveCount(1);
-    }
-
-    const order = transitionOrder();
-    const visited = new Set<Format>();
-
-    for (const [index, format] of order.entries()) {
-      const link = links.get(format)!;
-      const before = order[index - 1];
-
-      await link.click();
-      await verify(format);
-
-      if (before) await expect(views[before]).toHaveCount(0);
-
-      if (!visited.has(format)) {
-        visited.add(format);
-        await link.click();
-        await verify(format);
-      }
-    }
-
+    await links.get('docx')!.click();
+    await verify('docx');
     await page.reload();
-    await verify(order.at(-1)!);
+    await verify('docx');
     await expectScreenshot('mixed-subject', {
       target: 'viewport',
       ready: async () => {
@@ -142,6 +158,16 @@ test.browser.stable(
         await expect(views.docx).toBeVisible();
       }
     });
+  }
+);
+
+test.browser.stable(
+  'Keep the selected material visible when switching formats on mobile',
+  async ({ page, rpc, expect, expectScreenshot }) => {
+    const { sidebar, links, verify } = await switchMaterials(
+      { page, rpc, expect },
+      circuit.slice(midpoint)
+    );
 
     for (const format of formats) {
       await links.get(format)!.click();
