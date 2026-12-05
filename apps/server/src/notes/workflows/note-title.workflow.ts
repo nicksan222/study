@@ -6,6 +6,7 @@ import type { TitleSnapshot } from '@study/contracts';
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { exhausted, outcome, settled } from '../../core/workflows/workflow-engine.module.ts';
 import { NoteTitleAgent } from '../agents/note-title.agent.ts';
 import { generatedTitle, NoteTitlesService } from '../note-titles.service.ts';
@@ -33,37 +34,19 @@ function sameRequest(snapshot: TitleSnapshot, event: TitleEvent): boolean {
 export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly titles: NoteTitlesService,
-    private readonly agents: AgentRunner
+    private readonly agents: AgentRunner,
+    private readonly configuration: WorkflowConfigurationService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as TitleEvent;
-    const request = { requestId: event.requestId, eventId: event.eventId };
-    const generated = await ctx
-      .step('generate-title', ({ signal }) =>
-        outcome(async () => {
-          const snapshot = this.titles.titleSnapshot(request);
+    const generated = await this.configuration.runWhenConfigured<string>(ctx, (round) => {
+      const step = round === 1 ? 'generate-title' : `generate-title/${round}`;
 
-          if (!sameRequest(snapshot, event))
-            throw new StudyError('invalid_input', 'Title event identity mismatch');
-
-          const output = await this.agents.run(
-            NoteTitleAgent,
-            {
-              prompt: JSON.stringify({
-                title: snapshot.title,
-                messages: snapshot.messages.map(({ role, text }) => ({ role, text }))
-              })
-            },
-            { maxRetries: 0, signal }
-          );
-
-          this.titles.titleSnapshot(request);
-
-          return generatedTitle(output);
-        })
-      )
-      .catch(exhausted);
+      return ctx
+        .step(step, ({ signal }) => outcome(() => this.generate(event, signal), signal))
+        .catch(exhausted);
+    });
     const title = settled<string>(generated);
     const published = await ctx
       .step('publish-title', () =>
@@ -72,5 +55,28 @@ export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
       .catch(exhausted);
 
     return settled<string>(published);
+  }
+
+  private async generate(event: TitleEvent, signal: AbortSignal): Promise<string> {
+    const request = { requestId: event.requestId, eventId: event.eventId };
+    const snapshot = this.titles.titleSnapshot(request);
+
+    if (!sameRequest(snapshot, event))
+      throw new StudyError('invalid_input', 'Title event identity mismatch');
+
+    const output = await this.agents.run(
+      NoteTitleAgent,
+      {
+        prompt: JSON.stringify({
+          title: snapshot.title,
+          messages: snapshot.messages.map(({ role, text }) => ({ role, text }))
+        })
+      },
+      { maxRetries: 0, signal }
+    );
+
+    this.titles.titleSnapshot(request);
+
+    return generatedTitle(output);
   }
 }

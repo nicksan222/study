@@ -30,7 +30,7 @@ export function policyOfKey(key: QueryKey | undefined): Policy | undefined {
   return procedure ? policyOf(procedure) : undefined;
 }
 
-function reads(query: Query, change: readonly DependencyScope[] | 'external'): boolean {
+export function reads(query: Query, change: readonly DependencyScope[] | 'external'): boolean {
   const policy = policyOfKey(query.queryKey);
 
   if (policy?.kind !== 'query') return false;

@@ -1,11 +1,12 @@
 import type { ClientLink } from '@orpc/client';
 import type { Change } from '@study/contracts';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
+import type { Query } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { orpc, configureRpcTransport } from './client.ts';
-import { invalidateChange, queryClient as applicationQueryClient } from './query-client.ts';
+import { reads, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
 export type ChangeStreamStatus = 'connecting' | 'connected' | 'reconnecting';
@@ -15,6 +16,48 @@ const StatusContext = createContext<ChangeStreamStatus>('connecting');
 const reconnectDelayMs = 500;
 
 const maxReconnectDelayMs = 10_000;
+
+/** Complete the current reads before refreshing scopes changed again during the request. */
+function changeRefreshQueue(queryClient: QueryClient) {
+  const active = new Set<Query>();
+  const pending = new Set<Query>();
+  let subscribed = true;
+
+  async function refresh(query: Query) {
+    if (active.has(query)) {
+      pending.add(query);
+
+      return;
+    }
+
+    active.add(query);
+
+    try {
+      // Let a read already in flight settle, then reread the commit that arrived during it.
+      if (query.state.fetchStatus === 'fetching') await query.promise?.catch(() => undefined);
+
+      do {
+        if (!subscribed || queryClient.getQueryCache().get(query.queryHash) !== query) return;
+
+        pending.delete(query);
+        await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+      } while (pending.has(query));
+    } finally {
+      active.delete(query);
+      pending.delete(query);
+    }
+  }
+
+  return {
+    refresh(change?: Change) {
+      for (const query of queryClient.getQueryCache().getAll())
+        if (!change || reads(query, change)) void refresh(query);
+    },
+    close() {
+      subscribed = false;
+    }
+  };
+}
 
 /**
  * Follows the server's committed changes: each event invalidates queries that read a changed
@@ -46,6 +89,7 @@ export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
       structuralSharing: false,
       gcTime: 0
     });
+    const changes = changeRefreshQueue(queryClient);
     let last: Change[] | undefined;
     let failures = 0;
     let connected = false;
@@ -62,15 +106,16 @@ export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
       if (!result.data.length) {
         setStatus('connected');
 
-        if (connected) void queryClient.invalidateQueries();
+        if (connected) changes.refresh();
 
         connected = true;
       } else {
-        void invalidateChange(queryClient, result.data[0]!);
+        changes.refresh(result.data[0]!);
       }
     });
 
     return () => {
+      changes.close();
       unsubscribe();
       streamClient.unmount();
     };

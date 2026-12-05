@@ -4,8 +4,9 @@ import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { StudyError, wireJsonSerializers } from '@study/contracts';
 import type { Change } from '@study/contracts';
+import { createControlledOperation } from '@study/testing';
 import { createReactHarness } from '@study/testing/react';
-import { useQuery } from '@tanstack/react-query';
+import { QueryObserver, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 
@@ -134,6 +135,88 @@ test('a committed change refetches only queries that read one of its scopes', as
 
   await waitFor(() => expect(server.calls('projects.list')).toBe(projects + 1));
   expect(server.calls('settings.modelUpdates')).toBe(models);
+});
+
+test.each(['initial read', 'change refresh'] as const)(
+  'commits during a held %s update other reads immediately and refresh the held read once afterward',
+  async (phase) => {
+    const held = createControlledOperation<void, void>(() => {}, { hold: true });
+    let hold = phase === 'initial read';
+    let revision = 1n;
+    const server = fakeServer(async (tag) => {
+      if (tag !== 'projects.list') return [];
+
+      const next = revision;
+
+      if (hold) await held.run(undefined);
+
+      return { items: [], next };
+    });
+    const view = mountHook(server, useTwoReads);
+
+    try {
+      await waitFor(() => expect(view.result.current.status).toBe('connected'));
+      await waitFor(() => expect(view.result.current.models.isSuccess).toBe(true));
+
+      if (phase === 'change refresh') {
+        await waitFor(() => expect(view.result.current.projects.isSuccess).toBe(true));
+        hold = true;
+        server.stream.emit(['notes']);
+      }
+
+      const expectedCalls = phase === 'initial read' ? 1 : 2;
+
+      await waitFor(() => expect(server.calls('projects.list')).toBe(expectedCalls));
+      const models = server.calls('settings.modelUpdates');
+
+      revision = 2n;
+      server.stream.emit(['notes']);
+      revision = 3n;
+      server.stream.emit(['settings']);
+      await waitFor(() => expect(server.calls('settings.modelUpdates')).toBe(models + 1));
+      expect(server.calls('projects.list')).toBe(expectedCalls);
+
+      hold = false;
+      held.release();
+      await waitFor(() => expect(view.result.current.projects.data).toMatchObject({ next: 3n }));
+      expect(server.calls('projects.list')).toBe(expectedCalls + 1);
+    } finally {
+      held.release();
+    }
+  }
+);
+
+test('unmounting the change stream discards a trailing refresh while another reader stays mounted', async () => {
+  const held = createControlledOperation<void, void>(() => {}, { hold: true });
+  const server = fakeServer(async (tag) => {
+    if (tag !== 'projects.list') return [];
+
+    await held.run(undefined);
+
+    return { items: [], next: null };
+  });
+  const view = mountHook(server, useTwoReads);
+  const projects = new QueryObserver(
+    server.queryClient,
+    orpc.projects.list.queryOptions({ input: {} as never })
+  );
+  const unsubscribe = projects.subscribe(() => {});
+
+  try {
+    await waitFor(() => expect(view.result.current.status).toBe('connected'));
+    await waitFor(() => expect(view.result.current.models.isSuccess).toBe(true));
+    const models = server.calls('settings.modelUpdates');
+
+    server.stream.emit(['settings']);
+    await waitFor(() => expect(server.calls('settings.modelUpdates')).toBe(models + 1));
+    view.unmount();
+    held.release();
+    await waitFor(() => expect(projects.getCurrentResult().isSuccess).toBe(true));
+    expect(server.calls('projects.list')).toBe(1);
+  } finally {
+    held.release();
+    unsubscribe();
+  }
 });
 
 test('every reconnect refetches every query and reports the outage meanwhile', async () => {
