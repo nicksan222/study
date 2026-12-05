@@ -1,0 +1,104 @@
+import { defineRule } from 'vite-plus/lint/plugins';
+import type { ESTree } from 'vite-plus/lint/plugins';
+
+import { featureOf, pathBelow } from '../application-layout.ts';
+import { binding, imported, memberName } from '../lexical-bindings.ts';
+
+const nest = /^@nestjs\/common$/;
+
+const contracts = /^@study\/contracts$/;
+
+const nativeError =
+  /^(?:Error|AggregateError|EvalError|RangeError|ReferenceError|SyntaxError|TypeError|URIError)$/;
+
+const factoryExports = 'Export error factories as named synchronous functions from errors.ts.';
+
+const noSubclasses = 'Use a built-in exception or StudyError in a named error factory.';
+
+function isException(name: string | undefined): boolean {
+  return name !== undefined && /^[A-Z]\w*Exception$/.test(name);
+}
+
+function nestExceptionImport(definition: any): boolean {
+  const specifier = definition.node;
+
+  return (
+    specifier.parent?.source?.value === '@nestjs/common' &&
+    isException(specifier.imported?.name ?? specifier.imported?.value)
+  );
+}
+
+function namespaceError(context: any, expression: ESTree.MemberExpression): boolean {
+  const member = memberName(expression);
+
+  return (
+    (isException(member) && imported(context, expression.object, nest)) ||
+    (member === 'StudyError' && imported(context, expression.object, contracts))
+  );
+}
+
+function isErrorConstructor(context: any, expression: ESTree.Node): boolean {
+  if (expression.type === 'MemberExpression') return namespaceError(context, expression);
+
+  if (expression.type !== 'Identifier') return false;
+
+  const definitions = binding(context, expression)?.defs;
+
+  return (
+    (nativeError.test(expression.name) && !definitions?.length) ||
+    imported(context, expression, contracts, 'StudyError') ||
+    (definitions?.some(nestExceptionImport) ?? false)
+  );
+}
+
+export default defineRule({
+  meta: { type: 'problem' },
+  create(context) {
+    const path = pathBelow(context.filename, '/apps/server/src/');
+    const feature = path === null ? undefined : featureOf(path);
+
+    if (!feature || /\.(?:e2e-)?spec\.ts$/.test(path ?? '')) return {};
+
+    const file = `${feature}/errors.ts`;
+    const ownsFactories = path === file;
+
+    function checkConstruction(node: ESTree.NewExpression | ESTree.CallExpression) {
+      if (!ownsFactories && isErrorConstructor(context, node.callee))
+        context.report({
+          node,
+          message: `Construct feature errors in ${file} and call a named factory.`
+        });
+    }
+
+    function checkClass(node: ESTree.Node & { superClass?: ESTree.Node | null }) {
+      if (node.superClass && isErrorConstructor(context, node.superClass))
+        context.report({ node, message: noSubclasses });
+    }
+
+    return {
+      Program(node) {
+        if (!ownsFactories) return;
+
+        const declarations = node.body.filter(
+          (statement) => statement.type !== 'ImportDeclaration'
+        );
+
+        if (declarations.length === 0) context.report({ node, message: factoryExports });
+
+        for (const statement of declarations) {
+          if (
+            statement.type !== 'ExportNamedDeclaration' ||
+            statement.declaration?.type !== 'FunctionDeclaration' ||
+            statement.declaration.async ||
+            statement.declaration.generator
+          )
+            context.report({ node: statement, message: factoryExports });
+        }
+      },
+      NewExpression: checkConstruction,
+      CallExpression: checkConstruction,
+      ClassDeclaration: checkClass,
+      ClassExpression: checkClass
+    };
+  }
+});

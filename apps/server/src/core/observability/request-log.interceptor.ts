@@ -6,8 +6,7 @@ import { tap } from 'rxjs';
 import { classifyError } from '../errors/classify-error.ts';
 
 /**
- * Logs each handled call with its duration and, on failure, its public failure kind. Payloads and
- * error messages from unknown causes stay out of the log.
+ * Logs each handled call with its duration and, on failure, its public failure kind and reason.
  */
 @Injectable()
 export class RequestLogInterceptor implements NestInterceptor {
@@ -22,8 +21,8 @@ export class RequestLogInterceptor implements NestInterceptor {
       tap({
         complete: () => this.logger.debug(`${name} ${elapsed()}ms`),
         error: (error: unknown) => {
-          const { kind } = classifyError(error);
-          const line = `${name} failed ${kind} ${elapsed()}ms`;
+          const { kind, reason } = classifyError(error);
+          const line = `${name} failed ${kind}${reason ? ` (${reason})` : ''} ${elapsed()}ms`;
 
           if (kind === 'internal')
             this.logger.error(line, error instanceof Error ? error.stack : undefined);

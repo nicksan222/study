@@ -1,7 +1,14 @@
 export type { Contract } from './contract.ts';
 export { contract } from './contract.ts';
 export type { ErrorKind, Failure } from './errors.ts';
-export { encodeFailure, errorKindSchema, isFailure, isRetryable, StudyError } from './errors.ts';
+export {
+  encodeFailure,
+  errorKindSchema,
+  failureReasonSchema,
+  isFailure,
+  isRetryable,
+  StudyError
+} from './errors.ts';
 export type {
   ChunkId,
   ContentSnapshotId,
@@ -760,6 +767,8 @@ export type { ThemeFile } from './themes/entities/theme-file.entity.ts';
 export { themeFileSchema } from './themes/entities/theme-file.entity.ts';
 export type { ThemeColorKey } from './themes/keys.ts';
 export { themeColorKeys } from './themes/keys.ts';
+export type { ThemeFailure } from './themes/theme-failure.ts';
+export { themeFailureSchema } from './themes/theme-failure.ts';
 export type { StudyClient } from './client.ts';
 export { createStudyClient, createStudyLink } from './client.ts';
 export type { AssistantToolName } from './ai/assistant-tools.ts';

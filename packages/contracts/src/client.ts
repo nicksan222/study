@@ -50,6 +50,7 @@ function studyErrorOf(error: unknown): unknown {
     return new StudyError(error.data.kind, error.data.message, {
       cause: error,
       retryAfterMs: error.data.retryAfterMs,
+      reason: error.data.reason,
       ...(error.data.resource ? { resource: error.data.resource } : {})
     });
 

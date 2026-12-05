@@ -44,7 +44,7 @@ function featureFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
   const extra = new RegExp(`^${kebab}\\.(?:controller|service|repository)\\.ts$`);
 
-  return own.test(rest) || extra.test(rest) || roleFolders.test(rest);
+  return rest === 'errors.ts' || own.test(rest) || extra.test(rest) || roleFolders.test(rest);
 }
 
 function sourceFile(path: string): boolean {
@@ -63,7 +63,7 @@ function sourceFile(path: string): boolean {
 
 const message =
   'Place server files in core/ or a feature folder with their role suffix: ' +
-  '<feature>.module.ts, *.controller|service|repository.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
+  '<feature>.module.ts, errors.ts, *.controller|service|repository.ts, agents/*.agent.ts, tools/*.tool.ts, ' +
   'workflows/*.workflow.ts, decoders/*.decoder.ts or support/*.ts; tests are *.spec.ts beside their file.';
 
 export default defineRule({

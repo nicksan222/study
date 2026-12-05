@@ -1,7 +1,9 @@
-/** Public failure kinds for database and system exceptions; unknown messages stay private while the cause is retained. */
+/** Public failure kinds for domain, Nest and system exceptions. Unknown messages stay private. */
 
-import { encodeFailure, StudyError } from '@study/contracts';
+import { ForbiddenException, HttpException } from '@nestjs/common';
+import { encodeFailure, failureReasonSchema, StudyError } from '@study/contracts';
 import type { ErrorKind, Failure } from '@study/contracts';
+import { z } from 'zod';
 
 const messages = {
   not_found: 'Requested resource was not found',
@@ -26,6 +28,16 @@ const kindByCode = new Map<string, ClassifiedKind>([
   ['ERR_OUT_OF_RANGE', 'invalid_input']
 ]);
 
+const kindByStatus: Partial<Record<number, ErrorKind>> = {
+  400: 'invalid_input',
+  401: 'auth',
+  403: 'auth',
+  404: 'not_found',
+  409: 'invalid_input',
+  429: 'rate_limited',
+  503: 'transient'
+};
+
 /** Bun SQLite extended result codes; anything else falls back to its primary code. */
 const kindBySqliteErrno = new Map<number, ClassifiedKind>([
   [5, 'transient'], // SQLITE_BUSY
@@ -46,8 +58,48 @@ function systemFailure(error: unknown): SystemFailure {
   return failure.code === undefined && cause.code?.startsWith('SQLITE_') ? cause : failure;
 }
 
+const nestReasonSchema = z.object({ error: failureReasonSchema });
+
+/** A built-in Nest exception whose description contains a public feature reason. */
+export function featureHttpFailure(
+  error: unknown
+): { failure: Failure; status: number } | undefined {
+  if (!(error instanceof HttpException)) return undefined;
+
+  const status = error.getStatus();
+  const parsed = nestReasonSchema.safeParse(error.getResponse());
+
+  if (status < 400 || status >= 600 || !parsed.success) return undefined;
+
+  const kind = kindByStatus[status] ?? 'internal';
+  const message = status < 500 ? error.message : serverFailureMessage(kind);
+
+  return { failure: { kind, reason: parsed.data.error, message, retryAfterMs: null }, status };
+}
+
+function serverFailureMessage(kind: ErrorKind): string {
+  return kind === 'transient' ? messages.transient : messages.internal;
+}
+
+function classifyHttpException(error: HttpException): Failure {
+  const declared = featureHttpFailure(error);
+
+  if (declared) return declared.failure;
+
+  if (error instanceof ForbiddenException)
+    return { kind: 'auth', message: 'This action is not allowed', retryAfterMs: null };
+
+  const status = error.getStatus();
+  const kind = kindByStatus[status] ?? 'internal';
+  const message = status < 500 ? error.message : serverFailureMessage(kind);
+
+  return { kind, message, retryAfterMs: null };
+}
+
 export function classifyError(error: unknown): Failure {
   if (error instanceof StudyError) return encodeFailure(error);
+
+  if (error instanceof HttpException) return classifyHttpException(error);
 
   const { code, errno } = systemFailure(error);
   const kind =
@@ -66,7 +118,9 @@ export function normalizeError(error: unknown): StudyError {
 
   return new StudyError(classified.kind, classified.message, {
     cause: error,
-    retryAfterMs: classified.retryAfterMs
+    retryAfterMs: classified.retryAfterMs,
+    resource: classified.resource,
+    reason: classified.reason
   });
 }
 
@@ -76,7 +130,8 @@ export function asStudyError(failure: Failure): StudyError {
 
   return new StudyError(failure.kind, failure.message, {
     retryAfterMs: failure.retryAfterMs,
-    resource: failure.resource
+    resource: failure.resource,
+    reason: failure.reason
   });
 }
 

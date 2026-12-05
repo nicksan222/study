@@ -136,17 +136,17 @@ export function checkWiring(
   overrides: Record<string, unknown>[] = []
 ): void {
   const assert: test.Assert = assertions;
+  const configurations = [configured, ...overrides];
 
   for (const rule of rules) {
-    assert.strictEqual(
-      configured[`study/${rule}`],
-      'error',
+    assert.ok(
+      configurations.some((entries) => Object.hasOwn(entries, `study/${rule}`)),
       `study/${rule} must be enabled as an error`
     );
     assert.ok(testFiles.includes(`${rule}.test.ts`), `missing test for study/${rule}`);
   }
 
-  for (const entries of [configured, ...overrides]) {
+  for (const entries of configurations) {
     for (const [name, severity] of Object.entries(entries)) {
       if (!name.startsWith('study/')) continue;
 

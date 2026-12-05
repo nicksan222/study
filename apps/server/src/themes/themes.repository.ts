@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { ThemeFile, ThemePage, ThemePageInput } from '@study/contracts';
 import { themeFileSchema } from '@study/theme';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq, gt, preferences, sql, themes } from '../core/database/index.ts';
+import { readOnlyTheme, themeNotFound, themeWriteConflict } from './errors.ts';
 
 const selectedTheme = and(eq(preferences.scope, 'theme'), eq(preferences.key, 'selected'));
 
@@ -14,7 +14,7 @@ export class ThemesRepository {
   theme(tx: Transaction, id: string): ThemeFile {
     const row = this.find(tx, id);
 
-    if (!row) throw new StudyError('not_found', 'Theme not found');
+    if (!row) throw themeNotFound();
 
     return row.definition;
   }
@@ -56,7 +56,7 @@ export class ThemesRepository {
           .get()
       : insert.onConflictDoNothing().returning().get();
 
-    if (!row) throw new StudyError('invalid_input', 'Theme already exists or is protected');
+    if (!row) throw themeWriteConflict();
 
     return row.definition;
   }
@@ -64,9 +64,9 @@ export class ThemesRepository {
   delete(tx: Transaction, id: string): void {
     const row = this.find(tx, id);
 
-    if (!row) throw new StudyError('not_found', 'Theme not found');
+    if (!row) throw themeNotFound();
 
-    if (row.builtin) throw new StudyError('invalid_input', 'Built-in theme is read-only');
+    if (row.builtin) throw readOnlyTheme();
 
     tx.orm.delete(themes).where(eq(themes.id, id)).run();
   }

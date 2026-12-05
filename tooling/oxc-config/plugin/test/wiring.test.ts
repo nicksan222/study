@@ -25,6 +25,7 @@ test.unit.stable(
     assert.throws(() =>
       checkWiring({ assert }, rules, configured, ['alpha.test.ts'], [{ 'study/unknown': 'error' }])
     );
+    assert.doesNotThrow(() => checkWiring({ assert }, rules, {}, ['alpha.test.ts'], [configured]));
     assert.doesNotThrow(() => checkWiring({ assert }, rules, configured, ['alpha.test.ts']));
   }
 );

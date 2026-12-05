@@ -14,6 +14,7 @@ test.unit.stable(
       'apps/server/src/core/database/database.service.ts': 'export {};',
       'apps/server/src/core/rpc/contract.decorator.ts': 'export {};',
       'apps/server/src/notes/notes.module.ts': 'export {};',
+      'apps/server/src/notes/errors.ts': 'export function noteNotFound() {}',
       'apps/server/src/notes/notes.repository.ts': 'export {};',
       'apps/server/src/notes/notes.service.spec.ts': 'export {};',
       'apps/server/src/notes/note-assistant.controller.ts': 'export {};',

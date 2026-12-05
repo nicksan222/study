@@ -1,8 +1,8 @@
 import { color as parseColor } from '@csstools/css-color-parser';
 import { parseComponentValue } from '@csstools/css-parser-algorithms';
 import { tokenize } from '@csstools/css-tokenizer';
-import { themeFileSchema as themeFileShape } from '@study/contracts';
-import type { ThemeColorKey } from '@study/contracts';
+import { StudyError, themeFileSchema as themeFileShape } from '@study/contracts';
+import type { ThemeColorKey, ThemeFailure } from '@study/contracts';
 import type { z } from 'zod';
 
 function isCssColor(color: string | undefined): boolean {
@@ -118,8 +118,6 @@ function copyTheme(theme: ThemeDefinition): ThemeDefinition {
   return { colors: { ...theme.colors }, light: { ...theme.light }, dark: { ...theme.dark } };
 }
 
-export class ThemeFileError extends Error {}
-
 export function parseTheme(json: string): ThemeFile {
   try {
     if (json.length > 65536) throw new RangeError('Theme file is too large');
@@ -132,7 +130,10 @@ export function parseTheme(json: string): ThemeFile {
       })
     );
   } catch (cause) {
-    throw new ThemeFileError('Invalid theme file', { cause });
+    throw new StudyError('invalid_input', 'Invalid theme file', {
+      cause,
+      reason: 'themes.invalid_file' satisfies ThemeFailure['reason']
+    });
   }
 }
 

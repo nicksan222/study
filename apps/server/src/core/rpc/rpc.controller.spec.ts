@@ -1,5 +1,7 @@
 import 'reflect-metadata';
+import { Controller, Get, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
@@ -11,9 +13,31 @@ import { z } from 'zod';
 
 import { RpcRouterService } from './rpc-router.service.ts';
 import { RpcController } from './rpc.controller.ts';
+import { StudyErrorFilter } from './study-error.filter.ts';
+
+const errors = {
+  missing: () => new NotFoundException('Missing resource'),
+  internal: () => new InternalServerErrorException('Private detail')
+};
+
+@Controller('errors')
+class ErrorController {
+  @Get('missing')
+  missing() {
+    throw errors.missing();
+  }
+
+  @Get('internal')
+  internal() {
+    throw errors.internal();
+  }
+}
 
 const router = {
   wire: {
+    fail: os.input(z.enum(['missing', 'internal'])).handler(({ input }) => {
+      throw errors[input]();
+    }),
     echo: os
       .input(z.object({ bytes: z.instanceof(Uint8Array), id: z.bigint() }))
       .handler(({ input }) => input),
@@ -35,25 +59,46 @@ let app: INestApplication;
 
 let client: RouterClient<typeof router>;
 
+let url: string;
+
 beforeAll(async () => {
   const module = await Test.createTestingModule({
-    controllers: [RpcController],
-    providers: [{ provide: RpcRouterService, useValue: { build: () => router } }]
+    controllers: [RpcController, ErrorController],
+    providers: [
+      { provide: RpcRouterService, useValue: { build: () => router } },
+      { provide: APP_FILTER, useClass: StudyErrorFilter }
+    ]
   }).compile();
 
   app = module.createNestApplication({ bodyParser: false, logger: false });
   await app.listen(0, '127.0.0.1');
   const { port } = app.getHttpServer().address() as { port: number };
 
+  url = `http://127.0.0.1:${port}`;
   client = createORPCClient(
     new RPCLink({
-      url: `http://127.0.0.1:${port}${rpcPath}`,
+      url: url + rpcPath,
       customJsonSerializers: wireJsonSerializers
     })
   );
 });
 
 afterAll(() => app.close());
+
+test.each([
+  ['missing', 404, 'not_found', 'Missing resource'],
+  ['internal', 500, 'internal', 'Operation failed']
+] as const)(
+  'maps %s exceptions consistently over HTTP and oRPC',
+  async (input, status, kind, message) => {
+    const failure = { kind, message, retryAfterMs: null };
+    const response = await fetch(url + '/errors/' + input);
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toStrictEqual(failure);
+    await expect(client.wire.fail(input)).rejects.toMatchObject({ status, data: failure });
+  }
+);
 
 test('bytes and bigints cross the HTTP route unchanged', async () => {
   const bytes = Uint8Array.from([0, 1, 127, 128, 255]);

@@ -200,6 +200,10 @@ export const lint = {
       }
     },
     {
+      files: ['**/apps/server/src/themes/**/*.ts'],
+      rules: { 'study/feature-errors': 'error' }
+    },
+    {
       files: ['**/apps/server/**/*.{ts,tsx}'],
       rules: {
         'react/rules-of-hooks': 'off',

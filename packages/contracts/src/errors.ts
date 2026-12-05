@@ -22,9 +22,18 @@ const failureResourceSchema = z.enum(['ai_capacity', 'note_practice_evidence']);
 
 type FailureResource = z.infer<typeof failureResourceSchema>;
 
+const reasonSegmentSchema = z.string().regex(/^[a-z][a-z0-9_-]*$/);
+
+export const failureReasonSchema = z.templateLiteral([
+  reasonSegmentSchema,
+  '.',
+  reasonSegmentSchema
+]);
+
 export const failureSchema = z.object({
   kind: errorKindSchema,
   resource: failureResourceSchema.optional(),
+  reason: failureReasonSchema.optional(),
   message: z.string(),
   retryAfterMs: z.number().nullable()
 });
@@ -36,6 +45,7 @@ export function encodeFailure(failure: Failure): Failure {
   return failureSchema.parse({
     kind: failure.kind,
     ...(failure.resource ? { resource: failure.resource } : {}),
+    ...(failure.reason ? { reason: failure.reason } : {}),
     message: failure.message,
     retryAfterMs: failure.retryAfterMs
   });
@@ -49,15 +59,23 @@ export class StudyError extends Error {
   readonly kind: ErrorKind;
   readonly retryAfterMs: number | null;
   declare readonly resource?: FailureResource;
+  declare readonly reason?: Failure['reason'];
 
   constructor(
     kind: ErrorKind,
     message: string,
-    options?: { cause?: unknown; retryAfterMs?: number | null; resource?: FailureResource }
+    options?: {
+      cause?: unknown;
+      retryAfterMs?: number | null;
+      resource?: FailureResource;
+      reason?: Failure['reason'];
+    }
   ) {
     super(message, { cause: options?.cause });
 
     if (options?.resource) this.resource = options.resource;
+
+    if (options?.reason) this.reason = options.reason;
 
     this.name = 'StudyError';
     this.kind = kind;

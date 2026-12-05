@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   SelectThemeInput,
   ThemeFile,
@@ -14,14 +13,6 @@ import { BackupParticipant } from '../core/backups/backup-participant.decorator.
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { ThemesRepository } from './themes.repository.ts';
-
-function parse(json: string): ThemeFile {
-  try {
-    return parseTheme(json);
-  } catch (error) {
-    throw new StudyError('invalid_input', 'Invalid theme file', { cause: error });
-  }
-}
 
 /** Owns theme import, editing, deletion and selection. */
 @BackupParticipant()
@@ -45,13 +36,13 @@ export class ThemesService {
   }
 
   importTheme({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parse(json);
+    const theme = parseTheme(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, false));
   }
 
   save({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parse(json);
+    const theme = parseTheme(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, true));
   }

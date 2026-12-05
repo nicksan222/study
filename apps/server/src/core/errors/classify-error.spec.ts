@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { encodeFailure, StudyError } from '@study/contracts';
 import { describe, expect, test } from 'vite-plus/test';
 
@@ -55,6 +56,23 @@ describe('classifyError', () => {
     expect(classifyError(new Error('wrapped', { cause: new Error('opaque') })).kind).toBe(
       'internal'
     );
+  });
+
+  test('a declared Nest failure keeps its reason and cause while redacting the response', () => {
+    const cause = new Error('private upstream failure');
+    const exception = new ServiceUnavailableException('private upstream detail', {
+      cause,
+      description: 'example.upstream_unavailable'
+    });
+
+    expect(exception.cause).toBe(cause);
+    expect(exception.stack).toContain('ServiceUnavailableException');
+    expect(classifyError(exception)).toStrictEqual({
+      kind: 'transient',
+      reason: 'example.upstream_unavailable',
+      message: 'Operation temporarily unavailable',
+      retryAfterMs: null
+    });
   });
 
   test('typed failures become StudyError instances without losing public fields', () => {

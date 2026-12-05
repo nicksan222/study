@@ -18,6 +18,7 @@ import { APICallError } from 'ai';
 import type { UIMessageChunk } from 'ai';
 
 import { Clock } from '../clock/clock.service.ts';
+import { featureHttpFailure } from '../errors/classify-error.ts';
 import { traceDetail } from '../observability/trace.ts';
 import { UsageService } from '../observability/usage.service.ts';
 import { AdmissionService } from './admission.service.ts';
@@ -495,6 +496,14 @@ function studyCause(error: unknown, depth = 0): StudyError | undefined {
   if (depth > 8 || !error || typeof error !== 'object') return undefined;
 
   if (error instanceof StudyError) return error;
+
+  const declared = featureHttpFailure(error);
+
+  if (declared) {
+    const { failure } = declared;
+
+    return new StudyError(failure.kind, failure.message, { ...failure, cause: error });
+  }
 
   if (error instanceof AiModelError) {
     for (const { error: attempt } of error.attempts.toReversed()) {

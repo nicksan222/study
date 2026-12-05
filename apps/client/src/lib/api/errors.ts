@@ -8,6 +8,7 @@ export function toStudyError(cause: unknown): StudyError {
     return new StudyError(cause.kind, cause.message, {
       cause,
       retryAfterMs: cause.retryAfterMs,
+      reason: cause.reason,
       ...(cause.resource ? { resource: cause.resource } : {})
     });
 
