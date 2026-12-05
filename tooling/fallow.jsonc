@@ -35,6 +35,43 @@
     "stale-suppressions": "error",
     "require-suppression-reason": "error"
   },
+  "usedClassMembers": [
+    // The Nest worker invokes run through the workflow runner contract.
+    { "implements": "WorkflowRunner", "members": ["run"] },
+    // Nest's worker calls these through the registered SQLite WorkflowStore interface.
+    {
+      "implements": "WorkflowStore",
+      "members": [
+        "create",
+        "createInTransaction",
+        "get",
+        "list",
+        "requestCancel",
+        "reopen",
+        "delete",
+        "signal",
+        "signalInTransaction",
+        "signals",
+        "purge",
+        "saveSchedule",
+        "getSchedule",
+        "listSchedules",
+        "deleteSchedule",
+        "claimSchedules",
+        "writeSchedule",
+        "claim",
+        "renew",
+        "write"
+      ]
+    },
+    // The model provider SDK consumes this protocol through the ModelV4 interface.
+    {
+      "implements": "ModelV4",
+      "members": ["specificationVersion", "provider", "supportedUrls", "doGenerate"]
+    },
+    // AgentRunner reads the name through the Agent base class.
+    { "extends": "TransformSuggestionAgent", "members": ["name"] }
+  ],
   // Complexity ceilings fail the gate; unit size is an advisory report.
   // CRAP needs measured coverage, so its estimate does not gate this repository.
   "health": {
@@ -49,9 +86,8 @@
     "minTokens": 50,
     "minLines": 5,
     "minOccurrences": 2,
-    // The 51-token open-answer join belongs to two independent feature stores.
-    // Sharing it would expose a private store or move domain queries into @study/db.
-    // This exact content/count exception expires if either query or copy count changes.
+    // The open-answer join belongs to two independent feature repositories.
+    // The exception expires if either query or the number of copies changes.
     "ignoredClones": ["dup:328fd34f:2"]
   },
   "boundaries": {
@@ -61,14 +97,13 @@
         // Public fixture facets are test code; Oxlint prohibits production imports.
         "patterns": [
           "**/*.test.*",
-          "**/*.spec.ts",
+          "**/*.spec.{ts,tsx}",
           "**/*.e2e-spec.ts",
           "**/test/**",
           "**/tests/**",
+          "apps/server/src/core/workflows/testing/**",
           "packages/testing/**",
-          "packages/db/src/testing.ts",
-          "packages/contracts/src/testing.ts",
-          "packages/contracts/src/react-testing.ts"
+          "packages/db/src/testing.ts"
         ]
       },
       {
@@ -237,13 +272,17 @@
   "entry": [
     // The speech worker is spawned by path.
     "apps/server/src/core/speech/speech-worker.ts",
+    // Angular DevKit loads the TypeScript preload and each factory named in collection.json.
+    "tooling/nest-schematics/nest-typescript.preload.ts",
+    "tooling/nest-schematics/agent/index.ts",
+    "tooling/nest-schematics/repository/index.ts",
+    "tooling/nest-schematics/tool/index.ts",
+    "tooling/nest-schematics/workflow/index.ts",
     "packages/localization/test/api.types.ts",
     "packages/testing/test/api.types.ts",
     "packages/testing/test/vitest.types.ts",
     // Compile-only fixture boundaries are checked by their environment-specific tsconfigs.
-    "apps/server/test/testing/scenarios.types.ts",
     "apps/client/test/e2e/harness/fixtures.types.ts",
-    "apps/server/test/testing/automatic-fixture-scenario.ts",
     "tooling/testing/integrations/run.ts",
     // Explicit opt-in real speech integration runner; models are supplied by the caller.
     "tooling/testing/voice/native.integration.ts"
@@ -257,8 +296,24 @@
       // Test runners consume these default exports as fixture configuration and global setup.
       "configPatterns": [
         "apps/client/playwright.config.ts",
-        "apps/server/test/testing/automatic-fixture.config.ts",
         "apps/client/test/e2e/harness/preflight.ts"
+      ]
+    },
+    {
+      "name": "study-server-test-environment",
+      "enablers": ["vite-plus"],
+      // Vite loads this custom environment through its test project configuration.
+      "configPatterns": ["apps/server/test/testing/dom-environment.ts"]
+    },
+    {
+      "name": "study-nest-schematics",
+      "enablers": ["@nestjs/schematics"],
+      // Angular DevKit resolves these factory exports from collection.json.
+      "usedExports": [
+        {
+          "pattern": "tooling/nest-schematics/{agent,tool,workflow,repository}/index.ts",
+          "exports": ["main"]
+        }
       ]
     }
   ]

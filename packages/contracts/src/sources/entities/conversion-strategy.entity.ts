@@ -9,5 +9,3 @@ export const conversionStrategySchema = z.object({
 });
 
 export type ConversionStrategy = z.infer<typeof conversionStrategySchema>;
-
-export const textConversionOutputSchema = z.string().min(1).max(100000);

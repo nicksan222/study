@@ -1,5 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { errorKindSchema, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
@@ -10,7 +10,7 @@ import { NotesService } from '../notes.service.ts';
 /** Stops every run that carried the deleted note's content, then settles the deletion. */
 @StartsOn('NoteDeletionRequested', { subscription: 'notes/deletion' })
 @Workflow('notes.deletion')
-export class NoteDeletionWorkflow {
+export class NoteDeletionWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly notes: NotesService,
     private readonly control: WorkflowControlService

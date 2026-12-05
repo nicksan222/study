@@ -67,7 +67,7 @@ test.unit.beforeEach(({ vi }) => {
 function execution(overrides: Partial<Execution> = {}): Execution {
   return {
     id: executionIdSchema.parse('ingestion'),
-    workflow: 'source-ingestion/v1',
+    workflow: 'sources.ingestion',
     correlationId: 'request-1',
     status: 'completed',
     outcome: 'failure',
@@ -179,7 +179,7 @@ test.unit.stable(
 
     rpc.processing.mockReturnValue(processing('request-1'));
     rpc.executions.mockResolvedValue({
-      items: [execution({ workflow: 'conversation-attachment-wake/v1' })],
+      items: [execution({ workflow: 'notes.question' })],
       next: null
     });
     const view = renderHook(() => useSourceProcessingExecution(source), {

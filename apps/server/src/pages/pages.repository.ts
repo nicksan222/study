@@ -31,10 +31,11 @@ import type { z } from 'zod';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { impactToken, intentHash } from './decoders/intent.decoder.ts';
+import { impactToken } from '../core/database/impact-token.ts';
+import { parseStored as decodeStored } from '../core/workflows/schema-json.service.ts';
+import { intentHash } from './decoders/intent.decoder.ts';
 import { validRange } from './decoders/range.decoder.ts';
 import {
-  decodeStored,
   decodeTransformReport,
   decodeTransformRequest,
   encodeTransformReport,
@@ -1551,16 +1552,16 @@ const transformIntentSchema = c.storedTransformRequestSchema.extend({
   instruction: c.transformSnapshotSchema.shape.instruction
 });
 
-export type TransformIntent = z.infer<typeof transformIntentSchema>;
+type TransformIntent = z.infer<typeof transformIntentSchema>;
 
-export type TransformChange = {
+type TransformChange = {
   requestId: string;
   eventId?: string;
   cancel: boolean;
   errorKind: TransformSnapshot['errorKind'];
 };
 
-export type TransformMergeQuery = {
+type TransformMergeQuery = {
   projectId?: ProjectId;
   studyNotes?: boolean;
   pending: boolean;
@@ -1669,7 +1670,7 @@ function pageTransforms(ctx: StoreContext) {
       throw new StudyError('invalid_input', 'Page result differs from its publication receipt');
 
     if (existing.cancelled || existing.eventId !== value.generationEventId)
-      throw new StudyError('cancelled', 'Page generation is no longer active');
+      throw new StudyError('cancelled', 'Page generation is inactive');
 
     if (existing.resultVersionId !== null && existing.resultVersionId !== value.versionId)
       throw new StudyError('invalid_input', 'Page generation already published');

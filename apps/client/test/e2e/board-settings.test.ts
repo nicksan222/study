@@ -342,6 +342,13 @@ test.browser.stable(
       .getByText(copy['workspace.state.running'], { exact: true });
 
     await choose(copy.AiActivityTitle);
+
+    for (const name of [copy.AgentRunTitle, copy['workspace.task.conversation-question']]) {
+      await expect(dialog.getByRole('button', { name, exact: true })).toContainText(
+        copy['workspace.state.completed']
+      );
+    }
+
     await dialog
       .getByRole('searchbox', { name: copy.SearchSettings, exact: true })
       .scrollIntoViewIfNeeded();
@@ -420,7 +427,7 @@ test.browser.stable(
     );
 
     await choose(copy.WorkspaceWritingTitle);
-    const rejected = rejectWorkspacePreferenceWrites();
+    const rejected = await rejectWorkspacePreferenceWrites();
 
     // Retyping the saved interval submits it again, so the board's "still 3 seconds" is literal.
     await interval.fill('');
@@ -449,7 +456,7 @@ test.browser.stable(
       });
     }
 
-    rejected[Symbol.dispose]();
+    await rejected[Symbol.asyncDispose]();
     await retry.click();
     await expect(failure).toHaveCount(0);
     await expect(interval).toHaveAttribute('aria-invalid', 'false');

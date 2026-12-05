@@ -1,11 +1,5 @@
 import { z } from 'zod';
 
-export const visionTranscriptionInputSchema = z.object({
-  prompt: z.string(),
-  data: z.instanceof(Uint8Array),
-  mediaType: z.string()
-});
-
 export const visionTranscriptionOutputSchema = z.object({
   pages: z.array(
     z.object({

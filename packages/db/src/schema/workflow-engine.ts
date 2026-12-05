@@ -60,7 +60,11 @@ export const workflow_instances = defineTable(role)(
   },
   (t) => [
     index('workflow_instances_due_idx').on(t.status, t.wake_at),
-    index('workflow_instances_order_idx').on(t.created_at, t.id),
+    index('workflow_instances_admission_idx').on(t.created_at),
+    index('workflow_instances_correlation_idx').on(
+      sql`json_extract(${t.input}, '$.event.correlationId')`,
+      t.created_at
+    ),
     index('workflow_instances_finished_idx').on(t.updated_at, t.id),
     index('workflow_instances_parent_idx').on(t.parent_id),
     index('workflow_instances_schedule_idx').on(t.schedule_id),

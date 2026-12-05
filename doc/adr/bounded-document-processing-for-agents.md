@@ -95,7 +95,7 @@ final quotations and ranges must validate against the exact original inputs.
 
 ### Official durable execution and publication
 
-Use native Effect Workflow and typed Activity results for the plan, mapped
+Use NestJS Workflows and typed step results for the plan, mapped
 pieces, and reductions. Do not add a parallel job, checkpoint, or recovery store.
 Stable names include a feature namespace and processing-policy version.
 Completed pieces must survive restart and outer-operation retries without being

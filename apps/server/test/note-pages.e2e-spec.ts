@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { AGENT_INVOCATIONS } from '../src/core/ai/agent-invocations.tokens.ts';
 import { OutboxDispatcher } from '../src/core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../src/core/workflows/workflow-control.service.ts';
+import { ItalianTitleSuggestionAgent } from '../src/notes/agents/transform-suggestion.agent.ts';
 import { NoteContextService } from '../src/notes/note-context.service.ts';
 import { NotesService } from '../src/notes/notes.service.ts';
 import { PageTransformAgent } from '../src/pages/agents/page-transform.agent.ts';
@@ -48,10 +49,19 @@ const cite = { name: 'sources', params: { query: 'mitosis' } };
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
-async function open() {
+async function open(signedIn = false) {
   const ai = createAiMock();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
+    account: signedIn
+      ? {
+          subject: 'learner',
+          clientId: 'client',
+          email: 'learner@example.com',
+          sharing: true,
+          refreshToken: 'refresh'
+        }
+      : undefined,
     overrides: [{ provide: AGENT_INVOCATIONS, useValue: ai.runtime }]
   });
 
@@ -85,7 +95,7 @@ async function requestNoteTransform(
 ): Promise<{ request: TransformSnapshot; prompt: string; baseVersionId: PageVersionId }> {
   const note = notes.create({ title: 'Lecture' });
 
-  notes.postMessage({ noteId: note.id, text: 'Remember the cell cycle' });
+  notes.saveBody({ noteId: note.id, expectedVersionId: null, text: 'Remember the cell cycle' });
   const page = pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
@@ -119,13 +129,59 @@ afterEach(async () => {
 });
 
 describe('note-driven Pages', () => {
+  test('returns and reuses an Italian title suggestion over RPC', async () => {
+    const { ai, app, notes } = await open(true);
+    const note = notes.create({ title: 'Cellule' });
+
+    notes.saveBody({ noteId: note.id, expectedVersionId: null, text: 'Le cellule si dividono.' });
+    const input = {
+      noteId: note.id,
+      intentKey: crypto.randomUUID(),
+      field: 'title',
+      language: 'italian'
+    } as const;
+
+    ai.next(app.get(ItalianTitleSuggestionAgent), {
+      input: {
+        prompt: JSON.stringify({
+          messages: [{ role: 'user', text: 'Le cellule si dividono.' }],
+          sources: []
+        })
+      },
+      output: 'Divisione cellulare'
+    });
+
+    await expect(app.client.notes.suggestTransformField(input)).resolves.toBe(
+      'Divisione cellulare'
+    );
+    await expect(app.client.notes.suggestTransformField(input)).resolves.toBe(
+      'Divisione cellulare'
+    );
+    expect(notes.get({ id: note.id }).title).toBe('Cellule');
+    ai.verify();
+  });
+
+  test('requires a ChatGPT account to suggest a transformation field', async () => {
+    const { app, notes } = await open();
+    const note = notes.create({ title: 'Cells' });
+
+    await expect(
+      app.client.notes.suggestTransformField({
+        noteId: note.id,
+        field: 'title',
+        language: 'english',
+        intentKey: crypto.randomUUID()
+      })
+    ).rejects.toMatchObject({ kind: 'auth' });
+  });
+
   test('publishes study notes from a captured notebook through Pages', async () => {
     const opened = await open();
     const { ai, app, notes, pages, projects } = opened;
     const biology = projects.create({ name: 'Biology' });
     const note = notes.create({ title: 'Cells', project: biology.id });
 
-    notes.postMessage({ noteId: note.id, text: 'Ribosomes build proteins' });
+    notes.saveBody({ noteId: note.id, expectedVersionId: null, text: 'Ribosomes build proteins' });
     const evidence = notes.captureStudyEvidence({ noteId: note.id, projectId: biology.id });
     const input = {
       key: crypto.randomUUID(),

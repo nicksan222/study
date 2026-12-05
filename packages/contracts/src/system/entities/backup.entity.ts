@@ -13,8 +13,6 @@ export type BackupId = z.infer<typeof backupIdSchema>;
 
 export const restoreTokenSchema = uuid().brand<'RestoreToken'>();
 
-export type RestoreToken = z.infer<typeof restoreTokenSchema>;
-
 export const backupDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const backupScopeSchema = z.object({
@@ -48,8 +46,7 @@ export const backupManifestSchema = z.object({
   bytes: z.int().min(1).max(MAX_BACKUP_BYTES),
   scope: backupScopeSchema,
   credentials: z.literal('excluded'),
-  nativeWork: z.literal('preserved'),
-  compatibility: z.literal('exact-schema')
+  nativeWork: z.literal('preserved')
 });
 
 export type BackupManifest = z.infer<typeof backupManifestSchema>;
@@ -68,7 +65,7 @@ export const restorePreviewSchema = z.object({
 
 export type RestorePreview = z.infer<typeof restorePreviewSchema>;
 
-export const restoreStates = [
+const restoreStates = [
   'idle',
   'restart-required',
   'applied',

@@ -89,7 +89,6 @@ function MaterialInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
-  const { t, count } = useI18n();
   const extraction = useQuery(
     orpc.sources.currentExtraction.queryOptions({ input: { id: source.id } })
   );
@@ -97,20 +96,14 @@ function MaterialInput({
   const current = extraction.data;
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);
   const ready = current?.document.blocks.some((block) => hasTextualContent(block.content));
-  const pages = current?.document.meta.pageCount;
-  const kind = t(`sourceKind.${source.kind}`);
   const Icon = sourceIcons[source.kind];
-  const description = extraction.isPending
-    ? t('LoadingStudy')
-    : ready
-      ? [
-          kind,
-          ...(pages ? [count('page', Number(pages))] : []),
-          t('PracticeMaterialTextExtracted')
-        ].join(' · ')
-      : job.status === 'queued' || job.status === 'running'
-        ? t('PracticeMaterialExtracting')
-        : `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
+  const description = useMaterialDescription(
+    source.kind,
+    extraction.isPending,
+    ready,
+    current?.document.meta.pageCount,
+    job.status
+  );
 
   return (
     <Settings.ToggleRow
@@ -142,4 +135,31 @@ function MaterialInput({
       }}
     />
   );
+}
+
+function useMaterialDescription(
+  sourceKind: Source['kind'],
+  loading: boolean,
+  ready: boolean | undefined,
+  pages: number | null | undefined,
+  status: ReturnType<typeof useExtractionJob>['status']
+): string {
+  const { t, count } = useI18n();
+  const kind = t(`sourceKind.${sourceKind}`);
+
+  if (loading) return t('LoadingStudy');
+
+  if (ready) {
+    const description = [kind];
+
+    if (pages) description.push(count('page', pages));
+
+    description.push(t('PracticeMaterialTextExtracted'));
+
+    return description.join(' · ');
+  }
+
+  if (status === 'queued' || status === 'running') return t('PracticeMaterialExtracting');
+
+  return `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
 }

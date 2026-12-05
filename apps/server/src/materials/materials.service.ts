@@ -56,6 +56,7 @@ import { AgentRunner } from '../core/ai/agent-runner.service.ts';
 import { ContextPreparationService } from '../core/ai/context-preparation/context-preparation.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { impactToken } from '../core/database/impact-token.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
@@ -66,7 +67,6 @@ import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
-import { impactToken } from './codecs/impact-token.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
 import { MaterialsRepository } from './materials.repository.ts';
@@ -125,34 +125,40 @@ const comparableQuestion = (question: string) =>
     .trimEnd()
     .toLowerCase();
 
-/** The turn kinds each step accepts; anything else is an unusable model answer. */
-function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult {
-  if (step.kind === 'start') {
-    if (next.kind === 'opening' || next.kind === 'unavailable') return next;
+function expectedExamContinuation(
+  step: Extract<ExamStep, { kind: 'answer' | 'finish' }>,
+  next: WrittenExamResult
+): boolean {
+  if (next.kind === 'summary')
+    return next.understood ? step.history.length >= 2 : step.kind === 'finish';
 
-    throw new UnexpectedExamTurn();
-  }
-
-  if (step.kind === 'hint') {
-    if (next.kind === 'hint') return next;
-
-    throw new UnexpectedExamTurn();
-  }
-
-  if (next.kind === 'summary') {
-    if (next.understood ? step.history.length >= 2 : step.kind === 'finish') return next;
-
-    throw new UnexpectedExamTurn();
-  }
-
-  if (step.kind !== 'answer' || next.kind !== 'question') throw new UnexpectedExamTurn();
+  if (step.kind !== 'answer' || next.kind !== 'question') return false;
 
   const question = comparableQuestion(next.question);
 
-  if (step.history.some((turn) => comparableQuestion(turn.question) === question))
-    throw new UnexpectedExamTurn();
+  return !step.history.some((turn) => comparableQuestion(turn.question) === question);
+}
+
+function expectedExamTurn(step: ExamStep, next: WrittenExamResult): boolean {
+  if (step.kind === 'start') return next.kind === 'opening' || next.kind === 'unavailable';
+
+  if (step.kind === 'hint') return next.kind === 'hint';
+
+  return expectedExamContinuation(step, next);
+}
+
+/** The turn kinds each step accepts; anything else is an unusable model answer. */
+function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult {
+  if (!expectedExamTurn(step, next)) throw new UnexpectedExamTurn();
 
   return next;
+}
+
+function requestedExamStep(step: ExamStep): ExamStep {
+  if (step.kind === 'answer' && step.history.length === writtenExamTurnLimit)
+    return { ...step, kind: 'finish' };
+
+  return step;
 }
 
 @Injectable()
@@ -658,7 +664,7 @@ export class MaterialsService implements NoteMaterialLinks {
   // Written exam
 
   /** Runs one exam turn over the selected exact inputs; the transcript is never stored. */
-  async writtenExam(input: WrittenExamInput): Promise<WrittenExamResult> {
+  async writtenExam(input: WrittenExamInput, signal?: AbortSignal): Promise<WrittenExamResult> {
     const { projectId, inputs, step } = input;
 
     if (step.kind === 'hint' && step.current.hint !== undefined)
@@ -687,6 +693,7 @@ export class MaterialsService implements NoteMaterialLinks {
         WrittenExamAgent,
         { step: request, evidence: shown },
         {
+          signal,
           maxRetries: 0,
           recordInput: false,
           searchSources: (query) => {
@@ -702,10 +709,7 @@ export class MaterialsService implements NoteMaterialLinks {
 
       return next;
     };
-    const request: ExamStep =
-      step.kind === 'answer' && step.history.length === writtenExamTurnLimit
-        ? { ...step, kind: 'finish' }
-        : step;
+    const request = requestedExamStep(step);
 
     if (request.kind === 'finish') {
       const recap = async () => examResult(request, await run(request, evidence));

@@ -50,7 +50,7 @@ export class WorkflowRetirementService {
       state.entry.attempts !== attempt ||
       state.entry.wakeAt != null
     )
-      throw new StudyError('cancelled', 'Workflow publication is no longer active');
+      throw new StudyError('cancelled', 'Workflow publication is inactive');
   }
 
   isRetired(tx: Transaction, instanceId: string): boolean {
@@ -58,7 +58,7 @@ export class WorkflowRetirementService {
   }
 
   /**
-   * Retires `eventTypes` of each correlation: their events are no longer delivered or accepted,
+   * Retires `eventTypes` of each correlation: their events stop delivery and acceptance,
    * and the runs they started are fenced. Returns every retired run of the correlations, which
    * the caller terminates after commit with `WorkflowControlService.terminate`.
    */

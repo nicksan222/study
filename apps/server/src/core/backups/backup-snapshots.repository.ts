@@ -73,7 +73,7 @@ export async function withSnapshot<A>(path: string, use: (snapshot: Snapshot) =>
 
 /** What backups read from the application connection. */
 @Injectable()
-export class BackupSnapshotsStore {
+export class BackupSnapshotsRepository {
   constructor(private readonly db: Db) {}
 
   get path(): string {

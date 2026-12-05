@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { WorkflowStatus } from '@nestjs/workflows';
 import {
   agentProgressLimit,
   agentToolProgressSchema,
@@ -25,6 +24,7 @@ import { z } from 'zod';
 import type { Transaction } from '../database/database.service.ts';
 import type { AgentRunOwner } from './agent-progress.service.ts';
 import { parseStored, stringify } from './schema-json.service.ts';
+import { executionStatusOf } from './workflow-records.ts';
 
 export const toolsSchema = z.array(agentToolProgressSchema);
 
@@ -39,23 +39,6 @@ export interface AgentRunRecord {
   readonly usage: { readonly input: number; readonly output: number; readonly requests: number };
 }
 
-function executionStatusOf(status: WorkflowStatus, cancelRequested: boolean): ExecutionStatus {
-  switch (status) {
-    case 'pending':
-    case 'running':
-    case 'compensating':
-      return cancelRequested ? 'cancelling' : 'running';
-    case 'suspended':
-      return cancelRequested ? 'cancelling' : 'suspended';
-    case 'cancelled':
-      return 'cancelled';
-    case 'completed':
-    case 'failed':
-    case 'compensation_failed':
-      return 'completed';
-  }
-}
-
 function toolsAfter(
   stored: string,
   event: Extract<AgentUpdate, { type: 'tool-start' | 'tool-finish' }>,
@@ -64,28 +47,38 @@ function toolsAfter(
   const tools: AgentToolProgress[] = parseStored(toolsSchema, stored);
   const index = tools.findIndex((tool) => tool.toolCallId === event.toolCallId);
   const existing = tools[index];
-  const tool: AgentToolProgress = {
-    ...existing,
-    toolCallId: event.toolCallId,
-    toolName: event.toolName,
-    startedAtMs: existing?.startedAtMs ?? now,
-    ...(event.type === 'tool-start'
-      ? { input: event.input }
-      : { output: event.output, errorKind: event.errorKind, finishedAtMs: now }),
-    status:
-      event.type === 'tool-start'
-        ? 'running'
-        : event.outcome === 'success'
-          ? 'completed'
-          : event.outcome === 'cancelled'
-            ? 'cancelled'
-            : 'failed'
-  };
+  const tool = toolObservation(existing, event, now);
 
   if (index < 0) tools.push(tool);
   else tools[index] = tool;
 
   return stringify(tools);
+}
+
+function toolObservation(
+  existing: AgentToolProgress | undefined,
+  event: Extract<AgentUpdate, { type: 'tool-start' | 'tool-finish' }>,
+  now: bigint
+): AgentToolProgress {
+  const base = { ...existing, toolCallId: event.toolCallId, toolName: event.toolName };
+  const startedAtMs = existing?.startedAtMs ?? now;
+
+  if (event.type === 'tool-start')
+    return { ...base, startedAtMs, input: event.input, status: 'running' };
+
+  return {
+    ...base,
+    startedAtMs: event.startedAtMs ?? startedAtMs,
+    finishedAtMs: event.finishedAtMs ?? now,
+    output: event.output,
+    errorKind: event.errorKind,
+    status:
+      event.outcome === 'success'
+        ? 'completed'
+        : event.outcome === 'cancelled'
+          ? 'cancelled'
+          : 'failed'
+  };
 }
 
 /** Terminal updates close the trace; other updates leave it untouched. */

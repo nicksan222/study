@@ -6,9 +6,7 @@ export const executionIdInputSchema = z.object({ id: executionIdSchema });
 
 export type ExecutionIdInput = z.infer<typeof executionIdInputSchema>;
 
-export const cancellationModeSchema = z.enum(['safe', 'unsafe']);
-
-export type CancellationMode = z.infer<typeof cancellationModeSchema>;
+const cancellationModeSchema = z.enum(['safe', 'unsafe']);
 
 export const cancelExecutionInputSchema = z.object({
   id: executionIdSchema,

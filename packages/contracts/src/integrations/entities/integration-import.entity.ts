@@ -9,15 +9,13 @@ export const integrationImportIdSchema = z.uuid().brand<'IntegrationImportId'>()
 
 export type IntegrationImportId = z.infer<typeof integrationImportIdSchema>;
 
-export const integrationImportItemSchema = z.object({
+const integrationImportItemSchema = z.object({
   key: z.string(),
   title: z.string(),
   status: z.enum(['pending', 'imported', 'unchanged', 'conflict', 'excluded', 'failed']),
   noteId: noteIdSchema.nullable(),
   errorKind: errorKindSchema.nullable()
 });
-
-export type IntegrationImportItem = z.infer<typeof integrationImportItemSchema>;
 
 export const integrationImportSchema = z.object({
   id: integrationImportIdSchema,

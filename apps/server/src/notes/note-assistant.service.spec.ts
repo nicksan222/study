@@ -1,19 +1,24 @@
-import { StudyError } from '@study/contracts';
+import { pageIdSchema, StudyError } from '@study/contracts';
 import type { ChatMessage, NoteId, ReplySnapshot } from '@study/contracts';
 import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
+import { z } from 'zod';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
+import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import { SourcesService } from '../sources/sources.service.ts';
 import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
+import { modelInput } from './support/assistant-json.ts';
 
 const apps: TestApp[] = [];
 
@@ -89,6 +94,15 @@ afterEach(async () => {
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
+test('round-trips an exact note tool identifier through its model transport schema', () => {
+  const schema = modelInput(z.object({ id: pageIdSchema }));
+  const id = pageIdSchema.parse(9007199254740993n);
+  const encoded = { id: '9007199254740993' };
+
+  expect(z.encode(schema, { id })).toEqual(encoded);
+  expect(z.decode(schema, encoded)).toEqual({ id });
+});
+
 describe('assistant chats', () => {
   test('opens one chat per start key and lists chats newest first with previews', async () => {
     const { notes, answer } = await open();
@@ -119,6 +133,81 @@ describe('assistant chats', () => {
     expect(notes.noteAssistant({ noteId: notebook.id }).id).toBe(chat.id);
     expect(() => notes.noteAssistant({ noteId: chat.id })).toThrow(invalid);
     expect(() => notes.assistantNote({ id: notebook.id })).toThrow(invalid);
+  });
+
+  test('publishes an Assistant reply after its captured attachment becomes available', async () => {
+    const { app, ai, notes } = await open();
+    const chat = notes.newAssistantNote({ key: 'captured-chat' });
+    const source = app.get(SourcesService).create({
+      name: 'cells.txt',
+      bytes: new TextEncoder().encode('Cells divide.'),
+      projectId: null
+    });
+
+    ai.next(app.get(AssistantAgent), {
+      input: { messages: [{ role: 'user', content: 'What divides?' }] },
+      output: 'The cell divides.'
+    });
+    const request = notes.ask({
+      noteId: chat.id,
+      intentKey: 'cells',
+      expectedSelectionRevision: 0n,
+      text: 'What divides?',
+      sourceIds: [source.id]
+    });
+
+    expect(notes.replyReadiness(request)).toMatchObject([{ sourceId: source.id }]);
+
+    await app.get(OutboxDispatcher).dispatch();
+    const control = app.get(WorkflowControlService);
+    const [run] = await control.list({ workflow: 'notes.reply' });
+
+    expect(await control.result(run!.id)).toBe(String(request.versionId));
+    expect(notes.message({ id: request.messageId }).versions).toMatchObject([
+      { id: request.versionId, status: 'complete', text: 'The cell divides.' }
+    ]);
+    ai.verify();
+  });
+
+  test('retains a failed Assistant turn until the next committed question supersedes it', async () => {
+    const { app, ai, notes } = await open();
+    const chat = notes.newAssistantNote({ key: 'retry-chat' });
+    const input = { noteId: chat.id, expectedSelectionRevision: 0n, text: 'What divides?' };
+
+    ai.failNext(app.get(AssistantAgent), {
+      input: { messages: [{ role: 'user', content: input.text }] },
+      error: new StudyError('invalid_input', 'Reply could not be generated')
+    });
+    const first = notes.ask({ ...input, intentKey: 'first' });
+
+    await app.get(OutboxDispatcher).dispatch();
+    const control = app.get(WorkflowControlService);
+    const [run] = await control.list({ workflow: 'notes.reply' });
+
+    await expect(control.result(run!.id)).rejects.toThrow(
+      expect.objectContaining({ cause: expect.objectContaining({ name: 'invalid_input' }) })
+    );
+    expect(notes.message({ id: first.messageId }).activeVersionId).toBe(first.versionId);
+    ai.next(app.get(AssistantAgent), {
+      input: {
+        messages: [
+          { role: 'user', content: input.text },
+          { role: 'user', content: 'What does mitosis do?' }
+        ]
+      },
+      output: 'Mitosis divides the nucleus.'
+    });
+    const next = notes.ask({ ...input, intentKey: 'second', text: 'What does mitosis do?' });
+
+    expect(notes.thread({ noteId: chat.id, limit: 10 }).items.map((message) => message.id)).toEqual(
+      [first.userMessageId, next.userMessageId, next.messageId]
+    );
+    await app.get(OutboxDispatcher).dispatch();
+    const runs = await control.list({ workflow: 'notes.reply' });
+    const current = runs.find((item) => item.id !== run!.id);
+
+    expect(await control.result(current!.id)).toBe(String(next.versionId));
+    ai.verify();
   });
 
   test('refuses an ask whose selection changed', async () => {

@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { client, configureRpcTransport } from './client.ts';
+import { configureRpcTransport, orpc } from './client.ts';
 import { invalidateChange, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
@@ -17,24 +17,28 @@ const reconnectDelayMs = 500;
 const maxReconnectDelayMs = 10_000;
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
+  if (signal.aborted) return Promise.resolve();
 
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+
+    signal.addEventListener('abort', done, { once: true });
   });
 }
 
-/**
- * Follows the server's committed changes: each event invalidates queries that read a changed
- * scope, and every (re)connect invalidates everything that may have changed while away.
- */
+const changeStreamOptions = orpc.system.changes.experimental_streamedOptions({
+  input: {},
+  queryFnOptions: { maxChunks: 1 },
+  retry: false,
+  networkMode: 'always'
+});
+
+/** Follows committed scopes and refreshes the cache whenever the stream connects. */
 export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
   const [status, setStatus] = useState<ChangeStreamStatus>('connecting');
 
@@ -42,30 +46,51 @@ export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
     const controller = new AbortController();
     const { signal } = controller;
 
-    void (async () => {
-      let failures = 0;
+    const { queryKey } = changeStreamOptions;
+    let failures = 0;
+    let connected = false;
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== 'updated' ||
+        event.query.queryKey !== queryKey ||
+        event.action.type !== 'success' ||
+        !event.action.manual
+      )
+        return;
 
+      if (!connected) {
+        connected = true;
+        failures = 0;
+        setStatus('connected');
+        void queryClient.invalidateQueries({ predicate: (query) => query.queryKey !== queryKey });
+      }
+
+      const change = queryClient.getQueryData(queryKey)?.at(-1);
+
+      if (change) void invalidateChange(queryClient, change);
+    });
+
+    void (async () => {
       while (!signal.aborted) {
         try {
-          const changes = await client.system.changes({}, { signal });
-
-          failures = 0;
-          setStatus('connected');
-          void queryClient.invalidateQueries();
-
-          for await (const change of changes) void invalidateChange(queryClient, change);
+          await queryClient.fetchQuery(changeStreamOptions);
         } catch {
-          /* Reconnect below; the next connection invalidates everything. */
+          /* Reconnect below to refresh any reads that changed during the outage. */
         }
 
         if (signal.aborted) return;
 
+        connected = false;
         setStatus('reconnecting');
         await wait(Math.min(reconnectDelayMs * 2 ** failures++, maxReconnectDelayMs), signal);
       }
     })();
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      unsubscribe();
+      void queryClient.cancelQueries({ queryKey, exact: true });
+    };
   }, [queryClient]);
 
   return status;

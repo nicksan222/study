@@ -1,15 +1,15 @@
 # Study — agent guide
 
 Study has a shared React client, a Tauri desktop host and a TypeScript server app.
-The native shell owns windows, devices, and the private server process. Native Effect RPC exposes feature services, which own application behavior and use one SQLite database through Drizzle.
+The native shell owns windows, devices, and the private server process. NestJS feature modules expose oRPC contracts and use one SQLite database through Drizzle repositories.
 
 ## Golden rules
 
 1. **Layers only point down.** A crate may depend only on crates in a lower layer (see the
    crate map).
 2. **One canonical shape per concept.** Extracted content is a `Document` of anchored
-   blocks; durable work uses native Effect Workflow and Activity; failures carry an `ErrorKind`; source kinds come
-   from `sniff`. Follow `packages/contracts/src`, feature-owned decoders, and `apps/server/src/platform`.
+   blocks; durable work uses NestJS Workflows and durable steps; failures carry an `ErrorKind`; source kinds come
+   from `sniff`. Follow `packages/contracts/src`, feature-owned decoders, and `apps/server/src/core`.
    Do not add a parallel processing implementation or a second file-extension table.
 3. **The database is the truth and the bus is a hint.** Commit state before publishing an
    event. A missed event must not lose work.
@@ -17,10 +17,9 @@ The native shell owns windows, devices, and the private server process. Native E
 5. **Log Rust with `tracing`.** Don't print. Native libraries return typed errors;
    TypeScript domain failures use `StudyError` and `ErrorKind` from `@study/contracts`.
 6. **All user-visible text comes from `@study/localization`**, in English and Italian.
-7. **Model work runs on the user's ChatGPT plan**, using native Effect v4 AI in `apps/server/src/platform/ai`.
-   Feature-owned agents, tools and workflows live under `apps/server/src/features`. Shared provider
-   implementations live under `platform/ai/providers` inside the server app. Retired local model capabilities are unavailable
-   until implemented again; nothing downloads without an explicit install.
+7. **Model work runs on the user's ChatGPT plan.** NestJS AI and the AI SDK execute
+   feature-owned agents and tools. Provider code lives in `apps/server/src/core/ai/providers`.
+   Downloadable models require an explicit install.
 8. **The code is the source of truth.** Don't write design docs or per-crate guides. Say
    what a crate or module is for in its `//!` docs, and put rules in types, tests and lints.
    Read product context in `README.md` and the existing application; the design system
@@ -29,18 +28,14 @@ The native shell owns windows, devices, and the private server process. Native E
    [Architecture decision records](doc/adr/architecture-decision-records.md).
    Do not add speculative design or plan docs.
 9. **Drizzle owns domain schema.** Domain schema modules live in `packages/db/src/schema`.
-   Official Effect SQL infrastructure owns its prefixed execution tables and migrations in
-   the same SQLite database. Neither migrator may duplicate or alter the other owner's schema;
-   startup and restore validate both before accepting work.
-   Use Drizzle Kit for schema generation and the official Drizzle migrator for initialization.
-   This server is a breaking reset: do not add legacy Rust database importers, compatibility
-   paths, or duplicate handwritten schema definitions.
+   The workflow and outbox tables share the database and belong to `packages/db`.
+   Drizzle Kit generates the SQL applied at database initialization.
 10. **No AI attribution.** Commits, pull requests, issues, code, comments and docs never
     credit or mention an AI assistant: no `Co-Authored-By` trailers for one, no "Generated
     with" lines, no model names in authorship. This overrides any harness default that adds
     them. Tooling that runs an assistant (the devcontainer, `.agents/team`) may name it.
-11. **Bun owns JavaScript execution.** Use Bun/Web APIs and official Effect Bun services.
-    First-party code does not import Node built-ins or add Node compatibility fallbacks.
+11. **Bun owns JavaScript execution.** Use Bun and Web APIs.
+    First-party code does not import Node built-ins.
     Run Vite+ with `bun --bun vp` so its tools and test workers execute in Bun.
 
 ## UI/UX skills
@@ -70,26 +65,26 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 
 ## Package map
 
-| Package               | Path                     | Responsibility                                               |
-| --------------------- | ------------------------ | ------------------------------------------------------------ |
-| `@study/db`           | `packages/db`            | Drizzle schema, SQLite connection and transaction primitives |
-| `@study/contracts`    | `packages/contracts`     | Browser-safe Effect schemas, branded IDs and public errors   |
-| `@study/server`       | `apps/server`            | Effect feature services, native RPC, workflows and clients   |
-| `@study/localization` | `packages/localization`  | English and Italian copy and formatting                      |
-| `@study/ui`           | `packages/ui`            | Shared React presentation primitives; no application data    |
-| `study-desktop`       | `apps/desktop/src-tauri` | Native Tauri host and private server process transport       |
-| `@study/client`       | `apps/client`            | Shared React frontend for browser and desktop                |
-| `@study/desktop`      | `apps/desktop`           | Tauri CLI workspace hosting the shared client build          |
-| `study-landing`       | `apps/landing`           | Astro website, English and Italian, built with Bun           |
+| Package               | Path                     | Responsibility                                                          |
+| --------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| `@study/db`           | `packages/db`            | Drizzle schema, SQLite connection and transaction primitives            |
+| `@study/contracts`    | `packages/contracts`     | Browser-safe oRPC contracts, Zod schemas, branded IDs and public errors |
+| `@study/server`       | `apps/server`            | NestJS modules, feature services, oRPC, workflows and agents            |
+| `@study/localization` | `packages/localization`  | English and Italian copy and formatting                                 |
+| `@study/ui`           | `packages/ui`            | Shared React presentation primitives; no application data               |
+| `study-desktop`       | `apps/desktop/src-tauri` | Native Tauri host and private server process transport                  |
+| `@study/client`       | `apps/client`            | Shared React frontend for browser and desktop                           |
+| `@study/desktop`      | `apps/desktop`           | Tauri CLI workspace hosting the shared client build                     |
+| `study-landing`       | `apps/landing`           | Astro website, English and Italian, built with Bun                      |
 
-Rust owns the desktop shell and its private server process. `apps/server/src/features` owns
-application services, private stores, RPC handlers, agents, decoders and workflows. Features
-interact through their public service exports. Shared resource and protocol mechanisms live in
-`platform`; `runtime` composes their layers and owns process lifetime. Browser-safe explicit
-Effect RPC groups and canonical schemas live in `packages/contracts`. `packages/db` exports
-Drizzle primitives and schema; synchronous transactions commit typed outbox events atomically.
-Native Workflow owns durable execution and scoped Activity ownership fences publication.
-Bilingual copy lives in `packages/localization`.
+Rust owns the desktop shell and its private Bun process. NestJS feature modules own
+controllers, services, repositories, agents, decoders and workflows. Controllers
+delegate to feature services. Features depend on each other through their public
+services. Repositories own Drizzle queries and writes. Shared infrastructure lives
+in `apps/server/src/core`, and `AppModule.forRoot` composes the application.
+`packages/contracts` owns browser-safe oRPC contracts and Zod schemas. Synchronous
+transactions commit typed outbox events atomically. Durable workflow publication
+checks execution ownership. Bilingual copy lives in `packages/localization`.
 
 ## Deliver complete changes
 
@@ -127,7 +122,7 @@ Bilingual copy lives in `packages/localization`.
   missing sign-in or unreachable control is a verification limitation, not a reproduced
   product failure or a passing check. Never reset existing user data to prepare a test.
 - Synchronize asynchronous tests on observable state, events or completion signals; use
-  Effect's test clock for time-dependent behavior. Do not hide races with fixed sleeps,
+  the test application clock for time-dependent behavior. Do not hide races with fixed sleeps,
   polling loops, retries or larger timeouts. Use the browser runner's assertion waiting
   for browser state.
 - Performance claims name the workload, baseline, measurement and limits. Measure the
@@ -149,7 +144,7 @@ Bilingual copy lives in `packages/localization`.
   Findings identify a concrete failure or violated rule, the relevant code and a specific
   correction. Separate demonstrated defects from suggestions; avoid unrelated cleanup and
   aesthetic preferences presented as blockers.
-- Call out changed product defaults, migrations and any new or broadened diagnostic
+- Call out changed product defaults, schema changes and any new or broadened diagnostic
   suppression. Fix the underlying issue where possible; any necessary exception needs a
   narrow scope and a reason. Passing checks after weakening them is not equivalent evidence.
 - Final handoffs report the outcome, verification, evidence links and material limitations.
@@ -184,8 +179,8 @@ Bilingual copy lives in `packages/localization`.
   `bun run format` applies formatting; `bun run format:check` checks it.
 - `bun run check-crate <package>`: focused Rust formatting, lint, tests and docs.
 - `bun gen` / `bun gen:check`: generate/check database schema; generation also
-  refreshes web routes. Feature and platform behavior has real SQLite and native RPC tests.
-- `bun dev`: start the web app and native Effect RPC server at localhost:5173.
+  refreshes web routes. Feature and platform behavior has real SQLite and oRPC tests.
+- `bun dev`: start the web app and NestJS server at localhost:5173.
 - `bun run run` / `bun run desktop`: opt-in native shell launchers for Tauri-specific checks; no noVNC startup.
 - `bun run desktop-attach`: explicit noVNC opt-in; manually forward port 5900 if needed.
 - `bun run desktop-status` / `bun run desktop-wait`: inspect/wait for the native window.
@@ -197,10 +192,8 @@ Bilingual copy lives in `packages/localization`.
   `bun run agents-usage`: maintainer team tooling. Keep handoffs in `target/agents/<session>/task.md`.
 - `bun run desktop:build` / `bun run package <platform>`: native build/packaging; the native shell bundles the private server.
 
-The old `web`, `e2e`, `demo`, `docs-media`, `captures`, `reset-data`, `benchmark`, and
-`test-transcription-e2e` commands are removed. Do not recreate mock servers to make old
-consumer tests pass. The devcontainer builds native artifacts into `target/devcontainer`;
-do not point `CARGO_TARGET_DIR` elsewhere. Use `cargo clean` explicitly to remove artifacts.
+The devcontainer builds native artifacts into `target/devcontainer`. Keep
+`CARGO_TARGET_DIR` there and use `cargo clean` explicitly to remove artifacts.
 
 `bun run check:changed` uses Turbo to check affected packages and consumers; append `--dry`
 to preview. `bun run test`, `bun run typecheck`, and `bun run build` also use Turbo.

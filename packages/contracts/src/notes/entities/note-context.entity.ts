@@ -18,8 +18,6 @@ import {
 
 export const messageRoleSchema = z.enum(['assistant', 'user']);
 
-export type MessageRole = z.infer<typeof messageRoleSchema>;
-
 export const noteMessageSnapshotSchema = z.object({
   messageId: messageIdSchema,
   versionId: versionIdSchema,
@@ -36,9 +34,7 @@ export type SelectionReference = z.infer<typeof selectionReferenceSchema>;
 
 export const selectionRangeSchema = contentRangeSchema;
 
-export type SelectionRange = z.infer<typeof selectionRangeSchema>;
-
-export const noteSelectionTargetSchema = z.object({
+const noteSelectionTargetSchema = z.object({
   input: selectionReferenceSchema,
   scope: z.union([
     z.object({ kind: z.literal('document') }),

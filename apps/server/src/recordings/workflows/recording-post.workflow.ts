@@ -1,5 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { messageIdSchema, sourceIdSchema, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
@@ -20,7 +20,7 @@ import { RecordingsService } from '../recordings.service.ts';
   emits: ['SourceProcessingRequested']
 })
 @Workflow('recordings.post')
-export class RecordingPostWorkflow {
+export class RecordingPostWorkflow implements WorkflowRunner<OutboxInput, unknown> {
   constructor(
     private readonly recordings: RecordingsService,
     private readonly sources: SourcesService,

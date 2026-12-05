@@ -22,7 +22,7 @@ export interface ChatGptAccess {
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-export class ChatGptRequestError extends StudyError {
+class ChatGptRequestError extends StudyError {
   constructor(kind: ErrorKind) {
     super(kind, `ChatGPT request failed (${kind})`);
     this.name = 'ChatGptRequestError';
@@ -30,7 +30,7 @@ export class ChatGptRequestError extends StudyError {
 }
 
 /** Subscription-sharing failures name their cause in `error.code`; any other body is ignored. */
-export function requestFailureKind(code: string | undefined, status: number): ErrorKind {
+function requestFailureKind(code: string | undefined, status: number): ErrorKind {
   if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) return 'rate_limited';
 
   if (code === 'subscription_sharing_unsupported_capability') return 'unsupported';
@@ -59,7 +59,7 @@ function systemText(content: unknown): string[] {
 }
 
 /** Applies the plan's request rules: no storage, no sampling limits, instructions instead of system turns. */
-export function rewriteResponsesBody(body: Record<string, unknown>): Record<string, unknown> {
+function rewriteResponsesBody(body: Record<string, unknown>): Record<string, unknown> {
   const system: string[] = [];
   const input = Array.isArray(body.input)
     ? body.input.filter((item: unknown) => {
@@ -100,7 +100,7 @@ export function rewriteResponsesBody(body: Record<string, unknown>): Record<stri
   return rewritten;
 }
 
-export function waitForToken(access: ChatGptAccess, signal?: AbortSignal | null): Promise<string> {
+function waitForToken(access: ChatGptAccess, signal?: AbortSignal | null): Promise<string> {
   if (!signal) return access.token();
 
   signal.throwIfAborted();
@@ -121,7 +121,7 @@ export function waitForToken(access: ChatGptAccess, signal?: AbortSignal | null)
 const incomplete = () => new StudyError('transient', 'ChatGPT response incomplete or failed');
 
 /** Requires a successful terminal event; an `error` event or a missing completion fails the stream. */
-export function responsesFence(): TransformStream<Uint8Array, Uint8Array> {
+function responsesFence(): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let buffer = '';

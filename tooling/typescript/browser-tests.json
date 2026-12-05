@@ -1,10 +1,10 @@
 {
   "extends": "./frontend.json",
   "compilerOptions": {
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
     "types": ["bun"]
   },
   "include": [
-    "../../apps/server/src/core/speech/rnnoise-wasm.d.ts",
     "../../apps/client/test/e2e/*.test.ts",
     "../../apps/client/test/e2e/harness/desktop.ts",
     "../../apps/client/test/e2e/harness/*.browser.test.ts",

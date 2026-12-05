@@ -111,7 +111,7 @@ for the combined format/lint gate with warnings denied.
 The Vite+ pipeline uses syntax-only lint analysis, React stability rules and package-manifest
 sorting; dedicated TypeScript checks and Study's architecture rules remain required. Database test fixtures lazily copy an empty database migrated once per test module, then
 open it through the regular `Db.open` path. Each test still owns a private file with WAL,
-foreign keys and recursive triggers; custom migration folders always run their own migrations.
+foreign keys and recursive triggers; custom schema folders apply their own SQL.
 Server tests use the Bun
 runtime (`bun run server:test`) with one result per test. Passing server test files hide
 stdout, stderr and fixture diagnostics; a failing file prints its captured output alongside
@@ -185,7 +185,6 @@ JavaScript package or Cargo build.
 - The desktop app’s OS application data directory contains `study.sqlite` and `diagnostics.log`.
 - Explicitly installed dictation assets live beside the selected database in `<database>.voice/ready`.
   Removing Voice deletes those downloadable assets; drafts and settings remain in SQLite.
-- Existing caches from retired local-model implementations are not imported or used.
 
 The Linux native development launcher selects `target/dev-data`. The browser development
 database defaults to `target/web/study.sqlite`. The `seed` script replaces the selected browser
@@ -608,36 +607,22 @@ test.unit.stable.for(['english', 'italian'] as const)(
 );
 ```
 
-| Fixture       | Prepared resources                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction.  |
-| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                    |
-| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.                |
-| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.    |
-| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                   |
-| `db`          | One isolated SQLite connection, opened only when requested.                                        |
-| `databases`   | An owned factory for tests requiring several independent databases or migration inputs.            |
-| `server`      | Real application, store and bound Effect service runtime; workers start explicitly.                |
-| Server `rpc`  | Real HTTP endpoint and scoped client, sharing the requested server; `reopen()` preserves its data. |
-| Browser `rpc` | Typed client and `runPromise`, connected to the same isolated server used by the browser page.     |
+| Fixture       | Prepared resources                                                                                                                                                         |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction.                                                                          |
+| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                                                                                            |
+| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.                                                                                        |
+| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.                                                                            |
+| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                                                                                           |
+| `db`          | One isolated SQLite connection, opened only when requested.                                                                                                                |
+| `databases`   | An owned factory for tests requiring several independent databases.                                                                                                        |
+| Server app    | `createTestApp` from `@study/server/testing` builds an application with `@nestjs/testing`, isolated SQLite, a controlled clock, and configurable model and network inputs. |
+| Browser app   | A separate Bun process runs the test application and exposes a typed test-control endpoint alongside the production RPC endpoint.                                          |
 
-Stable, regression, migration and characterization classifications share the prepared
-runner: `test.server.regression({ regression: 'evidence_integrity' })(name, callback)` receives
-the same fixtures. Keep catalog metadata literal. For a localized React case, use
-`test.unit.stable.extend('locale', 'italian')(name, callback)`.
-
-Request `runTestEffect` for scoped Effect execution and `observeUntil` for observable
-state. `pollUntil` is reserved for external engines without subscriptions and needs
-an explicit observation budget. Process and temporary-resource helpers register ownership
-with the native runner; fixture implementations and standalone scripts retain internal
-facets for composing their owners.
-
-Oxlint requires the public namespace in ordinary tests, keeps classifications visible,
-rejects direct assertion/helper imports, and prevents manual database/application
-construction and local setup wrappers. The narrow fixture-lifecycle tests exercise the
-constructors themselves. Domain database tests use their own runner environment so merely
-loading a test never configures server workflow schema. Native RPC and browser checks use
-real services and isolated data.
+Use `reopen()` to exercise process recovery with the same database. Synchronize on
+domain events or controlled promises. The application helper owns setup and cleanup.
+Use `test.unit.stable.extend('locale', 'italian')(name, callback)` for a localized
+React case. Keep catalog metadata literal.
 
 Generic mechanisms live in `packages/testing`; database, protocol and application
 fixtures stay with their owners. Integration drivers and disposable environment assembly

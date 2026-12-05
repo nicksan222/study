@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, compactionInputSchema } from '@study/contracts';
+import { AgentRule, assistantAgentNames, compactionInputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
 import { Agent } from '../../core/ai/agent.base.ts';
@@ -9,7 +9,7 @@ type CompactionInput = z.infer<typeof compactionInputSchema>;
 /** Folds earlier turns of a long Assistant chat into its running memory. */
 @Injectable()
 export class AssistantCompactionAgent extends Agent<CompactionInput> {
-  readonly name = 'notes.assistant-compaction';
+  readonly name = assistantAgentNames.compaction;
   readonly tier = 'medium';
   readonly input = compactionInputSchema;
   override readonly rules = [AgentRule.Replies.key];

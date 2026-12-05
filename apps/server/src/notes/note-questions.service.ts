@@ -4,6 +4,8 @@ import type {
   ChatMessage,
   QuestionClassification,
   QuestionVersionInput,
+  ReplyRequest,
+  SetMessageKindInput,
   VersionId
 } from '@study/contracts';
 
@@ -13,6 +15,8 @@ import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { QuestionVersion } from './note-authoring.repository.ts';
+import { NoteContextService } from './note-context.service.ts';
+import { NoteRepliesService } from './note-replies.service.ts';
 import type { QuestionSnapshot } from './notes.service.ts';
 
 const changes = ['notes'] as const;
@@ -40,7 +44,9 @@ export class NoteQuestionsService {
     private readonly database: DatabaseService,
     private readonly repository: NoteAuthoringRepository,
     private readonly outbox: OutboxService,
-    private readonly settings: SettingsService
+    private readonly settings: SettingsService,
+    private readonly context: NoteContextService,
+    private readonly replies: NoteRepliesService
   ) {}
 
   questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
@@ -105,6 +111,74 @@ export class NoteQuestionsService {
       messageId: message.id,
       versionId
     });
+  }
+
+  setKind(tx: Transaction, input: SetMessageKindInput): void {
+    this.current(tx, input);
+    this.repository.classifyQuestion(tx, input, 'manual');
+
+    if (input.kind === 'question') this.answer(tx, input);
+  }
+
+  answer(tx: Transaction, input: QuestionVersionInput): ReplyRequest {
+    const { row, version } = this.current(tx, input);
+
+    if (row.question_kind !== 'question' || row.question_version_id !== version.id)
+      throw new StudyError('invalid_input', 'Message is not a question');
+
+    const receipt = this.repository.questionAnswer(tx, version.id);
+
+    if (receipt) {
+      const answer = {
+        requestId: receipt.request_id,
+        noteId: row.note_id,
+        messageId: receipt.answer_message_id,
+        versionId: receipt.answer_version_id
+      };
+
+      if (!this.replies.retryable(tx, answer)) return answer;
+
+      this.replies.settle(tx, answer, false);
+    }
+
+    const requestId = crypto.randomUUID();
+    const context = this.context.captureContext(
+      tx,
+      {
+        noteId: row.note_id,
+        threadRoot: row.thread_root ?? undefined,
+        throughMessageId: row.id,
+        intentKey: requestId,
+        instruction: '',
+        preferences: {}
+      },
+      requestId,
+      true
+    );
+
+    if (context.messages.at(-1)?.versionId !== version.id)
+      throw new StudyError('invalid_input', 'Question context changed');
+
+    const answer = this.replies.capture(
+      tx,
+      {
+        noteId: row.note_id,
+        requestId,
+        history: context.messages,
+        context
+      },
+      { messageId: row.id, origin: 'answer', instruction: null, questionVersionId: version.id }
+    );
+
+    this.repository.retainQuestionAnswer(tx, version.id, answer, true);
+    this.replies.emit(tx, answer, 'reply');
+
+    return answer;
+  }
+
+  retainExplicitAnswer(tx: Transaction, message: ChatMessage, answer: ReplyRequest): void {
+    if (message.role === 'user' && message.format === 'text' && message.activeVersionId)
+      this.repository.retainQuestionAnswer(tx, message.activeVersionId, answer, false);
   }
 
   private current(tx: Transaction, input: QuestionVersionInput): QuestionVersion {

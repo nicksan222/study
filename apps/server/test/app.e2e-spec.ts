@@ -41,7 +41,7 @@ function start(databasePath?: string) {
   });
 }
 
-test('the process prints its URL, serves typed procedures and exits when stdin ends', async () => {
+test('the process serves typed calls and closes an active change stream when stdin ends', async () => {
   const databasePath = temporaryPath();
   const child = start(databasePath);
 
@@ -50,7 +50,11 @@ test('the process prints its URL, serves typed procedures and exits when stdin e
 
     expect(line.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const client = createStudyClient({ url: line.url });
+    const changes = await client.system.changes({});
+    const next = changes[Symbol.asyncIterator]().next();
     const created = await client.projects.create({ name: 'Process' });
+
+    expect(await next).toMatchObject({ value: expect.arrayContaining(['projects']), done: false });
 
     expect(typeof created.id).toBe('bigint');
     expect((await client.projects.list({ limit: 10 })).items.map(({ name }) => name)).toStrictEqual(

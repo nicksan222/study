@@ -12,9 +12,9 @@ import type {
 } from '@study/contracts';
 import { eq, and, asc, desc, sql, inArray } from '@study/db';
 import * as s from '@study/db';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 type QuizQuestionDetailDto = Extract<
   MaterialVersionDetailDto,
@@ -102,8 +102,16 @@ export function makeReads(resources: StoreResources) {
     const id = row.id;
 
     return {
-      ...row,
+      id,
+      material_id: row.material_id,
+      number: row.number,
+      status: row.status,
+      operation: row.operation,
       creator: materialCreatorSchema.parse(row.creator),
+      instruction: row.instruction,
+      language: row.language,
+      created_at: row.created_at,
+      published_at: row.published_at,
       inputs: makeExactInputs(resources).inputs({ kind: 'version', id }),
       parents: store.orm
         .select()
@@ -347,9 +355,7 @@ export function makeReads(resources: StoreResources) {
       })
     );
 
-    return ids.map((id) =>
-      materialSummarySchema.parse(required(byMaterial.get(id)))
-    );
+    return ids.map((id) => materialSummarySchema.parse(required(byMaterial.get(id))));
   }
 
   return {

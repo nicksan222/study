@@ -30,9 +30,7 @@ export function StudyQuizExample({
   const { t } = createLocalization(lang === 'it' ? 'italian' : 'english');
   const [kind, setKind] = useState<(typeof kinds)[number]>('single_choice');
   const [answer, setAnswer] = useState<Answer | null>(
-    phase === 'result'
-      ? quizAnswerSchema.parse({ type: 'choice', choiceIds: [2n] })
-      : null
+    phase === 'result' ? quizAnswerSchema.parse({ type: 'choice', choiceIds: [2n] }) : null
   );
   const [round, setRound] = useState(0);
   const attempt = sample(lang, kind);

@@ -1,4 +1,3 @@
-import { createOpenAI } from '@ai-sdk/openai';
 import type { ModelTier } from '@study/contracts';
 import type { LanguageModel } from 'ai';
 
@@ -72,6 +71,45 @@ function hideProviderExecuted(): TransformStream<StreamPart, StreamPart> {
   });
 }
 
+type TextPart = { type: 'text' | 'reasoning'; text: string };
+
+const textStarts = { 'text-start': 'text', 'reasoning-start': 'reasoning' } as const;
+
+function appendContent(content: Content[], texts: Map<string, TextPart>, part: StreamPart): void {
+  switch (part.type) {
+    case 'text-start':
+    case 'reasoning-start': {
+      const entry: TextPart = {
+        type: textStarts[part.type],
+        text: ''
+      };
+
+      texts.set(part.id, entry);
+      content.push(entry as Content);
+      break;
+    }
+
+    case 'text-delta':
+    case 'reasoning-delta': {
+      const entry = texts.get(part.id);
+
+      if (entry) entry.text += part.delta;
+
+      break;
+    }
+
+    case 'tool-call':
+    case 'tool-result':
+    case 'source':
+    case 'file':
+      content.push(part as Content);
+      break;
+
+    default:
+      break;
+  }
+}
+
 /** One tier of the signed-in ChatGPT plan, answering through the Responses API as an event stream. */
 export class ChatGptLanguageModel implements ModelV4 {
   readonly specificationVersion = 'v4';
@@ -101,6 +139,7 @@ export class ChatGptLanguageModel implements ModelV4 {
   async doStream(options: CallOptions): Promise<StreamResult> {
     const { chatgpt, ...providerOptions } = options.providerOptions ?? {};
     const call = (chatgpt ?? {}) as ChatGptCallOptions;
+    const { createOpenAI } = await import('@ai-sdk/openai');
     const model = createOpenAI({
       baseURL: this.baseURL,
       apiKey: 'chatgpt-plan',
@@ -123,41 +162,13 @@ export class ChatGptLanguageModel implements ModelV4 {
     const { stream, request, response } = await this.doStream(options);
     const content: Content[] = [];
     const warnings: GenerateResult['warnings'] = [];
-    const texts = new Map<string, { type: 'text' | 'reasoning'; text: string }>();
+    const texts = new Map<string, TextPart>();
     let finishReason: GenerateResult['finishReason'] = { unified: 'other', raw: undefined };
     let usage = emptyUsage();
     let metadata: { id?: string; timestamp?: Date; modelId?: string } = {};
 
     for await (const part of stream) {
       switch (part.type) {
-        case 'text-start':
-        case 'reasoning-start': {
-          const entry: { type: 'text' | 'reasoning'; text: string } = {
-            type: part.type === 'text-start' ? 'text' : 'reasoning',
-            text: ''
-          };
-
-          texts.set(part.id, entry);
-          content.push(entry as Content);
-          break;
-        }
-
-        case 'text-delta':
-        case 'reasoning-delta': {
-          const entry = texts.get(part.id);
-
-          if (entry) entry.text += part.delta;
-
-          break;
-        }
-
-        case 'tool-call':
-        case 'tool-result':
-        case 'source':
-        case 'file':
-          content.push(part as Content);
-          break;
-
         case 'stream-start':
           warnings.push(...part.warnings);
           break;
@@ -175,7 +186,7 @@ export class ChatGptLanguageModel implements ModelV4 {
           throw part.error;
 
         default:
-          break;
+          appendContent(content, texts, part);
       }
     }
 

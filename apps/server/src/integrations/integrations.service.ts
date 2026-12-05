@@ -188,9 +188,7 @@ export class IntegrationsService {
     const { id, projectId = null, excludedKeys } = startIntegrationImportSchema.parse(input);
     const excluded = new Set(excludedKeys);
 
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.updateImport(id, (tx, state) => {
       if (excludedKeys.some((key) => !state.items.some((item) => item.key === key)))
         throw new StudyError('invalid_input', 'Unknown excluded import item');
 
@@ -229,9 +227,7 @@ export class IntegrationsService {
   }
 
   cancelImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.updateImport(id, (tx, state) => {
       if (state.status !== 'preview' && state.status !== 'running' && state.status !== 'failed')
         return state;
 
@@ -245,9 +241,7 @@ export class IntegrationsService {
 
   /** Requests a new attempt of a failed or cancelled import; failed items are tried again. */
   retryImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.updateImport(id, (tx, state) => {
       if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
         throw new StudyError('invalid_input', 'Import is not retryable');
 
@@ -376,6 +370,15 @@ export class IntegrationsService {
         item.key === input.key ? { ...item, status: 'failed', errorKind: input.errorKind } : item
       )
     }));
+  }
+
+  private updateImport(
+    id: IntegrationImportKey['id'],
+    update: (tx: Transaction, state: IntegrationImport) => IntegrationImport
+  ): IntegrationImport {
+    return this.database.transaction(changes, (tx) =>
+      update(tx, required(this.repository.state(tx, id)))
+    );
   }
 
   private request(tx: Transaction, state: IntegrationImport): IntegrationImport {

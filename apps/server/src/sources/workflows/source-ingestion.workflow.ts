@@ -1,18 +1,25 @@
-import { StepFailedError, Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
-import { documentSchema, errorKindSchema, isRetryable, StudyError } from '@study/contracts';
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
+import {
+  configurationWaitReasonSchema,
+  documentSchema,
+  sourceIngestionWorkflow,
+  StudyError
+} from '@study/contracts';
 import type { Document, ErrorKind, SourceKind, SourcePublicationRequested } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
+import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
+import { exhausted, outcome } from '../../core/workflows/step-outcome.ts';
+import type { StepOutcome } from '../../core/workflows/step-outcome.ts';
+import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { decoderPath } from '../decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../decoders/common.decoder.ts';
-import { decodeHtml } from '../decoders/html.decoder.ts';
 import { fetchLink } from '../decoders/link.decoder.ts';
-import { decodeOffice } from '../decoders/office.decoder.ts';
-import { decodeSpreadsheet } from '../decoders/spreadsheet.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
 import type { ConversionContext } from '../sources.service.ts';
@@ -41,19 +48,21 @@ interface FetchedPage {
   subscription: 'sources/ingestion',
   emits: ['SourceIndexed', 'SourceProcessingFailed']
 })
-@Workflow('sources.ingestion')
-export class SourceIngestionWorkflow {
+@Workflow(sourceIngestionWorkflow)
+export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly sources: SourcesService,
     private readonly settings: SettingsService,
-    private readonly agents: AgentRunner
+    private readonly agents: AgentRunner,
+    private readonly progress: AgentProgressService,
+    private readonly configuration: WorkflowConfigurationService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as OutboxEventOf<'SourceProcessingRequested'>;
     const fetched = await ctx
-      .step('fetch-source', ({ signal }) =>
-        outcome(async () => {
+      .step('fetch-source', async ({ signal }) => {
+        const result = await outcome(async () => {
           assertCurrent(this.sources, event);
           const snapshot = this.sources.sourceSnapshot({
             id: event.sourceId,
@@ -70,8 +79,12 @@ export class SourceIngestionWorkflow {
           });
 
           return { ...page, bytes: page.bytes.toBase64() };
-        })
-      )
+        });
+
+        signal.throwIfAborted();
+
+        return result;
+      })
       .catch(exhausted);
     const strategy = fetched.ok
       ? await ctx
@@ -88,19 +101,56 @@ export class SourceIngestionWorkflow {
           .catch(exhausted)
       : fetched;
     const decoded = strategy.ok
-      ? await ctx
-          .step('decode-source', ({ signal }) =>
-            outcome(async () => {
-              assertCurrent(this.sources, event);
-              const source = this.decodingInput(event, fetched.ok ? fetched.value : null);
-
-              return encodeDocument(await this.decode(source, strategy.value, signal));
-            })
-          )
-          .catch(exhausted)
+      ? await this.decodeWhenConfigured(
+          ctx,
+          event,
+          fetched.ok ? fetched.value : null,
+          strategy.value
+        )
       : strategy;
 
     return settle(ctx, this.sources, event, decoded);
+  }
+
+  /** Leaves a configuration failure parked while retaining completed fetch and decode attempts. */
+  private async decodeWhenConfigured(
+    ctx: WorkflowContext,
+    event: OutboxEventOf<'SourceProcessingRequested'>,
+    page: FetchedPage | null,
+    strategy: string | null
+  ): Promise<StepOutcome<string>> {
+    for (let run = 1; ; run++) {
+      const step = `decode-source/${run}`;
+      const revision = await ctx.step(`configuration/${run}`, () => this.configuration.revision());
+      const decoded = await ctx
+        .step(step, async ({ signal, attempt }) => {
+          const result = await outcome(async () => {
+            assertCurrent(this.sources, event);
+            const owner = { instanceId: ctx.workflowId, step, attempt };
+            const document = await this.decode(
+              this.decodingInput(event, page),
+              strategy,
+              signal,
+              owner
+            );
+
+            return encodeDocument(document);
+          });
+
+          signal.throwIfAborted();
+
+          return result;
+        })
+        .catch(exhausted);
+
+      if (decoded.ok) return decoded;
+
+      const reason = configurationWaitReasonSchema.safeParse(decoded.kind);
+
+      if (!reason.success) return decoded;
+
+      await this.configuration.wait(ctx, `wait-for-configuration/${run}`, reason.data, revision);
+    }
   }
 
   /** The retained capture, or for a link the page fetched for it. */
@@ -120,14 +170,21 @@ export class SourceIngestionWorkflow {
   private async decode(
     input: DecodingInput,
     strategy: string | null,
-    signal: AbortSignal
+    signal: AbortSignal,
+    owner: AgentRunOwner
   ): Promise<Document> {
     const path = decoderPath(input);
 
     if (path === 'vision') {
       const context: ConversionContext = {
         generate: (agent, data) =>
-          this.agents.run(agent, data, { signal, maxRetries: 0, recordInput: false })
+          this.agents.run(agent, data, {
+            signal,
+            maxRetries: 0,
+            attempt: owner.attempt,
+            recordInput: false,
+            observe: (observation) => this.progress.observe(owner, observation)
+          })
       };
 
       if (input.kind !== 'pdf') return this.sources.transcribeImage(input, context);
@@ -142,6 +199,8 @@ export class SourceIngestionWorkflow {
       if (path === 'html') {
         checkInput(input.bytes, DEFAULT_MAX_BYTES);
 
+        const { decodeHtml } = await import('../decoders/html.decoder.ts');
+
         return decodeHtml({ bytes: input.bytes, url: input.uri ?? undefined });
       }
 
@@ -154,7 +213,13 @@ export class SourceIngestionWorkflow {
       if (path === 'office') {
         checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
 
-        if (input.kind === 'spreadsheet') return await decodeSpreadsheet(input.bytes, signal);
+        if (input.kind === 'spreadsheet') {
+          const { decodeSpreadsheet } = await import('../decoders/spreadsheet.decoder.ts');
+
+          return await decodeSpreadsheet(input.bytes, signal);
+        }
+
+        const { decodeOffice } = await import('../decoders/office.decoder.ts');
 
         return await decodeOffice(
           { bytes: input.bytes, kind: input.kind as 'document' | 'slides' },
@@ -169,34 +234,8 @@ export class SourceIngestionWorkflow {
   }
 }
 
-/** A journaled step outcome: a domain failure is recorded once instead of being retried. */
-export type StepOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
-
-/** Failures the user resolves elsewhere (sign-in, setup, cancellation) settle without a notice. */
+/** Failures requiring account or model configuration, or cancellation. */
 const silentFailures: readonly ErrorKind[] = ['auth', 'config', 'model_unavailable', 'cancelled'];
-
-/**
- * Runs `work`, returning a non-retryable `StudyError` as a failed outcome. Retryable kinds and
- * unexpected errors are rethrown so the step retries them.
- */
-export async function outcome<T>(work: () => T | Promise<T>): Promise<StepOutcome<T>> {
-  try {
-    return { ok: true, value: await work() };
-  } catch (error) {
-    if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
-
-    return { ok: false, kind: errorKindSchema.parse(error.kind), message: error.message };
-  }
-}
-
-/** A step that kept failing transiently until its retries ran out, as a failed outcome. */
-export function exhausted(error: unknown): StepOutcome<never> {
-  if (!(error instanceof StepFailedError)) throw error;
-
-  return { ok: false, kind: 'transient', message: error.cause.message };
-}
 
 /** The document as journaled text. */
 export function encodeDocument(document: Document): string {

@@ -5,7 +5,7 @@ import type { Failure } from '@study/contracts';
 import { classifyError, httpStatusOf } from '../errors/classify-error.ts';
 
 /** The public failure of anything thrown while serving a procedure. */
-export function failureOf(error: unknown): Failure {
+function failureOf(error: unknown): Failure {
   if (error instanceof ORPCError) {
     if (isFailure(error.data)) return encodeFailure(error.data);
 

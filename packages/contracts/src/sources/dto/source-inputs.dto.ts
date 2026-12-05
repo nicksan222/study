@@ -29,7 +29,7 @@ export const requestProcessingInputSchema = z.object({
   expectedRevision: sourceRevisionSchema
 });
 
-export const setSourceProjectInputSchema = z.object({
+const setSourceProjectInputSchema = z.object({
   id: sourceIdSchema,
   projectId: projectIdSchema.nullable()
 });

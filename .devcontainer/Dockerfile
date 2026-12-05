@@ -1,5 +1,5 @@
 # One image for Study development, the agent team, CI and releases.
-# Trixie provides the glibc needed by the prebuilt onnxruntime.
+# Trixie provides glibc for the bundled native speech libraries.
 FROM mcr.microsoft.com/devcontainers/rust:1-trixie
 
 ARG GRAPHIFY_VERSION=0.9.73

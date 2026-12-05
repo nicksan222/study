@@ -23,7 +23,9 @@ test('links follow validated redirects and report the final page', async () => {
     'https://example.test/start': () =>
       new Response(null, { status: 302, headers: { location: '/notes/page.html' } }),
     'https://example.test/notes/page.html': () =>
-      new Response('<p>Hello</p>', { headers: { 'content-type': 'application/xhtml+xml; charset=utf-8' } })
+      new Response('<p>Hello</p>', {
+        headers: { 'content-type': 'application/xhtml+xml; charset=utf-8' }
+      })
   });
   const page = await fetchLink('  https://example.test/start ', { fetch: site.fetch });
 

@@ -1,14 +1,14 @@
-/** @file Read a bounded comparison history; source evidence and publication remain independently owned. */
-import type { z } from 'zod';
 import type { materialGenerationSnapshotSchema } from '@study/contracts';
 import type { materialGenerationHistoryReferencesSchema } from '@study/contracts';
 import { materialQuestionInputSchema } from '@study/contracts';
 import type { materialGenerationHistorySchema as generationHistorySchema } from '@study/contracts';
 import { and, asc, desc, eq, inArray, or, sql } from '@study/db';
 import * as s from '@study/db';
-import type { StoreResources } from './material-store-resources.repository.ts';
+/** @file Read a bounded comparison history; source evidence and publication remain independently owned. */
+import type { z } from 'zod';
 
 import { materialNoveltyItems } from './decoders/generation-novelty.decoder.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 function historyIsLimited(
   versions: readonly { id: (typeof s.material_versions.$inferSelect)['id'] }[],
@@ -72,7 +72,7 @@ export function makeGenerationHistory({ db }: StoreResources) {
       .orderBy(desc(s.material_versions.published_at), desc(s.material_versions.id))
       .limit(21)
       .all();
-    const items: (z.output<typeof generationHistorySchema>)['items'][number][] = [];
+    const items: z.output<typeof generationHistorySchema>['items'][number][] = [];
     let limited = historyIsLimited(versions, snapshot);
     let bytes = 0;
     const encoder = new TextEncoder();

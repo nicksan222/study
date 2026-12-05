@@ -12,14 +12,10 @@ export const extractionKeySchema = z.object({
   snapshotId: contentSnapshotIdSchema
 });
 
-export type ExtractionKey = z.infer<typeof extractionKeySchema>;
-
 export const extractionCursorSchema = z.object({
   revision: z.bigint(),
   snapshotId: contentSnapshotIdSchema
 });
-
-export type ExtractionCursor = z.infer<typeof extractionCursorSchema>;
 
 export const extractionIdentitySchema = extractionKeySchema.extend({ createdAt: z.bigint() });
 

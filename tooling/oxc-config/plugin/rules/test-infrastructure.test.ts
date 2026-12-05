@@ -184,26 +184,36 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'apps/client/src/lib/bad.ts':
-        "import { rpcValuesTransport } from '@study/contracts/react/testing';",
-      'apps/server/src/runtime/bad.ts':
-        "import { createServerFixture } from '@study/server/testing';",
-      'packages/contracts/src/bad.ts': "export * from '@study/contracts/testing';",
-      'apps/client/src/test/good.ts':
-        "import { rpcValuesTransport } from '@study/contracts/react/testing';",
+      'apps/client/src/lib/bad.ts': "import { renderInRouter } from '@study/testing/react';",
+      'apps/server/src/main.ts': "import { createTestApp } from '@study/server/testing';",
+      'packages/contracts/src/bad.ts': "export * from '@study/db/testing';",
+      'apps/client/src/test/good.ts': "import { renderInRouter } from '@study/testing/react';",
       'apps/client/src/render.test.ts':
         "import { renderInRouter } from '#client/test/render-in-router.tsx';",
-      'apps/server/src/features/notes/service/good.test.ts':
-        "import { createServerFixture } from '@study/server/testing';"
+      'apps/server/src/notes/good.test.ts': "import { createTestApp } from '@study/server/testing';"
     });
 
     expect([...new Set(paths)].sort()).toEqual([
       'apps/client/src/lib/bad.ts',
       'apps/client/src/render.test.ts',
-      'apps/server/src/features/notes/service/good.test.ts',
-      'apps/server/src/runtime/bad.ts',
+      'apps/server/src/main.ts',
+      'apps/server/src/notes/good.test.ts',
       'packages/contracts/src/bad.ts'
     ]);
+  }
+);
+
+test.unit.stable(
+  'the database fixture can own disposable testing resources',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
+      'packages/db/src/testing.ts':
+        "import { createTestResources } from '@study/testing/resources';",
+      'packages/db/src/db.ts': "import { createTestResources } from '@study/testing/resources';"
+    });
+
+    expect(paths).toEqual(['packages/db/src/db.ts']);
   }
 );
 
@@ -230,27 +240,19 @@ test.unit.stable(
       'packages/db/test/bad.test.ts': `import { createTestDatabase } from '@study/db/testing';
       import { test } from '@study/testing';
       test.unit.stable('database', async () => { const fixture = await createTestDatabase(); });`,
-      'apps/server/test/bad.test.ts': `import { createServerFixture } from '@study/server/testing';
+      'apps/server/test/bad.test.ts': `import { createTestApp } from '@study/server/testing';
       import { test } from '@study/testing';
-      test.unit.stable('RPC', async () => { await using fixture = await createServerFixture(); });`,
-      'apps/server/test/testing/owned.ts': `import { createServerFixture } from '@study/server/testing';
-      export const fixture = () => createServerFixture();`,
+      test.unit.stable('RPC', async () => { await createTestApp(); });`,
+      'apps/server/test/testing/owned.ts': `import { createTestApp } from '@study/server/testing';
+      export const fixture = () => createTestApp();`,
       'apps/client/src/bad.test.ts': `import { Db } from '@study/db';
       import { test } from '@study/testing';
-      test.unit.stable('database', async () => { await Db.open(':memory:'); });`,
-      'apps/server/test/server-open.test.ts': `import { App } from '@study/server/testing';
-      import { test } from '@study/testing';
-      test.unit.stable('server', async () => { await App.open(); });`,
-      'apps/server/test/server-test.test.ts': `import { createServerTest } from '#testing/server-test';
-      import { test } from '@study/testing';
-      test.unit.stable('server', async () => { await createServerTest(); });`
+      test.unit.stable('database', async () => { await Db.open(':memory:'); });`
     });
 
     expect([...new Set(paths)]).toEqual([
       'apps/client/src/bad.test.ts',
       'apps/server/test/bad.test.ts',
-      'apps/server/test/server-open.test.ts',
-      'apps/server/test/server-test.test.ts',
       'packages/db/test/bad.test.ts'
     ]);
   }
@@ -263,14 +265,13 @@ test.unit.stable(
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/client/src/ui.test.tsx': `import { render } from '@testing-library/react';`,
-      'apps/client/src/protocol.test.ts': `import { rpcValuesTransport } from '@study/contracts/react/testing';`,
-      'apps/server/test/service.test.ts': `import { createServerFixture } from '@study/server/testing';`,
+      'apps/client/src/protocol.test.ts': `import { renderInRouter } from '@study/testing/react';`,
+      'apps/server/test/service.test.ts': `import { createTestApp } from '@study/server/testing';`,
       'packages/db/test/paths.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
-      'apps/server/test/types.test.ts': `import type { ServerTestContext } from '@study/server/testing';`,
+      'apps/server/test/types.test.ts': `import type { TestApp } from '@study/server/testing';`,
       'apps/client/src/test/scenarios.tsx': `import { render } from '@testing-library/react';`,
-      'apps/server/test/testing/scenarios.ts': `import { createTestDatabase } from '@study/db/testing';`,
       'apps/client/src/features/material-library/test/support.tsx': `import { render } from '@testing-library/react';
-      import { rpcHandlersTransport } from '@study/contracts/react/testing';`,
+      import { renderInRouter } from '@study/testing/react';`,
       'apps/server/test/testing/page-transform.ts': `import { createTestResources } from '@study/testing/resources';`,
       'apps/client/src/test/assistant.tsx': `import { render } from '@testing-library/react';`
     });
@@ -309,10 +310,7 @@ test.unit.stable(
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/server/test/direct.test.ts': `import { test } from '@study/testing';
-      test.unit.stable('database', async () => { await test.createTestDatabase(); });
-      test.unit.stable('server', async () => { await test.createServerFixture(); });`,
-      'apps/server/test/testing/scenarios.ts': `import { test } from '@study/testing';
-      test.createServerFixture();`
+      test.unit.stable('database', async () => { await test.createTestDatabase(); });`
     });
 
     expect([...new Set(paths)]).toEqual(['apps/server/test/direct.test.ts']);
@@ -327,8 +325,6 @@ test.unit.stable(
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/client/src/valid.test.ts': `import {test} from '#client/test/scenarios.tsx';
 test.unit.stable('reader', async ({react}) => { await react.render(<div />); });`,
-      'apps/server/test/valid.test.ts': `import {test} from '#testing/scenarios';
-test.unit.stable('service', async ({server}) => { await server.run(); });`,
       'apps/client/src/hidden.test.ts': `import {test} from '#client/test/scenarios.tsx';
 function wrap(fn) { return test.unit.stable('reader', fn); }`
     });

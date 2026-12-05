@@ -187,10 +187,10 @@ export async function createNotes(
  */
 export async function biologyLibrary(
   rpc: Rpc,
-  notes: { connect: () => void },
+  notes: { connect: () => Promise<void> },
   { second = 'oxygen' }: { second?: 'oxygen' | 'yield' } = {}
 ) {
-  notes.connect();
+  await notes.connect();
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const created = await createNotes(rpc, project.id, biologyNotes);
 

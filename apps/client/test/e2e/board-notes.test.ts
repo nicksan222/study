@@ -199,7 +199,7 @@ test.browser.stable(
 test.browser.stable(
   'Board notes item actions',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
-    study.notes.connectAccount();
+    await study.notes.connectAccount();
     const project = await rpc.client.projects.create({ name: 'Biology' });
     const note = await rpc.client.notes.createUntitledNote({ project: project.id });
 
@@ -320,24 +320,27 @@ test.browser.stable(
 
 test.browser.stable(
   'Board notes error',
-  async ({ page, rpc, study, failRowReads, expect, expectScreenshot }) => {
+  async ({ page, rpc, study, failRowReads, liveReads, expect, expectScreenshot }) => {
     const { projectId, noteId } = await seedBiology(
       { rpc, study },
       'Glycolysis splits one glucose into two pyruvate in the cytoplasm.'
     );
     const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
     const note = sidebar.getByRole('link', { name: /Cellular respiration/ });
+    const summaries = liveReads.withhold('notes.noteSummaries');
 
     await page.goto(`/projects?project=${projectId}`);
     await expect(note).toBeVisible();
+    await summaries.requested;
     // The subject's notes are already listed when the note's own row becomes unreadable.
-    using _unreadable = failRowReads('notes', noteId);
+    await using _unreadable = await failRowReads('notes', noteId);
 
     await note.click();
     const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });
     const named = page.getByText(copy.NoteOpenErrorBody.replace('{title}', 'Cellular respiration'));
 
     await expect(named).toBeVisible();
+    await expect(sidebar.getByRole('link', { name: /Enzyme kinetics/ })).toBeVisible();
     await expectScreenshot('NotesError', {
       target: 'viewport',
       ready: () => expect(failed).toBeVisible()
@@ -355,5 +358,6 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(failed).toBeVisible()
     });
+    summaries.release();
   }
 );

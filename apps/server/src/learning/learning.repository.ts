@@ -49,7 +49,9 @@ import * as s from '@study/db';
 import { z } from 'zod';
 
 import { Clock } from '../core/clock/clock.service.ts';
+import { contentInputColumns } from '../core/database/content-input.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { impactToken } from '../core/database/impact-token.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { ReviewSchedulerService } from '../core/scheduling/review-scheduler.service.ts';
 import type { Memory } from '../core/scheduling/review-scheduler.service.ts';
@@ -121,17 +123,6 @@ function required<T>(row: T | undefined): T {
   return row;
 }
 
-/** A stable digest of a JSON value; bigints are written as decimal strings. */
-export function impactToken(value: unknown): string {
-  return new Bun.CryptoHasher('sha256')
-    .update(
-      JSON.stringify(value, (_key, item: unknown) =>
-        typeof item === 'bigint' ? String(item) : item
-      )
-    )
-    .digest('hex');
-}
-
 function cursorPage<T, C>(rows: readonly T[], limit: number, cursor: (row: T) => C) {
   return {
     items: rows.slice(0, limit),
@@ -156,16 +147,6 @@ function shuffled<T>(items: readonly T[]): T[] {
   }
 
   return result;
-}
-
-function contentInputColumns(input: ContentInput) {
-  return {
-    page_version_id: input.kind === 'page' ? input.versionId : null,
-    note_context_id: input.kind === 'note' ? input.contextId : null,
-    source_id: input.kind === 'source' ? input.sourceId : null,
-    source_revision: input.kind === 'source' ? input.revision : null,
-    source_snapshot_id: input.kind === 'source' ? input.snapshotId : null
-  };
 }
 
 function encodeAssociations(associations: MatchingAssociations): string {
@@ -217,6 +198,30 @@ function matchingView(pairs: MatchingPairs, order: MatchingDefinitionId[], answe
 }
 
 /** Distinguishes unanswered responses from pending and settled grades. */
+function matchingQuestionView(question: SnapshotQuestion, response: ResponseRow | undefined) {
+  return matchingView(
+    required(question.matching_pairs ?? undefined),
+    question.matching_order ?? [],
+    response?.answer ?? null
+  );
+}
+
+function scoredMatchingPairs(
+  pairs: QuestionRow['matching_pairs'],
+  answer: Extract<InProgressQuestion, { kind: 'matching' }>['answer']
+) {
+  return (pairs ?? []).map((pair) => ({
+    termId: pair.termId,
+    definitionId: pair.definitionId,
+    score: answer?.associations.some(
+      (association) =>
+        association.termId === pair.termId && association.definitionId === pair.definitionId
+    )
+      ? 1
+      : 0
+  }));
+}
+
 function responseGrading(response: ResponseRow | undefined) {
   if (!response) return 'unanswered' as const;
 
@@ -247,7 +252,7 @@ function sameAnswer(
 }
 
 /** The outbox event id of a slot's current generation attempt. */
-export function generationEventId(row: Pick<SlotRow, 'id' | 'generation_attempt'>): string {
+function generationEventId(row: Pick<SlotRow, 'id' | 'generation_attempt'>): string {
   return row.generation_attempt === 0n ? row.id : `${row.id}/retry/${row.generation_attempt}`;
 }
 
@@ -497,15 +502,7 @@ export class LearningRepository {
 
       if (q.kind === 'ordering') return this.orderingView(tx, q, response, attemptId);
 
-      if (q.kind === 'matching')
-        return {
-          ...base,
-          ...matchingView(
-            required(q.matching_pairs ?? undefined),
-            q.matching_order ?? [],
-            response?.answer ?? null
-          )
-        };
+      if (q.kind === 'matching') return { ...base, ...matchingQuestionView(q, response) };
 
       if (isTextQuestionKind(q.kind))
         return {
@@ -575,15 +572,7 @@ export class LearningRepository {
         return {
           ...item,
           ...result,
-          pairs: (question.matching_pairs ?? []).map((pair) => ({
-            termId: pair.termId,
-            definitionId: pair.definitionId,
-            score: item.answer?.associations.some(
-              (a) => a.termId === pair.termId && a.definitionId === pair.definitionId
-            )
-              ? 1
-              : 0
-          }))
+          pairs: scoredMatchingPairs(question.matching_pairs, item.answer)
         };
 
       if (!('choices' in item))
@@ -959,6 +948,22 @@ export class LearningRepository {
     if (!this.attemptQuestions(tx, attempt.id).some((q) => q.id === event.questionId))
       return staleGrade();
 
+    return {
+      attemptId: attempt.id,
+      versionId: version.id,
+      materialId: version.material_id,
+      ...this.gradingContent(tx, attempt.id, version, event, latest.eventId, allowGraded)
+    };
+  }
+
+  private gradingContent(
+    tx: Transaction,
+    attemptId: QuizAttemptId,
+    version: typeof s.material_versions.$inferSelect,
+    event: SubmittedAnswer,
+    submissionId: string,
+    allowGraded: boolean
+  ) {
     const row = tx.orm
       .select({
         question: s.material_quiz_questions,
@@ -971,7 +976,7 @@ export class LearningRepository {
         and(
           eq(s.material_quiz_responses.question_id, s.material_quiz_questions.id),
           eq(s.material_quiz_responses.version_id, s.material_quiz_questions.version_id),
-          eq(s.material_quiz_responses.attempt_id, attempt.id)
+          eq(s.material_quiz_responses.attempt_id, attemptId)
         )
       )
       .innerJoin(
@@ -997,15 +1002,12 @@ export class LearningRepository {
       !row.response.answer?.trim() ||
       !row.reference.reference_answer.trim() ||
       (!allowGraded && row.response.score !== null) ||
-      impactToken([row.response.answer, latest.eventId]) !== event.answerHash
+      impactToken([row.response.answer, submissionId]) !== event.answerHash
     )
       return staleGrade();
 
     return {
-      attemptId: attempt.id,
       questionId: row.question.id,
-      versionId: version.id,
-      materialId: version.material_id,
       prompt: row.question.prompt,
       referenceAnswer: row.reference.reference_answer,
       learnerAnswer: row.response.answer
@@ -1541,11 +1543,13 @@ export class LearningRepository {
 
     if (!row) return null;
 
+    return this.pendingInSession(tx, row) ? this.view(row, this.failureKind(tx, row)) : null;
+  }
+
+  private pendingInSession(tx: Transaction, row: SlotRow): boolean {
     const current = this.control(tx, row.project_id);
 
-    return current?.enabled && current.epoch === row.epoch && row.status === 'pending'
-      ? this.view(row, this.failureKind(tx, row))
-      : null;
+    return Boolean(current?.enabled && current.epoch === row.epoch && row.status === 'pending');
   }
 
   private reserve(
@@ -1725,10 +1729,8 @@ export class LearningRepository {
   /** Requests another generation for a failed pending slot. */
   retryPractice(tx: Transaction, slotId: string): { slot: PracticeSlot; requested: boolean } {
     const row = this.slot(tx, slotId);
-    const current = row ? this.control(tx, row.project_id) : undefined;
 
-    if (!row || !current?.enabled || current.epoch !== row.epoch || row.status !== 'pending')
-      return invalid('practice slot is inactive');
+    if (!row || !this.pendingInSession(tx, row)) return invalid('practice slot is inactive');
 
     const scope = tx.orm
       .select()
@@ -1840,6 +1842,23 @@ export class LearningRepository {
 
     if (!this.activeSlot(tx, slotId)) return null;
 
+    this.assertPracticePublication(tx, row, versionId);
+
+    const attempt = this.startQuiz(tx, {
+      versionId,
+      configuration: { ...defaultQuizSettings, feedbackTiming }
+    });
+
+    tx.orm
+      .update(s.learning_practice_slots)
+      .set({ status: 'ready', version_id: versionId, attempt_id: attempt.id })
+      .where(eq(s.learning_practice_slots.id, slotId))
+      .run();
+
+    return attempt;
+  }
+
+  private assertPracticePublication(tx: Transaction, row: SlotRow, versionId: MaterialVersionId) {
     const version = tx.orm
       .select()
       .from(s.material_versions)
@@ -1855,7 +1874,7 @@ export class LearningRepository {
           ),
           eq(s.material_versions.kind, 'quiz'),
           eq(s.material_versions.status, 'published'),
-          eq(s.material_versions.generation_request_id, slotId)
+          eq(s.material_versions.generation_request_id, row.id)
         )
       )
       .get();
@@ -1878,19 +1897,6 @@ export class LearningRepository {
         : question.kind !== 'single_choice' && question.kind !== 'multiple_choice')
     )
       invalid('invalid practice quiz publication');
-
-    const attempt = this.startQuiz(tx, {
-      versionId,
-      configuration: { ...defaultQuizSettings, feedbackTiming }
-    });
-
-    tx.orm
-      .update(s.learning_practice_slots)
-      .set({ status: 'ready', version_id: versionId, attempt_id: attempt.id })
-      .where(eq(s.learning_practice_slots.id, slotId))
-      .run();
-
-    return attempt;
   }
 
   /** Decodes every slot's captured inputs. */

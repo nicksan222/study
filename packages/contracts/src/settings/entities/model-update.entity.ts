@@ -13,8 +13,6 @@ export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
 
 export const modelCatalogSchema = z.record(z.string(), z.array(modelIdSchema));
 
-export type ModelCatalog = z.infer<typeof modelCatalogSchema>;
-
 export const modelSuggestionsSchema = z.record(
   z.string(),
   z.object({

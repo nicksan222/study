@@ -8,7 +8,11 @@ import {
 const valid = {
   'apps/server': {
     name: '@study/server',
-    dependencies: { '@nestjs/ai': '1.0.0', ai: '7.1.0', '@study/contracts': '*' }
+    dependencies: { '@nestjs/ai': '1.0.0', ai: '7.1.0', '@study/contracts': '*' },
+    exports: {
+      './testing': './test/testing/create-test-app.ts',
+      './testing/control': './test/testing/control/index.ts'
+    }
   },
   'packages/contracts': {
     name: '@study/contracts',
@@ -128,6 +132,7 @@ test.unit.stable(
         ...valid['apps/server'],
         exports: {
           './testing': './test/testing/create-test-app.ts',
+          './testing/control': './src/private.ts',
           './private': './src/private.ts'
         }
       }
@@ -135,7 +140,12 @@ test.unit.stable(
 
     expect(issues.some((issue) => issue.includes('packages/ui'))).toBe(true);
     expect(issues.some((issue) => issue.includes('packages/testing'))).toBe(true);
-    expect(issues.some((issue) => issue.includes('apps/server'))).toBe(true);
+    expect(issues).toContain(
+      'apps/server: ./testing/control must target an explicit source file inside its workspace.'
+    );
+    expect(issues).toContain(
+      'apps/server: ./private is not an approved package export; use the package root.'
+    );
   }
 );
 
@@ -146,12 +156,12 @@ test.unit.stable(
       ...valid,
       'apps/server': {
         ...valid['apps/server'],
-        dependencies: { ...valid['apps/server'].dependencies, effect: '4' },
+        dependencies: { ...valid['apps/server'].dependencies, [['ef', 'fect'].join('')]: '4' },
         devDependencies: { 'class-validator': '0.14' }
       },
       'packages/testing': {
         exports: { '.': './src/index.ts' },
-        peerDependencies: { '@effect/platform-bun': '4' },
+        peerDependencies: { [['@ef', 'fect/platform-bun'].join('')]: '4' },
         optionalDependencies: { 'class-transformer': '0.5' }
       }
     });

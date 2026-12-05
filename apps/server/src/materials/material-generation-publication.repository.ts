@@ -1,6 +1,5 @@
 /** @file Owns generation publication within this feature. */
 
-import type { z } from 'zod';
 import type { resolvedContentInputSchema } from '@study/contracts';
 import {
   StudyError,
@@ -10,18 +9,15 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
+import type { z } from 'zod';
+
 import { stringify } from '../core/workflows/schema-json.service.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
-
 import { canonicalJson } from './decoders/edit-intent.decoder.ts';
-import {
-  assertQuestionSpec,
-  assertQuizConfig
-} from './decoders/question-spec.decoder.ts';
-
+import { assertQuestionSpec, assertQuizConfig } from './decoders/question-spec.decoder.ts';
 import { makeGenerationQueries } from './material-generation-queries.repository.ts';
 import { makeSetCitations } from './material-library.repository.ts';
 import { required } from './material-reads.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 import { makeWrites } from './material-writes.repository.ts';
 
 export function makeGenerationPublication(resources: StoreResources) {
@@ -36,10 +32,9 @@ export function makeGenerationPublication(resources: StoreResources) {
   } = makeGenerationQueries(resources);
   const setCitations = makeSetCitations(resources);
 
-  
   function publishGeneration(
     input: z.output<typeof materialGenerationPublicationSchema> & {
-      inputSnapshots: readonly (z.output<typeof resolvedContentInputSchema>)[];
+      inputSnapshots: readonly z.output<typeof resolvedContentInputSchema>[];
     }
   ) {
     const value = materialGenerationPublicationSchema.parse(input);
@@ -148,8 +143,8 @@ export function makeGenerationPublication(resources: StoreResources) {
 
   function resolveGenerationCitation(
     request: NonNullable<ReturnType<typeof readGeneration>>,
-    citation: (z.output<typeof materialGenerationPublicationSchema>)['citations'][number],
-    snapshots: readonly (z.output<typeof resolvedContentInputSchema>)[]
+    citation: z.output<typeof materialGenerationPublicationSchema>['citations'][number],
+    snapshots: readonly z.output<typeof resolvedContentInputSchema>[]
   ) {
     const key = contentInputKey(citation.input);
     const selected = snapshots.find((snapshot) => contentInputKey(snapshot.input) === key);

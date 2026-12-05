@@ -5,6 +5,7 @@ import {
   contentInputSchema,
   documentSchema,
   errorKindSchema,
+  executionIdSchema,
   materialGenerationInputSchema,
   materialVersionIdSchema,
   noteIdSchema,
@@ -43,13 +44,15 @@ export interface ContextCall {
 export const controlContract = {
   clock: {
     /** Moves the application clock; negative values rewind it. */
-    adjust: oc.input(z.object({ millis: z.number().int() }))
+    adjust: oc.input(z.object({ millis: z.number().int() })).output(z.void()),
+    /** Advances to a parked workflow’s next deadline, once that deadline is committed. */
+    advanceToWake: oc.input(z.object({ id: executionIdSchema })).output(z.boolean())
   },
   account: {
     /** Saves ChatGPT credentials as a completed sign-in would. */
-    connect: oc.input(
-      z.object({ subject: z.string(), clientId: z.string(), refreshToken: z.string() })
-    )
+    connect: oc
+      .input(z.object({ subject: z.string(), clientId: z.string(), refreshToken: z.string() }))
+      .output(z.void())
   },
   faults: {
     /** Reading the row of `table` whose `id` matches fails until released. */
@@ -58,7 +61,7 @@ export const controlContract = {
       .output(faultSchema),
     /** Saving workspace preferences fails until released. */
     rejectWorkspacePreferenceWrites: oc.output(faultSchema),
-    release: oc.input(faultSchema)
+    release: oc.input(faultSchema).output(z.void())
   },
   workers: {
     /** Durable work stays queued until resumed. */
@@ -134,6 +137,8 @@ export const launchOptionsSchema = z.object({
   /** Where model, speech and outbound HTTP calls are answered. */
   peer: z.url(),
   wallTime: z.number(),
+  databasePath: z.string().min(1),
+  port: z.number().int().min(0).max(65535).optional(),
   modelUpdateNotices: z.boolean(),
   /** Model and tool calls go to the peer; otherwise they use the configured models. */
   ai: z.boolean(),

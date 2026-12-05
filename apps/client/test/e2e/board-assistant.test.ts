@@ -1,4 +1,10 @@
-import { plainBlock, replyInputSchema, replyOutputSchema, StudyError } from '@study/contracts';
+import {
+  assistantAgentNames,
+  plainBlock,
+  replyInputSchema,
+  replyOutputSchema,
+  StudyError
+} from '@study/contracts';
 import type { JsonValue } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
@@ -11,7 +17,11 @@ test.browser.use({ aiEnabled: true });
 
 type Context = Pick<test.browser.Context, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
 
-const assistant = { id: 'notes.assistant', input: replyInputSchema, output: replyOutputSchema };
+const assistant = {
+  id: assistantAgentNames.assistant,
+  input: replyInputSchema,
+  output: replyOutputSchema
+};
 
 const settingsQuestion =
   'Set my new cards per day to 20 and tell me how many flashcards are due today.';
@@ -389,7 +399,7 @@ test.browser.stable(
 
 test.browser.stable(
   'Board assistant setup',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  async ({ page, rpc, control, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
     ai.failNext(assistant, {
@@ -417,12 +427,32 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(failed).toBeVisible()
     });
+
+    const [waiting] = (
+      await rpc.client.workflows.executions({ workflows: ['notes.reply'], limit: 1 })
+    ).items;
+
+    if (!waiting) throw new Error('Assistant reply has no durable execution');
+
+    expect(waiting).toMatchObject({ status: 'suspended', configurationWaitReason: 'auth' });
+    const answer = 'The reply continued after signing in.';
+
+    ai.next(assistant, { input: asked(settingsQuestion), output: answer });
+    await control.account.connect({
+      subject: 'e2e-student',
+      clientId: 'e2e',
+      refreshToken: 'e2e-reconnected'
+    });
+    await expect(chat.main.getByText(answer, { exact: true })).toBeVisible();
+    await expect
+      .poll(async () => (await rpc.client.workflows.execution({ id: waiting.id })).status)
+      .toBe('completed');
   }
 );
 
 test.browser.stable(
   'Board assistant reply error',
-  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+  async ({ page, rpc, control, study, ai, expect, expectScreenshot }) => {
     const chat = await workspace({ page, rpc, study, ai, expect });
 
     // The reply activity makes one attempt and three durable retries before it gives up.
@@ -435,7 +465,21 @@ test.browser.stable(
 
     await chat.open();
     await chat.ask(settingsQuestion);
-    await attempts.at(-1)!.called;
+    await attempts[0]!.called;
+    const [execution] = (
+      await rpc.client.workflows.executions({
+        workflows: ['notes.reply'],
+        limit: 1
+      })
+    ).items;
+
+    if (!execution) throw new Error('Assistant reply has no durable execution');
+
+    for (const attempt of attempts.slice(1)) {
+      await expect.poll(() => control.clock.advanceToWake({ id: execution.id })).toBe(true);
+      await attempt.called;
+    }
+
     const failed = chat.main.getByText(copy.AssistantReplyFailed, { exact: true });
 
     await expectScreenshot('AssistantError', {

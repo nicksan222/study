@@ -159,13 +159,44 @@ function firsts<T extends Claimed>(
   });
 }
 
+function scheduleLease(
+  existing: typeof workflow_schedules.$inferSelect | undefined,
+  release: boolean | undefined
+) {
+  return {
+    lease_owner: existing?.lease_owner ?? null,
+    lease_token: release ? null : (existing?.lease_token ?? null),
+    lease_until: release ? null : int(existing?.lease_until ?? null)
+  };
+}
+
+function scheduleValues(
+  save: WorkflowScheduleSave,
+  existing: typeof workflow_schedules.$inferSelect | undefined
+) {
+  return {
+    id: save.id,
+    workflow: save.workflow,
+    declared: save.declared ? 1 : 0,
+    spec: encode(save.spec),
+    input: encode(save.input),
+    paused: save.paused ? 1 : 0,
+    wake_at: save.wakeAt,
+    state: encode(save.state),
+    revision: (existing ? int(existing.revision) : 0) + 1,
+    ...scheduleLease(existing, save.releaseLease),
+    created_at: existing ? int(existing.created_at) : save.now,
+    updated_at: save.now
+  };
+}
+
 /**
  * Durable workflow state in the application database. Every method is one synchronous SQLite
  * transaction, so claims, leases and signal wake-ups are atomic on the single connection;
  * `createInTransaction` and `signalInTransaction` join the caller's open transaction.
  */
 @Injectable()
-export class SqliteWorkflowStore implements WorkflowStore {
+export class SqliteWorkflowRepository implements WorkflowStore {
   constructor(
     private readonly database: DatabaseService,
     storage: WorkflowStorage
@@ -444,22 +475,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       )
         return null;
 
-      const values = {
-        id: save.id,
-        workflow: save.workflow,
-        declared: save.declared ? 1 : 0,
-        spec: encode(save.spec),
-        input: encode(save.input),
-        paused: save.paused ? 1 : 0,
-        wake_at: save.wakeAt,
-        state: encode(save.state),
-        revision: (existing ? int(existing.revision) : 0) + 1,
-        lease_owner: existing?.lease_owner ?? null,
-        lease_token: save.releaseLease ? null : (existing?.lease_token ?? null),
-        lease_until: save.releaseLease ? null : int(existing?.lease_until ?? null),
-        created_at: existing ? int(existing.created_at) : save.now,
-        updated_at: save.now
-      };
+      const values = scheduleValues(save, existing);
 
       tx.orm
         .insert(workflow_schedules)
@@ -575,7 +591,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   async claim(request: WorkflowClaimRequest): Promise<WorkflowClaim> {
-    return this.database.transaction([], (tx) => {
+    return this.database.transaction(['workflows'], (tx) => {
       const versions = new Set(request.workflows.map((w) => `${w.version}:${w.name}`));
       const candidates = tx.orm
         .select()
@@ -680,48 +696,50 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
       if (w.signal) this.signalWith(tx, w.signal);
 
-      if (w.release) {
-        const { waits, signalCursor } = w.release;
-        const missed = waits.some(
-          (wait) =>
-            tx.orm
-              .select({ id: workflow_signals.id })
-              .from(workflow_signals)
-              .where(
-                and(
-                  eq(workflow_signals.name, wait.signal),
-                  wait.key === null
-                    ? sql`${workflow_signals.key} IS NULL`
-                    : eq(workflow_signals.key, wait.key),
-                  gt(workflow_signals.id, signalCursor)
-                )
-              )
-              .get() !== undefined
-        );
-
-        changes.waits = JSON.stringify(waits);
-        changes.lease_token = null;
-        changes.lease_until = null;
-        changes.wake_at =
-          missed || (int(row.cancel_requested) === 1 && w.status === 'suspended')
-            ? w.now
-            : w.release.wakeAt;
-      }
-
-      if (
-        w.status !== undefined ||
-        w.output !== undefined ||
-        w.error !== undefined ||
-        w.customStatus !== undefined ||
-        w.release
-      )
-        changes.updated_at = w.now;
+      if (w.release)
+        Object.assign(changes, this.releaseChanges(tx, w.release, row, w.status, w.now));
 
       if (Object.keys(changes).length)
-        tx.orm.update(workflow_instances).set(changes).where(eq(workflow_instances.id, id)).run();
+        tx.orm
+          .update(workflow_instances)
+          .set({ ...changes, updated_at: w.now })
+          .where(eq(workflow_instances.id, id))
+          .run();
 
       return true;
     });
+  }
+
+  private releaseChanges(
+    tx: Transaction,
+    { waits, signalCursor, wakeAt }: NonNullable<WorkflowWrite['release']>,
+    row: typeof workflow_instances.$inferSelect,
+    status: WorkflowWrite['status'],
+    now: number
+  ) {
+    const missed = waits.some(
+      (wait) =>
+        tx.orm
+          .select({ id: workflow_signals.id })
+          .from(workflow_signals)
+          .where(
+            and(
+              eq(workflow_signals.name, wait.signal),
+              wait.key === null
+                ? sql`${workflow_signals.key} IS NULL`
+                : eq(workflow_signals.key, wait.key),
+              gt(workflow_signals.id, signalCursor)
+            )
+          )
+          .get() !== undefined
+    );
+
+    return {
+      waits: JSON.stringify(waits),
+      lease_token: null,
+      lease_until: null,
+      wake_at: missed || (int(row.cancel_requested) === 1 && status === 'suspended') ? now : wakeAt
+    };
   }
 
   private insert(tx: Transaction, data: NewWorkflowInstance) {
@@ -901,15 +919,17 @@ export class SqliteWorkflowStore implements WorkflowStore {
     const heldBy = (key: string) => held.get(key) ?? 0;
     const roomIn = (key: string, max: number) =>
       rateWindowRoom(this.window(tx, key), max, request.now);
+    const remaining = (max: number | null | undefined, key: string) =>
+      max == null ? Infinity : max - heldBy(key);
     const free = (i: WorkflowInstance) => {
       const limit = limits.get(i.workflow);
       const rule = rules.get(i.workflow);
 
       return {
-        total: limit?.limit != null ? limit.limit - heldBy(slot(i.workflow)) : Infinity,
+        total: remaining(limit?.limit, slot(i.workflow)),
         key:
-          limit?.perKey != null && i.concurrencyKey !== null
-            ? limit.perKey - heldBy(slot(i.workflow, i.concurrencyKey))
+          i.concurrencyKey !== null
+            ? remaining(limit?.perKey, slot(i.workflow, i.concurrencyKey))
             : Infinity,
         rate: rule?.limit ? roomIn(slot(i.workflow), rule.limit.max) : Infinity,
         rateKey:

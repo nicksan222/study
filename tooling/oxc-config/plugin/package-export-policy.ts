@@ -20,7 +20,7 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
 };
 
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
-  server: ['testing'],
+  server: ['testing', 'testing/control'],
   client: [],
   tooling: ['development/rpc-proxy']
 };
@@ -83,6 +83,14 @@ function exportEntryIssues(
   return [];
 }
 
+function sourcePrefix(path: string, key: string, fallback: string): string {
+  if (path !== 'apps/server') return fallback;
+
+  if (key === './testing/control') return './test/testing/control/';
+
+  return key === './testing' ? './test/testing/' : fallback;
+}
+
 /** Keep package export maps consistent with the shared root-first import policy. */
 export function packageExportIssues(path: string, exportsValue: unknown): string[] {
   const scope = packageScope(path, exportsValue);
@@ -104,13 +112,7 @@ export function packageExportIssues(path: string, exportsValue: unknown): string
 
   for (const [key, target] of Object.entries(exports))
     issues.push(
-      ...exportEntryIssues(
-        path,
-        key,
-        target,
-        allowed,
-        path === 'apps/server' && key === './testing' ? './test/testing/' : scope.sourcePrefix
-      )
+      ...exportEntryIssues(path, key, target, allowed, sourcePrefix(path, key, scope.sourcePrefix))
     );
 
   return issues;

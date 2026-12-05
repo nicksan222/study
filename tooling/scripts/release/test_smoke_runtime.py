@@ -18,6 +18,7 @@ class SpeechRuntimeSmokeTests(unittest.TestCase):
             for name in ("NOTICE", "LICENSE-MIT", "LICENSE-APACHE", "LICENSE-T3CODE"):
                 (runtime / "licenses" / name).write_text("license")
             (runtime / "server/node_modules").mkdir(parents=True)
+            (runtime / "server/apps/server").mkdir(parents=True)
             (runtime / "libsqlite3.dylib").write_bytes(b"fixture")
             (runtime / "bun").write_text("""#!/usr/bin/env python3
 import json, os, pathlib, sys

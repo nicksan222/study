@@ -1,5 +1,5 @@
 import { StepFailedError, Workflow } from '@nestjs/workflows';
-import type { WorkflowContext, WorkflowStepContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nestjs/workflows';
 import { errorKindSchema, isRetryable, StudyError } from '@study/contracts';
 import type { ErrorKind, IntegrationImport } from '@study/contracts';
 
@@ -51,7 +51,7 @@ function failureKind(error: unknown): ErrorKind {
   emits: ['SourceProcessingRequested', 'PagePublished']
 })
 @Workflow('integrations.import')
-export class IntegrationImportWorkflow {
+export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, IntegrationImport> {
   constructor(private readonly integrations: IntegrationsService) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<IntegrationImport> {

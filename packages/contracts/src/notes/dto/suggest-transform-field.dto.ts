@@ -8,8 +8,6 @@ export type TransformSuggestionField = z.infer<typeof transformSuggestionFieldSc
 
 export const transformSuggestionLanguageSchema = z.enum(['english', 'italian']);
 
-export type TransformSuggestionLanguage = z.infer<typeof transformSuggestionLanguageSchema>;
-
 export const transformSuggestionInputSchema = z.object({
   noteId: noteIdSchema,
   additionalNoteIds: z.array(noteIdSchema).max(19).optional(),

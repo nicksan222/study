@@ -1,3 +1,4 @@
+import { sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/contracts';
 import type { AssistantToolName, AgentProgress } from '@study/contracts';
 import type { StaticMessageKey } from '@study/localization';
 
@@ -72,27 +73,25 @@ export const toolLabels = {
 } satisfies Record<AssistantToolName, StaticMessageKey>;
 
 const workflowLabels: Readonly<Partial<Record<string, StaticMessageKey>>> = {
-  'source-ingestion': 'workspace.task.source-ingestion',
-  'source-correction': 'workspace.task.source-correction',
-  'source-material-projection': 'workspace.task.source-material-projection',
-  'document-transform': 'workspace.task.document-transform',
-  'material-generation': 'workspace.task.material-generation',
-  'conversation-reply': 'workspace.task.conversation-reply',
-  'transform-suggestion': 'workspace.task.transform-suggestion',
-  'conversation-question': 'workspace.task.conversation-question',
-  'conversation-title': 'workspace.task.conversation-title',
-  'conversation-attachment-wake': 'workspace.task.conversation-attachment-wake',
-  'recording-post': 'workspace.task.recording-post',
-  'quiz-grading': 'workspace.task.quiz-grading',
-  'written-exam': 'WrittenExam',
-  'practice-slot': 'workspace.task.practice-slot',
-  'practice-failure': 'workspace.task.practice-failure',
-  'practice-publication': 'workspace.task.practice-publication',
-  'material-history-prune': 'workspace.task.material-history-prune',
-  'session-deletion': 'workspace.task.session-deletion',
-  'material-deletion': 'workspace.task.material-deletion'
+  [sourceIngestionWorkflow]: 'workspace.task.source-ingestion',
+  [sourceCorrectionWorkflow]: 'workspace.task.source-correction',
+  'pages.transform': 'workspace.task.document-transform',
+  'materials.generation': 'workspace.task.material-generation',
+  'notes.reply': 'workspace.task.conversation-reply',
+  'notes.transform-suggestion': 'workspace.task.transform-suggestion',
+  'notes.question': 'workspace.task.conversation-question',
+  'notes.title': 'workspace.task.conversation-title',
+  'notes.section-title': 'AgentRunTitle',
+  'recordings.post': 'workspace.task.recording-post',
+  'learning.quiz-grading': 'workspace.task.quiz-grading',
+  'learning.practice-slot': 'workspace.task.practice-slot',
+  'learning.practice-failure': 'workspace.task.practice-failure',
+  'learning.practice-publication': 'workspace.task.practice-publication',
+  'materials.history': 'workspace.task.material-history-prune',
+  'notes.deletion': 'workspace.task.session-deletion',
+  'materials.deletion': 'workspace.task.material-deletion'
 };
 
 export function workflowLabel(workflow: string): StaticMessageKey {
-  return workflowLabels[workflow.replace(/\/v[1-9]\d*$/, '')] ?? 'workspace.task.other';
+  return workflowLabels[workflow] ?? 'workspace.task.other';
 }

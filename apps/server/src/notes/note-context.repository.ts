@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, notebookBodyCaptureKey, StudyError } from '@study/contracts';
+import { NoteMode, StudyError } from '@study/contracts';
 import type {
   MessageId,
   NoteId,
@@ -22,7 +22,6 @@ import {
   messages,
   note_context_pages,
   note_context_sources,
-  note_deletions,
   note_merges,
   note_pages,
   note_retired_intents,
@@ -36,7 +35,7 @@ import {
 } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
-import { activeMessageCondition } from './notes.repository.ts';
+import { activeMessageCondition, NotesRepository } from './notes.repository.ts';
 
 type ContextRow = typeof note_run_contexts.$inferSelect;
 
@@ -58,6 +57,8 @@ export interface HistoryPolicy {
 /** Captured run context rows, exact input pins and the note history they read. */
 @Injectable()
 export class NoteContextRepository {
+  constructor(private readonly notes: NotesRepository) {}
+
   note(tx: Transaction, id: NoteId) {
     const row = tx.orm.select().from(notes).where(eq(notes.id, id)).get();
 
@@ -67,13 +68,7 @@ export class NoteContextRepository {
   }
 
   isDeleted(tx: Transaction, id: NoteId): boolean {
-    return (
-      tx.orm
-        .select({ id: note_deletions.note_id })
-        .from(note_deletions)
-        .where(eq(note_deletions.note_id, id))
-        .get() !== undefined
-    );
+    return this.notes.isDeleting(tx, id);
   }
 
   byRequest(tx: Transaction, requestId: string): ContextRow | undefined {
@@ -294,21 +289,7 @@ export class NoteContextRepository {
   }
 
   notebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
-    const row = this.selectedMessages(tx)
-      .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
-      .get();
-
-    if (!row) return undefined;
-
-    if (!row.version || row.version.status !== 'complete')
-      throw new StudyError('invalid_input', 'Notebook body version is unavailable');
-
-    return {
-      messageId: row.message.id,
-      versionId: row.version.id,
-      role: row.message.role,
-      text: row.version.text
-    };
+    return this.notes.notebookBody(tx, noteId);
   }
 
   /** Complete selected versions, newest first trimmed to the history limit, returned oldest first. */
@@ -348,6 +329,18 @@ export class NoteContextRepository {
       .where(eq(notes.id, noteId))
       .get()?.mode;
     const bounded = policy.bounded ?? this.isMerged(tx, noteId);
+
+    return this.completedHistory(rows, allowEmpty, bounded || mode === NoteMode.Assistant);
+  }
+
+  private completedHistory(
+    rows: {
+      message: typeof messages.$inferSelect;
+      version: typeof message_versions.$inferSelect | null;
+    }[],
+    allowEmpty: boolean,
+    bounded: boolean
+  ): NoteMessageSnapshot[] {
     let remaining = historyLimit;
     const history: NoteMessageSnapshot[] = [];
 
@@ -356,7 +349,7 @@ export class NoteContextRepository {
         throw new StudyError('invalid_input', 'note has an unfinished message');
 
       if (version.text.length > remaining) {
-        if ((bounded || mode === NoteMode.Assistant) && history.length > 0) break;
+        if (bounded && history.length > 0) break;
 
         throw new StudyError('not_enough', 'Active note messages exceed the context limit');
       }

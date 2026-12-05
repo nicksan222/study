@@ -14,8 +14,6 @@ export const LlmModel = {
   ASTRA: 3
 } as const;
 
-export type LlmModel = (typeof LlmModel)[keyof typeof LlmModel];
-
 export const chatGptModelIds = {
   [LlmModel.LUNA]: 'gpt-6-luna',
   [LlmModel.SOL]: 'gpt-6.1-sol',
@@ -49,7 +47,7 @@ export const llmSettingsSchema = z.object({
 
 export type LlmSettings = z.infer<typeof llmSettingsSchema>;
 
-export const modelSelectionSchema = z.object({
+const modelSelectionSchema = z.object({
   provider: z.union([z.literal(1), apiKeyProviderIdSchema]),
   modelId: modelIdSchema
 });

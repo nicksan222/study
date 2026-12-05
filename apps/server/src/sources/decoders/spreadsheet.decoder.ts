@@ -7,7 +7,13 @@ import { zipSync } from 'fflate';
 import { read, utils } from 'xlsx';
 import type { CellObject, WorkSheet } from 'xlsx';
 
-import { DEFAULT_MAX_BYTES, checkAbort, checkInput, document, orStudyError } from './common.decoder.ts';
+import {
+  DEFAULT_MAX_BYTES,
+  checkAbort,
+  checkInput,
+  document,
+  orStudyError
+} from './common.decoder.ts';
 import { nextZipEntry, openZip, readZipXml } from './zip.decoder.ts';
 
 const maxArchiveEntries = 5000;

@@ -14,6 +14,7 @@ import type {
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { pageById } from '../core/database/page-by-id.ts';
 import { ProjectsRepository } from './projects.repository.ts';
 import { requireProject } from './projects.repository.ts';
 
@@ -66,16 +67,9 @@ export class ProjectsService {
 
   /** `next` is the cursor for the following page, or null on the last page. */
   list(input: ProjectPageInput): ProjectPage {
-    return this.database.read((tx) => {
-      const items = this.repository.list(tx, input);
-      const last = items.at(-1);
-      const more =
-        last !== undefined &&
-        items.length === input.limit &&
-        this.repository.list(tx, { limit: 1, before: last.id }).length > 0;
-
-      return { items, next: more ? last.id : null };
-    });
+    return this.database.read((tx) =>
+      pageById(input.limit, (limit) => this.repository.list(tx, { ...input, limit }))
+    );
   }
 
   create(input: CreateProjectInput): Project {

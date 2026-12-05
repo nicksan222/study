@@ -1,5 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { errorKindSchema, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
@@ -10,7 +10,7 @@ import { MaterialsService } from '../materials.service.ts';
 /** Stops every run that carried the deleted material's content, then settles the deletion. */
 @StartsOn('MaterialDeletionRequested', { subscription: 'materials/deletion' })
 @Workflow('materials.deletion')
-export class MaterialDeletionWorkflow {
+export class MaterialDeletionWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly materials: MaterialsService,
     private readonly control: WorkflowControlService

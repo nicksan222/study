@@ -138,19 +138,14 @@ function disposableFixture(context: any, node: any): boolean {
 
   return Boolean(
     value?.name === 'createTestDatabase' ||
-    ['createServerFixture', 'createServerTest'].includes(value?.name ?? '') ||
-    (value?.source === '@study/db' && value.name === 'Db.open') ||
-    (value?.source?.includes('server') && value.name === 'App.open')
+    (value?.source === '@study/db' && value.name === 'Db.open')
   );
 }
 
 function directTestFixtureApi(context: any, node: any): boolean {
   const value = importedValue(context, node);
 
-  return (
-    value?.source === '@study/testing' &&
-    ['test.createTestDatabase', 'test.createServerFixture'].includes(value.name)
-  );
+  return value?.source === '@study/testing' && value.name === 'test.createTestDatabase';
 }
 
 function testModulePath(path: string): boolean {
@@ -184,10 +179,15 @@ function checkEdge(context: any, node: any, edge: Edge): void {
 
   if (source === null) return;
 
+  // The database fixture owns the disposable on-disk database used by the shared test API.
+  const databaseFixtureResources =
+    source === '@study/testing/resources' && path.endsWith('/packages/db/src/testing.ts');
+
   if (
     !test &&
+    !databaseFixtureResources &&
     path.includes('/src/') &&
-    /^@study\/(?:contracts\/(?:react\/)?testing|server\/testing|db\/testing)$/.test(source)
+    /^@study\/(?:testing\/|(?:server|db)\/testing(?:\/|$))/.test(source)
   )
     context.report({ node, messageId: 'fixtureImport' });
 

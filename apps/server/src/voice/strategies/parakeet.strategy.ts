@@ -1,4 +1,5 @@
-import type { SpeechAsset, SpeechRecognitionStrategy } from './speech-recognition.strategy.ts';
+import type { SpeechAsset } from '../../core/speech/voice-models.ts';
+import type { SpeechRecognitionStrategy } from './speech-recognition.strategy.ts';
 
 function asset(
   repo: string,

@@ -29,7 +29,7 @@ import {
 
 const forbidden = /^(?:@study\/(?:server|db)|drizzle-orm|@nestjs\/[^/]+|bun|#server)(?:\/|$)/;
 
-const shared = new RegExp(`^${kebab}\\.ts$`);
+const shared = new RegExp(`^(?:(?:ai|search)/)?${kebab}\\.ts$`);
 
 function layoutFile(path: string): boolean {
   if (shared.test(path)) return true;
@@ -58,7 +58,7 @@ export default defineRule({
             message:
               'Contract files are <feature>/<feature>.contract.ts, kebab-case helpers, ' +
               '<feature>/dto/*.dto.ts or <feature>/entities/*.entity.ts; shared modules sit at ' +
-              'the package root.'
+              'the package root or in ai/ and search/.'
           });
       },
       ...moduleSources((node, source) => {

@@ -1,4 +1,4 @@
-import { agentProgressPageSchema } from '@study/contracts';
+import { agentProgressPageSchema, assistantAgentNames } from '@study/contracts';
 import { test } from '@study/testing';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
@@ -10,7 +10,7 @@ function progress(status: 'running' | 'completed' | 'failed' | 'cancelled' = 'co
       executionId: 'execution',
       executionStatus:
         status === 'cancelled' ? 'cancelled' : status === 'running' ? 'running' : 'completed',
-      agentId: 'assistant',
+      agentId: assistantAgentNames.assistant,
       mode: 'text',
       status,
       failureKind: status === 'failed' ? 'not_found' : null,

@@ -10,7 +10,7 @@ import { Clock } from '../clock/clock.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
-import { BackupSnapshotsStore } from './backup-snapshots.store.ts';
+import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import { BackupsService } from './backups.service.ts';
 import { activatePendingRestore } from './restore-activation.ts';
 
@@ -54,7 +54,7 @@ async function open(path: string) {
       Clock,
       ScopeOwner,
       Content,
-      BackupSnapshotsStore,
+      BackupSnapshotsRepository,
       BackupsService
     ]
   }).compile();

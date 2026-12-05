@@ -1,6 +1,6 @@
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
-import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import type { CallOptions, ContractImplementation } from '../core/rpc/contract.decorator.ts';
 import { MaterialsService } from './materials.service.ts';
 
 type Input<K extends keyof MaterialsService> = MaterialsService[K] extends (
@@ -71,8 +71,8 @@ export class MaterialsController implements ContractImplementation<'materials'> 
   }
 
   @RequiresAccount()
-  writtenExam(input: Input<'writtenExam'>) {
-    return this.materials.writtenExam(input);
+  writtenExam(input: Input<'writtenExam'>, { signal }: CallOptions) {
+    return this.materials.writtenExam(input, signal);
   }
 
   @RequiresAccount()

@@ -4,6 +4,7 @@ import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
 import { biologyLibrary, studyPage } from './fixtures/biology.ts';
+import { englishOffice } from './fixtures/material-formats.ts';
 
 const copy = catalogs.english;
 
@@ -60,8 +61,8 @@ async function membraneTransport(rpc: Rpc, study: test.browser.Context['study'])
 
 test.browser.stable(
   'Board practice generate',
-  async ({ page, rpc, study, sourcePeer, expect, expectScreenshot }) => {
-    study.notes.connect();
+  async ({ page, rpc, study, control, expect, expectScreenshot }) => {
+    await study.notes.connect();
     const project = await rpc.client.projects.create({ name: 'Biology' });
 
     await rpc.ago(120 * minute, () =>
@@ -93,17 +94,13 @@ test.browser.stable(
     const studyNotes = dialog.getByRole('switch', { name: 'Cell division study notes' });
 
     await expect(dialog.getByText(copy.PracticeMaterialTextExtracted)).toBeVisible();
-    // The slides stay in extraction while their download is held, as on the board.
-    // Materials list newest first, so the extracting slides sit above the extracted lecture;
-    // the board lists them the other way round.
-    const slides = sourcePeer.next('Lecture 8 slides', { hold: true });
-
-    await rpc.client.sources.addLink({
+    // Keep an actual upload queued while the picker displays which source is ready.
+    await control.workers.pause();
+    await rpc.client.sources.create({
       projectId: project.id,
       name: 'Lecture 8 slides.pptx',
-      url: sourcePeer.url
+      bytes: new Uint8Array(await Bun.file(englishOffice.pptx).bytes())
     });
-    await slides.called;
     await expect(dialog.getByText(copy.PracticeMaterialExtracting)).toBeVisible();
     await expect(studyNotes).toBeChecked();
     await studyNotes.click();
@@ -146,7 +143,7 @@ test.browser.stable(
       target: 'viewport',
       ready: () => expect(quiz).toBeChecked()
     });
-    slides.release();
+    await control.workers.resume();
   }
 );
 

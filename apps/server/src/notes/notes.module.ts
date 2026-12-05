@@ -10,6 +10,7 @@ import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
+import { NotebookReplyAgent, RewriteNoteAgent } from './agents/notebook-reply.agent.ts';
 import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
 import { SectionTitleAgent } from './agents/section-title.agent.ts';
 import {
@@ -29,6 +30,8 @@ import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
+import { NoteRepliesService } from './note-replies.service.ts';
+import { NoteReplyRepository } from './note-reply.repository.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
@@ -43,6 +46,7 @@ import { AssistantThemesTools } from './tools/assistant-themes.tool.ts';
 import { NotebookAssistantTools } from './tools/notebook-assistant.tool.ts';
 import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
+import { NoteReplyWorkflow, ReplyAttachmentSignals } from './workflows/note-reply.workflow.ts';
 import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
 import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
 import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.workflow.ts';
@@ -59,12 +63,18 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     NoteAuthoringRepository,
     NoteTitlesService,
     NoteQuestionsService,
+    NoteRepliesService,
+    NoteReplyRepository,
     SectionTitlesService,
     NoteOverviewService,
     NoteTitleAgent,
     QuestionClassificationAgent,
     SectionTitleAgent,
     NoteTitleWorkflow,
+    NoteReplyWorkflow,
+    ReplyAttachmentSignals,
+    NotebookReplyAgent,
+    RewriteNoteAgent,
     NoteQuestionWorkflow,
     SectionTitleWorkflow,
     NoteAssistantService,

@@ -903,12 +903,12 @@ export const italian = Object.freeze({
   'workspace.task.material-deletion': 'Elimina materiale',
   ReaderActions: 'Azioni',
   'workspace.dateUnavailable': 'Data non disponibile',
+  'workspace.state.queued': 'In coda',
   'workspace.state.running': 'In corso',
   'workspace.state.suspended': 'In attesa',
   'workspace.state.completed': 'Completata',
   'workspace.state.cancelled': 'Annullata',
   'workspace.state.cancelling': 'Annullamento in corso',
-  'workspace.state.blocked': 'Bloccato',
   'workspace.state.failure': 'Non riuscita',
 
   SubjectWorkspaceManage: 'Gestisci materia',

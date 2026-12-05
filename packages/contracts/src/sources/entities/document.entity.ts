@@ -85,7 +85,7 @@ const inlines = z.array(
 
 // List preorder retains nesting and per-item numbering, bounded to sixteen levels.
 // Cells retain paragraph boundaries; nested source tables report an omission.
-export const blockContentSchema = z.union([
+const ordinaryBlockContentOptions = [
   z.object({ type: z.enum(['paragraph', 'segment']), inlines }),
   z.object({ type: z.literal('heading'), level: z.int().min(1).max(6), inlines }),
   z.object({
@@ -123,19 +123,27 @@ export const blockContentSchema = z.union([
   z.object({ type: z.literal('code'), code: z.string(), language: z.string().nullable() }),
   z.object({ type: z.literal('math'), expression: z.string() }),
   z.object({
-    type: z.literal('image'),
-    sourceId: sourceIdSchema,
-    revision: positive,
-    alt: z.string(),
-    width: positive.optional(),
-    height: positive.optional()
-  }),
-  z.object({
     type: z.literal('reference'),
     inlines,
     href: z.string().refine(validDocumentHref)
   })
-]);
+] as const;
+
+const imageBlockContentSchema = z.object({
+  type: z.literal('image'),
+  sourceId: sourceIdSchema,
+  revision: positive,
+  alt: z.string(),
+  width: positive.optional(),
+  height: positive.optional()
+});
+
+/** Builds the document block schema with the source ID representation of its boundary. */
+export function blockContentOf<SourceId extends z.ZodType>(sourceId: SourceId) {
+  return z.union([...ordinaryBlockContentOptions, imageBlockContentSchema.extend({ sourceId })]);
+}
+
+export const blockContentSchema = blockContentOf(sourceIdSchema);
 
 export type BlockContent = z.infer<typeof blockContentSchema>;
 

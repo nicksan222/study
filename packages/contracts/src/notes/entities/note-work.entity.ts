@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { executionSchema } from '../../workflows/entities/execution.entity.ts';
 
-export const noteWorkKindSchema = z.enum(['transform', 'reply', 'attachment', 'title']);
+const noteWorkKindSchema = z.enum(['transform', 'reply', 'attachment', 'title']);
 
 export type NoteWorkKind = z.infer<typeof noteWorkKindSchema>;
 

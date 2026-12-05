@@ -1,18 +1,9 @@
 import { StudyError } from '@study/contracts';
-import { speechRecognitionStrategies } from '@study/server/testing';
-import type { TestOverride } from '@study/server/testing';
+import type { PeerSpeechRequest } from '@study/server/testing/control';
 import { createControlledOperation } from '@study/testing';
-
-import { SpeechService } from '../../../../server/src/core/speech/speech.service.ts';
-import type { SpeechInput } from '../../../../server/src/core/speech/speech.service.ts';
-import { SPEECH_RECOGNITION } from '../../../../server/src/voice/voice.service.ts';
-
-const [recognition] = speechRecognitionStrategies;
 
 /** Controls only the native inference boundary; installation, services, RPC and capture stay real. */
 export function createVoiceMock() {
-  if (!recognition) throw new Error('No speech recognition model is registered');
-
   const lifetime = new AbortController();
   const bodies = ['browser-asr-fixture', 'browser-vad-fixture'].map((text) =>
     new TextEncoder().encode(text)
@@ -25,7 +16,7 @@ export function createVoiceMock() {
   }));
   const plans: {
     consumed: boolean;
-    execute: (input: SpeechInput, signal: AbortSignal) => Promise<{ text: string }>;
+    execute: (input: PeerSpeechRequest, signal: AbortSignal) => Promise<{ text: string }>;
   }[] = [];
 
   const failures: Error[] = [];
@@ -60,7 +51,7 @@ export function createVoiceMock() {
   }
 
   const speech = {
-    transcribe: async (input: SpeechInput, signal: AbortSignal) => {
+    transcribe: async (input: PeerSpeechRequest, signal: AbortSignal) => {
       const plan = plans.find((entry) => !entry.consumed);
 
       if (!plan) return fail('Unexpected native voice inference');
@@ -71,14 +62,11 @@ export function createVoiceMock() {
     }
   };
 
-  const overrides: readonly TestOverride[] = [
-    { provide: SPEECH_RECOGNITION, useValue: { ...recognition, assets } },
-    { provide: SpeechService, useValue: speech }
-  ];
-
   return {
+    assets,
+    transcribe: speech.transcribe,
+    ownsDownload: (url: string) => new URL(url).hostname === 'voice-fixture.invalid',
     speechFetch,
-    overrides,
     get downloads() {
       return downloads;
     },
@@ -99,7 +87,7 @@ export function createVoiceMock() {
       const settled = Promise.withResolvers<void>();
 
       const operation = createControlledOperation(
-        (_: SpeechInput) => {
+        (_: PeerSpeechRequest) => {
           if ('error' in outcome)
             throw new StudyError(outcome.error, 'Voice fixture inference failed');
 
@@ -109,7 +97,7 @@ export function createVoiceMock() {
       );
       const plan = {
         consumed: false,
-        execute: (input: SpeechInput, signal: AbortSignal) =>
+        execute: (input: PeerSpeechRequest, signal: AbortSignal) =>
           completeAfterAbort
             ? finishAfterAbort(signal, aborted.resolve, () => operation.run(input, lifetime.signal))
             : operation.run(input, signal)

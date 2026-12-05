@@ -32,7 +32,7 @@ import { plainPreview } from './support/assistant-text.ts';
 const changes = ['notes'] as const;
 
 /** Where a reply's Assistant context starts: the memory it follows and the turns it omits. */
-export interface AssistantState {
+interface AssistantState {
   readonly memory: AssistantMemory | null;
   readonly characters: number;
 }

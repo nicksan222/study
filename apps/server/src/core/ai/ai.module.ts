@@ -1,6 +1,6 @@
 import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
-import { DiscoveryModule } from '@nestjs/core';
+import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
 import { modelTiers } from '@study/contracts';
 
 import { HttpFetch } from '../http/http-fetch.service.ts';
@@ -58,7 +58,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AgentRunner,
     ContextPreparationService,
     ModelPolicyService,
-    RequiresAccountGuard,
+    { provide: APP_GUARD, useClass: RequiresAccountGuard },
     CapturedSourcesTool,
     WebSearchTool
   ],
@@ -70,7 +70,6 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     CapturedSourcesTool,
     ContextPreparationService,
     ModelPolicyService,
-    RequiresAccountGuard,
     ChatGptModule
   ]
 })

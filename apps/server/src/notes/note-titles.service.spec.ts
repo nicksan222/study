@@ -57,7 +57,7 @@ describe('note authoring', () => {
     const { app, ai, notes, settle } = await open();
     const note = notes.create({ title: 'Draft' });
 
-    notes.postMessage({ noteId: note.id, text: 'How do cells divide?', requestReply: false });
+    notes.saveBody({ noteId: note.id, text: 'How do cells divide?', expectedVersionId: null });
     const generation = ai.next(app.get(NoteTitleAgent), {
       input: {
         prompt: JSON.stringify({
@@ -127,6 +127,33 @@ describe('note authoring', () => {
     expect(events()).toBe(1);
   });
 
+  test.each([false, true])(
+    'captures a title when creating a note with text (body: %s)',
+    async (notebookBody) => {
+      const { app, notes, database } = await open();
+      const preferences = await app.client.settings.workspacePreferences({});
+      const text = 'Cellular division starts with DNA replication.';
+
+      await app.client.settings.saveWorkspacePreferences({ ...preferences, autoTitleNotes: true });
+      const note = notes.createUntitledNote({
+        initialMessage: notebookBody ? { text, notebookBody: true } : { text }
+      });
+      const events = database.read((tx) =>
+        tx.orm
+          .select()
+          .from(workflowEvents)
+          .where(eq(workflowEvents.type, 'NoteTitleRequested'))
+          .all()
+      );
+
+      expect(events).toHaveLength(1);
+      expect(notes.titleSnapshot({ requestId: events[0]!.correlationId })).toMatchObject({
+        noteId: note.id,
+        messages: [{ role: 'user', text }]
+      });
+    }
+  );
+
   test('rejects empty and oversized generated titles', () => {
     expect(generatedTitle('  Mitosis ')).toBe('Mitosis');
     expect(() => generatedTitle(' ')).toThrow(invalid);
@@ -147,9 +174,14 @@ describe('note authoring', () => {
       input: { text: 'How do cells divide?' },
       output: { kind: 'question' }
     });
+    ai.next(app.get(SectionTitleAgent), {
+      input: { prompt: JSON.stringify({ text: 'How do cells divide?' }) },
+      output: 'Cell Division'
+    });
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     expect(await settle('notes.question')).toBe(1);
+    expect(await settle('notes.section-title')).toBe(1);
     expect(notes.message({ id: message.id }).question).toMatchObject({
       kind: 'question',
       origin: 'automatic',
@@ -178,12 +210,17 @@ describe('note authoring', () => {
     });
     const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
 
+    ai.next(app.get(QuestionClassificationAgent), {
+      input: { text: 'Mitosis splits one nucleus into two.' },
+      output: { kind: 'note' }
+    });
     ai.next(app.get(SectionTitleAgent), {
       input: { prompt: JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }) },
       output: ' Mitosis '
     });
     database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
     expect(await settle('notes.section-title')).toBe(1);
+    expect(await settle('notes.question')).toBe(1);
     expect(notes.sectionTitleSnapshot(version)).toMatchObject({
       title: 'Mitosis',
       requestEventIds: [`section-title/${message.id}/${message.activeVersionId}`]

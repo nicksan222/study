@@ -17,6 +17,7 @@ import { WorkflowControlService } from '../../core/workflows/workflow-control.se
 import { NotesService } from '../../notes/notes.service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
 import { ProjectsService } from '../../projects/projects.service.ts';
+import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
@@ -70,6 +71,7 @@ async function open(
     from?: 'page' | 'note';
     autoTitle?: boolean;
     quizConfig?: QuizConfig;
+    questionSpec?: MaterialGenerationInput['questionSpec'];
   } = {}
 ) {
   const ai = createAiMock();
@@ -89,7 +91,8 @@ async function open(
     kind: options.kind ?? 'flashcards',
     inputs: [input],
     autoTitle: options.autoTitle,
-    quizConfig: options.quizConfig
+    quizConfig: options.quizConfig,
+    questionSpec: options.questionSpec
   });
   const history = materials.materialGenerationHistory({ requestId: request.id });
   const task = materialGenerationTask(request);
@@ -124,7 +127,7 @@ function noteInput(app: TestApp, projectId: ProjectId): ContentInput {
   const notes = app.get(NotesService);
   const note = notes.create({ project: projectId, title: 'Biology notebook' });
 
-  notes.postMessage({ noteId: note.id, text: evidence });
+  notes.saveBody({ noteId: note.id, text: evidence, expectedVersionId: null });
 
   return notes.captureStudyEvidence({ noteId: note.id, projectId });
 }
@@ -196,6 +199,14 @@ describe('MaterialGenerationWorkflow', () => {
 
     expect(runs).toMatchObject([{ status: 'fulfilled' }]);
     expect(settled).toMatchObject({ errorKind: null, cancelled: false });
+    expect(app.get(WorkflowsService).agentProgress({ correlationId: request.id })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'completed',
+          trace: expect.objectContaining({ purpose: 'publish' })
+        })
+      ])
+    );
 
     const version = materials.version({ id: settled.resultVersionId! });
 
@@ -206,8 +217,9 @@ describe('MaterialGenerationWorkflow', () => {
     ai.verify();
   });
 
-  test('publishes a cited quiz', async () => {
-    const opened = await open({ kind: 'quiz' });
+  test('publishes the requested single choice question with its citation', async () => {
+    const questionSpec = { count: 1, kind: 'choice' } as const;
+    const opened = await open({ kind: 'quiz', questionSpec });
     const { ai, app, materials, request } = opened;
     const content: Quiz = {
       kind: 'quiz',
@@ -231,6 +243,7 @@ describe('MaterialGenerationWorkflow', () => {
 
     const version = materials.version({ id: generation(materials, request).resultVersionId! });
 
+    expect(generation(materials, request).questionSpec).toEqual(questionSpec);
     expect(version.content).toMatchObject(content);
     expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
       { quote: evidence }
@@ -264,6 +277,31 @@ describe('MaterialGenerationWorkflow', () => {
     const settling = settle(app);
 
     await candidate.called;
+    const progress = app.get(WorkflowsService).agentProgress({ correlationId: request.id });
+    const root = progress.find((run) => run.trace?.purpose === 'material');
+
+    expect(root).toMatchObject({ status: 'running', trace: { parentRunId: null } });
+    expect(progress.filter((run) => run.trace?.parentRunId === root?.runId)).toMatchObject([
+      { status: 'completed', trace: { purpose: 'history', attempt: 1 } },
+      { status: 'completed', trace: { purpose: 'plan', attempt: 1 } },
+      {
+        status: 'running',
+        trace: {
+          kind: 'procedure',
+          purpose: 'draft',
+          attempt: 1,
+          input: { truncated: false }
+        }
+      }
+    ]);
+
+    const draft = progress.find((run) => run.trace?.purpose === 'draft');
+
+    expect(progress.find((run) => run.trace?.parentRunId === draft?.runId)).toMatchObject({
+      status: 'running',
+      trace: { kind: 'agent', purpose: 'flashcards' }
+    });
+    expect(JSON.parse(draft?.trace?.input?.text ?? 'null')).toEqual({ sources: 1, candidate: 1 });
     await materials.cancelMaterialGeneration({ requestId: request.id });
     candidate.release();
     await settling;
@@ -356,7 +394,8 @@ describe('MaterialGenerationWorkflow', () => {
     const version = materials.version({ id: settled.resultVersionId! });
 
     expect(settled.autoTitle).toBe(true);
-    expect(materials.get({ id: version.materialId }).title).toBe('Mitosis outcomes');
+    expect(version).not.toHaveProperty('generation_request_id');
+    expect(materials.get({ id: version.material_id }).title).toBe('Mitosis outcomes');
     ai.verify();
   });
 

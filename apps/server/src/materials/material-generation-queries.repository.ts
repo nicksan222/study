@@ -1,6 +1,5 @@
 /** @file Reads, scopes and validates captured material generation requests. */
 
-import type { z } from 'zod';
 import type { ErrorKind, ProjectId } from '@study/contracts';
 import type { materialGenerationInputSchema } from '@study/contracts';
 import {
@@ -11,12 +10,13 @@ import {
 } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, isNull, sql } from '@study/db';
-import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
-import { unixSeconds as now } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
+import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
 import { required } from './material-reads.repository.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 import { makeWrites } from './material-writes.repository.ts';
 
 export const codec = {
@@ -27,7 +27,7 @@ export const codec = {
 
 export type Scope = {
   scopeId: string;
-  projectId: NonNullable<(z.output<typeof materialGenerationInputSchema>)['projectId']>;
+  projectId: NonNullable<z.output<typeof materialGenerationInputSchema>['projectId']>;
 };
 
 export function makeGenerationQueries(resources: StoreResources) {

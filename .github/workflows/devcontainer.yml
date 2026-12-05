@@ -38,7 +38,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: apps/landing/package.json
+          bun-version-file: package.json
       - name: Verify the Docker build context allowlist
         run: bash tooling/scripts/devcontainer/test-build-context.sh
       - name: Build, start and run the lifecycle commands

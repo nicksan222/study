@@ -1,12 +1,8 @@
-import type { expect as Expect } from 'vite-plus/test';
-
 import { voiceFilePcm } from '../fixtures/voice/samples.ts';
-import type { VoiceModelFixture } from './model-fixture.ts';
-import { normalize, pcm16 } from './scoring.ts';
 
 // Issue attachments stay external because the report grants no redistribution license.
 // https://github.com/handy-computer/transcribe.cpp/issues/252
-function loadRegressionClips(directory: string) {
+export function loadRegressionClips(directory: string) {
   const clips = [
     {
       name: 'clip-5.04s-empty.wav',
@@ -27,29 +23,4 @@ function loadRegressionClips(directory: string) {
       pcm: await voiceFilePcm(`${directory}/${clip.name}`)
     }))
   );
-}
-
-export async function verifyParakeetFrameBoundary(
-  expect: typeof Expect,
-  { client }: VoiceModelFixture,
-  regressionDirectory: string
-) {
-  const clips = await loadRegressionClips(regressionDirectory);
-
-  // Preserve the tested frame count by leaving silence filtering disabled.
-  await client.settings.saveVoiceSettings({ filterSilence: false, denoise: false });
-
-  for (const { pcm, ...clip } of clips) {
-    expect(pcm.length, clip.name).toBe(clip.samples);
-
-    for (const trim of [0, 1]) {
-      const { text } = await client.voice.transcribe({
-        samples: pcm16(pcm.subarray(0, pcm.length - trim))
-      });
-
-      expect(normalize(text), `${clip.name}, ${trim} samples trimmed`).toEqual(
-        normalize(clip.reference)
-      );
-    }
-  }
 }

@@ -1,8 +1,10 @@
 import type {
   SerializedWorkflowError,
   WorkflowJournalEntry,
+  WorkflowStatus,
   WorkflowWait
 } from '@nestjs/workflows';
+import type { ExecutionStatus } from '@study/contracts';
 import { z } from 'zod';
 
 /** Schemas for the engine records the store keeps as JSON text. */
@@ -50,4 +52,27 @@ export const workflowJournalEntrySchema: z.ZodType<WorkflowJournalEntry> = z.loo
 /** Parses JSON text written by the store and validates it against `schema`. */
 export function readRecord<T>(schema: z.ZodType<T>, text: string): T {
   return schema.parse(JSON.parse(text));
+}
+
+const executionStatuses = {
+  pending: 'queued',
+  running: 'running',
+  compensating: 'running',
+  suspended: 'suspended',
+  cancelled: 'cancelled',
+  completed: 'completed',
+  failed: 'completed',
+  compensation_failed: 'completed'
+} as const satisfies Record<WorkflowStatus, ExecutionStatus>;
+
+/** Public status shared by execution and agent progress queries. */
+export function executionStatusOf(
+  status: WorkflowStatus,
+  cancelRequested: boolean
+): ExecutionStatus {
+  const current = executionStatuses[status];
+
+  return cancelRequested && current !== 'cancelled' && current !== 'completed'
+    ? 'cancelling'
+    : current;
 }

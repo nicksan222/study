@@ -31,9 +31,9 @@ test('HTML extracts visible content and preserves URL fragments', () => {
     ['paragraph', 'Intro detail'],
     ['list_item', 'Parent\nChild\nAfter']
   ]);
-  expect(decodeHtml({ bytes: bytes('<main><p>Attachment</p></main>') }).blocks[0]!.anchor).toStrictEqual(
-    { type: 'paragraph', index: 1 }
-  );
+  expect(
+    decodeHtml({ bytes: bytes('<main><p>Attachment</p></main>') }).blocks[0]!.anchor
+  ).toStrictEqual({ type: 'paragraph', index: 1 });
 });
 
 test('HTML retains nested lists, cell boundaries, language, links and supported marks', () => {
@@ -75,7 +75,11 @@ test('HTML retains nested lists, cell boundaries, language, links and supported 
 test('HTML preserves empty list ancestors without inventing continuations', () => {
   for (const [source, depths, continuations] of [
     ['<ul><li><ul><li>Child</li></ul></li></ul>', [0, 1], [false, false]],
-    ['<ul><li><ul><li><ol><li>Child</li></ol></li></ul></li></ul>', [0, 1, 2], [false, false, false]],
+    [
+      '<ul><li><ul><li><ol><li>Child</li></ol></li></ul></li></ul>',
+      [0, 1, 2],
+      [false, false, false]
+    ],
     [
       '<ul><li><ul><li>Child</li></ul>After<ul><li>Second</li></ul></li></ul>',
       [0, 1, 0, 1],
@@ -105,9 +109,9 @@ test('HTML table cells retain paragraphs, empty paragraphs and surrounding inlin
   assert(content.type === 'table');
   const cell = content.rows[0]!.cells[0]!;
 
-  expect(cell.paragraphs.map((inlines) => canonicalText({ type: 'paragraph', inlines }))).toStrictEqual(
-    ['Before', 'First', '', 'Second', 'After']
-  );
+  expect(
+    cell.paragraphs.map((inlines) => canonicalText({ type: 'paragraph', inlines }))
+  ).toStrictEqual(['Before', 'First', '', 'Second', 'After']);
   expect(cell.paragraphs[1]).toStrictEqual([{ type: 'text', text: 'First', marks: ['strong'] }]);
   expect(content.rows[0]!.cells[1]!.paragraphs).toStrictEqual([[]]);
   expect(result.blocks[0]!.text).toBe('Before\nFirst\n\nSecond\nAfter | ');

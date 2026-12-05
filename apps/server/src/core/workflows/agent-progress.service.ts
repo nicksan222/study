@@ -1,16 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
+import { isWorkflowInterrupt } from '@nestjs/workflows';
 import {
   StudyError,
   agentObservationSchema,
   agentProgressSchema,
   procedureTraceSchema
 } from '@study/contracts';
-import type { AgentObservation, AgentProgress, AgentProgressInput } from '@study/contracts';
+import type {
+  AgentObservation,
+  AgentProgress,
+  AgentProgressInput,
+  ProcedurePurpose
+} from '@study/contracts';
 
 import { Clock } from '../clock/clock.service.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
+import { traceDetail } from '../observability/trace.ts';
 import { AgentProgressRepository, toolsSchema } from './agent-progress.repository.ts';
 import type { AgentRunRecord } from './agent-progress.repository.ts';
 import { parseStored } from './schema-json.service.ts';
@@ -21,6 +28,14 @@ export interface AgentRunOwner {
   readonly step: string;
   readonly attempt: number;
 }
+
+type ProcedureObservation<T> = {
+  readonly runId: AgentObservation['runId'];
+  readonly parentRunId?: AgentObservation['runId'];
+  readonly purpose: ProcedurePurpose;
+  readonly inputSummary?: unknown;
+  readonly outputSummary?: (value: T) => unknown;
+};
 
 function progressOf({ run, executionStatus, usage }: AgentRunRecord): AgentProgress {
   return agentProgressSchema.parse({
@@ -82,10 +97,61 @@ export class AgentProgressService implements OnApplicationBootstrap {
         Number(row.attempt) !== owner.attempt ||
         row.status !== 'running'
       )
-        throw new StudyError('cancelled', 'Agent progress is no longer active');
+        throw new StudyError('cancelled', 'Agent progress is inactive');
 
       this.runs.update(tx, row, event, value.phase, now);
     });
+  }
+
+  /** Records a real procedure attempt without retaining its raw inputs or results. */
+  async traceProcedure<T>(
+    owner: AgentRunOwner,
+    options: ProcedureObservation<T>,
+    work: () => T | Promise<T>
+  ): Promise<T> {
+    const observation = {
+      runId: options.runId,
+      agentId: options.purpose,
+      mode: 'object' as const
+    };
+
+    this.observe(owner, {
+      ...observation,
+      trace: {
+        kind: 'procedure',
+        parentRunId: options.parentRunId ?? null,
+        purpose: options.purpose,
+        attempt: owner.attempt,
+        startedAtMs: BigInt(this.clock.now()),
+        ...(options.inputSummary === undefined ? {} : { input: traceDetail(options.inputSummary) })
+      },
+      event: { type: 'start' }
+    });
+
+    let value: T;
+
+    try {
+      value = await work();
+    } catch (error) {
+      if (isWorkflowInterrupt(error)) throw error;
+
+      this.observe(owner, {
+        ...observation,
+        event: { type: 'failed', kind: error instanceof StudyError ? error.kind : 'internal' }
+      });
+
+      throw error;
+    }
+
+    this.observe(owner, {
+      ...observation,
+      event: {
+        type: 'complete',
+        ...(options.outputSummary ? { output: traceDetail(options.outputSummary(value)) } : {})
+      }
+    });
+
+    return value;
   }
 
   /** Marks runs left running by a stopped process as cancelled, keeping their output. */

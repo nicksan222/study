@@ -31,8 +31,16 @@ export const agents = {
     input: promptInputSchema,
     output: materialFlashcardsContentInputSchema
   },
-  quiz: { id: 'materials.quiz-titled', input: promptInputSchema, output: titledQuizGenerationOutputSchema },
-  studyNotes: { id: 'materials.study-notes', input: promptInputSchema, output: materialStudyNotesSchema },
+  quiz: {
+    id: 'materials.quiz-titled',
+    input: promptInputSchema,
+    output: titledQuizGenerationOutputSchema
+  },
+  studyNotes: {
+    id: 'materials.study-notes',
+    input: promptInputSchema,
+    output: materialStudyNotesSchema
+  },
   writtenExam: {
     id: 'materials.written-exam',
     input: writtenExamAgentInputSchema,
@@ -48,7 +56,11 @@ export const agents = {
     input: materialNoveltyReviewInputSchema,
     output: materialNoveltyReviewSchema
   },
-  question: { id: 'notes.question', input: questionInputSchema, output: questionClassificationSchema },
+  question: {
+    id: 'notes.question',
+    input: questionInputSchema,
+    output: questionClassificationSchema
+  },
   sectionTitle: { id: 'notes.section-title', input: titleInputSchema },
   pageTransform: {
     id: 'pages.page-transform',

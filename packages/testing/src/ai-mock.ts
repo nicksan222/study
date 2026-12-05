@@ -1,3 +1,4 @@
+import { wire } from '@study/contracts';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 
@@ -13,6 +14,78 @@ type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
 
 type StreamPart =
   Awaited<ReturnType<ModelV4['doStream']>>['stream'] extends ReadableStream<infer P> ? P : never;
+
+const fixturePartSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({
+    type: z.literal('tool-call'),
+    toolCallId: z.string(),
+    toolName: z.string(),
+    input: z.string()
+  })
+]);
+
+export const fixtureGenerationSchema = z.array(fixturePartSchema).min(1);
+
+type FixtureGeneration = z.output<typeof fixtureGenerationSchema>;
+
+/** Adapts the same scripted generation to the provider SDK in either process. */
+export function createFixtureModel(
+  generate: (answered: boolean, signal?: AbortSignal) => Promise<FixtureGeneration>
+): ModelV4 {
+  const usage: GenerateResult['usage'] = {
+    inputTokens: { total: 0, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+    outputTokens: { total: 0, text: undefined, reasoning: undefined }
+  };
+  const respond = async (options: CallOptions): Promise<GenerateResult> => {
+    const content = await generate(
+      options.prompt.some((message) => message.role === 'tool'),
+      options.abortSignal
+    );
+    const usesTools = content.some(({ type }) => type === 'tool-call');
+
+    return {
+      content,
+      finishReason: { unified: usesTools ? 'tool-calls' : 'stop', raw: undefined },
+      usage,
+      warnings: []
+    };
+  };
+
+  return {
+    specificationVersion: 'v4',
+    provider: 'study-testing',
+    modelId: 'typed-mock',
+    supportedUrls: {},
+    doGenerate: respond,
+    async doStream(options) {
+      const response = await respond(options);
+      const parts: StreamPart[] = [
+        { type: 'stream-start', warnings: [] },
+        ...response.content.flatMap((part): StreamPart[] => {
+          if (part.type !== 'text') return part.type === 'tool-call' ? [part] : [];
+
+          return [
+            { type: 'text-start', id: 'output' },
+            { type: 'text-delta', id: 'output', delta: part.text },
+            { type: 'text-end', id: 'output' }
+          ];
+        }),
+        { type: 'finish', finishReason: response.finishReason, usage: response.usage }
+      ];
+
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            for (const part of parts) controller.enqueue(part);
+
+            controller.close();
+          }
+        })
+      };
+    }
+  };
+}
 
 /**
  * An agent or tool definition. Without `mode`, a definition whose `output` is absent or a string
@@ -69,8 +142,8 @@ interface MockResult {
   readonly json: Json;
 }
 
-/** Values cross the provider boundary as JSON; anything the schema would drop or alter is rejected. */
-function codec<S extends z.ZodType>(schema: S) {
+/** Provider outputs must serialize directly to JSON using the declared schema. */
+function outputCodec<S extends z.ZodType>(schema: S) {
   return {
     encode(value: unknown): Json {
       const encoded = z.encode(schema, value as z.output<S>);
@@ -87,17 +160,26 @@ function codec<S extends z.ZodType>(schema: S) {
   };
 }
 
-/** Object field order is irrelevant; arrays, absent fields and exact scalar values are not. */
-function canonical(value: Json): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+const jsonInput = z.json();
 
-  if (value !== null && typeof value === 'object')
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(Reflect.get(value, key))}`)
-      .join(',')}}`;
+function decodeFixtureInput<S extends z.ZodType>(schema: S, input: Json): z.output<S> {
+  return z.decode(schema, wire.deserialize(input) as z.input<S>);
+}
 
-  return JSON.stringify(value);
+function fixtureInput<S extends z.ZodType>(schema: S, value: unknown) {
+  const serialized = wire.serialize(z.encode(schema, value as z.output<S>));
+  const encoded = jsonInput.parse(JSON.parse(JSON.stringify(serialized)));
+  const decoded = decodeFixtureInput(schema, encoded);
+
+  if (!Bun.deepEquals(decoded, value, true))
+    throw new TypeError('Value does not survive the target schema unchanged');
+
+  return { encoded, decoded };
+}
+
+/** Carries validated fixture input through the remote test peer without losing bigint IDs. */
+export function encodeFixtureInput(schema: z.ZodType, value: unknown): Json {
+  return fixtureInput(schema, value).encoded;
 }
 
 function sameTarget(plan: Plan, call: Invocation) {
@@ -113,8 +195,7 @@ function sameTarget(plan: Plan, call: Invocation) {
 /**
  * Typed one-shot expectations for actual agent/tool definitions and decoded schema values.
  * Internal provider retries reuse their invocation's outcome. Unexpected and unused calls
- * fail verification; using scopes verify automatically. Registered values must round-trip
- * through their schema's JSON encoding so they can cross the provider boundary.
+ * fail verification; using scopes verify automatically. Inputs round-trip through the test wire. Outputs use the schema's JSON encoding.
  * Hold/release synchronizes tests with real execution without sleeps or prompt matching.
  *
  * @example
@@ -148,8 +229,7 @@ export function createAiMock() {
     hold = false,
     tools: readonly ScriptedTool[] = []
   ) {
-    const inputCodec = codec<T['input']>(target.input);
-    const expectedInput = canonical(inputCodec.encode(input));
+    const expectedInput = fixtureInput<T['input']>(target.input, input).decoded;
     const operation = createControlledOperation<
       { readonly input: z.output<T['input']> },
       MockResult
@@ -182,20 +262,20 @@ export function createAiMock() {
       id: target.id,
       state: 'queued',
       async consume(actual, signal) {
-        let encoded: Json;
+        let decoded: z.output<T['input']>;
 
         try {
-          encoded = inputCodec.encode(actual);
+          decoded = fixtureInput<T['input']>(target.input, actual).decoded;
         } catch (cause) {
           return fail('AI mock received input outside the target schema', cause);
         }
 
-        if (canonical(encoded) !== expectedInput)
-          return fail('AI mock received unexpected input for the next call');
+        if (!Bun.deepEquals(decoded, expectedInput, true))
+          return fail(`AI mock received unexpected input for ${target.id ?? 'the next call'}`);
 
         plan.state = 'running';
 
-        return operation.run({ input: inputCodec.decode(encoded) }, signal);
+        return operation.run({ input: decoded }, signal);
       }
     };
 
@@ -213,12 +293,10 @@ export function createAiMock() {
     };
   }
 
-  function reserve(call: Invocation) {
-    const plan = plans.find(
-      (candidate) => candidate.state === 'queued' && sameTarget(candidate, call)
-    );
+  function reserve(matches: (plan: Plan) => boolean, id: string | undefined) {
+    const plan = plans.find((candidate) => candidate.state === 'queued' && matches(candidate));
 
-    if (!plan) return fail('AI mock received an unplanned agent or tool call');
+    if (!plan) return fail(`AI mock received an unplanned call${id ? ` to ${id}` : ''}`);
 
     plan.state = 'reserved';
 
@@ -228,17 +306,19 @@ export function createAiMock() {
   async function consume(call: Invocation, signal?: AbortSignal) {
     signal?.throwIfAborted();
 
-    return reserve(call).consume(call.input, signal);
+    return reserve((plan) => sameTarget(plan, call), call.definition.id).consume(
+      call.input,
+      signal
+    );
   }
 
-  function model(call: Invocation): ModelV4 {
-    const plan = reserve(call);
+  function generator(plan: Plan, input: unknown) {
     let outcome: Promise<MockResult> | undefined;
 
     async function text(signal?: AbortSignal) {
       signal?.throwIfAborted();
       // Provider retries belong to this logical invocation, never the next expectation.
-      outcome ??= plan.consume(call.input, signal);
+      outcome ??= plan.consume(input, signal);
       const { json: encoded } = await outcome;
 
       signal?.throwIfAborted();
@@ -251,77 +331,31 @@ export function createAiMock() {
       return typeof encoded === 'string' && mode !== 'object' ? encoded : JSON.stringify(encoded);
     }
 
-    const usage: GenerateResult['usage'] = {
-      inputTokens: { total: 0, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
-      outputTokens: { total: 0, text: undefined, reasoning: undefined }
-    };
-
     // Scripted calls are requested once, before any tool result is in the prompt.
-    async function respond(options: CallOptions): Promise<GenerateResult> {
-      const output = await text(options.abortSignal);
-      const answered = options.prompt.some((message) => message.role === 'tool');
+    return async (answered: boolean, signal?: AbortSignal): Promise<FixtureGeneration> => {
+      const output = await text(signal);
 
       if (answered || plan.tools.every((tool) => tool.call.state !== 'queued'))
-        return {
-          content: [{ type: 'text', text: output }],
-          finishReason: { unified: 'stop', raw: undefined },
-          usage,
-          warnings: []
-        };
+        return [{ type: 'text', text: output }];
 
-      return {
-        content: plan.tools.map((tool, index) => {
-          tool.call.state = 'requested';
-          requested.push(tool.call);
-
-          return {
-            type: 'tool-call',
-            toolCallId: `${plan.id ?? 'agent'}-tool-${index}`,
-            toolName: tool.name,
-            input: JSON.stringify(tool.params)
-          };
-        }),
-        finishReason: { unified: 'tool-calls', raw: undefined },
-        usage,
-        warnings: []
-      };
-    }
-
-    return {
-      specificationVersion: 'v4',
-      provider: 'study-testing',
-      modelId: 'typed-mock',
-      supportedUrls: {},
-      doGenerate: respond,
-      async doStream(options) {
-        const response = await respond(options);
-        const parts: StreamPart[] = [
-          { type: 'stream-start', warnings: [] },
-          ...response.content.flatMap((part): StreamPart[] =>
-            part.type === 'text'
-              ? [
-                  { type: 'text-start', id: 'output' },
-                  { type: 'text-delta', id: 'output', delta: part.text },
-                  { type: 'text-end', id: 'output' }
-                ]
-              : part.type === 'tool-call'
-                ? [part]
-                : []
-          ),
-          { type: 'finish', finishReason: response.finishReason, usage: response.usage }
-        ];
+      return plan.tools.map((tool, index) => {
+        tool.call.state = 'requested';
+        requested.push(tool.call);
 
         return {
-          stream: new ReadableStream({
-            start(controller) {
-              for (const part of parts) controller.enqueue(part);
-
-              controller.close();
-            }
-          })
+          type: 'tool-call',
+          toolCallId: `${plan.id ?? 'agent'}-tool-${index}`,
+          toolName: tool.name,
+          input: JSON.stringify(tool.params)
         };
-      }
+      });
     };
+  }
+
+  function model(call: Invocation): ModelV4 {
+    const plan = reserve((entry) => sameTarget(entry, call), call.definition.id);
+
+    return createFixtureModel(generator(plan, call.input));
   }
 
   function verify() {
@@ -351,13 +385,13 @@ export function createAiMock() {
         readonly tools?: readonly ScriptedTool[];
       }
     ) {
-      const outputCodec = codec(outputOf(target));
-      const output = outputCodec.encode(options.output);
+      const codec = outputCodec(outputOf(target));
+      const output = codec.encode(options.output);
 
       return register(
         target,
         options.input,
-        () => ({ value: outputCodec.decode(output), json: output }),
+        () => ({ value: codec.decode(output), json: output }),
         options.hold,
         options.tools
       );
@@ -394,6 +428,27 @@ export function createAiMock() {
         }
 
         return (await consume(call, signal)).value;
+      }
+    },
+    transport: {
+      generate(id: string | undefined, input: Json) {
+        const plan = reserve((entry) => entry.id === id, id);
+
+        return generator(plan, decodeFixtureInput(plan.inputSchema, input));
+      },
+      async tool(id: string | undefined, input: Json, signal: AbortSignal) {
+        const scripted = requested.shift();
+
+        if (scripted) {
+          await scripted.operation.run(undefined, signal);
+
+          return { run: true } as const;
+        }
+
+        const plan = reserve((entry) => entry.id === id, id);
+        const { json } = await plan.consume(decodeFixtureInput(plan.inputSchema, input), signal);
+
+        return { value: json };
       }
     },
     verify,

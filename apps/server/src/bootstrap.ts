@@ -17,7 +17,7 @@ export interface StudyServer {
 }
 
 /** CORS shared by the process entry point and test applications. */
-export function configureApp(app: INestApplication): INestApplication {
+function configureApp(app: INestApplication): INestApplication {
   const { allowedOrigins } = app.get<StudyOptions>(STUDY_OPTIONS);
 
   app.enableCors({ origin: [...allowedOrigins] });
@@ -49,6 +49,7 @@ export async function listen(app: INestApplication, port = 0): Promise<StudyServ
 export async function serve({ port, ...options }: ServeOptions = {}): Promise<StudyServer> {
   const app = await NestFactory.create(AppModule.forRoot(options), {
     bodyParser: false,
+    forceCloseConnections: true,
     logger: false,
     abortOnError: false
   });

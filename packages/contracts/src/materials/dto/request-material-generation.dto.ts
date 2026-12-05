@@ -22,8 +22,6 @@ export const requestMaterialGenerationInputSchema = materialGenerationInputSchem
 
 export const materialGenerationKeySchema = z.object({ requestId: z.string().min(1) });
 
-export type MaterialGenerationKey = z.infer<typeof materialGenerationKeySchema>;
-
 export const retryMaterialGenerationInputSchema = z.object({
   ...materialGenerationKeySchema.shape,
   retryId: z.string().min(1)

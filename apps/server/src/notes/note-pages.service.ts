@@ -101,15 +101,7 @@ export class NotePagesService {
 
   /** Publishes generated study notes; `owner` fences the write to a live workflow attempt. */
   publishStudyNotes(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
-    return this.database.transaction(pageChanges, (tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
-
-      const request = this.pages.transformInTransaction(tx, input);
-      const context =
-        request.resultVersionId === null ? this.studyNotesContextIn(tx, request) : undefined;
-
-      return this.pages.publishTransformInTransaction(tx, context, input);
-    });
+    return this.publishTransform(input, owner, 'study-notes');
   }
 
   requestPageTransform(input: TransformRequest): TransformSnapshot {
@@ -136,14 +128,26 @@ export class NotePagesService {
 
   /** Publishes a note-driven page; `owner` fences the write to a live workflow attempt. */
   publishPageTransform(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
+    return this.publishTransform(input, owner, 'page');
+  }
+
+  private publishTransform(
+    input: TransformPublication,
+    owner: AgentRunOwner | undefined,
+    kind: 'page' | 'study-notes'
+  ): PageVersionId {
     return this.database.transaction(pageChanges, (tx) => {
       if (owner) this.retirement.assertActive(tx, owner);
 
       const request = this.pages.transformInTransaction(tx, input);
+
+      if (request.resultVersionId !== null)
+        return this.pages.publishTransformInTransaction(tx, undefined, input);
+
       const context =
-        request.resultVersionId === null
-          ? this.context.readCapturedContext(tx, request.contextRequestId)
-          : undefined;
+        kind === 'study-notes'
+          ? this.studyNotesContextIn(tx, request)
+          : this.context.readCapturedContext(tx, request.contextRequestId);
 
       return this.pages.publishTransformInTransaction(tx, context, input);
     });

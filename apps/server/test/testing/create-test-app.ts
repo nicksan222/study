@@ -16,6 +16,10 @@ import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
 import { VoiceModelsService } from '../../src/core/speech/voice-models.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
+import {
+  removeDatabase,
+  temporaryDatabase
+} from '../../src/core/workflows/testing/open-core-app.ts';
 import { selectSpeechRecognitionStrategy } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 import { SPEECH_RECOGNITION } from '../../src/voice/voice.service.ts';
 
@@ -55,6 +59,7 @@ export class TestClock extends Clock {
 export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {
   /** Defaults to a fresh file removed when the application closes. */
   readonly databasePath?: string;
+  readonly port?: number;
   readonly clock?: Clock;
   /** Providers replaced for this application, such as a strategy that would reach the network. */
   readonly overrides?: readonly TestOverride[];
@@ -88,18 +93,6 @@ export interface TestApp {
   /** Restart on the same database file, as a relaunched process would. */
   reopen(): Promise<TestApp>;
   close(): Promise<void>;
-}
-
-function temporaryDatabase(): string {
-  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
-}
-
-async function remove(path: string): Promise<void> {
-  for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) {
-    const handle = Bun.file(file);
-
-    if (await handle.exists()) await handle.delete();
-  }
 }
 
 function sqlLiteral(value: bigint | number | string): string {
@@ -138,6 +131,7 @@ async function start(
 ): Promise<TestApp> {
   const {
     clock,
+    port,
     overrides = [],
     speechModelId,
     speechFetch,
@@ -185,10 +179,12 @@ async function start(
     logger: false,
     abortOnError: false
   });
-  const server = await listen(app);
+  const server = await listen(app, port);
   let closed: Promise<void> | undefined;
   const close = (cleanup: boolean) =>
-    (closed ??= server.close().then(() => (cleanup ? remove(options.databasePath) : undefined)));
+    (closed ??= server
+      .close()
+      .then(() => (cleanup ? removeDatabase(options.databasePath) : undefined)));
 
   return {
     app,

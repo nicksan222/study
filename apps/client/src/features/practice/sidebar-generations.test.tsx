@@ -221,7 +221,7 @@ test.unit.stable(
     fixture.setExecutions([
       {
         id: executionIdSchema.parse('retry-run'),
-        workflow: 'material-generation/v1',
+        workflow: 'materials.generation',
         correlationId: generation.id,
         status: 'completed',
         outcome: 'failure',
@@ -257,7 +257,7 @@ test.unit.stable(
     fixture.setExecutions([
       {
         id: executionIdSchema.parse('admitted-retry'),
-        workflow: 'material-generation/v1',
+        workflow: 'materials.generation',
         correlationId: generation.id,
         status: 'running',
         outcome: null,
@@ -302,7 +302,7 @@ test.unit.stable(
             ? [
                 {
                   id: executionIdSchema.parse('older-failed-retry'),
-                  workflow: 'material-generation/v1',
+                  workflow: 'materials.generation',
                   correlationId: generation.id,
                   status: 'completed',
                   outcome: 'failure',

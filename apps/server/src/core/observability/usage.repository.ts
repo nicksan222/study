@@ -17,16 +17,25 @@ const totalsColumns = sql`
   COUNT(DISTINCT ${aiUsage.runId}) AS runs,
   COALESCE(SUM(${aiUsage.incomplete}), 0) AS incomplete`;
 
-const totals = (row: TotalsRow | undefined): UsageTotals => ({
-  input: Number(row?.input ?? 0),
-  cacheRead: Number(row?.cacheRead ?? 0),
-  cacheWrite: Number(row?.cacheWrite ?? 0),
-  output: Number(row?.output ?? 0),
-  reasoning: Number(row?.reasoning ?? 0),
-  requests: Number(row?.requests ?? 0),
-  runs: Number(row?.runs ?? 0),
-  incomplete: Number(row?.incomplete ?? 0)
-});
+const zeroTotals: UsageTotals = {
+  input: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  output: 0,
+  reasoning: 0,
+  requests: 0,
+  runs: 0,
+  incomplete: 0
+};
+
+function totals(row: TotalsRow = zeroTotals): UsageTotals {
+  const values = { ...zeroTotals };
+
+  for (const key of Object.keys(zeroTotals) as (keyof UsageTotals)[])
+    values[key] = Number(row[key]);
+
+  return values;
+}
 
 /** Durable provider token accounting in the `ai_usage` table. */
 @Injectable()

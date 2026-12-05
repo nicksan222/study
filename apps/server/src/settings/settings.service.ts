@@ -271,7 +271,7 @@ interface CatalogRefresh {
 
 /**
  * User preferences, the model chosen for each tier and the model catalog offers. Each scope reads
- * as its saved values over the defaults, so a stored record that no longer validates reads as the
+ * as its saved values over the defaults, so a stored record that fails validation reads as the
  * defaults rather than failing.
  */
 @Injectable()
@@ -515,7 +515,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     return Promise.resolve(this.appSettings().language);
   }
 
-  /** The configured model for a tier; a choice that can no longer be used is a `config` error. */
+  /** The configured model for a tier; an unavailable choice is a `config` error. */
   model(tier: ModelTier, requiredProvider?: LlmProvider): ModelSelection {
     try {
       const selection = selectedModel(this.llmSettings(), tier, requiredProvider);
@@ -644,13 +644,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
 
   private async refresh(): Promise<ModelCatalogRefresh> {
     const startedAccount = (await this.session.accountKey()) ?? null;
-    const [api, chat] = await Promise.all([
-      expected(this.apiCatalog.catalogs(this.auth.providerIds())),
-      startedAccount ? expected(this.chatCatalog.models()) : Promise.resolve(undefined)
-    ]);
-
-    if (!api || (startedAccount && !chat)) this.logger.warn('model.update.record.failure');
-
+    const [api, chat] = await this.fetchCatalogs(startedAccount);
     const currentAccount = (await this.session.accountKey()) ?? null;
     const catalogs = new Map<string, ProviderCatalog>(api ?? []);
     const matchingChat = chat && currentAccount === startedAccount ? chat : undefined;
@@ -662,6 +656,27 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
         recommend: (id) => recommendChatGptModel(matchingChat, id)
       });
 
+    this.recordRefresh(catalogs, api ?? [], currentAccount);
+
+    return { apiAvailable: !!api, chatAvailable: !currentAccount || !!matchingChat };
+  }
+
+  private async fetchCatalogs(account: string | null) {
+    const [api, chat] = await Promise.all([
+      expected(this.apiCatalog.catalogs(this.auth.providerIds())),
+      account ? expected(this.chatCatalog.models()) : Promise.resolve(undefined)
+    ]);
+
+    if (!api || (account && !chat)) this.logger.warn('model.update.record.failure');
+
+    return [api, chat] as const;
+  }
+
+  private recordRefresh(
+    catalogs: ReadonlyMap<string, ProviderCatalog>,
+    api: readonly (readonly [string, ProviderCatalog])[],
+    currentAccount: string | null
+  ): void {
     this.write((tx) =>
       this.saveRefresh(tx, {
         catalog: Object.fromEntries(
@@ -673,16 +688,14 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
           this.repository.catalogSnapshot(tx).identities ?? {}
         ),
         suggestions: Object.fromEntries(
-          (api ?? []).map(([provider, catalog]) => [provider, tierDefaults(catalog)])
+          api.map(([provider, catalog]) => [provider, tierDefaults(catalog)])
         ),
         identities: Object.fromEntries(
-          (api ?? []).map(([provider, catalog]) => [provider, [...catalog.identities]])
+          api.map(([provider, catalog]) => [provider, [...catalog.identities]])
         ),
         chatAccount: currentAccount
       })
     );
-
-    return { apiAvailable: !!api, chatAvailable: !currentAccount || !!matchingChat };
   }
 
   /** Merges a refresh into the snapshot, keeping offers the new catalog does not contradict. */

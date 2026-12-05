@@ -42,7 +42,7 @@ type Fixtures = {
   chatGpt: Pick<NonNullable<Parameters<typeof openWebStack>[0]>, 'chatGptReleases'>;
   selectChatGptRelease: Awaited<ReturnType<typeof openWebStack>>['selectChatGptRelease'];
   ai: ReturnType<typeof createAiMock>;
-  app: Awaited<ReturnType<typeof openWebStack>>['app'];
+  control: Awaited<ReturnType<typeof openWebStack>>['control'];
   rpc: Awaited<ReturnType<typeof openWebStack>>['rpc'];
   resources: ReturnType<typeof createTestResources>;
   webStack: Awaited<ReturnType<typeof openWebStack>> & {
@@ -62,7 +62,7 @@ type Fixtures = {
 /** Playwright owns test/worker lifetimes, browser isolation, traces and failure artifacts. */
 const testHarness = testBrowser.extend<Fixtures>({
   expect: async ({ browserName: _browserName }, provide) => provide(expect),
-  study: async ({ app, ai }, provide) => provide(createStudyMaterials(app, ai)),
+  study: async ({ control, ai }, provide) => provide(createStudyMaterials(control, ai)),
   aiEnabled: [false, { option: true }],
   modelUpdateNotices: [false, { option: true }],
   microphoneEnabled: [false, { option: true }],
@@ -77,7 +77,7 @@ const testHarness = testBrowser.extend<Fixtures>({
 
     await provide(mock);
   },
-  app: async ({ webStack }, provide) => provide(webStack.app),
+  control: async ({ webStack }, provide) => provide(webStack.control),
   rpc: async ({ webStack }, provide) => provide(webStack.rpc),
   resources: async ({ browserName: _browserName }, provide) => {
     await using resources = createTestResources();
@@ -111,11 +111,10 @@ const testHarness = testBrowser.extend<Fixtures>({
     using voice = microphoneEnabled ? createVoiceMock() : undefined;
 
     await using stack = await openWebStack({
-      ai: aiEnabled ? ai.runtime : undefined,
+      ai: aiEnabled ? ai.transport : undefined,
       firstRun,
       modelUpdateNotices,
-      overrides: voice?.overrides,
-      speechFetch: voice?.speechFetch,
+      voice,
       useDefaultNoteAppearance,
       settings: boardCaptures ? boardSettings : {},
       ...chatGpt
@@ -123,6 +122,9 @@ const testHarness = testBrowser.extend<Fixtures>({
 
     await provide({
       ...stack,
+      get control() {
+        return stack.control;
+      },
       bindMicrophone: (page) => {
         if (!voice) throw new Error('Enable the microphone fixture with test.browser.use');
 

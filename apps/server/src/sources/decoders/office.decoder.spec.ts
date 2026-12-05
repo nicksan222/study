@@ -11,7 +11,11 @@ test('Office decoders preserve structures and reject malformed or oversized arch
   for (const [name, kind, expected] of [
     ['sample.docx', 'document', ['Heading', 'First paragraph']],
     ['table.docx', 'document', ['Before', 'Left | Right', 'After']],
-    ['nested-tables.docx', 'document', ['Before', 'Inner A | Inner B\nInner C', 'After | Outer second']],
+    [
+      'nested-tables.docx',
+      'document',
+      ['Before', 'Inner A | Inner B\nInner C', 'After | Outer second']
+    ],
     [
       'wrapped.docx',
       'document',
@@ -22,7 +26,10 @@ test('Office decoders preserve structures and reject malformed or oversized arch
   ] as const) {
     const document = await decodeOffice({ kind, bytes: await fixture(name) });
 
-    expect(document.blocks.map((block) => block.text), name).toStrictEqual(expected);
+    expect(
+      document.blocks.map((block) => block.text),
+      name
+    ).toStrictEqual(expected);
   }
 
   const slides = await decodeOffice({ kind: 'slides', bytes: await fixture('sample.pptx') });
@@ -34,9 +41,17 @@ test('Office decoders preserve structures and reject malformed or oversized arch
     { type: 'slide', index: 2 }
   ]);
 
-  for (const name of ['malformed.docx', 'oversized.docx', 'missing-slide.pptx', 'missing-notes.pptx'])
+  for (const name of [
+    'malformed.docx',
+    'oversized.docx',
+    'missing-slide.pptx',
+    'missing-notes.pptx'
+  ])
     await expect(
-      decodeOffice({ kind: name.endsWith('.docx') ? 'document' : 'slides', bytes: await fixture(name) })
+      decodeOffice({
+        kind: name.endsWith('.docx') ? 'document' : 'slides',
+        bytes: await fixture(name)
+      })
     ).rejects.toMatchObject({ kind: 'invalid_input' });
 
   await expect(decodeOffice({ kind: 'document', bytes: bytes('bad') })).rejects.toMatchObject({
@@ -86,8 +101,8 @@ test('Office retains extracted marks and cells and reports nested-table loss', a
     text: 'First paragraph',
     marks: ['emphasis']
   });
-  const table = (await decodeOffice({ kind: 'document', bytes: await fixture('table.docx') })).blocks[1]!
-    .content;
+  const table = (await decodeOffice({ kind: 'document', bytes: await fixture('table.docx') }))
+    .blocks[1]!.content;
 
   expect(
     table.type === 'table' &&
@@ -97,7 +112,10 @@ test('Office retains extracted marks and cells and reports nested-table loss', a
         return inline.type === 'text' && inline.text;
       })
   ).toStrictEqual(['Left', 'Right']);
-  const nested = await decodeOffice({ kind: 'document', bytes: await fixture('nested-tables.docx') });
+  const nested = await decodeOffice({
+    kind: 'document',
+    bytes: await fixture('nested-tables.docx')
+  });
 
   expect(nested.meta.omissions).toContain('nested_table');
 });

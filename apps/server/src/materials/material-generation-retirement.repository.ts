@@ -3,6 +3,7 @@
 import type { MaterialVersionId, MaterialId } from '@study/contracts';
 import { eq, inArray, and, sql } from '@study/db';
 import * as s from '@study/db';
+
 import type { StoreResources } from './material-store-resources.repository.ts';
 
 type RetirementScope = { kind: 'deletion'; id: MaterialId } | { kind: 'history'; id: string };

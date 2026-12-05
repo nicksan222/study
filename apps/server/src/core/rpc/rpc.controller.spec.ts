@@ -19,18 +19,22 @@ const router = {
       .handler(({ input }) => input),
     count: os.input(z.object({ from: z.bigint() })).handler(async function* ({ input, signal }) {
       try {
-        for (let value = input.from; ; value++) {
-          yield value;
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        }
+        yield input.from;
+        yield input.from + 1n;
+        yield input.from + 2n;
+
+        if (!signal?.aborted)
+          await new Promise<void>((resolve) => {
+            signal?.addEventListener('abort', () => resolve(), { once: true });
+          });
       } finally {
-        streams.closed = signal?.aborted ?? true;
+        streamClosed.resolve(signal?.aborted ?? false);
       }
     })
   }
 };
 
-const streams = { closed: false };
+const streamClosed = Promise.withResolvers<boolean>();
 
 let app: INestApplication;
 
@@ -80,5 +84,5 @@ test('event iterators stream over the HTTP route until the client aborts', async
   controller.abort();
 
   expect(received).toStrictEqual([2n ** 62n, 2n ** 62n + 1n, 2n ** 62n + 2n]);
-  await expect.poll(() => streams.closed).toBe(true);
+  await expect(streamClosed.promise).resolves.toBe(true);
 });

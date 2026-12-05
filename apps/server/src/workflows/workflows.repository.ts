@@ -10,6 +10,7 @@ import type { ExecutionId, Execution, ExecutionsInput } from '@study/contracts';
 import { and, desc, eq, inArray, sql, workflow_instances } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { executionStatusOf } from '../core/workflows/workflow-records.ts';
 
 type InstanceRow = typeof workflow_instances.$inferSelect;
 
@@ -49,25 +50,6 @@ type ExecutionRow = Pick<InstanceRow, 'id' | 'workflow' | 'status'> & {
   updatedAt: number;
 };
 
-function statusOf({ status, cancelRequested }: ExecutionRow): Execution['status'] {
-  const cancelling = Number(cancelRequested) === 1;
-
-  switch (status) {
-    case 'pending':
-    case 'running':
-    case 'compensating':
-      return cancelling ? 'cancelling' : 'running';
-    case 'suspended':
-      return cancelling ? 'cancelling' : 'suspended';
-    case 'cancelled':
-      return 'cancelled';
-    case 'completed':
-    case 'failed':
-    case 'compensation_failed':
-      return 'completed';
-  }
-}
-
 function outcomeOf({
   status,
   failureName
@@ -96,7 +78,7 @@ function configurationWaitOf(row: ExecutionRow, status: Execution['status']) {
 }
 
 function execution(row: ExecutionRow): Execution {
-  const status = statusOf(row);
+  const status = executionStatusOf(row.status, Number(row.cancelRequested) === 1);
 
   return executionSchema.parse({
     id: row.id,
@@ -105,7 +87,7 @@ function execution(row: ExecutionRow): Execution {
     status,
     ...outcomeOf(row),
     configurationWaitReason: configurationWaitOf(row, status),
-    canCancel: status === 'running' || status === 'suspended',
+    canCancel: status === 'queued' || status === 'running' || status === 'suspended',
     createdAtMs: BigInt(row.createdAt),
     updatedAtMs: BigInt(row.updatedAt)
   });

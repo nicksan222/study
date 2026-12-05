@@ -9,15 +9,13 @@ import {
 
 export const agentRunIdSchema = z.string().min(1).max(256).brand<'AgentRunId'>();
 
-export type AgentRunId = z.infer<typeof agentRunIdSchema>;
-
 const agentToolDetailSchema = z.object({
   text: z.string().max(12000),
   truncated: z.boolean()
 });
 
 /** Semantic presentation belongs to the declared work, independently of internal identifiers. */
-export const procedurePurposeSchema = z.enum([
+const procedurePurposeSchema = z.enum([
   'procedure',
   'material',
   'draft',
@@ -50,8 +48,6 @@ export const procedureTraceSchema = z.object({
   output: agentToolDetailSchema.optional()
 });
 
-export type ProcedureTrace = z.infer<typeof procedureTraceSchema>;
-
 const procedureUsageSchema = z.object({
   input: z.number(),
   output: z.number(),
@@ -60,7 +56,7 @@ const procedureUsageSchema = z.object({
 
 const toolIdentity = { toolCallId: z.string(), toolName: z.string() };
 
-export const agentUpdateSchema = z.union([
+const agentUpdateSchema = z.union([
   z.object({ type: z.literal('text-delta'), text: z.string() }),
   z.object({
     type: z.literal('tool-start'),
@@ -72,7 +68,9 @@ export const agentUpdateSchema = z.union([
     ...toolIdentity,
     outcome: z.enum(['success', 'failure', 'cancelled']),
     output: agentToolDetailSchema.optional(),
-    errorKind: errorKindSchema.optional()
+    errorKind: errorKindSchema.optional(),
+    startedAtMs: z.bigint().optional(),
+    finishedAtMs: z.bigint().optional()
   })
 ]);
 

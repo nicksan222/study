@@ -1,6 +1,6 @@
 import type { Type } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { RunSelectionContext } from '@study/contracts';
 
@@ -8,6 +8,7 @@ import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import type { Agent } from '../../core/ai/agent.base.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome, settled } from '../../core/workflows/step-outcome.ts';
 import {
   EnglishInstructionSuggestionAgent,
   EnglishTitleSuggestionAgent,
@@ -15,7 +16,6 @@ import {
   ItalianTitleSuggestionAgent
 } from '../agents/transform-suggestion.agent.ts';
 import { NoteContextService } from '../note-context.service.ts';
-import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type SuggestionEvent = OutboxEventOf<'TransformSuggestionRequested'>;
 
@@ -53,7 +53,7 @@ function suggestionPrompt(context: RunSelectionContext): string {
 /** Suggests a Page title or instruction from a note's captured context; it publishes nothing. */
 @StartsOn('TransformSuggestionRequested', { subscription: transformSuggestionSubscription })
 @Workflow('notes.transform-suggestion')
-export class TransformSuggestionWorkflow {
+export class TransformSuggestionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly context: NoteContextService,
     private readonly agents: AgentRunner

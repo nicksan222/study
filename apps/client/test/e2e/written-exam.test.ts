@@ -693,7 +693,10 @@ test.browser.stable(
     const opening = await reopenEnglishExam(context, session, cases.english.question, true);
 
     await opening.called;
-    await setup.getByRole('button', { name: copy.Close, exact: true, disabled: false }).click();
+    await setup
+      .getByRole('button', { name: copy.Close, exact: true })
+      .and(setup.locator('button[aria-label]'))
+      .click();
     await expect(setup).toBeHidden();
     await opening.aborted;
     const reopenedQuestion = 'What happens to the copied chromosomes during cell division?';

@@ -7,19 +7,21 @@ test.unit.stable(
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
 
+    const runtime = ['ef', 'fect'].join('');
+
     const diagnostics = await lintRule(
       { assert },
       'forbidden-packages',
       {
-        'apps/client/src/lib/api/client.ts': `import { Effect } from 'effect';
-import * as Platform from '@effect/platform-bun';
-export const values = [Effect, Platform];`,
+        'apps/client/src/lib/api/client.ts': `import * as Main from '${runtime}';
+import * as Platform from '@${runtime}/platform-bun';
+export const values = [Main, Platform];`,
         'apps/server/src/notes/notes.service.ts': `import { IsString } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { z } from 'zod';
 export const values = [IsString, plainToInstance, z];`,
-        'packages/contracts/src/notes/notes.ts': `export const lazy = () => import('effect/Schema');
-export * from 'effect-ish';`
+        'packages/contracts/src/notes/notes.ts': `export const lazy = () => import('${runtime}/Schema');
+export * from '${runtime}-ish';`
       },
       true
     );

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-export const desktopOrigins = [
+import { ZodValidationPipe } from '../validation/zod-validation.pipe.ts';
+
+const desktopOrigins = [
   'tauri://localhost',
   'http://tauri.localhost',
   'https://tauri.localhost',
@@ -8,7 +10,7 @@ export const desktopOrigins = [
 ] as const;
 
 /** The process environment the server reads; every variable is optional when options supply it. */
-export const environmentSchema = z.object({
+const environmentSchema = z.object({
   STUDY_DATABASE: z.string().min(1).optional(),
   /** `0` turns off notices about newer models. */
   STUDY_MODEL_UPDATE_NOTICES: z.enum(['0', '1']).optional()
@@ -16,7 +18,7 @@ export const environmentSchema = z.object({
 
 export type StudyEnvironment = z.output<typeof environmentSchema>;
 
-export const studyOptionsSchema = z.object({
+const studyOptionsSchema = z.object({
   /** A SQLite path, or `:memory:` for a private database. */
   databasePath: z
     .string({ error: 'STUDY_DATABASE is required' })
@@ -59,7 +61,9 @@ export function studyOptions(
   return parsed.data;
 }
 
+const environmentValidation = new ZodValidationPipe(environmentSchema, 'Invalid Study environment');
+
 /** `@nestjs/config` validation: only the variables Study reads are served. */
 export function validateEnvironment(environment: Record<string, unknown>): StudyEnvironment {
-  return environmentSchema.parse(environment);
+  return environmentValidation.transform(environment);
 }

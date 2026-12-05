@@ -1,12 +1,11 @@
 import type { UserConfig } from 'vite-plus';
 
-import { pendingRemoval } from './pending-removal.ts';
 import { upstreamSkillPatterns } from './upstream-skills.ts';
 
 type LintConfig = NonNullable<UserConfig['lint']>;
 
 const noServerMocks =
-  'Server tests must exercise real procedures and dependencies without mocking.';
+  'Server tests must exercise real application handlers and dependencies without mocking.';
 
 const declarations = [
   'interface',
@@ -58,8 +57,7 @@ export const lint = {
     'packages/db/drizzle/**',
     // Bundled source bytes are imported as data, including code examples.
     'tooling/scripts/seed/fixtures/files/**',
-    'target/**',
-    ...pendingRemoval.files
+    'target/**'
   ],
   rules: {
     // Readability and rendering safety beyond the correctness category.
@@ -183,7 +181,7 @@ export const lint = {
     'jsx-a11y/prefer-tag-over-role': 'off',
     // Error tests may assert typed failures without coupling to message wording.
     'vitest/require-to-throw-message': 'off',
-    // Ref-backed shared controls need a separate React Compiler compatibility audit.
+    // Ref-backed shared controls need a separate React Compiler audit.
     'react/refs': 'off',
     // Oxlint does not recognize classified registrations such as test.unit.stable for this rule.
     'vitest/no-conditional-expect': 'off'

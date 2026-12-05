@@ -1,11 +1,11 @@
-import { agentProgressPageSchema } from '@study/contracts';
+import { agentProgressPageSchema, assistantAgentNames } from '@study/contracts';
 import { test } from '@study/testing';
 
 import type { AssistantHarness } from '#client/test/assistant.tsx';
 
 const execution = {
   id: 'run',
-  workflow: 'conversation-reply/v1',
+  workflow: 'notes.reply',
   correlationId: 'reply',
   status: 'running',
   outcome: null,
@@ -47,7 +47,7 @@ test.unit.stable(
           runId: 'r',
           executionId: 'run',
           executionStatus: 'running',
-          agentId: 'assistant',
+          agentId: assistantAgentNames.assistant,
           mode: 'text',
           status: 'running',
           failureKind: null,

@@ -1,6 +1,5 @@
 /** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
-import type { z } from 'zod';
 import { StudyError } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
@@ -9,10 +8,11 @@ import type { ContentInput } from '@study/contracts';
 import { materialCitationSchema } from '@study/contracts';
 import { and, asc, eq } from '@study/db';
 import * as s from '@study/db';
-import { stringify } from '../core/workflows/schema-json.service.ts';
-import { contentInputColumns } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
+import { contentInputColumns } from '../core/database/content-input.ts';
+import { stringify } from '../core/workflows/schema-json.service.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
 
@@ -105,7 +105,7 @@ export function makeExactInputs({ db }: StoreResources) {
 
   function replaceCitations(
     versionId: MaterialVersionId,
-    values: readonly (z.output<typeof materialCitationSchema>)[]
+    values: readonly z.output<typeof materialCitationSchema>[]
   ) {
     const references = new Map(
       rows({ kind: 'version', id: versionId }).map((row) => [

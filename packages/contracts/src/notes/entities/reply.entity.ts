@@ -39,7 +39,7 @@ export const replyVersionSchema = z.union([
 
 export type ReplyVersion = z.infer<typeof replyVersionSchema>;
 
-export const pendingReplyAttachmentSchema = z.object({
+const pendingReplyAttachmentSchema = z.object({
   messageId: messageIdSchema,
   partId: partIdSchema,
   sourceId: sourceIdSchema,
@@ -51,7 +51,7 @@ export const pendingReplyAttachmentSchema = z.object({
 
 export type PendingReplyAttachment = z.infer<typeof pendingReplyAttachmentSchema>;
 
-export const replyGenerationSchema = z
+const replyGenerationSchema = z
   .object({
     origin: z.enum(['answer', 'improve', 'summarize', 'instruction', 'convert']),
     conversion: messageConversionSchema.optional(),
@@ -63,8 +63,6 @@ export const replyGenerationSchema = z
       (generation.origin === 'convert') === (generation.conversion !== undefined) &&
       (generation.questionVersionId === undefined || generation.origin === 'answer')
   );
-
-export type ReplyGeneration = z.infer<typeof replyGenerationSchema>;
 
 export const replySnapshotSchema = z
   .object({

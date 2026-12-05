@@ -1,15 +1,33 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
-import type { MaterialGenerationInput, MaterialGenerationSnapshot } from '@study/contracts';
+import type {
+  MaterialGenerationInput,
+  MaterialGenerationSnapshot,
+  PracticeSlot
+} from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome, settled } from '../../core/workflows/step-outcome.ts';
 import { MaterialsService } from '../../materials/materials.service.ts';
 import { LearningService } from '../learning.service.ts';
-import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type SlotEvent = OutboxEventOf<'PracticeSlotRequested'>;
+
+function isRequestedSlot(
+  slot: PracticeSlot | null,
+  event: SlotEvent,
+  attempt: number
+): slot is PracticeSlot {
+  return Boolean(
+    slot &&
+    slot.status === 'pending' &&
+    slot.generationAttempt === BigInt(attempt) &&
+    slot.epoch === event.epoch &&
+    slot.projectId === event.projectId
+  );
+}
 
 /** The generation request a captured snapshot was made from. */
 function capturedRequest(snapshot: MaterialGenerationSnapshot): MaterialGenerationInput {
@@ -32,7 +50,7 @@ function capturedRequest(snapshot: MaterialGenerationSnapshot): MaterialGenerati
   emits: ['MaterialGenerationRequested']
 })
 @Workflow('learning.practice-slot')
-export class PracticeSlotWorkflow {
+export class PracticeSlotWorkflow implements WorkflowRunner<OutboxInput, boolean> {
   constructor(
     private readonly learning: LearningService,
     private readonly materials: MaterialsService
@@ -51,14 +69,7 @@ export class PracticeSlotWorkflow {
     const slot = this.learning.practiceSlot(event.slotId);
     const attempt = event.generationAttempt ?? 0;
 
-    if (
-      !slot ||
-      slot.status !== 'pending' ||
-      slot.generationAttempt !== BigInt(attempt) ||
-      slot.epoch !== event.epoch ||
-      slot.projectId !== event.projectId
-    )
-      return false;
+    if (!isRequestedSlot(slot, event, attempt)) return false;
 
     this.materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
 

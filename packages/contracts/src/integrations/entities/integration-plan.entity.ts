@@ -3,12 +3,10 @@ import { z } from 'zod';
 
 export const MAX_INTEGRATION_BYTES = 32 * 1024 * 1024;
 
-export const integrationFileSchema = z.object({
+const integrationFileSchema = z.object({
   path: z.string().min(1).max(1024),
   content: z.string().max(Math.ceil(MAX_INTEGRATION_BYTES / 3) * 4)
 });
-
-export type IntegrationFile = z.infer<typeof integrationFileSchema>;
 
 export const integrationInputSchema = z.object({
   files: z.array(integrationFileSchema).min(1).max(10000)

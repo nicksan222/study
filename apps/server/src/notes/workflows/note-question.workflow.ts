@@ -1,15 +1,16 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { QuestionClassification } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome, settled } from '../../core/workflows/step-outcome.ts';
 import { QuestionClassificationAgent } from '../agents/question-classification.agent.ts';
 import { NoteQuestionsService } from '../note-questions.service.ts';
 import { NotesService } from '../notes.service.ts';
-import { exhausted, outcome, settled, unavailable } from './support/step-outcome.ts';
+import { unavailable } from './support/step-outcome.ts';
 
 /**
  * Classifies a saved note version and publishes the result while that version is current. A
@@ -20,7 +21,7 @@ import { exhausted, outcome, settled, unavailable } from './support/step-outcome
   emits: ['NoteGenerationRequested']
 })
 @Workflow('notes.question')
-export class NoteQuestionWorkflow {
+export class NoteQuestionWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly questions: NoteQuestionsService,
     private readonly notes: NotesService,

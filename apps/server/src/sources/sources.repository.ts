@@ -73,6 +73,7 @@ import {
 import { CryptoHasher } from 'bun';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { impactToken } from '../core/database/impact-token.ts';
 
 export interface NewSource {
   readonly name: string;
@@ -124,23 +125,17 @@ export interface ExtractionCorrelations {
   readonly inputIds: string[];
 }
 
-export function sha256(value: Uint8Array | string): Uint8Array {
+function sha256(value: Uint8Array | string): Uint8Array {
   return new CryptoHasher('sha256').update(value).digest() as Uint8Array;
 }
 
 export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   if (left.byteLength !== right.byteLength) return false;
 
-  for (let index = 0; index < left.byteLength; index++) if (left[index] !== right[index]) return false;
+  for (let index = 0; index < left.byteLength; index++)
+    if (left[index] !== right[index]) return false;
 
   return true;
-}
-
-/** Stable digest of a preview, so a confirmation can prove it saw the current impact. */
-export function impactToken(value: unknown): string {
-  return new CryptoHasher('sha256')
-    .update(JSON.stringify(value, (_, item: unknown) => (typeof item === 'bigint' ? String(item) : item)))
-    .digest('hex');
 }
 
 function checkedBytes(value: Uint8Array): Uint8Array {
@@ -205,6 +200,10 @@ function sourceRow(row: SourceRow): Source {
 }
 
 /** Source rows, originals, processing heads and extractions; every method runs inside the caller's transaction. */
+function invalidBackupAsset(): never {
+  throw new StudyError('invalid_input', 'Backup assets are incomplete');
+}
+
 @Injectable()
 export class SourcesRepository {
   find(tx: Transaction, id: SourceId): Source | null {
@@ -260,11 +259,18 @@ export class SourcesRepository {
   }
 
   projectExists(tx: Transaction, id: ProjectId): boolean {
-    return tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !== undefined;
+    return (
+      tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !==
+      undefined
+    );
   }
 
   processing(tx: Transaction, id: SourceId): SourceProcessing | null {
-    const row = tx.orm.select().from(source_processing).where(eq(source_processing.source_id, id)).get();
+    const row = tx.orm
+      .select()
+      .from(source_processing)
+      .where(eq(source_processing.source_id, id))
+      .get();
 
     return row
       ? {
@@ -313,7 +319,11 @@ export class SourcesRepository {
   }
 
   processingJob(tx: Transaction, id: SourceId): SourceProcessingJob {
-    const row = tx.orm.select().from(source_processing).where(eq(source_processing.source_id, id)).get();
+    const row = tx.orm
+      .select()
+      .from(source_processing)
+      .where(eq(source_processing.source_id, id))
+      .get();
 
     if (!row) throw new StudyError('not_found', 'Source processing is unavailable');
 
@@ -398,7 +408,10 @@ export class SourcesRepository {
     this.checkProcessing(tx, input.id, input.expectedRevision);
     const bytes = checkedBytes(input.bytes);
 
-    if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision >= Number.MAX_SAFE_INTEGER)
+    if (
+      !Number.isSafeInteger(input.expectedRevision) ||
+      input.expectedRevision >= Number.MAX_SAFE_INTEGER
+    )
       throw new StudyError('invalid_input', 'source revision cannot be incremented');
 
     const name = input.name.trim();
@@ -418,7 +431,11 @@ export class SourcesRepository {
       })
       .where(eq(sources.id, input.id))
       .run();
-    tx.orm.update(source_blobs).set({ bytes: bytes }).where(eq(source_blobs.source_id, input.id)).run();
+    tx.orm
+      .update(source_blobs)
+      .set({ bytes: bytes })
+      .where(eq(source_blobs.source_id, input.id))
+      .run();
     const updated = this.require(tx, input.id);
 
     tx.orm
@@ -564,10 +581,16 @@ export class SourcesRepository {
       .all()
       .map(storedBlock);
 
-    return { id: row.id, document: documentSchema.parse({ meta: JSON.parse(row.meta), blocks: rows }) };
+    return {
+      id: row.id,
+      document: documentSchema.parse({ meta: JSON.parse(row.meta), blocks: rows })
+    };
   }
 
-  currentDocument(tx: Transaction, id: SourceId): { id: ContentSnapshotId; document: Document } | null {
+  currentDocument(
+    tx: Transaction,
+    id: SourceId
+  ): { id: ContentSnapshotId; document: Document } | null {
     const row = tx.orm
       .select({ id: content_snapshots.id, meta: content_snapshots.meta })
       .from(source_processing)
@@ -590,7 +613,9 @@ export class SourcesRepository {
         and(
           eq(content_snapshots.id, input.id),
           eq(sources.id, input.sourceId),
-          input.projectId === null ? isNull(sources.project_id) : eq(sources.project_id, input.projectId)
+          input.projectId === null
+            ? isNull(sources.project_id)
+            : eq(sources.project_id, input.projectId)
         )
       )
       .get();
@@ -602,7 +627,9 @@ export class SourcesRepository {
     const row = tx.orm
       .select()
       .from(source_snapshots)
-      .where(and(eq(source_snapshots.source_id, id), eq(source_snapshots.revision, BigInt(revision))))
+      .where(
+        and(eq(source_snapshots.source_id, id), eq(source_snapshots.revision, BigInt(revision)))
+      )
       .get();
 
     return row
@@ -685,7 +712,8 @@ export class SourcesRepository {
       blockedBy.push('exact_inputs');
 
     if (
-      tx.orm.get(sql`SELECT 1 FROM ${document_assets} a JOIN content_snapshots body ON body.id=a.document_id
+      tx.orm
+        .get(sql`SELECT 1 FROM ${document_assets} a JOIN content_snapshots body ON body.id=a.document_id
         WHERE a.source_id=${id} AND body.source_id IS NOT ${id} LIMIT 1`)
     )
       blockedBy.push('image_assets');
@@ -716,7 +744,10 @@ export class SourcesRepository {
     if (this.deletionBlockers(tx, id).length)
       throw new StudyError('invalid_input', 'Exact evidence or image assets retain this source');
 
-    tx.orm.delete(source_extraction_revisions).where(eq(source_extraction_revisions.source_id, id)).run();
+    tx.orm
+      .delete(source_extraction_revisions)
+      .where(eq(source_extraction_revisions.source_id, id))
+      .run();
     tx.orm.delete(content_snapshots).where(eq(content_snapshots.source_id, id)).run();
     tx.orm.delete(note_sources).where(eq(note_sources.source_id, id)).run();
 
@@ -727,7 +758,10 @@ export class SourcesRepository {
     const row = tx.orm
       .select({ meta: content_snapshots.meta, name: sources.name })
       .from(source_extraction_revisions)
-      .innerJoin(content_snapshots, eq(content_snapshots.id, source_extraction_revisions.snapshot_id))
+      .innerJoin(
+        content_snapshots,
+        eq(content_snapshots.id, source_extraction_revisions.snapshot_id)
+      )
       .innerJoin(sources, eq(sources.id, source_extraction_revisions.source_id))
       .where(
         and(
@@ -742,22 +776,36 @@ export class SourcesRepository {
 
     const document = this.readDocument(tx, { id: input.snapshotId, meta: row.meta }).document;
 
-    return { sourceId: input.sourceId, revision: input.revision, snapshotId: input.snapshotId, name: row.name, document };
+    return {
+      sourceId: input.sourceId,
+      revision: input.revision,
+      snapshotId: input.snapshotId,
+      name: row.name,
+      document
+    };
   }
 
   /** The published extraction of the current revision, or null while processing is pending. */
   currentExtraction(tx: Transaction, id: SourceId): ExactExtraction | null {
-    const state = tx.orm.select().from(source_processing).where(eq(source_processing.source_id, id)).get();
+    const state = tx.orm
+      .select()
+      .from(source_processing)
+      .where(eq(source_processing.source_id, id))
+      .get();
 
     if (!state) throw new StudyError('not_found', 'Source is unavailable');
 
     if (state.request_id !== state.published_request_id || state.document_id === null) return null;
 
-    return this.extraction(tx, { sourceId: id, revision: state.revision, snapshotId: state.document_id });
+    return this.extraction(tx, {
+      sourceId: id,
+      revision: state.revision,
+      snapshotId: state.document_id
+    });
   }
 
-  extractions(tx: Transaction, { sourceId, limit, before }: ExtractionHistoryInput): ExtractionPage {
-    const rows: ExtractionIdentity[] = tx.orm
+  private extractionRows(tx: Transaction) {
+    return tx.orm
       .select({
         sourceId: source_extraction_revisions.source_id,
         revision: source_extraction_revisions.revision,
@@ -765,7 +813,17 @@ export class SourcesRepository {
         createdAt: content_snapshots.created_at
       })
       .from(source_extraction_revisions)
-      .innerJoin(content_snapshots, eq(content_snapshots.id, source_extraction_revisions.snapshot_id))
+      .innerJoin(
+        content_snapshots,
+        eq(content_snapshots.id, source_extraction_revisions.snapshot_id)
+      );
+  }
+
+  extractions(
+    tx: Transaction,
+    { sourceId, limit, before }: ExtractionHistoryInput
+  ): ExtractionPage {
+    const rows: ExtractionIdentity[] = this.extractionRows(tx)
       .where(
         and(
           eq(source_extraction_revisions.source_id, sourceId),
@@ -780,7 +838,10 @@ export class SourcesRepository {
               )
         )
       )
-      .orderBy(desc(source_extraction_revisions.revision), desc(source_extraction_revisions.snapshot_id))
+      .orderBy(
+        desc(source_extraction_revisions.revision),
+        desc(source_extraction_revisions.snapshot_id)
+      )
       .limit(limit + 1)
       .all();
     const items = rows.slice(0, limit);
@@ -788,7 +849,10 @@ export class SourcesRepository {
 
     return {
       items,
-      next: rows.length > limit && last ? { revision: last.revision, snapshotId: last.snapshotId } : null
+      next:
+        rows.length > limit && last
+          ? { revision: last.revision, snapshotId: last.snapshotId }
+          : null
     };
   }
 
@@ -802,7 +866,12 @@ export class SourcesRepository {
       })
       .from(source_snapshots)
       .innerJoin(sources, eq(sources.id, source_snapshots.source_id))
-      .where(and(eq(source_snapshots.source_id, input.sourceId), eq(source_snapshots.revision, input.revision)))
+      .where(
+        and(
+          eq(source_snapshots.source_id, input.sourceId),
+          eq(source_snapshots.revision, input.revision)
+        )
+      )
       .get();
 
     if (!row) throw new StudyError('not_found', 'Exact original source revision is unavailable');
@@ -839,7 +908,9 @@ export class SourcesRepository {
         and(
           eq(note_sources.note_id, input.noteId),
           isNull(note_sources.archived_at),
-          input.afterPosition === undefined ? undefined : gt(note_sources.position, input.afterPosition)
+          input.afterPosition === undefined
+            ? undefined
+            : gt(note_sources.position, input.afterPosition)
         )
       )
       .orderBy(asc(note_sources.position))
@@ -861,7 +932,11 @@ export class SourcesRepository {
         .select({ id: note_sources.source_id })
         .from(note_sources)
         .where(
-          and(eq(note_sources.note_id, noteId), eq(note_sources.source_id, sourceId), isNull(note_sources.archived_at))
+          and(
+            eq(note_sources.note_id, noteId),
+            eq(note_sources.source_id, sourceId),
+            isNull(note_sources.archived_at)
+          )
         )
         .get() !== undefined
     );
@@ -871,7 +946,9 @@ export class SourcesRepository {
     const changed = tx.orm
       .update(note_sources)
       .set({ archived_at: input.archivedAt })
-      .where(and(eq(note_sources.source_id, input.sourceId), eq(note_sources.note_id, input.noteId)))
+      .where(
+        and(eq(note_sources.source_id, input.sourceId), eq(note_sources.note_id, input.noteId))
+      )
       .returning({ id: note_sources.source_id })
       .get();
 
@@ -889,7 +966,11 @@ export class SourcesRepository {
 
     tx.orm
       .insert(note_sources)
-      .values({ note_id: input.noteId, source_id: input.sourceId, position: (last?.position ?? -1n) + 1n })
+      .values({
+        note_id: input.noteId,
+        source_id: input.sourceId,
+        position: (last?.position ?? -1n) + 1n
+      })
       .onConflictDoNothing()
       .run();
     tx.orm
@@ -909,7 +990,12 @@ export class SourcesRepository {
 
   citationEvidence(
     tx: Transaction,
-    input: { sourceId: SourceId; documentId: ContentSnapshotId; blockOrdinal: number; quote: string }
+    input: {
+      sourceId: SourceId;
+      documentId: ContentSnapshotId;
+      blockOrdinal: number;
+      quote: string;
+    }
   ): { sourceName: string; blockId: string; anchor: Anchor } | null {
     const row = tx.orm
       .select({ name: sources.name, block: blocks })
@@ -927,7 +1013,11 @@ export class SourcesRepository {
 
     if (!row || !input.quote || !row.block.text.includes(input.quote)) return null;
 
-    return { sourceName: row.name, blockId: row.block.editing_id, anchor: storedBlock(row.block).anchor };
+    return {
+      sourceName: row.name,
+      blockId: row.block.editing_id,
+      anchor: storedBlock(row.block).anchor
+    };
   }
 
   private pinned(tx: Transaction, snapshotId: ContentSnapshotId): boolean {
@@ -952,19 +1042,13 @@ export class SourcesRepository {
       .from(source_processing)
       .where(eq(source_processing.source_id, input.sourceId))
       .get();
-    const candidates = tx.orm
-      .select({
-        sourceId: source_extraction_revisions.source_id,
-        revision: source_extraction_revisions.revision,
-        snapshotId: source_extraction_revisions.snapshot_id,
-        createdAt: content_snapshots.created_at
-      })
-      .from(source_extraction_revisions)
-      .innerJoin(content_snapshots, eq(content_snapshots.id, source_extraction_revisions.snapshot_id))
+    const candidates = this.extractionRows(tx)
       .where(
         and(
           eq(source_extraction_revisions.source_id, input.sourceId),
-          input.snapshotId === undefined ? undefined : eq(source_extraction_revisions.snapshot_id, input.snapshotId),
+          input.snapshotId === undefined
+            ? undefined
+            : eq(source_extraction_revisions.snapshot_id, input.snapshotId),
           sql`${source_extraction_revisions.snapshot_id} NOT IN (SELECT snapshot_id FROM source_extraction_revisions WHERE source_id=${input.sourceId} ORDER BY snapshot_id DESC LIMIT ${input.keepLatest})`
         )
       )
@@ -992,10 +1076,16 @@ export class SourcesRepository {
     tx.orm
       .delete(source_extraction_revisions)
       .where(
-        and(eq(source_extraction_revisions.source_id, sourceId), inArray(source_extraction_revisions.snapshot_id, [...ids]))
+        and(
+          eq(source_extraction_revisions.source_id, sourceId),
+          inArray(source_extraction_revisions.snapshot_id, [...ids])
+        )
       )
       .run();
-    tx.orm.delete(content_snapshots).where(inArray(content_snapshots.id, [...ids])).run();
+    tx.orm
+      .delete(content_snapshots)
+      .where(inArray(content_snapshots.id, [...ids]))
+      .run();
   }
 
   /** Completed captures that own a retired output, or the before text of a correction. */
@@ -1020,22 +1110,34 @@ export class SourcesRepository {
         )
         .map((row) => row.id);
 
-    return { ids: correlations('SourceIndexed'), inputIds: correlations('SourceCorrectionRequested') };
+    return {
+      ids: correlations('SourceIndexed'),
+      inputIds: correlations('SourceCorrectionRequested')
+    };
   }
 
   /** Whether stored originals, managed images and current revisions are complete. */
   validateBackup(tx: Transaction): boolean {
-    const invalid = (): never => {
-      throw new StudyError('invalid_input', 'Backup assets are incomplete');
-    };
+    this.validateOriginals(tx);
+    this.validateImageAssets(tx);
+    this.validateSourceRevisions(tx);
 
+    return true;
+  }
+
+  private validateOriginals(tx: Transaction): void {
     for (const source of tx.orm.select().from(sources).all()) {
-      const bytes = this.original(tx, source.id) ?? invalid();
+      const bytes = this.original(tx, source.id) ?? invalidBackupAsset();
 
-      if (BigInt(bytes.byteLength) !== source.size_bytes || !sameBytes(sha256(bytes), source.sha256))
-        invalid();
+      if (
+        BigInt(bytes.byteLength) !== source.size_bytes ||
+        !sameBytes(sha256(bytes), source.sha256)
+      )
+        invalidBackupAsset();
     }
+  }
 
+  private validateImageAssets(tx: Transaction): void {
     for (const block of tx.orm.select().from(blocks).all()) {
       const content = decodeBlockContent(block.content);
 
@@ -1048,15 +1150,23 @@ export class SourcesRepository {
         .all()
         .find((row) => row.block_id === block.editing_id);
 
-      if (!root || root.source_id !== content.sourceId || root.revision !== BigInt(content.revision)) invalid();
+      if (
+        !root ||
+        root.source_id !== content.sourceId ||
+        root.revision !== BigInt(content.revision)
+      )
+        invalidBackupAsset();
 
       const asset = this.snapshot(tx, root!.source_id, Number(root!.revision));
 
-      if (!asset || asset.kind !== 'image' || !asset.mime.toLowerCase().startsWith('image/')) invalid();
+      if (!asset || asset.kind !== 'image' || !asset.mime.toLowerCase().startsWith('image/'))
+        invalidBackupAsset();
     }
+  }
 
+  private validateSourceRevisions(tx: Transaction): void {
     for (const blob of tx.orm.select().from(source_snapshots).all()) {
-      if (!blob.bytes.length) invalid();
+      if (!blob.bytes.length) invalidBackupAsset();
 
       const current = tx.orm
         .select({ revision: source_processing.revision })
@@ -1068,9 +1178,7 @@ export class SourcesRepository {
 
       const bytes = this.original(tx, blob.source_id);
 
-      if (bytes && !sameBytes(bytes, blob.bytes)) invalid();
+      if (bytes && !sameBytes(bytes, blob.bytes)) invalidBackupAsset();
     }
-
-    return true;
   }
 }

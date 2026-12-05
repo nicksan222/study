@@ -10,6 +10,7 @@ import type {
 
 import { SpeechService } from '../core/speech/speech.service.ts';
 import { VoiceModelsService } from '../core/speech/voice-models.service.ts';
+import type { VoiceModels } from '../core/speech/voice-models.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import {
   speechModelDirectory,
@@ -109,10 +110,8 @@ export class VoiceService implements OnModuleDestroy {
   }
 
   async remove(): Promise<Record<string, never>> {
-    const models = this.models();
-
     return this.exclusive('removing', async () => {
-      const removal = models.remove();
+      const removal = this.models().remove();
 
       this.work = removal;
 
@@ -164,7 +163,7 @@ export class VoiceService implements OnModuleDestroy {
     await settled(this.work);
   }
 
-  private models() {
+  private models(): VoiceModels {
     return this.voiceModels.model(speechModelDirectory(this.strategy), this.strategy.assets);
   }
 

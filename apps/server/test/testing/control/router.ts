@@ -2,13 +2,13 @@
 import { implement } from '@orpc/server';
 import { contentInputKey, contentInputSchema, plainBlock } from '@study/contracts';
 import type { TransformSnapshot } from '@study/contracts';
-import { WorkflowWorker } from '@nestjs/workflows';
 
 import { AuthRepository } from '../../../src/auth/auth.repository.ts';
 import { planSourcePassages } from '../../../src/core/ai/context-preparation/planner.ts';
 import { DatabaseService } from '../../../src/core/database/database.service.ts';
 import { UsageRepository } from '../../../src/core/observability/usage.repository.ts';
-import { SqliteWorkflowStore } from '../../../src/core/workflows/sqlite-workflow.store.ts';
+import { SqliteWorkflowRepository } from '../../../src/core/workflows/sqlite-workflow.repository.ts';
+import { WorkflowControlService } from '../../../src/core/workflows/workflow-control.service.ts';
 import { GenerationPlanAgent } from '../../../src/materials/agents/generation-plan.agent.ts';
 import { materialGenerationPrompt } from '../../../src/materials/decoders/generation-novelty.decoder.ts';
 import { MaterialsService } from '../../../src/materials/materials.service.ts';
@@ -32,9 +32,9 @@ function studyNotebook(app: TestApp, title: string) {
   return { note: notes.rename({ id: note.id, title }), project };
 }
 
-/** Holds every claim of durable work while paused; resuming looks for work at once. */
+/** Holds every claim of durable work while paused. */
 function workerGate(app: TestApp) {
-  const store = app.get(SqliteWorkflowStore);
+  const store = app.get(SqliteWorkflowRepository);
   const claim = store.claim.bind(store);
 
   return {
@@ -43,7 +43,6 @@ function workerGate(app: TestApp) {
     },
     resume() {
       store.claim = claim;
-      app.get(WorkflowWorker).kick();
     }
   };
 }
@@ -74,7 +73,16 @@ export function controlRouter(app: TestApp, clock: TestClock) {
 
   return os.router({
     clock: {
-      adjust: os.clock.adjust.handler(({ input }) => clock.adjust(input.millis))
+      adjust: os.clock.adjust.handler(({ input }) => clock.adjust(input.millis)),
+      advanceToWake: os.clock.advanceToWake.handler(async ({ input }) => {
+        const { wakeAt, status } = await app.get(WorkflowControlService).status(input.id);
+
+        if (wakeAt === null || wakeAt <= clock.now() || status !== 'suspended') return false;
+
+        clock.set(wakeAt);
+
+        return true;
+      })
     },
     account: {
       connect: os.account.connect.handler(({ input }) =>
@@ -188,9 +196,7 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       executions: os.materials.executions.handler(({ input: { requestId } }) =>
         app.get(WorkflowsService).executions({ correlationId: requestId, limit: 30 })
       ),
-      published: os.materials.published.handler(({ input: { requestId } }) =>
-        published(requestId)
-      ),
+      published: os.materials.published.handler(({ input: { requestId } }) => published(requestId)),
       citations: os.materials.citations.handler(({ input: { id } }) =>
         materials().citations({ id, limit: 100 })
       ),

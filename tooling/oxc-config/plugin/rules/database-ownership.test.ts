@@ -19,9 +19,9 @@ test.unit.stable(
           "import { migrateSync } from 'drizzle-orm/sqlite-core';\n",
         'packages/db/src/schema/leak.ts':
           "import { sqliteTable as table } from 'drizzle-orm/sqlite-core';\nexport { table };\n",
-        'packages/db/src/db.ts': `import { DatabaseSync } from 'node:sqlite';
+        'packages/db/src/db.ts': `import { Database } from 'bun:sqlite';
 
-export { DatabaseSync };
+export { Database };
 
 export { migrateSync as expose } from 'drizzle-orm/sqlite-core';
 
@@ -29,17 +29,18 @@ import { migrateAsync as run } from 'drizzle-orm/sqlite-core';
 
 export { run };
 
-import { drizzle } from 'drizzle-orm/node-sqlite';
+import { drizzle } from 'drizzle-orm/bun-sqlite';
 
-import { migrate } from 'drizzle-orm/node-sqlite/migrator';
+import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
 `,
+        'packages/db/src/sqlite-runtime.ts': "import { Database } from 'bun:sqlite';\n",
         'packages/db/src/schema/items.ts':
           "import { sqliteTable as table, sqliteView } from 'drizzle-orm/sqlite-core';\n",
         'packages/db/drizzle.config.ts': "import { defineConfig } from 'drizzle-kit';\n",
         'apps/server/src/good.ts': `import { eq, sql } from 'drizzle-orm';
 
-import type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
+import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
@@ -50,10 +51,10 @@ const sqliteTable = () => 1;
 const object = { sqliteTable };
 
 `,
-        'apps/server/test/raw.test.ts': "import { DatabaseSync as Raw } from 'node:sqlite';\n",
+        'apps/server/test/raw.test.ts': "import { Database as Raw } from 'bun:sqlite';\n",
         'apps/server/src/driver.ts':
-          "export { drizzle as create } from 'drizzle-orm/node-sqlite';\n",
-        'apps/server/src/migrator.ts': "export * from 'drizzle-orm/node-sqlite/migrator';\n",
+          "export { drizzle as create } from 'drizzle-orm/bun-sqlite';\n",
+        'apps/server/src/migrator.ts': "export * from 'drizzle-orm/bun-sqlite/migrator';\n",
         'apps/server/src/schema.ts':
           "import { sqliteTable as table } from 'drizzle-orm/sqlite-core';\n",
         'packages/db/src/not-schema.ts':
@@ -61,7 +62,7 @@ const object = { sqliteTable };
         'apps/server/src/namespace.ts':
           "import * as core from 'drizzle-orm/sqlite-core';\ncore.sqliteView('v');\n",
         'apps/server/src/dynamic.ts':
-          "const core = import('drizzle-orm/sqlite-core');\nconst db = import('node:sqlite');\n",
+          "const core = import('drizzle-orm/sqlite-core');\nconst db = import('bun:sqlite');\n",
         'apps/server/src/reexport.ts': "export * from 'drizzle-orm/sqlite-core';\n"
       },
       true
@@ -73,49 +74,40 @@ const object = { sqliteTable };
         .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     ).toStrictEqual(
       [
-        [
-          'server/src/core-migrate.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
-        [
-          'server/src/driver.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
-        [
-          'server/src/dynamic.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
+        ['server/src/core-migrate.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['server/src/driver.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['server/src/dynamic.ts', 'SQLite connections and migrations belong in @study/db.'],
         ['server/src/dynamic.ts', 'SQLite schema factories belong in packages/db/src/schema/.'],
-        [
-          'server/src/migrator.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
+        ['server/src/migrator.ts', 'SQLite connections and migrations belong in @study/db.'],
         ['server/src/namespace.ts', 'SQLite schema factories belong in packages/db/src/schema/.'],
         ['server/src/reexport.ts', 'SQLite schema factories belong in packages/db/src/schema/.'],
         ['server/src/schema.ts', 'SQLite schema factories belong in packages/db/src/schema/.'],
-        [
-          'server/test/raw.test.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
-        ['db/src/db.ts', 'SQLite connections and migrations belong in packages/db/src/db.ts.'],
-        ['db/src/db.ts', 'SQLite connections and migrations belong in packages/db/src/db.ts.'],
-        ['db/src/db.ts', 'SQLite connections and migrations belong in packages/db/src/db.ts.'],
-        [
-          'db/src/schema/namespace.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
-        [
-          'db/src/schema/dynamic.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
-        [
-          'db/src/schema/migrate.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
-        ],
+        ['server/test/raw.test.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/db.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/db.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/db.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/schema/namespace.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/schema/dynamic.ts', 'SQLite connections and migrations belong in @study/db.'],
+        ['db/src/schema/migrate.ts', 'SQLite connections and migrations belong in @study/db.'],
         ['db/src/schema/leak.ts', 'SQLite schema factories belong in packages/db/src/schema/.'],
         ['db/src/not-schema.ts', 'SQLite schema factories belong in packages/db/src/schema/.']
       ].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     );
+  }
+);
+
+test.unit.stable(
+  'the native voice fixture cache may acquire and hold its own file lock',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const diagnostics = await lintRule({ assert }, 'database-ownership', {
+      'tooling/testing/voice/cache-lock.ts': "import { Database } from 'bun:sqlite';",
+      'tooling/testing/voice/other-lock.ts': "import { Database } from 'bun:sqlite';"
+    });
+
+    expect(diagnostics.map(({ filename }) => filename.split('/tooling/').at(-1))).toEqual([
+      'testing/voice/other-lock.ts'
+    ]);
   }
 );
 
@@ -130,13 +122,13 @@ test.unit.stable(
       {
         'packages/db/src/db.ts': `export { raw, driver, migrate };
 
-import { DatabaseSync as raw } from 'node:sqlite';
+import { Database as raw } from 'bun:sqlite';
 
-import { drizzle as driver } from 'drizzle-orm/node-sqlite';
+import { drizzle as driver } from 'drizzle-orm/bun-sqlite';
 
 import { migrateSync as migrate } from 'drizzle-orm/sqlite-core';
 
-export type { NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
+export type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 
 export type { raw };
 
@@ -162,7 +154,7 @@ export type { table };
       [
         ...Array.from({ length: 3 }, () => [
           'db/src/db.ts',
-          'SQLite connections and migrations belong in packages/db/src/db.ts.'
+          'SQLite connections and migrations belong in @study/db.'
         ]),
         ...Array.from({ length: 2 }, () => [
           'db/src/schema/example.ts',
@@ -179,9 +171,10 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'database-ownership', {
-      'src/platform/database/backups.ts': "import { backup as snapshot } from 'node:sqlite';",
-      'src/runtime/backups.ts': "import * as driver from 'node:sqlite';",
-      'src/runtime/composition.ts': "import { Db } from '@study/db'; Db.openSnapshot(path);"
+      'src/core/backups/raw.store.ts': "import { backup as snapshot } from 'bun:sqlite';",
+      'src/core/database/unsafe-driver.ts': "import * as driver from 'bun:sqlite';",
+      'src/core/backups/backup-snapshots.repository.ts':
+        "import { Db } from '@study/db'; Db.openSnapshot(path);"
     });
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));

@@ -25,9 +25,11 @@ test.unit.stable(
       'apps/server/src/sources/decoders/pdf.decoder.ts': 'export {};',
       'apps/server/test/main.e2e-spec.ts': 'export {};',
       'apps/server/test/testing/create-test-app.ts': 'export {};',
+      'apps/server/test/testing/control/router.ts': 'export {};',
       'apps/server/src/helpers.ts': 'export {};',
       'apps/server/src/core/clock.ts': 'export {};',
       'apps/server/src/notes/helpers.ts': 'export {};',
+      'apps/server/src/notes/create-note.procedure.ts': 'export {};',
       'apps/server/src/notes/agents/reply.ts': 'export {};',
       'apps/server/src/glossary/glossary.service.ts': 'export {};',
       'apps/server/test/main.test.ts': 'export {};'
@@ -38,6 +40,7 @@ test.unit.stable(
       'apps/server/src/glossary/glossary.service.ts',
       'apps/server/src/helpers.ts',
       'apps/server/src/notes/agents/reply.ts',
+      'apps/server/src/notes/create-note.procedure.ts',
       'apps/server/src/notes/helpers.ts',
       'apps/server/test/main.test.ts'
     ]);

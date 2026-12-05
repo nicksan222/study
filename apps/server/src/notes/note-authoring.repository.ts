@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { notebookBodyCaptureKey } from '@study/contracts';
+import { notebookBodyCaptureKey, StudyError } from '@study/contracts';
 import type {
   ExecutionCursor,
   MessageId,
@@ -8,6 +8,7 @@ import type {
   NoteSummaries,
   QuestionClassification,
   QuestionVersionInput,
+  ReplyRequest,
   VersionId
 } from '@study/contracts';
 import {
@@ -23,16 +24,17 @@ import {
   messages,
   note_deletions,
   note_reply_requests,
+  note_question_answers,
   note_run_contexts,
   notes,
   sql,
   workflow_instances,
-  workflow_retired_correlations,
   workflowEvents
 } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
-import { activeMessageCondition } from './notes.repository.ts';
+import { NoteContextRepository } from './note-context.repository.ts';
+import { activeMessageCondition, NotesRepository } from './notes.repository.ts';
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -73,6 +75,11 @@ const eventIdOf = sql<string>`json_extract(${workflow_instances.input}, '$.event
 /** Title, question, section title and overview rows of notes; every method runs inside the caller's transaction. */
 @Injectable()
 export class NoteAuthoringRepository {
+  constructor(
+    private readonly context: NoteContextRepository,
+    private readonly notes: NotesRepository
+  ) {}
+
   note(tx: Transaction, id: NoteId): NoteRow | undefined {
     return tx.orm.select().from(notes).where(eq(notes.id, id)).get();
   }
@@ -174,6 +181,57 @@ export class NoteAuthoringRepository {
       })
       .where(eq(messages.id, input.messageId))
       .run();
+  }
+
+  questionAnswer(tx: Transaction, versionId: VersionId) {
+    return tx.orm
+      .select()
+      .from(note_question_answers)
+      .where(eq(note_question_answers.version_id, versionId))
+      .get();
+  }
+
+  retainQuestionAnswer(
+    tx: Transaction,
+    versionId: VersionId,
+    answer: ReplyRequest,
+    guard: boolean
+  ): void {
+    tx.orm
+      .insert(note_question_answers)
+      .values({
+        version_id: versionId,
+        request_id: answer.requestId,
+        answer_version_id: answer.versionId,
+        answer_message_id: answer.messageId,
+        question_guard: guard
+      })
+      .onConflictDoNothing({ target: note_question_answers.version_id })
+      .run();
+  }
+
+  assertQuestionAnswer(tx: Transaction, requestId: string): void {
+    const receipt = tx.orm
+      .select()
+      .from(note_question_answers)
+      .where(eq(note_question_answers.request_id, requestId))
+      .get();
+
+    if (!receipt?.question_guard) return;
+
+    const version = this.version(tx, receipt.version_id);
+    const question =
+      version &&
+      this.questionVersion(tx, {
+        messageId: version.message_id,
+        expectedActiveVersionId: version.id
+      });
+
+    if (
+      question?.row.question_kind !== 'question' ||
+      question.row.question_version_id !== receipt.version_id
+    )
+      throw new StudyError('invalid_input', 'Question classification changed');
   }
 
   /** The active text section of an available notebook, when `versionId` is still active. */
@@ -396,18 +454,7 @@ export class NoteAuthoringRepository {
   }
 
   generationRetired(tx: Transaction, requestId: string): boolean {
-    return (
-      tx.orm
-        .select({ id: workflow_retired_correlations.correlation_id })
-        .from(workflow_retired_correlations)
-        .where(
-          and(
-            eq(workflow_retired_correlations.correlation_id, requestId),
-            eq(workflow_retired_correlations.event_type, 'NoteGenerationRequested')
-          )
-        )
-        .get() !== undefined
-    );
+    return this.context.generationRetired(tx, requestId);
   }
 
   messageVersion(tx: Transaction, id: VersionId): VersionRow | undefined {
@@ -419,13 +466,7 @@ export class NoteAuthoringRepository {
   }
 
   isDeleting(tx: Transaction, noteId: NoteId): boolean {
-    return (
-      tx.orm
-        .select({ id: note_deletions.note_id })
-        .from(note_deletions)
-        .where(eq(note_deletions.note_id, noteId))
-        .get() !== undefined
-    );
+    return this.notes.isDeleting(tx, noteId);
   }
 
   /** A question whose active version is an answer based on the asked version. */

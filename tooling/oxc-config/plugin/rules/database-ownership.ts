@@ -3,8 +3,9 @@
  * │ @file Confines raw SQLite connections, migrations and schema factories to their owners.  │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Runtime node:sqlite/Drizzle driver access outside packages/db/src/db.ts and schema       │
- * │ factories outside packages/db/src/schema/ or table.ts. Raw factory/driver reexports stay │
+ * │ Bun SQLite access outside connection initialization and the voice fixture lock,           │
+ * │ Drizzle drivers outside db.ts and schema factories outside schema/ or table.ts.          │
+ * │ Raw factory and driver reexports stay                                                   │
  * │ forbidden even in owners; schema modules cannot use namespace/dynamic sqlite-core access │
  * │ or migrators. Type-only imports and ordinary Drizzle column/query helpers remain legal,  │
  * │ including in tests.                                                                      │
@@ -27,7 +28,7 @@ import { propertyName } from '../syntax.ts';
 
 const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'view']);
 
-const connectionMessage = 'SQLite connections and migrations belong in packages/db/src/db.ts.';
+const connectionMessage = 'SQLite connections and migrations belong in @study/db.';
 
 const schemaMessage = 'SQLite schema factories belong in packages/db/src/schema/.';
 
@@ -36,6 +37,9 @@ export default defineRule({
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
     const connectionOwner = filename.endsWith('/packages/db/src/db.ts');
+    const runtimeOwner = filename.endsWith('/packages/db/src/sqlite-runtime.ts');
+    // The native voice test cache uses a separate file as a crash-safe cross-process lock.
+    const voiceCacheLock = filename.endsWith('/tooling/testing/voice/cache-lock.ts');
     const schemaOwner =
       /\/packages\/db\/src\/schema\/.+\.[cm]?[jt]sx?$/.test(filename) ||
       filename.endsWith('/packages/db/src/table.ts');
@@ -43,19 +47,22 @@ export default defineRule({
     const migrators = new Set(['migrateSync', 'migrateAsync']);
     const ownedImports = new Map<string, 'connection' | 'schema'>();
 
-    function kind(source: string, exports = false): 'connection' | 'schema' | null {
-      if (source === 'node:sqlite' || /^drizzle-orm\/node-sqlite(?:\/|$)/.test(source))
-        return connectionOwner && !exports ? null : 'connection';
+    function restrictedKind(source: string): 'connection' | 'schema' | null {
+      if (source === 'bun:sqlite')
+        return connectionOwner || runtimeOwner || voiceCacheLock ? null : 'connection';
 
-      if (source === 'drizzle-orm/sqlite-core' || source.startsWith('drizzle-orm/sqlite-core/'))
-        return schemaOwner && !exports ? null : 'schema';
+      const kind = packageKind(source);
 
-      return null;
+      if (kind === 'connection' && connectionOwner) return null;
+
+      if (kind === 'schema' && schemaOwner) return null;
+
+      return kind;
     }
 
     function registerImports(node: ESTree.ImportDeclaration) {
-      const restricted = kind(node.source.value);
-      const ownerKind = kind(node.source.value, true);
+      const restricted = restrictedKind(node.source.value);
+      const ownerKind = packageKind(node.source.value);
 
       if (!ownerKind || node.importKind === 'type') return;
 
@@ -128,8 +135,8 @@ export default defineRule({
           if (node.type === 'ImportDeclaration') registerImports(node);
       },
       ImportDeclaration(node) {
-        const restricted = kind(node.source.value);
-        const ownerKind = kind(node.source.value, true);
+        const restricted = restrictedKind(node.source.value);
+        const ownerKind = packageKind(node.source.value);
 
         if (node.importKind === 'type') return;
 
@@ -169,7 +176,7 @@ export default defineRule({
           return;
         }
 
-        const restricted = kind(node.source.value, true);
+        const restricted = packageKind(node.source.value);
 
         if (restricted === 'connection' && node.specifiers.some((s) => s.exportKind !== 'type'))
           context.report({ node, message: connectionMessage });
@@ -181,7 +188,7 @@ export default defineRule({
           context.report({ node, message: schemaMessage });
       },
       ExportAllDeclaration(node) {
-        const restricted = kind(node.source.value, true);
+        const restricted = packageKind(node.source.value);
 
         if (restricted && node.exportKind !== 'type')
           context.report({
@@ -192,9 +199,9 @@ export default defineRule({
       ImportExpression(node) {
         if (node.source.type !== 'Literal' || typeof node.source.value !== 'string') return;
 
-        const restricted = kind(node.source.value);
+        const restricted = restrictedKind(node.source.value);
 
-        if (schemaOwner && kind(node.source.value, true) === 'schema') {
+        if (schemaOwner && packageKind(node.source.value) === 'schema') {
           context.report({ node, message: connectionMessage });
 
           return;
@@ -209,6 +216,13 @@ export default defineRule({
     };
   }
 });
+
+function packageKind(source: string): 'connection' | 'schema' | null {
+  if (source === 'bun:sqlite' || /^drizzle-orm\/bun-sqlite(?:\/|$)/.test(source))
+    return 'connection';
+
+  return /^drizzle-orm\/sqlite-core(?:\/|$)/.test(source) ? 'schema' : null;
+}
 
 function exportsAny(node: ESTree.ExportNamedDeclaration, names: Set<string>): boolean {
   return node.specifiers.some(

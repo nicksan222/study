@@ -197,7 +197,7 @@ describe('practice workflows', () => {
       ['failed', 'auth']
     ]);
 
-    // A retry starts the next attempt once; the earlier failure no longer applies.
+    // A retry starts the next attempt once; the earlier failure belongs to the previous attempt.
     const failed = host.slots().find((slot) => slot.slotId === first.slotId)!;
 
     expect(host.learning.retryPracticeQuestion({ slotId: failed.slotId })).toMatchObject({

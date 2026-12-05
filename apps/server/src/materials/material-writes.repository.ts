@@ -1,6 +1,5 @@
 /** @file Groups write-side material store mutations and their typed definitions. */
 
-import type { z } from 'zod';
 import { StudyError, createMaterialInputSchema } from '@study/contracts';
 import type {
   ContentInput,
@@ -13,12 +12,13 @@ import type {
 } from '@study/contracts';
 import { and, eq, desc } from '@study/db';
 import * as s from '@study/db';
-import { unixSeconds as now } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
 import { makeContent } from './material-content.repository.ts';
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
 import { makeReads, required } from './material-reads.repository.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
 
 export function makeWrites(resources: StoreResources) {
@@ -227,9 +227,7 @@ export function makeWrites(resources: StoreResources) {
   }
 
   function createMaterial(input: z.output<typeof createMaterialInputSchema>) {
-    return materialIntegrity(() =>
-      insertMaterial(createMaterialInputSchema.parse(input))
-    );
+    return materialIntegrity(() => insertMaterial(createMaterialInputSchema.parse(input)));
   }
 
   return {

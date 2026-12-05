@@ -176,7 +176,8 @@ export class NoteContextService {
     });
 
     for (const { input: reference } of input.inputs) {
-      if (reference.kind === 'page') this.repository.pinPage(tx, input.requestId, reference.versionId);
+      if (reference.kind === 'page')
+        this.repository.pinPage(tx, input.requestId, reference.versionId);
       else this.repository.pinSource(tx, input.requestId, reference);
     }
 
@@ -238,10 +239,10 @@ export class NoteContextService {
     const captured = this.requiredContext(tx, requestId, true);
 
     return (
-      this.repository.note(tx, captured.noteId).selection_revision ===
-        captured.selectionRevision &&
+      this.repository.note(tx, captured.noteId).selection_revision === captured.selectionRevision &&
       (captured.includedNotes ?? []).every(
-        (item) => this.repository.note(tx, item.noteId).selection_revision === item.selectionRevision
+        (item) =>
+          this.repository.note(tx, item.noteId).selection_revision === item.selectionRevision
       ) &&
       captured.messages.every(
         (item) => this.repository.activeVersion(tx, item.messageId) === item.versionId
@@ -274,7 +275,9 @@ export class NoteContextService {
   }
 
   resolveTargets(tx: Transaction, targets: readonly NoteSelectionTarget[]): ResolvedSelection[] {
-    if (new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length)
+    if (
+      new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length
+    )
       throw new StudyError('invalid_input', 'Duplicate selected version');
 
     const resolved = targets.map((target) => this.resolveSelection(tx, target));
@@ -349,7 +352,11 @@ export class NoteContextService {
   }
 
   /** Every active note membership supplies its current complete body. */
-  activeNoteTargets(tx: Transaction, noteId: NoteId, scope: ActiveScope = {}): NoteSelectionTarget[] {
+  activeNoteTargets(
+    tx: Transaction,
+    noteId: NoteId,
+    scope: ActiveScope = {}
+  ): NoteSelectionTarget[] {
     const ids = this.repository.membership(tx, noteId, scope);
     const targets: NoteSelectionTarget[] = [];
 
@@ -360,7 +367,10 @@ export class NoteContextService {
         version?.status === 'published' &&
         version.document.blocks.some((block) => block.text.trim())
       )
-        targets.push({ input: { kind: 'page', versionId: version.id }, scope: { kind: 'document' } });
+        targets.push({
+          input: { kind: 'page', versionId: version.id },
+          scope: { kind: 'document' }
+        });
     }
 
     for (const id of ids.sources) {
@@ -449,7 +459,10 @@ export class NoteContextService {
       history = [root, ...history];
     }
 
-    if (input.throughMessageId !== undefined && history.at(-1)?.messageId !== input.throughMessageId)
+    if (
+      input.throughMessageId !== undefined &&
+      history.at(-1)?.messageId !== input.throughMessageId
+    )
       throw new StudyError('invalid_input', 'Note boundary is unavailable in this scope');
 
     return history;

@@ -62,6 +62,7 @@ import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { pageById } from '../core/database/page-by-id.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
@@ -73,7 +74,6 @@ import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
 import { decoderPath } from './decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
 import { validateLink } from './decoders/link.decoder.ts';
-import { decodePdf } from './decoders/pdf.decoder.ts';
 import { validateRecordingImport } from './decoders/recording.decoder.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { visionDocument } from './decoders/vision.decoder.ts';
@@ -255,6 +255,7 @@ export class SourcesService {
     }
 
     checkInput(input.bytes, DEFAULT_MAX_BYTES);
+    const { decodePdf } = await import('./decoders/pdf.decoder.ts');
     const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
       throw new StudyError('invalid_input', 'Cannot read PDF', { cause });
     });
@@ -298,14 +299,23 @@ export class SourcesService {
     const path = decoderPath(input);
     const account = this.credentials ? await this.credentials.account() : undefined;
     const authentication =
-      account === undefined ? 'unavailable' : account?.refreshToken ? 'session_configured' : 'signed_out';
+      account === undefined
+        ? 'unavailable'
+        : account?.refreshToken
+          ? 'session_configured'
+          : 'signed_out';
 
     return {
       kind: input.kind,
       recognized: input.kind !== 'other',
       status: path === 'none' || path === 'vision' ? 'unavailable' : 'supported',
       path,
-      reason: path === 'none' ? 'no_decoder' : path === 'vision' ? 'provider_unverified' : 'local_decoder',
+      reason:
+        path === 'none'
+          ? 'no_decoder'
+          : path === 'vision'
+            ? 'provider_unverified'
+            : 'local_decoder',
       provider: { authentication, capability: 'unverified' }
     };
   }
@@ -320,16 +330,9 @@ export class SourcesService {
 
   /** `next` is the cursor for the following page, or null on the last page. */
   list(input: SourcePageInput): SourcePage {
-    return this.database.read((tx) => {
-      const items = this.repository.list(tx, input);
-      const last = items.at(-1);
-      const more =
-        last !== undefined &&
-        items.length === input.limit &&
-        this.repository.list(tx, { ...input, limit: 1, before: last.id }).length > 0;
-
-      return { items, next: more ? last.id : null };
-    });
+    return this.database.read((tx) =>
+      pageById(input.limit, (limit) => this.repository.list(tx, { ...input, limit }))
+    );
   }
 
   count(input: CountSourcesInput): bigint {
@@ -721,7 +724,10 @@ export class SourcesService {
     this.repository.attach(tx, input);
   }
 
-  archiveNoteInTransaction(tx: Transaction, input: SourceLink & { archivedAt: bigint | null }): void {
+  archiveNoteInTransaction(
+    tx: Transaction,
+    input: SourceLink & { archivedAt: bigint | null }
+  ): void {
     this.repository.archiveNoteSource(tx, input);
   }
 
@@ -734,7 +740,10 @@ export class SourcesService {
   }
 
   /** The block a citation quotes, or null when the quote is not in that block of the source's extraction. */
-  citationEvidenceInTransaction(tx: Transaction, input: CitationEvidenceInput): CitationEvidence | null {
+  citationEvidenceInTransaction(
+    tx: Transaction,
+    input: CitationEvidenceInput
+  ): CitationEvidence | null {
     return this.repository.citationEvidence(tx, input);
   }
 

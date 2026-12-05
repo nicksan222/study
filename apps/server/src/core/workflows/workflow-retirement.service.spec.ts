@@ -121,7 +121,7 @@ describe('WorkflowRetirementService', () => {
     expect(() => assertActive({ ...owner, instanceId: 'missing' })).toThrow(fenced);
   });
 
-  test('a cancelled run can no longer publish', async () => {
+  test('a cancelled run cannot publish', async () => {
     const { app, owner, assertActive } = await publishing(deleted('cancel', 'correlation-cancel'));
 
     await app.get(WorkflowControlService).cancel(owner.instanceId);

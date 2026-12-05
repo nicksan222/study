@@ -7,7 +7,7 @@ export {
   currentTransport,
   orpc
 } from './client.ts';
-export type { ServerLink, ServerLinkOptions, StudyClient } from './client.ts';
+export type { ServerLink } from './client.ts';
 export { toStudyError } from './errors.ts';
 export {
   ApiProvider,
@@ -15,7 +15,6 @@ export {
   useChangeStream,
   useChangeStreamStatus
 } from './provider.tsx';
-export type { ChangeStreamStatus } from './provider.tsx';
 export {
   createQueryClient,
   externalRefreshMs,

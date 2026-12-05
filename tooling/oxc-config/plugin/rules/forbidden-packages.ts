@@ -16,7 +16,7 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { moduleSources } from '../application-layout.ts';
+import { moduleEdges } from '../architecture-imports.ts';
 
 const runtimePackages = /^(?:effect|@effect\/[^/]+)(?:\/|$)/;
 
@@ -25,7 +25,9 @@ const decoratorValidation = /^class-(?:validator|transformer)(?:\/|$)/;
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
-    return moduleSources((node, source) => {
+    return moduleEdges(context, (node, source) => {
+      if (source === null) return;
+
       if (runtimePackages.test(source))
         context.report({
           node,

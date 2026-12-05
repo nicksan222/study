@@ -7,8 +7,8 @@ import { eq, and, desc, inArray } from '@study/db';
 import * as s from '@study/db';
 import type { z } from 'zod';
 
+import { impactToken } from '../core/database/impact-token.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
-import { impactToken } from './codecs/impact-token.codec.ts';
 import { makeContent } from './material-content.repository.ts';
 import { makeHistoryBodyBytes } from './material-history-bytes.repository.ts';
 import { makeReads, required } from './material-reads.repository.ts';

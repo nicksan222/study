@@ -12,15 +12,13 @@ import {
 } from '../../ids.ts';
 import { matchingAnswerSchema, orderingAnswerSchema } from './quiz-answer.entity.ts';
 
-export const quizAttemptRowSchema = z.object({
+const quizAttemptRowSchema = z.object({
   id: quizAttemptIdSchema,
   version_id: materialVersionIdSchema,
   status: z.enum(['in_progress', 'completed']),
   started_at: z.bigint(),
   finished_at: z.bigint().nullable()
 });
-
-export type QuizAttemptRow = z.infer<typeof quizAttemptRowSchema>;
 
 const questionFields = {
   id: quizQuestionIdSchema,
@@ -156,10 +154,8 @@ export const attemptSummarySchema = z.object({
   materialId: materialIdSchema
 });
 
-export type AttemptSummary = z.infer<typeof attemptSummarySchema>;
-
 /** The captured question and answer an open-answer grade is computed from. */
-export const gradingSnapshotSchema = z.object({
+const gradingSnapshotSchema = z.object({
   attemptId: quizAttemptIdSchema,
   questionId: quizQuestionIdSchema,
   versionId: materialVersionIdSchema,

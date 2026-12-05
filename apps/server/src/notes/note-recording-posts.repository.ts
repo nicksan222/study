@@ -48,6 +48,12 @@ export class NoteRecordingPostsRepository {
       return receipt.message_id;
     }
 
+    this.assertTarget(tx, input);
+
+    return null;
+  }
+
+  private assertTarget(tx: Transaction, input: RecordingMessageInput): void {
     const note = tx.orm
       .select({ id: notes.id })
       .from(notes)
@@ -64,8 +70,6 @@ export class NoteRecordingPostsRepository {
       !source.mime.startsWith('audio/')
     )
       throw new StudyError('invalid_input', 'Recording note or source is unavailable');
-
-    return null;
   }
 
   finish(tx: Transaction, input: RecordingMessageInput, messageId: MessageId): MessageId {

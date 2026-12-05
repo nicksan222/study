@@ -1,9 +1,7 @@
 /** @file Serves scripted ChatGPT catalog snapshots and complete Responses API results. */
-import type { TestApp } from '@study/server/testing';
+import type { StudyClient } from '@study/contracts';
+import type { ControlClient } from '@study/server/testing/control';
 import { z } from 'zod';
-
-import { AuthRepository } from '../../../../server/src/auth/auth.repository.ts';
-import { DatabaseService } from '../../../../server/src/core/database/database.service.ts';
 
 export interface ChatGptRelease {
   readonly model: string;
@@ -62,26 +60,42 @@ export function createChatGptReleasePeer(releases: readonly ChatGptRelease[]) {
   const indexOf = (model: string | null | undefined) =>
     releases.findIndex((release) => release.model === model);
 
+  async function accessToken(request: Request) {
+    const form = tokenRequest.safeParse(
+      Object.fromEntries(new URLSearchParams(await request.text()))
+    );
+    const model = form.success ? form.data.refresh_token : undefined;
+
+    if (indexOf(model) < 0) return new Response(null, { status: 401 });
+
+    return Response.json({ access_token: model, expires_in: 3600 });
+  }
+
+  async function responseEvents(request: Request) {
+    const body = await request.text();
+    const { model } = responsesRequest.parse(JSON.parse(body));
+    const release = releases[indexOf(model)];
+
+    if (!release) throw new Error(`Unexpected model ${model}`);
+
+    const text = typeof release.text === 'function' ? await release.text(body) : release.text;
+
+    return new Response(
+      textResponseEvents(text)
+        .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+        .join(''),
+      { headers: { 'content-type': 'text/event-stream' } }
+    );
+  }
+
   return {
-    fetch: async (...args: Parameters<typeof fetch>) => {
-      const request = new Request(...args);
+    fetch: async (request: Request) => {
       const url = new URL(request.url);
 
       if (request.url === 'https://models.dev/api.json') return Response.json({});
 
-      if (
-        url.origin === 'https://auth.openai.com' &&
-        url.pathname === '/api/accounts/oauth/token'
-      ) {
-        const form = tokenRequest.safeParse(
-          Object.fromEntries(new URLSearchParams(await request.text()))
-        );
-        const model = form.success ? form.data.refresh_token : undefined;
-
-        if (indexOf(model) < 0) return new Response(null, { status: 401 });
-
-        return Response.json({ access_token: model, expires_in: 3600 });
-      }
+      if (request.url === 'https://auth.openai.com/api/accounts/oauth/token')
+        return accessToken(request);
 
       if (url.origin !== 'https://api.openai.com') return fetch(request);
 
@@ -97,45 +111,27 @@ export function createChatGptReleasePeer(releases: readonly ChatGptRelease[]) {
             .map(({ model }) => ({ slug: model, visibility: 'list' }))
         });
 
-      if (url.pathname !== '/v1/responses' || request.method !== 'POST')
-        throw new Error(`Unexpected provider request: ${request.method} ${request.url}`);
+      if (url.pathname === '/v1/responses' && request.method === 'POST')
+        return responseEvents(request);
 
-      const body = await request.text();
-      const { model } = responsesRequest.parse(JSON.parse(body));
-      const release = releases[indexOf(model)];
-
-      if (!release) throw new Error(`Unexpected model ${model}`);
-
-      const text = typeof release.text === 'function' ? await release.text(body) : release.text;
-
-      return new Response(
-        textResponseEvents(text)
-          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-          .join(''),
-        { headers: { 'content-type': 'text/event-stream' } }
-      );
+      throw new Error(`Unexpected provider request: ${request.method} ${request.url}`);
     },
     /** Signs in to the account that sees `model` as its newest release, then refreshes the catalog. */
-    async select(app: TestApp, model: string) {
+    async select(client: StudyClient, control: ControlClient, model: string) {
       if (indexOf(model) < 0) throw new Error(`Unknown scripted ChatGPT model ${model}`);
 
-      app.get(DatabaseService).transaction(['auth'], (tx) =>
-        app.get(AuthRepository).saveAccount(tx, {
-          subject: `release-${model}`,
-          clientId: 'release',
-          refreshToken: model,
-          sharing: true
-        })
-      );
-      await app.client.settings.refreshModelCatalog({});
+      await control.account.connect({
+        subject: `release-${model}`,
+        clientId: 'release',
+        refreshToken: model
+      });
+      await client.settings.refreshModelCatalog({});
     }
   };
 }
 
 /** Outbound requests when no releases are scripted: an empty public catalog, the rest unchanged. */
-export function publicCatalogFetch(...args: Parameters<typeof fetch>) {
-  const request = new Request(...args);
-
+export function publicCatalogFetch(request: Request) {
   return request.url === 'https://models.dev/api.json'
     ? Promise.resolve(Response.json({}))
     : fetch(request);

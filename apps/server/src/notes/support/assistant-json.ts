@@ -10,24 +10,12 @@ function rebuild(schema: z.ZodType): z.ZodType {
 
   switch (def.type) {
     case 'bigint':
-      return z
-        .string()
-        .regex(digits)
-        .transform((value) => BigInt(value))
-        .pipe(schema as z.ZodType<unknown, bigint>);
-    case 'object': {
-      const object = schema as z.ZodObject;
-      const shape = Object.fromEntries(
-        Object.entries(object.shape).map(([key, value]) => [key, modelInput(value as z.ZodType)])
-      );
-
-      const catchall = object._zod.def.catchall as z.ZodType | undefined;
-      const rebuilt = z
-        .object(shape)
-        .check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
-
-      return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
-    }
+      return z.codec(z.string().regex(digits), schema as z.ZodType<bigint, bigint>, {
+        decode: (value) => BigInt(value),
+        encode: (value) => value.toString()
+      });
+    case 'object':
+      return rebuildObject(schema as z.ZodObject);
     case 'optional':
       return modelInput((schema as z.ZodOptional).unwrap() as z.ZodType).optional();
     case 'nullable':
@@ -36,16 +24,8 @@ function rebuild(schema: z.ZodType): z.ZodType {
       return modelInput((schema as z.ZodDefault).unwrap() as z.ZodType).default(
         (schema as z.ZodDefault)._zod.def.defaultValue as never
       );
-    case 'array': {
-      const array = schema as z.ZodArray;
-      const element = modelInput(array.element as z.ZodType);
-
-      return element === array.element
-        ? schema
-        : z
-            .array(element)
-            .check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
-    }
+    case 'array':
+      return rebuildArray(schema as z.ZodArray);
     case 'union':
       return z.union(
         (schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType))
@@ -59,6 +39,26 @@ function rebuild(schema: z.ZodType): z.ZodType {
     default:
       return schema;
   }
+}
+
+function rebuildObject(object: z.ZodObject): z.ZodType {
+  const shape = Object.fromEntries(
+    Object.entries(object.shape).map(([key, value]) => [key, modelInput(value as z.ZodType)])
+  );
+  const catchall = object._zod.def.catchall as z.ZodType | undefined;
+  const rebuilt = z
+    .object(shape)
+    .check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
+
+  return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
+}
+
+function rebuildArray(array: z.ZodArray): z.ZodType {
+  const element = modelInput(array.element as z.ZodType);
+
+  return element === array.element
+    ? array
+    : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
 }
 
 function containsBigint(schema: z.ZodType): boolean {

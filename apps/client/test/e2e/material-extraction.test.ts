@@ -1,4 +1,4 @@
-import { Language, LlmProvider } from '@study/contracts';
+import { Language, LlmProvider, sourceIngestionWorkflow } from '@study/contracts';
 import type { SourceId } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
@@ -86,7 +86,7 @@ function extractionReader({
         const runs = processing.requestId
           ? await client.workflows.executions({
               correlationId: processing.requestId,
-              workflows: ['source-ingestion/v1'],
+              workflows: [sourceIngestionWorkflow],
               limit: 1
             })
           : undefined;
@@ -110,7 +110,7 @@ function extractionReader({
 
 test.browser.stable(
   'Materials show live extraction and preserve retained revisions',
-  async ({ page, rpc, sourcePeer, expect, expectScreenshot }) => {
+  async ({ page, rpc, control, sourcePeer, expect, expectScreenshot }) => {
     const copy = catalogs.italian;
     const { reader, check, open, close, text } = extractionReader({
       page,
@@ -124,6 +124,8 @@ test.browser.stable(
 
     await client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
     const project = await client.projects.create({ name: 'Microscopy' });
+
+    await control.workers.pause();
     const first = sourcePeer.next('Chromosomes align.', { hold: true });
 
     const source = await client.sources.addLink({
@@ -135,6 +137,26 @@ test.browser.stable(
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(current);
+    const queued = await client.sources.sourceProcessing({ id: source.id });
+
+    if (!queued.requestId) throw new Error('Queued material has no extraction request');
+
+    const queueRequest = queued.requestId;
+
+    await expect
+      .poll(
+        async () =>
+          (
+            await client.workflows.executions({
+              correlationId: queueRequest,
+              workflows: [sourceIngestionWorkflow],
+              limit: 1
+            })
+          ).items[0]?.status
+      )
+      .toBe('queued');
+    await check('queued', copy.MaterialExtractionQueued);
+    await control.workers.resume();
     await first.called;
     await check('running', copy.MaterialExtractionRunning, { name: 'extracting', id: source.id });
     await page.reload();
@@ -166,6 +188,23 @@ test.browser.stable(
 
     await client.sources.requestProcessing({ id: source.id, expectedRevision: 1 });
     await failure.called;
+    const failing = await client.sources.sourceProcessing({ id: source.id });
+
+    if (!failing.requestId) throw new Error('Retrying material has no extraction request');
+
+    const [execution] = (
+      await client.workflows.executions({
+        correlationId: failing.requestId,
+        workflows: [sourceIngestionWorkflow],
+        limit: 1
+      })
+    ).items;
+
+    if (!execution) throw new Error('Retrying material has no extraction workflow');
+
+    for (const _retry of [1, 2])
+      await expect.poll(() => control.clock.advanceToWake({ id: execution.id })).toBe(true);
+
     await check('failed', copy.SourceExtractionFailed, { name: 'failed', id: source.id });
     await open();
     await expect(text.getByText(copy.MaterialExtractionRetained, { exact: true })).toBeVisible();
@@ -235,7 +274,7 @@ test.browser.stable(
 
     const executions = await client.workflows.executions({
       correlationId: processing.requestId,
-      workflows: ['source-ingestion/v1'],
+      workflows: [sourceIngestionWorkflow],
       limit: 1
     });
     const execution = executions.items[0];
@@ -340,11 +379,6 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
         ...llm,
         medium: { provider: LlmProvider.CHAT_GPT, model }
       });
-      await selectChatGptRelease(model);
-      const catalog = await client.settings.modelCatalog({});
-
-      expect(catalog.recommendations.length).toBeGreaterThan(0);
-      expect(await client.settings.modelUpdates({})).toEqual([]);
       const project = await client.projects.create({ name: 'Microscopia' });
       const transcription = 'I cromosomi si allineano al centro della cellula.';
       const source = await client.sources.create({
@@ -361,6 +395,12 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
       try {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(`/projects/${project.id}/sources/${source.id}?fromUploads=1`);
+        await check('waiting', copy.NoteWaitAuth);
+        await selectChatGptRelease(model);
+        const catalog = await client.settings.modelCatalog({});
+
+        expect(catalog.recommendations.length).toBeGreaterThan(0);
+        expect(await client.settings.modelUpdates({})).toEqual([]);
         await requested.promise;
         await expect(announcement).toContainText(copy.MaterialExtractionRunning);
         await expect(item.getByText(copy.MaterialExtractionRunning, { exact: true })).toBeVisible();
@@ -371,7 +411,7 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
 
         const executions = await client.workflows.executions({
           correlationId: processing.requestId,
-          workflows: ['source-ingestion/v1'],
+          workflows: [sourceIngestionWorkflow],
           limit: 1
         });
         const execution = executions.items[0];

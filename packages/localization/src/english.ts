@@ -877,12 +877,12 @@ export const english = Object.freeze({
   'workspace.task.material-deletion': 'Delete material',
   ReaderActions: 'Actions',
   'workspace.dateUnavailable': 'Date unavailable',
+  'workspace.state.queued': 'Queued',
   'workspace.state.running': 'Working',
   'workspace.state.suspended': 'Waiting',
   'workspace.state.completed': 'Completed',
   'workspace.state.cancelled': 'Cancelled',
   'workspace.state.cancelling': 'Stopping',
-  'workspace.state.blocked': 'Blocked',
   'workspace.state.failure': 'Failed',
 
   SubjectWorkspaceManage: 'Manage subject',

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AgentRule, Language, replyInputSchema } from '@study/contracts';
+import { AgentRule, assistantAgentNames, Language, replyInputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
 import { Agent } from '../../core/ai/agent.base.ts';
@@ -15,7 +15,7 @@ type ReplyInput = z.infer<typeof replyInputSchema>;
 /** Study's Assistant: a study partner with explicit, schema-checked local capabilities. */
 @Injectable()
 export class AssistantAgent extends Agent<ReplyInput> {
-  readonly name = 'notes.assistant';
+  readonly name = assistantAgentNames.assistant;
   readonly tier = 'smart';
   readonly input = replyInputSchema;
   override readonly rules = [AgentRule.Replies.key];

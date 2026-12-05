@@ -54,14 +54,15 @@ test('Excel hyperlink ranges do not introduce worksheet cells', async () => {
   archive[sheetPath] = bytes(
     new TextDecoder()
       .decode(archive[sheetPath])
-      .replace('</worksheet>', '<hyperlinks><hyperlink ref="E1:I5" location="A1"/></hyperlinks></worksheet>')
+      .replace(
+        '</worksheet>',
+        '<hyperlinks><hyperlink ref="E1:I5" location="A1"/></hyperlinks></worksheet>'
+      )
   );
 
-  expect((await decodeSpreadsheet(zipSync(archive))).blocks.map((block) => block.text)).toStrictEqual([
-    'Conteggio',
-    'Cell & label |  | 0 | \n | 4 | 12.50% | ',
-    'Preparati'
-  ]);
+  expect(
+    (await decodeSpreadsheet(zipSync(archive))).blocks.map((block) => block.text)
+  ).toStrictEqual(['Conteggio', 'Cell & label |  | 0 | \n | 4 | 12.50% | ', 'Preparati']);
 });
 
 test('Excel bounds expanded archives and worksheet cells', async () => {
@@ -90,5 +91,7 @@ test('Excel reserves a cell parsing budget for each declared sheet', async () =>
       .decode(archive[sheetPath])
       .replace(/<sheetData>[\s\S]*?<\/sheetData>/, `<sheetData>${rows.join('')}</sheetData>`)
   );
-  await expect(decodeSpreadsheet(zipSync(archive))).rejects.toMatchObject({ kind: 'invalid_input' });
+  await expect(decodeSpreadsheet(zipSync(archive))).rejects.toMatchObject({
+    kind: 'invalid_input'
+  });
 });

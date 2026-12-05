@@ -28,8 +28,8 @@ const pdf = () => Bun.file(new URL('decoders/fixtures/two-pages.pdf', import.met
 
 /** A PNG signature and header chunk: enough to be recognized as an image. */
 const png = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
-  1, 0, 0, 0, 1, 8, 6, 0, 0, 0
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1,
+  0, 0, 0, 1, 8, 6, 0, 0, 0
 ]);
 
 async function open(overrides: readonly TestOverride[] = []) {
@@ -80,9 +80,9 @@ describe('SourcesService', () => {
     const page = sources.list({ limit: 1 });
 
     expect(page.items.map((item) => item.id)).toStrictEqual([second.id]);
-    expect(sources.list({ limit: 1, before: page.next! }).items.map((item) => item.id)).toStrictEqual(
-      [first.id]
-    );
+    expect(
+      sources.list({ limit: 1, before: page.next! }).items.map((item) => item.id)
+    ).toStrictEqual([first.id]);
 
     const unknown = { id: sourceIdSchema.parse(999n) };
 
@@ -93,7 +93,11 @@ describe('SourcesService', () => {
 
   test('extracts text into a published document and exports exact revisions', async () => {
     const { app, sources } = await open();
-    const source = sources.create({ name: 'notes.md', bytes: bytes('# Title\n\nBody'), projectId: null });
+    const source = sources.create({
+      name: 'notes.md',
+      bytes: bytes('# Title\n\nBody'),
+      projectId: null
+    });
     const [run] = await settle(app, 'sources.ingestion');
 
     expect(run?.status).toBe('fulfilled');
@@ -152,6 +156,20 @@ describe('SourcesService', () => {
     }
   });
 
+  test('keeps the original audio when extraction is unsupported', async () => {
+    const { app, sources } = await open();
+    const wav = bytes('RIFF0000WAVE');
+    const source = sources.create({ name: 'lecture.wav', bytes: wav, projectId: null });
+
+    expect(source.kind).toBe('audio');
+    expect(await settle(app, 'sources.ingestion')).toMatchObject([
+      { status: 'rejected', reason: { cause: { name: 'unsupported' } } }
+    ]);
+    expect(events(app, 'SourceProcessingFailed', source)).toBe(1);
+    expect(sources.currentExtraction({ id: source.id })).toBeNull();
+    expect(sources.sourceExport({ id: source.id }).bytes).toEqual(wav);
+  });
+
   test('links are fetched once and decoded from the fetched page', async () => {
     const { app, sources } = await open();
     let requests = 0;
@@ -202,11 +220,9 @@ describe('SourcesService', () => {
 
     expect(run?.status).toBe('fulfilled');
     expect(
-      sources.currentExtraction({ id: source.id })?.document.blocks.map((block) => [
-        block.kind,
-        block.text,
-        block.anchor
-      ])
+      sources
+        .currentExtraction({ id: source.id })
+        ?.document.blocks.map((block) => [block.kind, block.text, block.anchor])
     ).toStrictEqual([
       ['heading', 'Cells', { type: 'page', page: 1 }],
       ['paragraph', 'Mitosis divides the nucleus.', { type: 'page', page: 2 }]
@@ -264,7 +280,13 @@ describe('SourcesService', () => {
 
     await settle(app, 'sources.ingestion');
     const { documentId } = sources.processingState(source.id);
-    const input = { id: source.id, documentId: documentId!, ordinal: 0, before: 'Helo', after: 'Hello' };
+    const input = {
+      id: source.id,
+      documentId: documentId!,
+      ordinal: 0,
+      before: 'Helo',
+      after: 'Hello'
+    };
 
     expect(() => sources.correctBlock({ ...input, before: 'Other' })).toThrow(invalid);
     sources.correctBlock(input);
@@ -286,7 +308,9 @@ describe('SourcesService', () => {
 
     await settle(app, 'sources.ingestion');
     sources.requestProcessing({ id: source.id, expectedRevision: 1 });
-    expect(() => sources.requestProcessing({ id: source.id, expectedRevision: 2 })).toThrow(invalid);
+    expect(() => sources.requestProcessing({ id: source.id, expectedRevision: 2 })).toThrow(
+      invalid
+    );
     await settle(app, 'sources.ingestion');
     const preview = sources.previewHistory({ sourceId: source.id, keepLatest: 1 });
 

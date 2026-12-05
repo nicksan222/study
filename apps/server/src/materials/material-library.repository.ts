@@ -1,17 +1,17 @@
 /** @file Builds materials library queries and mutations with bound store resources. */
 
-import type { z } from 'zod';
 import * as input from '@study/contracts';
 import { StudyError } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
 import * as s from '@study/db';
 import { eq } from '@study/db';
-import { unixSeconds as now } from './material-store-resources.repository.ts';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
 import { makeList } from './material-list.repository.ts';
 import { makeReads, required } from './material-reads.repository.ts';
+import { unixSeconds as now } from './material-store-resources.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
 import { makeWrites } from './material-writes.repository.ts';
 
@@ -55,30 +55,31 @@ export function makeMaterialsStore(resources: StoreResources) {
     },
     mutations: {
       create: (value: z.output<typeof input.createInputSchema>) => {
-          if ('sourceId' in value.content)
-            throw new StudyError(
-              'invalid_input',
-              'Source acquisition already registers its library material'
-            );
+        if ('sourceId' in value.content)
+          throw new StudyError(
+            'invalid_input',
+            'Source acquisition already registers its library material'
+          );
 
-          return createMaterial(value);
-        },
+        return createMaterial(value);
+      },
       createVersion: (value: z.output<typeof input.createVersionInputSchema>) =>
-          materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value)))),
+        materialIntegrity(() => required(readVersion(insertVersion(value.materialId, value)))),
       archive: (value: z.output<typeof input.archiveInputSchema>) => setArchived(value.id, true),
-      unarchive: (value: z.output<typeof input.unarchiveInputSchema>) => setArchived(value.id, false),
+      unarchive: (value: z.output<typeof input.unarchiveInputSchema>) =>
+        setArchived(value.id, false),
       publishVersion: (value: z.output<typeof input.publishVersionInputSchema>) =>
-          materialIntegrity(() => {
-            publish(value.id);
+        materialIntegrity(() => {
+          publish(value.id);
 
-            return required(readVersion(value.id));
-          }),
+          return required(readVersion(value.id));
+        }),
       setCitations: setCitations,
       attach: (value: z.output<typeof input.attachInputSchema>) => {
-          materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
+        materialIntegrity(() => attachMaterial(value.noteId, value.materialId));
 
-          return value;
-        }
+        return value;
+      }
     }
   };
 }

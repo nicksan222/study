@@ -51,10 +51,21 @@ export class AssistantRepliesService {
 
     if (memory !== null && memory.throughMessageId >= throughMessageId) return null;
 
-    let plan = this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
+    const plan = this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
 
     if (plan.characters + (plan.memory?.summary.length ?? 0) < assistantContextBudget.compactAt)
       return plan.memory;
+
+    return this.compact(noteId, throughMessageId, plan, signal);
+  }
+
+  private async compact(
+    noteId: ReplySnapshot['noteId'],
+    throughMessageId: ReplySnapshot['messageId'],
+    initial: ReturnType<NoteAssistantService['assistantCompactionPlan']>,
+    signal?: AbortSignal
+  ): Promise<AssistantMemory | null> {
+    let plan = initial;
 
     while (plan.characters > assistantContextBudget.keepRecent && plan.messages.length) {
       const boundary = plan.messages.at(-1)!;

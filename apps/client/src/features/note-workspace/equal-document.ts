@@ -1,25 +1,32 @@
 import type { Document } from '@study/contracts';
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object';
+}
+
+function equalArray(left: unknown[], right: unknown): boolean {
+  return (
+    Array.isArray(right) &&
+    left.length === right.length &&
+    left.every((item, index) => equalValue(item, right[index]))
+  );
+}
+
 function equalValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
 
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null)
-    return false;
+  if (!isObject(left) || !isObject(right)) return false;
 
-  if (Array.isArray(left) || Array.isArray(right)) {
-    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  if (Array.isArray(left)) return equalArray(left, right);
 
-    return left.every((item, index) => equalValue(item, right[index]));
-  }
+  if (Array.isArray(right)) return false;
 
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  const leftKeys = Object.keys(leftRecord).filter((key) => leftRecord[key] !== undefined);
-  const rightKeys = Object.keys(rightRecord).filter((key) => rightRecord[key] !== undefined);
+  const leftKeys = Object.keys(left).filter((key) => left[key] !== undefined);
+  const rightKeys = Object.keys(right).filter((key) => right[key] !== undefined);
 
   return (
     leftKeys.length === rightKeys.length &&
-    leftKeys.every((key) => equalValue(leftRecord[key], rightRecord[key]))
+    leftKeys.every((key) => equalValue(left[key], right[key]))
   );
 }
 

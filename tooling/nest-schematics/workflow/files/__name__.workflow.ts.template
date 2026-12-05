@@ -1,5 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
 /** Recorded with the run, so it must be JSON: bigints and dates travel as strings. */
 export interface <%= classify(name) %>Input {
@@ -11,7 +11,7 @@ export interface <%= classify(name) %>Input {
  * run resumes from its first unfinished step.
  */
 @Workflow('<%= feature %>.<%= dasherize(name) %>')
-export class <%= classify(name) %>Workflow {
+export class <%= classify(name) %>Workflow implements WorkflowRunner<<%= classify(name) %>Input, string> {
   async run(ctx: WorkflowContext, input: <%= classify(name) %>Input): Promise<string> {
     return ctx.step('<%= dasherize(name) %>', () => input.id);
   }

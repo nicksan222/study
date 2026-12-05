@@ -1,6 +1,7 @@
 import { AgentFunction } from '@nestjs/ai';
 import { applyDecorators, SetMetadata, UseInterceptors } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 import type { z } from 'zod';
 
 import { AgentToolInterceptor, TOOL_INPUT } from './agent-tool.interceptor.ts';
@@ -22,11 +23,11 @@ export interface AgentToolOptions<Input> extends Omit<ToolCapability, 'name'> {
   readonly inputSchema: z.ZodType<Input>;
 }
 
-export const TOOL_CAPABILITY = Symbol('TOOL_CAPABILITY');
+const TOOL_CAPABILITY = Symbol('TOOL_CAPABILITY');
 
 /**
  * Makes a provider method a model tool, called as `(input, context: AgentFunctionContext)`.
- * A thrown error is reported to the model as the tool's failure; the run continues.
+ * A tool failure is recorded with its public kind before the run ends.
  */
 export function AgentTool<Input>(options: AgentToolOptions<Input>): MethodDecorator {
   const { inputSchema, ...capability } = options;
@@ -39,19 +40,18 @@ export function AgentTool<Input>(options: AgentToolOptions<Input>): MethodDecora
   );
 }
 
-/** A tool class the provider runs itself, such as web search: no method, only a capability. */
-export interface ProviderTool {
-  readonly capability: ToolCapability;
-  readonly providerTool: 'web_search';
-}
+/** Marks an injectable tool implemented by the model provider. */
+export const ProviderTool = DiscoveryService.createDecorator<ToolCapability>();
 
-export function isProviderTool(type: Type): type is Type & ProviderTool {
-  return 'providerTool' in type && 'capability' in type;
+export function isProviderTool(type: Type): boolean {
+  return Reflect.hasMetadata(ProviderTool.KEY, type);
 }
 
 /** The capabilities declared by the `@AgentTool()` methods of a tool class, or by a provider tool. */
 export function toolCapabilities(type: Type): readonly ToolCapability[] {
-  if (isProviderTool(type)) return [type.capability];
+  const provider = Reflect.getMetadata(ProviderTool.KEY, type) as ToolCapability | undefined;
+
+  if (provider) return [provider];
 
   const capabilities: ToolCapability[] = [];
 

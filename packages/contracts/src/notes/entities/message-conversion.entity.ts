@@ -7,5 +7,3 @@ export const messageConversionSchema = z.object({
   strategyId: conversionStrategyIdSchema,
   baseVersionId: versionIdSchema
 });
-
-export type MessageConversion = z.infer<typeof messageConversionSchema>;

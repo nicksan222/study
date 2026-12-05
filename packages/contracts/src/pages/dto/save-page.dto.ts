@@ -39,5 +39,3 @@ export const publishSchema = z.object({
 export type SavePageInput = z.infer<typeof saveSchema>;
 
 export type RestorePageInput = z.infer<typeof restoreSchema>;
-
-export type PublishPageInput = z.infer<typeof publishSchema>;

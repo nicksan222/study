@@ -24,7 +24,7 @@ endpoints, idempotency keys, or mutation identity infrastructure.
 
 Local operation does not currently justify a general mutation recovery protocol.
 Exposing failures and leaving retries to the user keeps recovery explicit
-without assuming that a failed transport means an operation had no effect.
+without assuming that a failed transport means an operation failed to commit.
 Endpoint contracts retain responsibility for any stronger retry guarantees.
 
 ## Accepted tradeoffs

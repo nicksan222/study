@@ -18,7 +18,7 @@ export type MaterialKind = z.infer<typeof materialKindSchema>;
 
 export const materialOperationSchema = z.enum(['original', 'edit', 'generate']);
 
-export const materialStatusSchema = z.enum(['draft', 'published']);
+const materialStatusSchema = z.enum(['draft', 'published']);
 
 export const materialCreatorSchema = z.enum(['user', 'agent']);
 
@@ -74,8 +74,6 @@ export const materialVersionSummarySchema = z.object({
   created_at: z.bigint(),
   published_at: z.bigint().nullable()
 });
-
-export type MaterialVersionSummary = z.infer<typeof materialVersionSummarySchema>;
 
 const materialVersionBaseShape = {
   id: materialVersionIdSchema,

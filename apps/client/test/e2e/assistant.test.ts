@@ -1,4 +1,4 @@
-import { replyInputSchema, replyOutputSchema } from '@study/contracts';
+import { assistantAgentNames, replyInputSchema, replyOutputSchema } from '@study/contracts';
 import { catalogs } from '@study/localization';
 import { test } from '@study/testing';
 
@@ -6,12 +6,17 @@ test.browser.use({ aiEnabled: true });
 
 const copy = catalogs.english;
 
-const assistant = { id: 'notes.assistant', input: replyInputSchema, output: replyOutputSchema };
+const assistant = {
+  id: assistantAgentNames.assistant,
+  input: replyInputSchema,
+  output: replyOutputSchema
+};
 
 test.browser.stable(
   'Assistant restores a saved reply and keeps new chats separate',
-  async ({ page, study, ai, expect, expectScreenshot }) => {
-    await study.notes.seed();
+  async ({ page, rpc, study, ai, expect, expectScreenshot }) => {
+    await study.notes.connect();
+    await rpc.client.projects.create({ name: 'Cell biology' });
     const firstQuestion = 'How does condensation form clouds?';
     const firstTitle = 'Water droplets in clouds';
     const secondQuestion = 'What causes tides?';

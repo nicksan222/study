@@ -50,7 +50,7 @@ jobs:
         if: runner.os != 'Linux'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: apps/landing/package.json
+          bun-version-file: package.json
       - name: Install Rust
         if: runner.os != 'Linux'
         uses: dtolnay/rust-toolchain@stable

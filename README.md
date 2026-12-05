@@ -53,9 +53,10 @@ Study is built in the open, and contributions are welcome. Start with
 [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
 The shared React application in `apps/client` runs in the browser and the Tauri desktop
-host. The desktop shell runs a private NestJS server in `apps/server`; feature modules
-expose typed oRPC contracts from `packages/contracts` and use Drizzle over one local
-SQLite database. Model calls use your ChatGPT provider sign-in. The accepted structure and
+host. The desktop shell runs a private NestJS server on Bun. Feature controllers
+serve oRPC contracts with Zod validation from `packages/contracts`, and repositories
+use Drizzle over one local SQLite database. The outbox starts durable workflows after
+commits. Model calls use your ChatGPT sign-in. The accepted structure and
 tradeoffs are recorded in [Shared application client](doc/adr/shared-application-client.md)
 and [NestJS application server](doc/adr/nestjs-application-server.md).
 

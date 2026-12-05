@@ -28,7 +28,9 @@ const core = new RegExp(
   `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.d)?\\.ts)$`
 );
 
-const tests = new RegExp(`^(?:${kebab}\\.e2e-spec|testing/${kebab}(?:\\.d)?)\\.ts$`);
+const tests = new RegExp(
+  `^(?:${kebab}\\.e2e-spec|testing/(?:${kebab}/)*${kebab}(?:\\.(?:d|types))?)\\.ts$`
+);
 
 /** Role folders inside a feature and the suffix their files carry. */
 const roleFolders = new RegExp(
@@ -39,7 +41,7 @@ const roleFolders = new RegExp(
 
 function featureFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
-  const extra = new RegExp(`^${kebab}\\.(?:controller|procedure|service|repository)\\.ts$`);
+  const extra = new RegExp(`^${kebab}\\.(?:controller|service|repository)\\.ts$`);
 
   return own.test(rest) || extra.test(rest) || roleFolders.test(rest);
 }

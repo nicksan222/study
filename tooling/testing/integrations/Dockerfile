@@ -1,5 +1,5 @@
-FROM debian:trixie-slim AS integration-base
-COPY --from=oven/bun:1.4.4 /usr/local/bin/bun /usr/local/bin/bun
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS integration-base
+COPY --from=oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d /usr/local/bin/bun /usr/local/bin/bun
 RUN useradd --create-home --uid 1000 bun
 
 # This image is private test infrastructure; no host desktop or user vault is mounted.

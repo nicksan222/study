@@ -57,12 +57,14 @@ export default defineRule({
       ImportDeclaration(node: any) {
         const source = node.source?.value;
 
-        if (typeof source !== 'string' || !source.startsWith('.')) return;
+        if (node.importKind === 'type' || typeof source !== 'string' || !source.startsWith('.'))
+          return;
 
         if (withoutExtension(resolveRelative(path, source)) !== service) return;
 
         for (const specifier of node.specifiers ?? [])
-          if (specifier.type === 'ImportSpecifier') serviceBindings.add(specifier.local.name);
+          if (specifier.type === 'ImportSpecifier' && specifier.importKind !== 'type')
+            serviceBindings.add(specifier.local.name);
       },
       TryStatement(node: any) {
         context.report({
@@ -71,7 +73,12 @@ export default defineRule({
         });
       },
       'MethodDefinition[kind="constructor"]:exit'(node: any) {
-        for (const parameter of node.value?.params ?? [])
+        const parameters = node.value?.params ?? [];
+
+        if (parameters.length > 1)
+          context.report({ node, message: 'A feature controller injects at most one service.' });
+
+        for (const parameter of parameters)
           if (!injectsService(parameter, serviceBindings))
             context.report({ node: parameter, message: injectMessage });
       }

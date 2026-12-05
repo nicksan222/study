@@ -108,7 +108,11 @@ async function followRedirects(
     throw statusFailure(response.status);
   }
 
-  const bytes = await boundedBytes(response, options.maxBytes ?? 32 * 1024 * 1024);
+  return fetchedLink(response, url, options.maxBytes ?? 32 * 1024 * 1024);
+}
+
+async function fetchedLink(response: Response, url: URL, maxBytes: number): Promise<FetchedLink> {
+  const bytes = await boundedBytes(response, maxBytes);
   const mime = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
 
   return {

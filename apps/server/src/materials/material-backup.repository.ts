@@ -4,50 +4,48 @@ import { StudyError } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import { sql } from '@study/db';
 import * as s from '@study/db';
-import { parseStored } from '../core/workflows/schema-json.service.ts';
-import { bindStore } from './material-store-resources.repository.ts';
 
+import { parseStored } from '../core/workflows/schema-json.service.ts';
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
 import { makeReads } from './material-reads.repository.ts';
+import { bindStore } from './material-store-resources.repository.ts';
 
 export const MaterialBackupStore = bindStore((resources) => ({
-    queries: {
-      backupValidation: () => {
-          const { db } = resources;
+  queries: {
+    backupValidation: () => {
+      const { db } = resources;
 
-          if (
-            db.orm.get(
-              sql`SELECT 1 FROM material_deletions WHERE status!='completed' UNION ALL SELECT 1 FROM material_history_prunes WHERE status!='completed' LIMIT 1`
-            )
+      if (
+        db.orm.get(
+          sql`SELECT 1 FROM material_deletions WHERE status!='completed' UNION ALL SELECT 1 FROM material_history_prunes WHERE status!='completed' LIMIT 1`
+        )
+      )
+        throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
+
+      const generation = (payload: string) => parseStored(materialGenerationPayloadSchema, payload);
+
+      for (const row of db.orm.select().from(s.material_generation_requests).all())
+        if (row.payload !== '{}') generation(row.payload);
+
+      const reads = makeReads(resources);
+      const evidence = makeExactInputs(resources);
+      const result = [];
+
+      for (const row of db.orm.select().from(s.material_versions).all()) {
+        if (
+          db.orm.get(
+            sql`SELECT 1 FROM material_deletion_members WHERE material_id=${row.material_id} UNION ALL SELECT 1 FROM material_history_members WHERE version_id=${row.id} LIMIT 1`
           )
-            throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
+        )
+          continue;
 
-          const generation = (payload: string) => parseStored(materialGenerationPayloadSchema, payload);
+        const version = materialVersionDetailSchema.parse(reads.readVersion(row.id));
 
-          for (const row of db.orm.select().from(s.material_generation_requests).all())
-            if (row.payload !== '{}') generation(row.payload);
+        result.push({ inputs: version.inputs, citations: evidence.citations(row.id) });
+      }
 
-          const reads = makeReads(resources);
-          const evidence = makeExactInputs(resources);
-          const result = [];
-
-          for (const row of db.orm.select().from(s.material_versions).all()) {
-            if (
-              db.orm.get(
-                sql`SELECT 1 FROM material_deletion_members WHERE material_id=${row.material_id} UNION ALL SELECT 1 FROM material_history_members WHERE version_id=${row.id} LIMIT 1`
-              )
-            )
-              continue;
-
-            const version = materialVersionDetailSchema.parse(
-              reads.readVersion(row.id)
-            );
-
-            result.push({ inputs: version.inputs, citations: evidence.citations(row.id) });
-          }
-
-          return result;
-        }
-    },
-    mutations: {}
-  }));
+      return result;
+    }
+  },
+  mutations: {}
+}));

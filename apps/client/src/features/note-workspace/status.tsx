@@ -75,9 +75,7 @@ export function ExecutionStatus({ requestId }: { requestId: string }) {
         return {
           id: item.id,
           title: t(workflowLabel(item.workflow)),
-          status: t(
-            `workspace.state.${item.status === 'blocked' ? 'blocked' : failure ? 'failure' : item.status}`
-          ),
+          status: t(`workspace.state.${failure ? 'failure' : item.status}`),
           icon: <Icon aria-hidden="true" />,
           metadata: [
             { label: t('NoteWorkStarted'), value: timestamp(item.createdAtMs) },
@@ -112,6 +110,7 @@ function workIcon(status: string) {
       return CompletedIcon;
     case 'cancelled':
       return CancelledIcon;
+    case 'queued':
     case 'suspended':
     case 'cancelling':
       return QueuedIcon;

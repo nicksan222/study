@@ -13,7 +13,7 @@ import {
 
 export const materialGenerationKindSchema = z.enum(['flashcards', 'quiz']);
 
-export const quizGenerationConfigSchema = z.object({
+const quizGenerationConfigSchema = z.object({
   questionCount: z.int().min(1).max(10),
   choiceCount: z.int().min(2).max(6),
   questionKind: z.enum([
@@ -27,8 +27,6 @@ export const quizGenerationConfigSchema = z.object({
   ]),
   difficulty: z.enum(['easy', 'balanced', 'challenging'])
 });
-
-export type QuizGenerationConfig = z.infer<typeof quizGenerationConfigSchema>;
 
 const generationInputsSchema = z.array(contentInputSchema).min(1).max(20);
 
@@ -61,8 +59,6 @@ export const materialGenerationPayloadSchema = z.object({
   questionSpec: questionSpecSchema.optional(),
   quizConfig: quizGenerationConfigSchema.optional()
 });
-
-export type MaterialGenerationPayload = z.infer<typeof materialGenerationPayloadSchema>;
 
 export const materialGenerationSchema = z.object({
   id: z.string().min(1),

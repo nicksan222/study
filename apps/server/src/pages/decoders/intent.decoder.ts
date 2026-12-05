@@ -48,14 +48,3 @@ function receiptValue(key: string, item: unknown, owner: object, content: boolea
 
   return receiptIntent(item, content || canonicalDocument);
 }
-
-/** Digest of a retirement selection, compared when the selection is retired. */
-export function impactToken(value: unknown): string {
-  return new Bun.CryptoHasher('sha256')
-    .update(
-      JSON.stringify(value, (_key, item: unknown) =>
-        typeof item === 'bigint' ? String(item) : item
-      )
-    )
-    .digest('hex');
-}

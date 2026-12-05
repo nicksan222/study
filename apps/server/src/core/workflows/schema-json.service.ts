@@ -18,39 +18,45 @@ interface Def {
 
 const defOf = (schema: z.ZodType): Def => schema._zod.def;
 
+type Restore = (def: Def, value: unknown) => unknown;
+
+const unwrap: Restore = (def, value) =>
+  value === undefined || value === null ? value : revive(def.innerType!, value);
+
+const restore: Readonly<Record<string, Restore>> = {
+  bigint: (_def, value) =>
+    typeof value === 'string' && /^-?\d+$/.test(value) ? BigInt(value) : value,
+  optional: unwrap,
+  nullable: unwrap,
+  default: unwrap,
+  readonly: unwrap,
+  pipe: (def, value) => revive(def.in!, value),
+  lazy: (def, value) => revive(def.getter!(), value),
+  array: (def, value) =>
+    Array.isArray(value) ? value.map((item) => revive(def.element!, item)) : value,
+  record: (def, value) =>
+    isRecord(value)
+      ? Object.fromEntries(
+          Object.entries(value).map(([key, item]) => [key, revive(def.valueType!, item)])
+        )
+      : value,
+  object: (def, value) =>
+    isRecord(value)
+      ? Object.fromEntries(
+          Object.entries(value).map(([key, item]) => [
+            key,
+            def.shape![key] ? revive(def.shape![key], item) : item
+          ])
+        )
+      : value,
+  union: (def, value) => reviveUnion(def.options!, value)
+};
+
 /** Turns decimal strings back into bigints wherever the schema declares a bigint. */
 export function revive(schema: z.ZodType, value: unknown): unknown {
   const def = defOf(schema);
 
-  switch (def.type) {
-    case 'bigint':
-      return typeof value === 'string' && /^-?\d+$/.test(value) ? BigInt(value) : value;
-    case 'optional':
-    case 'nullable':
-    case 'default':
-    case 'readonly':
-      return value === undefined || value === null ? value : revive(def.innerType!, value);
-    case 'pipe':
-      return revive(def.in!, value);
-    case 'lazy':
-      return revive(def.getter!(), value);
-    case 'array':
-      return Array.isArray(value) ? value.map((item) => revive(def.element!, item)) : value;
-    case 'record':
-      return isRecord(value)
-        ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, revive(def.valueType!, v)]))
-        : value;
-    case 'object':
-      return isRecord(value)
-        ? Object.fromEntries(
-            Object.entries(value).map(([k, v]) => [k, def.shape![k] ? revive(def.shape![k], v) : v])
-          )
-        : value;
-    case 'union':
-      return reviveUnion(def.options!, value);
-    default:
-      return value;
-  }
+  return Object.hasOwn(restore, def.type) ? restore[def.type]!(def, value) : value;
 }
 
 /** Picks the first option the revived value satisfies; discriminated unions match on their literal. */

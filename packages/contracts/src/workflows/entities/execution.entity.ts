@@ -9,13 +9,17 @@ export type ExecutionId = z.infer<typeof executionIdSchema>;
 
 const timestampSchema = z.bigint().min(0n).max(9223372036854775807n);
 
-export const executionStatuses = [
+export const sourceIngestionWorkflow = 'sources.ingestion';
+
+export const sourceCorrectionWorkflow = 'sources.correction';
+
+const executionStatuses = [
+  'queued',
   'running',
   'suspended',
   'completed',
   'cancelled',
-  'cancelling',
-  'blocked'
+  'cancelling'
 ] as const;
 
 export const executionStatusSchema = z.enum(executionStatuses);

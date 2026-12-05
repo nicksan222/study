@@ -74,23 +74,27 @@ function mount(
   const cards = fixture('flashcards', 42n);
   const extra = fixture('quiz', 43n);
   let restored = false;
+
+  function cursorForFixture(
+    cursor: Parameters<StudyClient['materials.list']>[0]['cursor'],
+    limit: number | undefined
+  ) {
+    return paginated && !cursor && limit !== undefined && limit <= 30 ? extra.summary.id : null;
+  }
+
   const rpc = {
     ...base,
     'materials.list': vi
       .fn<StudyClient['materials.list']>()
-      .mockImplementation(({ cursor, limit }) =>
-        Promise.resolve({
-          items: empty
-            ? []
-            : paginated && !cursor && limit !== undefined && limit <= 30
-              ? [extra.summary]
-              : restored
-                ? [cards.summary]
-                : [quiz.summary, cards.summary],
-          nextCursor:
-            paginated && !cursor && limit !== undefined && limit <= 30 ? extra.summary.id : null
-        })
-      ),
+      .mockImplementation(async ({ cursor, limit }) => {
+        const nextCursor = cursorForFixture(cursor, limit);
+
+        if (empty) return { items: [], nextCursor };
+
+        if (nextCursor !== null) return { items: [extra.summary], nextCursor };
+
+        return { items: restored ? [cards.summary] : [quiz.summary, cards.summary], nextCursor };
+      }),
     'materials.get': vi
       .fn<StudyClient['materials.get']>()
       .mockImplementation(({ id }) =>

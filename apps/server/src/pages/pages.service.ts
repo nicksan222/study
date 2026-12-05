@@ -113,7 +113,7 @@ export const PAGE_TRANSFORM_WORKFLOW = 'pages.transform';
 
 type PageResult = { page: Page; replayed: boolean };
 
-/** Whether a generation event no longer owns its request: cancelled, superseded or published. */
+/** Whether a generation event has lost ownership of its request: cancelled, superseded or published. */
 export function transformInactive(
   request: Pick<TransformSnapshot, 'cancelled' | 'eventId' | 'resultVersionId'>,
   eventId: string
@@ -524,7 +524,7 @@ export class PagesService {
     const request = store.transform(input);
 
     if (request.cancelled || request.eventId !== input.generationEventId)
-      throw new StudyError('cancelled', 'Page generation is no longer active');
+      throw new StudyError('cancelled', 'Page generation is inactive');
 
     if (request.resultVersionId !== null) {
       store.finishTransform({ ...input, versionId: request.resultVersionId });
@@ -542,26 +542,7 @@ export class PagesService {
     this.validateMergeInputs(store, request);
     validatePageTransform(context, input, request.editTargetVersionId);
 
-    const common = publicationContent(request, context, input);
-    let versionId: PageVersionId;
-
-    if (request.editTargetVersionId !== undefined) {
-      const base = store.version(request.editTargetVersionId);
-
-      versionId = store.proposeGenerated({
-        ...common,
-        pageId: base.pageId,
-        expectedVersionId: base.id,
-        key: `transform:${intentHash(transformKeySchema, input)}`
-      }).proposedVersionId;
-    } else {
-      versionId = store.createGenerated({
-        ...common,
-        title: request.title,
-        noteId: context.noteId ?? undefined,
-        projectId: request.studyNotes?.projectId ?? request.merge?.projectId
-      }).version.id;
-    }
+    const versionId = this.publishGeneratedVersion(store, request, context, input);
 
     if (request.merge)
       for (const id of request.merge.versions)
@@ -579,6 +560,33 @@ export class PagesService {
     });
 
     return versionId;
+  }
+
+  private publishGeneratedVersion(
+    store: PageStore,
+    request: TransformSnapshot,
+    context: PageTransformContext,
+    input: TransformPublication
+  ): PageVersionId {
+    const common = publicationContent(request, context, input);
+
+    if (request.editTargetVersionId !== undefined) {
+      const base = store.version(request.editTargetVersionId);
+
+      return store.proposeGenerated({
+        ...common,
+        pageId: base.pageId,
+        expectedVersionId: base.id,
+        key: `transform:${intentHash(transformKeySchema, input)}`
+      }).proposedVersionId;
+    }
+
+    return store.createGenerated({
+      ...common,
+      title: request.title,
+      noteId: context.noteId ?? undefined,
+      projectId: request.studyNotes?.projectId ?? request.merge?.projectId
+    }).version.id;
   }
 
   retryTransformInTransaction(tx: Transaction, input: TransformRetry): TransformSnapshot {

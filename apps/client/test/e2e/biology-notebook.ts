@@ -57,7 +57,7 @@ export async function seedBiology(
   { rpc, study }: Pick<test.browser.Context, 'rpc' | 'study'>,
   body?: string
 ) {
-  study.notes.connectAccount();
+  await study.notes.connectAccount();
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const opened = (
     await createNotes(rpc, project.id, [
@@ -77,21 +77,21 @@ export async function seedBiology(
   }
 
   await rpc.client.pages.create({
-      createKey: crypto.randomUUID(),
-      projectId: project.id,
-      noteId: opened.id,
-      title: 'Lecture 7.pdf',
-      document: {
-        blocks: [
-          plainBlock('paragraph', 'Glycolysis, the Krebs cycle and the electron transport chain.', {
-            type: 'authored'
-          })
-        ],
-        meta: extracted
-      },
-      inputs: [],
-      citations: []
-    });
+    createKey: crypto.randomUUID(),
+    projectId: project.id,
+    noteId: opened.id,
+    title: 'Lecture 7.pdf',
+    document: {
+      blocks: [
+        plainBlock('paragraph', 'Glycolysis, the Krebs cycle and the electron transport chain.', {
+          type: 'authored'
+        })
+      ],
+      meta: extracted
+    },
+    inputs: [],
+    citations: []
+  });
 
   return {
     projectId: project.id,

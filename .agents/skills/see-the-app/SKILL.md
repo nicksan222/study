@@ -21,10 +21,10 @@ layouts at the viewport sizes relevant to the change and inspect for clipped tex
 overlaps and unreachable controls. Use real production services and repository sample
 material; do not substitute a fake server to claim end-to-end coverage.
 
-`bun dev` starts both Vite and the native Effect RPC server. Frontend changes update
-through Vite and backend source changes restart through Node watch. Development data
-lives in `target/web/study.sqlite`; set `STUDY_DATABASE` for isolated fixtures. Keep
-existing data; the old seed/reset command is retired.
+`bun dev` starts both Vite and the NestJS oRPC server. Frontend changes update
+through Vite. Restart the launcher to load backend source changes. Development data
+lives in `target/web/study.sqlite`. Set `STUDY_DATABASE` to a disposable database before
+seeding with `bun run seed`.
 
 ## Native checks are the exception
 
@@ -54,6 +54,5 @@ The managed desktop owns its D-Bus session. Native logs and artifacts live under
 Never restart or stop another agent's app without coordination.
 
 Model work requires the user's ChatGPT sign-in. Use existing material when unavailable
-and report the limitation. Seeded E2E and capture generation are retired; keep existing
-website assets intact. Package tests verify their covered behavior, and browser checks
-verify the shared app; claim native behavior only after a native check.
+and report the limitation. Playwright journeys run in the devcontainer with
+`bun run web:e2e` against isolated data. Verify native features in Tauri.

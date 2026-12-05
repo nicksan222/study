@@ -22,7 +22,7 @@ export const startQuizInputSchema = z.object({
 
 export type StartQuizInput = z.infer<typeof startQuizInputSchema>;
 
-export const publishGradeInputSchema = attemptInputSchema.extend({
+const publishGradeInputSchema = attemptInputSchema.extend({
   questionId: quizQuestionIdSchema,
   score: z.number().min(0).max(1),
   feedback: z.string().max(100000).nullable(),

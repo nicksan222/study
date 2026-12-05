@@ -30,14 +30,12 @@ export function moduleEdges(
   const literal = (node: any) => stringLiteral(node) ?? null;
   const requireFunction = requireBindings(context);
 
-  const edge = check;
-
   return {
     TSImportType(node: any) {
-      edge(node, literal(node.source), true);
+      check(node, literal(node.argument?.literal ?? node.argument ?? node.source), true);
     },
     ImportDeclaration(node: any) {
-      edge(
+      check(
         node,
         node.source.value,
         node.importKind === 'type' ||
@@ -49,7 +47,7 @@ export function moduleEdges(
     },
     ExportNamedDeclaration(node: any) {
       if (node.source)
-        edge(
+        check(
           node,
           node.source.value,
           node.exportKind === 'type' ||
@@ -58,19 +56,19 @@ export function moduleEdges(
         );
     },
     ExportAllDeclaration(node: any) {
-      edge(node, node.source.value, node.exportKind === 'type');
+      check(node, node.source.value, node.exportKind === 'type');
     },
     ImportExpression(node: any) {
-      edge(node, literal(node.source), false);
+      check(node, literal(node.source), false);
     },
     TSImportEqualsDeclaration(node: any) {
       if (node.moduleReference?.type === 'TSExternalModuleReference')
-        edge(node, literal(node.moduleReference.expression), node.importKind === 'type');
+        check(node, literal(node.moduleReference.expression), node.importKind === 'type');
     },
     CallExpression(node: any) {
       if (!requireFunction(node.callee)) return;
 
-      edge(node, literal(node.arguments[0]), false);
+      check(node, literal(node.arguments[0]), false);
     }
   };
 }

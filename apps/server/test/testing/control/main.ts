@@ -7,6 +7,7 @@ import 'reflect-metadata';
 import { RPCHandler } from '@orpc/server/fetch';
 import { rpcPath, wireJsonSerializers } from '@study/contracts';
 
+import { announceReady } from '../../../src/core/config/process-readiness.ts';
 import { toORPCError } from '../../../src/core/rpc/failures.ts';
 import { SpeechService } from '../../../src/core/speech/speech.service.ts';
 import { SPEECH_RECOGNITION } from '../../../src/voice/voice.service.ts';
@@ -17,12 +18,15 @@ import { remoteFetch, remoteInvocations, remoteSpeech } from './remote.ts';
 import { controlRouter } from './router.ts';
 
 const options = launchOptionsSchema.parse(JSON.parse(process.argv[2] ?? '{}'));
+
 const [recognition] = speechRecognitionStrategies;
 
 if (options.voice && !recognition) throw new Error('No speech recognition model is registered');
 
 const fetch = remoteFetch(options.peer);
+
 const clock = new TestClock(options.wallTime);
+
 const overrides: TestOverride[] =
   options.voice && recognition
     ? [
@@ -30,14 +34,18 @@ const overrides: TestOverride[] =
         { provide: SpeechService, useValue: remoteSpeech(options.peer) }
       ]
     : [];
+
 const app = await createTestApp({
   clock,
+  databasePath: options.databasePath,
+  port: options.port,
   modelUpdateNotices: options.modelUpdateNotices,
   ai: options.ai ? remoteInvocations(options.peer) : undefined,
   fetch,
   speechFetch: (url, init) => fetch(url, init),
   overrides
 });
+
 const handler = new RPCHandler(controlRouter(app, clock), {
   customJsonSerializers: wireJsonSerializers,
   clientInterceptors: [
@@ -50,6 +58,7 @@ const handler = new RPCHandler(controlRouter(app, clock), {
     }
   ]
 });
+
 const control = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
@@ -60,23 +69,6 @@ const control = Bun.serve({
   }
 });
 
-let closing: Promise<void> | undefined;
-
-const close = () => {
-  closing ??= Promise.all([control.stop(true), app.close()]).then(
-    () => process.stdin.destroy(),
-    (error: unknown) => {
-      process.stderr.write(`${String(error)}\n`);
-      process.exitCode = 1;
-      process.stdin.destroy();
-    }
-  );
-};
-
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, close);
-
-process.stdin.resume();
-process.stdin.once('end', close);
-
-// Announced last, so a parent that signals as soon as it reads the line reaches the handlers.
-process.stdout.write(`${JSON.stringify({ url: app.url, control: control.url.href })}\n`);
+announceReady({ url: app.url, control: control.url.href }, async () => {
+  await Promise.all([control.stop(true), app.close()]);
+});

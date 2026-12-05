@@ -80,8 +80,7 @@ const backup: BackupManifest = {
   bytes: 100,
   scope,
   credentials: 'excluded',
-  nativeWork: 'preserved',
-  compatibility: 'exact-schema'
+  nativeWork: 'preserved'
 };
 
 const preview: RestorePreview = {

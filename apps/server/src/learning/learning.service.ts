@@ -41,11 +41,12 @@ import { BackupParticipant } from '../core/backups/backup-participant.decorator.
 import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { impactToken } from '../core/database/impact-token.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
 import type { MaterialLearningParticipant } from '../materials/materials.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { impactToken, LearningRepository } from './learning.repository.ts';
+import { LearningRepository } from './learning.repository.ts';
 
 export interface SubmittedAnswer {
   readonly attemptId: QuizAttemptId;
@@ -181,7 +182,7 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
     );
   }
 
-  /** Records a failed generation attempt on its slot; false when the attempt is no longer current. */
+  /** Records a failed generation attempt on its slot; false when the attempt is stale. */
   failPracticeSlot(input: PracticeSlotFailure): boolean {
     return this.database.transaction(changes, (tx) => this.repository.failPractice(tx, input));
   }

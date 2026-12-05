@@ -172,40 +172,43 @@ export class ChatGptSignIn {
 
       if (clientId === dynamicClient) throw new StudyError('config', 'OpenAI issued no client id');
 
-      const response = await (this.options.fetch ?? fetch)(
-        issuerUrl(this.options.issuer, '/api/accounts/oauth/token'),
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/x-www-form-urlencoded',
-            accept: 'application/json'
-          },
-          body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            client_id: clientId,
-            code: callback.code,
-            code_verifier: this.verifier,
-            redirect_uri: this.redirect,
-            resource
-          }).toString(),
-          redirect: 'error',
-          signal: abort
-        }
-      );
-
-      assertTokenResponse(response.status, 'Sign-in token exchange failed');
-
-      return this.result(await readBounded(response, 1024 * 1024), clientId);
+      return await this.exchange(callback.code, clientId, abort);
     } catch (error) {
-      if (abort.aborted && !(error instanceof StudyError))
-        throw abort.reason instanceof DOMException && abort.reason.name === 'TimeoutError'
-          ? new StudyError('transient', 'Sign-in timed out')
-          : abort.reason;
-
-      throw error;
+      throw signInFailure(abort, error);
     } finally {
       this.dispose();
     }
+  }
+
+  private async exchange(
+    code: string,
+    clientId: string,
+    signal: AbortSignal
+  ): Promise<ChatGptSignInResult> {
+    const response = await (this.options.fetch ?? fetch)(
+      issuerUrl(this.options.issuer, '/api/accounts/oauth/token'),
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json'
+        },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: clientId,
+          code,
+          code_verifier: this.verifier,
+          redirect_uri: this.redirect,
+          resource
+        }).toString(),
+        redirect: 'error',
+        signal
+      }
+    );
+
+    assertTokenResponse(response.status, 'Sign-in token exchange failed');
+
+    return this.result(await readBounded(response, 1024 * 1024), clientId);
   }
 
   private receive(params: URLSearchParams): boolean {
@@ -266,17 +269,8 @@ export class ChatGptSignIn {
     }
 
     const claims = readIdClaims(tokens.id_token);
-    const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    const now = this.options.now?.() ?? Date.now();
 
-    if (
-      issuerUrl(claims.iss, '') !== issuerUrl(this.options.issuer, '') ||
-      !audience.includes(clientId) ||
-      claims.nonce !== this.nonce ||
-      !claims.sub ||
-      !(claims.exp > now / 1000)
-    )
-      throw new Error('Invalid ID token claims');
+    this.validateClaims(claims, clientId);
 
     if (!tokens.access_token) throw new Error('Empty ChatGPT access token');
 
@@ -292,6 +286,28 @@ export class ChatGptSignIn {
       expiresIn: tokens.expires_in ?? 3600
     };
   }
+
+  private validateClaims(claims: Claims, clientId: string): void {
+    const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    const now = this.options.now?.() ?? Date.now();
+
+    if (
+      issuerUrl(claims.iss, '') !== issuerUrl(this.options.issuer, '') ||
+      !audience.includes(clientId) ||
+      claims.nonce !== this.nonce ||
+      !claims.sub ||
+      !(claims.exp > now / 1000)
+    )
+      throw new Error('Invalid ID token claims');
+  }
+}
+
+function signInFailure(signal: AbortSignal, error: unknown): unknown {
+  if (!signal.aborted || error instanceof StudyError) return error;
+
+  return signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'
+    ? new StudyError('transient', 'Sign-in timed out')
+    : signal.reason;
 }
 
 function aborted(signal: AbortSignal): Promise<never> {

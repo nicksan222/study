@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { errorKindSchema } from '../../errors.ts';
 import { materialIdSchema, materialVersionIdSchema } from '../../ids.ts';
 
-export const historyPolicySchema = z.object({ keepLatest: z.int().min(1).max(1000) });
+const historyPolicySchema = z.object({ keepLatest: z.int().min(1).max(1000) });
 
 export const historyScopeSchema = z.object({
   materialId: materialIdSchema,

@@ -20,6 +20,7 @@ import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
 import { NotesService } from './notes.service.ts';
 
 const apps: TestApp[] = [];
@@ -49,6 +50,156 @@ const invalid = expect.objectContaining({ kind: 'invalid_input' });
 const missing = expect.objectContaining({ kind: 'not_found' });
 
 describe('NotesService', () => {
+  test('commits one ask and one reply request, and replays its original question', async () => {
+    const { notes } = await open();
+    const note = notes.create({ title: 'Cell biology' });
+    const input = {
+      noteId: note.id,
+      intentKey: 'cells',
+      expectedSelectionRevision: 0n,
+      text: ' What divides? '
+    };
+
+    const ask = notes.ask(input);
+
+    expect(notes.ask({ ...input, text: 'What divides?' })).toEqual(ask);
+    expect(() => notes.ask({ ...input, intentKey: 'earlier-reply', text: 'Blocked turn' })).toThrow(
+      invalid
+    );
+    expect(() => notes.ask({ ...input, text: 'A different question' })).toThrow(invalid);
+    expect(notes.replySnapshot(ask).messages).toMatchObject([
+      { messageId: ask.userMessageId, versionId: ask.userVersionId, text: 'What divides?' }
+    ]);
+    const result = { requestId: ask.requestId, text: 'The cell divides.', citations: [] };
+
+    expect(notes.publishReply(result)).toBe(ask.versionId);
+    expect(notes.publishReply(result)).toBe(ask.versionId);
+    expect(() => notes.publishReply({ ...result, text: 'Different answer' })).toThrow(invalid);
+    expect(notes.thread({ noteId: note.id, limit: 10 }).items).toHaveLength(2);
+  });
+
+  test('keeps the original question selected until its version-bound answer publishes', async () => {
+    const { notes } = await open();
+    const note = notes.create({ title: 'Cell biology' });
+    const message = notes.postMessage({
+      noteId: note.id,
+      text: 'What divides?',
+      requestReply: false
+    });
+    const input = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
+
+    notes.setMessageKind({ ...input, kind: 'question' });
+    const answer = notes.answerQuestion(input);
+
+    expect(notes.answerQuestion(input)).toEqual(answer);
+    expect(notes.message({ id: message.id }).activeVersionId).toBe(message.activeVersionId);
+    expect(
+      notes.publishReply({ requestId: answer.requestId, text: 'The cell.', citations: [] })
+    ).toBe(answer.versionId);
+    expect(notes.message({ id: message.id })).toMatchObject({
+      activeVersionId: answer.versionId,
+      question: {
+        kind: 'question',
+        versionId: message.activeVersionId,
+        answerVersionId: answer.versionId
+      },
+      versions: [
+        expect.objectContaining({ text: 'What divides?' }),
+        expect.objectContaining({
+          text: '**Question**\n\nWhat divides?\n\n**Answer**\n\nThe cell.'
+        })
+      ]
+    });
+  });
+
+  test('reanswer replaces unfinished work on the same assistant message', async () => {
+    const { notes } = await open();
+    const chat = notes.newAssistantNote({ key: 'cells' });
+    const first = notes.ask({
+      noteId: chat.id,
+      intentKey: 'cells',
+      expectedSelectionRevision: 0n,
+      text: 'What divides?'
+    });
+    const next = notes.reanswer({ messageId: first.messageId });
+
+    expect(next.messageId).toBe(first.messageId);
+    expect(next.versionId).not.toBe(first.versionId);
+    expect(() =>
+      notes.publishReply({ requestId: first.requestId, text: 'Too late', citations: [] })
+    ).toThrow(missing);
+    expect(notes.replySnapshot(next).messages).toMatchObject([{ messageId: first.userMessageId }]);
+    expect(
+      notes.publishReply({ requestId: next.requestId, text: 'The cell.', citations: [] })
+    ).toBe(next.versionId);
+  });
+
+  test('schedules automatic conversion and preserves an edit made before publication', async () => {
+    const { app, notes } = await open();
+    const settings = app.get(SettingsService);
+
+    settings.saveWorkspacePreferences({
+      ...settings.workspacePreferences(),
+      textConversionMode: 'automatic'
+    });
+    const note = notes.create({ title: 'Cell biology' });
+    const message = notes.postMessage({
+      noteId: note.id,
+      text: 'Cells divide.\nRibosomes build proteins.',
+      requestReply: false
+    });
+    const version = message.activeVersionId!;
+    const receipt = notes.convertMessage({
+      messageId: message.id,
+      expectedActiveVersionId: version,
+      strategyId: 'chatgpt'
+    });
+
+    expect(notes.message({ id: message.id })).toMatchObject({
+      activeVersionId: version,
+      versions: [
+        expect.objectContaining({ origin: 'typed', status: 'complete' }),
+        expect.objectContaining({ id: receipt.versionId, origin: 'convert', status: 'pending' })
+      ]
+    });
+    const edited = notes.editMessage({ messageId: message.id, text: 'Keep my own note.' });
+
+    expect(
+      notes.publishReply({
+        requestId: receipt.requestId,
+        text: 'Cells divide. Ribosomes build proteins.',
+        citations: []
+      })
+    ).toBe(receipt.versionId);
+    expect(notes.message({ id: message.id }).activeVersionId).toBe(edited.activeVersionId);
+  });
+
+  test('preserves note evidence retained by a queued study-notes request', async () => {
+    const { notes, pages, projects } = await open();
+    const project = projects.create({ name: 'Biology' });
+    const note = notes.create({ title: 'Cell biology', project: project.id });
+
+    notes.postMessage({ noteId: note.id, text: 'Ribosomes build proteins.', requestReply: false });
+    const evidence = notes.captureStudyEvidence({ noteId: note.id, projectId: project.id });
+
+    await pages.generateStudyNotes({
+      key: crypto.randomUUID(),
+      projectId: project.id,
+      title: 'Cell notes',
+      inputs: [evidence],
+      instruction: '',
+      language: 'english'
+    });
+
+    expect(() => notes.delete({ id: note.id })).toThrow(
+      expect.objectContaining({
+        kind: 'invalid_input',
+        resource: 'note_practice_evidence'
+      })
+    );
+    expect(notes.get({ id: note.id }).id).toBe(note.id);
+  });
+
   test('creates, renames, filters by collection and pages by recency', async () => {
     const { notes, projects, clock } = await open();
     const physics = projects.create({ name: 'Physics' });
@@ -276,7 +427,8 @@ describe('NotesService', () => {
     const note = notes.create({ title: 'Doomed' });
     const kept = notes.create({ title: 'Kept' });
 
-    notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
+    const message = notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
+
     database.transaction([], (tx) =>
       tx.orm
         .insert(note_run_contexts)
@@ -305,7 +457,13 @@ describe('NotesService', () => {
           .where(eq(note_deletion_correlations.note_id, note.id))
           .all()
       )
-    ).toStrictEqual([{ id: 'request-1' }]);
+    ).toEqual(
+      expect.arrayContaining([
+        { id: 'request-1' },
+        { id: `question/${message.id}/${message.activeVersionId}` },
+        { id: `section-title/${message.id}/${message.activeVersionId}` }
+      ])
+    );
     expect(database.read((tx) => tx.orm.all(sql`SELECT * FROM note_run_contexts`))).toStrictEqual(
       []
     );

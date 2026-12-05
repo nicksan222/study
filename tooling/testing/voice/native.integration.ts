@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { voiceSamplePcm, voiceSamples } from '../fixtures/voice/samples.ts';
 import { openVoiceModel } from './model-fixture.ts';
 import type { VoiceModelFixture } from './model-fixture.ts';
-import { verifyParakeetFrameBoundary } from './parakeet-regression.ts';
+import { loadRegressionClips } from './parakeet-regression.ts';
 import { normalize, pcm16 } from './scoring.ts';
 
 function wordErrors(expected: string[], actual: string[]) {
@@ -74,14 +74,15 @@ const recognitionScenarios = [
 
 type Recording = (typeof voiceSamples)[number];
 
-function expectTranscript(recording: Recording, text: string) {
+function scoreTranscript(recording: Recording, text: string) {
   const expected = normalize(recording.reference);
   const actual = normalize(text);
   const errors = wordErrors(expected, actual);
   const diagnosis = `Expected “${recording.reference}”, received “${text}” (${errors}/${expected.length} word errors)`;
 
   expect(actual, diagnosis).not.toHaveLength(0);
-  expect(errors, diagnosis).toBeLessThanOrEqual(recording.maximumWordErrors);
+
+  return { errors, diagnosis };
 }
 
 const regressionDirectory = Bun.env.STUDY_VOICE_REGRESSION_DIRECTORY;
@@ -89,7 +90,7 @@ const regressionDirectory = Bun.env.STUDY_VOICE_REGRESSION_DIRECTORY;
 for (const strategy of speechRecognitionStrategies) {
   const { model } = strategy;
 
-  describe(model.id, { sequential: true }, () => {
+  describe(`${model.id}`, () => {
     const compatible = voiceSamples.filter(({ language }) => model.languages.includes(language));
     let recognizer: VoiceModelFixture;
 
@@ -120,7 +121,9 @@ for (const strategy of speechRecognitionStrategies) {
           samples: pcm16(noisy ? withRoomNoise(pcm) : pcm)
         });
 
-        expectTranscript(recording, text);
+        const { errors, diagnosis } = scoreTranscript(recording, text);
+
+        expect(errors, diagnosis).toBeLessThanOrEqual(recording.maximumWordErrors);
       });
 
     test('transcribes a maximum-length segment', async () => {
@@ -135,7 +138,9 @@ for (const strategy of speechRecognitionStrategies) {
       await client.settings.saveVoiceSettings({ filterSilence: false, denoise: false });
       const { text } = await client.voice.transcribe({ samples: samples.concat(padding) });
 
-      expectTranscript(recording, text);
+      const { errors, diagnosis } = scoreTranscript(recording, text);
+
+      expect(errors, diagnosis).toBeLessThanOrEqual(recording.maximumWordErrors);
     });
 
     test('filters an all-silence segment', async () => {
@@ -147,8 +152,32 @@ for (const strategy of speechRecognitionStrategies) {
       });
     });
 
-    if (model.id === 'parakeet-tdt-v3' && regressionDirectory)
-      test('preserves full text at the reported mel-frame boundaries', () =>
-        verifyParakeetFrameBoundary(expect, recognizer, regressionDirectory));
+    test.skipIf(model.id !== 'parakeet-tdt-v3' || !regressionDirectory)(
+      'preserves full text at the reported mel-frame boundaries',
+      async () => {
+        if (!regressionDirectory)
+          throw new Error('Missing directory for the Parakeet regression clips');
+
+        const clips = await loadRegressionClips(regressionDirectory);
+        const { client } = recognizer;
+
+        // Preserve the tested frame count by leaving silence filtering disabled.
+        await client.settings.saveVoiceSettings({ filterSilence: false, denoise: false });
+
+        for (const { pcm, ...clip } of clips) {
+          expect(pcm.length, clip.name).toBe(clip.samples);
+
+          for (const trim of [0, 1]) {
+            const { text } = await client.voice.transcribe({
+              samples: pcm16(pcm.subarray(0, pcm.length - trim))
+            });
+
+            expect(normalize(text), `${clip.name}, ${trim} samples trimmed`).toEqual(
+              normalize(clip.reference)
+            );
+          }
+        }
+      }
+    );
   });
 }

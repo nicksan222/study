@@ -1,6 +1,6 @@
-//! Preload for `bun --bun nest g`. The Nest schematics read the TypeScript 6 compiler API while
-//! the workspace compiler is TypeScript 7, and the schematics CLI treats this repository's
-//! collection, referenced by a relative path, as a dry-run debug collection.
+//! Preload for the Nest generator. Set `BUN_OPTIONS=--preload=<absolute path to this file>`
+//! when running `bun --bun nest generate` so the Angular DevKit subprocess inherits it.
+//! Nest uses the TypeScript 6 compiler API and Angular DevKit defaults local collections to debug.
 
 import { plugin } from 'bun';
 

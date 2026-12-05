@@ -73,8 +73,8 @@ export class AssistantRuns {
 const MUTATES = Symbol('ASSISTANT_TOOL_MUTATES');
 
 /**
- * Keeps a changing tool call to one effect per question: the call is recorded before it runs, and
- * a retry or reanswer receives the recorded result. Results reach the model as JSON.
+ * Runs a changing tool call at most once per question. The call is recorded before execution.
+ * A retry or reanswer receives the recorded result as JSON.
  */
 @Injectable()
 export class AssistantToolInterceptor implements NestInterceptor {

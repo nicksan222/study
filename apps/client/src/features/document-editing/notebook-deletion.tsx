@@ -1,4 +1,4 @@
-import type { PageVersionId, PageSummary } from '@study/contracts';
+import type { PageId, PageVersionId, PageSummary } from '@study/contracts';
 import { Button, DangerDialog, Loading, VersionDeletionList } from '@study/ui';
 import type { ItemDeletionActions } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
@@ -105,41 +105,57 @@ function usePageDeletionCopy(model: Model) {
   return { label, title, description, confirmation };
 }
 
-function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
-  const [mode, setMode] = useState<'item' | 'version'>();
-  const [versionId, setVersionId] = useState<PageVersionId>();
-  const pagination = useCursorWindow<PageVersionId>(String(page.id));
+type DeletionMode = 'item' | 'version';
+
+function usePageVersionHistory(pageId: PageId, mode: DeletionMode | undefined) {
+  const pagination = useCursorWindow<PageVersionId>(String(pageId));
   const historyQuery = useQuery(
     orpc.pages.versions.queryOptions({
       input:
         mode === 'version'
-          ? { pageId: page.id, limit: pagination.limit, cursor: pagination.cursor }
+          ? { pageId, limit: pagination.limit, cursor: pagination.cursor }
           : skipToken
     })
   );
-  const history = {
+
+  useCursorRecovery(pagination, historyQuery.error);
+
+  return {
     ...historyQuery,
     hasNextPage: !!historyQuery.data?.nextCursor,
     pagination,
     isFetchingNextPage: historyQuery.isFetching,
     fetchNextPage: () => pagination.more(historyQuery.data?.nextCursor)
   };
+}
 
-  useCursorRecovery(pagination, historyQuery.error);
+function usePageDeletionPreview(
+  pageId: PageId,
+  mode: DeletionMode | undefined,
+  versionId: PageVersionId | undefined
+) {
   const whole = useQuery(
     orpc.pages.previewDeletion.queryOptions({
-      input: mode === 'item' ? { id: page.id } : skipToken
+      input: mode === 'item' ? { id: pageId } : skipToken
     })
   );
   const exact = useQuery(
     orpc.pages.previewHistory.queryOptions({
       input:
         mode === 'version' && versionId !== undefined
-          ? { pageId: page.id, keepLatest: 1, versionId }
+          ? { pageId, keepLatest: 1, versionId }
           : skipToken
     })
   );
-  const preview = mode === 'item' ? whole : exact;
+
+  return mode === 'item' ? whole : exact;
+}
+
+function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
+  const [mode, setMode] = useState<DeletionMode>();
+  const [versionId, setVersionId] = useState<PageVersionId>();
+  const history = usePageVersionHistory(page.id, mode);
+  const preview = usePageDeletionPreview(page.id, mode, versionId);
   const remove = useMutation({
     mutationFn: async () => {
       const token = preview.data?.token;
@@ -162,7 +178,7 @@ function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
   const confirming = preview.isSuccess && !preview.isFetching && !blocked && !remove.isError;
   const selectedVersion = history.data?.items.find((version) => version.id === versionId);
 
-  function open(next: 'item' | 'version') {
+  function open(next: DeletionMode) {
     remove.reset();
     setVersionId(undefined);
     setMode(next);

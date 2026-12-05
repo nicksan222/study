@@ -1,16 +1,13 @@
 /** @file Builds materials versions queries and mutations with bound store resources. */
 
-import type { z } from 'zod';
 import * as input from '@study/contracts';
-import {
-  StudyError,
-  materialVersionSummarySchema
-} from '@study/contracts';
+import { StudyError, materialVersionSummarySchema } from '@study/contracts';
 import * as s from '@study/db';
 import { and, desc, eq, lt } from '@study/db';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
 import { makeReads } from './material-reads.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 export function makeMaterialVersionsStore(resources: StoreResources) {
   const { db: store } = resources;
@@ -60,7 +57,8 @@ export function makeMaterialVersionsStore(resources: StoreResources) {
 
   return {
     queries: {
-      materialVersion: (value: z.output<typeof input.materialVersionInputSchema>) => readVersion(value.id)!,
+      materialVersion: (value: z.output<typeof input.materialVersionInputSchema>) =>
+        readVersion(value.id)!,
       materialVersions: listVersions
     },
     mutations: {}

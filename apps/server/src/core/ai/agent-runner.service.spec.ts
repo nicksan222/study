@@ -2,7 +2,7 @@ import { Global, Injectable, Module } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { plainBlock, promptInputSchema, StudyError } from '@study/contracts';
-import type { Document } from '@study/contracts';
+import type { AgentUpdate, Document } from '@study/contracts';
 import { createAiMock } from '@study/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
@@ -39,6 +39,8 @@ class GlossaryTool {
   })
   async lookup({ term }: { term: string }): Promise<{ definition: string }> {
     this.lookups.push(term);
+
+    if (term === 'unlisted') throw new StudyError('not_found', 'No glossary entry');
 
     return { definition: `${term}: division of a cell nucleus` };
   }
@@ -264,6 +266,57 @@ describe('AgentRunner', () => {
       module.get(AgentRunner).run(TutorAgent, { question: 'What is mitosis?' })
     ).resolves.toBe('Mitosis divides the nucleus.');
     expect(module.get(GlossaryTool).lookups).toEqual(['mitosis']);
+    mock.verify();
+  });
+
+  test('executes tools from the same model response in the requested order', async () => {
+    const input = { question: 'Compare mitosis and meiosis.' };
+    const announced = Promise.withResolvers<void>();
+    const glossary = module.get(GlossaryTool);
+    const planned = mock.next(module.get(TutorAgent), {
+      input,
+      output: 'Compared.',
+      tools: [
+        { name: 'glossary', params: { term: 'mitosis' }, hold: true },
+        { name: 'glossary', params: { term: 'meiosis' } }
+      ]
+    });
+    let starts = 0;
+    const reply = module.get(AgentRunner).run(TutorAgent, input, {
+      onProgress(event) {
+        if (event.type === 'tool-start' && ++starts === 2) announced.resolve();
+      }
+    });
+
+    await Promise.all([planned.tools[0]!.called, announced.promise]);
+    expect(glossary.lookups).toEqual([]);
+    planned.tools[0]!.release();
+    await expect(reply).resolves.toBe('Compared.');
+    expect(glossary.lookups).toEqual(['mitosis', 'meiosis']);
+    mock.verify();
+  });
+
+  test('reports the public tool failure and rejects the reply', async () => {
+    const input = { question: 'What does unlisted mean?' };
+    const progress: AgentUpdate[] = [];
+
+    mock.next(module.get(TutorAgent), {
+      input,
+      output: 'A later model reply.',
+      tools: [{ name: 'glossary', params: { term: 'unlisted' } }]
+    });
+
+    await expect(
+      module
+        .get(AgentRunner)
+        .run(TutorAgent, input, { onProgress: (event) => progress.push(event) })
+    ).rejects.toMatchObject({ kind: 'not_found' });
+    expect(progress.at(-1)).toMatchObject({
+      type: 'tool-finish',
+      toolName: 'glossary',
+      outcome: 'failure',
+      errorKind: 'not_found'
+    });
     mock.verify();
   });
 

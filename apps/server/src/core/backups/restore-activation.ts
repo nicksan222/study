@@ -17,14 +17,18 @@ import {
   rename,
   restrict
 } from './backup-files.ts';
-import { openSnapshot, validateSnapshotSchema, withSnapshot } from './backup-snapshots.store.ts';
-import type { Snapshot } from './backup-snapshots.store.ts';
+import {
+  openSnapshot,
+  validateSnapshotSchema,
+  withSnapshot
+} from './backup-snapshots.repository.ts';
+import type { Snapshot } from './backup-snapshots.repository.ts';
 
 const partial =
   /^(scratch|recovery)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
 
 /** Removes interrupted temporaries and returns the journal only when a restore awaits activation. */
-export async function pendingActivation(root: string): Promise<Journal | undefined> {
+async function pendingActivation(root: string): Promise<Journal | undefined> {
   await privateDirectory(root);
   await removeDatabase(join(root, 'scratch.sqlite'));
 

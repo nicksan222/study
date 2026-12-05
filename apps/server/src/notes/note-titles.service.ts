@@ -167,23 +167,12 @@ export class NoteTitlesService {
     replayTitle?: string,
     eventId?: string
   ): { event: TitleEvent; replay: boolean } {
-    const row = this.repository.titleEvent(tx, requestId);
-
-    if (!row || row.payload === '{}') throw new StudyError('not_found', 'title request not found');
-
-    const event = eventOf({ event: JSON.parse(row.payload) });
-
-    if (event.type !== 'NoteTitleRequested') return stale();
-
+    const event = this.requestedEvent(tx, requestId, eventId);
     const note = this.repository.note(tx, event.noteId);
 
     if (
       !note ||
       this.repository.latestTitleEvent(tx, event.noteId) !== event.eventId ||
-      event.eventId !== row.eventId ||
-      event.requestId !== requestId ||
-      (eventId !== undefined && event.eventId !== eventId) ||
-      event.correlationId !== requestId ||
       note.context_revision !== event.contextRevision
     )
       return stale();
@@ -197,5 +186,24 @@ export class NoteTitlesService {
     if (!sameHistory(this.context.titleHistory(tx, event.noteId), event.messages)) return stale();
 
     return { event, replay };
+  }
+
+  private requestedEvent(tx: Transaction, requestId: string, eventId?: string): TitleEvent {
+    const row = this.repository.titleEvent(tx, requestId);
+
+    if (!row || row.payload === '{}') throw new StudyError('not_found', 'title request not found');
+
+    const event = eventOf({ event: JSON.parse(row.payload) });
+
+    if (
+      event.type !== 'NoteTitleRequested' ||
+      event.eventId !== row.eventId ||
+      (eventId !== undefined && event.eventId !== eventId) ||
+      event.requestId !== requestId ||
+      event.correlationId !== requestId
+    )
+      return stale();
+
+    return event;
   }
 }

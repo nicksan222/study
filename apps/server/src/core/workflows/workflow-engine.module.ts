@@ -5,7 +5,8 @@ import { WorkflowsModule } from '@nestjs/workflows';
 import { Clock } from '../clock/clock.service.ts';
 import { AgentProgressRepository } from './agent-progress.repository.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
-import { SqliteWorkflowStore } from './sqlite-workflow.store.ts';
+import { SqliteWorkflowRepository } from './sqlite-workflow.repository.ts';
+import { WorkflowConfigurationService } from './workflow-configuration.service.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import {
   ConfigurableWorkflowEngineModule,
@@ -33,10 +34,11 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
     })
   ],
   providers: [
-    SqliteWorkflowStore,
+    SqliteWorkflowRepository,
     AgentProgressRepository,
     WorkflowRetirementRepository,
     WorkflowControlService,
+    WorkflowConfigurationService,
     WorkflowFailuresService,
     WorkflowRetirementService,
     AgentProgressService
@@ -44,6 +46,7 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
   exports: [
     WORKFLOW_ENGINE_OPTIONS,
     WorkflowControlService,
+    WorkflowConfigurationService,
     WorkflowRetirementService,
     AgentProgressService
   ]

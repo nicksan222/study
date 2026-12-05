@@ -1,31 +1,11 @@
 import { NoteMode } from '@study/contracts';
-import type {
-  PublishReplyInput,
-  ReplyRequest,
-  ReplySnapshot,
-  RunPreferences,
-  VersionId
-} from '@study/contracts';
-import type { note_reply_requests, notes } from '@study/db';
-import { and, eq, message_versions, messages } from '@study/db';
+import type { PublishReplyInput, ReplySnapshot, RunPreferences, VersionId } from '@study/contracts';
 import { text } from '@study/localization';
 
-type MessageRow = typeof messages.$inferSelect;
-type VersionRow = typeof message_versions.$inferSelect;
+import type { NoteRow, ReplyRequestRow } from '../note-authoring.repository.ts';
+import type { ReplyTargetRow, ReplyVersionRow } from '../note-reply.repository.ts';
 
-/** Joins a reply request's target version to the message and note that own it. */
-export function replyTargetPredicate(input: Omit<ReplyRequest, 'requestId'>) {
-  return and(
-    eq(message_versions.id, input.versionId),
-    eq(messages.id, input.messageId),
-    eq(messages.note_id, input.noteId)
-  );
-}
-
-export function matchesRequest(
-  snapshot: ReplySnapshot,
-  row: typeof note_reply_requests.$inferSelect
-): boolean {
+export function matchesRequest(snapshot: ReplySnapshot, row: ReplyRequestRow): boolean {
   return (
     snapshot.requestId === row.request_id &&
     snapshot.noteId === row.note_id &&
@@ -34,9 +14,9 @@ export function matchesRequest(
 }
 
 function validAnswerGeneration(
-  version: VersionRow,
+  version: ReplyVersionRow,
   snapshot: ReplySnapshot,
-  role: MessageRow['role']
+  role: ReplyTargetRow['role']
 ): boolean {
   if (version.origin !== 'answer' || role === 'assistant') return true;
 
@@ -44,9 +24,9 @@ function validAnswerGeneration(
 }
 
 export function generationMatches(
-  version: VersionRow,
+  version: ReplyVersionRow,
   snapshot: ReplySnapshot,
-  role: MessageRow['role']
+  role: ReplyTargetRow['role']
 ): boolean {
   return (
     validAnswerGeneration(version, snapshot, role) &&
@@ -57,9 +37,9 @@ export function generationMatches(
 }
 
 export function isAnswerTarget(
-  message: MessageRow | undefined,
+  message: ReplyTargetRow | undefined,
   questionVersionId?: VersionId
-): message is MessageRow {
+): message is ReplyTargetRow {
   if (!message) return false;
 
   if (questionVersionId)
@@ -91,10 +71,7 @@ export function keepsOriginalSelection(
 }
 
 /** Captured and conversion replies survive unrelated edits; uncaptured ones stay fenced. */
-export function replyContextMatches(
-  snapshot: ReplySnapshot,
-  note: typeof notes.$inferSelect
-): boolean {
+export function replyContextMatches(snapshot: ReplySnapshot, note: NoteRow): boolean {
   return (
     snapshot.context !== undefined ||
     snapshot.generation?.conversion !== undefined ||
@@ -104,8 +81,8 @@ export function replyContextMatches(
 
 /** Matches either the captured conversion parent or the expected reply selection. */
 export function replyVersionSelection(
-  target: MessageRow,
-  version: VersionRow,
+  target: ReplyTargetRow,
+  version: ReplyVersionRow,
   snapshot: ReplySnapshot
 ): boolean {
   if (snapshot.generation?.conversion)
@@ -118,8 +95,8 @@ export function replyVersionSelection(
 
 /** Requires an active generation version that still belongs to the captured note and selection. */
 export function replySelectionMatches(
-  target: MessageRow | undefined,
-  version: VersionRow | undefined,
+  target: ReplyTargetRow | undefined,
+  version: ReplyVersionRow | undefined,
   result: ReplySnapshot
 ): boolean {
   if (!target || !version) return false;

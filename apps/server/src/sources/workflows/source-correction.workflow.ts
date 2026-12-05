@@ -1,25 +1,20 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
-import { correctBlockText, StudyError } from '@study/contracts';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
+import { correctBlockText, sourceCorrectionWorkflow, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome } from '../../core/workflows/step-outcome.ts';
 import { SourcesService } from '../sources.service.ts';
-import {
-  assertCurrent,
-  encodeDocument,
-  exhausted,
-  outcome,
-  settle
-} from './source-ingestion.workflow.ts';
+import { assertCurrent, encodeDocument, settle } from './source-ingestion.workflow.ts';
 
 /** Applies one block correction to the current document and publishes it as a new snapshot. */
 @StartsOn('SourceCorrectionRequested', {
   subscription: 'sources/correction',
   emits: ['SourceIndexed', 'SourceProcessingFailed']
 })
-@Workflow('sources.correction')
-export class SourceCorrectionWorkflow {
+@Workflow(sourceCorrectionWorkflow)
+export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(private readonly sources: SourcesService) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
@@ -40,7 +35,11 @@ export class SourceCorrectionWorkflow {
               ...document.meta,
               corrected: true,
               omissions: [
-                ...new Set([...document.meta.omissions, 'formatting' as const, 'structure' as const])
+                ...new Set([
+                  ...document.meta.omissions,
+                  'formatting' as const,
+                  'structure' as const
+                ])
               ]
             },
             blocks: document.blocks.map((item, ordinal) =>

@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { contentSnapshotIdSchema, noteIdSchema, sourceIdSchema } from '../../ids.ts';
 import { sourceKindSchema } from '../sniff.ts';
 
-export const sourceLinkSchema = z.object({ noteId: noteIdSchema, sourceId: sourceIdSchema });
+const sourceLinkSchema = z.object({ noteId: noteIdSchema, sourceId: sourceIdSchema });
 
 export type SourceLink = z.infer<typeof sourceLinkSchema>;
 
-export const noteSourceSchema = z.object({
+const noteSourceSchema = z.object({
   id: sourceIdSchema,
   position: z.bigint(),
   name: z.string(),

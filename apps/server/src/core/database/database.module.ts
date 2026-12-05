@@ -8,6 +8,7 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseLeaseHolder } from './database-lease.ts';
 import { DatabaseService } from './database.service.ts';
 import { OwnershipService } from './ownership.service.ts';
+import { RevisionRepository } from './revision.repository.ts';
 
 @Module({
   providers: [
@@ -35,7 +36,8 @@ import { OwnershipService } from './ownership.service.ts';
         }
       }
     },
-    DatabaseService
+    DatabaseService,
+    RevisionRepository
   ],
   exports: [Db, DatabaseService, ChangeFeedService, OwnershipService]
 })
