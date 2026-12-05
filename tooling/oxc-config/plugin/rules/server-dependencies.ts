@@ -84,6 +84,12 @@ function packageEdge(source: string, persistenceOwner: boolean): string | undefi
   return undefined;
 }
 
+function importsApplicationEntry(path: string, target: string): boolean {
+  if (specFile.test(path) && target === 'app.module') return false;
+
+  return path.includes('/') && !target.includes('/');
+}
+
 /** Relative edges inside the server source tree. */
 function relativeEdge(
   path: string,
@@ -97,11 +103,7 @@ function relativeEdge(
 
   if (target.startsWith('..')) return undefined;
 
-  if (
-    path.includes('/') &&
-    !target.includes('/') &&
-    !(specFile.test(path) && target === 'app.module')
-  )
+  if (importsApplicationEntry(path, target))
     return 'Core and feature modules never depend on application bootstrap files.';
 
   if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
