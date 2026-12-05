@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   ContentSnapshotId,
   SourceDeletionPreview,
@@ -23,6 +22,7 @@ import {
   sql
 } from '../core/database/index.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { SourcesRepository } from './sources.repository.ts';
 
 type DeletionBlocker = SourceDeletionPreview['blockedBy'][number];
@@ -103,7 +103,7 @@ export class SourceRetirementRepository {
 
   delete(tx: Transaction, id: SourceId): boolean {
     if (this.deletionBlockers(tx, id).length)
-      throw new StudyError('invalid_input', 'Exact evidence or image assets retain this source');
+      throw featureErrors.invalidInput('Exact evidence or image assets retain this source');
 
     tx.orm
       .delete(source_extraction_revisions)
@@ -130,7 +130,7 @@ export class SourceRetirementRepository {
   historyPreview(tx: Transaction, input: SourceHistoryInput): SourceHistoryPreview {
     const source = tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
 
-    if (!source) throw new StudyError('not_found', 'Source not found');
+    if (!source) throw featureErrors.sourceNotFound();
 
     const current = tx.orm
       .select()

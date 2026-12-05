@@ -4,8 +4,7 @@ import {
   errorKindSchema,
   notebookBodyCaptureKey,
   NoteMode,
-  selectionTargetsSchema,
-  StudyError
+  selectionTargetsSchema
 } from '@study/contracts';
 import type {
   ArchivedNoteItem,
@@ -58,6 +57,7 @@ import {
   workflowEvents
 } from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 
 export function selectedMessages(tx: Transaction) {
   return tx.orm
@@ -80,7 +80,7 @@ export function readNotebookBody(tx: Transaction, noteId: NoteId): NoteMessageSn
   if (!row) return undefined;
 
   if (!row.version || row.version.status !== 'complete')
-    throw new StudyError('invalid_input', 'Notebook body version is unavailable');
+    throw featureErrors.invalidInput('Notebook body version is unavailable');
 
   return {
     messageId: row.message.id,
@@ -181,7 +181,7 @@ function citation(row: CitationRow): MessageCitation {
 }
 
 export function requireNote(note: Note | null): Note {
-  if (!note) throw new StudyError('not_found', 'note not found');
+  if (!note) throw featureErrors.notFound('note not found');
 
   return note;
 }
@@ -855,7 +855,7 @@ export class NotesRepository {
       `);
 
       if (retained)
-        throw new StudyError('invalid_input', 'Practice retains note evidence', {
+        throw featureErrors.invalidInput('Practice retains note evidence', {
           resource: 'note_practice_evidence'
         });
     }

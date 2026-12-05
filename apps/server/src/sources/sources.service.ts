@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { detectedMime, isDelimitedSource, sniff, StudyError } from '@study/contracts';
+import { detectedMime, isDelimitedSource, sniff } from '@study/contracts';
 import type {
   AddLinkInput,
   Anchor,
@@ -46,6 +46,7 @@ import { WorkflowRetirementService } from '../core/workflows/workflow-retirement
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
 import { validateLink } from './decoders/link.decoder.ts';
 import { validateRecordingImport } from './decoders/recording.decoder.ts';
+import * as featureErrors from './errors.ts';
 import { sameBytes, SourcesRepository } from './sources.repository.ts';
 
 export { SourceRetirementService } from './source-retirement.service.ts';
@@ -170,7 +171,7 @@ export class SourcesService {
       const source = this.repository.require(tx, id);
       const bytes = this.repository.original(tx, id);
 
-      if (!bytes) throw new StudyError('not_found', 'source not found');
+      if (!bytes) throw featureErrors.sourceRowNotFound();
 
       return { source, bytes };
     });
@@ -223,7 +224,7 @@ export class SourcesService {
   sourceSnapshot({ id, revision }: SourceSnapshotKey): SourceSnapshot {
     const snapshot = this.database.read((tx) => this.repository.snapshot(tx, id, revision));
 
-    if (!snapshot) throw new StudyError('not_found', 'source revision not found');
+    if (!snapshot) throw featureErrors.sourceRevisionNotFound();
 
     return snapshot;
   }
@@ -231,7 +232,7 @@ export class SourcesService {
   sourceDocument(id: SourceId): SourceDocument {
     const document = this.database.read((tx) => this.repository.currentDocument(tx, id));
 
-    if (!document) throw new StudyError('not_found', 'source document not found');
+    if (!document) throw featureErrors.sourceDocumentNotFound();
 
     return document;
   }
@@ -239,7 +240,7 @@ export class SourcesService {
   document(input: HistoricalDocumentKey): SourceDocument {
     const document = this.database.read((tx) => this.repository.historicalDocument(tx, input));
 
-    if (!document) throw new StudyError('not_found', 'source document not found');
+    if (!document) throw featureErrors.sourceDocumentNotFound();
 
     return document;
   }
@@ -320,13 +321,13 @@ export class SourcesService {
       const state = this.repository.requireProcessing(tx, input.id);
 
       if (state.documentId !== input.documentId)
-        throw new StudyError('invalid_input', 'source document is stale');
+        throw featureErrors.invalidInput('source document is stale');
 
       if (this.repository.publishedRequest(tx, input.id) !== state.requestId)
-        throw new StudyError('invalid_input', 'source processing is pending');
+        throw featureErrors.invalidInput('source processing is pending');
 
       if (this.repository.blockText(tx, input.documentId, input.ordinal) !== input.before)
-        throw new StudyError('invalid_input', 'source block is stale');
+        throw featureErrors.invalidInput('source block is stale');
 
       const requestId = crypto.randomUUID();
 
@@ -355,12 +356,12 @@ export class SourcesService {
     return this.database.transaction(['sources', 'projects'], (tx) => {
       const source = this.repository.find(tx, input.id);
 
-      if (!source) throw new StudyError('not_found', 'source not found');
+      if (!source) throw featureErrors.sourceRowNotFound();
 
       if (source.projectId === input.projectId) return source;
 
       if (input.projectId !== null && !this.repository.projectExists(tx, input.projectId))
-        throw new StudyError('not_found', 'project not found');
+        throw featureErrors.projectNotFound();
 
       this.repository.setProject(tx, input.id, input.projectId);
       const state = this.repository.requireProcessing(tx, input.id);
@@ -474,17 +475,17 @@ export class SourcesService {
 
     return this.database.transaction(['sources', 'notes'], (tx) => {
       if (!this.repository.noteExists(tx, input.noteId))
-        throw new StudyError('invalid_input', 'recording note does not belong to project');
+        throw featureErrors.invalidInput('recording note does not belong to project');
 
       const receipt = this.repository.recordingReceipt(tx, input.requestId);
 
       if (receipt) {
         if (!sameBytes(receipt.hash, hash))
-          throw new StudyError('invalid_input', 'recording request differs from its receipt');
+          throw featureErrors.invalidInput('recording request differs from its receipt');
 
         const source = this.repository.find(tx, receipt.sourceId);
 
-        if (!source) throw new StudyError('invalid_input', 'recording source was deleted');
+        if (!source) throw featureErrors.invalidInput('recording source was deleted');
 
         return source;
       }
@@ -524,8 +525,7 @@ export class SourcesService {
 
   noteSourceExtraction(input: SourceLink): ExactExtraction | null {
     return this.database.read((tx) => {
-      if (!this.repository.noteHasSource(tx, input))
-        throw new StudyError('not_found', 'Note item is unavailable');
+      if (!this.repository.noteHasSource(tx, input)) throw featureErrors.noteItemUnavailable();
 
       return this.repository.currentExtraction(tx, input.sourceId);
     });

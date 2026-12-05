@@ -2,8 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   isTextQuestionKind,
   matchingAssociationsSchema,
-  orderingAnswerJsonSchema,
-  StudyError
+  orderingAnswerJsonSchema
 } from '@study/contracts';
 import type {
   AnswerQuestionInput,
@@ -35,6 +34,7 @@ import * as s from '../core/database/index.ts';
 import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learning-content.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 
 type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
 
@@ -59,15 +59,15 @@ export interface MaterialHistory {
 }
 
 export function invalid(message: string): never {
-  throw new StudyError('invalid_input', message);
+  throw featureErrors.invalidInput(message);
 }
 
 function staleGrade(): never {
-  throw new StudyError('invalid_input', 'stale quiz grade');
+  throw featureErrors.invalidInput('stale quiz grade');
 }
 
 export function required<T>(row: T | undefined): T {
-  if (row === undefined) throw new StudyError('internal', 'expected row is missing');
+  if (row === undefined) throw featureErrors.internalFailure();
 
   return row;
 }
@@ -215,7 +215,7 @@ export class LearningRepository {
       )
       .get();
 
-    if (!version) throw new StudyError('not_found', 'published learning version missing');
+    if (!version) throw featureErrors.notFound('published learning version missing');
 
     return version;
   }
@@ -227,7 +227,7 @@ export class LearningRepository {
       .where(eq(s.material_quiz_attempts.id, attemptId))
       .get();
 
-    if (!row) throw new StudyError('not_found', 'quiz attempt missing');
+    if (!row) throw featureErrors.notFound('quiz attempt missing');
 
     if (writable && row.status !== 'in_progress') invalid('quiz attempt completed');
 
@@ -955,7 +955,7 @@ export class LearningRepository {
     if (projectId === undefined) return undefined;
 
     if (!tx.orm.select().from(s.projects).where(eq(s.projects.id, projectId)).get())
-      throw new StudyError('not_found', 'Collection scope is unavailable');
+      throw featureErrors.notFound('Collection scope is unavailable');
 
     return inArray(
       s.material_versions.material_id,

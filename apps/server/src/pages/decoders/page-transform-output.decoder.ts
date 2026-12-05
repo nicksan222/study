@@ -1,6 +1,7 @@
-import { blockContentSchema, createBlock, StudyError } from '@study/contracts';
+import { blockContentSchema, createBlock } from '@study/contracts';
 import type { Block, BlockContent, Document, PageTransformOutput } from '@study/contracts';
 
+import * as featureErrors from '../errors.ts';
 import { intentHash } from './intent.decoder.ts';
 
 /** Provider JSON carries image source identifiers as decimal strings. */
@@ -44,7 +45,7 @@ export function canonicalPageTransformOutput(
       blockIds: blockOrdinals.map((ordinal) => {
         const block = blocks[ordinal];
 
-        if (!block) throw new StudyError('invalid_input', 'Report block is unavailable');
+        if (!block) throw featureErrors.invalidInput('Report block is unavailable');
 
         return block.id;
       })

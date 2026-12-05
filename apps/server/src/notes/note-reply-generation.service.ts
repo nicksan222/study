@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Language, NoteMode, selectionReferenceKey, StudyError } from '@study/contracts';
+import { Language, NoteMode, selectionReferenceKey } from '@study/contracts';
 import type {
   MessageConversion,
   PublishReplyInput,
@@ -16,6 +16,7 @@ import type { ConversionContext } from '../sources/sources.service.ts';
 import { ReplyAgent } from './agents/reply.agent.ts';
 import { RewriteAgent } from './agents/rewrite.agent.ts';
 import { AssistantRepliesService } from './assistant-replies.service.ts';
+import * as featureErrors from './errors.ts';
 
 const replyLanguages = { english: Language.ENGLISH, italian: Language.ITALIAN } as const;
 
@@ -169,7 +170,7 @@ export class NoteReplyGenerationService {
       ({ versionId }) => versionId === conversion.baseVersionId
     );
 
-    if (!target) throw new StudyError('invalid_input', 'Conversion input is unavailable');
+    if (!target) throw featureErrors.invalidInput('Conversion input is unavailable');
 
     const parts: string[] = [];
 
@@ -194,7 +195,7 @@ export class NoteReplyGenerationService {
     const text = parts.filter((part) => part.trim()).join('\n\n');
 
     if (!text.trim() || [...text].length > 100_000)
-      throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+      throw featureErrors.invalidInput('Conversion returned empty or oversized text');
 
     return text;
   }

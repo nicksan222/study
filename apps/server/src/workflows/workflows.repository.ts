@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  StudyError,
   configurationWaitReasonSchema,
   errorKindSchema,
   executionIdSchema,
@@ -11,6 +10,7 @@ import type { ExecutionId, Execution, ExecutionsInput } from '@study/contracts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, desc, eq, inArray, sql, workflow_instances } from '../core/database/index.ts';
 import { executionStatus } from '../core/workflows/workflow-engine.module.ts';
+import * as featureErrors from './errors.ts';
 
 type InstanceRow = typeof workflow_instances.$inferSelect;
 
@@ -103,7 +103,7 @@ export class WorkflowsRepository {
       .where(eq(workflow_instances.id, executionIdSchema.parse(id)))
       .get();
 
-    if (!row) throw new StudyError('not_found', 'Workflow execution missing');
+    if (!row) throw featureErrors.notFound();
 
     return execution(row);
   }

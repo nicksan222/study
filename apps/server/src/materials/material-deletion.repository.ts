@@ -1,7 +1,7 @@
 /** @file Material deletion owns exact scope, barriers and content retirement; native Workflow owns execution. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError, errorKindSchema } from '@study/contracts';
+import { errorKindSchema } from '@study/contracts';
 import { materialIdSchema } from '@study/contracts';
 import type { ErrorKind, MaterialId } from '@study/contracts';
 import type { requestMaterialDeletionSchema } from '@study/contracts';
@@ -12,6 +12,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { eq, inArray, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { jsonDigest, parseStored } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 
 @Injectable()
@@ -37,7 +38,7 @@ export class MaterialDeletionRepository {
       .where(eq(s.material_deletions.material_id, member?.deletion_id ?? id))
       .get();
 
-    if (!row) throw new StudyError('not_found', 'Material deletion is unavailable');
+    if (!row) throw featureErrors.missingMaterialDeletion();
 
     return {
       materialId: row.material_id,
@@ -60,17 +61,16 @@ export class MaterialDeletionRepository {
       requested.length !== prior.materialIds.length ||
       requested.some((id) => !prior.materialIds.includes(id))
     )
-      throw new StudyError('invalid_input', 'Overlapping deletion has a different scope');
+      throw featureErrors.invalidInput('Overlapping deletion has a different scope');
 
     return prior;
   }
 
   materialDeletionPreview(tx: Transaction, id: MaterialId) {
     if (!tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get())
-      throw new StudyError('not_found', 'Material is unavailable');
+      throw featureErrors.materialUnavailable();
 
-    if (this.member(tx, id))
-      throw new StudyError('invalid_input', 'Material deletion already accepted');
+    if (this.member(tx, id)) throw featureErrors.invalidInput('Material deletion already accepted');
 
     const versions = tx.orm
       .select()
@@ -120,12 +120,11 @@ export class MaterialDeletionRepository {
         )
         .get()
     )
-      throw new StudyError('invalid_input', 'Material history cleanup is pending');
+      throw featureErrors.invalidInput('Material history cleanup is pending');
 
     const current = this.materialDeletionPreview(tx, input.materialId);
 
-    if (current.token !== input.token)
-      throw new StudyError('invalid_input', 'Deletion preview changed');
+    if (current.token !== input.token) throw featureErrors.invalidInput('Deletion preview changed');
 
     const ids = [input.materialId];
 
@@ -136,7 +135,7 @@ export class MaterialDeletionRepository {
         .where(inArray(s.material_deletion_members.material_id, ids))
         .get()
     )
-      throw new StudyError('invalid_input', 'Deletion overlaps accepted scope');
+      throw featureErrors.invalidInput('Deletion overlaps accepted scope');
 
     tx.orm
       .insert(s.material_deletions)

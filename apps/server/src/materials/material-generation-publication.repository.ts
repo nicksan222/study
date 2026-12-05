@@ -3,7 +3,6 @@
 import { Injectable } from '@nestjs/common';
 import type { MaterialGenerationSnapshot, resolvedContentInputSchema } from '@study/contracts';
 import {
-  StudyError,
   contentInputKey,
   materialGenerationPublicationSchema,
   validBlockTextRange
@@ -16,6 +15,7 @@ import { eq } from '../core/database/index.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
 import { canonicalJson } from './decoders/edit-intent.decoder.ts';
 import { assertQuestionSpec, assertQuizConfig } from './decoders/question-spec.decoder.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialCitationsRepository } from './material-citations.repository.ts';
 import { MaterialGenerationRepository } from './material-generation.repository.ts';
 import { required } from './material-reads.repository.ts';
@@ -65,7 +65,7 @@ export class MaterialGenerationPublicationRepository {
 
     if (row.result_version_id !== null) {
       if (row.result_hash !== hash)
-        throw new StudyError('invalid_input', 'Generation result differs from committed result');
+        throw featureErrors.invalidInput('Generation result differs from committed result');
 
       return { versionId: row.result_version_id, event: null };
     }
@@ -150,12 +150,12 @@ function resolveGenerationCitation(
   const selected = snapshots.find((snapshot) => contentInputKey(snapshot.input) === key);
 
   if (!selected || !request.inputs.some((input) => contentInputKey(input) === key))
-    throw new StudyError('invalid_input', 'Citation is outside exact learning inputs');
+    throw featureErrors.invalidInput('Citation is outside exact learning inputs');
 
   const block = selected.document.blocks[citation.blockOrdinal];
 
   if (!block || !block.text.includes(citation.quote))
-    throw new StudyError('invalid_input', 'Citation does not match its exact source block');
+    throw featureErrors.invalidInput('Citation does not match its exact source block');
 
   if (
     citation.target &&
@@ -163,10 +163,7 @@ function resolveGenerationCitation(
       !validBlockTextRange(selected.document, citation.target) ||
       !block.text.slice(citation.target.start, citation.target.end).includes(citation.quote))
   )
-    throw new StudyError(
-      'invalid_input',
-      'Citation target does not match its exact source passage'
-    );
+    throw featureErrors.invalidInput('Citation target does not match its exact source passage');
 
   return {
     marker: citation.marker,
@@ -182,17 +179,17 @@ function assertGenerationContent(
   value: z.output<typeof materialGenerationPublicationSchema>
 ) {
   if (request.autoTitle && value.title === undefined)
-    throw new StudyError('invalid_input', 'Automatic generation requires a title');
+    throw featureErrors.invalidInput('Automatic generation requires a title');
 
   assertQuestionSpec(request.questionSpec, value.content);
   assertQuizConfig(request.quizConfig, value.content);
 
   if (value.content.kind !== request.kind)
-    throw new StudyError('invalid_input', 'Generation kind mismatch');
+    throw featureErrors.invalidInput('Generation kind mismatch');
 
   if (value.citations.length === 0)
-    throw new StudyError('invalid_input', 'Generated content must cite captured evidence');
+    throw featureErrors.invalidInput('Generated content must cite captured evidence');
 
   if (new Set(value.citations.map((c) => c.marker)).size !== value.citations.length)
-    throw new StudyError('invalid_input', 'Duplicate citation markers');
+    throw featureErrors.invalidInput('Duplicate citation markers');
 }

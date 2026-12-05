@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import * as c from '@study/contracts';
-import { StudyError } from '@study/contracts';
 import type { NoteId, PageId } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
@@ -8,6 +7,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, eq, sql } from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { pageReads } from './page-content.repository.ts';
 import type { StoreContext } from './page-content.repository.ts';
 import { pageEditing, pageGeneration } from './page-editing.repository.ts';
@@ -36,7 +36,7 @@ function pageMembership(ctx: StoreContext) {
         )
         .get()
     )
-      throw new StudyError('not_found', 'Page is not in this note');
+      throw featureErrors.pageOutsideNote();
   }
 
   function archiveNote(v: { pageId: PageId; noteId: NoteId; archivedAt: bigint | null }) {
@@ -53,7 +53,7 @@ function pageMembership(ctx: StoreContext) {
       .returning({ id: s.note_pages.page_id })
       .get();
 
-    if (!changed) throw new StudyError('not_found', 'Note item is unavailable');
+    if (!changed) throw featureErrors.noteItemUnavailable();
   }
 
   function assertAnnotationRecord(row: typeof s.page_annotation_revisions.$inferSelect) {
@@ -66,7 +66,7 @@ function pageMembership(ctx: StoreContext) {
       item.target.range.versionId !== row.version_id ||
       item.target.range.snapshotId !== row.snapshot_id
     )
-      throw new StudyError('invalid_input', 'Backup annotation identity is inconsistent');
+      throw featureErrors.invalidInput('Backup annotation identity is inconsistent');
   }
 
   function validateBackup() {
@@ -75,7 +75,7 @@ function pageMembership(ctx: StoreContext) {
         sql`SELECT 1 FROM note_context_pages c JOIN page_retirements r ON r.version_id=c.version_id LIMIT 1`
       )
     )
-      throw new StudyError('invalid_input', 'Captured authored input has been retired');
+      throw featureErrors.invalidInput('Captured authored input has been retired');
 
     for (const row of orm.select().from(s.page_transform_requests).all()) transformSnapshot(row);
 

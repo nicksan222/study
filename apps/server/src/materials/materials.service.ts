@@ -61,6 +61,7 @@ import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialBackupRepository } from './material-backup.repository.ts';
 import { MaterialCitationsRepository } from './material-citations.repository.ts';
 import { MaterialExportRepository } from './material-export.repository.ts';
@@ -83,12 +84,6 @@ export const materialGenerationWorkflowName = 'materials.generation';
 type ExamStep = WrittenExamInput['step'];
 
 type ExamEvidence = WrittenExamAgentInput['evidence'];
-
-class UnexpectedExamTurn extends StudyError {
-  constructor() {
-    super('internal', 'Unexpected written exam response');
-  }
-}
 
 const comparableQuestion = (question: string) =>
   question
@@ -114,7 +109,7 @@ function requireExamTurn(
   result: WrittenExamResult,
   allowed: WrittenExamResult['kind'][]
 ): WrittenExamResult {
-  if (!allowed.includes(result.kind)) throw new UnexpectedExamTurn();
+  if (!allowed.includes(result.kind)) throw featureErrors.unexpectedExamTurn();
 
   return result;
 }
@@ -128,15 +123,15 @@ function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult 
   if (next.kind === 'summary') {
     if (next.understood ? step.history.length >= 2 : step.kind === 'finish') return next;
 
-    throw new UnexpectedExamTurn();
+    throw featureErrors.unexpectedExamTurn();
   }
 
-  if (step.kind !== 'answer' || next.kind !== 'question') throw new UnexpectedExamTurn();
+  if (step.kind !== 'answer' || next.kind !== 'question') throw featureErrors.unexpectedExamTurn();
 
   const question = comparableQuestion(next.question);
 
   if (step.history.some((turn) => comparableQuestion(turn.question) === question))
-    throw new UnexpectedExamTurn();
+    throw featureErrors.unexpectedExamTurn();
 
   return next;
 }
@@ -199,8 +194,7 @@ export class MaterialsService implements NoteMaterialLinks {
       this.validateContentInputsInTransaction(tx, input.inputs ?? [], input.projectId);
 
       if ('sourceId' in input.content)
-        throw new StudyError(
-          'invalid_input',
+        throw featureErrors.invalidInput(
           'Source acquisition already registers its library material'
         );
 
@@ -295,7 +289,7 @@ export class MaterialsService implements NoteMaterialLinks {
       const exact = this.readContentInput(tx, input, projectId);
 
       if (textual && !exact.document.blocks.some((block) => hasTextualContent(block.content)))
-        throw new StudyError('invalid_input', 'Learning requires captured textual evidence');
+        throw featureErrors.invalidInput('Learning requires captured textual evidence');
 
       return exact;
     });
@@ -321,7 +315,7 @@ export class MaterialsService implements NoteMaterialLinks {
         projectId !== undefined &&
         !this.sources.belongsToProjectInTransaction(tx, input.sourceId, projectId)
       )
-        throw new StudyError('invalid_input', 'Source is outside the requested project');
+        throw featureErrors.invalidInput('Source is outside the requested project');
 
       return resolvedContentInputSchema.parse({
         input,
@@ -338,10 +332,10 @@ export class MaterialsService implements NoteMaterialLinks {
     const page = this.pages.pageInTransaction(tx, { id: version.pageId });
 
     if (version.status !== 'published' || (!allowArchived && page.archivedAt !== null))
-      throw new StudyError('invalid_input', 'Learning requires a published authored version');
+      throw featureErrors.invalidInput('Learning requires a published authored version');
 
     if (projectId !== undefined && !page.projectIds.includes(projectId))
-      throw new StudyError('invalid_input', 'Page is outside the requested project');
+      throw featureErrors.invalidInput('Page is outside the requested project');
 
     return resolvedContentInputSchema.parse({ input, ...version, name: page.title });
   }
@@ -356,8 +350,7 @@ export class MaterialsService implements NoteMaterialLinks {
         candidate.text.includes(citation.quote)
     );
 
-    if (!block)
-      throw new StudyError('invalid_input', 'Citation does not match its exact source block');
+    if (!block) throw featureErrors.invalidInput('Citation does not match its exact source block');
 
     const range = citation.target;
 
@@ -367,7 +360,7 @@ export class MaterialsService implements NoteMaterialLinks {
         !validBlockTextRange(document, range) ||
         !block.text.slice(range.start, range.end).includes(citation.quote))
     )
-      throw new StudyError('invalid_input', 'Citation does not match its exact source passage');
+      throw featureErrors.invalidInput('Citation does not match its exact source passage');
   }
 
   private published(tx: Transaction, version: MaterialVersionDetailDto) {
@@ -611,7 +604,7 @@ export class MaterialsService implements NoteMaterialLinks {
 
   private assertGenerationActive(tx: Transaction, requestId: string) {
     if (this.generationCancelled(tx, requestId))
-      throw new StudyError('cancelled', 'Cancelled generation cannot resume');
+      throw featureErrors.cancelled('Cancelled generation cannot resume');
   }
 
   /** An unpublished request may resume only while active and backed by textual exact inputs. */
@@ -660,7 +653,7 @@ export class MaterialsService implements NoteMaterialLinks {
     const { projectId, inputs, step } = input;
 
     if (step.kind === 'hint' && step.current.hint !== undefined)
-      throw new StudyError('invalid_input', 'Written exam already gave a hint');
+      throw featureErrors.invalidInput('Written exam already gave a hint');
 
     const load = () =>
       this.database.read((tx) =>
@@ -704,7 +697,8 @@ export class MaterialsService implements NoteMaterialLinks {
       const recap = async () => examResult(request, await run(request, evidence));
 
       return recap().catch((error: unknown) => {
-        if (error instanceof UnexpectedExamTurn) return recap();
+        if (error instanceof StudyError && error.reason === 'materials.unexpected_exam_turn')
+          return recap();
 
         throw error;
       });

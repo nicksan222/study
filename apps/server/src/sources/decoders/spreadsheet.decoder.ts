@@ -1,12 +1,13 @@
 /** @file Extracts ordered worksheet contents into the canonical anchored document. */
 
-import { StudyError, createBlock, plainBlock } from '@study/contracts';
+import { createBlock, plainBlock } from '@study/contracts';
 import type { Block, Document, Inline } from '@study/contracts';
 import { load } from 'cheerio';
 import { zipSync } from 'fflate';
 import { read, utils } from 'xlsx';
 import type { CellObject, WorkSheet } from 'xlsx';
 
+import * as featureErrors from '../errors.ts';
 import {
   DEFAULT_MAX_BYTES,
   checkAbort,
@@ -40,7 +41,7 @@ const richTextMarks = new Map<string, Mark>([
 
 function reserveXmlCells(xml: string, remaining: number) {
   for (const _cell of xml.matchAll(/<(?:\w+:)?c(?=[\s/>])/g)) {
-    if (--remaining < 0) throw new StudyError('invalid_input', 'Excel workbook has too many cells');
+    if (--remaining < 0) throw featureErrors.invalidInput('Excel workbook has too many cells');
   }
 
   return remaining;
@@ -56,7 +57,7 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
 
   try {
     if (zip.entryCount > maxArchiveEntries)
-      throw new StudyError('invalid_input', 'Excel archive has too many entries');
+      throw featureErrors.invalidInput('Excel archive has too many entries');
 
     for (;;) {
       checkAbort(signal);
@@ -68,12 +69,12 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
         continue;
 
       if (parts.has(entry.fileName))
-        throw new StudyError('invalid_input', 'Excel archive has duplicate parts');
+        throw featureErrors.invalidInput('Excel archive has duplicate parts');
 
       total += entry.uncompressedSize;
 
       if (total > maxExpandedBytes)
-        throw new StudyError('invalid_input', 'Excel archive exceeds the expanded size limit');
+        throw featureErrors.invalidInput('Excel archive exceeds the expanded size limit');
 
       const xml = await readZipXml(zip, entry, maxExpandedBytes, signal);
 
@@ -90,7 +91,7 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
     }
 
     if (!parts.has('[Content_Types].xml') || !parts.has('xl/workbook.xml'))
-      throw new StudyError('invalid_input', 'Excel workbook parts are missing');
+      throw featureErrors.invalidInput('Excel workbook parts are missing');
 
     return { archive: zipSync(Object.fromEntries(parts), { level: 0 }), largestPartCells };
   } finally {
@@ -146,12 +147,12 @@ function sheetRows(sheet: WorkSheet): Map<number, SheetRow> {
     if (key.startsWith('!')) continue;
 
     if (!/^[A-Z]{1,3}[1-9]\d{0,6}$/.test(key))
-      throw new StudyError('invalid_input', 'Excel worksheet has an invalid cell address');
+      throw featureErrors.invalidInput('Excel worksheet has an invalid cell address');
 
     const { r: row, c: column } = utils.decode_cell(key);
 
     if (row >= 1_048_576 || column >= 16_384)
-      throw new StudyError('invalid_input', 'Excel worksheet has an invalid cell address');
+      throw featureErrors.invalidInput('Excel worksheet has an invalid cell address');
 
     const cells = rows.get(row) ?? new Map<number, CellObject>();
 
@@ -176,7 +177,7 @@ function worksheetRow(row: SheetRow, width: number, budget: { text: number }) {
     budget.text -= text.length;
 
     if (budget.text < 0)
-      throw new StudyError('invalid_input', 'Excel workbook exceeds the extracted text limit');
+      throw featureErrors.invalidInput('Excel workbook exceeds the extracted text limit');
 
     return { header: false, paragraphs: [cellInlines(cell, text)] };
   });
@@ -193,7 +194,7 @@ function workbookBlocks(workbook: ReturnType<typeof read>, signal?: AbortSignal)
     checkAbort(signal);
     const sheet = Object.hasOwn(workbook.Sheets, name) ? workbook.Sheets[name] : undefined;
 
-    if (!sheet) throw new StudyError('invalid_input', 'Excel worksheet is missing');
+    if (!sheet) throw featureErrors.invalidInput('Excel worksheet is missing');
 
     blocks.push(plainBlock('heading', name, anchor()));
 
@@ -208,7 +209,7 @@ function workbookBlocks(workbook: ReturnType<typeof read>, signal?: AbortSignal)
     budget.cells -= width * rows.length;
 
     if (budget.rows < 0 || budget.cells < 0)
-      throw new StudyError('invalid_input', 'Excel workbook exceeds the worksheet size limit');
+      throw featureErrors.invalidInput('Excel workbook exceeds the worksheet size limit');
 
     const content = rows.map(([, row]) => {
       checkAbort(signal);
@@ -236,10 +237,10 @@ export async function decodeSpreadsheet(
     const { SheetNames } = read(archive, { type: 'array', bookSheets: true, sheets: [] });
 
     if (!SheetNames?.length || SheetNames.length > maxArchiveEntries)
-      throw new StudyError('invalid_input', 'Invalid number of Excel worksheets');
+      throw featureErrors.invalidInput('Invalid number of Excel worksheets');
 
     if (SheetNames.length * largestPartCells > maxCells)
-      throw new StudyError('invalid_input', 'Excel workbook exceeds the worksheet parsing budget');
+      throw featureErrors.invalidInput('Excel workbook exceeds the worksheet parsing budget');
 
     checkAbort(signal);
     const workbook = read(archive, {
@@ -251,7 +252,7 @@ export async function decodeSpreadsheet(
     });
 
     if (workbook.bookType !== 'xlsx' || !workbook.SheetNames.length)
-      throw new StudyError('invalid_input', 'Excel workbook has no worksheets');
+      throw featureErrors.invalidInput('Excel workbook has no worksheets');
 
     return document(workbookBlocks(workbook, signal), 'office', {
       omissions: ['formatting', 'embedded_media', 'layout']

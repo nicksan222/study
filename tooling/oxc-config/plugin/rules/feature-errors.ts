@@ -51,6 +51,18 @@ function isErrorConstructor(context: any, expression: ESTree.Node): boolean {
   );
 }
 
+function emptyErrorsModule(statements: readonly ESTree.Node[]): boolean {
+  const [statement] = statements;
+
+  return (
+    statements.length === 1 &&
+    statement?.type === 'ExportNamedDeclaration' &&
+    !statement.declaration &&
+    !statement.source &&
+    statement.specifiers.length === 0
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -78,6 +90,9 @@ export default defineRule({
     return {
       Program(node) {
         if (!ownsFactories) return;
+
+        // The resource schematic reserves the file before a feature has an error to declare.
+        if (emptyErrorsModule(node.body)) return;
 
         const declarations = node.body.filter(
           (statement) => statement.type !== 'ImportDeclaration'

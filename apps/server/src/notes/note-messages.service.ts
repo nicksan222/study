@@ -3,7 +3,6 @@ import {
   citedMarkers,
   notebookBodyCaptureKey,
   renumberCitations,
-  StudyError,
   validateCitations
 } from '@study/contracts';
 import type {
@@ -29,6 +28,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
@@ -43,13 +43,13 @@ function textOf(value: string, allowEmpty: boolean): string {
   const trimmed = value.trim();
 
   if ((!trimmed && !allowEmpty) || [...trimmed].length > 100_000)
-    throw new StudyError('invalid_input', 'invalid message text');
+    throw featureErrors.invalidInput('invalid message text');
 
   return trimmed;
 }
 
 function requireMessage(message: ChatMessage | null): ChatMessage {
-  if (!message) throw new StudyError('not_found', 'message not found');
+  if (!message) throw featureErrors.notFound('message not found');
 
   return message;
 }
@@ -60,7 +60,7 @@ function assertCaptureMatches(existing: ChatMessage, input: PostMessageInput) {
     existing.threadRoot !== (input.threadRoot ?? null) ||
     existing.versions[0]?.text !== input.text.trim()
   )
-    throw new StudyError('invalid_input', 'capture key already belongs to another note');
+    throw featureErrors.invalidInput('capture key already belongs to another note');
 }
 
 /**
@@ -147,16 +147,16 @@ export class NoteMessagesService {
       const message = requireMessage(this.repository.message(tx, input.messageId));
 
       if (message.role !== 'user')
-        throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
+        throw featureErrors.invalidInput('Only user notes have editable descriptions');
 
       if (noteDeleting(tx, message.noteId))
-        throw new StudyError('invalid_input', 'Note is being deleted');
+        throw featureErrors.invalidInput('Note is being deleted');
 
       const description = input.description?.trim() || null;
       const current = message.description ?? null;
 
       if (current !== input.expectedDescription && current !== description)
-        throw new StudyError('invalid_input', 'Message description changed');
+        throw featureErrors.invalidInput('Message description changed');
 
       this.repository.updateMessage(tx, message.id, { description });
       this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
@@ -190,8 +190,7 @@ export class NoteMessagesService {
       );
       const last = remaining.at(-1);
 
-      if (!last)
-        throw new StudyError('invalid_input', 'Delete the item to remove its final version');
+      if (!last) throw featureErrors.invalidInput('Delete the item to remove its final version');
 
       if (message.activeVersionId === version.id)
         this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
@@ -216,7 +215,7 @@ export class NoteMessagesService {
 
   messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
     return this.database.read((tx) => {
-      if (noteDeleting(tx, input.noteId)) throw new StudyError('not_found', 'Note is unavailable');
+      if (noteDeleting(tx, input.noteId)) throw featureErrors.notFound('Note is unavailable');
 
       const message = requireMessage(this.repository.message(tx, input.messageId));
 
@@ -224,7 +223,7 @@ export class NoteMessagesService {
         message.noteId !== input.noteId ||
         !message.versions.some((version) => version.id === input.versionId)
       )
-        throw new StudyError('not_found', 'message version not found');
+        throw featureErrors.notFound('message version not found');
 
       return { ...input, citations: this.repository.citations(tx, input.versionId) };
     });
@@ -234,7 +233,7 @@ export class NoteMessagesService {
     return this.database.transaction(changes, (tx) => {
       const message = requireMessage(this.repository.message(tx, input.messageId));
 
-      if (message.noteId !== noteId) throw new StudyError('not_found', 'message not found');
+      if (message.noteId !== noteId) throw featureErrors.notFound('message not found');
 
       return this.editInTransaction(tx, input);
     });
@@ -268,12 +267,12 @@ export class NoteMessagesService {
     const body = textOf(input.text, sourceIds.length > 0);
 
     if (new Set(sourceIds).size !== sourceIds.length)
-      throw new StudyError('invalid_input', 'duplicate attachment');
+      throw featureErrors.invalidInput('duplicate attachment');
 
     const attachments = sourceIds.map((id) => {
       const attachment = this.repository.attachment(tx, id);
 
-      if (!attachment) throw new StudyError('not_found', 'attachment not found');
+      if (!attachment) throw featureErrors.notFound('attachment not found');
 
       return attachment;
     });
@@ -314,7 +313,7 @@ export class NoteMessagesService {
 
   private assertThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): void {
     if (!this.repository.isThreadRoot(tx, noteId, threadRoot))
-      throw new StudyError('invalid_input', 'invalid thread root');
+      throw featureErrors.invalidInput('invalid thread root');
   }
 
   /** A repeated capture returns the message it created; a conflicting one is rejected. */
@@ -322,10 +321,10 @@ export class NoteMessagesService {
     if (input.captureKey === undefined) return null;
 
     if (input.captureKey === notebookBodyCaptureKey)
-      throw new StudyError('invalid_input', 'Capture key is reserved for the notebook body');
+      throw featureErrors.invalidInput('Capture key is reserved for the notebook body');
 
     if (input.requestReply !== false || (input.sourceIds?.length ?? 0) > 0)
-      throw new StudyError('invalid_input', 'capture keys require a text-only note');
+      throw featureErrors.invalidInput('capture keys require a text-only note');
 
     const id = this.repository.capturedMessage(tx, input.noteId, input.captureKey);
 
@@ -345,7 +344,7 @@ export class NoteMessagesService {
       input.expectedActiveVersionId !== undefined &&
       message.activeVersionId !== input.expectedActiveVersionId
     )
-      throw new StudyError('invalid_input', 'active message version changed');
+      throw featureErrors.invalidInput('active message version changed');
 
     const edited = textOf(input.text, false);
     const markers = citedMarkers(edited);
@@ -394,7 +393,7 @@ export class NoteMessagesService {
         (allowFailedConversion && version.status === 'failed' && version.origin === 'convert')
       )
     )
-      throw new StudyError('invalid_input', 'Invalid message version');
+      throw featureErrors.invalidInput('Invalid message version');
 
     return { message, version };
   }

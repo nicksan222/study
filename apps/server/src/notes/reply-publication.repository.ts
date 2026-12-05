@@ -1,9 +1,4 @@
-import {
-  anchorSchema,
-  StudyError,
-  selectionReferenceKey,
-  replySnapshotSchema
-} from '@study/contracts';
+import { anchorSchema, selectionReferenceKey, replySnapshotSchema } from '@study/contracts';
 import type { PublishReplyInput, RunPreferences, RunSelectionContext } from '@study/contracts';
 import { z } from 'zod';
 
@@ -23,6 +18,7 @@ import {
   sql
 } from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import {
   allowsLiteralReferences,
   answerPublicationText,
@@ -89,7 +85,7 @@ export function publishReply(
   input: PublishReplyInput & { language: RunPreferences['language'] }
 ) {
   const invalid = (): never => {
-    throw new StudyError('invalid_input', 'invalid reply publication');
+    throw featureErrors.invalidInput('invalid reply publication');
   };
 
   function assertCitation(citation: (typeof input.citations)[number], markers: Set<number>) {

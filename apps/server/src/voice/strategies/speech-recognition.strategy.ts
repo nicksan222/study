@@ -1,8 +1,8 @@
-import { StudyError } from '@study/contracts';
 import type { VoiceModel } from '@study/contracts';
 
 import type { SpeechInput } from '../../core/speech/speech.service.ts';
 import type { VoiceModelsService } from '../../core/speech/voice-models.service.ts';
+import * as featureErrors from '../errors.ts';
 import { parakeetStrategy } from './parakeet.strategy.ts';
 
 export type SpeechRecognitionAsset = Parameters<VoiceModelsService['model']>[1][number];
@@ -30,10 +30,10 @@ for (const strategy of speechRecognitionStrategies) {
   const { id } = strategy.model;
 
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
-    throw new StudyError('invalid_input', 'Speech model identifiers must be lowercase slugs');
+    throw featureErrors.invalidInput('Speech model identifiers must be lowercase slugs');
 
   if (strategiesById.has(id))
-    throw new StudyError('invalid_input', 'Speech model identifiers must be unique');
+    throw featureErrors.invalidInput('Speech model identifiers must be unique');
 
   strategiesById.set(id, strategy);
 }
@@ -43,7 +43,7 @@ export function selectSpeechRecognitionStrategy(
 ): SpeechRecognitionStrategy {
   const strategy = strategiesById.get(modelId);
 
-  if (!strategy) throw new StudyError('invalid_input', 'Speech model is not registered');
+  if (!strategy) throw featureErrors.invalidInput('Speech model is not registered');
 
   return strategy;
 }

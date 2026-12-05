@@ -16,6 +16,7 @@ import { decoderPath } from '../decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../decoders/common.decoder.ts';
 import { fetchLink } from '../decoders/link.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
+import * as featureErrors from '../errors.ts';
 import { SourceConversionService } from '../source-conversion.service.ts';
 import type { ConversionContext } from '../source-conversion.service.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
@@ -68,7 +69,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
 
           if (snapshot.kind !== 'link') return null;
 
-          if (snapshot.uri === null) throw new StudyError('invalid_input', 'Link has no URI');
+          if (snapshot.uri === null) throw featureErrors.invalidInput('Link has no URI');
 
           const page = await fetchLink(snapshot.uri, {
             maxBytes: DEFAULT_MAX_BYTES,
@@ -174,8 +175,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
 
       if (input.kind !== 'pdf') return this.conversion.transcribeImage(input, context);
 
-      if (strategy === null)
-        throw new StudyError('config', 'PDF conversion strategy is unavailable');
+      if (strategy === null) throw featureErrors.invalidConfiguration();
 
       return this.conversion.convertDocument(
         strategy,
@@ -219,7 +219,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
       throw orStudyError('internal', 'Source decoding failed')(cause);
     }
 
-    throw new StudyError('unsupported', 'Source type cannot be processed');
+    throw featureErrors.unsupported('Source type cannot be processed');
   }
 }
 
@@ -273,7 +273,7 @@ export async function settle(
       }
     });
 
-  throw new StudyError(published.kind, published.message);
+  throw featureErrors.fromFailure(published.kind, published.message);
 }
 
 /** Fails with `invalid_input` unless the event still names the source's current request. */
@@ -289,5 +289,5 @@ export function assertCurrent(
     state.requestId !== event.requestId ||
     (documentId !== undefined && String(state.documentId) !== documentId)
   )
-    throw new StudyError('invalid_input', 'Source processing is stale');
+    throw featureErrors.invalidInput('Source processing is stale');
 }

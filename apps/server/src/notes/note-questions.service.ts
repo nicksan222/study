@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, StudyError } from '@study/contracts';
+import { NoteMode } from '@study/contracts';
 import type {
   ChatMessage,
   QuestionClassification,
@@ -11,6 +11,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { QuestionVersion } from './note-authoring.repository.ts';
 import type { QuestionSnapshot } from './notes.service.ts';
@@ -110,7 +111,7 @@ export class NoteQuestionsService {
   private current(tx: Transaction, input: QuestionVersionInput): QuestionVersion {
     const found = this.repository.questionVersion(tx, input);
 
-    if (!found) throw new StudyError('invalid_input', 'Question version is unavailable');
+    if (!found) throw featureErrors.invalidInput('Question version is unavailable');
 
     return found;
   }

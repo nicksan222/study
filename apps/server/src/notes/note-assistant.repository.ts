@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, StudyError } from '@study/contracts';
+import { NoteMode } from '@study/contracts';
 import type {
   AssistantChatsInput,
   AssistantMemory,
@@ -31,6 +31,7 @@ import {
   sql
 } from '../core/database/index.ts';
 import type { SQL } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 import { decodeJson } from './support/assistant-json.ts';
 
 /** Turns read at once when choosing the prefix to compact. */
@@ -197,7 +198,7 @@ export class NoteAssistantRepository {
       .where(and(eq(messages.id, input.throughMessageId), eq(messages.note_id, input.noteId)))
       .get();
 
-    if (!boundary) throw new StudyError('invalid_input', 'Memory boundary is outside the note');
+    if (!boundary) throw featureErrors.invalidInput('Memory boundary is outside the note');
 
     const values = {
       note_id: input.noteId,
@@ -231,7 +232,7 @@ export class NoteAssistantRepository {
 
     const row = tx.orm.select().from(assistant_tool_receipts).where(this.key(input)).get();
 
-    if (!row) throw new StudyError('internal', 'Tool intent was not retained');
+    if (!row) throw featureErrors.internalFailure('Tool intent was not retained');
 
     return row.result === null
       ? { input: decodeJson(row.input) }
@@ -246,7 +247,7 @@ export class NoteAssistantRepository {
       .returning()
       .get();
 
-    if (row?.result == null) throw new StudyError('internal', 'Tool intent is unavailable');
+    if (row?.result == null) throw featureErrors.internalFailure('Tool intent is unavailable');
 
     return decodeJson(row.result);
   }

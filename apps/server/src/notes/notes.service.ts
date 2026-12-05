@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { NoteMode as NoteModes, StudyError } from '@study/contracts';
+import { NoteMode as NoteModes } from '@study/contracts';
 import type {
   AttachMaterialInput,
   ApplyProposalInput,
@@ -106,6 +106,7 @@ import type { TransformRetry } from '../pages/pages.service.ts';
 import { RecordingsService } from '../recordings/recordings.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
@@ -189,14 +190,13 @@ function archivedLinks<T extends { id: bigint; archivedAt: bigint | null }>(
 }
 
 function failWith(kind: ErrorKind, message: string): never {
-  throw new StudyError(kind, message);
+  throw featureErrors.fromFailure(kind, message);
 }
 
 function noteTitle(value: string): string {
   const title = value.trim();
 
-  if (!title || [...title].length > 200)
-    throw new StudyError('invalid_input', 'invalid note title');
+  if (!title || [...title].length > 200) throw featureErrors.invalidInput('invalid note title');
 
   return title;
 }
@@ -299,7 +299,7 @@ export class NotesService {
 
   private createNote(tx: Transaction, input: NewNote): Note {
     if (input.project !== undefined && !this.repository.projectExists(tx, input.project))
-      throw new StudyError('not_found', 'Collection not found');
+      throw featureErrors.notFound('Collection not found');
 
     const timestamp = this.clock.unixSeconds();
 
@@ -326,12 +326,12 @@ export class NotesService {
 
   private requireNotebook(tx: Transaction, id: NoteId): void {
     if (this.repository.mode(tx, id) !== NoteModes.Notebook)
-      throw new StudyError('not_found', 'Notebook note not found');
+      throw featureErrors.notFound('Notebook note not found');
   }
 
   private assertAvailable(tx: Transaction, id: NoteId): void {
     if (!this.repository.find(tx, id) || noteDeleting(tx, id))
-      throw new StudyError('not_found', 'Note is unavailable');
+      throw featureErrors.notFound('Note is unavailable');
   }
 
   body(input: NoteBodyInput): NoteBody {
@@ -415,7 +415,7 @@ export class NotesService {
       const timestamp = this.clock.unixSeconds();
 
       if (input.target.kind !== 'message')
-        throw new StudyError('unsupported', 'Archiving pages and sources is unsupported');
+        throw featureErrors.unsupported('Archiving pages and sources is unsupported');
 
       if (
         !this.repository.setMessageArchived(
@@ -425,7 +425,7 @@ export class NotesService {
           input.archived ? timestamp : null
         )
       )
-        throw new StudyError('not_found', 'Note item is unavailable');
+        throw featureErrors.notFound('Note item is unavailable');
 
       this.repository.bumpArchiveRevisions(tx, input.noteId, timestamp);
     });
@@ -442,7 +442,7 @@ export class NotesService {
       const current = requireSelection(this.repository.selection(tx, input.noteId));
 
       if (current.revision !== input.expectedRevision)
-        throw new StudyError('invalid_input', 'Note selection changed');
+        throw featureErrors.invalidInput('Note selection changed');
 
       const next = { revision: current.revision + 1n, targets: input.targets };
 
@@ -476,7 +476,7 @@ export class NotesService {
     const initial = input.initialMessage;
 
     if (initial?.notebookBody && (!initial.text.trim() || (initial.sourceIds?.length ?? 0) > 0))
-      throw new StudyError('invalid_input', 'An initial notebook body requires text only');
+      throw featureErrors.invalidInput('An initial notebook body requires text only');
 
     return this.database.transaction(changes, (tx) => {
       const note = this.createNote(tx, {

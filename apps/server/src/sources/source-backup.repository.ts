@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { decodeBlockContent, StudyError } from '@study/contracts';
+import { decodeBlockContent } from '@study/contracts';
 
 import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
 import type { BackupHooks } from '../core/backups/backup-participant.decorator.ts';
@@ -13,6 +13,7 @@ import {
   source_snapshots,
   sources
 } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 import { sameBytes, sha256, SourcesRepository } from './sources.repository.ts';
 
 /** Verifies that every source in a detached backup retains its original and revision assets. */
@@ -90,5 +91,5 @@ export class SourceBackupRepository implements BackupHooks {
 }
 
 function invalidBackupAssets(): never {
-  throw new StudyError('invalid_input', 'Backup assets are incomplete');
+  throw featureErrors.invalidInput('Backup assets are incomplete');
 }

@@ -1,5 +1,6 @@
 import { StudyError } from '@study/contracts';
 
+import * as featureErrors from '../errors.ts';
 import { orStudyError } from './common.decoder.ts';
 
 export interface FetchedLink {
@@ -30,21 +31,18 @@ export function validateLink(address: string): string {
     // Reported below with the same message as an unsupported scheme.
   }
 
-  throw new StudyError(
-    'invalid_input',
-    'Only HTTP and HTTPS URLs without credentials are supported'
-  );
+  throw featureErrors.invalidInput('Only HTTP and HTTPS URLs without credentials are supported');
 }
 
 function statusFailure(status: number): StudyError {
-  return new StudyError(
+  return featureErrors.fromFailure(
     status === 429 ? 'rate_limited' : status >= 500 ? 'transient' : 'invalid_input',
     `Page request failed with HTTP ${status}`
   );
 }
 
 function tooLarge(): StudyError {
-  return new StudyError('invalid_input', 'Page exceeds the size limit');
+  return featureErrors.invalidInput('Page exceeds the size limit');
 }
 
 async function discard(response: Response): Promise<void> {
@@ -81,7 +79,7 @@ function redirectTarget(response: Response, from: URL, remaining: number): URL {
   const location = response.headers.get('location');
 
   if (!location || remaining <= 0)
-    throw new StudyError('invalid_input', 'Invalid or excessive redirects');
+    throw featureErrors.invalidInput('Invalid or excessive redirects');
 
   return new URL(validateLink(new URL(location, from).href));
 }
@@ -137,10 +135,10 @@ export async function fetchLink(
     return await followRedirects(address, options, signal);
   } catch (cause) {
     if (timeout.aborted && !options.signal?.aborted)
-      throw new StudyError('transient', 'HTTP request timed out', { cause });
+      throw featureErrors.temporarilyUnavailable({ cause });
 
     if (options.signal?.aborted)
-      throw new StudyError('cancelled', 'HTTP request was cancelled', { cause });
+      throw featureErrors.cancelled('HTTP request was cancelled', { cause });
 
     throw orStudyError('transient', 'HTTP request failed')(cause);
   }

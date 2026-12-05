@@ -1,10 +1,11 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { correctBlockText, sourceCorrectionWorkflow, StudyError } from '@study/contracts';
+import { correctBlockText, sourceCorrectionWorkflow } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
+import * as featureErrors from '../errors.ts';
 import { SourcesService } from '../sources.service.ts';
 import { assertCurrent, encodeDocument, settle } from './source-ingestion.workflow.ts';
 
@@ -27,7 +28,7 @@ export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, str
           const block = document.blocks[event.ordinal];
 
           if (block?.text !== event.before)
-            throw new StudyError('invalid_input', 'Source block is stale');
+            throw featureErrors.invalidInput('Source block is stale');
 
           return encodeDocument({
             ...document,

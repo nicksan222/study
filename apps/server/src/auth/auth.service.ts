@@ -21,6 +21,7 @@ import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { AuthRepository } from './auth.repository.ts';
+import * as featureErrors from './errors.ts';
 
 export interface PublicAccount {
   readonly subject: string;
@@ -39,7 +40,7 @@ const changes = ['auth'] as const;
 /** OpenAI asks for the browser step to finish within five minutes. */
 const signInTimeoutMs = 300_000;
 
-const cancelled = () => new StudyError('cancelled', 'Sign-in cancelled');
+const cancelled = () => featureErrors.cancelled();
 
 const same = (a: Account, b: Account) =>
   a.subject === b.subject &&
@@ -64,13 +65,13 @@ const aiProviders = [
 
 function requireAiProvider(id: string): void {
   if (!aiProviders.some((provider) => provider.id === id))
-    throw new StudyError('invalid_input', 'Unknown AI provider');
+    throw featureErrors.invalidInput('Unknown AI provider');
 }
 
 function signInFailure(error: unknown): StudyError {
   return error instanceof StudyError
     ? error
-    : new StudyError('auth', 'ChatGPT sign-in failed', { cause: error });
+    : featureErrors.authenticationFailed('ChatGPT sign-in failed', { cause: error });
 }
 
 /**
@@ -116,7 +117,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     requireAiProvider(provider);
     const key = this.database.read((tx) => this.repository.apiKeys(tx))[provider];
 
-    if (!key) throw new StudyError('auth', 'AI provider API key is missing');
+    if (!key) throw featureErrors.authenticationFailed('AI provider API key is missing');
 
     return key;
   }
@@ -179,9 +180,9 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     const attempt = this.active;
 
     if (!attempt || attempt.id !== attemptId)
-      throw new StudyError('invalid_input', 'Unknown sign-in attempt');
+      throw featureErrors.invalidInput('Unknown sign-in attempt');
 
-    if (attempt.finishing) throw new StudyError('invalid_input', 'Sign-in is already finishing');
+    if (attempt.finishing) throw featureErrors.invalidInput('Sign-in is already finishing');
 
     attempt.finishing = true;
 
@@ -214,7 +215,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
   }
 
   signOut(): void {
-    if (this.closing) throw new StudyError('invalid_input', 'Auth transition in progress');
+    if (this.closing) throw featureErrors.invalidInput('Auth transition in progress');
 
     this.cancel();
     this.database.transaction(changes, (tx) => this.repository.deleteAccount(tx));
@@ -255,7 +256,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
       if (saved && same(saved, next)) return;
 
       if (!saved || !same(saved, previous))
-        throw new StudyError('invalid_input', 'Sign-in changed during refresh');
+        throw featureErrors.invalidInput('Sign-in changed during refresh');
 
       this.repository.saveAccount(tx, next);
     });

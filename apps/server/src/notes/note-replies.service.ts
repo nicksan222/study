@@ -30,6 +30,7 @@ import { WorkflowRetirementService } from '../core/workflows/workflow-retirement
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourceConversionService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
@@ -114,7 +115,7 @@ export class NoteRepliesService {
     const message = this.repository.message(tx, id);
 
     if (!message || noteDeleting(tx, message.noteId))
-      throw new StudyError('not_found', 'Message is unavailable');
+      throw featureErrors.notFound('Message is unavailable');
 
     return message;
   }
@@ -128,7 +129,7 @@ export class NoteRepliesService {
         continue;
       }
 
-      throw new StudyError('invalid_input', 'Note already has a pending version');
+      throw featureErrors.invalidInput('Note already has a pending version');
     }
   }
 
@@ -239,8 +240,7 @@ export class NoteRepliesService {
     if (previous) {
       const question = previous.messages.find((m) => m.messageId === previous.throughMessageId);
 
-      if (question?.role !== 'user')
-        throw new StudyError('not_found', 'Captured Ask is unavailable');
+      if (question?.role !== 'user') throw featureErrors.notFound('Captured Ask is unavailable');
 
       return {
         ...this.replay(tx, previous.requestId),
@@ -251,10 +251,10 @@ export class NoteRepliesService {
 
     const selection = this.repository.selection(tx, input.noteId);
 
-    if (!selection) throw new StudyError('not_found', 'Note is unavailable');
+    if (!selection) throw featureErrors.notFound('Note is unavailable');
 
     if (selection.revision !== input.expectedSelectionRevision)
-      throw new StudyError('invalid_input', 'Note selection changed');
+      throw featureErrors.invalidInput('Note selection changed');
 
     this.prepare(tx, input.noteId);
     const question = post();
@@ -267,7 +267,7 @@ export class NoteRepliesService {
 
   setMessageKind(tx: Transaction, input: SetMessageKindInput) {
     if (!this.authoring.questionVersion(tx, input))
-      throw new StudyError('invalid_input', 'Question version is unavailable');
+      throw featureErrors.invalidInput('Question version is unavailable');
 
     this.authoring.classifyQuestion(tx, input, 'manual');
 
@@ -283,7 +283,7 @@ export class NoteRepliesService {
       current?.row.question_kind !== 'question' ||
       current.row.question_version_id !== input.expectedActiveVersionId
     )
-      throw new StudyError('invalid_input', 'Message is not a question');
+      throw featureErrors.invalidInput('Message is not a question');
 
     const retained = answerForVersion(tx, input.expectedActiveVersionId);
 
@@ -329,7 +329,7 @@ export class NoteRepliesService {
       question.messageId !== input.messageId ||
       question.versionId !== input.expectedActiveVersionId
     )
-      throw new StudyError('invalid_input', 'Question context changed');
+      throw featureErrors.invalidInput('Question context changed');
 
     return this.create(
       tx,
@@ -356,7 +356,7 @@ export class NoteRepliesService {
     const instruction = input.origin === 'answer' ? null : input.instruction?.trim() || null;
 
     if (input.origin === 'instruction' && !instruction)
-      throw new StudyError('invalid_input', 'Invalid instruction');
+      throw featureErrors.invalidInput('Invalid instruction');
 
     const context = this.context.captureContext(
       tx,
@@ -384,7 +384,7 @@ export class NoteRepliesService {
     const strategy = this.conversion.conversionStrategy(input.strategyId);
 
     if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
-      throw new StudyError('invalid_input', 'No convertible content');
+      throw featureErrors.invalidInput('No convertible content');
 
     const saved = retainedConversion(tx, input);
 
@@ -394,7 +394,7 @@ export class NoteRepliesService {
       message.activeVersionId !== input.expectedActiveVersionId ||
       message.versions.some((v) => v.status === 'pending' || v.status === 'writing')
     )
-      throw new StudyError('invalid_input', 'Conversion target changed');
+      throw featureErrors.invalidInput('Conversion target changed');
 
     if (saved) {
       setConversionStatus(tx, saved.receipt.versionId, 'pending');
@@ -449,7 +449,7 @@ export class NoteRepliesService {
   replyVersion(tx: Transaction, input: ReplyVersionInput): ReplyVersion {
     const version = versionForTarget(tx, input);
 
-    if (!version) throw new StudyError('not_found', 'Message version is unavailable');
+    if (!version) throw featureErrors.notFound('Message version is unavailable');
 
     if (['typed', 'edited'].includes(version.origin)) return { state: 'manual' };
 
@@ -514,7 +514,7 @@ export class NoteRepliesService {
       target.id !== input.messageId ||
       !generationMatches(version, result, target.role)
     )
-      throw new StudyError('invalid_input', 'Invalid reply target');
+      throw featureErrors.invalidInput('Invalid reply target');
 
     discardPending(tx, target, version);
 
@@ -535,7 +535,7 @@ export class NoteRepliesService {
       });
 
       if (current?.row.question_kind !== 'question')
-        throw new StudyError('invalid_input', 'Question classification changed');
+        throw featureErrors.invalidInput('Question classification changed');
     }
   }
 

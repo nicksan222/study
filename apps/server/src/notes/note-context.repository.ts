@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, StudyError } from '@study/contracts';
+import { NoteMode } from '@study/contracts';
 import type {
   MessageId,
   NoteId,
@@ -34,6 +34,7 @@ import {
   pages,
   sql
 } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 import { activeMessageCondition, selectedMessages } from './notes.repository.ts';
 
 type ContextRow = typeof note_run_contexts.$inferSelect;
@@ -59,7 +60,7 @@ export class NoteContextRepository {
   note(tx: Transaction, id: NoteId) {
     const row = tx.orm.select().from(notes).where(eq(notes.id, id)).get();
 
-    if (!row) throw new StudyError('not_found', 'Note is unavailable');
+    if (!row) throw featureErrors.notFound('Note is unavailable');
 
     return row;
   }
@@ -268,12 +269,12 @@ export class NoteContextRepository {
 
     for (const { message, version } of rows) {
       if (!version || version.status !== 'complete')
-        throw new StudyError('invalid_input', 'note has an unfinished message');
+        throw featureErrors.invalidInput('note has an unfinished message');
 
       if (version.text.length > remaining) {
         if (bounded && history.length > 0) break;
 
-        throw new StudyError('not_enough', 'Active note messages exceed the context limit');
+        throw featureErrors.notEnough('Active note messages exceed the context limit');
       }
 
       remaining -= version.text.length;
@@ -286,7 +287,7 @@ export class NoteContextRepository {
     }
 
     if (!history.length && !allowEmpty)
-      throw new StudyError('invalid_input', 'note has no complete messages');
+      throw featureErrors.invalidInput('note has no complete messages');
 
     return history.reverse();
   }
@@ -347,7 +348,7 @@ export class NoteContextRepository {
       .get();
 
     if (!row?.version || row.version.status !== 'complete')
-      throw new StudyError('invalid_input', 'thread root is unavailable');
+      throw featureErrors.invalidInput('thread root is unavailable');
 
     return {
       messageId: row.message.id,

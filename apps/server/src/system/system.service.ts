@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   AcceptRestoreInput,
   BackupId,
@@ -19,6 +18,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { ChangeStreamService } from '../core/live/change-stream.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
+import * as featureErrors from './errors.ts';
 import { SystemRepository } from './system.repository.ts';
 
 const allKinds = [
@@ -98,11 +98,11 @@ export class SystemService {
   /** The workflow worker runs for the whole life of the process; starting it again does nothing. */
   startWorkers(): void {
     if (!this.workersRunning())
-      throw new StudyError('unsupported', 'Workers are disabled for this process');
+      throw featureErrors.unsupported('Workers are disabled for this process');
   }
 
   stopWorkers(): void {
-    throw new StudyError('unsupported', 'Workers run for the whole life of the process');
+    throw featureErrors.unsupported('Workers run for the whole life of the process');
   }
 
   backupScope(tx: Transaction): BackupScope {

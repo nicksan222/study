@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   SourceDeletionPreview,
   SourceHistoryInput,
@@ -13,6 +12,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import * as featureErrors from './errors.ts';
 import { SourceRetirementRepository } from './source-retirement.repository.ts';
 
 const publicationEvents: WorkflowEventType[] = [
@@ -43,10 +43,10 @@ export class SourceRetirementService {
       const preview = this.repository.historyPreview(tx, input);
 
       if (preview.token !== input.token)
-        throw new StudyError('invalid_input', 'Source history preview changed');
+        throw featureErrors.invalidInput('Source history preview changed');
 
       if (preview.blockedSnapshotIds.length)
-        throw new StudyError('invalid_input', 'Exact evidence retains source extraction history');
+        throw featureErrors.invalidInput('Exact evidence retains source extraction history');
 
       const snapshotIds = preview.candidates.map((item) => item.snapshotId);
       const correlations = this.repository.extractionCorrelations(tx, input.sourceId, snapshotIds);

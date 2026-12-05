@@ -9,6 +9,7 @@ import { AgentProgressService } from '../../core/workflows/agent-progress.servic
 import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
 import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
+import * as featureErrors from '../errors.ts';
 import { NoteReplyGenerationService } from '../note-reply-generation.service.ts';
 import { NotesService } from '../notes.service.ts';
 import { replyAttachmentChanged } from '../reply-attachments-wake.service.ts';
@@ -30,7 +31,7 @@ function verifyEvent(snapshot: ReplySnapshot, event: ReplyEvent): void {
     snapshot.requestId !== event.requestId ||
     operation !== event.operation
   )
-    throw new StudyError('invalid_input', 'Reply event identity mismatch');
+    throw featureErrors.invalidInput('Reply event identity mismatch');
 }
 
 /** Generates from captured note content and commits once while the publication attempt owns it. */
@@ -51,7 +52,7 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     const event = eventOf(input);
 
     if (event.type !== 'NoteGenerationRequested' || event.requestId !== event.correlationId)
-      throw new StudyError('invalid_input', 'Reply event identity mismatch');
+      throw featureErrors.invalidInput('Reply event identity mismatch');
 
     const request = { requestId: event.requestId };
     const attachments = await this.awaitAttachments(ctx, request);
@@ -177,6 +178,6 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
       }
     });
 
-    throw new StudyError(failure.kind, failure.message);
+    throw featureErrors.fromFailure(failure.kind, failure.message);
   }
 }

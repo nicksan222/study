@@ -26,17 +26,25 @@ export function main(options: ResourceOptions): Rule {
   const location = { name, path, sourceRoot };
   const provider = { ...location, format, spec: false };
   const feature = strings.dasherize(name);
+  const featureFolder = join(normalize(sourceRoot ?? 'src'), feature);
 
   return chain([
     externalSchematic('@nestjs/schematics', 'module', { ...location, format, skipImport }),
     externalSchematic('@nestjs/schematics', 'service', provider),
     externalSchematic('@nestjs/schematics', 'controller', provider),
     schematic('repository', location),
+    (tree) => {
+      const errors = join(featureFolder, 'errors.ts');
+
+      if (!tree.exists(errors)) tree.create(errors, 'export {};\n');
+
+      return tree;
+    },
     spec
       ? mergeWith(
           apply(url('./files'), [
             applyTemplates({ ...strings, name: feature, specFileSuffix: specFileSuffix ?? 'spec' }),
-            move(join(normalize(sourceRoot ?? 'src'), feature))
+            move(featureFolder)
           ])
         )
       : noop()

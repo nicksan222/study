@@ -1,13 +1,13 @@
 /** @file Content-free ownership needed to resume exact cleanup after restart. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { eq, inArray } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import * as featureErrors from './errors.ts';
 
 @Injectable()
 export class MaterialDeletionOwnershipRepository {
@@ -64,7 +64,7 @@ export class MaterialDeletionOwnershipRepository {
         .get();
 
       if (prior && prior.deletion_id !== deletionId)
-        throw new StudyError('invalid_input', 'Deletion overlaps private cleanup ownership');
+        throw featureErrors.invalidInput('Deletion overlaps private cleanup ownership');
 
       // Kind is first-claim provenance; the correlation has one global owner.
       // Each participant resolves its own persisted rows under that owner.

@@ -1,4 +1,4 @@
-import { StudyError } from '@study/contracts';
+import * as featureErrors from '../errors.ts';
 
 /** Recordings are 16 kHz mono PCM16 and last at most one hour. */
 export const MAX_RECORDING_SAMPLES = 16_000 * 60 * 60;
@@ -18,15 +18,15 @@ export function encodeRecordingWav(chunks: readonly Uint8Array[]): Uint8Array {
 
   for (const chunk of chunks) {
     if (chunk.byteLength === 0 || chunk.byteLength % 2 !== 0)
-      throw new StudyError('invalid_input', 'Recording PCM is invalid');
+      throw featureErrors.invalidInput('Recording PCM is invalid');
 
     size += chunk.byteLength;
 
     if (size > MAX_RECORDING_SAMPLES * 2)
-      throw new StudyError('invalid_input', 'Recording is too large');
+      throw featureErrors.invalidInput('Recording is too large');
   }
 
-  if (size === 0) throw new StudyError('invalid_input', 'Recording is empty');
+  if (size === 0) throw featureErrors.invalidInput('Recording is empty');
 
   const wav = new Uint8Array(44 + size);
   const header = new DataView(wav.buffer);

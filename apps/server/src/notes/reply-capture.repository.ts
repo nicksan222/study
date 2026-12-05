@@ -9,7 +9,6 @@ import type {
   ReplySnapshot,
   RunSelectionContext
 } from '@study/contracts';
-import { StudyError } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
@@ -27,6 +26,7 @@ import {
   sql
 } from '../core/database/index.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { attachmentDocument, retainReplySources } from './reply-attachments.repository.ts';
 import { isAnswerTarget, keepsOriginalSelection } from './reply-identity.repository.ts';
@@ -70,10 +70,10 @@ function assertSnapshotTarget(
   existing: MessageRow | undefined
 ) {
   if (target && (!existing || existing.note_id !== noteId))
-    throw new StudyError('not_found', 'message not found');
+    throw featureErrors.notFound('message not found');
 
   if (target?.origin === 'answer' && !isAnswerTarget(existing, target.questionVersionId))
-    throw new StudyError('invalid_input', 'reanswer target must be an assistant reply');
+    throw featureErrors.invalidInput('reanswer target must be an assistant reply');
 }
 
 /** Creates and pins the captured history, reply target and pending generation in one transaction. */
@@ -131,7 +131,7 @@ export class ReplyCaptureRepository {
   ): Destination {
     const note = tx.orm.select().from(notes).where(eq(notes.id, noteId)).get();
 
-    if (!note) throw new StudyError('not_found', 'Note is unavailable');
+    if (!note) throw featureErrors.notFound('Note is unavailable');
 
     const existing =
       target && tx.orm.select().from(messages).where(eq(messages.id, target.messageId)).get();
@@ -139,7 +139,7 @@ export class ReplyCaptureRepository {
     const threadRoot = existing?.thread_root ?? requestedThread;
 
     if (threadRoot != null && !this.repository.isThreadRoot(tx, note.id, threadRoot))
-      throw new StudyError('invalid_input', 'invalid thread root');
+      throw featureErrors.invalidInput('invalid thread root');
 
     assertSnapshotTarget(note.id, target, existing);
 
@@ -205,7 +205,7 @@ export class ReplyCaptureRepository {
             .get();
 
     if (!existing || !version || version.status !== 'complete')
-      throw new StudyError('invalid_input', 'Conversion input is unavailable');
+      throw featureErrors.invalidInput('Conversion input is unavailable');
 
     return [
       { messageId: existing.id, versionId: version.id, role: existing.role, text: version.text }
@@ -225,16 +225,12 @@ export class ReplyCaptureRepository {
       part: typeof message_parts.$inferSelect,
       messageId: typeof messages.$inferSelect.id
     ) {
-      if (part.source_id === null)
-        throw new StudyError('invalid_input', 'attachment is unavailable');
+      if (part.source_id === null) throw featureErrors.invalidInput('attachment is unavailable');
 
       const source = tx.orm.select().from(sources).where(eq(sources.id, part.source_id)).get();
 
       if (!source)
-        throw new StudyError(
-          'invalid_input',
-          'attachment belongs to another project or is unavailable'
-        );
+        throw featureErrors.invalidInput('attachment belongs to another project or is unavailable');
 
       const processing = tx.orm
         .select()
@@ -245,8 +241,7 @@ export class ReplyCaptureRepository {
       const document = attachmentDocument(tx, processing, source.id);
 
       if (!processing || !document || processing.published_request_id !== processing.request_id) {
-        if (!processing)
-          throw new StudyError('invalid_input', 'attachment processing is unavailable');
+        if (!processing) throw featureErrors.invalidInput('attachment processing is unavailable');
 
         pendingAttachments.push({
           messageId,
@@ -294,7 +289,7 @@ export class ReplyCaptureRepository {
       totalAttachments += parts.length;
 
       if (parts.length > 20 || totalAttachments > 50)
-        throw new StudyError('invalid_input', 'reply context has too many attachments');
+        throw featureErrors.invalidInput('reply context has too many attachments');
 
       const selectedParts =
         threadRoot != null && !target?.conversion && message === captured[0]

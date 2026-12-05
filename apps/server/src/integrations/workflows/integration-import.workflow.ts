@@ -6,6 +6,7 @@ import type { ErrorKind, IntegrationImport } from '@study/contracts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
+import * as featureErrors from '../errors.ts';
 import { IntegrationsService } from '../integrations.service.ts';
 
 /**
@@ -63,7 +64,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         outcome(() => work({ instanceId: ctx.workflowId, step: name, attempt: step.attempt }))
       );
 
-      if (!result.ok) throw new StudyError(result.kind, result.message);
+      if (!result.ok) throw featureErrors.fromFailure(result.kind, result.message);
 
       return result.pending;
     };
@@ -106,7 +107,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         return true;
       });
 
-      throw new StudyError(errorKind, 'Integration import failed', { cause: error });
+      throw featureErrors.fromFailure(errorKind, 'Integration import failed', { cause: error });
     }
   }
 }

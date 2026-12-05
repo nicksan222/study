@@ -1,4 +1,5 @@
 import { buildStoragePolicy } from './build-storage-policy.ts';
+import { featureOf } from './plugin/application-layout.ts';
 import { dependencyIdentity, workspaceArchitecture } from './workspace-architecture.ts';
 import type { WorkspaceManifest } from './workspace-architecture.ts';
 
@@ -22,6 +23,19 @@ manifests['.'] = manifest;
 manifests.tooling = await Bun.file(new URL('tooling/package.json', root)).json();
 
 const issues = workspaceArchitecture(manifests);
+
+const serverSource = new URL('apps/server/src/', root);
+
+for await (const path of new Bun.Glob('*/*.module.ts').scan({
+  cwd: Bun.fileURLToPath(serverSource)
+})) {
+  const feature = featureOf(path);
+
+  if (feature && !(await Bun.file(new URL(`${feature}/errors.ts`, serverSource)).exists()))
+    issues.push(
+      `Server feature ${feature} must have an errors.ts file. Generate new features with nest generate resource.`
+    );
+}
 
 const cargo = Bun.TOML.parse(await Bun.file(new URL('.cargo/config.toml', root)).text()) as {
   build?: { 'target-dir'?: unknown };

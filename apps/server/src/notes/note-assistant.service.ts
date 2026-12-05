@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { assistantContextBudget, NoteMode, StudyError } from '@study/contracts';
+import { assistantContextBudget, NoteMode } from '@study/contracts';
 import type {
   AssistantChatStart,
   AssistantChats,
@@ -25,6 +25,7 @@ import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
 import { plainPreview } from './support/assistant-text.ts';
@@ -56,7 +57,7 @@ export class NoteAssistantService {
   assistantNoteInTransaction(tx: Transaction, input: AssistantNoteInput = {}): Note {
     if (input.id !== undefined) {
       if (this.notes.mode(tx, input.id) !== NoteMode.Assistant)
-        throw new StudyError('invalid_input', 'Assistant chat required');
+        throw featureErrors.invalidInput('Assistant chat required');
 
       return requireNote(this.notes.find(tx, input.id));
     }
@@ -70,7 +71,7 @@ export class NoteAssistantService {
   noteAssistant({ noteId }: NoteAssistantInput): Note {
     return this.database.transaction(changes, (tx) => {
       if (this.notes.mode(tx, noteId) !== NoteMode.Notebook)
-        throw new StudyError('invalid_input', 'Notebook note required');
+        throw featureErrors.invalidInput('Notebook note required');
 
       const existing = this.notes.assistantChild(tx, noteId);
 
@@ -190,7 +191,7 @@ export class NoteAssistantService {
 
   private state(tx: Transaction, noteId: NoteId): AssistantState {
     if (this.notes.mode(tx, noteId) !== NoteMode.Assistant)
-      throw new StudyError('invalid_input', 'Assistant chat required');
+      throw featureErrors.invalidInput('Assistant chat required');
 
     const { memory, characters } = this.repository.unsummarized(tx, noteId);
 

@@ -1,12 +1,13 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { messageIdSchema, sourceIdSchema, StudyError } from '@study/contracts';
+import { messageIdSchema, sourceIdSchema } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { jsonSafe } from '../../core/workflows/schema-json.service.ts';
 import { NotesService } from '../../notes/notes.service.ts';
 import { SourcesService } from '../../sources/sources.service.ts';
+import * as featureErrors from '../errors.ts';
 import { RecordingsService } from '../recordings.service.ts';
 
 /**
@@ -38,7 +39,7 @@ export class RecordingPostWorkflow implements WorkflowRunner<OutboxInput, unknow
       snapshot.projectId !== event.projectId ||
       event.eventId !== requestId
     )
-      throw new StudyError('invalid_input', 'Recording event does not match captured intent');
+      throw featureErrors.invalidInput('Recording event does not match captured intent');
 
     if (snapshot.messageId !== null) return jsonSafe(this.recordings.recordingPost({ requestId }));
 

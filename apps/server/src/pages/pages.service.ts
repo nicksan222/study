@@ -55,6 +55,7 @@ import { SourcesService } from '../sources/sources.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
 import { validatePageTransform } from './decoders/page-transform.decoder.ts';
+import * as featureErrors from './errors.ts';
 import { PagesRepository } from './pages.repository.ts';
 import type { PageStore } from './pages.repository.ts';
 
@@ -142,7 +143,7 @@ export class PagesService {
       notes = undefined;
     }
 
-    if (!notes) throw new StudyError('unsupported', 'Note service is unavailable');
+    if (!notes) throw featureErrors.unsupported('Note service is unavailable');
 
     return notes;
   }
@@ -191,7 +192,7 @@ export class PagesService {
           page.headVersionId !== (item.input.kind === 'page' ? item.input.versionId : null) ||
           page.archivedAt !== null
         )
-          throw new StudyError('invalid_input', 'Select current, active page versions');
+          throw featureErrors.invalidInput('Select current, active page versions');
       }
 
       this.emitRequested(tx, result.request);
@@ -341,7 +342,7 @@ export class PagesService {
 
       const request = this.repository.on(tx).transform(input);
 
-      if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
+      if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
       return this.publishTransformInTransaction(
         tx,
@@ -356,7 +357,7 @@ export class PagesService {
       const request = this.repository.on(tx).transform(input);
 
       if (!request.merge && !request.studyNotes)
-        throw new StudyError('invalid_input', 'Not a standalone generation');
+        throw featureErrors.invalidInput('Not a standalone generation');
 
       return this.retryTransformInTransaction(tx, input);
     });
@@ -466,7 +467,7 @@ export class PagesService {
     input: TransformRequest
   ): TransformSnapshot {
     if (context.requestId !== input.contextRequestId)
-      throw new StudyError('invalid_input', 'Captured context mismatch');
+      throw featureErrors.invalidInput('Captured context mismatch');
 
     if (
       input.editTargetVersionId !== undefined &&
@@ -477,7 +478,7 @@ export class PagesService {
           item.scope.kind === 'document'
       )
     )
-      throw new StudyError('invalid_input', 'Proposals require a captured whole authored version');
+      throw featureErrors.invalidInput('Proposals require a captured whole authored version');
 
     const result = this.repository
       .on(tx)
@@ -497,7 +498,7 @@ export class PagesService {
     const request = store.transform(input);
 
     if (request.cancelled || request.eventId !== input.generationEventId)
-      throw new StudyError('cancelled', 'Page generation request is inactive');
+      throw featureErrors.cancelled('Page generation request is inactive');
 
     if (request.resultVersionId !== null) {
       store.finishTransform({ ...input, versionId: request.resultVersionId });
@@ -510,7 +511,7 @@ export class PagesService {
       context.requestId !== request.contextRequestId ||
       context.instruction !== request.instruction
     )
-      throw new StudyError('not_found', 'Captured page inputs are unavailable');
+      throw featureErrors.capturedPageInputsUnavailable();
 
     this.validateMergeInputs(store, request);
     validatePageTransform(context, input, request.editTargetVersionId);
@@ -566,7 +567,7 @@ export class PagesService {
     const store = this.repository.on(tx);
     const existing = store.transform(input);
 
-    if (existing.cancelled) throw new StudyError('cancelled', 'Page generation is cancelled');
+    if (existing.cancelled) throw featureErrors.cancelled('Page generation is cancelled');
 
     if (existing.resultVersionId !== null || existing.eventId === input.retryId) return existing;
 
@@ -632,18 +633,18 @@ export class PagesService {
     const store = this.repository.on(tx);
     const request = store.transform(input);
 
-    if (!request.merge) throw new StudyError('invalid_input', 'Not a page merge');
+    if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
     const inputs = request.merge.versions.map((id) => {
       const version = store.version(id);
       const page = store.page(version.pageId);
 
       if (version.status !== 'published')
-        throw new StudyError('invalid_input', 'Merge requires published pages');
+        throw featureErrors.invalidInput('Merge requires published pages');
 
       const excerpts = this.wholeDocumentExcerpts(version.document);
 
-      if (!excerpts.length) throw new StudyError('invalid_input', 'Merge input has no text');
+      if (!excerpts.length) throw featureErrors.invalidInput('Merge input has no text');
 
       return {
         input: { kind: 'page' as const, versionId: id },
@@ -657,7 +658,7 @@ export class PagesService {
     });
 
     if (new Set(inputs.map((item) => item.pageId)).size !== inputs.length)
-      throw new StudyError('invalid_input', 'Select distinct pages');
+      throw featureErrors.invalidInput('Select distinct pages');
 
     const size = inputs.reduce(
       (total, item) =>
@@ -668,7 +669,7 @@ export class PagesService {
       0
     );
 
-    if (size > 200000) throw new StudyError('invalid_input', 'Selected pages exceed merge limits');
+    if (size > 200000) throw featureErrors.invalidInput('Selected pages exceed merge limits');
 
     return {
       requestId: request.contextRequestId,
@@ -690,7 +691,7 @@ export class PagesService {
       const page = store.page(store.version(id).pageId);
 
       if (page.headVersionId !== id || page.archivedAt !== null)
-        throw new StudyError('invalid_input', 'A selected page changed during the merge');
+        throw featureErrors.invalidInput('A selected page changed during the merge');
     }
   }
 
@@ -701,8 +702,7 @@ export class PagesService {
     action: 'application' | 'retention'
   ) {
     if (this.repository.on(tx).findTransform(input))
-      throw new StudyError(
-        'unsupported',
+      throw featureErrors.unsupported(
         `Note proposal ${action} requires captured context coordination`
       );
   }

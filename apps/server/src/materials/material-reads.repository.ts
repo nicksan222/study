@@ -1,7 +1,6 @@
 /** @file Loads material details and summaries from the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { materialVersionIdSchema } from '@study/contracts';
 import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
@@ -20,6 +19,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { eq, and, asc, desc, sql, inArray } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { quizReferenceAnswers, quizVersionChoices } from '../core/database/learning-content.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 
 type QuizQuestionDetailDto = Extract<
@@ -28,8 +28,7 @@ type QuizQuestionDetailDto = Extract<
 >['content']['questions'][number];
 
 export function required<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null)
-    throw new StudyError('not_found', 'Material resource missing');
+  if (value === undefined || value === null) throw featureErrors.missingMaterialResource();
 
   return value;
 }
@@ -59,7 +58,7 @@ export class MaterialReadsRepository {
         .where(eq(s.material_deletion_members.material_id, id))
         .get()
     )
-      throw new StudyError('not_found', 'Material is unavailable');
+      throw featureErrors.materialUnavailable();
   }
 
   materialRow(tx: Transaction, id: MaterialId, active = false) {
@@ -68,7 +67,7 @@ export class MaterialReadsRepository {
     const row = required(tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get());
 
     if (active && row.archived_at !== null)
-      throw new StudyError('invalid_input', 'Material is archived');
+      throw featureErrors.invalidInput('Material is archived');
 
     return row;
   }
@@ -81,7 +80,7 @@ export class MaterialReadsRepository {
         .where(eq(s.material_history_members.version_id, id))
         .get()
     )
-      throw new StudyError('not_found', 'Material version has been pruned');
+      throw featureErrors.versionPruned();
   }
 
   versionRow(tx: Transaction, id: MaterialVersionId, draft = false) {
@@ -94,7 +93,7 @@ export class MaterialReadsRepository {
     this.assertAvailable(tx, row.material_id);
 
     if (draft && row.status !== 'draft')
-      throw new StudyError('invalid_input', 'Published versions are immutable');
+      throw featureErrors.invalidInput('Published versions are immutable');
 
     if (draft) this.materialRow(tx, row.material_id, true);
 
@@ -145,7 +144,7 @@ export class MaterialReadsRepository {
       case 'flashcards':
         return this.readFlashcards(tx, base);
       default:
-        throw new StudyError('not_found', 'Learning artifact is unavailable');
+        throw featureErrors.missingLearningArtifact();
     }
   }
 

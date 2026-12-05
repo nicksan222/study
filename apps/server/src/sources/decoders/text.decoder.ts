@@ -1,6 +1,5 @@
 /** @file Decodes UTF-8 source text into typed document blocks with byte-based anchors and format-aware structure. */
 
-import { StudyError } from '@study/contracts';
 import { createBlock } from '@study/contracts';
 import type { Block } from '@study/contracts';
 import type { Document } from '@study/contracts';
@@ -8,6 +7,7 @@ import type { BlockContent, Inline } from '@study/contracts';
 import { validDocumentHref } from '@study/contracts';
 import type { SourceKind } from '@study/contracts';
 
+import * as featureErrors from '../errors.ts';
 import { document } from './common.decoder.ts';
 
 type TextInput = { bytes: Uint8Array; kind: SourceKind; mime: string };
@@ -18,7 +18,7 @@ function textBlocks(input: TextInput): Block[] {
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
   } catch (cause) {
-    throw new StudyError('invalid_input', 'The source is not valid UTF-8 text', { cause });
+    throw featureErrors.invalidInput('The source is not valid UTF-8 text', { cause });
   }
 
   const markdown = /markdown/i.test(input.mime),

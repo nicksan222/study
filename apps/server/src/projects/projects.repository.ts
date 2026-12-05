@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { Project, ProjectId, ProjectNoteInput } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
@@ -13,6 +12,7 @@ import {
   project_notes,
   projects
 } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 function project(value: typeof projects.$inferSelect): Project {
   return {
@@ -110,7 +110,7 @@ export class ProjectsRepository {
 }
 
 export function requireProject(project: Project | null): Project {
-  if (!project) throw new StudyError('not_found', 'Project not found');
+  if (!project) throw featureErrors.notFound('Project not found');
 
   return project;
 }

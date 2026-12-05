@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   NoteId,
   NoteMessageSnapshot,
@@ -15,6 +14,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { eventOf } from '../core/outbox/outbox.decorators.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { NoteRow } from './note-authoring.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
@@ -26,7 +26,7 @@ const changes = ['notes'] as const;
 const titleLimit = 200;
 
 function stale(): never {
-  throw new StudyError('invalid_input', 'title request is stale');
+  throw featureErrors.invalidInput('title request is stale');
 }
 
 function sameHistory(
@@ -53,7 +53,7 @@ export function generatedTitle(value: string): string {
   const title = value.trim();
 
   if (!title || [...title].length > titleLimit)
-    throw new StudyError('invalid_input', 'invalid generated title');
+    throw featureErrors.invalidInput('invalid generated title');
 
   return title;
 }
@@ -132,7 +132,7 @@ export class NoteTitlesService {
   private requiredNote(tx: Transaction, noteId: NoteId): NoteRow {
     const note = this.repository.note(tx, noteId);
 
-    if (!note) throw new StudyError('not_found', 'note not found');
+    if (!note) throw featureErrors.notFound('note not found');
 
     return note;
   }
@@ -191,7 +191,7 @@ export class NoteTitlesService {
   private requestEvent(tx: Transaction, requestId: string, eventId?: string): TitleEvent {
     const row = this.repository.titleEvent(tx, requestId);
 
-    if (!row || row.payload === '{}') throw new StudyError('not_found', 'title request not found');
+    if (!row || row.payload === '{}') throw featureErrors.notFound('title request not found');
 
     const event = eventOf({ event: JSON.parse(row.payload) });
 

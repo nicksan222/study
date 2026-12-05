@@ -1,6 +1,6 @@
-import { StudyError } from '@study/contracts';
 import type { PageTransformContext, PageVersionId, TransformSnapshot } from '@study/contracts';
 
+import * as featureErrors from '../errors.ts';
 import { authorizedTransformAssets } from './page-transform.decoder.ts';
 
 // Bound the entire serialized captured request, including rich content and metadata.
@@ -26,7 +26,7 @@ export function pageTransformPrompt(request: TransformSnapshot, context: PageTra
     editTargetVersionId !== undefined &&
     (!editTarget?.document || editTarget.scope.kind !== 'document')
   )
-    throw new StudyError('invalid_input', 'Exact editable target is unavailable');
+    throw featureErrors.invalidInput('Exact editable target is unavailable');
 
   const captured = {
     editTarget: editTarget
@@ -59,8 +59,7 @@ export function pageTransformPrompt(request: TransformSnapshot, context: PageTra
     typeof value === 'bigint' ? String(value) : value
   );
 
-  if (new TextEncoder().encode(prompt).byteLength > maxPromptBytes)
-    throw new StudyError('not_enough', 'Captured Page transform exceeds the prompt byte bound');
+  if (new TextEncoder().encode(prompt).byteLength > maxPromptBytes) throw featureErrors.notEnough();
 
   return { editTarget, prompt };
 }

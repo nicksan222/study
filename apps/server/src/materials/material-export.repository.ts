@@ -1,7 +1,7 @@
 /** @file Reads bounded retained dependency links and citation evidence for version exports. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError, materialCitationSchema } from '@study/contracts';
+import { materialCitationSchema } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 import type { z } from 'zod';
 
@@ -9,6 +9,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, asc, eq, gt } from '../core/database/index.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from './material-reads.repository.ts';
 
@@ -46,7 +47,7 @@ export class MaterialExportRepository {
       if (!row) return { citations: result };
 
       if (result.length >= 10000)
-        throw new StudyError('invalid_input', 'Export citation limit exceeded');
+        throw featureErrors.invalidInput('Export citation limit exceeded');
 
       const citation = this.evidence.citationValue(tx, row);
 

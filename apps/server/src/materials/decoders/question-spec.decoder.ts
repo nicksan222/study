@@ -1,11 +1,12 @@
 /** @file Validates generated question specifications against supported question kinds and required fields. */
 
-import { StudyError } from '@study/contracts';
 import type {
   materialGenerationInputSchema,
   materialGenerationPublicationSchema
 } from '@study/contracts';
 import type { z } from 'zod';
+
+import * as featureErrors from '../errors.ts';
 
 export function assertQuestionSpec(
   spec: z.output<typeof materialGenerationInputSchema>['questionSpec'],
@@ -20,7 +21,7 @@ export function assertQuestionSpec(
       ? content.questions[0]?.kind !== 'open'
       : !['single_choice', 'multiple_choice'].includes(content.questions[0]?.kind ?? ''))
   )
-    throw new StudyError('invalid_input', 'Generated quiz does not match question specification');
+    throw featureErrors.invalidInput('Generated quiz does not match question specification');
 }
 
 /** Rejects generated quizzes that violate the requested count or kind; option counts apply only to choice questions. */
@@ -42,5 +43,5 @@ export function assertQuizConfig(
         ('choices' in question && question.choices.length !== config.choiceCount)
     )
   )
-    throw new StudyError('invalid_input', 'Generated quiz does not match quiz configuration');
+    throw featureErrors.invalidInput('Generated quiz does not match quiz configuration');
 }

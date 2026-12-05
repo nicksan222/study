@@ -4,7 +4,6 @@ import {
   resolvedSelectionSchema,
   runSelectionContextSchema,
   selectionReferenceKey,
-  StudyError,
   validBlockTextRange
 } from '@study/contracts';
 import type {
@@ -26,6 +25,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
+import * as featureErrors from './errors.ts';
 import { historyLimit, NoteContextRepository } from './note-context.repository.ts';
 import type { HistoryPolicy } from './note-context.repository.ts';
 import { generationRetired } from './notes.repository.ts';
@@ -113,7 +113,7 @@ export class NoteContextService {
       new Set(ids).size !== ids.length ||
       (ids.length > 1 && (input.threadRoot !== undefined || input.throughMessageId !== undefined))
     )
-      throw new StudyError('invalid_input', 'Combined capture requires distinct whole notes');
+      throw featureErrors.invalidInput('Combined capture requires distinct whole notes');
 
     const targets = ids.flatMap((noteId) =>
       this.activeNoteTargets(tx, noteId, { ...input, deferPendingAttachments })
@@ -140,10 +140,10 @@ export class NoteContextService {
     });
 
     if (history.reduce((size, item) => size + item.text.length, 0) > historyLimit)
-      throw new StudyError('not_enough', 'Combined note context exceeds limit');
+      throw featureErrors.notEnough('Combined note context exceeds limit');
 
     if (!history.length && !input.inputs.length)
-      throw new StudyError('invalid_input', 'Context has no selected input or note');
+      throw featureErrors.invalidInput('Context has no selected input or note');
 
     const intent: NoteContextIntent = {
       additionalNoteIds: input.additionalNoteIds,
@@ -189,7 +189,7 @@ export class NoteContextService {
   /** The context already captured for this intent key; a different intent under the key is rejected. */
   findIntent(tx: Transaction, input: NoteContextIntent): RunSelectionContext | null {
     if (this.repository.intentRetired(tx, input.noteId, input.intentKey))
-      throw new StudyError('not_found', 'Captured input history is unavailable');
+      throw featureErrors.notFound('Captured input history is unavailable');
 
     const row = this.repository.byIntent(tx, input.noteId, input.intentKey);
 
@@ -200,7 +200,7 @@ export class NoteContextService {
     if (
       canonicalIntent(parseStored(noteContextIntentSchema, row.intent)) !== canonicalIntent(input)
     )
-      throw new StudyError('invalid_input', 'Intent key already captures different work');
+      throw featureErrors.invalidInput('Intent key already captures different work');
 
     return this.decodeContext(tx, row.snapshot);
   }
@@ -229,7 +229,7 @@ export class NoteContextService {
 
     const row = this.repository.byRequest(tx, requestId);
 
-    if (!row) throw new StudyError('not_found', 'Captured context is unavailable');
+    if (!row) throw featureErrors.notFound('Captured context is unavailable');
 
     return available
       ? this.decodeContext(tx, row.snapshot)
@@ -256,7 +256,7 @@ export class NoteContextService {
     const resolved = this.resolveSelection(tx, target);
 
     if (canonicalTarget({ ...resolved, name: target.name }) !== canonicalTarget(target))
-      throw new StudyError('not_found', 'Captured exact content is unavailable');
+      throw featureErrors.notFound('Captured exact content is unavailable');
   }
 
   /** Whether an exact input is still its owner's current content. */
@@ -280,12 +280,12 @@ export class NoteContextService {
     if (
       new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length
     )
-      throw new StudyError('invalid_input', 'Duplicate selected version');
+      throw featureErrors.invalidInput('Duplicate selected version');
 
     const resolved = targets.map((target) => this.resolveSelection(tx, target));
 
     if (resolved.reduce((sum, item) => sum + item.excerpts.length, 0) > 200)
-      throw new StudyError('not_enough', 'Active note context has too many passages');
+      throw featureErrors.notEnough('Active note context has too many passages');
 
     if (
       resolved.reduce(
@@ -293,7 +293,7 @@ export class NoteContextService {
         0
       ) > 100000
     )
-      throw new StudyError('not_enough', 'Active note context exceeds limit');
+      throw featureErrors.notEnough('Active note context exceeds limit');
 
     return resolved;
   }
@@ -318,14 +318,14 @@ export class NoteContextService {
       (new Set(scope.blockIds).size !== scope.blockIds.length ||
         spans.length !== scope.blockIds.length)
     )
-      throw new StudyError('invalid_input', 'Invalid selected blocks');
+      throw featureErrors.invalidInput('Invalid selected blocks');
 
     const seen = new Set<string>();
     const excerpts = spans.map((range) => {
       const key = `${range.blockId}:${range.start}:${range.end}`;
 
       if (!validBlockTextRange(document, range) || range.start === range.end || seen.has(key))
-        throw new StudyError('invalid_input', 'Invalid selected range');
+        throw featureErrors.invalidInput('Invalid selected range');
 
       seen.add(key);
       const blockOrdinal = document.blocks.findIndex((block) => block.id === range.blockId);
@@ -341,7 +341,7 @@ export class NoteContextService {
     });
 
     if (!excerpts.length || !excerpts.some((item) => item.text.trim()))
-      throw new StudyError('invalid_input', 'Selected content has no text');
+      throw featureErrors.invalidInput('Selected content has no text');
 
     return {
       ...target,
@@ -381,7 +381,7 @@ export class NoteContextService {
       if (!extraction) {
         if (scope.deferPendingAttachments && ids.deferredSourceIds.includes(id)) continue;
 
-        throw new StudyError('not_enough', 'A note source is still being processed');
+        throw featureErrors.notEnough('A note source is still being processed');
       }
 
       if (extraction.document.blocks.some((block) => block.text.trim()))
@@ -451,12 +451,12 @@ export class NoteContextService {
     if (input.threadRoot !== undefined) {
       const messageId = this.repository.threadRootMessage(tx, input.threadRoot);
 
-      if (messageId === null) throw new StudyError('not_found', 'Thread root is unavailable');
+      if (messageId === null) throw featureErrors.notFound('Thread root is unavailable');
 
       const root = this.repository.root(tx, input.noteId, messageId);
       const size = root.text.length + history.reduce((n, item) => n + item.text.length, 0);
 
-      if (size > historyLimit) throw new StudyError('not_enough', 'Thread context exceeds limit');
+      if (size > historyLimit) throw featureErrors.notEnough('Thread context exceeds limit');
 
       history = [root, ...history];
     }
@@ -465,7 +465,7 @@ export class NoteContextService {
       input.throughMessageId !== undefined &&
       history.at(-1)?.messageId !== input.throughMessageId
     )
-      throw new StudyError('invalid_input', 'Note boundary is unavailable in this scope');
+      throw featureErrors.invalidInput('Note boundary is unavailable in this scope');
 
     return history;
   }
@@ -528,7 +528,7 @@ export class NoteContextService {
     const version = this.pages.versionInTransaction(tx, input.versionId);
 
     if (version.status !== 'published')
-      throw new StudyError('invalid_input', 'Selected authored version is unpublished');
+      throw featureErrors.invalidInput('Selected authored version is unpublished');
 
     const page = this.pages.pageInTransaction(tx, { id: version.pageId });
 
@@ -538,21 +538,21 @@ export class NoteContextService {
   /** Retired intents and retired generation correlations make a capture unavailable. */
   private assertAvailable(tx: Transaction, requestId: string, actionable: boolean): void {
     if (this.repository.requestRetired(tx, requestId))
-      throw new StudyError('not_found', 'Captured input history is unavailable');
+      throw featureErrors.notFound('Captured input history is unavailable');
 
     if (actionable && generationRetired(tx, requestId))
-      throw new StudyError('not_found', 'Captured reply has been retired');
+      throw featureErrors.notFound('Captured reply has been retired');
   }
 
   private decodeContext(tx: Transaction, value: string): RunSelectionContext {
     const snapshot = parseStored(runSelectionContextSchema, value);
 
     for (const id of [snapshot.noteId, ...(snapshot.additionalNoteIds ?? [])])
-      if (noteDeleting(tx, id)) throw new StudyError('not_found', 'Captured note is unavailable');
+      if (noteDeleting(tx, id)) throw featureErrors.notFound('Captured note is unavailable');
 
     for (const item of snapshot.messages)
       if (!this.repository.versionMatches(tx, item))
-        throw new StudyError('not_found', 'Captured note version is unavailable');
+        throw featureErrors.notFound('Captured note version is unavailable');
 
     return snapshot;
   }

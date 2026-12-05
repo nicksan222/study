@@ -1,13 +1,13 @@
 import type { AgentFunctionContext } from '@nestjs/ai';
 import { applyDecorators, Injectable, SetMetadata, UseInterceptors } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { JsonValue, NoteId, VersionId } from '@study/contracts';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
 import { AgentTool } from '../../core/ai/tools/agent-tool.decorator.ts';
 import type { AgentToolOptions } from '../../core/ai/tools/agent-tool.decorator.ts';
+import * as featureErrors from '../errors.ts';
 import { NoteAssistantService } from '../note-assistant.service.ts';
 import { modelInput, modelJson, sortedJson } from './assistant-json.ts';
 
@@ -42,7 +42,7 @@ export class AssistantRuns {
   scope(context: AssistantToolContext): NoteId {
     const run = this.run(context);
 
-    if (!run) throw new StudyError('unsupported', 'Notebook tools need a notebook Assistant reply');
+    if (!run) throw featureErrors.unsupported('Notebook tools need a notebook Assistant reply');
 
     return run.noteId;
   }
@@ -103,8 +103,7 @@ export class AssistantToolInterceptor implements NestInterceptor {
     const intent = this.assistant.retainAssistantTool({ ...key, input });
 
     if (sortedJson(intent.input) !== sortedJson(input))
-      throw new StudyError(
-        'invalid_input',
+      throw featureErrors.invalidInput(
         'This tool intent changed during retry. Inspect the previous result before requesting a new action.'
       );
 

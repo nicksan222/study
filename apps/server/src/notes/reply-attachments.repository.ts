@@ -1,5 +1,4 @@
 import type { ReplySnapshot, PendingReplyAttachment } from '@study/contracts';
-import { StudyError } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import {
@@ -14,6 +13,7 @@ import {
   sql,
   workflowEvents
 } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 function attachmentSource(
   tx: Transaction,
@@ -94,7 +94,7 @@ export function assertSnapshotAttachments(
       const source = attachmentSource(tx, part, immutable);
 
       if (!document || !source)
-        throw new StudyError('invalid_input', 'captured attachment is unavailable');
+        throw featureErrors.invalidInput('captured attachment is unavailable');
     }
 
   assertPendingAttachments(tx, result.pendingAttachments ?? [], immutable);
@@ -133,7 +133,7 @@ function assertPendingAttachments(
       processing.request_id !== part.requestId ||
       failed
     )
-      throw new StudyError('invalid_input', 'captured attachment processing is unavailable');
+      throw featureErrors.invalidInput('captured attachment processing is unavailable');
   }
 }
 
@@ -177,7 +177,7 @@ export function retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
         old.revision !== input.revision ||
         (old.snapshot_id !== null && old.snapshot_id !== input.snapshot_id))
     )
-      throw new StudyError('invalid_input', 'Captured reply source identity changed');
+      throw featureErrors.invalidInput('Captured reply source identity changed');
 
     tx.orm
       .insert(note_reply_sources)
@@ -211,5 +211,5 @@ export function assertReplySources(tx: Transaction, snapshot: ReplySnapshot) {
         )
     )
   )
-    throw new StudyError('invalid_input', 'Captured reply source pins are unavailable');
+    throw featureErrors.invalidInput('Captured reply source pins are unavailable');
 }

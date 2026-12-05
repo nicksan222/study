@@ -1,7 +1,6 @@
 /** @file Persists canonical quiz and flashcard bodies for learning versions. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { identifyMatchingPair } from '@study/contracts';
 import { quizOrderingItemIdSchema } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
@@ -10,6 +9,7 @@ import type { MaterialContentInput } from '@study/contracts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 /** Persist version-owned content bodies inside the caller transaction. */
 @Injectable()
@@ -130,7 +130,7 @@ export class MaterialContentRepository {
             )
             .get()
         )
-          throw new StudyError('invalid_input', 'Card identity belongs to another material');
+          throw featureErrors.invalidInput('Card identity belongs to another material');
       } else
         cardId = db
           .insert(s.material_card_identities)

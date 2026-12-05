@@ -1,6 +1,5 @@
 /** @file Reads supported Office archive documents and converts their structured text and tables into canonical document blocks. */
 
-import { StudyError } from '@study/contracts';
 import { createBlock, plainBlock } from '@study/contracts';
 import type { Anchor, Block } from '@study/contracts';
 import type { Document } from '@study/contracts';
@@ -9,6 +8,7 @@ import { load } from 'cheerio';
 import { XMLValidator } from 'fast-xml-parser';
 import type { ZipFile } from 'yauzl';
 
+import * as featureErrors from '../errors.ts';
 import { checkAbort, document, orStudyError } from './common.decoder.ts';
 import { openZip, nextZipEntry, readZipXml } from './zip.decoder.ts';
 
@@ -50,17 +50,17 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       if (!entry) break;
 
       if (++count > MAX_ENTRIES)
-        throw new StudyError('invalid_input', 'Office archive has too many entries');
+        throw featureErrors.invalidInput('Office archive has too many entries');
 
       if (!/^(word\/document\.xml|ppt\/.*\.(xml|rels))$/.test(entry.fileName)) continue;
 
       if (parts.has(entry.fileName))
-        throw new StudyError('invalid_input', 'Office archive has duplicate parts');
+        throw featureErrors.invalidInput('Office archive has duplicate parts');
 
       total += entry.uncompressedSize;
 
       if (total > MAX_EXPANDED)
-        throw new StudyError('invalid_input', 'Office XML exceeds the size limit');
+        throw featureErrors.invalidInput('Office XML exceeds the size limit');
 
       parts.set(entry.fileName, await readZipXml(zip, entry, MAX_EXPANDED, signal));
     }
@@ -74,8 +74,7 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
 }
 
 function parseXml(xml: string) {
-  if (XMLValidator.validate(xml) !== true)
-    throw new StudyError('invalid_input', 'Malformed Office XML');
+  if (XMLValidator.validate(xml) !== true) throw featureErrors.invalidInput('Malformed Office XML');
 
   return load(xml, { xml: true });
 }
@@ -84,7 +83,7 @@ function targetPart(base: string, target: string): string {
   const part = posix.normalize(posix.join(base, target));
 
   if (part.startsWith('../') || part.startsWith('/'))
-    throw new StudyError('invalid_input', 'Invalid Office relationship target');
+    throw featureErrors.invalidInput('Invalid Office relationship target');
 
   return part;
 }
@@ -92,13 +91,13 @@ function targetPart(base: string, target: string): string {
 function readDocx(parts: Map<string, string>): Block[] {
   const xml = parts.get('word/document.xml');
 
-  if (!xml) throw new StudyError('invalid_input', 'Word document body is missing');
+  if (!xml) throw featureErrors.invalidInput('Word document body is missing');
 
   const $ = parseXml(xml),
     blocks: Block[] = [];
   const body = $('w\\:document > w\\:body');
 
-  if (body.length !== 1) throw new StudyError('invalid_input', 'Word document body is missing');
+  if (body.length !== 1) throw featureErrors.invalidInput('Word document body is missing');
 
   type Element = (typeof body)[number];
 
@@ -241,7 +240,7 @@ function presentationSlides(parts: Map<string, string>) {
   let slides: string[] = [];
 
   if (!presentation || !rels)
-    throw new StudyError('invalid_input', 'Slide presentation relationships are missing');
+    throw featureErrors.invalidInput('Slide presentation relationships are missing');
 
   if (presentation && rels) {
     const r = parseXml(rels),
@@ -260,15 +259,14 @@ function presentationSlides(parts: Map<string, string>) {
       const id = p(e).attr('r:id'),
         part = id && lookup.get(id);
 
-      if (!part) throw new StudyError('invalid_input', 'Slide relationship is missing');
+      if (!part) throw featureErrors.invalidInput('Slide relationship is missing');
 
       slides.push(part);
     });
   }
 
   if (!slides.length || slides.length > 2000)
-    throw new StudyError(
-      'invalid_input',
+    throw featureErrors.invalidInput(
       'Slide deck has no readable slides or exceeds the slide limit'
     );
 
@@ -286,11 +284,11 @@ function readPptx(parts: Map<string, string>): {
   for (const [index, name] of slides.entries()) {
     const xml = parts.get(name);
 
-    if (!xml) throw new StudyError('invalid_input', 'Slide content is missing');
+    if (!xml) throw featureErrors.invalidInput('Slide content is missing');
 
     const $ = parseXml(xml);
 
-    if ($('p\\:sld').length !== 1) throw new StudyError('invalid_input', 'Slide root is missing');
+    if ($('p\\:sld').length !== 1) throw featureErrors.invalidInput('Slide root is missing');
 
     $('p\\:sld')
       .find('p\\:sp, a\\:tr')
@@ -346,11 +344,11 @@ function readPptx(parts: Map<string, string>): {
         if (r(e).attr('Type')?.endsWith('/notesSlide')) {
           const target = r(e).attr('Target');
 
-          if (!target) throw new StudyError('invalid_input', 'Notes relationship has no target');
+          if (!target) throw featureErrors.invalidInput('Notes relationship has no target');
 
           notes = parts.get(targetPart(posix.dirname(name), target));
 
-          if (!notes) throw new StudyError('invalid_input', 'Slide notes content is missing');
+          if (!notes) throw featureErrors.invalidInput('Slide notes content is missing');
         }
       });
 

@@ -1,9 +1,9 @@
 /** @file Provides transaction helpers for composing atomic material store operations. */
 
-import { StudyError } from '@study/contracts';
 import { ZodError } from 'zod';
 
 import { DrizzleQueryError } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 /** SQLite owns the last word on snapshot integrity; classify by code, never trigger text. */
 export function materialIntegrity<T>(work: () => T): T {
@@ -11,7 +11,7 @@ export function materialIntegrity<T>(work: () => T): T {
     return work();
   } catch (error) {
     if (error instanceof ZodError)
-      throw new StudyError('invalid_input', 'Invalid material input', { cause: error });
+      throw featureErrors.invalidInput('Invalid material input', { cause: error });
 
     let cause: unknown = error;
 
@@ -23,7 +23,7 @@ export function materialIntegrity<T>(work: () => T): T {
       typeof cause.errcode === 'number' &&
       (cause.errcode & 255) === 19
     )
-      throw new StudyError('invalid_input', 'Material integrity constraint failed', {
+      throw featureErrors.invalidInput('Material integrity constraint failed', {
         cause: error
       });
 

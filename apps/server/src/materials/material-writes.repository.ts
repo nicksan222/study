@@ -1,7 +1,7 @@
 /** @file Creates, publishes and archives materials inside the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError, createMaterialInputSchema } from '@study/contracts';
+import { createMaterialInputSchema } from '@study/contracts';
 import type {
   AttachMaterialInput,
   CreateMaterialVersionInput,
@@ -19,6 +19,7 @@ import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq, desc } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
@@ -56,7 +57,7 @@ export class MaterialWritesRepository {
         )
         .get()
     )
-      throw new StudyError('invalid_input', 'Material is outside the collection scope');
+      throw featureErrors.invalidInput('Material is outside the collection scope');
   }
 
   private insertLinks(
@@ -67,7 +68,7 @@ export class MaterialWritesRepository {
     const parents = links.parents ?? [];
 
     if (new Set(parents).size !== parents.length)
-      throw new StudyError('invalid_input', 'Duplicate version ancestry');
+      throw featureErrors.invalidInput('Duplicate version ancestry');
 
     for (const id of parents) {
       const parent = this.reads.versionRow(tx, id);
@@ -77,8 +78,7 @@ export class MaterialWritesRepository {
         parent.status !== 'published' ||
         parent.material_id !== version.material_id
       )
-        throw new StudyError(
-          'invalid_input',
+        throw featureErrors.invalidInput(
           'Ancestry requires a published version of the same learning artifact'
         );
 
@@ -99,7 +99,7 @@ export class MaterialWritesRepository {
     const material = this.reads.materialRow(tx, materialId);
 
     if (material.kind !== input.content.kind)
-      throw new StudyError('invalid_input', 'Version kind must match material');
+      throw featureErrors.invalidInput('Version kind must match material');
 
     const last = tx.orm
       .select()
@@ -141,7 +141,7 @@ export class MaterialWritesRepository {
     const version = this.reads.versionRow(tx, id, true);
 
     if (version.status !== 'draft')
-      throw new StudyError('invalid_input', 'Published versions are immutable');
+      throw featureErrors.invalidInput('Published versions are immutable');
 
     // Decode the canonical content again so a draft cannot publish a stale projection.
     this.reads.readVersion(tx, id);

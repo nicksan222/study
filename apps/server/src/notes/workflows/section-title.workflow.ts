@@ -1,6 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
@@ -12,6 +11,7 @@ import {
   unavailable
 } from '../../core/workflows/workflow-engine.module.ts';
 import { SectionTitleAgent } from '../agents/section-title.agent.ts';
+import * as featureErrors from '../errors.ts';
 import { SectionTitlesService } from '../section-titles.service.ts';
 
 /** Names a notebook section and records the name against the exact version it describes. */
@@ -32,7 +32,7 @@ export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
           const snapshot = this.sections.sectionTitleSnapshot(version);
 
           if (snapshot.noteId !== event.noteId)
-            throw new StudyError('invalid_input', 'Section title event identity mismatch');
+            throw featureErrors.invalidInput('Section title event identity mismatch');
 
           if (snapshot.title) return snapshot.title;
 
@@ -46,7 +46,8 @@ export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
 
           const title = output.trim();
 
-          if (!title) throw new StudyError('transient', 'Generated section title is empty');
+          if (!title)
+            throw featureErrors.temporarilyUnavailable('Generated section title is empty');
 
           return title;
         })

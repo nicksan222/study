@@ -1,6 +1,6 @@
 /** Note-side coordination of page generation, page proposals and notebook study evidence. */
 import { Injectable } from '@nestjs/common';
-import { authoredPageInputLimit, blockIdSchema, createBlock, StudyError } from '@study/contracts';
+import { authoredPageInputLimit, blockIdSchema, createBlock } from '@study/contracts';
 import type {
   ApplyProposalInput,
   CaptureStudyEvidenceInput,
@@ -34,6 +34,7 @@ import { WorkflowRetirementService } from '../core/workflows/workflow-retirement
 import { PagesService } from '../pages/pages.service.ts';
 import type { TransformRetry } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteContextService } from './note-context.service.ts';
 import { NotesRepository, requireNote } from './notes.repository.ts';
 import { transformSuggestionSubscription } from './workflows/transform-suggestion.workflow.ts';
@@ -122,7 +123,7 @@ export class NotePagesService {
       const context = this.context.readCapturedContext(tx, request.contextRequestId);
 
       if (request.cancelled || context.instruction !== request.instruction)
-        throw new StudyError('cancelled', 'Page generation is unavailable');
+        throw featureErrors.cancelled('Page generation is unavailable');
 
       return context;
     });
@@ -256,7 +257,7 @@ export class NotePagesService {
     });
 
     if (evidence(context) !== evidence(current))
-      throw new StudyError('invalid_input', 'Suggestion context changed');
+      throw featureErrors.invalidInput('Suggestion context changed');
 
     return suggestion;
   }
@@ -268,7 +269,7 @@ export class NotePagesService {
       const note = requireNote(this.repository.find(tx, input.noteId));
 
       if (!note.projectIds.includes(input.projectId))
-        throw new StudyError('invalid_input', 'Select a whole notebook in the requested subject');
+        throw featureErrors.invalidInput('Select a whole notebook in the requested subject');
 
       const snapshot = this.context.capture(tx, {
         noteId: input.noteId,
@@ -281,7 +282,7 @@ export class NotePagesService {
       });
 
       if (!snapshot.messages.length)
-        throw new StudyError('invalid_input', 'The notebook has no authored text');
+        throw featureErrors.invalidInput('The notebook has no authored text');
 
       return { kind: 'note', contextId };
     });
@@ -329,7 +330,7 @@ export class NotePagesService {
   ): TransformSnapshot | null {
     const request = this.pages.findTransformInTransaction(tx, input);
 
-    if (request?.cancelled) throw new StudyError('cancelled', 'Proposal generation is unavailable');
+    if (request?.cancelled) throw featureErrors.cancelled('Proposal generation is unavailable');
 
     return request;
   }
@@ -345,7 +346,7 @@ export class NotePagesService {
       context.throughMessageId !== undefined ||
       (project !== undefined && !note.projectIds.includes(project))
     )
-      throw new StudyError('invalid_input', 'Select a whole notebook in the requested subject');
+      throw featureErrors.invalidInput('Select a whole notebook in the requested subject');
 
     return {
       note,
@@ -360,7 +361,7 @@ export class NotePagesService {
   ): PageTransformContext {
     const settings = request.studyNotes;
 
-    if (!settings) throw new StudyError('invalid_input', 'Study notes request expected');
+    if (!settings) throw featureErrors.invalidInput('Study notes request expected');
 
     const inputs: ContextInput[] = [];
     const messagesByVersion = new Map<ContextMessage['versionId'], ContextMessage>();
@@ -375,7 +376,7 @@ export class NotePagesService {
     const messages = [...messagesByVersion.values()];
 
     if (inputs.length + messages.length > authoredPageInputLimit)
-      throw new StudyError('not_enough', 'Select fewer sources for study notes');
+      throw featureErrors.notEnough('Select fewer sources for study notes');
 
     const size =
       messages.reduce((count, message) => count + message.text.length, 0) +
@@ -386,7 +387,7 @@ export class NotePagesService {
       );
 
     if (size === 0 || size > studyEvidenceLimit)
-      throw new StudyError('not_enough', 'Study evidence is empty or exceeds the generation limit');
+      throw featureErrors.notEnough('Study evidence is empty or exceeds the generation limit');
 
     return {
       requestId: request.contextRequestId,
@@ -410,7 +411,7 @@ export class NotePagesService {
     const exact = this.exactDocument(tx, input, projectId, admitting);
     const excerpts = this.pages.wholeDocumentExcerpts(exact.document);
 
-    if (!excerpts.length) throw new StudyError('invalid_input', 'Study evidence has no text');
+    if (!excerpts.length) throw featureErrors.invalidInput('Study evidence has no text');
 
     return {
       input,
@@ -431,7 +432,7 @@ export class NotePagesService {
   ) {
     if (input.kind === 'source') {
       if (!this.sources.belongsToProjectInTransaction(tx, input.sourceId, projectId))
-        throw new StudyError('invalid_input', 'Material is outside the requested subject');
+        throw featureErrors.invalidInput('Material is outside the requested subject');
 
       return { ...this.sources.extractionInTransaction(tx, input), pageId: null };
     }
@@ -443,7 +444,7 @@ export class NotePagesService {
       version.status !== 'published' ||
       (admitting && (!page.projectIds.includes(projectId) || page.archivedAt !== null))
     )
-      throw new StudyError('invalid_input', 'Select an active page in the requested subject');
+      throw featureErrors.invalidInput('Select an active page in the requested subject');
 
     return { ...version, name: page.title };
   }

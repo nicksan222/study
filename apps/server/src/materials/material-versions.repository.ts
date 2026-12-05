@@ -2,11 +2,12 @@
 
 import { Injectable } from '@nestjs/common';
 import type { MaterialVersionId, MaterialVersionsInput } from '@study/contracts';
-import { StudyError, materialVersionSummarySchema } from '@study/contracts';
+import { materialVersionSummarySchema } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, desc, eq, lt } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
 
 @Injectable()
@@ -28,7 +29,7 @@ export class MaterialVersionsRepository {
         .where(eq(s.material_versions.id, value.cursor))
         .get()?.material_id !== value.materialId
     )
-      throw new StudyError('invalid_input', 'Invalid version cursor');
+      throw featureErrors.invalidInput('Invalid version cursor');
 
     const rows = tx.orm
         .select()

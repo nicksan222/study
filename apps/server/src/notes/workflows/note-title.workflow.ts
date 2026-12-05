@@ -1,6 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
 import type { TitleSnapshot } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
@@ -9,6 +8,7 @@ import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decora
 import { WorkflowConfigurationService } from '../../core/workflows/workflow-configuration.service.ts';
 import { exhausted, outcome, settled } from '../../core/workflows/workflow-engine.module.ts';
 import { NoteTitleAgent } from '../agents/note-title.agent.ts';
+import * as featureErrors from '../errors.ts';
 import { generatedTitle, NoteTitlesService } from '../note-titles.service.ts';
 
 type TitleEvent = OutboxEventOf<'NoteTitleRequested'>;
@@ -62,7 +62,7 @@ export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
     const snapshot = this.titles.titleSnapshot(request);
 
     if (!sameRequest(snapshot, event))
-      throw new StudyError('invalid_input', 'Title event identity mismatch');
+      throw featureErrors.invalidInput('Title event identity mismatch');
 
     const output = await this.agents.run(
       NoteTitleAgent,

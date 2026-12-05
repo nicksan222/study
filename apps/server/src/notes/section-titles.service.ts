@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { notebookBodyCaptureKey, StudyError } from '@study/contracts';
+import { notebookBodyCaptureKey } from '@study/contracts';
 import type { ChatMessage, MessageId, VersionId } from '@study/contracts';
 
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { SectionVersion } from './note-authoring.repository.ts';
 import type {
@@ -37,7 +38,7 @@ export class SectionTitlesService {
 
       const title = input.title.trim();
 
-      if (!title) throw new StudyError('invalid_input', 'Generated section title is empty');
+      if (!title) throw featureErrors.invalidInput('Generated section title is empty');
 
       this.repository.insertSectionTitle(tx, input.expectedActiveVersionId, title);
     });
@@ -111,7 +112,7 @@ export class SectionTitlesService {
       input.expectedActiveVersionId
     );
 
-    if (!found) throw new StudyError('invalid_input', 'Section title version is unavailable');
+    if (!found) throw featureErrors.invalidInput('Section title version is unavailable');
 
     return found;
   }

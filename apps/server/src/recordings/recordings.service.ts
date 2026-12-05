@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   AppendRecordingInput,
   MessageId,
@@ -20,6 +19,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { encodePcm, encodeRecordingWav, MAX_RECORDING_SAMPLES } from './codecs/audio.codec.ts';
+import * as featureErrors from './errors.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
 
 export type RecordingPostSnapshot = RecordingPost & {
@@ -48,7 +48,7 @@ export interface RecordingCopy {
 const changes = ['recordings'] as const;
 
 function required<T>(value: T | undefined): T {
-  if (value === undefined) throw new StudyError('not_found', 'Recording missing');
+  if (value === undefined) throw featureErrors.notFound();
 
   return value;
 }
@@ -68,8 +68,7 @@ export class RecordingsService {
 
   create(noteId: NoteId): RecordingView {
     return this.database.transaction(changes, (tx) => {
-      if (!this.repository.noteExists(tx, noteId))
-        throw new StudyError('not_found', 'Recording missing');
+      if (!this.repository.noteExists(tx, noteId)) throw featureErrors.notFound();
 
       const id = this.repository.create(tx, noteId, this.clock.unixSeconds());
 
@@ -82,7 +81,7 @@ export class RecordingsService {
       const current = this.mutable(tx, id);
 
       if (current.samples + BigInt(samples.length) > BigInt(MAX_RECORDING_SAMPLES))
-        throw new StudyError('invalid_input', 'Recording is too large');
+        throw featureErrors.invalidInput('Recording is too large');
 
       this.repository.appendChunk(tx, id, encodePcm(samples), this.clock.unixSeconds());
     });
@@ -130,13 +129,13 @@ export class RecordingsService {
       const recording = required(this.repository.view(tx, input.recording));
 
       if (recording.noteId !== input.note)
-        throw new StudyError('invalid_input', 'Recording belongs to another note');
+        throw featureErrors.invalidInput('Recording belongs to another note');
 
       const existing = this.repository.postForRecording(tx, input.recording);
 
       if (existing) {
         if (existing.name !== name)
-          throw new StudyError('invalid_input', 'Recording post differs from captured intent');
+          throw featureErrors.invalidInput('Recording post differs from captured intent');
 
         return required(this.repository.postOf(tx, existing.request_id));
       }
@@ -182,7 +181,7 @@ export class RecordingsService {
 
       if (current.messageId !== null) {
         if (current.messageId !== input.messageId || current.sourceId !== input.sourceId)
-          throw new StudyError('invalid_input', 'Recording result differs');
+          throw featureErrors.invalidInput('Recording result differs');
       } else this.repository.finish(tx, input.requestId, input.sourceId, input.messageId);
 
       return required(this.repository.postOf(tx, input.requestId));
@@ -195,7 +194,7 @@ export class RecordingsService {
       const post = this.repository.postForRecording(tx, original.id);
 
       if (original.sealed_at === null && post?.message_id == null)
-        throw new StudyError('invalid_input', 'Finish or discard recordings before merging notes');
+        throw featureErrors.invalidInput('Finish or discard recordings before merging notes');
 
       return {
         originalId: original.id,
@@ -208,7 +207,7 @@ export class RecordingsService {
     const row = required(this.repository.postRow(tx, requestId));
 
     if (!this.repository.noteExists(tx, row.note_id))
-      throw new StudyError('invalid_input', 'Recording note is unavailable');
+      throw featureErrors.invalidInput('Recording note is unavailable');
 
     return {
       ...required(this.repository.postOf(tx, requestId)),
@@ -223,10 +222,10 @@ export class RecordingsService {
   private mutable(tx: Transaction, id: RecordingId): RecordingView {
     const row = required(this.repository.row(tx, id));
 
-    if (row.sealed_at !== null) throw new StudyError('invalid_input', 'Recording is sealed');
+    if (row.sealed_at !== null) throw featureErrors.invalidInput('Recording is sealed');
 
     if (this.repository.postForRecording(tx, id))
-      throw new StudyError('invalid_input', 'Recording has been captured for posting');
+      throw featureErrors.invalidInput('Recording has been captured for posting');
 
     return required(this.repository.view(tx, id));
   }

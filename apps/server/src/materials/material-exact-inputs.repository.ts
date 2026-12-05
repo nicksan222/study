@@ -1,7 +1,6 @@
 /** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 import { contentInputKey, contentInputSchema } from '@study/contracts';
 import type { ContentInput } from '@study/contracts';
@@ -14,6 +13,7 @@ import * as s from '../core/database/index.ts';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
 import { contentInputColumns } from '../core/database/learning-content.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 
 type Owner = { kind: 'version'; id: MaterialVersionId } | { kind: 'request'; id: string };
 
@@ -55,7 +55,7 @@ export class MaterialExactInputsRepository {
 
   insertInputs(tx: Transaction, owner: Owner, references: readonly ContentInput[]) {
     if (new Set(references.map(contentInputKey)).size !== references.length)
-      throw new StudyError('invalid_input', 'Duplicate exact learning inputs');
+      throw featureErrors.invalidInput('Duplicate exact learning inputs');
 
     for (const [position, input] of references.entries())
       tx.orm
@@ -81,8 +81,7 @@ export class MaterialExactInputsRepository {
       )
       .get();
 
-    if (!reference)
-      throw new StudyError('not_found', 'Exact learning citation input is unavailable');
+    if (!reference) throw featureErrors.missingLearningCitationInput();
 
     return materialCitationSchema.parse({
       marker: row.marker,
@@ -116,7 +115,7 @@ export class MaterialExactInputsRepository {
     );
 
     if (new Set(values.map((value) => value.marker)).size !== values.length)
-      throw new StudyError('invalid_input', 'Duplicate learning citation markers');
+      throw featureErrors.invalidInput('Duplicate learning citation markers');
 
     tx.orm
       .delete(s.material_evidence_citations)
@@ -127,7 +126,7 @@ export class MaterialExactInputsRepository {
       const inputId = references.get(contentInputKey(value.input));
 
       if (inputId === undefined)
-        throw new StudyError('invalid_input', 'Citation is outside exact learning inputs');
+        throw featureErrors.invalidInput('Citation is outside exact learning inputs');
 
       const encoded = JSON.parse(stringify(materialCitationSchema.parse(value)));
 

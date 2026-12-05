@@ -5,8 +5,7 @@ import {
   noteContextIntentSchema,
   replySnapshotSchema,
   runSelectionContextSchema,
-  selectionTargetsSchema,
-  StudyError
+  selectionTargetsSchema
 } from '@study/contracts';
 import type { NoteSummaries, NoteWorkInput, NoteWorkPage } from '@study/contracts';
 
@@ -16,6 +15,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { ReplyRequestRow, RunContextRow } from './note-authoring.repository.ts';
 import { generationRetired } from './notes.repository.ts';
@@ -36,7 +36,7 @@ export class NoteOverviewService implements BackupHooks {
   noteWork(input: NoteWorkInput): NoteWorkPage {
     return this.database.read((tx) => {
       if (!this.repository.note(tx, input.noteId) || noteDeleting(tx, input.noteId))
-        throw new StudyError('not_found', 'Note is unavailable');
+        throw featureErrors.notFound('Note is unavailable');
 
       const rows = this.repository.workItems(tx, input.noteId, input.limit, input.before);
       const items = rows.map(({ executionId, ...item }) => ({
@@ -72,7 +72,7 @@ export class NoteOverviewService implements BackupHooks {
    */
   validateBackup(tx: Transaction, requireRetired = false): boolean {
     if (this.repository.deletionPending(tx))
-      throw new StudyError('invalid_input', 'Backup requires completed note cleanup');
+      throw featureErrors.invalidInput('Backup requires completed note cleanup');
 
     for (const selection of this.repository.selections(tx))
       parseStored(selectionTargetsSchema, selection);
@@ -99,10 +99,10 @@ export class NoteOverviewService implements BackupHooks {
       requested.noteId !== row.note_id ||
       requested.intentKey !== row.intent_key
     )
-      throw new StudyError('invalid_input', 'Backup capture identity is invalid');
+      throw featureErrors.invalidInput('Backup capture identity is invalid');
 
     if (requireRetired && !generationRetired(tx, row.request_id))
-      throw new StudyError('invalid_input', 'Backup contains actionable note capture');
+      throw featureErrors.invalidInput('Backup contains actionable note capture');
   }
 
   private validateReply(tx: Transaction, row: ReplyRequestRow): void {
@@ -117,6 +117,6 @@ export class NoteOverviewService implements BackupHooks {
       version.message_id !== captured.messageId ||
       (version.generation_request_id !== null && version.generation_request_id !== row.request_id)
     )
-      throw new StudyError('invalid_input', 'Backup reply provenance is invalid');
+      throw featureErrors.invalidInput('Backup reply provenance is invalid');
   }
 }

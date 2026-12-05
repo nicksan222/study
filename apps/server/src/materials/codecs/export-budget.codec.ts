@@ -1,7 +1,8 @@
 /** @file Counts canonical JSON bytes incrementally before an export retains expanded evidence. */
 
-import { StudyError } from '@study/contracts';
 import { MAX_EXPORT_BYTES } from '@study/contracts';
+
+import * as featureErrors from '../errors.ts';
 
 function jsonCharacterBytes(character: string) {
   const point = character.codePointAt(0)!;
@@ -26,7 +27,7 @@ export function exportBudget(limit = MAX_EXPORT_BYTES) {
   function add(bytes: number) {
     remaining -= bytes;
 
-    if (remaining < 0) throw new StudyError('invalid_input', 'Export input exceeds byte limit');
+    if (remaining < 0) throw featureErrors.invalidInput('Export input exceeds byte limit');
   }
 
   function string(value: string) {
@@ -66,7 +67,7 @@ export function exportBudget(limit = MAX_EXPORT_BYTES) {
   }
 
   function consume(value: unknown, depth = 0): void {
-    if (depth > 64) throw new StudyError('invalid_input', 'Export nesting limit exceeded');
+    if (depth > 64) throw featureErrors.invalidInput('Export nesting limit exceeded');
 
     if (typeof value === 'string' || typeof value === 'bigint') string(String(value));
     else if (value === null || value === undefined) add(4);
@@ -74,7 +75,7 @@ export function exportBudget(limit = MAX_EXPORT_BYTES) {
       add(JSON.stringify(value).length);
     else if (Array.isArray(value)) array(value, depth);
     else if (typeof value === 'object') object(value, depth);
-    else throw new StudyError('invalid_input', 'Unsupported export value');
+    else throw featureErrors.invalidInput('Unsupported export value');
   }
 
   return { consume, remaining: () => remaining };

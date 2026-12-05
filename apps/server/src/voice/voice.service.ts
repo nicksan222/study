@@ -12,6 +12,7 @@ import { SpeechService } from '../core/speech/speech.service.ts';
 import { VoiceModelsService } from '../core/speech/voice-models.service.ts';
 import type { VoiceModels } from '../core/speech/voice-models.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
+import * as featureErrors from './errors.ts';
 import {
   speechModelDirectory,
   speechRecognitionStrategies
@@ -43,9 +44,7 @@ async function settled(work: Promise<unknown> | undefined): Promise<void> {
 }
 
 function failure(error: unknown): StudyError {
-  return error instanceof StudyError
-    ? error
-    : new StudyError('internal', 'Speech model operation failed', { cause: error });
+  return error instanceof StudyError ? error : featureErrors.internalFailure({ cause: error });
 }
 
 /**
@@ -131,8 +130,7 @@ export class VoiceService implements OnModuleDestroy {
     const models = this.models();
 
     return this.exclusive('transcribing', async () => {
-      if ((await models.status()).state !== 'ready')
-        throw new StudyError('model_unavailable', 'Install speech recognition in Voice settings');
+      if ((await models.status()).state !== 'ready') throw featureErrors.modelUnavailable();
 
       const { filterSilence, denoise } = this.settings.voiceSettings();
       const timeout = AbortSignal.timeout(recognitionTimeoutMs);
@@ -148,7 +146,7 @@ export class VoiceService implements OnModuleDestroy {
       try {
         return await recognition;
       } catch (error) {
-        if (timeout.aborted) throw new StudyError('cancelled', 'Speech recognition timed out');
+        if (timeout.aborted) throw featureErrors.cancelled();
 
         throw error;
       } finally {
@@ -178,7 +176,7 @@ export class VoiceService implements OnModuleDestroy {
 
   /** Runs `work` while no other model operation runs; the claim lasts until `work` settles. */
   private async exclusive<T>(operation: Operation, work: () => Promise<T>): Promise<T> {
-    if (this.active) throw new StudyError('invalid_input', 'Speech models are in use');
+    if (this.active) throw featureErrors.invalidInput('Speech models are in use');
 
     this.active = operation;
 
@@ -206,6 +204,6 @@ export class VoiceService implements OnModuleDestroy {
       throw stopped;
     }
 
-    throw new StudyError('invalid_input', 'Speech model is already installed');
+    throw featureErrors.invalidInput('Speech model is already installed');
   }
 }

@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  assistantContextBudget,
-  compactionOutputSchema,
-  NoteMode,
-  StudyError
-} from '@study/contracts';
+import { assistantContextBudget, compactionOutputSchema, NoteMode } from '@study/contracts';
 import type {
   AssistantCompactionPlan,
   AssistantMemory,
@@ -17,6 +12,7 @@ import type { AgentRunOptions } from '../core/ai/agent-runner.service.ts';
 import { AssistantCompactionAgent } from './agents/assistant-compaction.agent.ts';
 import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
+import * as featureErrors from './errors.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
 import { AssistantRuns } from './support/assistant-tool.ts';
 
@@ -82,7 +78,7 @@ export class AssistantRepliesService {
     const summary = compactionOutputSchema.safeParse(output.trim());
 
     if (!summary.success)
-      throw new StudyError('transient', 'Assistant memory could not be summarized', {
+      throw featureErrors.temporarilyUnavailable('Assistant memory could not be summarized', {
         cause: summary.error
       });
 
@@ -102,8 +98,7 @@ export class AssistantRepliesService {
   ): Promise<string> {
     const { mode, scope } = this.assistant.replyState(snapshot.noteId);
 
-    if (mode !== NoteMode.Assistant)
-      throw new StudyError('invalid_input', 'Assistant chat required');
+    if (mode !== NoteMode.Assistant) throw featureErrors.invalidInput('Assistant chat required');
 
     const runId = options.runId ?? crypto.randomUUID();
     const close = this.runs.open(runId, {

@@ -3,7 +3,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ErrorKind, MaterialGenerationSnapshot, ProjectId } from '@study/contracts';
 import {
-  StudyError,
   contentInputKey,
   materialGenerationPayloadSchema,
   workflowEventSchema
@@ -14,6 +13,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, desc, eq, isNull, sql } from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { required } from './material-reads.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
@@ -89,7 +89,7 @@ export class MaterialGenerationRepository {
         .where(eq(s.material_history_requests.request_id, requestId))
         .get()
     )
-      throw new StudyError('not_found', 'Generation input history is unavailable');
+      throw featureErrors.missingGenerationInputHistory();
 
     if (
       tx.orm
@@ -98,7 +98,7 @@ export class MaterialGenerationRepository {
         .where(eq(s.material_deletion_requests.request_id, requestId))
         .get()
     )
-      throw new StudyError('not_found', 'Material generation has been retired');
+      throw featureErrors.generationRetired();
 
     const row = tx.orm
       .select()
@@ -108,8 +108,7 @@ export class MaterialGenerationRepository {
 
     if (!row) return null;
 
-    if (row.payload === '{}')
-      throw new StudyError('not_found', 'Generation inputs are unavailable');
+    if (row.payload === '{}') throw featureErrors.missingGenerationInputs();
 
     const payload = parseStored(materialGenerationPayloadSchema, row.payload);
     const inputs =
@@ -123,7 +122,7 @@ export class MaterialGenerationRepository {
         (input, index) => contentInputKey(input) !== contentInputKey(inputs[index]!)
       )
     )
-      throw new StudyError('invalid_input', 'Generation inputs differ from captured intent');
+      throw featureErrors.invalidInput('Generation inputs differ from captured intent');
 
     return {
       id: row.id,
@@ -185,7 +184,7 @@ export class MaterialGenerationRepository {
       .get();
 
     if (existing && existing.project_id !== value.projectId)
-      throw new StudyError('invalid_input', 'Generation scope belongs to another project');
+      throw featureErrors.invalidInput('Generation scope belongs to another project');
 
     if (existing) {
       if (!enabled && existing.enabled)
@@ -221,7 +220,7 @@ export class MaterialGenerationRepository {
     if (request.kind === 'page') return;
 
     if (request.projectId === undefined)
-      throw new StudyError('invalid_input', 'Collection generation requires a project');
+      throw featureErrors.invalidInput('Collection generation requires a project');
 
     this.writes.assertProject(tx, request.projectId);
 
@@ -234,7 +233,7 @@ export class MaterialGenerationRepository {
       .get();
 
     if (!scope || scope.project_id !== request.projectId || !scope.enabled)
-      throw new StudyError('invalid_input', 'Generation scope is not active for this project');
+      throw featureErrors.invalidInput('Generation scope is not active for this project');
   }
 
   private generationEventRow(tx: Transaction, eventId: string) {
@@ -244,7 +243,7 @@ export class MaterialGenerationRepository {
       .where(eq(s.workflowEvents.eventId, eventId))
       .get();
 
-    if (!row) throw new StudyError('invalid_input', 'Generation event is unavailable');
+    if (!row) throw featureErrors.invalidInput('Generation event is unavailable');
 
     return row;
   }
@@ -265,7 +264,7 @@ export class MaterialGenerationRepository {
       event.inputVersion !== 1 ||
       event.depth !== 0
     )
-      throw new StudyError('invalid_input', 'Invalid generation event');
+      throw featureErrors.invalidInput('Invalid generation event');
 
     return event;
   }
@@ -275,10 +274,10 @@ export class MaterialGenerationRepository {
     this.assertActiveScope(tx, request);
 
     if (!request.inputs.length)
-      throw new StudyError('invalid_input', 'Generation input capture is unavailable');
+      throw featureErrors.invalidInput('Generation input capture is unavailable');
   }
 
   assertNotCancelled(request: { cancelled: boolean }) {
-    if (request.cancelled) throw new StudyError('cancelled', 'Generation was cancelled');
+    if (request.cancelled) throw featureErrors.cancelled('Generation was cancelled');
   }
 }

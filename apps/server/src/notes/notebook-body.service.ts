@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, notebookBodyCaptureKey, StudyError } from '@study/contracts';
+import { NoteMode, notebookBodyCaptureKey } from '@study/contracts';
 import type { NoteBody, NoteBodyInput, NoteId, SaveNoteBodyInput } from '@study/contracts';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import * as featureErrors from './errors.ts';
 import { noteDeleting, NotesRepository, readNotebookBody } from './notes.repository.ts';
 
 /** Reads the notebook's editable body and commits optimistic body revisions. */
@@ -39,7 +40,7 @@ export class NotebookBodyService {
       return { text: current.text, versionId: current.versionId };
 
     if (current.versionId !== input.expectedVersionId)
-      throw new StudyError('invalid_input', 'Notebook body version changed');
+      throw featureErrors.invalidInput('Notebook body version changed');
 
     const timestamp = this.clock.unixSeconds();
     const messageId =
@@ -91,9 +92,9 @@ export class NotebookBodyService {
     const mode = this.repository.mode(tx, noteId);
 
     if (mode === null || noteDeleting(tx, noteId))
-      throw new StudyError('not_found', 'Note is unavailable');
+      throw featureErrors.notFound('Note is unavailable');
 
-    if (mode !== NoteMode.Notebook) throw new StudyError('not_found', 'Notebook note not found');
+    if (mode !== NoteMode.Notebook) throw featureErrors.notFound('Notebook note not found');
 
     const stored = readNotebookBody(tx, noteId);
 

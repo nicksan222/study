@@ -10,7 +10,8 @@ The private server in `apps/server` must be a NestJS application running on Bun.
 ### Layout
 
 From `apps/server`, run `bun --bun nest generate resource <feature>` to register a
-feature module with its parent and add its controller, service and repository.
+feature module with its parent and add its controller, service, repository and
+`errors.ts`.
 The resource composes Nest’s module, controller and service schematics with the
 local repository schematic. Bind controller methods to procedures in the shared
 oRPC contract. The collection also provides `agent`, `tool` and `workflow`.
@@ -30,6 +31,7 @@ apps/server/
       <feature>.controller.ts    implements the feature contract
       <feature>.service.ts       primary service and public feature behavior
       <feature>.repository.ts    Drizzle queries; private to the feature
+      errors.ts                 named factories for feature errors
       agents/<name>.agent.ts
       tools/<name>.tool.ts
       workflows/<name>.workflow.ts

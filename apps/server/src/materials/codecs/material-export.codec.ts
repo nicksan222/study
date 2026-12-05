@@ -1,6 +1,6 @@
 /** @file Serializes exact learning versions using bounded canonical export representations. */
 
-import { materialAidExportSchema, MAX_EXPORT_BYTES, StudyError } from '@study/contracts';
+import { materialAidExportSchema, MAX_EXPORT_BYTES } from '@study/contracts';
 import type {
   exportOmissionSchema,
   learningExportFormatSchema,
@@ -11,6 +11,7 @@ import type {
 import type { z } from 'zod';
 
 import { stringify } from '../../core/workflows/schema-json.service.ts';
+import * as featureErrors from '../errors.ts';
 import { exportBudget } from './export-budget.codec.ts';
 
 type ExportOmission = z.infer<typeof exportOmissionSchema>;
@@ -34,7 +35,7 @@ function serializeCsv(rows: readonly string[][], provenance: readonly string[]):
 
     remaining -= encoder.encode(line).length;
 
-    if (remaining < 0) throw new StudyError('invalid_input', 'Export exceeds byte limit');
+    if (remaining < 0) throw featureErrors.invalidInput('Export exceeds byte limit');
 
     body += line;
   }
@@ -71,7 +72,7 @@ function csvRows(version: MaterialVersionDetailDto): string[][] {
       ])
     ];
 
-  throw new StudyError('unsupported', 'CSV requires flashcards or quiz content');
+  throw featureErrors.unsupported('CSV requires flashcards or quiz content');
 }
 
 /** Exports exact canonical material content within the shared byte budget. */
@@ -86,7 +87,7 @@ export function serializeMaterialVersion(
 
   if (format === 'aid_json') {
     if (version.kind !== 'quiz' && version.kind !== 'flashcards')
-      throw new StudyError('unsupported', 'Typed aid export requires an aid');
+      throw featureErrors.unsupported('Typed aid export requires an aid');
 
     // Parsing keeps exactly the fields the published contract declares.
     body = stringify(materialAidExportSchema.parse({ schemaVersion: 1, version, citations }));
@@ -102,7 +103,7 @@ export function serializeMaterialVersion(
   const bytes = encoder.encode(body);
 
   if (bytes.length > MAX_EXPORT_BYTES)
-    throw new StudyError('invalid_input', 'Export exceeds byte limit');
+    throw featureErrors.invalidInput('Export exceeds byte limit');
 
   return {
     versionId: version.id,

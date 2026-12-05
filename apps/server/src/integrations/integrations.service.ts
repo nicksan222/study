@@ -29,6 +29,7 @@ import { WorkflowRetirementService } from '../core/workflows/workflow-retirement
 import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
+import * as featureErrors from './errors.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 
 export interface ImportAttempt {
@@ -111,19 +112,19 @@ function linkedText(note: IntegrationNote, state: IntegrationImport): string {
 function importPlan(input: PreviewIntegrationInput): IntegrationPlan {
   const capability = integrationProvider(input.providerId).capabilities.import;
 
-  if (!capability) throw new StudyError('unsupported', 'Provider does not support import');
+  if (!capability) throw featureErrors.unsupported();
 
   try {
     return capability.plan(input);
   } catch (cause) {
     if (cause instanceof StudyError) throw cause;
 
-    throw new StudyError('invalid_input', 'Invalid integration content', { cause });
+    throw featureErrors.invalidInput('Invalid integration content', { cause });
   }
 }
 
 function required(state: IntegrationImport | undefined): IntegrationImport {
-  if (!state) throw new StudyError('not_found', 'Integration import missing');
+  if (!state) throw featureErrors.notFound();
 
   return state;
 }
@@ -155,7 +156,7 @@ export class IntegrationsService {
     const parsed = previewIntegrationInputSchema.safeParse(input);
 
     if (!parsed.success)
-      throw new StudyError('invalid_input', 'Invalid integration import', { cause: parsed.error });
+      throw featureErrors.invalidInput('Invalid integration import', { cause: parsed.error });
 
     const plan = importPlan(parsed.data);
     const fingerprints = importFingerprints(plan);
@@ -191,7 +192,7 @@ export class IntegrationsService {
 
     return this.changeImport(id, (tx, state) => {
       if (excludedKeys.some((key) => !state.items.some((item) => item.key === key)))
-        throw new StudyError('invalid_input', 'Unknown excluded import item');
+        throw featureErrors.invalidInput('Unknown excluded import item');
 
       if (state.status !== 'preview') {
         const sameSelection = state.items.every(
@@ -199,7 +200,7 @@ export class IntegrationsService {
         );
 
         if (state.projectId !== projectId || !sameSelection)
-          throw new StudyError('invalid_input', 'Import request differs from its receipt');
+          throw featureErrors.invalidInput('Import request differs from its receipt');
 
         return state;
       }
@@ -244,7 +245,7 @@ export class IntegrationsService {
   retryImport({ id }: IntegrationImportKey): IntegrationImport {
     return this.changeImport(id, (tx, state) => {
       if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
-        throw new StudyError('invalid_input', 'Import is not retryable');
+        throw featureErrors.invalidInput('Import is not retryable');
 
       return this.request(tx, {
         ...state,
@@ -274,8 +275,7 @@ export class IntegrationsService {
           const staged = this.repository.note(tx, reserved.id, item.key);
           const receipt = this.repository.receipt(tx, identity(reserved, item.key));
 
-          if (!staged || !receipt)
-            throw new StudyError('internal', 'Import reservation is unavailable');
+          if (!staged || !receipt) throw featureErrors.importReservationUnavailable();
 
           const expected = resolvedFingerprint(reserved, staged.note, staged.fingerprint);
 
@@ -301,11 +301,11 @@ export class IntegrationsService {
 
       if (!item || item.status !== 'pending') return state;
 
-      if (!item.noteId) throw new StudyError('invalid_input', 'Import destination is unavailable');
+      if (!item.noteId) throw featureErrors.invalidInput('Import destination is unavailable');
 
       const content = this.repository.content(tx, state.id, input.key);
 
-      if (!content) throw new StudyError('internal', 'Import content is unavailable');
+      if (!content) throw featureErrors.importContentUnavailable();
 
       const sources = content.files.map((file) => {
         const source = file.sourceId

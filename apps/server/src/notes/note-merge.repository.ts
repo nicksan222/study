@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, selectionTargetsSchema, StudyError } from '@study/contracts';
+import { NoteMode, selectionTargetsSchema } from '@study/contracts';
 import type {
   MaterialId,
   MergeNotesInput,
@@ -35,6 +35,7 @@ import {
   sql
 } from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -63,7 +64,7 @@ function remapped<T>(id: T | null, copies: Map<T, T>): T | null {
 function copied<T>(id: T, copies: Map<T, T>): T {
   const copy = copies.get(id);
 
-  if (copy === undefined) throw new StudyError('internal', 'Merged history is incomplete');
+  if (copy === undefined) throw featureErrors.internalFailure('Merged history is incomplete');
 
   return copy;
 }
@@ -72,7 +73,7 @@ function distinctNoteIds(noteIds: readonly NoteId[]): NoteId[] {
   const ids = [...new Set(noteIds)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   if (ids.length < 2 || ids.length !== noteIds.length)
-    throw new StudyError('invalid_input', 'Select distinct notes to merge');
+    throw featureErrors.invalidInput('Select distinct notes to merge');
 
   return ids;
 }
@@ -95,21 +96,20 @@ export class NoteMergeRepository {
       .get();
 
     if (receipt) {
-      if (receipt.note_ids !== intent)
-        throw new StudyError('invalid_input', 'Merge intent changed');
+      if (receipt.note_ids !== intent) throw featureErrors.invalidInput('Merge intent changed');
 
       return { id: receipt.note_id, created: false };
     }
 
     const originals = tx.orm.select().from(notes).where(inArray(notes.id, ids)).all();
 
-    if (originals.length !== ids.length) throw new StudyError('not_found', 'Note not found');
+    if (originals.length !== ids.length) throw featureErrors.notFound('Note not found');
 
     if (originals.some((row) => row.mode !== NoteMode.Notebook || row.archived_at !== null))
-      throw new StudyError('invalid_input', 'Only active notebook notes can be merged');
+      throw featureErrors.invalidInput('Only active notebook notes can be merged');
 
     if (tx.orm.select().from(note_deletions).where(inArray(note_deletions.note_id, ids)).get())
-      throw new StudyError('invalid_input', 'Note deletion is in progress');
+      throw featureErrors.invalidInput('Note deletion is in progress');
 
     if (
       tx.orm
@@ -124,7 +124,7 @@ export class NoteMergeRepository {
         )
         .get()
     )
-      throw new StudyError('invalid_input', 'Finish or cancel page generation before merging');
+      throw featureErrors.invalidInput('Finish or cancel page generation before merging');
 
     const selections = [
       ...new Map(
@@ -135,7 +135,7 @@ export class NoteMergeRepository {
     ];
 
     if (selections.length > 20)
-      throw new StudyError('invalid_input', 'Too many selected inputs to merge');
+      throw featureErrors.invalidInput('Too many selected inputs to merge');
 
     const created = tx.orm
       .insert(notes)
@@ -267,7 +267,7 @@ export class NoteMergeRepository {
       .orderBy(asc(message_versions.number))
       .all()) {
       if (version.status === 'pending' || version.status === 'writing')
-        throw new StudyError('invalid_input', 'Wait for note work to finish before merging');
+        throw featureErrors.invalidInput('Wait for note work to finish before merging');
 
       const copy = tx.orm
         .insert(message_versions)

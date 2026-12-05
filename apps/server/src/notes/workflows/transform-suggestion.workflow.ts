@@ -1,7 +1,6 @@
 import type { Type } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
 import type { RunSelectionContext } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
@@ -15,6 +14,7 @@ import {
   ItalianInstructionSuggestionAgent,
   ItalianTitleSuggestionAgent
 } from '../agents/transform-suggestion.agent.ts';
+import * as featureErrors from '../errors.ts';
 import { NoteContextService } from '../note-context.service.ts';
 
 type SuggestionEvent = OutboxEventOf<'TransformSuggestionRequested'>;
@@ -67,7 +67,7 @@ export class TransformSuggestionWorkflow implements WorkflowRunner<OutboxInput, 
           const context = this.context.noteContext({ requestId: event.contextRequestId });
 
           if (!context.messages.length && !context.inputs.length)
-            throw new StudyError('not_enough', 'No saved context for suggestion');
+            throw featureErrors.notEnough('No saved context for suggestion');
 
           const output = await this.agents.run(
             writers[event.field][event.language],
@@ -79,7 +79,7 @@ export class TransformSuggestionWorkflow implements WorkflowRunner<OutboxInput, 
           const suggestion = output.trim();
 
           if (!suggestion || suggestion.length > fieldLimits[event.field])
-            throw new StudyError('transient', 'Invalid transform suggestion');
+            throw featureErrors.temporarilyUnavailable('Invalid transform suggestion');
 
           return suggestion;
         })

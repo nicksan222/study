@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { setExamInputSchema, StudyError } from '@study/contracts';
+import { setExamInputSchema } from '@study/contracts';
 import type {
   CreateProjectInput,
   Project,
@@ -14,6 +14,7 @@ import type {
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import * as featureErrors from './errors.ts';
 import { ProjectsRepository } from './projects.repository.ts';
 import { requireProject } from './projects.repository.ts';
 
@@ -22,8 +23,7 @@ const changes = ['projects'] as const;
 function nameOf(value: string): string {
   const name = value.trim();
 
-  if (!name || [...name].length > 100)
-    throw new StudyError('invalid_input', 'invalid project name');
+  if (!name || [...name].length > 100) throw featureErrors.invalidInput('invalid project name');
 
   return name;
 }
@@ -80,7 +80,7 @@ export class ProjectsService {
   setExam(input: SetExamInput): Project {
     const day = setExamInputSchema.shape.examOn.safeParse(input.examOn);
 
-    if (!day.success) throw new StudyError('invalid_input', 'invalid exam date');
+    if (!day.success) throw featureErrors.invalidInput('invalid exam date');
 
     return this.database.transaction(changes, (tx) =>
       this.repository.update(tx, input.id, { exam_on: day.data }, this.clock.unixSeconds())
@@ -118,6 +118,6 @@ export class ProjectsService {
     requireProject(this.repository.find(tx, input.projectId));
 
     if (!this.repository.noteExists(tx, input.noteId))
-      throw new StudyError('not_found', 'Note not found');
+      throw featureErrors.notFound('Note not found');
   }
 }

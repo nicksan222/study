@@ -42,6 +42,7 @@ import {
   materialRepairFeedback
 } from '../decoders/generation-novelty.decoder.ts';
 import { assertQuestionSpec, assertQuizConfig } from '../decoders/question-spec.decoder.ts';
+import * as featureErrors from '../errors.ts';
 import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
 import {
   materialGenerationTask,
@@ -71,7 +72,7 @@ const inputKeySchema = z.string().min(1);
 function citedInput(inputs: readonly ContentInput[], key: string): ContentInput {
   const input = inputs.find((candidate) => contentInputKey(candidate) === key);
 
-  if (input === undefined) throw new StudyError('invalid_input', 'Citation names an unknown input');
+  if (input === undefined) throw featureErrors.invalidInput('Citation names an unknown input');
 
   return input;
 }
@@ -111,7 +112,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     });
 
     if (!identifiesGeneration(event, request))
-      throw new StudyError('invalid_input', 'Material generation event identity mismatch');
+      throw featureErrors.invalidInput('Material generation event identity mismatch');
 
     return this.progress.traceProcedure(
       { instanceId: ctx.workflowId, step: 'material', attempt: 1 },
@@ -146,7 +147,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       );
     });
 
-    throw new StudyError(result.kind, result.message);
+    throw featureErrors.fromFailure(result.kind, result.message);
   }
 
   private rootRunId(ctx: WorkflowContext) {
@@ -162,7 +163,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       const current = this.materials.materialGeneration({ requestId: request.id, eventId });
 
       if (current.resultVersionId !== null)
-        throw new StudyError('invalid_input', 'Generation already completed');
+        throw featureErrors.invalidInput('Generation already completed');
     };
     const task = materialGenerationTask(request);
     // Journaled results are JSON, so values with bigints travel as stored text.
@@ -429,11 +430,11 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
         (content.kind === 'flashcards' && content.cards.length > 50) ||
         (content.kind === 'quiz' && content.questions.length > 10)
       )
-        throw new StudyError('invalid_input', 'Generated content exceeds limits');
+        throw featureErrors.invalidInput('Generated content exceeds limits');
     } catch (cause) {
       if (cause instanceof StudyError) throw cause;
 
-      throw new StudyError('invalid_input', 'Invalid quiz specification', { cause });
+      throw featureErrors.invalidInput('Invalid quiz specification', { cause });
     }
 
     const safe: MaterialContentInput =
@@ -442,8 +443,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
         : content;
     const text = JSON.stringify(safe);
 
-    if (text.length > 100_000)
-      throw new StudyError('invalid_input', 'Generated content exceeds limits');
+    if (text.length > 100_000) throw featureErrors.invalidInput('Generated content exceeds limits');
 
     const citations = prepared.evidence
       .citations(text)
@@ -456,7 +456,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       }));
 
     if (!citations.length)
-      throw new StudyError('invalid_input', 'Generated content must cite captured evidence');
+      throw featureErrors.invalidInput('Generated content must cite captured evidence');
 
     return {
       requestId: request.id,
@@ -522,7 +522,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     await preflight();
 
     if (review.duplicates.some(({ index }) => index >= itemCount(candidate)))
-      throw new StudyError('invalid_input', 'Novelty review refers to an unavailable item');
+      throw featureErrors.invalidInput('Novelty review refers to an unavailable item');
 
     if (!exact.length && !review.duplicates.length) return null;
 

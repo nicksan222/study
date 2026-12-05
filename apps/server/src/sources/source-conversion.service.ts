@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
-import { documentSchema, Language, StudyError, textConversionInputSchema } from '@study/contracts';
+import { documentSchema, Language, textConversionInputSchema } from '@study/contracts';
 import type {
   ConversionStrategy,
   Document,
@@ -21,6 +21,7 @@ import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
 import { decodePdf } from './decoders/pdf.decoder.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { visionDocument } from './decoders/vision.decoder.ts';
+import * as featureErrors from './errors.ts';
 
 type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
 
@@ -46,7 +47,7 @@ function convertedDocument(value: Document): Document {
   const size = document.blocks.reduce((total, block) => total + block.text.length, 0);
 
   if (!size || size > MAX_CONVERTED_TEXT)
-    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
+    throw featureErrors.invalidInput('Conversion returned empty or oversized text');
 
   return document;
 }
@@ -73,7 +74,7 @@ export class SourceConversionService {
   conversionStrategy(id: string): ConversionStrategyDescription {
     const strategy = conversionStrategies.find((item) => item.id === id);
 
-    if (!strategy) throw new StudyError('unsupported', 'Conversion strategy is unavailable');
+    if (!strategy) throw featureErrors.unsupported('Conversion strategy is unavailable');
 
     return strategy;
   }
@@ -85,7 +86,7 @@ export class SourceConversionService {
     const strategy = this.conversionStrategy(preferredId);
 
     if (!strategy.supportedInputs.includes(kind))
-      throw new StudyError('unsupported', 'No conversion strategy supports this input');
+      throw featureErrors.unsupported('No conversion strategy supports this input');
 
     return strategy;
   }
@@ -100,7 +101,7 @@ export class SourceConversionService {
 
     if (input.kind === 'text') {
       if (!textConversionInputSchema.safeParse({ text: input.text }).success)
-        throw new StudyError('invalid_input', 'Invalid conversion input');
+        throw featureErrors.invalidInput('Invalid conversion input');
 
       const markdown = await context.generate(TextConversionAgent, { text: input.text });
 
@@ -115,7 +116,7 @@ export class SourceConversionService {
 
     checkInput(input.bytes, DEFAULT_MAX_BYTES);
     const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
-      throw new StudyError('invalid_input', 'Cannot read PDF', { cause });
+      throw featureErrors.invalidInput('Cannot read PDF', { cause });
     });
     const transcription = await context.generate(PdfTextConversionAgent, {
       prompt: `Transcribe all ${pageCount} page(s) in order.`,
@@ -127,7 +128,7 @@ export class SourceConversionService {
     try {
       document = visionDocument(transcription.pages, pageCount);
     } catch (cause) {
-      throw new StudyError('invalid_input', 'Invalid PDF transcription', { cause });
+      throw featureErrors.invalidInput('Invalid PDF transcription', { cause });
     }
 
     return convertedDocument(document);

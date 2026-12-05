@@ -32,6 +32,7 @@ import { STUDY_OPTIONS } from '../core/config/config.tokens.ts';
 import type { StudyOptions } from '../core/config/config.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import * as featureErrors from './errors.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import type { CatalogIdentities, CatalogIdentity, CatalogSnapshot } from './settings.repository.ts';
 import type { Saved } from './settings.service.ts';
@@ -312,13 +313,14 @@ export class ModelSettingsService {
 
       if (typeof selection.provider === 'string') this.auth.requireProvider(selection.provider);
 
-      if (!selection.modelId) throw new StudyError('config', 'Select a model in settings');
+      if (!selection.modelId)
+        throw featureErrors.invalidConfiguration('Select a model in settings');
 
       return { ...selection, modelId: selection.modelId };
     } catch (error) {
       throw error instanceof StudyError && error.kind !== 'invalid_input'
         ? error
-        : new StudyError('config', 'Invalid configured model', { cause: error });
+        : featureErrors.invalidConfiguration('Invalid configured model', { cause: error });
     }
   }
 
@@ -356,7 +358,7 @@ export class ModelSettingsService {
     const unchanged = current.provider === setup.provider && current.model === setup.model;
 
     if (!this.policy.allows(id) || (!unchanged && !available.includes(id)))
-      throw new StudyError('invalid_input', 'Unknown provider model');
+      throw featureErrors.invalidInput('Unknown provider model');
   }
 
   private updateModel(notice: ModelUpdate, apply: boolean): Promise<Saved> {
@@ -376,7 +378,7 @@ export class ModelSettingsService {
           snapshot.dismissed.some((entry) => sameNotice(entry, notice)) ||
           !snapshot.catalog[String(notice.provider)]?.includes(notice.model)
         ) {
-          if (apply) throw new StudyError('invalid_input', 'Model recommendation has changed');
+          if (apply) throw featureErrors.invalidInput('Model recommendation has changed');
 
           return;
         }

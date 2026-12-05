@@ -1,6 +1,6 @@
 export type { Contract } from './contract.ts';
 export { contract } from './contract.ts';
-export type { ErrorKind, Failure } from './errors.ts';
+export type { ErrorKind, Failure, StudyErrorOptions } from './errors.ts';
 export {
   encodeFailure,
   errorKindSchema,

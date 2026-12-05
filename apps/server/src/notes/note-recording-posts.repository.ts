@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { MessageId, NoteId, ProjectId, SourceId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { eq, messages, note_recording_posts, notes, sources } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 export interface RecordingMessageInput {
   readonly requestId: string;
@@ -33,7 +33,7 @@ export class NoteRecordingPostsRepository {
   /** Returns the message already posted for this request, or null once the note and source are verified. */
   prepare(tx: Transaction, input: RecordingMessageInput): MessageId | null {
     if (!input.requestId.trim() || !Number.isSafeInteger(input.durationMs) || input.durationMs < 0)
-      throw new StudyError('invalid_input', 'Invalid recording publication');
+      throw featureErrors.invalidInput('Invalid recording publication');
 
     const receipt = tx.orm
       .select()
@@ -43,7 +43,7 @@ export class NoteRecordingPostsRepository {
 
     if (receipt) {
       if (receipt.input_hash !== inputHash(input))
-        throw new StudyError('invalid_input', 'Recording request does not match');
+        throw featureErrors.invalidInput('Recording request does not match');
 
       return receipt.message_id;
     }
@@ -69,7 +69,7 @@ export class NoteRecordingPostsRepository {
       source.kind !== 'audio' ||
       !source.mime.startsWith('audio/')
     )
-      throw new StudyError('invalid_input', 'Recording note or source is unavailable');
+      throw featureErrors.invalidInput('Recording note or source is unavailable');
   }
 
   finish(tx: Transaction, input: RecordingMessageInput, messageId: MessageId): MessageId {

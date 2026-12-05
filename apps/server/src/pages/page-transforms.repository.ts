@@ -1,5 +1,4 @@
 import * as c from '@study/contracts';
-import { StudyError } from '@study/contracts';
 import type { NoteId, PageVersionId, ProjectId, TransformSnapshot } from '@study/contracts';
 import type { z } from 'zod';
 
@@ -12,6 +11,7 @@ import {
   encodeTransformReport,
   encodeTransformRequest
 } from './decoders/transform-request.decoder.ts';
+import * as featureErrors from './errors.ts';
 import type { StoreContext } from './page-content.repository.ts';
 
 // Generation requests
@@ -42,7 +42,7 @@ export function transformSnapshot(row: typeof requests.$inferSelect): TransformS
   const request = decodeTransformRequest(row.request);
 
   if (request.contextRequestId !== row.context_request_id)
-    throw new StudyError('invalid_input', 'Page generation capture identity is inconsistent');
+    throw featureErrors.invalidInput('Page generation capture identity is inconsistent');
 
   return c.transformSnapshotSchema.parse({
     ...request,
@@ -63,7 +63,7 @@ export function pageTransforms(ctx: StoreContext) {
   function transform({ requestId }: { requestId: string }) {
     const row = orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
-    if (!row) throw new StudyError('not_found', 'Page generation is unavailable');
+    if (!row) throw featureErrors.pageGenerationUnavailable();
 
     return transformSnapshot(row);
   }
@@ -101,7 +101,7 @@ export function pageTransforms(ctx: StoreContext) {
     const existing = orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (existing && existing.intent_hash !== hash)
-      throw new StudyError('invalid_input', 'Page request already has another intent');
+      throw featureErrors.invalidInput('Page request already has another intent');
 
     if (!existing)
       orm
@@ -136,13 +136,13 @@ export function pageTransforms(ctx: StoreContext) {
       .get();
 
     if (existing.resultVersionId !== null && committed?.hash !== hash)
-      throw new StudyError('invalid_input', 'Page result differs from its publication receipt');
+      throw featureErrors.invalidInput('Page result differs from its publication receipt');
 
     if (existing.cancelled || existing.eventId !== value.generationEventId)
-      throw new StudyError('cancelled', 'Page generation request is inactive');
+      throw featureErrors.cancelled('Page generation request is inactive');
 
     if (existing.resultVersionId !== null && existing.resultVersionId !== value.versionId)
-      throw new StudyError('invalid_input', 'Page generation already published');
+      throw featureErrors.invalidInput('Page generation already published');
 
     orm
       .update(requests)

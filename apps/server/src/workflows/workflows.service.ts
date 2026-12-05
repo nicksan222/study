@@ -17,6 +17,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { AgentProgressService } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import * as featureErrors from './errors.ts';
 import { WorkflowsRepository } from './workflows.repository.ts';
 
 const correlationPage = 100;
@@ -58,8 +59,7 @@ export class WorkflowsService {
   async cancelExecution({ id, mode }: CancelExecutionInput): Promise<Execution> {
     const execution = this.execution(id);
 
-    if (!execution.canCancel)
-      throw new StudyError('invalid_input', 'Workflow execution is not cancellable');
+    if (!execution.canCancel) throw featureErrors.invalidInput();
 
     await (mode === 'safe' ? this.control.cancel(id) : this.control.terminate(id));
 

@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   DueCardsInput,
   DueCardsPage,
@@ -21,6 +20,7 @@ import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from '../core/databa
 import * as s from '../core/database/index.ts';
 import { ReviewSchedulerService } from '../core/scheduling/review-scheduler.service.ts';
 import type { Memory } from '../core/scheduling/review-scheduler.service.ts';
+import * as featureErrors from './errors.ts';
 import { LearningRepository, cursorPage, invalid, required } from './learning.repository.ts';
 
 /** The cards a review session offers, in one collection or one material. */
@@ -62,7 +62,7 @@ export class LearningReviewRepository {
       )
       .get();
 
-    if (!entry) throw new StudyError('not_found', 'card snapshot missing');
+    if (!entry) throw featureErrors.notFound('card snapshot missing');
 
     return entry;
   }

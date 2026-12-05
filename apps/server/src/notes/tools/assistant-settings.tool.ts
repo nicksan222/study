@@ -8,12 +8,12 @@ import {
   materialSettingsSchema,
   quizSettingsSchema,
   reviewSettingsSchema,
-  StudyError,
   workspacePreferencesSchema
 } from '@study/contracts';
 import { z } from 'zod';
 
 import { SettingsService } from '../../settings/settings.service.ts';
+import * as featureErrors from '../errors.ts';
 import { AssistantTool } from '../support/assistant-tool.ts';
 
 const noInput = z.strictObject({});
@@ -46,7 +46,7 @@ async function patched<T>(
   const parsed = schema.safeParse({ ...current, ...patch });
 
   if (!parsed.success)
-    throw new StudyError('invalid_input', 'Invalid settings patch', { cause: parsed.error });
+    throw featureErrors.invalidInput('Invalid settings patch', { cause: parsed.error });
 
   await save(parsed.data);
 

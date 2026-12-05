@@ -55,22 +55,20 @@ export function isFailure(value: unknown): value is Failure {
   return failureSchema.safeParse(value).success;
 }
 
+export interface StudyErrorOptions {
+  cause?: unknown;
+  retryAfterMs?: number | null;
+  resource?: FailureResource;
+  reason?: Failure['reason'];
+}
+
 export class StudyError extends Error {
   readonly kind: ErrorKind;
   readonly retryAfterMs: number | null;
   declare readonly resource?: FailureResource;
   declare readonly reason?: Failure['reason'];
 
-  constructor(
-    kind: ErrorKind,
-    message: string,
-    options?: {
-      cause?: unknown;
-      retryAfterMs?: number | null;
-      resource?: FailureResource;
-      reason?: Failure['reason'];
-    }
-  ) {
+  constructor(kind: ErrorKind, message: string, options?: StudyErrorOptions) {
     super(message, { cause: options?.cause });
 
     if (options?.resource) this.resource = options.resource;

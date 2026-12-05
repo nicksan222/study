@@ -8,7 +8,6 @@ import {
   hasTextualContent,
   MAX_SOURCE_BYTES,
   sourceIdSchema,
-  StudyError,
   uploadedSourceOrigins
 } from '@study/contracts';
 import type {
@@ -70,6 +69,7 @@ import {
   sql,
   workflowEvents
 } from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 export interface NewSource {
   readonly name: string;
@@ -128,7 +128,7 @@ export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 
 function checkedBytes(value: Uint8Array): Uint8Array {
   if (!value.byteLength || value.byteLength > MAX_SOURCE_BYTES)
-    throw new StudyError('invalid_input', 'source size is outside the allowed range');
+    throw featureErrors.invalidInput('source size is outside the allowed range');
 
   return value;
 }
@@ -199,7 +199,7 @@ export class SourcesRepository {
   require(tx: Transaction, id: SourceId): Source {
     const source = this.find(tx, id);
 
-    if (!source) throw new StudyError('not_found', 'source not found');
+    if (!source) throw featureErrors.sourceRowNotFound();
 
     return source;
   }
@@ -271,7 +271,7 @@ export class SourcesRepository {
   requireProcessing(tx: Transaction, id: SourceId): SourceProcessing {
     const state = this.processing(tx, id);
 
-    if (!state) throw new StudyError('not_found', 'source processing not found');
+    if (!state) throw featureErrors.sourceProcessingNotFound();
 
     return state;
   }
@@ -289,7 +289,7 @@ export class SourcesRepository {
       current.revision !== expectedRevision ||
       (requestId !== undefined && current.requestId !== requestId)
     )
-      throw new StudyError('invalid_input', 'source processing is stale');
+      throw featureErrors.invalidInput('source processing is stale');
 
     return current;
   }
@@ -311,7 +311,7 @@ export class SourcesRepository {
       .where(eq(source_processing.source_id, id))
       .get();
 
-    if (!row) throw new StudyError('not_found', 'Source processing is unavailable');
+    if (!row) throw featureErrors.sourceProcessingUnavailable();
 
     const request = tx.orm
       .select({ time: workflowEvents.createdAt })
@@ -349,7 +349,7 @@ export class SourcesRepository {
     const bytes = checkedBytes(input.bytes);
     const name = input.name.trim();
 
-    if (!name) throw new StudyError('invalid_input', 'a source needs a name');
+    if (!name) throw featureErrors.invalidInput('a source needs a name');
 
     const id = sourceIdSchema.parse(
       BigInt(
@@ -398,11 +398,11 @@ export class SourcesRepository {
       !Number.isSafeInteger(input.expectedRevision) ||
       input.expectedRevision >= Number.MAX_SAFE_INTEGER
     )
-      throw new StudyError('invalid_input', 'source revision cannot be incremented');
+      throw featureErrors.invalidInput('source revision cannot be incremented');
 
     const name = input.name.trim();
 
-    if (!name) throw new StudyError('invalid_input', 'a source needs a name');
+    if (!name) throw featureErrors.invalidInput('a source needs a name');
 
     const next = BigInt(input.expectedRevision) + 1n;
 
@@ -481,7 +481,7 @@ export class SourcesRepository {
     const doc = input.document;
 
     if (!doc.blocks.some((block) => hasTextualContent(block.content)))
-      throw new StudyError('invalid_input', 'Source extraction contains no readable content');
+      throw featureErrors.invalidInput('Source extraction contains no readable content');
 
     for (const block of doc.blocks) {
       if (block.content.type !== 'image') continue;
@@ -498,7 +498,7 @@ export class SourcesRepository {
         .get();
 
       if (!asset || asset.kind !== 'image' || !asset.mime.toLowerCase().startsWith('image/'))
-        throw new StudyError('invalid_input', 'Managed image revision is unavailable');
+        throw featureErrors.invalidInput('Managed image revision is unavailable');
     }
 
     const id = contentSnapshotIdSchema.parse(
@@ -681,7 +681,7 @@ export class SourcesRepository {
       )
       .get();
 
-    if (!row) throw new StudyError('not_found', 'Exact source extraction is unavailable');
+    if (!row) throw featureErrors.missingSourceExtraction();
 
     const document = this.readDocument(tx, { id: input.snapshotId, meta: row.meta }).document;
 
@@ -702,7 +702,7 @@ export class SourcesRepository {
       .where(eq(source_processing.source_id, id))
       .get();
 
-    if (!state) throw new StudyError('not_found', 'Source is unavailable');
+    if (!state) throw featureErrors.sourceUnavailable();
 
     if (state.request_id !== state.published_request_id || state.document_id === null) return null;
 
@@ -783,7 +783,7 @@ export class SourcesRepository {
       )
       .get();
 
-    if (!row) throw new StudyError('not_found', 'Exact original source revision is unavailable');
+    if (!row) throw featureErrors.missingOriginalSourceRevision();
 
     return { ...input, name: row.name, mime: row.mime, bytes: new Uint8Array(row.bytes) };
   }
@@ -793,7 +793,7 @@ export class SourcesRepository {
       !this.noteExists(tx, noteId) ||
       tx.orm.select().from(note_deletions).where(eq(note_deletions.note_id, noteId)).get()
     )
-      throw new StudyError('not_found', 'Note is unavailable');
+      throw featureErrors.noteUnavailable();
   }
 
   noteSources(tx: Transaction, input: NoteSourcesInput): NoteSource[] {
@@ -863,7 +863,7 @@ export class SourcesRepository {
       .returning({ id: note_sources.source_id })
       .get();
 
-    if (!changed) throw new StudyError('not_found', 'Note item is unavailable');
+    if (!changed) throw featureErrors.noteItemUnavailable();
   }
 
   attach(tx: Transaction, input: SourceLink): void {

@@ -1,7 +1,7 @@
 /** @file Persists bounded history intents, version barriers and exact publication ownership. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError, errorKindSchema } from '@study/contracts';
+import { errorKindSchema } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import * as h from '@study/contracts';
 import type { z } from 'zod';
@@ -12,6 +12,7 @@ import { eq, and, desc, inArray } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest, parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 import { historyBodyBytes } from './material-history-bytes.repository.ts';
 import { MaterialReadsRepository, required } from './material-reads.repository.ts';
@@ -167,7 +168,7 @@ export class MaterialHistoryRepository {
         Number(prior.keep_latest) !== input.policy.keepLatest ||
         prior.selection !== stringify(input.candidateIds)
       )
-        throw new StudyError('invalid_input', 'History operation scope changed');
+        throw featureErrors.invalidInput('History operation scope changed');
 
       return this.materialHistory(tx, input.operationId);
     }
@@ -216,7 +217,7 @@ export class MaterialHistoryRepository {
 
       if (stored && stored.operation_id !== operationId) {
         if (this.materialHistory(tx, stored.operation_id).status !== 'completed')
-          throw new StudyError('invalid_input', 'History cleanup overlaps an active operation');
+          throw featureErrors.invalidInput('History cleanup overlaps an active operation');
 
         continue;
       }

@@ -1,13 +1,13 @@
 /** @file Validates canonical retained Material payloads and inventories unfinished generation requests for backup preparation. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import { materialVersionDetailSchema, materialGenerationPayloadSchema } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
 import { parseStored } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from './material-reads.repository.ts';
 
@@ -24,7 +24,7 @@ export class MaterialBackupRepository {
         sql`SELECT 1 FROM material_deletions WHERE status!='completed' UNION ALL SELECT 1 FROM material_history_prunes WHERE status!='completed' LIMIT 1`
       )
     )
-      throw new StudyError('invalid_input', 'Backup requires completed learning cleanup');
+      throw featureErrors.invalidInput('Backup requires completed learning cleanup');
 
     for (const row of tx.orm.select().from(s.material_generation_requests).all())
       if (row.payload !== '{}') parseStored(materialGenerationPayloadSchema, row.payload);

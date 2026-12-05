@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   ErrorKind,
   NoteId,
@@ -13,6 +12,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import * as featureErrors from './errors.ts';
 import { NotesRepository } from './notes.repository.ts';
 
 const changes = ['notes'] as const;
@@ -50,7 +50,7 @@ export class NoteDeletionService {
   private required(tx: Transaction, id: NoteId) {
     const deletion = this.repository.deletion(tx, id);
 
-    if (!deletion) throw new StudyError('not_found', 'Deletion is unavailable');
+    if (!deletion) throw featureErrors.notFound('Deletion is unavailable');
 
     return deletion;
   }
@@ -118,7 +118,7 @@ export class NoteDeletionService {
       );
 
       for (const id of owned) {
-        if (!this.repository.find(tx, id)) throw new StudyError('not_found', 'Note is unavailable');
+        if (!this.repository.find(tx, id)) throw featureErrors.notFound('Note is unavailable');
       }
 
       let receipt: NoteDeletion | null = null;

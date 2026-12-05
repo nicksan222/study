@@ -1,5 +1,6 @@
-import { StudyError } from '@study/contracts';
 import type { z } from 'zod';
+
+import * as featureErrors from '../errors.ts';
 
 export function parseSetting<S extends z.ZodType>(
   schema: S,
@@ -8,7 +9,7 @@ export function parseSetting<S extends z.ZodType>(
 ): z.output<S> {
   const parsed = schema.safeParse(value);
 
-  if (!parsed.success) throw new StudyError('invalid_input', message, { cause: parsed.error });
+  if (!parsed.success) throw featureErrors.invalidInput(message, { cause: parsed.error });
 
   return parsed.data;
 }

@@ -1,9 +1,9 @@
 /** @file Reads Office package entries directly from the original archive. */
 
-import { StudyError } from '@study/contracts';
 import { fromBufferPromise } from 'yauzl';
 import type { Entry, ZipFile } from 'yauzl';
 
+import * as featureErrors from '../errors.ts';
 import { checkAbort } from './common.decoder.ts';
 
 export function openZip(bytes: Uint8Array) {
@@ -50,7 +50,7 @@ export async function readZipXml(
   const stream = await zip.openReadStreamPromise(entry);
   const chunks: Buffer[] = [];
   let size = 0;
-  const abort = () => stream.destroy(new StudyError('cancelled', 'Reading was cancelled'));
+  const abort = () => stream.destroy(featureErrors.cancelled('Reading was cancelled'));
 
   signal?.addEventListener('abort', abort, { once: true });
 
@@ -61,7 +61,7 @@ export async function readZipXml(
       size += chunk.length;
 
       if (size > entry.uncompressedSize || size > limit)
-        throw new StudyError('invalid_input', 'Office XML exceeds the size limit');
+        throw featureErrors.invalidInput('Office XML exceeds the size limit');
 
       chunks.push(chunk);
     }

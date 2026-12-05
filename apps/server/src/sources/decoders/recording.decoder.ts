@@ -1,6 +1,6 @@
 /** @file Validates imported WAV metadata, PCM format, payload length, and duration before recording ingestion. */
 
-import { StudyError } from '@study/contracts';
+import * as featureErrors from '../errors.ts';
 
 export function validateRecordingImport(input: {
   readonly requestId: string;
@@ -11,10 +11,10 @@ export function validateRecordingImport(input: {
   const b = new Wave(input.bytes);
 
   if (!validMetadata(input) || b.length < 46 || b.length > 44 + 16000 * 60 * 60 * 2)
-    throw new StudyError('invalid_input', 'invalid recording import');
+    throw featureErrors.invalidInput('invalid recording import');
 
   if (!validWaveHeader(b) || !validPcmFormat(b) || !validPayload(b, input.durationMs))
-    throw new StudyError('invalid_input', 'invalid recording import');
+    throw featureErrors.invalidInput('invalid recording import');
 }
 
 class Wave {

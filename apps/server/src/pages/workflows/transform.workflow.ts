@@ -22,6 +22,7 @@ import { PageTransformAgent } from '../agents/page-transform.agent.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
 import { pageTransformPrompt } from '../decoders/page-transform-prompt.decoder.ts';
 import { validatePageTransform } from '../decoders/page-transform.decoder.ts';
+import * as featureErrors from '../errors.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService, transformInactive } from '../pages.service.ts';
 
 type GenerationRequested = OutboxEventOf<'PageGenerationRequested'>;
@@ -54,7 +55,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
       event.inputVersion !== 1 ||
       event.depth !== 0
     )
-      throw new StudyError('invalid_input', 'Page generation event identity mismatch');
+      throw featureErrors.invalidInput('Page generation event identity mismatch');
 
     if (request.resultVersionId !== null) return;
 
@@ -90,7 +91,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
       });
     });
 
-    throw new StudyError(published.kind, published.message);
+    throw featureErrors.fromFailure(published.kind, published.message);
   }
 
   private publish(
@@ -112,7 +113,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
     const current = this.pages.transform({ requestId: request.id });
 
     if (transformInactive(current, eventId))
-      throw new StudyError('cancelled', 'Page generation request is inactive');
+      throw featureErrors.cancelled('Page generation request is inactive');
 
     if (request.studyNotes) return this.pages.notes().studyNotesContext({ requestId: request.id });
 
@@ -164,7 +165,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
     );
 
     if (transformInactive(this.pages.transform({ requestId: request.id }), event.eventId))
-      throw new StudyError('cancelled', 'Page generation request is inactive');
+      throw featureErrors.cancelled('Page generation request is inactive');
 
     try {
       const result = canonicalPageTransformOutput(output, editTarget?.document?.blocks);
@@ -190,7 +191,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
     } catch (cause) {
       if (cause instanceof StudyError) throw cause;
 
-      throw new StudyError('invalid_input', 'Invalid Page output', { cause });
+      throw featureErrors.invalidInput('Invalid Page output', { cause });
     }
   }
 }

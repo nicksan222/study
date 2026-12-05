@@ -4,8 +4,7 @@ import {
   blockSchema,
   decodeBlockContent,
   documentSchema,
-  encodeBlockContent,
-  StudyError
+  encodeBlockContent
 } from '@study/contracts';
 import type {
   Block,
@@ -22,17 +21,18 @@ import type { Transaction } from '../core/database/database.service.ts';
 import * as s from '../core/database/index.ts';
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from '../core/database/index.ts';
 import { validRange } from './decoders/range.decoder.ts';
+import * as featureErrors from './errors.ts';
 
 export type StoreContext = { orm: Transaction['orm']; now: () => bigint };
 
 export function required<T>(value: T | undefined | null): T {
-  if (value == null) throw new StudyError('not_found', 'Page resource not found');
+  if (value == null) throw featureErrors.pageResourceNotFound();
 
   return value;
 }
 
 export function invalid(message: string): never {
-  throw new StudyError('invalid_input', message);
+  throw featureErrors.invalidInput(message);
 }
 
 function storedBlock(row: typeof s.blocks.$inferSelect): Block {
@@ -56,14 +56,14 @@ export function pageReads(ctx: StoreContext) {
 
   function aggregate(id: PageId) {
     if (orm.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
-      throw new StudyError('not_found', 'Page is deleted');
+      throw featureErrors.pageDeleted();
 
     return required(orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
   }
 
   function liveVersion(id: PageVersionId) {
     if (orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get())
-      throw new StudyError('not_found', 'Page version body is retired');
+      throw featureErrors.pageVersionBodyRetired();
 
     const v = required(orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get());
 
@@ -101,7 +101,7 @@ export function pageReads(ctx: StoreContext) {
     if (i.exact_message_version_id !== null)
       return { kind: 'message', versionId: i.exact_message_version_id };
 
-    throw new StudyError('invalid_input', 'Exact authored input identity is missing');
+    throw featureErrors.invalidInput('Exact authored input identity is missing');
   }
 
   function version(id: PageVersionId): PageVersion {

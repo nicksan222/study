@@ -1,6 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
-import { StudyError } from '@study/contracts';
 import type { QuestionClassification } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
@@ -13,6 +12,7 @@ import {
   unavailable
 } from '../../core/workflows/workflow-engine.module.ts';
 import { QuestionClassificationAgent } from '../agents/question-classification.agent.ts';
+import * as featureErrors from '../errors.ts';
 import { NoteQuestionsService } from '../note-questions.service.ts';
 import { NotesService } from '../notes.service.ts';
 
@@ -49,7 +49,7 @@ export class NoteQuestionWorkflow implements WorkflowRunner<OutboxInput, void> {
           );
 
           if (this.questions.questionSnapshot(version).manual)
-            throw new StudyError('invalid_input', 'Question classification is manual');
+            throw featureErrors.invalidInput('Question classification is manual');
 
           return result;
         })

@@ -1,5 +1,4 @@
 import { authoredContentSchema, hasTextualContent, selectionReferenceKey } from '@study/contracts';
-import { StudyError } from '@study/contracts';
 import type {
   Block,
   PageCitation,
@@ -9,6 +8,8 @@ import type {
   TransformReport,
   VersionId
 } from '@study/contracts';
+
+import * as featureErrors from '../errors.ts';
 
 type Blocks = readonly Block[];
 
@@ -21,17 +22,17 @@ export function validatePageTransform(
   const content = authoredContentSchema.parse(publication.document);
 
   if (!content.blocks.length || !content.blocks.some((block) => hasTextualContent(block.content)))
-    throw new StudyError('invalid_input', 'Generated Page is empty');
+    throw featureErrors.invalidInput('Generated Page is empty');
 
   if (
     JSON.stringify({ content, report: publication.report }, (_, value: unknown) =>
       typeof value === 'bigint' ? String(value) : value
     ).length > 100000
   )
-    throw new StudyError('invalid_input', 'Generated Page exceeds limits');
+    throw featureErrors.invalidInput('Generated Page exceeds limits');
 
   if (!(publication.report as TransformReport | null | undefined))
-    throw new StudyError('invalid_input', 'Transform report is required');
+    throw featureErrors.invalidInput('Transform report is required');
 
   validateBlockAuthorization(context, content.blocks, editTargetVersionId);
   validateReportTargets(content.blocks, publication.report);
@@ -63,13 +64,13 @@ function validateBlockAuthorization(
       (originalIds.has(block.id) && !editingIds.has(block.id)) ||
       block.anchor.type !== 'authored'
     )
-      throw new StudyError('invalid_input', 'Derivative blocks require fresh authored identities');
+      throw featureErrors.invalidInput('Derivative blocks require fresh authored identities');
 
     if (
       block.content.type === 'image' &&
       !assets.has(`${block.content.sourceId}:${block.content.revision}`)
     )
-      throw new StudyError('invalid_input', 'Image is outside captured asset authorization');
+      throw featureErrors.invalidInput('Image is outside captured asset authorization');
   }
 }
 
@@ -78,7 +79,7 @@ function validateReportTargets(blocks: Blocks, report: TransformReport) {
 
   for (const note of report.notes)
     if (note.blockIds.some((id) => !ids.has(id)))
-      throw new StudyError('invalid_input', 'Transform report targets an unavailable block');
+      throw featureErrors.invalidInput('Transform report targets an unavailable block');
 }
 
 function validateCitationScope(
@@ -93,12 +94,12 @@ function validateCitationScope(
   ].join('\n');
 
   if ([...citedText.matchAll(/\[(\d+)\]/g)].some((match) => !markers.has(match[1]!)))
-    throw new StudyError('invalid_input', 'Output cites unavailable evidence');
+    throw featureErrors.invalidInput('Output cites unavailable evidence');
 
   for (const citation of publication.citations) validateCapturedCitation(context, citation);
 
   if (context.inputs.length && !publication.citations.length)
-    throw new StudyError('invalid_input', 'Page must cite captured passages');
+    throw featureErrors.invalidInput('Page must cite captured passages');
 }
 
 /** Whole and block captures authorize structured assets; ranges carry text only. */
@@ -125,7 +126,7 @@ function assertCapturedMessage(
       (message) => message.versionId === versionId && message.text.includes(citation.quote)
     )
   )
-    throw new StudyError('invalid_input', 'Citation is outside captured messages');
+    throw featureErrors.invalidInput('Citation is outside captured messages');
 }
 
 function capturedExcerptMatches(
@@ -152,7 +153,7 @@ function validateCapturedCitation(context: PageTransformContext, citation: PageC
   }
 
   if (reference.kind === 'source' && reference.snapshotId === null)
-    throw new StudyError('invalid_input', 'Citation has no extraction');
+    throw featureErrors.invalidInput('Citation has no extraction');
 
   const key =
     reference.kind === 'page'
@@ -166,5 +167,5 @@ function validateCapturedCitation(context: PageTransformContext, citation: PageC
     !target ||
     !target.excerpts.some((excerpt) => capturedExcerptMatches(excerpt, citation, range))
   )
-    throw new StudyError('invalid_input', 'Citation is outside captured passages');
+    throw featureErrors.invalidInput('Citation is outside captured passages');
 }

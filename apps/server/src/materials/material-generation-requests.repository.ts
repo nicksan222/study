@@ -2,11 +2,7 @@
 
 import { Injectable } from '@nestjs/common';
 import type { ErrorKind } from '@study/contracts';
-import {
-  StudyError,
-  materialGenerationInputSchema,
-  materialGenerationPayloadSchema
-} from '@study/contracts';
+import { materialGenerationInputSchema, materialGenerationPayloadSchema } from '@study/contracts';
 import type { z } from 'zod';
 
 import { Clock } from '../core/clock/clock.service.ts';
@@ -15,6 +11,7 @@ import * as s from '../core/database/index.ts';
 import { eq } from '../core/database/index.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import { MaterialGenerationRepository } from './material-generation.repository.ts';
 import { required } from './material-reads.repository.ts';
@@ -53,7 +50,7 @@ export class MaterialGenerationRequestsRepository {
       });
 
       if (!Bun.deepEquals(canonical(existing), canonical(request)))
-        throw new StudyError('invalid_input', 'Generation request key has different intent');
+        throw featureErrors.invalidInput('Generation request key has different intent');
 
       return { request: { id: existing.id, ...request }, created: false };
     }
@@ -105,7 +102,7 @@ export class MaterialGenerationRequestsRepository {
       this.generation.assertGenerationEvent(tx, request, value.retryId);
 
       if (value.retryId === value.requestId)
-        throw new StudyError('invalid_input', 'Retry key is the original request');
+        throw featureErrors.invalidInput('Retry key is the original request');
 
       return { request, created: false };
     }
@@ -148,7 +145,7 @@ export class MaterialGenerationRequestsRepository {
         existing.kind !== request.kind ||
         existing.errorKind !== value.errorKind
       )
-        throw new StudyError('invalid_input', 'Generation failure key has different intent');
+        throw featureErrors.invalidInput('Generation failure key has different intent');
     }
 
     return { request, event, failureId, created: !row && request.resultVersionId === null };

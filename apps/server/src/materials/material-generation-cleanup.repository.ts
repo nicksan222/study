@@ -1,12 +1,12 @@
 /** @file Claims and retires generation data for accepted material deletions and history prunes. */
 
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type { MaterialId, MaterialVersionId } from '@study/contracts';
 
 import type { Transaction } from '../core/database/database.service.ts';
 import { and, eq, inArray, sql } from '../core/database/index.ts';
 import * as s from '../core/database/index.ts';
+import * as featureErrors from './errors.ts';
 
 type DeletionScope = { kind: 'deletion'; id: MaterialId };
 
@@ -31,7 +31,7 @@ export class MaterialGenerationCleanupRepository {
         if (owner.kind === 'generation' && owner.completed && this.isScrubbed(db, request.id))
           continue;
 
-        throw new StudyError('invalid_input', 'Cleanup overlaps generation ownership');
+        throw featureErrors.invalidInput('Cleanup overlaps generation ownership');
       }
 
       this.retainRequest(db, scope, request.id);

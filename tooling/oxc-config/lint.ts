@@ -71,6 +71,7 @@ export const lint = {
 
     // Application layout, dependency edges and test harnesses.
     'study/server-layout': 'error',
+    'study/feature-errors': 'error',
     'study/feature-table-writes': 'error',
     'study/server-dependencies': 'error',
     'study/forbidden-packages': 'error',
@@ -199,10 +200,6 @@ export const lint = {
           }
         ]
       }
-    },
-    {
-      files: ['**/apps/server/src/themes/**/*.ts'],
-      rules: { 'study/feature-errors': 'error' }
     },
     {
       files: ['**/apps/server/**/*.{ts,tsx}'],

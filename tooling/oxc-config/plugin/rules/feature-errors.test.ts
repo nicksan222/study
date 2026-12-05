@@ -44,6 +44,7 @@ test.unit.stable(
         'apps/server/src/projects/errors.ts': `
         export async function missingProject() { return new Error('Missing project'); }
       `,
+        'apps/server/src/generated-feature/errors.ts': 'export {};',
         'apps/server/src/themes/themes.service.spec.ts': `
         throw new Error('test fixture');
       `,
@@ -72,7 +73,7 @@ test.unit.stable(
 );
 
 test.unit.stable(
-  'repository lint enables the rule for the Themes rollout',
+  'repository lint enables the rule for existing and new features',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;
     const source = `export function fail() { throw new Error('Failure'); }\n`;
@@ -80,7 +81,8 @@ test.unit.stable(
       { assert },
       {
         'apps/server/src/themes/themes.service.ts': source,
-        'apps/server/src/notes/notes.service.ts': source
+        'apps/server/src/generated-feature/generated-feature.service.ts': source,
+        'apps/server/src/core/database/db.ts': source
       },
       undefined,
       true
@@ -90,6 +92,7 @@ test.unit.stable(
       diagnostics
         .filter(({ code }) => code === 'study(feature-errors)')
         .map(({ filename }) => filename.split('/apps/server/src/')[1])
-    ).toEqual(['themes/themes.service.ts']);
+        .sort()
+    ).toEqual(['generated-feature/generated-feature.service.ts', 'themes/themes.service.ts']);
   }
 );

@@ -1,5 +1,5 @@
 import type { ConvertMessageInput } from '@study/contracts';
-import { replyRequestSchema, replySnapshotSchema, StudyError } from '@study/contracts';
+import { replyRequestSchema, replySnapshotSchema } from '@study/contracts';
 import type {
   PendingReplyAttachment,
   SourceId,
@@ -29,6 +29,7 @@ import {
 } from '../core/database/index.ts';
 import { eventOf } from '../core/outbox/outbox.decorators.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import * as featureErrors from './errors.ts';
 import {
   attachmentDocument,
   retainReplySources,
@@ -49,7 +50,7 @@ export function replyContext(tx: Transaction, requestId: string) {
     .where(eq(note_reply_requests.request_id, requestId))
     .get();
 
-  if (!row) throw new StudyError('not_found', 'reply request not found');
+  if (!row) throw featureErrors.notFound('reply request not found');
 
   const result = parseStored(replySnapshotSchema, row.snapshot);
 
@@ -76,7 +77,7 @@ export function readReplySnapshot(tx: Transaction, input: ReplySnapshotInput) {
     !replyContextMatches(result, note) ||
     !replySelectionMatches(target, version, result)
   )
-    throw new StudyError('invalid_input', 'reply request is stale');
+    throw featureErrors.invalidInput('reply request is stale');
 
   assertReplySources(tx, result);
   assertSnapshotAttachments(tx, result);
@@ -148,7 +149,7 @@ export function assertReplyEvent(tx: Transaction, requestId: string, eventId: st
     .get();
 
   if (current?.id !== eventId)
-    throw new StudyError('cancelled', 'Reply request has a newer generation event');
+    throw featureErrors.cancelled('Reply request has a newer generation event');
 }
 
 export function pendingVersions(
@@ -170,7 +171,7 @@ export function pendingVersions(
     .limit(101)
     .all();
 
-  if (pending.length > 100) throw new StudyError('invalid_input', 'Too many pending versions');
+  if (pending.length > 100) throw featureErrors.invalidInput('Too many pending versions');
 
   return pending;
 }
@@ -203,7 +204,7 @@ export function sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput)
       !document ||
       !message
     )
-      throw new StudyError('invalid_input', 'attachment document is not ready');
+      throw featureErrors.invalidInput('attachment document is not ready');
 
     message.attachments.push({
       partId: part.partId,
@@ -303,7 +304,7 @@ export function replyWakes(tx: Transaction, input: ReplyWakesInput): ReplyWake[]
       decoded.noteId !== request.note_id ||
       decoded.versionId !== request.version_id
     )
-      throw new StudyError('invalid_input', 'reply event identity mismatch');
+      throw featureErrors.invalidInput('reply event identity mismatch');
 
     return {
       requestId: request.request_id,

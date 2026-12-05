@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { StudyError } from '@study/contracts';
 import type {
   ErrorKind,
   HistoryPreview,
@@ -19,6 +18,7 @@ import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import * as featureErrors from './errors.ts';
 import { MaterialDeletionOwnershipRepository } from './material-deletion-ownership.repository.ts';
 import { MaterialDeletionRepository } from './material-deletion.repository.ts';
 import { MaterialGenerationCleanupRepository } from './material-generation-cleanup.repository.ts';
@@ -97,7 +97,7 @@ export class MaterialRetirementService {
           current.token !== input.token ||
           jsonDigest(current.candidateIds) !== jsonDigest(input.candidateIds)
         )
-          throw new StudyError('invalid_input', 'History preview changed');
+          throw featureErrors.invalidInput('History preview changed');
 
         const state = this.history.accept(tx, input);
 
@@ -215,7 +215,7 @@ export class MaterialRetirementService {
         const prior = this.deletions.findMaterialDeletion(tx, input.materialId);
 
         if (prior === undefined && this.deletionPreview(tx, input.materialId).token !== input.token)
-          throw new StudyError('invalid_input', 'Deletion preview changed');
+          throw featureErrors.invalidInput('Deletion preview changed');
 
         const base =
           prior === undefined ? this.deletions.materialDeletionPreview(tx, input.materialId) : null;

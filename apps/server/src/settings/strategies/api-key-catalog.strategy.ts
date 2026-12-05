@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { modelIdSchema, StudyError } from '@study/contracts';
+import { modelIdSchema } from '@study/contracts';
 import type { ModelTier } from '@study/contracts';
 import { z } from 'zod';
 
 import { ModelPolicyService } from '../../core/ai/model-policy.service.ts';
 import { HttpFetch } from '../../core/http/http-fetch.service.ts';
+import * as featureErrors from '../errors.ts';
 import type { CatalogIdentity } from '../settings.repository.ts';
 
 /** Catalog keys where the public catalog names a provider differently. */
@@ -215,7 +216,7 @@ export class ApiKeyCatalogStrategy {
     const parsed = providersSchema.safeParse(await this.download(signal));
 
     if (!parsed.success)
-      throw new StudyError('transient', 'Invalid model catalog', { cause: parsed.error });
+      throw featureErrors.temporarilyUnavailable('Invalid model catalog', { cause: parsed.error });
 
     const catalog = parsed.data;
 
@@ -236,23 +237,24 @@ export class ApiKeyCatalogStrategy {
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout
       })
       .catch((cause: unknown) => {
-        throw new StudyError('transient', 'Model catalog unavailable', { cause });
+        throw featureErrors.temporarilyUnavailable('Model catalog unavailable', { cause });
       });
 
     if (!response.ok) {
       await response.body?.cancel();
 
-      throw new StudyError('transient', 'Model catalog unavailable');
+      throw featureErrors.temporarilyUnavailable('Model catalog unavailable');
     }
 
     const body = await response.text();
 
-    if (body.length > maxCatalogBytes) throw new StudyError('transient', 'Model catalog too large');
+    if (body.length > maxCatalogBytes)
+      throw featureErrors.temporarilyUnavailable('Model catalog too large');
 
     try {
       return JSON.parse(body);
     } catch (cause) {
-      throw new StudyError('transient', 'Invalid model catalog', { cause });
+      throw featureErrors.temporarilyUnavailable('Invalid model catalog', { cause });
     }
   }
 }
