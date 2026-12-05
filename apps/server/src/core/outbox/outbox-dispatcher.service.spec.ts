@@ -189,6 +189,23 @@ describe('OutboxDispatcher', () => {
     expect(receipts(reader, 'waiting')).toHaveLength(1);
   });
 
+  test('a commit while an empty dispatch is settling still starts its workflow', async () => {
+    const app = await open([CleanupModule]);
+    const event = deleted('during-dispatch');
+    const dispatcher = app.get(OutboxDispatcher);
+    const empty = dispatcher.dispatch();
+
+    queueMicrotask(() => emit(app, event));
+    await empty;
+
+    await expect.poll(() => receipts(app, event.eventId)).toHaveLength(1);
+    const id = triggeredExecutionId(event, trigger);
+
+    await expect(app.get(WorkflowControlService).result(id)).resolves.toBe(
+      'forgot 9007199254740993'
+    );
+  });
+
   test('an appended event commits and rolls back with the caller transaction', async () => {
     const app = await open([]);
 

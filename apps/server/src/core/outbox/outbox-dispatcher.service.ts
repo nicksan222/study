@@ -138,9 +138,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       return this.running;
     }
 
-    this.running = this.drain().finally(() => {
-      this.running = undefined;
-    });
+    this.running = Promise.resolve().then(() => this.drain());
 
     return this.running;
   }
@@ -159,22 +157,27 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private async drain(): Promise<void> {
-    do {
-      this.again = false;
+    try {
+      do {
+        this.again = false;
 
-      let full = true;
+        let full = true;
 
-      while (full && !this.abort.signal.aborted) {
-        const started: Promise<unknown>[] = [];
+        while (full && !this.abort.signal.aborted) {
+          const started: Promise<unknown>[] = [];
 
-        full = this.database.transaction(['workflows'], (tx) =>
-          this.triggers.some((trigger) => this.start(tx, trigger, started))
-        );
-        await this.settle(started);
-      }
+          full = this.database.transaction(['workflows'], (tx) =>
+            this.triggers.some((trigger) => this.start(tx, trigger, started))
+          );
+          await this.settle(started);
+        }
 
-      for (const handler of this.handlers) await this.handle(handler);
-    } while (this.again && !this.abort.signal.aborted);
+        for (const handler of this.handlers) await this.handle(handler);
+      } while (this.again && !this.abort.signal.aborted);
+    } finally {
+      // Release ownership before a new notification can join a drain that has ended.
+      this.running = undefined;
+    }
   }
 
   private async settle(started: readonly Promise<unknown>[]): Promise<void> {
