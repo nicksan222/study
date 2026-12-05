@@ -1,4 +1,4 @@
-import { createORPCClient, ORPCError } from '@orpc/client';
+import { createORPCClient, onError, ORPCError } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 
@@ -34,13 +34,9 @@ export function createStudyLink(
     },
     ...(send ? { fetch: (request: Request) => send(request) } : {}),
     interceptors: [
-      async ({ next }) => {
-        try {
-          return await next();
-        } catch (error) {
-          throw mapError(studyErrorOf(error));
-        }
-      }
+      onError((error) => {
+        throw mapError(studyErrorOf(error));
+      })
     ]
   });
 }
