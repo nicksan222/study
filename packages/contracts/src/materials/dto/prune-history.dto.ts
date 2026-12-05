@@ -8,8 +8,6 @@ import {
 
 export const historyOperationKeySchema = z.object({ operationId: historyOperationIdSchema });
 
-export type HistoryOperationKey = z.infer<typeof historyOperationKeySchema>;
-
 export const requestHistoryPruneSchema = z.object({
   ...historyScopeSchema.shape,
   ...historyOperationKeySchema.shape,

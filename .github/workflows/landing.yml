@@ -32,8 +32,6 @@ jobs:
         with:
           bun-version-file: apps/landing/package.json
       - name: Install shared preview dependencies
-        env:
-          ONNXRUNTIME_NODE_INSTALL: skip
         run: bun install --frozen-lockfile
       - name: Build
         run: bun run landing-build

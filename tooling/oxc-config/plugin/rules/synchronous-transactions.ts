@@ -3,22 +3,20 @@
  * │ @file Require synchronous callbacks at server transaction boundaries.                    │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Prevents async callbacks and returned Promise work from escaping the SQLite transaction  │
- * │ lifetime. Recognizes `DatabaseService` and `Transaction` owners (injected constructor   │
- * │ properties, typed parameters, constant aliases and work callbacks) and `@study/db`      │
- * │ databases, including named callbacks.                                                    │
+ * │ Transaction callbacks must finish before the SQLite transaction closes. The rule follows │
+ * │ database handles through constructor injection, typed arguments and local aliases.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   this.database.transaction(changes, (tx) => this.repository.save(tx, note));           │
+ * │   this.database.transaction(changes, (tx) => this.repository.save(tx, note));            │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   this.database.transaction(changes, async (tx) => this.repository.save(tx, note));     │
+ * │   this.database.transaction(changes, async (tx) => this.repository.save(tx, note));      │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { resolveRelative, withoutExtension } from '../application-layout.ts';
+import { databasePrimitive, resolveRelative, withoutExtension } from '../application-layout.ts';
 import {
   binding,
   constantDeclarator,
@@ -36,7 +34,7 @@ const boundaries = new Set(['transaction', 'read', 'snapshot']);
 export function production(filename: string): boolean {
   return (
     /\/apps\/server\/src\//.test(filename.replaceAll('\\', '/')) &&
-    !/(?:\.test|\.spec)\.[cm]?[jt]sx?$|\/testing\//.test(filename.replaceAll('\\', '/'))
+    !/\.(?:test|(?:e2e-)?spec)\.[cm]?[jt]sx?$|\/testing\//.test(filename.replaceAll('\\', '/'))
   );
 }
 
@@ -63,11 +61,11 @@ function importedTypeName(definition: any, members: readonly string[]): string |
 
 /** Whether `name` imported from `source` is a database handle type. */
 function databaseImport(context: any, source: string, name: string | undefined): boolean {
-  if (source === '@study/db') return name === 'Db' || name === 'Transaction';
-
   if (!source.startsWith('.')) return false;
 
   const target = withoutExtension(resolveRelative(context.filename.replaceAll('\\', '/'), source));
+
+  if (databasePrimitive(context.filename, source)) return name === 'Db' || name === 'DbTransaction';
 
   return (
     target.endsWith('/core/database/database.service') &&
@@ -75,7 +73,7 @@ function databaseImport(context: any, source: string, name: string | undefined):
   );
 }
 
-/** Whether a type annotation names `DatabaseService`, `Transaction` or a `@study/db` database. */
+/** Whether a type annotation names `DatabaseService`, `Transaction` or a database handle. */
 function databaseType(context: any, annotation: any, seen = new Set<any>()): boolean {
   const type = annotation?.type === 'TSTypeAnnotation' ? annotation.typeAnnotation : annotation;
 
@@ -191,7 +189,12 @@ function openedDatabase(context: any, init: any): boolean {
   return (
     init?.type === 'CallExpression' &&
     property(init.callee) === 'open' &&
-    imported(context, init.callee.object, /^@study\/db$/, 'Db')
+    imported(
+      context,
+      init.callee.object,
+      (source) => databasePrimitive(context.filename, source),
+      'Db'
+    )
   );
 }
 

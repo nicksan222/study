@@ -1,5 +1,5 @@
-import { Db } from '@study/db';
 import { OwnershipService } from '@study/server/testing';
+import { Db } from '@study/server/testing/seed';
 import { $ } from 'bun';
 
 import { demoProjects } from './fixtures/index.ts';

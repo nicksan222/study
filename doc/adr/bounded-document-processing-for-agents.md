@@ -17,33 +17,24 @@ for each piece, and rules for combining results. The platform owns piece bounds,
 stable ordering and identities, execution bounds, and resumable intermediate work.
 Agent prompts alone do not establish these guarantees.
 
-Source-consuming agent definitions declare their context preparation once. The
-common `generateAgent` entry point applies it automatically; callers supply the
-actual typed input, captured source references and loaders, a request preflight,
-and a stable invocation scope. The final agent prompt supplies the preparation
-task, so callers cannot accidentally prepare for a different task. Context agents
-require these execution options both in types and at runtime; ordinary agents
-retain their existing output-only generation API.
+Source-consuming tasks use `ContextPreparationService`. Callers supply the
+typed agent input, captured source references and loaders, preparation policy,
+and stable workflow step scope. The final agent prompt supplies the preparation
+task. Preparation returns typed output, original evidence resolution and
+coverage.
 
 Preparation policies declare typed extraction and reduction agents, provenance
-markers and rendering semantics. The shared platform owns default planning,
-reduction and prompt budgets; policies override them only when their semantics
-require it. Source reference codecs stay with captured sources rather than the
-semantic preparation policy. Prepared generation returns typed output, original
-evidence resolution and coverage. There is no second generation entry point for
-callers to remember.
+markers and rendering semantics. The shared service owns default planning,
+reduction and prompt budgets. Policies override them when task semantics
+require it.
 
 Inputs pass directly only when the assembled final prompt fits the declared
 budget. Otherwise they use the preparation agents, including a single piece that
 would overflow when appended to the task. Admission reduces source-piece byte
 budgets to leave room for the actual preparation instruction and task before
 persisting the accepted plan. Direct passage does not manufacture an
-empty intermediate result. Durable checkpoint names and existing result schemas
-retain their original identities, including the `document-processing-v1` suffix.
-The explicit scope distinguishes invocations because native workflow identity and
-retry attempt alone do not identify an individual agent invocation. Context-agent
-streaming is explicitly unsupported until it can provide the same preparation and
-provenance guarantees; ordinary streaming is unchanged.
+empty intermediate result. Stable step names include the processing policy version and invocation scope.
+Context-agent streaming requires the same preparation and provenance guarantees.
 
 Raw media decoding, ordinary short prompts, and structured tasks such as grading
 one captured answer do not become document-processing jobs merely because they
@@ -58,7 +49,7 @@ Splitting must not lose text, split a Unicode surrogate pair, or infer identity
 from text. Repeated passages in distinct locations remain distinct evidence.
 
 Validate piece plans and their schemas before provider work. Version the planning
-policy and persist the accepted plan through the official execution infrastructure
+policy and persist the accepted plan through the workflow step store
 so changes to defaults cannot silently repartition an admitted job on recovery.
 
 ### Declare complete or selected coverage
@@ -93,9 +84,9 @@ Intermediate summaries are derived data. They do not become original evidence.
 Citation identities must remain unambiguous across pieces and reductions, and
 final quotations and ranges must validate against the exact original inputs.
 
-### Official durable execution and publication
+### Durable execution and publication
 
-Use native Effect Workflow and typed Activity results for the plan, mapped
+Use Nest workflow steps with validated results for the plan, mapped
 pieces, and reductions. Do not add a parallel job, checkpoint, or recovery store.
 Stable names include a feature namespace and processing-policy version.
 Completed pieces must survive restart and outer-operation retries without being
@@ -106,19 +97,17 @@ publication remains a feature-owned transaction guarded by current domain
 authority. Finishing some pieces does not authorize publishing a partial result
 as a completed whole-input operation.
 
-Preserve workflow and Activity identities and result schemas for restart recovery
-within the installed definition. Application updates may invalidate pending work
-and require explicit user retry, following the durable-work policy. Do not
-redispatch historical initiating events as new jobs.
+Preserve workflow and step identities and result schemas for restart recovery.
+Follow the [durable-work policy](durable-background-work.md) for interrupted jobs.
 
 ## Enforcement
 
 Shared schemas and planner tests verify complete reconstruction, stable ranges,
 Unicode boundaries, selected scope, and typed limit exhaustion. Real SQLite and
-official Workflow tests verify intermediate-result recovery, outer retry and
-completed-Activity replay, cancellation, and publication fencing.
+workflow tests verify intermediate-result recovery, outer retry and
+completed-step replay, cancellation, and publication fencing.
 
-Consumer tests must include evidence beyond the former input prefix, bounded
+Consumer tests must include evidence near the end of large inputs, bounded
 multi-level reduction, invalid provenance, and feature-specific final constraints
 such as exact quiz counts. Test providers are sufficient for these semantics;
 model quality and exhaustive factual coverage are not deterministic guarantees.
@@ -128,7 +117,7 @@ model quality and exhaustive factual coverage are not deterministic guarantees.
 Shared mechanics let each feature describe its task without rebuilding large-input
 handling. Processing all declared pieces prevents input order from silently
 deciding what an agent can see. Exact references keep generated work traceable,
-while official Activity persistence avoids repeating completed model work.
+while durable step persistence avoids repeating completed model work.
 
 ## Accepted tradeoffs
 

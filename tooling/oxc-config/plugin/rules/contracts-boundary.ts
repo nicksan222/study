@@ -19,20 +19,15 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import {
-  featureOf,
-  kebab,
-  moduleSources,
-  pathBelow,
-  resolveRelative
-} from '../application-layout.ts';
+import { featureOf, kebab, pathBelow, resolveRelative } from '../application-layout.ts';
+import { moduleEdges } from '../architecture-imports.ts';
 
 const forbidden = /^(?:@study\/(?:server|db)|drizzle-orm|@nestjs\/[^/]+|bun|#server)(?:\/|$)/;
 
-const shared = new RegExp(`^${kebab}\\.ts$`);
+const shared = new RegExp(`^(?:(?:ai|search)/)?${kebab}\\.ts$`);
 
 function layoutFile(path: string): boolean {
-  if (shared.test(path)) return true;
+  if (/^(?:ai|search)\//.test(path) || !path.includes('/')) return shared.test(path);
 
   const feature = featureOf(path);
 
@@ -61,7 +56,9 @@ export default defineRule({
               'the package root.'
           });
       },
-      ...moduleSources((node, source) => {
+      ...moduleEdges(context, (node, source) => {
+        if (source === null) return;
+
         if (forbidden.test(source))
           context.report({
             node,

@@ -29,7 +29,7 @@ upgrade on a user's machine or in a contributor's checkout:
   shape changed: a renamed or removed field, a new required field without a default, a
   changed enum tag. Existing rows must still deserialize.
 - **Files on disk.** Paths and names under the data, cache and config directories
-  (`packages/db` migrations), stored model preferences, sign-in tokens: anything an older version wrote
+  (`apps/server/src/core/database` migrations), stored model preferences, sign-in tokens: anything an older version wrote
   that the new one no longer finds or misreads.
 - **Upgrade order.** A newer database opened by an older build, the backup copied before
   a migration, a job queued by the old version and run by the new one.

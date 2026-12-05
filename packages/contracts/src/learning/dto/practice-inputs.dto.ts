@@ -26,7 +26,7 @@ export const retryPracticeQuestionInputSchema = z.object({ slotId: z.uuid() });
 
 export type RetryPracticeQuestionInput = z.infer<typeof retryPracticeQuestionInputSchema>;
 
-export const publishPracticeSlotInputSchema = z.object({
+const publishPracticeSlotInputSchema = z.object({
   slotId: z.uuid(),
   versionId: materialVersionIdSchema
 });

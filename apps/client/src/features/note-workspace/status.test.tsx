@@ -70,7 +70,7 @@ test.unit.stable(
         },
         {
           id: 'import',
-          workflow: 'source-ingestion',
+          workflow: 'sources.ingestion',
           createdAtMs: 1000n,
           updatedAtMs: 2000n,
           status: 'completed',

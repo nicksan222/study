@@ -7,11 +7,11 @@
  * │ recognized database receivers; storing or returning a builder remains allowed.           │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   function read(db: Db) { db.orm.select().from(items).all(); }                           │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   function read(db: Db) { db.orm.select().from(items); }                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

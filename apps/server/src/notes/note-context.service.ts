@@ -28,6 +28,8 @@ import { PagesService } from '../pages/pages.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { historyLimit, NoteContextRepository } from './note-context.repository.ts';
 import type { HistoryPolicy } from './note-context.repository.ts';
+import { generationRetired } from './notes.repository.ts';
+import { noteDeleting, readNotebookBody } from './notes.repository.ts';
 
 export interface CaptureInput extends NoteContextIntent {
   requestId: string;
@@ -176,7 +178,8 @@ export class NoteContextService {
     });
 
     for (const { input: reference } of input.inputs) {
-      if (reference.kind === 'page') this.repository.pinPage(tx, input.requestId, reference.versionId);
+      if (reference.kind === 'page')
+        this.repository.pinPage(tx, input.requestId, reference.versionId);
       else this.repository.pinSource(tx, input.requestId, reference);
     }
 
@@ -238,10 +241,10 @@ export class NoteContextService {
     const captured = this.requiredContext(tx, requestId, true);
 
     return (
-      this.repository.note(tx, captured.noteId).selection_revision ===
-        captured.selectionRevision &&
+      this.repository.note(tx, captured.noteId).selection_revision === captured.selectionRevision &&
       (captured.includedNotes ?? []).every(
-        (item) => this.repository.note(tx, item.noteId).selection_revision === item.selectionRevision
+        (item) =>
+          this.repository.note(tx, item.noteId).selection_revision === item.selectionRevision
       ) &&
       captured.messages.every(
         (item) => this.repository.activeVersion(tx, item.messageId) === item.versionId
@@ -274,7 +277,9 @@ export class NoteContextService {
   }
 
   resolveTargets(tx: Transaction, targets: readonly NoteSelectionTarget[]): ResolvedSelection[] {
-    if (new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length)
+    if (
+      new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length
+    )
       throw new StudyError('invalid_input', 'Duplicate selected version');
 
     const resolved = targets.map((target) => this.resolveSelection(tx, target));
@@ -349,7 +354,11 @@ export class NoteContextService {
   }
 
   /** Every active note membership supplies its current complete body. */
-  activeNoteTargets(tx: Transaction, noteId: NoteId, scope: ActiveScope = {}): NoteSelectionTarget[] {
+  activeNoteTargets(
+    tx: Transaction,
+    noteId: NoteId,
+    scope: ActiveScope = {}
+  ): NoteSelectionTarget[] {
     const ids = this.repository.membership(tx, noteId, scope);
     const targets: NoteSelectionTarget[] = [];
 
@@ -360,7 +369,10 @@ export class NoteContextService {
         version?.status === 'published' &&
         version.document.blocks.some((block) => block.text.trim())
       )
-        targets.push({ input: { kind: 'page', versionId: version.id }, scope: { kind: 'document' } });
+        targets.push({
+          input: { kind: 'page', versionId: version.id },
+          scope: { kind: 'document' }
+        });
     }
 
     for (const id of ids.sources) {
@@ -400,12 +412,12 @@ export class NoteContextService {
   }
 
   notebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
-    return this.repository.notebookBody(tx, noteId);
+    return readNotebookBody(tx, noteId);
   }
 
   /** Complete title context while an assistant reply may still be generating. */
   titleHistory(tx: Transaction, noteId: NoteId): NoteMessageSnapshot[] {
-    const body = this.repository.notebookBody(tx, noteId);
+    const body = readNotebookBody(tx, noteId);
 
     if (body) return body.text.length <= historyLimit ? [body] : [];
 
@@ -419,7 +431,7 @@ export class NoteContextService {
 
   private captureHistory(tx: Transaction, input: CaptureInput): NoteMessageSnapshot[] {
     if (input.authoredOnly) {
-      const body = this.repository.notebookBody(tx, input.noteId);
+      const body = readNotebookBody(tx, input.noteId);
 
       if (body) return [body];
     }
@@ -449,7 +461,10 @@ export class NoteContextService {
       history = [root, ...history];
     }
 
-    if (input.throughMessageId !== undefined && history.at(-1)?.messageId !== input.throughMessageId)
+    if (
+      input.throughMessageId !== undefined &&
+      history.at(-1)?.messageId !== input.throughMessageId
+    )
       throw new StudyError('invalid_input', 'Note boundary is unavailable in this scope');
 
     return history;
@@ -525,7 +540,7 @@ export class NoteContextService {
     if (this.repository.requestRetired(tx, requestId))
       throw new StudyError('not_found', 'Captured input history is unavailable');
 
-    if (actionable && this.repository.generationRetired(tx, requestId))
+    if (actionable && generationRetired(tx, requestId))
       throw new StudyError('not_found', 'Captured reply has been retired');
   }
 
@@ -533,8 +548,7 @@ export class NoteContextService {
     const snapshot = parseStored(runSelectionContextSchema, value);
 
     for (const id of [snapshot.noteId, ...(snapshot.additionalNoteIds ?? [])])
-      if (this.repository.isDeleted(tx, id))
-        throw new StudyError('not_found', 'Captured note is unavailable');
+      if (noteDeleting(tx, id)) throw new StudyError('not_found', 'Captured note is unavailable');
 
     for (const item of snapshot.messages)
       if (!this.repository.versionMatches(tx, item))

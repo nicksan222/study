@@ -1,17 +1,20 @@
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
 
-type Input<K extends keyof MaterialsService> = MaterialsService[K] extends (
-  input: infer I
-) => unknown
-  ? I
-  : never;
+type Services = Pick<MaterialsService, keyof MaterialsService> &
+  Pick<MaterialRetirementService, keyof MaterialRetirementService>;
+
+type Input<K extends keyof Services> = Services[K] extends (input: infer I) => unknown ? I : never;
 
 @Contract('materials')
 export class MaterialsController implements ContractImplementation<'materials'> {
-  constructor(private readonly materials: MaterialsService) {}
+  constructor(
+    private readonly materials: MaterialsService,
+    private readonly retirement: MaterialRetirementService
+  ) {}
 
   count(input: Input<'count'>) {
     return this.materials.count(input);
@@ -22,35 +25,35 @@ export class MaterialsController implements ContractImplementation<'materials'> 
   }
 
   previewHistoryPrune(input: Input<'previewHistoryPrune'>) {
-    return this.materials.previewHistoryPrune(input);
+    return this.retirement.previewHistoryPrune(input);
   }
 
   requestHistoryPrune(input: Input<'requestHistoryPrune'>) {
-    return this.materials.requestHistoryPrune(input);
+    return this.retirement.requestHistoryPrune(input);
   }
 
   historyPrune(input: Input<'historyPrune'>) {
-    return this.materials.historyPrune(input);
+    return this.retirement.historyPrune(input);
   }
 
   retryHistoryPrune(input: Input<'retryHistoryPrune'>) {
-    return this.materials.retryHistoryPrune(input);
+    return this.retirement.retryHistoryPrune(input);
   }
 
   previewDeletion(input: Input<'previewDeletion'>) {
-    return this.materials.previewDeletion(input);
+    return this.retirement.previewDeletion(input);
   }
 
   requestDeletion(input: Input<'requestDeletion'>) {
-    return this.materials.requestDeletion(input);
+    return this.retirement.requestDeletion(input);
   }
 
   deletion(input: Input<'deletion'>) {
-    return this.materials.deletion(input);
+    return this.retirement.deletion(input);
   }
 
   retryDeletion(input: Input<'retryDeletion'>) {
-    return this.materials.retryDeletion(input);
+    return this.retirement.retryDeletion(input);
   }
 
   activeMaterialGenerations(input: Input<'activeMaterialGenerations'>) {

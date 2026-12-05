@@ -7,7 +7,7 @@ test.unit.stable.for([
     'requires database query builders to be executed',
     {
       'src/bad.ts':
-        "import type { Db } from '@study/db'; function f(db: Db) { db.orm.select().from(items); }"
+        "import type { Db } from './core/database/index.ts'; function f(db: Db) { db.orm.select().from(items); }"
     },
     1
   ],
@@ -22,7 +22,7 @@ export class NotesRepository {
     query.where(pred);
   }
 }`,
-      'src/good.ts': `import type { Db } from '@study/db';
+      'src/good.ts': `import type { Db } from './core/database/index.ts';
 function f(db: Db, other) { const q = db.orm.select();
 db.orm.select().all();
 other.orm.select();

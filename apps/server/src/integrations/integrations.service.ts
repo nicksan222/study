@@ -28,7 +28,7 @@ import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts'
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
-import { SourcesService } from '../sources/sources.service.ts';
+import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 
 export interface ImportAttempt {
@@ -142,6 +142,7 @@ export class IntegrationsService {
     private readonly retirement: WorkflowRetirementService,
     private readonly clock: Clock,
     private readonly notes: NotesService,
+    private readonly conversion: SourceConversionService,
     private readonly sources: SourcesService,
     private readonly pages: PagesService
   ) {}
@@ -188,9 +189,7 @@ export class IntegrationsService {
     const { id, projectId = null, excludedKeys } = startIntegrationImportSchema.parse(input);
     const excluded = new Set(excludedKeys);
 
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.changeImport(id, (tx, state) => {
       if (excludedKeys.some((key) => !state.items.some((item) => item.key === key)))
         throw new StudyError('invalid_input', 'Unknown excluded import item');
 
@@ -229,9 +228,7 @@ export class IntegrationsService {
   }
 
   cancelImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.changeImport(id, (tx, state) => {
       if (state.status !== 'preview' && state.status !== 'running' && state.status !== 'failed')
         return state;
 
@@ -245,9 +242,7 @@ export class IntegrationsService {
 
   /** Requests a new attempt of a failed or cancelled import; failed items are tried again. */
   retryImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.transaction(changes, (tx) => {
-      const state = required(this.repository.state(tx, id));
-
+    return this.changeImport(id, (tx, state) => {
       if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
         throw new StudyError('invalid_input', 'Import is not retryable');
 
@@ -335,7 +330,7 @@ export class IntegrationsService {
       const page = this.pages.createInTransaction(tx, {
         createKey: `integration:${state.id}:${hash(input.key)}`,
         title: content.note.title,
-        document: this.sources.decodeImportedMarkdown(
+        document: this.conversion.decodeImportedMarkdown(
           new TextEncoder().encode(linkedText(content.note, state))
         ),
         inputs: sources.map((source) => ({
@@ -376,6 +371,15 @@ export class IntegrationsService {
         item.key === input.key ? { ...item, status: 'failed', errorKind: input.errorKind } : item
       )
     }));
+  }
+
+  private changeImport(
+    id: IntegrationImportId,
+    update: (tx: Transaction, state: IntegrationImport) => IntegrationImport
+  ): IntegrationImport {
+    return this.database.transaction(changes, (tx) =>
+      update(tx, required(this.repository.state(tx, id)))
+    );
   }
 
   private request(tx: Transaction, state: IntegrationImport): IntegrationImport {

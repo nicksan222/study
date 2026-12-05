@@ -1,5 +1,5 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import type { gradeOutputSchema } from '@study/contracts';
 import type { z } from 'zod';
 
@@ -7,9 +7,9 @@ import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { jsonSafe } from '../../core/workflows/schema-json.service.ts';
+import { exhausted, outcome, settled } from '../../core/workflows/workflow-engine.module.ts';
 import { LearningGradeAgent } from '../agents/learning-grade.agent.ts';
 import { LearningService } from '../learning.service.ts';
-import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type GradeOutput = z.infer<typeof gradeOutputSchema>;
 
@@ -23,7 +23,7 @@ const scores = { correct: 1, partly: 0.5, incorrect: 0 } as const;
  */
 @StartsOn('QuizAnswerSubmitted', { subscription: 'learning/quiz-grading' })
 @Workflow('learning.quiz-grading')
-export class GradingWorkflow {
+export class GradingWorkflow implements WorkflowRunner<OutboxInput, unknown> {
   constructor(
     private readonly learning: LearningService,
     private readonly agents: AgentRunner

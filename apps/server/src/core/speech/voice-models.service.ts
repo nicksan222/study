@@ -42,3 +42,5 @@ export class VoiceModelsService {
     return models;
   }
 }
+
+export type { VoiceModels } from './voice-models.ts';

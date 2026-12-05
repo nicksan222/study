@@ -12,6 +12,7 @@ import { QuizTitledAgent } from './agents/quiz-titled.agent.ts';
 import { QuizAgent } from './agents/quiz.agent.ts';
 import { StudyNotesAgent } from './agents/study-notes.agent.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
+import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsController } from './materials.controller.ts';
 import { MaterialsRepository } from './materials.repository.ts';
 import { MaterialsService } from './materials.service.ts';
@@ -24,6 +25,7 @@ import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.t
   controllers: [MaterialsController],
   providers: [
     MaterialsService,
+    MaterialRetirementService,
     MaterialsRepository,
     WrittenExamAgent,
     GenerationPlanAgent,
@@ -38,6 +40,9 @@ import { MaterialHistoryWorkflow } from './workflows/material-history.workflow.t
     MaterialHistoryWorkflow,
     { provide: NOTE_MATERIAL_LINKS, useExisting: MaterialsService }
   ],
-  exports: [MaterialsService]
+  exports: [MaterialsService, MaterialRetirementService]
 })
 export class MaterialsModule {}
+
+export { MaterialRetirementService } from './material-retirement.service.ts';
+export type { MaterialLearningParticipant } from './material-retirement.service.ts';

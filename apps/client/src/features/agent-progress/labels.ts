@@ -72,8 +72,8 @@ export const toolLabels = {
 } satisfies Record<AssistantToolName, StaticMessageKey>;
 
 const workflowLabels: Readonly<Partial<Record<string, StaticMessageKey>>> = {
-  'source-ingestion': 'workspace.task.source-ingestion',
-  'source-correction': 'workspace.task.source-correction',
+  'sources.ingestion': 'workspace.task.source-ingestion',
+  'sources.correction': 'workspace.task.source-correction',
   'source-material-projection': 'workspace.task.source-material-projection',
   'document-transform': 'workspace.task.document-transform',
   'material-generation': 'workspace.task.material-generation',

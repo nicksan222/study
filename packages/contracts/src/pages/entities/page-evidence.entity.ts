@@ -34,8 +34,6 @@ export const annotationSchema = z.object({
   operation: z.enum(['create', 'update', 'reanchor', 'delete'])
 });
 
-export type PageAnnotation = z.infer<typeof annotationSchema>;
-
 export const assessmentSchema = z.object({
   claim: annotationTargetSchema,
   evidence: exactInputSchema,
@@ -47,5 +45,3 @@ export const assessmentSchema = z.object({
   independentVerification: z.literal(false),
   citation: citationSchema
 });
-
-export type PageAssessment = z.infer<typeof assessmentSchema>;

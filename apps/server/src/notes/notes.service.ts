@@ -101,15 +101,13 @@ import type {
   UpdateMessageDescriptionInput,
   UpdateNoteSelection,
   VersionId,
-  WorkflowEvent,
-  WorkflowEventType
+  WorkflowEvent
 } from '@study/contracts';
-import { text } from '@study/localization';
+import { mentionLabel, text } from '@study/localization';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
-import { OutboxService } from '../core/outbox/outbox.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
@@ -118,6 +116,8 @@ import { RecordingsService } from '../recordings/recordings.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { SourcesService } from '../sources/sources.service.ts';
 import { NoteAssistantService } from './note-assistant.service.ts';
+import { NoteContextService } from './note-context.service.ts';
+import { NoteDeletionService } from './note-deletion.service.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
 import type { MergedLinks } from './note-merge.repository.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
@@ -125,9 +125,16 @@ import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
 import type { RecordingMessageInput } from './note-recording-posts.repository.ts';
+import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
-import { requireNote } from './notes.repository.ts';
+import { noteDeleting, readNotebookBody, requireNote } from './notes.repository.ts';
+import {
+  replyContext,
+  replyAttachmentWaitKeys,
+  replyWakes,
+  sealReplyAttachments
+} from './reply-state.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 
 export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
@@ -172,10 +179,6 @@ export interface NoteMaterialLinks {
  */
 export const NOTE_MATERIAL_LINKS = Symbol('NOTE_MATERIAL_LINKS');
 
-export type NoteDeletionAttempt = { noteId: NoteId; attempt: number };
-
-export type NoteDeletionSettlement = NoteDeletionAttempt & { errorKind: ErrorKind | null };
-
 export type TransformSuggestionRequested = Extract<
   WorkflowEvent,
   { type: 'TransformSuggestionRequested' }
@@ -197,21 +200,6 @@ function archivedLinks<T extends { id: bigint; archivedAt: bigint | null }>(
       : []
   );
 }
-
-/** Every event that may carry a deleted note's content; their correlations are retired with it. */
-const deletionEventTypes: readonly WorkflowEventType[] = [
-  'PageGenerationRequested',
-  'PageGenerationFailed',
-  'PagePublished',
-  'NoteGenerationRequested',
-  'NoteTitleRequested',
-  'NoteSectionTitleRequested',
-  'TransformSuggestionRequested',
-  'NoteQuestionRequested',
-  'RecordingPostRequested',
-  'MaterialGenerationRequested',
-  'MaterialGenerationFailed'
-];
 
 function failWith(kind: ErrorKind, message: string): never {
   throw new StudyError(kind, message);
@@ -237,6 +225,15 @@ function textOf(value: string, allowEmpty: boolean): string {
 
 function requireMessage(message: ChatMessage | null): ChatMessage {
   return message ?? failWith('not_found', 'message not found');
+}
+
+function assertCaptureMatches(existing: ChatMessage, input: PostMessageInput) {
+  if (
+    existing.format !== (input.format ?? 'text') ||
+    existing.threadRoot !== (input.threadRoot ?? null) ||
+    existing.versions[0]?.text !== input.text.trim()
+  )
+    throw new StudyError('invalid_input', 'capture key already belongs to another note');
 }
 
 function requireSelection(selection: NoteSelection | null): NoteSelection {
@@ -274,7 +271,7 @@ export class NotesService {
     private readonly database: DatabaseService,
     private readonly repository: NotesRepository,
     private readonly clock: Clock,
-    private readonly outbox: OutboxService,
+    private readonly deletions: NoteDeletionService,
     private readonly retirement: WorkflowRetirementService,
     private readonly settings: SettingsService,
     private readonly titles: NoteTitlesService,
@@ -284,6 +281,8 @@ export class NotesService {
     private readonly assistant: NoteAssistantService,
     private readonly recordingPosts: NoteRecordingPostsRepository,
     private readonly notePages: NotePagesService,
+    private readonly replies: NoteRepliesService,
+    private readonly context: NoteContextService,
     private readonly merges: NoteMergeRepository,
     private readonly pages: PagesService,
     private readonly sources: SourcesService,
@@ -401,7 +400,7 @@ export class NotesService {
   }
 
   private assertAvailable(tx: Transaction, id: NoteId): void {
-    if (!this.repository.find(tx, id) || this.repository.isDeleting(tx, id))
+    if (!this.repository.find(tx, id) || noteDeleting(tx, id))
       throw new StudyError('not_found', 'Note is unavailable');
   }
 
@@ -413,7 +412,7 @@ export class NotesService {
   private bodyOf(tx: Transaction, noteId: NoteId): NoteBody {
     this.assertAvailable(tx, noteId);
     this.requireNotebook(tx, noteId);
-    const body = this.repository.notebookBody(tx, noteId);
+    const body = readNotebookBody(tx, noteId);
 
     return body
       ? { text: body.text, versionId: body.versionId }
@@ -430,7 +429,7 @@ export class NotesService {
 
     const timestamp = this.clock.unixSeconds();
     const messageId =
-      this.repository.notebookBody(tx, input.noteId)?.messageId ??
+      readNotebookBody(tx, input.noteId)?.messageId ??
       this.repository.insertMessage(tx, {
         note_id: input.noteId,
         role: 'user',
@@ -468,12 +467,7 @@ export class NotesService {
 
     const existing = requireMessage(this.repository.message(tx, id));
 
-    if (
-      existing.format !== (input.format ?? 'text') ||
-      existing.threadRoot !== (input.threadRoot ?? null) ||
-      existing.versions[0]?.text !== input.text.trim()
-    )
-      throw new StudyError('invalid_input', 'capture key already belongs to another note');
+    assertCaptureMatches(existing, input);
 
     return existing;
   }
@@ -511,38 +505,12 @@ export class NotesService {
     this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
     this.repository.touch(tx, message.noteId, timestamp);
 
-    return requireMessage(this.repository.message(tx, message.id));
-  }
+    const updated = requireMessage(this.repository.message(tx, message.id));
 
-  private emitDeletion(tx: Transaction, operationId: string, noteId: NoteId, attempt: number) {
-    this.outbox.emit(tx, {
-      type: 'NoteDeletionRequested',
-      eventId: `${operationId}/${attempt}`,
-      causationId: null,
-      correlationId: operationId,
-      inputVersion: 1,
-      depth: 0,
-      noteId,
-      attempt
-    });
-  }
+    this.questions.scheduleQuestion(tx, updated);
+    this.sectionTitles.scheduleSectionTitle(tx, updated);
 
-  private settle(tx: Transaction, input: NoteDeletionSettlement): NoteDeletion {
-    const current =
-      this.repository.deletion(tx, input.noteId) ??
-      failWith('not_found', 'Deletion is unavailable');
-
-    if (current.status === 'completed' || current.attempt !== input.attempt) return current;
-
-    this.repository.updateDeletion(
-      tx,
-      input.noteId,
-      input.errorKind === null
-        ? { status: 'completed', error_kind: null, completed_at: this.clock.unixSeconds() }
-        : { status: 'failed', error_kind: input.errorKind }
-    );
-
-    return this.repository.deletion(tx, input.noteId)!;
+    return updated;
   }
 
   body(input: NoteBodyInput): NoteBody {
@@ -585,11 +553,11 @@ export class NotesService {
   }
 
   setMessageKind(input: SetMessageKindInput): ChatMessage {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.replies.setMessageKind(tx, input));
   }
 
   answerQuestion(input: QuestionVersionInput): ReplyRequest {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.replies.answerQuestion(tx, input));
   }
 
   noteWork(input: NoteWorkInput): NoteWorkPage {
@@ -601,34 +569,15 @@ export class NotesService {
   }
 
   ask(input: AskInput): AskResult {
-    const sourceIds = input.sourceIds ?? [];
-    const message = this.database.transaction(changes, (tx) => {
-      const selection = requireSelection(this.repository.selection(tx, input.noteId));
-
-      if (selection.revision !== input.expectedSelectionRevision)
-        throw new StudyError('invalid_input', 'Note selection changed');
-
-      return this.postMessageInTransaction(tx, {
-        noteId: input.noteId,
-        text: input.text,
-        ...(input.threadRoot === undefined ? {} : { threadRoot: input.threadRoot }),
-        ...(sourceIds.length ? { sourceIds } : { captureKey: input.intentKey }),
-        requestReply: false
-      });
-    });
-    const request = this.requestReply({
-      noteId: input.noteId,
-      intentKey: input.intentKey,
-      ...(input.threadRoot === undefined ? {} : { threadRoot: input.threadRoot }),
-      ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
-      ...(input.preferences === undefined ? {} : { preferences: input.preferences })
-    });
-
-    return { ...request, userMessageId: message.id, userVersionId: message.activeVersionId! };
+    return this.database.transaction(changes, (tx) =>
+      this.replies.ask(tx, input, () =>
+        this.postMessageInTransaction(tx, { ...input, requestReply: false })
+      )
+    );
   }
 
   replyVersion(input: ReplyVersionInput): ReplyVersion {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => this.replies.replyVersion(tx, input));
   }
 
   archivedItems(input: NoteArchiveInput): ArchivedNoteItem[] {
@@ -687,19 +636,19 @@ export class NotesService {
   }
 
   captureNoteContext(input: CaptureNoteContext): RunSelectionContext {
-    throw new Error('Not implemented');
+    return this.context.captureNoteContext(input);
   }
 
   inspectNoteContext(input: ReplySnapshotInput): RunSelectionContext {
-    throw new Error('Not implemented');
+    return this.context.inspectNoteContext(input);
   }
 
   noteContext(input: ReplySnapshotInput): RunSelectionContext {
-    throw new Error('Not implemented');
+    return this.context.noteContext(input);
   }
 
   replySnapshot(input: ReplySnapshotInput): ReplySnapshot {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => replyContext(tx, input.requestId).result);
   }
 
   createUntitledNote(input: CreateUntitledNoteInput): Note {
@@ -738,19 +687,21 @@ export class NotesService {
   }
 
   requestReply(input: ReplyRequestInput): ReplyRequest {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.replies.requestReply(tx, input));
   }
 
   reanswer(input: ReanswerInput): ReplyRequest {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) =>
+      this.replies.target(tx, { ...input, origin: 'answer' })
+    );
   }
 
   convertMessage(input: ConvertMessageInput): ReplyRequest {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.replies.convert(tx, input));
   }
 
   rewriteMessage(input: RewriteMessageInput): ReplyRequest {
-    throw new Error('Not implemented');
+    return this.database.transaction(changes, (tx) => this.replies.target(tx, input));
   }
 
   message(input: MessageIdInput): ChatMessage {
@@ -770,15 +721,31 @@ export class NotesService {
         ids.length === input.limit &&
         this.repository.threadIds(tx, { ...input, limit: 1, before: first }).length > 0;
 
-      return {
-        items: ids.map((id) => requireMessage(this.repository.message(tx, id))),
-        next: more ? first : null
-      };
+      const items = ids.map((id) => requireMessage(this.repository.message(tx, id)));
+
+      for (const message of items) this.sectionTitles.scheduleSectionTitle(tx, message);
+
+      return { items, next: more ? first : null };
     });
   }
 
   postMessage(input: PostMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => this.postMessageInTransaction(tx, input));
+    return this.database.transaction(changes, (tx) => {
+      const message = this.postMessageInTransaction(tx, input);
+      const mentioned = [...input.text.matchAll(/(?:^|\s)(@[\p{L}\p{M}\p{N}_]+)/gu)].some(
+        (match) => match[1]!.toLowerCase() === mentionLabel('assistant')
+      );
+
+      if (input.requestReply ?? mentioned)
+        this.replies.requestReply(tx, { noteId: input.noteId, threadRoot: input.threadRoot });
+
+      this.replies.automaticConversion(tx, message);
+
+      if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
+        this.titles.scheduleAutomaticTitle(tx, input.noteId);
+
+      return requireMessage(this.repository.message(tx, message.id));
+    });
   }
 
   updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
@@ -788,7 +755,7 @@ export class NotesService {
       if (message.role !== 'user')
         throw new StudyError('invalid_input', 'Only user notes have editable descriptions');
 
-      if (this.repository.isDeleting(tx, message.noteId))
+      if (noteDeleting(tx, message.noteId))
         throw new StudyError('invalid_input', 'Note is being deleted');
 
       const description = input.description?.trim() || null;
@@ -823,18 +790,7 @@ export class NotesService {
 
   deleteMessageVersion(input: SetActiveVersionInput): ChatMessage {
     return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
-      const version = message.versions.find((v) => v.id === input.versionId);
-
-      if (
-        !version ||
-        !(
-          version.status === 'complete' ||
-          (version.status === 'failed' && version.origin === 'convert')
-        )
-      )
-        throw new StudyError('invalid_input', 'Invalid message version');
-
+      const { message, version } = this.storedVersion(tx, input, true);
       const remaining = message.versions.filter(
         (v) => v.id !== version.id && v.status === 'complete'
       );
@@ -847,27 +803,54 @@ export class NotesService {
         this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
 
       this.repository.deleteVersion(tx, message.id, version.id);
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-      return requireMessage(this.repository.message(tx, message.id));
+      return this.finishVersionSelection(tx, message);
     });
   }
 
   setActiveVersion(input: SetActiveVersionInput): ChatMessage {
     return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
-      const version = message.versions.find((v) => v.id === input.versionId);
-
-      if (version?.status !== 'complete')
-        throw new StudyError('invalid_input', 'invalid message version');
+      const { message, version } = this.storedVersion(tx, input, false);
 
       if (message.activeVersionId === version.id) return message;
 
       this.repository.updateMessage(tx, message.id, questionSelection(message, version.id));
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-      return requireMessage(this.repository.message(tx, message.id));
+      return this.finishVersionSelection(tx, message);
     });
+  }
+
+  private storedVersion(
+    tx: Transaction,
+    input: SetActiveVersionInput,
+    allowFailedConversion: boolean
+  ) {
+    const message = requireMessage(this.repository.message(tx, input.messageId));
+    const version = message.versions.find((v) => v.id === input.versionId);
+
+    if (
+      !version ||
+      !(
+        version.status === 'complete' ||
+        (allowFailedConversion && version.status === 'failed' && version.origin === 'convert')
+      )
+    )
+      throw new StudyError('invalid_input', 'Invalid message version');
+
+    return { message, version };
+  }
+
+  private finishVersionSelection(tx: Transaction, message: ChatMessage) {
+    this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+
+    const updated = requireMessage(this.repository.message(tx, message.id));
+
+    if (updated.activeVersionId !== message.activeVersionId) {
+      this.questions.scheduleQuestion(tx, updated, true);
+      this.sectionTitles.scheduleSectionTitle(tx, updated);
+    }
+
+    return updated;
   }
 
   rename(input: RenameNoteInput): Note {
@@ -909,8 +892,7 @@ export class NotesService {
 
   messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
     return this.database.read((tx) => {
-      if (this.repository.isDeleting(tx, input.noteId))
-        throw new StudyError('not_found', 'Note is unavailable');
+      if (noteDeleting(tx, input.noteId)) throw new StudyError('not_found', 'Note is unavailable');
 
       const message = requireMessage(this.repository.message(tx, input.messageId));
 
@@ -943,63 +925,15 @@ export class NotesService {
   }
 
   noteDeletion(input: NoteIdInput): NoteDeletion {
-    return this.database.read(
-      (tx) =>
-        this.repository.deletion(tx, input.id) ?? failWith('not_found', 'Deletion is unavailable')
-    );
+    return this.deletions.noteDeletion(input);
   }
 
   retryNoteDeletion(input: NoteIdInput): NoteDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const current =
-        this.repository.deletion(tx, input.id) ?? failWith('not_found', 'Deletion is unavailable');
-
-      if (current.status !== 'failed') return current;
-
-      const attempt = current.attempt + 1;
-
-      this.repository.updateDeletion(tx, input.id, {
-        status: 'pending',
-        error_kind: null,
-        attempt
-      });
-      this.emitDeletion(tx, current.operationId, input.id, attempt);
-
-      return this.repository.deletion(tx, input.id)!;
-    });
+    return this.deletions.retryNoteDeletion(input);
   }
 
   delete(input: NoteIdInput): NoteDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const existing = this.repository.deletion(tx, input.id);
-
-      if (existing) return existing;
-
-      const owned = [input.id, this.repository.assistantChild(tx, input.id)].filter(
-        (id): id is NoteId => id !== null
-      );
-
-      for (const id of owned) {
-        if (!this.repository.find(tx, id)) failWith('not_found', 'Note is unavailable');
-      }
-
-      let receipt: NoteDeletion | null = null;
-
-      for (const id of owned) {
-        const operationId = crypto.randomUUID();
-        const { contextIds, correlations } = this.repository.deletionOwnership(tx, id);
-
-        this.repository.acceptDeletion(tx, id, operationId, this.clock.unixSeconds());
-        this.repository.retainCorrelations(tx, id, correlations);
-        this.retirement.retire(tx, correlations, deletionEventTypes);
-        this.repository.retireCaptures(tx, contextIds);
-        this.emitDeletion(tx, operationId, id, 1);
-        this.repository.removeNote(tx, id);
-        receipt ??= this.repository.deletion(tx, id);
-      }
-
-      return receipt!;
-    });
+    return this.deletions.delete(input);
   }
 
   ensureNote(input: CreateNoteInput): Note {
@@ -1086,31 +1020,47 @@ export class NotesService {
   }
 
   requireReplySnapshot(input: ReplySnapshotInput): ReplySnapshot {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => this.replies.snapshot(tx, input));
   }
 
-  replyReadiness(input: ReplySnapshotInput): PendingReplyAttachment[] {
-    throw new Error('Not implemented');
+  replyAttachmentWaitKeys(input: ReplySnapshotInput): SourceId[] {
+    return this.database.read((tx) => replyAttachmentWaitKeys(tx, input));
   }
 
   replyWakes(input: ReplyWakesInput): ReplyWake[] {
-    throw new Error('Not implemented');
+    return this.database.read((tx) => replyWakes(tx, input));
   }
 
-  sealReplyAttachments(input: ReplySnapshotInput): ReplySnapshot {
-    throw new Error('Not implemented');
+  sealReplyAttachments(input: ReplySnapshotInput, owner: AgentRunOwner): ReplySnapshot {
+    return this.database.transaction(changes, (tx) => {
+      this.retirement.assertActive(tx, owner);
+
+      return sealReplyAttachments(tx, input);
+    });
   }
 
-  failConversion(input: ReplyRequest): boolean {
-    throw new Error('Not implemented');
+  failConversion(input: ReplyRequest, owner: AgentRunOwner): boolean {
+    return this.database.transaction(changes, (tx) => {
+      this.retirement.assertActive(tx, owner);
+
+      return this.replies.failConversion(tx, input);
+    });
   }
 
-  abandonReply(input: ReplyRequest): boolean {
-    throw new Error('Not implemented');
+  abandonReply(input: ReplyRequest, owner: AgentRunOwner): boolean {
+    return this.database.transaction(changes, (tx) => {
+      this.retirement.assertActive(tx, owner);
+
+      return this.replies.abandonReply(tx, input);
+    });
   }
 
-  publishReply(input: PublishReplyInput): VersionId {
-    throw new Error('Not implemented');
+  publishReply(input: PublishReplyInput, owner?: AgentRunOwner): VersionId {
+    return this.database.transaction(changes, (tx) => {
+      if (owner) this.retirement.assertActive(tx, owner);
+
+      return this.replies.publish(tx, input);
+    });
   }
 
   retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
@@ -1131,30 +1081,6 @@ export class NotesService {
 
   saveAssistantMemory(input: AssistantMemory): AssistantMemory {
     return this.assistant.saveAssistantMemory(input);
-  }
-
-  noteDeletionExecutions(id: NoteId): string[] {
-    return this.database.transaction(changes, (tx) =>
-      this.retirement.retire(tx, this.repository.deletionCorrelations(tx, id), deletionEventTypes)
-    );
-  }
-
-  finishNoteDeletion(input: NoteDeletionAttempt): NoteDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const current =
-        this.repository.deletion(tx, input.noteId) ??
-        failWith('not_found', 'Deletion is unavailable');
-
-      if (current.status === 'completed' || current.attempt !== input.attempt) return current;
-
-      this.retirement.scrub(tx, this.repository.deletionCorrelations(tx, input.noteId));
-
-      return this.settle(tx, { ...input, errorKind: null });
-    });
-  }
-
-  failNoteDeletion(input: NoteDeletionSettlement): NoteDeletion {
-    return this.database.transaction(changes, (tx) => this.settle(tx, input));
   }
 
   requestTransformSuggestion(input: TransformSuggestionInput): TransformSuggestionRequested {
@@ -1248,7 +1174,15 @@ export class NotesService {
 
     this.repository.touch(tx, input.noteId, timestamp);
 
-    return requireMessage(this.repository.message(tx, messageId));
+    const message = requireMessage(this.repository.message(tx, messageId));
+
+    this.questions.scheduleQuestion(tx, message);
+    this.sectionTitles.scheduleSectionTitle(tx, message);
+
+    for (const sourceId of sourceIds)
+      this.sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
+
+    return message;
   }
 
   studyEvidenceInTransaction(

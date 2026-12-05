@@ -8,14 +8,14 @@ import type {
   QuizChoiceId,
   QuizOrderingItemId
 } from '@study/contracts';
-import * as s from '@study/db';
-import { eq, sql } from '@study/db';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import * as s from '../core/database/index.ts';
+import { eq, sql } from '../core/database/index.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
@@ -98,7 +98,7 @@ function services(app: TestApp) {
       return events('QuizAnswerSubmitted') as QuizAnswerSubmitted[];
     },
     exec(statement: string) {
-      database.transaction(['learning'], (tx) => tx.exec(statement));
+      database.transaction(['learning'], (tx) => tx.orm.run(sql.raw(statement)));
     },
     /** Runs a write directly against the learning tables, as a damaged or hostile client would. */
     write(work: (orm: Transaction['orm']) => unknown) {

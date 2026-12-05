@@ -1,19 +1,16 @@
 /** @file Generates a cited quiz or flashcard set for a material request and publishes it. */
 
-import { StepFailedError, Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import {
   blockIdSchema,
   contentInputKey,
-  errorKindSchema,
-  isRetryable,
   materialGenerationHistoryReferencesSchema,
   materialGenerationPublicationSchema,
   StudyError
 } from '@study/contracts';
 import type {
   ContentInput,
-  ErrorKind,
   MaterialContentInput,
   MaterialGenerationHistoryReferences,
   MaterialGenerationPlan,
@@ -28,7 +25,10 @@ import { ContextPreparationService } from '../../core/ai/context-preparation/con
 import type { PreparedContext } from '../../core/ai/context-preparation/context-preparation.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { AgentProgressService } from '../../core/workflows/agent-progress.service.ts';
 import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
+import type { StepOutcome } from '../../core/workflows/workflow-engine.module.ts';
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';
@@ -47,28 +47,9 @@ import {
   materialStudyContext
 } from './support/material-generation-prompt.ts';
 
+type GenerationRun = Pick<AgentRunOptions, 'signal' | 'attempt' | 'purpose' | 'observe'>;
+
 type GenerationRequested = OutboxEventOf<'MaterialGenerationRequested'>;
-
-/** A journaled step outcome: a domain failure is recorded once instead of being retried. */
-type StepOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
-
-async function outcome<T>(work: () => T | Promise<T>): Promise<StepOutcome<T>> {
-  try {
-    return { ok: true, value: await work() };
-  } catch (error) {
-    if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
-
-    return { ok: false, kind: errorKindSchema.parse(error.kind), message: error.message };
-  }
-}
-
-function exhausted(error: unknown): StepOutcome<never> {
-  if (!(error instanceof StepFailedError)) throw error;
-
-  return { ok: false, kind: 'transient', message: error.cause.message };
-}
 
 /** Whether `event` is the original, unchained request for exactly this stored generation. */
 function identifiesGeneration(event: GenerationRequested, request: MaterialGenerationSnapshot) {
@@ -112,14 +93,15 @@ const candidateAttempts = 2;
   emits: ['MaterialPublished', 'MaterialGenerationFailed']
 })
 @Workflow(materialGenerationWorkflowName)
-export class MaterialGenerationWorkflow {
+export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly materials: MaterialsService,
     private readonly agents: AgentRunner,
-    private readonly context: ContextPreparationService
+    private readonly context: ContextPreparationService,
+    private readonly progress: AgentProgressService
   ) {}
 
-  async run(ctx: WorkflowContext, input: OutboxInput): Promise<void> {
+  async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as GenerationRequested;
     const request = this.materials.materialGeneration({
       requestId: event.requestId,
@@ -130,21 +112,36 @@ export class MaterialGenerationWorkflow {
     if (!identifiesGeneration(event, request))
       throw new StudyError('invalid_input', 'Material generation event identity mismatch');
 
-    if (request.resultVersionId !== null) return;
+    if (request.resultVersionId !== null) return String(request.resultVersionId);
 
     const result = await this.generate(ctx, request, event.eventId);
 
-    if (result.ok) return;
+    if (result.ok) return result.value;
 
-    await ctx.step('record-failure', () => {
-      this.materials.notifyMaterialGenerationFailed({
-        requestId: request.id,
-        generationEventId: event.eventId,
-        errorKind: result.kind
-      });
+    await ctx.step('record-failure', ({ attempt }) => {
+      this.materials.notifyMaterialGenerationFailed(
+        {
+          requestId: request.id,
+          generationEventId: event.eventId,
+          errorKind: result.kind
+        },
+        { instanceId: ctx.workflowId, step: 'record-failure', attempt }
+      );
     });
 
     throw new StudyError(result.kind, result.message);
+  }
+
+  private runOptions(
+    instanceId: string,
+    step: string,
+    purpose: NonNullable<AgentRunOptions['purpose']>,
+    signal: AbortSignal,
+    attempt: number
+  ): GenerationRun {
+    const owner = { instanceId, step, attempt };
+
+    return { signal, attempt, purpose, observe: (event) => this.progress.observe(owner, event) };
   }
 
   private async generate(
@@ -181,7 +178,17 @@ export class MaterialGenerationWorkflow {
     const snapshot = parseStored(materialGenerationHistoryReferencesSchema, stored.value);
     const plan = await ctx
       .step('plan', ({ signal, attempt }) =>
-        outcome(() => this.plan(request, task, snapshot, preflight, { signal, attempt }))
+        outcome(
+          () =>
+            this.plan(
+              request,
+              task,
+              snapshot,
+              preflight,
+              this.runOptions(ctx.workflowId, 'plan', 'plan', signal, attempt)
+            ),
+          signal
+        )
       )
       .catch(exhausted);
 
@@ -192,14 +199,22 @@ export class MaterialGenerationWorkflow {
     for (let attempt = 0; attempt < candidateAttempts; attempt++) {
       const written = await ctx
         .step(`candidate-${attempt}`, ({ signal, attempt: stepAttempt }) =>
-          outcome(async () =>
-            stringify(
-              await this.candidate(
-                { request, eventId, task, snapshot, plan: plan.value, feedback, attempt },
-                preflight,
-                { signal, attempt: stepAttempt }
-              )
-            )
+          outcome(
+            async () =>
+              stringify(
+                await this.candidate(
+                  { request, eventId, task, snapshot, plan: plan.value, feedback, attempt },
+                  preflight,
+                  this.runOptions(
+                    ctx.workflowId,
+                    `candidate-${attempt}`,
+                    request.kind,
+                    signal,
+                    stepAttempt
+                  )
+                )
+              ),
+            signal
           )
         )
         .catch(exhausted);
@@ -209,11 +224,22 @@ export class MaterialGenerationWorkflow {
       const publication = parseStored(materialGenerationPublicationSchema, written.value);
       const review = await ctx
         .step(`novelty-${attempt}`, ({ signal, attempt: stepAttempt }) =>
-          outcome(() =>
-            this.review(request.id, snapshot, publication.content, preflight, {
-              signal,
-              attempt: stepAttempt
-            })
+          outcome(
+            () =>
+              this.review(
+                request.id,
+                snapshot,
+                publication.content,
+                preflight,
+                this.runOptions(
+                  ctx.workflowId,
+                  `novelty-${attempt}`,
+                  'novelty',
+                  signal,
+                  stepAttempt
+                )
+              ),
+            signal
           )
         )
         .catch(exhausted);
@@ -222,8 +248,16 @@ export class MaterialGenerationWorkflow {
 
       if (review.value === null)
         return ctx
-          .step('publish', () =>
-            outcome(() => String(this.materials.publishMaterialGeneration(publication)))
+          .step('publish', ({ attempt }) =>
+            outcome(() =>
+              String(
+                this.materials.publishMaterialGeneration(publication, {
+                  instanceId: ctx.workflowId,
+                  step: 'publish',
+                  attempt
+                })
+              )
+            )
           )
           .catch(exhausted);
 
@@ -242,12 +276,12 @@ export class MaterialGenerationWorkflow {
     task: string,
     scope: string,
     preflight: () => Promise<void>,
-    run: Pick<AgentRunOptions, 'signal' | 'attempt'>
+    run: GenerationRun
   ): Promise<PreparedContext<string>> {
     return this.context.prepare(materialStudyContext, task, {
       scope,
       preflight,
-      run,
+      run: { ...run, purpose: 'prepare' },
       sources: {
         referenceSchema: inputKeySchema,
         documents: request.inputs.map((input) => ({
@@ -264,7 +298,7 @@ export class MaterialGenerationWorkflow {
     task: string,
     snapshot: MaterialGenerationHistoryReferences,
     preflight: () => Promise<void>,
-    run: Pick<AgentRunOptions, 'signal' | 'attempt'>
+    run: GenerationRun
   ): Promise<MaterialGenerationPlan> {
     await preflight();
     const history = this.materials.materialGenerationHistory({ requestId: request.id, snapshot });
@@ -302,7 +336,7 @@ export class MaterialGenerationWorkflow {
       readonly attempt: number;
     },
     preflight: () => Promise<void>,
-    run: Pick<AgentRunOptions, 'signal' | 'attempt'>
+    run: GenerationRun
   ): Promise<MaterialGenerationPublication> {
     const { request } = value;
 
@@ -374,7 +408,7 @@ export class MaterialGenerationWorkflow {
     request: MaterialGenerationSnapshot,
     prompt: string,
     prepared: PreparedContext<string>,
-    run: Pick<AgentRunOptions, 'signal' | 'attempt'>
+    run: GenerationRun
   ): Promise<{ title: string | undefined; content: MaterialContentInput }> {
     const options = {
       ...run,
@@ -410,7 +444,7 @@ export class MaterialGenerationWorkflow {
     snapshot: MaterialGenerationHistoryReferences,
     candidate: MaterialContentInput,
     preflight: () => Promise<void>,
-    run: Pick<AgentRunOptions, 'signal' | 'attempt'>
+    run: GenerationRun
   ): Promise<string | null> {
     await preflight();
     const history = this.materials.materialGenerationHistory({ requestId, snapshot });

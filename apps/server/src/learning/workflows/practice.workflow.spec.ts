@@ -1,8 +1,6 @@
 import type { Type } from '@nestjs/common';
 import { createBlock, Language, StudyError } from '@study/contracts';
 import type { ContentInput, WorkflowEvent } from '@study/contracts';
-import * as s from '@study/db';
-import { sql } from '@study/db';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
@@ -10,6 +8,8 @@ import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import type { AgentInvocations } from '../../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
+import * as s from '../../core/database/index.ts';
+import { sql } from '../../core/database/index.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { OutboxService } from '../../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
@@ -197,7 +197,7 @@ describe('practice workflows', () => {
       ['failed', 'auth']
     ]);
 
-    // A retry starts the next attempt once; the earlier failure no longer applies.
+    // A retry starts the next attempt once; the earlier failure is cleared.
     const failed = host.slots().find((slot) => slot.slotId === first.slotId)!;
 
     expect(host.learning.retryPracticeQuestion({ slotId: failed.slotId })).toMatchObject({
@@ -232,24 +232,41 @@ describe('practice workflows', () => {
 
     assert(first, 'no slot request');
 
-    const versionId = host.materials.publishMaterialGeneration({
-      requestId: first.slotId,
-      content: {
-        kind: 'quiz',
-        questions: [
-          {
-            kind: 'single_choice',
-            prompt: 'Q',
-            explanation: 'E',
-            choices: [
-              { text: 'A', isCorrect: true },
-              { text: 'B', isCorrect: false }
-            ]
-          }
+    // Supply the completed question under the held generation's live step lease.
+    const generation = (await host.control.list({ workflow: 'materials.generation' })).find(
+      (run) => (run.input as { event: WorkflowEvent }).event.correlationId === first.slotId
+    );
+
+    assert(generation, 'no material generation for the slot');
+    const step = (await host.control.status(generation.id)).journal.find(
+      (entry) => entry.status === 'pending'
+    );
+
+    assert(step, 'no active generation step');
+    const owner = { instanceId: generation.id, step: step.name, attempt: step.attempts };
+    const versionId = host.materials.publishMaterialGeneration(
+      {
+        requestId: first.slotId,
+        content: {
+          kind: 'quiz',
+          questions: [
+            {
+              kind: 'single_choice',
+              prompt: 'Q',
+              explanation: 'E',
+              choices: [
+                { text: 'A', isCorrect: true },
+                { text: 'B', isCorrect: false }
+              ]
+            }
+          ]
+        },
+        citations: [
+          { marker: 1n, input: host.inputs[0]!, blockOrdinal: 0, quote: 'Practice source' }
         ]
       },
-      citations: [{ marker: 1n, input: host.inputs[0]!, blockOrdinal: 0, quote: 'Practice source' }]
-    });
+      owner
+    );
     const publication = host
       .events('MaterialPublished')
       .find((event) => event.materialVersionId === versionId)!;

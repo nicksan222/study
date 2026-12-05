@@ -1,0 +1,561 @@
+import { Injectable } from '@nestjs/common';
+import { canConvertMessage, NoteMode, replyRequestSchema, StudyError } from '@study/contracts';
+import type {
+  AskInput,
+  AskResult,
+  ChatMessage,
+  ConvertMessageInput,
+  MessageId,
+  NoteContextIntent,
+  NoteId,
+  PublishReplyInput,
+  QuestionVersionInput,
+  ReplyGeneration,
+  ReplyRequest,
+  ReplyRequestInput,
+  ReplyVersion,
+  ReplyVersionInput,
+  ReplySnapshot,
+  ReplySnapshotInput,
+  RewriteMessageInput,
+  RunSelectionContext,
+  SetMessageKindInput
+} from '@study/contracts';
+
+import { Clock } from '../core/clock/clock.service.ts';
+import type { Transaction } from '../core/database/database.service.ts';
+import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { stringify } from '../core/workflows/schema-json.service.ts';
+import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { SourceConversionService } from '../sources/sources.service.ts';
+import { WorkflowsService } from '../workflows/workflows.service.ts';
+import { NoteAuthoringRepository } from './note-authoring.repository.ts';
+import { NoteContextService } from './note-context.service.ts';
+import { NoteTitlesService } from './note-titles.service.ts';
+import { generationRetired } from './notes.repository.ts';
+import { noteDeleting } from './notes.repository.ts';
+import { NotesRepository } from './notes.repository.ts';
+import { assertSnapshotAttachments } from './reply-attachments.repository.ts';
+import { captureReply } from './reply-capture.repository.ts';
+import { generationMatches } from './reply-identity.repository.ts';
+import { publishReply } from './reply-publication.repository.ts';
+import {
+  retainedConversion,
+  versionForTarget,
+  requestForVersion,
+  requestById,
+  setConversionStatus,
+  retainQuestionAnswer,
+  answerForVersion,
+  answerForRequest,
+  discardPending,
+  pendingVersions,
+  readReplySnapshot,
+  replyContext
+} from './reply-state.repository.ts';
+
+function askIntent(input: AskInput): NoteContextIntent {
+  const preferences = {
+    language: input.preferences?.language,
+    detail: input.preferences?.detail
+  };
+  const normalized = {
+    noteId: input.noteId,
+    threadRoot: input.threadRoot ?? null,
+    intentKey: input.intentKey,
+    expectedSelectionRevision: input.expectedSelectionRevision,
+    text: input.text.trim(),
+    sourceIds: input.sourceIds ?? [],
+    instruction: input.instruction ?? '',
+    preferences
+  };
+  const askDigest = new Bun.CryptoHasher('sha256').update(stringify(normalized)).digest('hex');
+
+  return {
+    noteId: input.noteId,
+    threadRoot: input.threadRoot,
+    intentKey: input.intentKey,
+    instruction: normalized.instruction,
+    preferences,
+    askDigest
+  };
+}
+
+function automaticConversionInput(message: ChatMessage) {
+  const version = message.versions.find((v) => v.id === message.activeVersionId);
+
+  if (
+    version?.origin !== 'typed' ||
+    !(version.text.includes('\n') || message.parts.some((p) => p.sourceKind === 'pdf'))
+  )
+    return null;
+
+  return version;
+}
+
+@Injectable()
+export class NoteRepliesService {
+  constructor(
+    private readonly repository: NotesRepository,
+    private readonly authoring: NoteAuthoringRepository,
+    private readonly context: NoteContextService,
+    private readonly clock: Clock,
+    private readonly outbox: OutboxService,
+    private readonly retirement: WorkflowRetirementService,
+    private readonly workflows: WorkflowsService,
+    private readonly conversion: SourceConversionService,
+    private readonly titles: NoteTitlesService,
+    private readonly settings: SettingsService
+  ) {}
+
+  private message(tx: Transaction, id: MessageId) {
+    const message = this.repository.message(tx, id);
+
+    if (!message || noteDeleting(tx, message.noteId))
+      throw new StudyError('not_found', 'Message is unavailable');
+
+    return message;
+  }
+
+  private prepare(tx: Transaction, noteId: NoteId) {
+    for (const { message, version } of pendingVersions(tx, noteId)) {
+      const requestId = version.generation_request_id;
+
+      if (requestId && this.canRetire(tx, requestId, message.role)) {
+        this.retire(tx, message, version);
+        continue;
+      }
+
+      throw new StudyError('invalid_input', 'Note already has a pending version');
+    }
+  }
+
+  private canRetire(tx: Transaction, requestId: string, role: ChatMessage['role']) {
+    try {
+      this.snapshot(tx, { requestId });
+
+      return role === 'assistant' && this.retryable(tx, requestId);
+    } catch (error) {
+      if (error instanceof StudyError && ['invalid_input', 'not_found'].includes(error.kind))
+        return true;
+
+      throw error;
+    }
+  }
+
+  private retryable(tx: Transaction, requestId: string): boolean {
+    const runs = this.workflows.correlatedExecutions(tx, requestId);
+
+    return (
+      runs.length > 0 &&
+      runs.every(
+        (run) =>
+          run.status === 'cancelled' || (run.status === 'completed' && run.outcome === 'failure')
+      )
+    );
+  }
+
+  private retire(
+    tx: Transaction,
+    message: Parameters<typeof discardPending>[1],
+    version: Parameters<typeof discardPending>[2],
+    preserveShell = false
+  ) {
+    if (version.generation_request_id)
+      this.retirement.retire(tx, [version.generation_request_id], ['NoteGenerationRequested']);
+
+    discardPending(tx, message, version, preserveShell);
+  }
+
+  private emit(tx: Transaction, receipt: ReplyRequest, operation: 'reply' | 'rewrite') {
+    this.outbox.emit(tx, {
+      ...receipt,
+      type: 'NoteGenerationRequested',
+      eventId: crypto.randomUUID(),
+      correlationId: receipt.requestId,
+      causationId: null,
+      inputVersion: 1,
+      depth: 0,
+      operation
+    });
+  }
+
+  private create(
+    tx: Transaction,
+    input: ReplyRequestInput & { requestId: string; context?: RunSelectionContext },
+    target?: ReplyGeneration & { messageId: MessageId }
+  ) {
+    const snapshot = captureReply(tx, this.repository, this.clock.unixSeconds(), input, target);
+    const receipt = replyRequestSchema.parse(snapshot);
+
+    this.emit(tx, receipt, target && target.origin !== 'answer' ? 'rewrite' : 'reply');
+
+    return receipt;
+  }
+
+  private replay(tx: Transaction, requestId: string) {
+    this.context.readCapturedContext(tx, requestId);
+    const { result } = replyContext(tx, requestId);
+
+    assertSnapshotAttachments(tx, result, true);
+
+    return replyRequestSchema.parse(result);
+  }
+
+  private explicit(tx: Transaction, input: ReplyRequestInput, intent: NoteContextIntent) {
+    const context = this.context.captureContext(tx, intent, crypto.randomUUID(), true);
+    const receipt = this.create(tx, { ...input, requestId: context.requestId, context });
+    const last = context.messages.at(-1);
+
+    if (last?.role === 'user' && this.message(tx, last.messageId).format === 'text')
+      retainQuestionAnswer(tx, last.versionId, receipt, false);
+
+    return receipt;
+  }
+
+  requestReply(tx: Transaction, input: ReplyRequestInput) {
+    const intent = {
+      noteId: input.noteId,
+      threadRoot: input.threadRoot,
+      intentKey: input.intentKey ?? crypto.randomUUID(),
+      instruction: input.instruction ?? '',
+      preferences: input.preferences ?? {}
+    };
+    const previous = this.context.findIntent(tx, intent);
+
+    if (previous) return this.replay(tx, previous.requestId);
+
+    this.prepare(tx, input.noteId);
+
+    return this.explicit(tx, input, intent);
+  }
+
+  ask(tx: Transaction, input: AskInput, post: () => ChatMessage): AskResult {
+    const intent = askIntent(input);
+    const previous = this.context.findIntent(tx, intent);
+
+    if (previous) {
+      const question = previous.messages.find((m) => m.messageId === previous.throughMessageId);
+
+      if (question?.role !== 'user')
+        throw new StudyError('not_found', 'Captured Ask is unavailable');
+
+      return {
+        ...this.replay(tx, previous.requestId),
+        userMessageId: question.messageId,
+        userVersionId: question.versionId
+      };
+    }
+
+    const selection = this.repository.selection(tx, input.noteId);
+
+    if (!selection) throw new StudyError('not_found', 'Note is unavailable');
+
+    if (selection.revision !== input.expectedSelectionRevision)
+      throw new StudyError('invalid_input', 'Note selection changed');
+
+    this.prepare(tx, input.noteId);
+    const question = post();
+    const receipt = this.explicit(tx, input, { ...intent, throughMessageId: question.id });
+
+    this.automaticConversion(tx, question);
+
+    return { ...receipt, userMessageId: question.id, userVersionId: question.activeVersionId! };
+  }
+
+  setMessageKind(tx: Transaction, input: SetMessageKindInput) {
+    if (!this.authoring.questionVersion(tx, input))
+      throw new StudyError('invalid_input', 'Question version is unavailable');
+
+    this.authoring.classifyQuestion(tx, input, 'manual');
+
+    if (input.kind === 'question') this.answerQuestion(tx, input);
+
+    return this.message(tx, input.messageId);
+  }
+
+  answerQuestion(tx: Transaction, input: QuestionVersionInput) {
+    const current = this.authoring.questionVersion(tx, input);
+
+    if (
+      current?.row.question_kind !== 'question' ||
+      current.row.question_version_id !== input.expectedActiveVersionId
+    )
+      throw new StudyError('invalid_input', 'Message is not a question');
+
+    const retained = answerForVersion(tx, input.expectedActiveVersionId);
+
+    if (retained) {
+      const answer = replyContext(tx, retained.request_id);
+
+      if (answer.version?.status === 'complete' || !this.retryable(tx, retained.request_id))
+        return replyRequestSchema.parse(answer.result);
+
+      if (answer.version && answer.target) this.retire(tx, answer.target, answer.version);
+    }
+
+    const requestId = crypto.randomUUID();
+    const context = this.context.captureContext(
+      tx,
+      {
+        noteId: current.row.note_id,
+        threadRoot: current.row.thread_root ?? undefined,
+        throughMessageId: input.messageId,
+        intentKey: requestId,
+        instruction: '',
+        preferences: {}
+      },
+      requestId,
+      true
+    );
+    const receipt = this.requestQuestionReply(tx, context, input);
+
+    retainQuestionAnswer(tx, input.expectedActiveVersionId, receipt, true);
+
+    return receipt;
+  }
+
+  private requestQuestionReply(
+    tx: Transaction,
+    context: RunSelectionContext,
+    input: QuestionVersionInput
+  ) {
+    const question = context.messages.at(-1);
+
+    if (
+      question?.role !== 'user' ||
+      question.messageId !== input.messageId ||
+      question.versionId !== input.expectedActiveVersionId
+    )
+      throw new StudyError('invalid_input', 'Question context changed');
+
+    return this.create(
+      tx,
+      { noteId: context.noteId, requestId: context.requestId, context },
+      {
+        messageId: question.messageId,
+        origin: 'answer',
+        instruction: null,
+        questionVersionId: question.versionId
+      }
+    );
+  }
+
+  private retireTarget(tx: Transaction, message: ChatMessage) {
+    for (const pending of pendingVersions(tx, message.noteId)) {
+      if (pending.message.id === message.id)
+        this.retire(tx, pending.message, pending.version, true);
+    }
+  }
+
+  target(tx: Transaction, input: RewriteMessageInput | { origin: 'answer'; messageId: MessageId }) {
+    const message = this.message(tx, input.messageId);
+
+    this.retireTarget(tx, message);
+    const requestId = crypto.randomUUID();
+    const instruction = input.origin === 'answer' ? null : input.instruction?.trim() || null;
+
+    if (input.origin === 'instruction' && !instruction)
+      throw new StudyError('invalid_input', 'Invalid instruction');
+
+    const context = this.context.captureContext(
+      tx,
+      {
+        noteId: message.noteId,
+        threadRoot: message.threadRoot ?? undefined,
+        throughMessageId: input.origin === 'answer' ? (message.replyTo ?? undefined) : message.id,
+        intentKey: requestId,
+        instruction: instruction ?? '',
+        preferences: {}
+      },
+      requestId,
+      true
+    );
+
+    return this.create(
+      tx,
+      { noteId: message.noteId, requestId, context },
+      { messageId: message.id, origin: input.origin, instruction }
+    );
+  }
+
+  convert(tx: Transaction, input: ConvertMessageInput) {
+    const message = this.message(tx, input.messageId);
+    const strategy = this.conversion.conversionStrategy(input.strategyId);
+
+    if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
+      throw new StudyError('invalid_input', 'No convertible content');
+
+    const saved = retainedConversion(tx, input);
+
+    if (saved && saved.status !== 'failed') return saved.receipt;
+
+    if (
+      message.activeVersionId !== input.expectedActiveVersionId ||
+      message.versions.some((v) => v.status === 'pending' || v.status === 'writing')
+    )
+      throw new StudyError('invalid_input', 'Conversion target changed');
+
+    if (saved) {
+      setConversionStatus(tx, saved.receipt.versionId, 'pending');
+      this.emit(tx, saved.receipt, 'rewrite');
+
+      return saved.receipt;
+    }
+
+    return this.create(
+      tx,
+      { noteId: message.noteId, requestId: crypto.randomUUID() },
+      {
+        messageId: message.id,
+        origin: 'convert',
+        instruction: null,
+        conversion: { strategyId: strategy.id, baseVersionId: input.expectedActiveVersionId }
+      }
+    );
+  }
+
+  automaticConversion(tx: Transaction, message: ChatMessage) {
+    const prefs = this.settings.workspacePreferencesInTransaction(tx);
+
+    if (
+      prefs.textConversionMode !== 'automatic' ||
+      this.repository.mode(tx, message.noteId) === NoteMode.Assistant
+    )
+      return;
+
+    const version = automaticConversionInput(message);
+
+    if (!version) return;
+
+    try {
+      if (
+        canConvertMessage(
+          message,
+          version.id,
+          this.conversion.conversionStrategy(prefs.textConversionStrategy).supportedInputs
+        )
+      )
+        this.convert(tx, {
+          messageId: message.id,
+          expectedActiveVersionId: version.id,
+          strategyId: prefs.textConversionStrategy
+        });
+    } catch (error) {
+      if (!(error instanceof StudyError && error.kind === 'unsupported')) throw error;
+    }
+  }
+
+  replyVersion(tx: Transaction, input: ReplyVersionInput): ReplyVersion {
+    const version = versionForTarget(tx, input);
+
+    if (!version) throw new StudyError('not_found', 'Message version is unavailable');
+
+    if (['typed', 'edited'].includes(version.origin)) return { state: 'manual' };
+
+    const receipt = requestForVersion(tx, input.versionId);
+    const requestId = version.generation_request_id ?? receipt?.request_id ?? null;
+
+    if (!requestId) return { state: 'unavailable', requestId };
+
+    if (generationRetired(tx, requestId)) return { state: 'retired', requestId };
+
+    return this.provenance(tx, requestId, receipt, input.noteId);
+  }
+
+  private provenance(
+    tx: Transaction,
+    requestId: string,
+    receipt: ReturnType<typeof requestForVersion>,
+    noteId: NoteId
+  ): ReplyVersion {
+    if (receipt?.request_id !== requestId || receipt.note_id !== noteId)
+      return { state: 'unavailable', requestId };
+
+    try {
+      this.replay(tx, requestId);
+
+      return { state: 'available', requestId };
+    } catch (error) {
+      if (error instanceof StudyError && ['invalid_input', 'not_found'].includes(error.kind))
+        return { state: 'unavailable', requestId };
+
+      throw error;
+    }
+  }
+
+  failConversion(tx: Transaction, input: ReplyRequest): boolean {
+    const version = versionForTarget(tx, input);
+
+    if (
+      !version ||
+      version.generation_request_id !== input.requestId ||
+      version.origin !== 'convert' ||
+      version.status === 'complete'
+    )
+      return false;
+
+    setConversionStatus(tx, input.versionId, 'failed');
+
+    return true;
+  }
+
+  abandonReply(tx: Transaction, input: ReplyRequest): boolean {
+    const receipt = requestById(tx, input.requestId);
+
+    if (receipt?.note_id !== input.noteId || receipt.version_id !== input.versionId) return false;
+
+    const { target, version, result } = replyContext(tx, input.requestId);
+
+    if (!version || version.status === 'complete') return false;
+
+    if (
+      !target ||
+      target.id !== input.messageId ||
+      !generationMatches(version, result, target.role)
+    )
+      throw new StudyError('invalid_input', 'Invalid reply target');
+
+    discardPending(tx, target, version);
+
+    return true;
+  }
+
+  private assertInputs(tx: Transaction, requestId: string) {
+    const captured = this.context.findContext(tx, requestId);
+
+    if (captured) this.context.readCapturedContext(tx, requestId);
+
+    const guard = answerForRequest(tx, requestId);
+
+    if (guard?.question_guard) {
+      const current = this.authoring.questionVersion(tx, {
+        messageId: guard.answer_message_id,
+        expectedActiveVersionId: guard.version_id
+      });
+
+      if (current?.row.question_kind !== 'question')
+        throw new StudyError('invalid_input', 'Question classification changed');
+    }
+  }
+
+  snapshot(tx: Transaction, input: ReplySnapshotInput): ReplySnapshot {
+    this.assertInputs(tx, input.requestId);
+
+    return readReplySnapshot(tx, input);
+  }
+
+  publish(tx: Transaction, input: PublishReplyInput) {
+    this.assertInputs(tx, input.requestId);
+    const versionId = publishReply(tx, this.clock.unixSeconds(), {
+      ...input,
+      language: this.settings.appLanguage(tx)
+    });
+
+    if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
+      this.titles.scheduleAutomaticTitle(tx, replyContext(tx, input.requestId).row.note_id);
+
+    return versionId;
+  }
+}

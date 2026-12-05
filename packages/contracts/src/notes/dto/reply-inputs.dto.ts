@@ -63,13 +63,13 @@ export const rewriteAgentInputSchema = z.object({
 
 export type RewriteAgentInput = z.infer<typeof rewriteAgentInputSchema>;
 
-export const titleSnapshotInputSchema = z.object({
+const titleSnapshotInputSchema = z.object({
   requestId: z.string(),
   eventId: z.string().optional()
 });
 
 export type TitleSnapshotInput = z.infer<typeof titleSnapshotInputSchema>;
 
-export const publishTitleInputSchema = z.object({ requestId: z.string(), title: z.string() });
+const publishTitleInputSchema = z.object({ requestId: z.string(), title: z.string() });
 
 export type PublishTitleInput = z.infer<typeof publishTitleInputSchema>;

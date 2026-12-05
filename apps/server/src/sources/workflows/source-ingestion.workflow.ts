@@ -1,21 +1,21 @@
-import { StepFailedError, Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
-import { documentSchema, errorKindSchema, isRetryable, StudyError } from '@study/contracts';
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
+import { documentSchema, StudyError } from '@study/contracts';
 import type { Document, ErrorKind, SourceKind, SourcePublicationRequested } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
+import type { StepOutcome } from '../../core/workflows/workflow-engine.module.ts';
 import { SettingsService } from '../../settings/settings.service.ts';
 import { decoderPath } from '../decoders/capability.decoder.ts';
 import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../decoders/common.decoder.ts';
-import { decodeHtml } from '../decoders/html.decoder.ts';
 import { fetchLink } from '../decoders/link.decoder.ts';
-import { decodeOffice } from '../decoders/office.decoder.ts';
-import { decodeSpreadsheet } from '../decoders/spreadsheet.decoder.ts';
 import { decodeText } from '../decoders/text.decoder.ts';
+import { SourceConversionService } from '../source-conversion.service.ts';
+import type { ConversionContext } from '../source-conversion.service.ts';
 import { decodingKind, SourcesService } from '../sources.service.ts';
-import type { ConversionContext } from '../sources.service.ts';
 
 /** What the decoder reads: the retained bytes, or for a link the page fetched for it. */
 interface DecodingInput {
@@ -42,8 +42,9 @@ interface FetchedPage {
   emits: ['SourceIndexed', 'SourceProcessingFailed']
 })
 @Workflow('sources.ingestion')
-export class SourceIngestionWorkflow {
+export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
+    private readonly conversion: SourceConversionService,
     private readonly sources: SourcesService,
     private readonly settings: SettingsService,
     private readonly agents: AgentRunner
@@ -70,7 +71,7 @@ export class SourceIngestionWorkflow {
           });
 
           return { ...page, bytes: page.bytes.toBase64() };
-        })
+        }, signal)
       )
       .catch(exhausted);
     const strategy = fetched.ok
@@ -79,7 +80,7 @@ export class SourceIngestionWorkflow {
             outcome(() => {
               if (this.decodingInput(event, fetched.value).kind !== 'pdf') return null;
 
-              return this.sources.conversionStrategyForInput(
+              return this.conversion.conversionStrategyForInput(
                 this.settings.textConversionStrategy(),
                 'pdf'
               ).id;
@@ -95,7 +96,7 @@ export class SourceIngestionWorkflow {
               const source = this.decodingInput(event, fetched.ok ? fetched.value : null);
 
               return encodeDocument(await this.decode(source, strategy.value, signal));
-            })
+            }, signal)
           )
           .catch(exhausted)
       : strategy;
@@ -130,17 +131,23 @@ export class SourceIngestionWorkflow {
           this.agents.run(agent, data, { signal, maxRetries: 0, recordInput: false })
       };
 
-      if (input.kind !== 'pdf') return this.sources.transcribeImage(input, context);
+      if (input.kind !== 'pdf') return this.conversion.transcribeImage(input, context);
 
       if (strategy === null)
         throw new StudyError('config', 'PDF conversion strategy is unavailable');
 
-      return this.sources.convertDocument(strategy, { kind: 'pdf', bytes: input.bytes }, context);
+      return this.conversion.convertDocument(
+        strategy,
+        { kind: 'pdf', bytes: input.bytes },
+        context
+      );
     }
 
     try {
       if (path === 'html') {
         checkInput(input.bytes, DEFAULT_MAX_BYTES);
+
+        const { decodeHtml } = await import('../decoders/html.decoder.ts');
 
         return decodeHtml({ bytes: input.bytes, url: input.uri ?? undefined });
       }
@@ -154,7 +161,13 @@ export class SourceIngestionWorkflow {
       if (path === 'office') {
         checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
 
-        if (input.kind === 'spreadsheet') return await decodeSpreadsheet(input.bytes, signal);
+        if (input.kind === 'spreadsheet') {
+          const { decodeSpreadsheet } = await import('../decoders/spreadsheet.decoder.ts');
+
+          return await decodeSpreadsheet(input.bytes, signal);
+        }
+
+        const { decodeOffice } = await import('../decoders/office.decoder.ts');
 
         return await decodeOffice(
           { bytes: input.bytes, kind: input.kind as 'document' | 'slides' },
@@ -169,34 +182,8 @@ export class SourceIngestionWorkflow {
   }
 }
 
-/** A journaled step outcome: a domain failure is recorded once instead of being retried. */
-export type StepOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
-
 /** Failures the user resolves elsewhere (sign-in, setup, cancellation) settle without a notice. */
 const silentFailures: readonly ErrorKind[] = ['auth', 'config', 'model_unavailable', 'cancelled'];
-
-/**
- * Runs `work`, returning a non-retryable `StudyError` as a failed outcome. Retryable kinds and
- * unexpected errors are rethrown so the step retries them.
- */
-export async function outcome<T>(work: () => T | Promise<T>): Promise<StepOutcome<T>> {
-  try {
-    return { ok: true, value: await work() };
-  } catch (error) {
-    if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
-
-    return { ok: false, kind: errorKindSchema.parse(error.kind), message: error.message };
-  }
-}
-
-/** A step that kept failing transiently until its retries ran out, as a failed outcome. */
-export function exhausted(error: unknown): StepOutcome<never> {
-  if (!(error instanceof StepFailedError)) throw error;
-
-  return { ok: false, kind: 'transient', message: error.cause.message };
-}
 
 /** The document as journaled text. */
 export function encodeDocument(document: Document): string {

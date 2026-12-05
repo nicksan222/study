@@ -1,14 +1,14 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { TitleSnapshot } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import { exhausted, outcome, settled } from '../../core/workflows/workflow-engine.module.ts';
 import { NoteTitleAgent } from '../agents/note-title.agent.ts';
 import { generatedTitle, NoteTitlesService } from '../note-titles.service.ts';
-import { exhausted, outcome, settled } from './support/step-outcome.ts';
 
 type TitleEvent = OutboxEventOf<'NoteTitleRequested'>;
 
@@ -30,7 +30,7 @@ function sameRequest(snapshot: TitleSnapshot, event: TitleEvent): boolean {
 /** Generates a note title from the captured history and publishes it while that history is current. */
 @StartsOn('NoteTitleRequested', { subscription: 'notes/title' })
 @Workflow('notes.title')
-export class NoteTitleWorkflow {
+export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
   constructor(
     private readonly titles: NoteTitlesService,
     private readonly agents: AgentRunner

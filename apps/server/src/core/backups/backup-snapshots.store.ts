@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Db, sql } from '@study/db';
-import type { DbTransaction } from '@study/db';
 
 import type { Transaction } from '../database/database.service.ts';
+import { Db, sql } from '../database/index.ts';
+import type { DbTransaction } from '../database/index.ts';
 
 /** A transaction over a detached snapshot: no revisions, no change hints. */
 export interface SnapshotTransaction extends Transaction {
@@ -25,7 +25,6 @@ export interface Snapshot {
 function snapshotTransaction(db: DbTransaction): SnapshotTransaction {
   return {
     orm: db.orm,
-    exec: (statement) => db.exec(statement),
     contentIdentity: () => db.contentIdentity(),
     transaction: (_changes, work) => db.transaction((inner) => work(snapshotTransaction(inner)))
   };

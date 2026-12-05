@@ -1,11 +1,11 @@
 import type { ProjectId, SearchInput } from '@study/contracts';
-import { sql } from '@study/db';
-import type { SQL } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { sql } from '../core/database/index.ts';
+import type { SQL } from '../core/database/index.ts';
 import { SystemService } from './system.service.ts';
 
 const apps: TestApp[] = [];

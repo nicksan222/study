@@ -43,8 +43,6 @@ for (const path of [
   'apps/server/tsconfig.json',
   'tooling/typescript/server.json',
   'packages/contracts/src',
-  'packages/db/src',
-  'packages/db/drizzle',
   'packages/integrations/src',
   'packages/localization/src',
   'packages/theme/src'
@@ -54,6 +52,10 @@ for (const path of [
   await $`mkdir -p ${target.slice(0, target.lastIndexOf('/'))}`;
   await $`cp -R ${root}${path} ${target}`;
 }
+
+// Only migration SQL is needed at runtime. Drizzle Kit uses snapshots during generation.
+for await (const migration of new Bun.Glob('apps/server/drizzle/*/migration.sql').scan(root))
+  await Bun.write(`${server}/${migration}`, Bun.file(`${root}${migration}`));
 
 // The desktop host runs `bun src/main.ts` from the staged server package directory.
 if (!(await Bun.file(`${server}/apps/server/src/main.ts`).exists()))
@@ -71,7 +73,8 @@ for (const [name, directory] of workspaces) {
   if (!(await Bun.file(`${link}/package.json`).exists())) continue;
 
   await $`rm -rf ${link}`;
-  await $`cp -R ${server}/${directory} ${link}`;
+
+  if (name !== '@study/server') await $`cp -R ${server}/${directory} ${link}`;
 }
 
 const bun = `${output}/${process.platform === 'win32' ? 'bun.exe' : 'bun'}`;
@@ -85,3 +88,18 @@ if (process.platform === 'darwin') {
 
   await Bun.write(`${output}/libsqlite3.dylib`, Bun.file(`${prefix}/lib/libsqlite3.dylib`));
 }
+
+// Build a fresh, user-independent database with the same migrator and SQLite as the server.
+// First launch copies it before opening the writable file and checking pending migrations.
+const database = 'drizzle/initial.sqlite';
+
+const initialize = `
+  import { Db } from './src/core/database/db.ts';
+  const database = await Db.open(${JSON.stringify(database)});
+  database.exec('PRAGMA journal_mode = DELETE');
+  database.close();
+`;
+
+await $`${bun} -e ${initialize}`.cwd(`${server}/apps/server`);
+
+if (process.platform !== 'win32') await $`chmod 644 ${server}/apps/server/${database}`;

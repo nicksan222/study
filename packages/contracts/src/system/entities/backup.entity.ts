@@ -13,8 +13,6 @@ export type BackupId = z.infer<typeof backupIdSchema>;
 
 export const restoreTokenSchema = uuid().brand<'RestoreToken'>();
 
-export type RestoreToken = z.infer<typeof restoreTokenSchema>;
-
 export const backupDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const backupScopeSchema = z.object({
@@ -68,7 +66,7 @@ export const restorePreviewSchema = z.object({
 
 export type RestorePreview = z.infer<typeof restorePreviewSchema>;
 
-export const restoreStates = [
+const restoreStates = [
   'idle',
   'restart-required',
   'applied',

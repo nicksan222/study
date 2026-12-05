@@ -1,4 +1,3 @@
-import { eq, note_deletions, workflowEvents } from '@study/db';
 import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
@@ -6,6 +5,7 @@ import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts'
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { eq, note_deletions, workflowEvents } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
@@ -57,7 +57,12 @@ describe('note authoring', () => {
     const { app, ai, notes, settle } = await open();
     const note = notes.create({ title: 'Draft' });
 
-    notes.postMessage({ noteId: note.id, text: 'How do cells divide?', requestReply: false });
+    notes.postMessage({
+      noteId: note.id,
+      text: 'How do cells divide?',
+      format: 'document',
+      requestReply: false
+    });
     const generation = ai.next(app.get(NoteTitleAgent), {
       input: {
         prompt: JSON.stringify({
@@ -147,9 +152,14 @@ describe('note authoring', () => {
       input: { text: 'How do cells divide?' },
       output: { kind: 'question' }
     });
+    ai.next(app.get(SectionTitleAgent), {
+      input: { prompt: JSON.stringify({ text: 'How do cells divide?' }) },
+      output: 'Cell division'
+    });
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     expect(await settle('notes.question')).toBe(1);
+    expect(await settle('notes.section-title')).toBe(1);
     expect(notes.message({ id: message.id }).question).toMatchObject({
       kind: 'question',
       origin: 'automatic',
@@ -182,8 +192,13 @@ describe('note authoring', () => {
       input: { prompt: JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }) },
       output: ' Mitosis '
     });
+    ai.next(app.get(QuestionClassificationAgent), {
+      input: { text: 'Mitosis splits one nucleus into two.' },
+      output: { kind: 'note' }
+    });
     database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
     expect(await settle('notes.section-title')).toBe(1);
+    expect(await settle('notes.question')).toBe(1);
     expect(notes.sectionTitleSnapshot(version)).toMatchObject({
       title: 'Mitosis',
       requestEventIds: [`section-title/${message.id}/${message.activeVersionId}`]

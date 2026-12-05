@@ -186,22 +186,24 @@ test.unit.stable(
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/client/src/lib/bad.ts':
         "import { rpcValuesTransport } from '@study/contracts/react/testing';",
-      'apps/server/src/runtime/bad.ts':
+      'apps/server/src/settings/settings.service.ts':
         "import { createServerFixture } from '@study/server/testing';",
+      'apps/client/src/lib/api/control.ts': "export * from '@study/server/testing/control';",
       'packages/contracts/src/bad.ts': "export * from '@study/contracts/testing';",
       'apps/client/src/test/good.ts':
         "import { rpcValuesTransport } from '@study/contracts/react/testing';",
       'apps/client/src/render.test.ts':
         "import { renderInRouter } from '#client/test/render-in-router.tsx';",
-      'apps/server/src/features/notes/service/good.test.ts':
+      'apps/server/src/notes/good.test.ts':
         "import { createServerFixture } from '@study/server/testing';"
     });
 
     expect([...new Set(paths)].sort()).toEqual([
+      'apps/client/src/lib/api/control.ts',
       'apps/client/src/lib/bad.ts',
       'apps/client/src/render.test.ts',
-      'apps/server/src/features/notes/service/good.test.ts',
-      'apps/server/src/runtime/bad.ts',
+      'apps/server/src/notes/good.test.ts',
+      'apps/server/src/settings/settings.service.ts',
       'packages/contracts/src/bad.ts'
     ]);
   }
@@ -227,7 +229,7 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'packages/db/test/bad.test.ts': `import { createTestDatabase } from '@study/db/testing';
+      'apps/server/test/database/bad.test.ts': `import { createTestDatabase } from './test-database.ts';
       import { test } from '@study/testing';
       test.unit.stable('database', async () => { const fixture = await createTestDatabase(); });`,
       'apps/server/test/bad.test.ts': `import { createServerFixture } from '@study/server/testing';
@@ -235,7 +237,7 @@ test.unit.stable(
       test.unit.stable('RPC', async () => { await using fixture = await createServerFixture(); });`,
       'apps/server/test/testing/owned.ts': `import { createServerFixture } from '@study/server/testing';
       export const fixture = () => createServerFixture();`,
-      'apps/client/src/bad.test.ts': `import { Db } from '@study/db';
+      'apps/client/src/bad.test.ts': `import { Db } from '../core/database/index.ts';
       import { test } from '@study/testing';
       test.unit.stable('database', async () => { await Db.open(':memory:'); });`,
       'apps/server/test/server-open.test.ts': `import { App } from '@study/server/testing';
@@ -249,9 +251,9 @@ test.unit.stable(
     expect([...new Set(paths)]).toEqual([
       'apps/client/src/bad.test.ts',
       'apps/server/test/bad.test.ts',
+      'apps/server/test/database/bad.test.ts',
       'apps/server/test/server-open.test.ts',
-      'apps/server/test/server-test.test.ts',
-      'packages/db/test/bad.test.ts'
+      'apps/server/test/server-test.test.ts'
     ]);
   }
 );
@@ -265,10 +267,10 @@ test.unit.stable(
       'apps/client/src/ui.test.tsx': `import { render } from '@testing-library/react';`,
       'apps/client/src/protocol.test.ts': `import { rpcValuesTransport } from '@study/contracts/react/testing';`,
       'apps/server/test/service.test.ts': `import { createServerFixture } from '@study/server/testing';`,
-      'packages/db/test/paths.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
+      'apps/server/test/database/paths.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
       'apps/server/test/types.test.ts': `import type { ServerTestContext } from '@study/server/testing';`,
       'apps/client/src/test/scenarios.tsx': `import { render } from '@testing-library/react';`,
-      'apps/server/test/testing/scenarios.ts': `import { createTestDatabase } from '@study/db/testing';`,
+      'apps/server/test/testing/scenarios.ts': `import { createTestDatabase } from '../database/test-database.ts';`,
       'apps/client/src/features/material-library/test/support.tsx': `import { render } from '@testing-library/react';
       import { rpcHandlersTransport } from '@study/contracts/react/testing';`,
       'apps/server/test/testing/page-transform.ts': `import { createTestResources } from '@study/testing/resources';`,
@@ -278,8 +280,8 @@ test.unit.stable(
     expect([...new Set(paths)].sort()).toEqual([
       'apps/client/src/protocol.test.ts',
       'apps/client/src/ui.test.tsx',
-      'apps/server/test/service.test.ts',
-      'packages/db/test/paths.test.ts'
+      'apps/server/test/database/paths.test.ts',
+      'apps/server/test/service.test.ts'
     ]);
   }
 );
@@ -290,8 +292,8 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
-      'packages/db/test/testing.test.ts': `import { test } from '@study/testing';
-      import { createTestDatabase } from '@study/db/testing';
+      'apps/server/test/database/testing.test.ts': `import { test } from '@study/testing';
+      import { createTestDatabase } from './test-database.ts';
       test.unit.stable('fixture disposal', async () => { await using fixture = await test.createTestDatabase(); });`,
       'packages/testing/test/resources.test.ts': `import { temporaryDirectory } from '@study/testing/resources';`,
       'packages/testing/test/process.test.ts': `import { spawnScopedProcess } from '@study/testing/process';`,
@@ -456,7 +458,8 @@ test.unit.stable(
 
     const paths = await lintRulePaths({ assert }, 'test-infrastructure', {
       'apps/server/src/core/clock/clock.service.spec.ts': "Bun.spawn(['bun', 'main.ts']);",
-      'apps/server/test/main.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+      'apps/server/src/notes/notes.controller.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
+      'apps/server/test/app.e2e-spec.ts': "Bun.spawn(['bun', 'main.ts']);",
       'apps/server/test/main.test.ts': "Bun.spawn(['bun', 'main.ts']);"
     });
 

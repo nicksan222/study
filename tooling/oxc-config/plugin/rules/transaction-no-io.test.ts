@@ -9,11 +9,11 @@ test.unit.stable(
 
     const diagnostics = await lintRule({ assert }, 'transaction-no-io', {
       'src/bad.ts':
-        "import { Db } from '@study/db'; const db = Db.open(':memory:'); db.transaction(() => fetch(url));",
+        "import { Db } from './core/database/index.ts'; const db = Db.open(':memory:'); db.transaction(() => fetch(url));",
       'src/good.ts':
         'const other = { transaction: fn => fn() }; other.transaction(() => fetch(url));',
       'src/fixture.test.ts':
-        "import { Db } from '@study/db'; const db = Db.open(':memory:'); db.transaction(() => fetch(url));"
+        "import { Db } from './core/database/index.ts'; const db = Db.open(':memory:'); db.transaction(() => fetch(url));"
     });
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
@@ -27,13 +27,13 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'transaction-no-io', {
-      'src/bad.ts': `import { Db } from '@study/db';
+      'src/bad.ts': `import { Db } from './core/database/index.ts';
  import { readFileSync as read } from 'node:fs';
  function f(db: Db) { db.transaction(() => { read(path);
  });
  }`,
       'src/good.ts':
-        "import { Db } from '@study/db'; function f(db: Db, fetch) { db.transaction(() => fetch(url)); }"
+        "import { Db } from './core/database/index.ts'; function f(db: Db, fetch) { db.transaction(() => fetch(url)); }"
     });
 
     assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));

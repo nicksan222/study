@@ -34,47 +34,19 @@ export function NoteInputPicker({
 }) {
   const { t } = useI18n();
   const age = useSourceAge(useNowMinute());
-  const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
   const window = useCursorWindow<NoteCursor>(String(project));
   const notes = useQuery(
     orpc.notes.list.queryOptions({
       input: { project, limit: window.limit, before: window.cursor }
     })
   );
-  const capture = useMutation({
-    mutationFn: async (noteId: NoteId) => {
-      const input = await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
-
-      setCaptures((previous) => new Map(previous).set(noteId, input));
-      onChange((previous) => [...previous, input]);
-
-      return input;
-    }
-  });
-
-  function captureNote(noteId: NoteId) {
-    onCapturePending(true);
-    void capture
-      .mutateAsync(noteId)
-      .catch(() => undefined)
-      .finally(() => onCapturePending(false));
-  }
+  const { captures, capture, change } = useNoteCapture(project, onChange, onCapturePending);
 
   useCursorRecovery(window, notes.error);
 
   const visible = (notes.data?.items ?? []).filter((note) =>
     matchesSourceQuery(note.title || t('NoteUntitled'), query)
   );
-
-  const change = (noteId: NoteId, checked: boolean, captured?: NoteInput) => {
-    if (!checked && captured) {
-      onChange((previous) =>
-        previous.filter((input) => input.kind !== 'note' || input.contextId !== captured.contextId)
-      );
-    } else if (checked && captured) {
-      onChange((previous) => (previous.length < 20 ? [...previous, captured] : previous));
-    } else if (checked) captureNote(noteId);
-  };
 
   return (
     <Settings.Section title={t('Notes')}>
@@ -110,9 +82,7 @@ export function NoteInputPicker({
         })}
       </Settings.Group>
       {notes.isSuccess && !visible.length && (
-        <Settings.Feedback>
-          {t(notes.data?.items.length ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}
-        </Settings.Feedback>
+        <EmptyNoteResults hasNotes={!!notes.data.items.length} />
       )}
       <CursorWindowActions
         {...window}
@@ -121,5 +91,51 @@ export function NoteInputPicker({
         more={() => window.more(notes.data?.next)}
       />
     </Settings.Section>
+  );
+}
+
+function useNoteCapture(
+  project: ProjectId,
+  onChange: Dispatch<SetStateAction<ContentInput[]>>,
+  onCapturePending: (pending: boolean) => void
+) {
+  const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
+  const capture = useMutation({
+    mutationFn: async (noteId: NoteId) => {
+      const input = await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
+
+      setCaptures((previous) => new Map(previous).set(noteId, input));
+      onChange((previous) => [...previous, input]);
+
+      return input;
+    }
+  });
+
+  function captureNote(noteId: NoteId) {
+    onCapturePending(true);
+    void capture
+      .mutateAsync(noteId)
+      .catch(() => undefined)
+      .finally(() => onCapturePending(false));
+  }
+
+  const change = (noteId: NoteId, checked: boolean, captured?: NoteInput) => {
+    if (!checked && captured) {
+      onChange((previous) =>
+        previous.filter((input) => input.kind !== 'note' || input.contextId !== captured.contextId)
+      );
+    } else if (checked && captured) {
+      onChange((previous) => (previous.length < 20 ? [...previous, captured] : previous));
+    } else if (checked) captureNote(noteId);
+  };
+
+  return { captures, capture, change };
+}
+
+function EmptyNoteResults({ hasNotes }: { hasNotes: boolean }) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.Feedback>{t(hasNotes ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}</Settings.Feedback>
   );
 }

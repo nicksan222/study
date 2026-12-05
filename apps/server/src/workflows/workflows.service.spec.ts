@@ -1,10 +1,10 @@
 import { executionIdSchema } from '@study/contracts';
-import { workflow_instances } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { workflow_instances } from '../core/database/index.ts';
 import { WorkflowsService } from './workflows.service.ts';
 
 type Run = typeof workflow_instances.$inferInsert;

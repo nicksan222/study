@@ -12,30 +12,40 @@ export type StudyClient = ContractRouterClient<Contract>;
 export interface StudyClientOptions {
   /** Server origin, such as `http://127.0.0.1:4000`. */
   readonly url: string | (() => string | Promise<string>);
-  readonly fetch?: typeof fetch;
+  readonly fetch?: (request: Request) => Promise<Response>;
 }
 
 /** Typed HTTP client; server failures reject as `StudyError` with their public kind. */
-export function createStudyClient({ url, fetch: send }: StudyClientOptions): StudyClient {
-  const link = new RPCLink({
+export function createStudyClient(options: StudyClientOptions): StudyClient {
+  return createORPCClient(createStudyLink(options));
+}
+
+/** HTTP transport shared by the standalone client and application query hooks. */
+export function createStudyLink(
+  { url, fetch: send }: StudyClientOptions,
+  mapError: (error: unknown) => unknown = (error) => error
+) {
+  return new RPCLink({
     customJsonSerializers: wireJsonSerializers,
-    url: async () => `${typeof url === 'string' ? url : await url()}${rpcPath}`,
+    url: async () => {
+      const origin = typeof url === 'string' ? url : await url();
+
+      return `${origin.replace(/\/$/, '')}${rpcPath}`;
+    },
     ...(send ? { fetch: (request: Request) => send(request) } : {}),
     interceptors: [
       async ({ next }) => {
         try {
           return await next();
         } catch (error) {
-          throw studyErrorOf(error);
+          throw mapError(studyErrorOf(error));
         }
       }
     ]
   });
-
-  return createORPCClient(link);
 }
 
-export function studyErrorOf(error: unknown): unknown {
+function studyErrorOf(error: unknown): unknown {
   if (error instanceof ORPCError && isFailure(error.data))
     return new StudyError(error.data.kind, error.data.message, {
       cause: error,

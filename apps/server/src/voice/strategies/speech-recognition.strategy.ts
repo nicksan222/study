@@ -5,7 +5,7 @@ import type { SpeechInput } from '../../core/speech/speech.service.ts';
 import type { VoiceModelsService } from '../../core/speech/voice-models.service.ts';
 import { parakeetStrategy } from './parakeet.strategy.ts';
 
-export type SpeechAsset = Parameters<VoiceModelsService['model']>[1][number];
+export type SpeechRecognitionAsset = Parameters<VoiceModelsService['model']>[1][number];
 
 /** Recorded audio and the preferences recognition applies to it. */
 export interface Dictation {
@@ -17,7 +17,7 @@ export interface Dictation {
 /** A recognition model: its catalog entry, pinned files and how recognition reads them. */
 export interface SpeechRecognitionStrategy {
   readonly model: VoiceModel;
-  readonly assets: readonly SpeechAsset[];
+  readonly assets: readonly SpeechRecognitionAsset[];
   /** The recognition input, given the installed path of each asset by index. */
   input(dictation: Dictation, assetPath: (index: number) => string): SpeechInput;
 }

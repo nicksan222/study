@@ -20,7 +20,6 @@
     "@angular-devkit/schematics": "22.2.7",
     "@nestjs/schematics": "12.0.17",
     "@study/contracts": "*",
-    "@study/db": "*",
     "@study/localization": "*",
     "@study/server": "*",
     "@study/testing": "*",

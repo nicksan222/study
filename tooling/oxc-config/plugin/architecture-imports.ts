@@ -34,7 +34,7 @@ export function moduleEdges(
 
   return {
     TSImportType(node: any) {
-      edge(node, literal(node.source), true);
+      edge(node, literal(node.argument?.literal ?? node.argument ?? node.source), true);
     },
     ImportDeclaration(node: any) {
       edge(

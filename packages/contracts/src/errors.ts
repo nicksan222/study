@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const errorKinds = [
+const errorKinds = [
   'auth',
   'cancelled',
   'config',
@@ -67,8 +67,4 @@ export class StudyError extends Error {
 
 export function isRetryable(kind: ErrorKind): boolean {
   return kind === 'transient' || kind === 'rate_limited';
-}
-
-export function needsSetup(kind: ErrorKind): kind is 'auth' | 'config' | 'model_unavailable' {
-  return kind === 'auth' || kind === 'config' || kind === 'model_unavailable';
 }

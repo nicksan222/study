@@ -5,8 +5,9 @@ import { identifyMatchingPair } from '@study/contracts';
 import { quizOrderingItemIdSchema } from '@study/contracts';
 import type { MaterialVersionId } from '@study/contracts';
 import type { MaterialContentInput } from '@study/contracts';
-import { and, eq } from '@study/db';
-import * as s from '@study/db';
+
+import { and, eq } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
 import type { StoreResources } from './material-store-resources.repository.ts';
 
 /** Persist version-owned content bodies inside the caller transaction. */

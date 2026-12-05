@@ -86,7 +86,7 @@ function extractionReader({
         const runs = processing.requestId
           ? await client.workflows.executions({
               correlationId: processing.requestId,
-              workflows: ['source-ingestion/v1'],
+              workflows: ['sources.ingestion'],
               limit: 1
             })
           : undefined;
@@ -110,7 +110,7 @@ function extractionReader({
 
 test.browser.stable(
   'Materials show live extraction and preserve retained revisions',
-  async ({ page, rpc, sourcePeer, expect, expectScreenshot }) => {
+  async ({ page, app, rpc, sourcePeer, expect, expectScreenshot }) => {
     const copy = catalogs.italian;
     const { reader, check, open, close, text } = extractionReader({
       page,
@@ -126,6 +126,7 @@ test.browser.stable(
     const project = await client.projects.create({ name: 'Microscopy' });
     const first = sourcePeer.next('Chromosomes align.', { hold: true });
 
+    await app.workers.pause();
     const source = await client.sources.addLink({
       name: 'Microscopy observations',
       projectId: project.id,
@@ -135,6 +136,8 @@ test.browser.stable(
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(current);
+    await check('queued', copy.MaterialExtractionQueued);
+    await app.workers.resume();
     await first.called;
     await check('running', copy.MaterialExtractionRunning, { name: 'extracting', id: source.id });
     await page.reload();
@@ -166,6 +169,21 @@ test.browser.stable(
 
     await client.sources.requestProcessing({ id: source.id, expectedRevision: 1 });
     await failure.called;
+    const processing = await client.sources.sourceProcessing({ id: source.id });
+
+    if (!processing.requestId) throw new Error('Source retry has no processing request');
+
+    const {
+      items: [execution]
+    } = await client.workflows.executions({
+      correlationId: processing.requestId,
+      workflows: ['sources.ingestion'],
+      limit: 1
+    });
+
+    if (!execution) throw new Error('Source ingestion has no execution');
+
+    await app.clock.finishRetries({ id: execution.id });
     await check('failed', copy.SourceExtractionFailed, { name: 'failed', id: source.id });
     await open();
     await expect(text.getByText(copy.MaterialExtractionRetained, { exact: true })).toBeVisible();
@@ -235,7 +253,7 @@ test.browser.stable(
 
     const executions = await client.workflows.executions({
       correlationId: processing.requestId,
-      workflows: ['source-ingestion/v1'],
+      workflows: ['sources.ingestion'],
       limit: 1
     });
     const execution = executions.items[0];
@@ -371,7 +389,7 @@ test.browser.describe('Image extraction with a controlled Responses API peer', (
 
         const executions = await client.workflows.executions({
           correlationId: processing.requestId,
-          workflows: ['source-ingestion/v1'],
+          workflows: ['sources.ingestion'],
           limit: 1
         });
         const execution = executions.items[0];

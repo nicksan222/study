@@ -1,6 +1,5 @@
 import { sourceIdSchema } from '@study/contracts';
 import type { Source } from '@study/contracts';
-import { sql } from '@study/db';
 import { createAiMock } from '@study/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
@@ -8,13 +7,14 @@ import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts'
 import type { TestApp, TestOverride } from '../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { sql } from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
 import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
 import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
-import { SourcesService } from './sources.service.ts';
+import { SourceRetirementService, SourcesService } from './sources.service.ts';
 
 const apps: TestApp[] = [];
 
@@ -28,8 +28,8 @@ const pdf = () => Bun.file(new URL('decoders/fixtures/two-pages.pdf', import.met
 
 /** A PNG signature and header chunk: enough to be recognized as an image. */
 const png = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
-  1, 0, 0, 0, 1, 8, 6, 0, 0, 0
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1,
+  0, 0, 0, 1, 8, 6, 0, 0, 0
 ]);
 
 async function open(overrides: readonly TestOverride[] = []) {
@@ -80,9 +80,9 @@ describe('SourcesService', () => {
     const page = sources.list({ limit: 1 });
 
     expect(page.items.map((item) => item.id)).toStrictEqual([second.id]);
-    expect(sources.list({ limit: 1, before: page.next! }).items.map((item) => item.id)).toStrictEqual(
-      [first.id]
-    );
+    expect(
+      sources.list({ limit: 1, before: page.next! }).items.map((item) => item.id)
+    ).toStrictEqual([first.id]);
 
     const unknown = { id: sourceIdSchema.parse(999n) };
 
@@ -93,7 +93,11 @@ describe('SourcesService', () => {
 
   test('extracts text into a published document and exports exact revisions', async () => {
     const { app, sources } = await open();
-    const source = sources.create({ name: 'notes.md', bytes: bytes('# Title\n\nBody'), projectId: null });
+    const source = sources.create({
+      name: 'notes.md',
+      bytes: bytes('# Title\n\nBody'),
+      projectId: null
+    });
     const [run] = await settle(app, 'sources.ingestion');
 
     expect(run?.status).toBe('fulfilled');
@@ -152,6 +156,19 @@ describe('SourcesService', () => {
     }
   });
 
+  test('unsupported audio keeps the original recording and emits one failure notice', async () => {
+    const { app, sources } = await open();
+    const recording = bytes('RIFF0000WAVE');
+    const source = sources.create({ name: 'lecture.wav', bytes: recording, projectId: null });
+
+    expect(source.kind).toBe('audio');
+    expect(await settle(app, 'sources.ingestion')).toMatchObject([{ status: 'rejected' }]);
+    expect(sources.currentExtraction({ id: source.id })).toBeNull();
+    expect(sources.sourceExport({ id: source.id }).bytes).toStrictEqual(recording);
+    expect(events(app, 'SourceProcessingFailed', source)).toBe(1);
+    expect(events(app, 'SourceIndexed', source)).toBe(0);
+  });
+
   test('links are fetched once and decoded from the fetched page', async () => {
     const { app, sources } = await open();
     let requests = 0;
@@ -202,11 +219,9 @@ describe('SourcesService', () => {
 
     expect(run?.status).toBe('fulfilled');
     expect(
-      sources.currentExtraction({ id: source.id })?.document.blocks.map((block) => [
-        block.kind,
-        block.text,
-        block.anchor
-      ])
+      sources
+        .currentExtraction({ id: source.id })
+        ?.document.blocks.map((block) => [block.kind, block.text, block.anchor])
     ).toStrictEqual([
       ['heading', 'Cells', { type: 'page', page: 1 }],
       ['paragraph', 'Mitosis divides the nucleus.', { type: 'page', page: 2 }]
@@ -264,7 +279,13 @@ describe('SourcesService', () => {
 
     await settle(app, 'sources.ingestion');
     const { documentId } = sources.processingState(source.id);
-    const input = { id: source.id, documentId: documentId!, ordinal: 0, before: 'Helo', after: 'Hello' };
+    const input = {
+      id: source.id,
+      documentId: documentId!,
+      ordinal: 0,
+      before: 'Helo',
+      after: 'Hello'
+    };
 
     expect(() => sources.correctBlock({ ...input, before: 'Other' })).toThrow(invalid);
     sources.correctBlock(input);
@@ -282,38 +303,42 @@ describe('SourcesService', () => {
 
   test('retires unpinned history after a matching preview', async () => {
     const { app, sources } = await open();
+    const retirement = app.get(SourceRetirementService);
     const source = sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
 
     await settle(app, 'sources.ingestion');
     sources.requestProcessing({ id: source.id, expectedRevision: 1 });
-    expect(() => sources.requestProcessing({ id: source.id, expectedRevision: 2 })).toThrow(invalid);
+    expect(() => sources.requestProcessing({ id: source.id, expectedRevision: 2 })).toThrow(
+      invalid
+    );
     await settle(app, 'sources.ingestion');
-    const preview = sources.previewHistory({ sourceId: source.id, keepLatest: 1 });
+    const preview = retirement.previewHistory({ sourceId: source.id, keepLatest: 1 });
 
     expect(preview.candidates).toHaveLength(1);
     await expect(
-      sources.retireHistory({ ...preview, token: '0'.repeat(64) })
+      retirement.retireHistory({ ...preview, token: '0'.repeat(64) })
     ).rejects.toMatchObject({ kind: 'invalid_input' });
-    await sources.retireHistory(preview);
+    await retirement.retireHistory(preview);
     expect(sources.extractions({ sourceId: source.id, limit: 10 }).items).toHaveLength(1);
-    expect(sources.previewHistory({ sourceId: source.id, keepLatest: 1 }).candidates).toStrictEqual(
-      []
-    );
+    expect(
+      retirement.previewHistory({ sourceId: source.id, keepLatest: 1 }).candidates
+    ).toStrictEqual([]);
   });
 
   test('deletes a source with its revisions after previewing what goes', async () => {
     const { app, sources } = await open();
+    const retirement = app.get(SourceRetirementService);
     const source = sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
 
     await settle(app, 'sources.ingestion');
-    expect(sources.previewDeletion({ id: source.id })).toMatchObject({
+    expect(retirement.previewDeletion({ id: source.id })).toMatchObject({
       name: 'a.txt',
       revisionCount: 1n,
       extractionCount: 1n,
       blockedBy: []
     });
-    expect(await sources.delete({ id: source.id })).toBe(true);
-    expect(await sources.delete({ id: source.id })).toBe(false);
+    expect(await retirement.delete({ id: source.id })).toBe(true);
+    expect(await retirement.delete({ id: source.id })).toBe(false);
     expect(sources.find({ id: source.id })).toBeNull();
     expect(events(app, 'SourceDeleted', source)).toBe(1);
   });

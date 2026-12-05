@@ -35,7 +35,7 @@ const envelope = {
   depth: z.int().min(0)
 };
 
-export const sourceIndexedSchema = z.object({
+const sourceIndexedSchema = z.object({
   ...envelope,
   type: z.literal('SourceIndexed'),
   projectId: projectIdSchema.nullable(),
@@ -43,33 +43,33 @@ export const sourceIndexedSchema = z.object({
   documentId: contentSnapshotIdSchema
 });
 
-export const sourceDeletedSchema = z.object({
+const sourceDeletedSchema = z.object({
   ...envelope,
   type: z.literal('SourceDeleted'),
   sourceId: sourceIdSchema
 });
 
-export const sourceProjectChangedSchema = z.object({
+const sourceProjectChangedSchema = z.object({
   ...envelope,
   type: z.literal('SourceProjectChanged'),
   sourceId: sourceIdSchema
 });
 
-export const sourceProcessingFailedSchema = z.object({
+const sourceProcessingFailedSchema = z.object({
   ...envelope,
   type: z.literal('SourceProcessingFailed'),
   sourceId: sourceIdSchema,
   requestId: requestIdSchema
 });
 
-export const sourceProcessingRequestedSchema = z.object({
+const sourceProcessingRequestedSchema = z.object({
   ...envelope,
   type: z.literal('SourceProcessingRequested'),
   sourceId: sourceIdSchema,
   requestId: requestIdSchema
 });
 
-export const sourceCorrectionRequestedSchema = z.object({
+const sourceCorrectionRequestedSchema = z.object({
   ...envelope,
   type: z.literal('SourceCorrectionRequested'),
   sourceId: sourceIdSchema,
@@ -92,7 +92,7 @@ const sourceHistoryPrunedSchema = z.object({
   snapshotIds: z.array(contentSnapshotIdSchema)
 });
 
-export const pageGenerationRequestedSchema = z.object({
+const pageGenerationRequestedSchema = z.object({
   ...envelope,
   type: z.literal('PageGenerationRequested'),
   requestId: requestIdSchema
@@ -112,7 +112,7 @@ const pagePublishedSchema = z.object({
   versionId: pageVersionIdSchema
 });
 
-export const materialGenerationRequestedSchema = z.object({
+const materialGenerationRequestedSchema = z.object({
   ...envelope,
   type: z.literal('MaterialGenerationRequested'),
   requestId: requestIdSchema,
@@ -120,7 +120,7 @@ export const materialGenerationRequestedSchema = z.object({
   kind: materialGenerationKindSchema
 });
 
-export const materialGenerationFailedSchema = z.object({
+const materialGenerationFailedSchema = z.object({
   ...envelope,
   type: z.literal('MaterialGenerationFailed'),
   requestId: requestIdSchema,
@@ -130,7 +130,7 @@ export const materialGenerationFailedSchema = z.object({
   errorKind: errorKindSchema
 });
 
-export const materialPublishedSchema = z.object({
+const materialPublishedSchema = z.object({
   ...envelope,
   generationRequestId: requestIdSchema.optional(),
   type: z.literal('MaterialPublished'),
@@ -146,7 +146,7 @@ const pageAnnotationChangedSchema = z.object({
   revision: z.bigint().min(1n).max(9223372036854775807n)
 });
 
-export const noteGenerationRequestedSchema = z.object({
+const noteGenerationRequestedSchema = z.object({
   ...envelope,
   type: z.literal('NoteGenerationRequested'),
   noteId: noteIdSchema,
@@ -156,28 +156,28 @@ export const noteGenerationRequestedSchema = z.object({
   operation: z.enum(['reply', 'rewrite'])
 });
 
-export const materialHistoryPruneRequestedSchema = z.object({
+const materialHistoryPruneRequestedSchema = z.object({
   ...envelope,
   type: z.literal('MaterialHistoryPruneRequested'),
   operationId: z.string().min(1).max(200),
   attempt: z.int()
 });
 
-export const materialDeletionRequestedSchema = z.object({
+const materialDeletionRequestedSchema = z.object({
   ...envelope,
   type: z.literal('MaterialDeletionRequested'),
   materialId: materialIdSchema,
   attempt: z.int()
 });
 
-export const noteDeletionRequestedSchema = z.object({
+const noteDeletionRequestedSchema = z.object({
   ...envelope,
   type: z.literal('NoteDeletionRequested'),
   noteId: noteIdSchema,
   attempt: z.int()
 });
 
-export const noteQuestionRequestedSchema = z.object({
+const noteQuestionRequestedSchema = z.object({
   ...envelope,
   type: z.literal('NoteQuestionRequested'),
   noteId: noteIdSchema,
@@ -185,7 +185,7 @@ export const noteQuestionRequestedSchema = z.object({
   versionId: versionIdSchema
 });
 
-export const noteSectionTitleRequestedSchema = z.object({
+const noteSectionTitleRequestedSchema = z.object({
   ...envelope,
   type: z.literal('NoteSectionTitleRequested'),
   noteId: noteIdSchema,
@@ -193,13 +193,13 @@ export const noteSectionTitleRequestedSchema = z.object({
   versionId: versionIdSchema
 });
 
-export const noteTitleRequestedSchema = z.object({
+const noteTitleRequestedSchema = z.object({
   ...envelope,
   type: z.literal('NoteTitleRequested'),
   ...titleSnapshotSchema.shape
 });
 
-export const transformSuggestionRequestedSchema = z.object({
+const transformSuggestionRequestedSchema = z.object({
   ...envelope,
   type: z.literal('TransformSuggestionRequested'),
   noteId: noteIdSchema,
@@ -208,7 +208,7 @@ export const transformSuggestionRequestedSchema = z.object({
   language: transformSuggestionLanguageSchema
 });
 
-export const practiceSlotRequestedSchema = z.object({
+const practiceSlotRequestedSchema = z.object({
   ...envelope,
   type: z.literal('PracticeSlotRequested'),
   slotId: z.uuid(),
@@ -217,7 +217,7 @@ export const practiceSlotRequestedSchema = z.object({
   generationAttempt: z.int().min(0).max(Number.MAX_SAFE_INTEGER).optional()
 });
 
-export const quizAnswerSubmittedSchema = z.object({
+const quizAnswerSubmittedSchema = z.object({
   ...envelope,
   type: z.literal('QuizAnswerSubmitted'),
   attemptId: quizAttemptIdSchema,
@@ -225,7 +225,7 @@ export const quizAnswerSubmittedSchema = z.object({
   answerHash: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
-export const recordingPostRequestedSchema = z.object({
+const recordingPostRequestedSchema = z.object({
   ...envelope,
   type: z.literal('RecordingPostRequested'),
   requestId: requestIdSchema,
@@ -234,7 +234,7 @@ export const recordingPostRequestedSchema = z.object({
   projectId: projectIdSchema.nullable()
 });
 
-export const integrationImportRequestedSchema = z.object({
+const integrationImportRequestedSchema = z.object({
   ...envelope,
   type: z.literal('IntegrationImportRequested'),
   importId: integrationImportIdSchema,
@@ -273,10 +273,6 @@ export const workflowEventSchema = z.discriminatedUnion('type', [
 export type SourcePublicationRequested = z.infer<typeof sourcePublicationRequestedSchema>;
 
 export type QuizAnswerSubmitted = z.infer<typeof quizAnswerSubmittedSchema>;
-
-export type NoteGenerationRequested = z.infer<typeof noteGenerationRequestedSchema>;
-
-export type TransformSuggestionRequested = z.infer<typeof transformSuggestionRequestedSchema>;
 
 export type WorkflowEvent = z.infer<typeof workflowEventSchema>;
 

@@ -1,14 +1,14 @@
 import { Appearance, Language, defaultAppearancePreferences } from '@study/contracts';
-import type { AppSettings } from '@study/contracts';
-import { createTestApp } from '@study/server/testing';
-import type { TestAppOptions } from '@study/server/testing';
-import { createTestResources } from '@study/testing/resources';
+import type { AppSettings, StudyClient } from '@study/contracts';
+import { createTestResources, temporaryDirectory } from '@study/testing/resources';
 import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
 import { preview } from 'vite-plus';
 
 import { createChatGptReleasePeer, publicCatalogFetch } from './chatgpt-releases.ts';
 import type { ChatGptRelease } from './chatgpt-releases.ts';
-import { captureTimestamps } from './profile.ts';
+import { captureProfile, captureTimestamps } from './profile.ts';
+import { launchServer, openPeer } from './server-process.ts';
+import type { PeerOptions } from './server-process.ts';
 
 export type JourneySettings = Pick<AppSettings, 'language' | 'appearance' | 'zoomPercent'>;
 
@@ -19,51 +19,65 @@ export const journeySettings: JourneySettings = {
   zoomPercent: 125
 };
 
-/** Each test owns a real application, database and preview; disposal follows acquisition order in reverse. */
-export async function openWebStack(
-  options: Pick<TestAppOptions, 'ai' | 'overrides' | 'speechFetch' | 'modelUpdateNotices'> & {
-    chatGptReleases?: readonly ChatGptRelease[];
-    firstRun?: boolean;
-    useDefaultNoteAppearance?: boolean;
-    settings?: Partial<JourneySettings>;
-  } = {}
-) {
-  const { chatGptReleases } = options;
-  const chatGpt = chatGptReleases?.length ? createChatGptReleasePeer(chatGptReleases) : undefined;
+type StackOptions = Pick<PeerOptions, 'ai' | 'voice'> & {
+  modelUpdateNotices?: boolean;
+  chatGptReleases?: readonly ChatGptRelease[];
+  firstRun?: boolean;
+  useDefaultNoteAppearance?: boolean;
+  settings?: Partial<JourneySettings>;
+};
 
-  await using resources = createTestResources();
-  const timestamps = captureTimestamps();
-  const app = await createTestApp({
-    clock: timestamps.clock,
-    modelUpdateNotices: options.modelUpdateNotices ?? false,
-    ai: options.ai,
-    overrides: options.overrides,
-    speechFetch: options.speechFetch,
-    fetch: chatGpt?.fetch ?? publicCatalogFetch
-  });
-
-  resources.defer(() => app.close());
-  const { client } = app;
+async function configureJourney(client: StudyClient, options: StackOptions) {
   const settings = await client.settings.appSettings({});
 
   if (options.firstRun) {
     if (options.settings && Object.keys(options.settings).length > 0)
       await client.settings.saveAppSettings({ ...settings, ...options.settings });
-  } else {
-    await client.settings.saveAppSettings({
-      ...settings,
-      ...journeySettings,
-      ...options.settings,
-      onboarded: true
-    });
 
-    if (!options.useDefaultNoteAppearance)
-      await client.settings.saveAppearancePreferences({
-        ...defaultAppearancePreferences,
-        noteWidth: 'comfortable'
-      });
+    return;
   }
 
+  await client.settings.saveAppSettings({
+    ...settings,
+    ...journeySettings,
+    ...options.settings,
+    onboarded: true
+  });
+
+  if (!options.useDefaultNoteAppearance)
+    await client.settings.saveAppearancePreferences({
+      ...defaultAppearancePreferences,
+      noteWidth: 'comfortable'
+    });
+}
+
+/** Each journey owns a real application, database and preview. */
+export async function openWebStack(options: StackOptions = {}) {
+  const { chatGptReleases } = options;
+  const chatGpt = chatGptReleases?.length ? createChatGptReleasePeer(chatGptReleases) : undefined;
+
+  await using resources = createTestResources();
+  const peer = openPeer({ ...options, fetch: chatGpt?.fetch ?? publicCatalogFetch });
+
+  resources.defer(() => peer.stop(true));
+  const directory = await temporaryDirectory();
+
+  resources.defer(() => directory[Symbol.asyncDispose]());
+  const launch = {
+    databasePath: directory.path + '/study.sqlite',
+    peer: peer.url.href,
+    wallTime: Date.parse(captureProfile.wallTime),
+    modelUpdateNotices: options.modelUpdateNotices ?? false,
+    ai: !!options.ai,
+    voice: options.voice ? { assets: options.voice.assets } : undefined
+  };
+  let app = await launchServer(launch);
+
+  resources.defer(() => app.close());
+  const timestamps = captureTimestamps((millis) => app.control.clock.adjust({ millis }));
+  const { client } = app;
+
+  await configureJourney(client, options);
   const web = await preview({
     configFile: Bun.fileURLToPath(new URL('../../../vite.config.ts', import.meta.url)),
     preview: { host: '127.0.0.1', port: 0, strictPort: false, proxy: studyRpcProxy(app.url) }
@@ -77,7 +91,14 @@ export async function openWebStack(
   const owner = resources.move();
 
   return {
-    app,
+    app: app.control,
+    async restart() {
+      const port = Number(new URL(app.url).port);
+      const controlPort = Number(new URL(app.controlUrl).port);
+
+      await app.close();
+      app = await launchServer({ ...launch, port, controlPort });
+    },
     rpc: { client, ago: timestamps.ago },
     url: `http://127.0.0.1:${address.port}`,
     selectChatGptRelease: (model: string) => {

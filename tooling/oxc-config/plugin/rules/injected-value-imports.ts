@@ -4,7 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ A decorated class whose constructor parameter type comes from a type-only import.        │
- * │ Decorator metadata then records Object and NestJS cannot resolve the provider.          │
+ * │ Decorator metadata then records Object and NestJS cannot resolve the provider.           │
  * │ Parameters with an explicit @Inject(token) do not depend on the recorded type.           │
  * │                                                                                          │
  * │ Allowed:                                                                                 │

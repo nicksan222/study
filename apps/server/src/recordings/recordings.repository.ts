@@ -9,6 +9,8 @@ import type {
   RecordingView,
   SourceId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   asc,
@@ -21,9 +23,7 @@ import {
   recording_posts,
   recordings,
   sql
-} from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
+} from '../core/database/index.ts';
 
 type RecordingRow = typeof recordings.$inferSelect;
 

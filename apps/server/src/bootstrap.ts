@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, NestApplicationOptions } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
 import { AppModule } from './app.module.ts';
@@ -16,8 +16,16 @@ export interface StudyServer {
   close(): Promise<void>;
 }
 
+export const applicationOptions: NestApplicationOptions = {
+  bodyParser: false,
+  logger: false,
+  abortOnError: false,
+  // Change and progress streams are open for the life of their clients.
+  forceCloseConnections: true
+};
+
 /** CORS shared by the process entry point and test applications. */
-export function configureApp(app: INestApplication): INestApplication {
+function configureApp(app: INestApplication): INestApplication {
   const { allowedOrigins } = app.get<StudyOptions>(STUDY_OPTIONS);
 
   app.enableCors({ origin: [...allowedOrigins] });
@@ -47,11 +55,32 @@ export async function listen(app: INestApplication, port = 0): Promise<StudyServ
 }
 
 export async function serve({ port, ...options }: ServeOptions = {}): Promise<StudyServer> {
-  const app = await NestFactory.create(AppModule.forRoot(options), {
-    bodyParser: false,
-    logger: false,
-    abortOnError: false
-  });
+  const app = await NestFactory.create(AppModule.forRoot(options), applicationOptions);
 
   return listen(app, port);
+}
+
+/** Connects the parent-process lifetime to Nest shutdown before announcing the listening URL. */
+export function announceServer(
+  address: { readonly url: string; readonly control?: string },
+  shutdown: () => Promise<unknown>
+): void {
+  let closing: Promise<unknown> | undefined;
+  const close = () => {
+    closing ??= Promise.resolve()
+      .then(shutdown)
+      .catch((error: unknown) => {
+        process.stderr.write(`${String(error)}\n`);
+        process.exitCode = 1;
+      })
+      .finally(() => {
+        process.stdin.destroy();
+      });
+  };
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, close);
+
+  process.stdin.resume();
+  process.stdin.once('end', close);
+  process.stdout.write(`${JSON.stringify(address)}\n`);
 }

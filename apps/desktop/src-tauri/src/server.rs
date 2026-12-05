@@ -9,6 +9,7 @@ use tokio::{
 
 /// The line the server prints on stdout once it accepts connections.
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Readiness {
     url: url::Url,
 }
@@ -43,6 +44,8 @@ impl Server {
             .map_err(|e| NativeError::internal(format!("invalid server readiness: {e}")))?;
         if url.scheme() != "http"
             || url.host_str() != Some("127.0.0.1")
+            || !url.username().is_empty()
+            || url.password().is_some()
             || url.port().is_none()
             || url.path() != "/"
             || url.query().is_some()
@@ -106,15 +109,21 @@ mod tests {
         server.shutdown().await.unwrap();
     }
     #[tokio::test]
-    async fn process_rejects_non_loopback_readiness() {
+    async fn process_rejects_invalid_readiness() {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("src/main.ts");
         std::fs::create_dir_all(dir.path().join("src")).unwrap();
-        std::fs::write(&script, "printf '{\"url\":\"http://example.com:80\"}\\n'\n").unwrap();
-        assert!(
-            Server::start("/bin/sh".as_ref(), dir.path(), &dir.path().join("db"))
-                .await
-                .is_err()
-        );
+        for readiness in [
+            r#"{"url":"http://example.com:4321"}"#,
+            r#"{"url":"http://user@127.0.0.1:4321"}"#,
+            r#"{"url":"http://127.0.0.1:4321","extra":true}"#,
+        ] {
+            std::fs::write(&script, format!("echo '{readiness}'\n")).unwrap();
+            assert!(
+                Server::start("/bin/sh".as_ref(), dir.path(), &dir.path().join("db"))
+                    .await
+                    .is_err()
+            );
+        }
     }
 }

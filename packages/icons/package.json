@@ -10,9 +10,9 @@
     "typecheck": "bun --bun tsc --noEmit"
   },
   "dependencies": {
-    "lucide-react": "^1.61.0"
+    "lucide-react": "1.86.0"
   },
   "peerDependencies": {
-    "react": "^19.3.1"
+    "react": "19.3.1"
   }
 }

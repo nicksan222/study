@@ -1,11 +1,11 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep application server files where the NestJS layout puts them.                  │
+ * │ @file Keep application server files where the NestJS layout puts them.                   │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Server files outside `core/` and the feature folders, feature files without their role  │
- * │ suffix, role files in the wrong folder and tests that are not `*.spec.ts` beside the     │
- * │ file under test or `test/*.e2e-spec.ts`.                                                 │
+ * │ Server files outside `core/` and the feature folders, feature files without their role   │
+ * │ suffix, misplaced role files and RPC suites outside their controller folder.             │
+ * │ The bootstrap suite exercises the complete application in test/app.e2e-spec.ts.          │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   apps/server/src/notes/notes.service.ts                                                 │
@@ -28,7 +28,10 @@ const core = new RegExp(
   `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.d)?\\.ts)$`
 );
 
-const tests = new RegExp(`^(?:${kebab}\\.e2e-spec|testing/${kebab}(?:\\.d)?)\\.ts$`);
+const tests = new RegExp(
+  `^(?:app\\.e2e-spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d))?|` +
+    `database/(?:fixtures/)?${kebab}(?:\\.(?:test|d))?)\\.ts$`
+);
 
 /** Role folders inside a feature and the suffix their files carry. */
 const roleFolders = new RegExp(
@@ -45,6 +48,12 @@ function featureFile(feature: string, rest: string): boolean {
 }
 
 function sourceFile(path: string): boolean {
+  path = path
+    .replace(/\.controller\.e2e-spec\.ts$/, '.controller.ts')
+    .replace(/\.spec\.ts$/, '.ts');
+
+  if (path.endsWith('.e2e-spec.ts')) return false;
+
   if (root.test(path) || core.test(path)) return true;
 
   const feature = featureOf(path);
@@ -67,17 +76,14 @@ export default defineRule({
 
     return {
       Program(node: any) {
-        const valid =
-          source === null
-            ? tests.test(test ?? '')
-            : sourceFile(source.replace(/\.spec\.ts$/, '.ts'));
+        const valid = source === null ? tests.test(test ?? '') : sourceFile(source);
 
         if (!valid)
           context.report({
             node,
             message:
               source === null
-                ? 'Server tests outside src are test/*.e2e-spec.ts files with helpers in test/testing.'
+                ? 'Place RPC suites beside their controller as *.controller.e2e-spec.ts. The application bootstrap suite lives in test/app.e2e-spec.ts.'
                 : message
           });
       }

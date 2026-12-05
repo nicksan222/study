@@ -11,12 +11,12 @@
     "build": "bun --bun vp build",
     "typecheck": "bun --bun vp run gen:routes && bun --bun tsc --noEmit",
     "gen:routes": "bun --bun tsr generate",
-    "test": "bun --bun vp test run --config ../../vite.config.ts --project @study/client --exclude \"../../packages/**\"",
+    "test": "bun --bun vp test run --config ../../vite.config.ts --project @study/client --project client-api --exclude \"../../packages/**\"",
     "e2e": "bun --bun playwright test --config playwright.config.ts",
     "e2e:desktop": "bun test/e2e/harness/desktop.ts"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/inter": "5.3.0",
     "@orpc/client": "1.17.3",
     "@orpc/contract": "1.17.3",
     "@orpc/shared": "1.17.3",
@@ -24,24 +24,24 @@
     "@study/contracts": "*",
     "@study/icons": "*",
     "@study/localization": "*",
-    "@study/server": "*",
     "@study/theme": "*",
     "@study/ui": "*",
     "@tanstack/react-query": "5.108.4",
-    "@tanstack/react-router": "^1.170.46",
-    "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-opener": "^2.7.2",
+    "@tanstack/react-router": "1.170.46",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-opener": "2.7.3",
     "pdfjs-dist": "6.5.438",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-pdf": "11.1.0"
   },
   "devDependencies": {
     "@orpc/server": "1.17.3",
-    "@study/db": "*",
+    "@study/server": "*",
     "@study/testing": "*",
     "@study/tooling": "*",
     "vite-plugin-static-copy": "4.1.1",
-    "webdriverio": "9.33.1"
+    "webdriverio": "9.33.1",
+    "zod": "4.6.7"
   }
 }

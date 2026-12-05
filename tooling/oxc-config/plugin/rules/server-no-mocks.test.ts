@@ -13,17 +13,17 @@ test.unit.stable(
     const diagnostics = await lintRule({ assert }, 'server-no-mocks', {
       'test/node-dynamic.ts': "const runner = import('node:test');\n",
       'test/dynamic.ts': "const mock = import('jest-mock');\n",
-      'test/cast.ts': `import type { Transaction as Context } from '@study/db';
+      'test/cast.ts': `import type { DbTransaction as Context } from '../src/core/database/index.ts';
 
 const fake = {} as unknown as Context;
 
 `,
       'test/db-alias.ts':
-        "import type { Db as Database } from '@study/db';\nconst fake = {} as Database;\n",
+        "import type { Db as Database } from '../src/core/database/index.ts';\nconst fake = {} as Database;\n",
       'test/namespace-cast.ts':
-        "import type * as database from '@study/db';\nconst fake = {} as database.Transaction;\n",
+        "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.DbTransaction;\n",
       'test/db-namespace.ts':
-        "import type * as database from '@study/db';\nconst fake = {} as database.Db;\n",
+        "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.Db;\n",
       'test/relative.ts': `import type { DatabaseService as Database } from '../src/core/database/database.service.ts';
 
 const fake = {} as Database;
@@ -31,7 +31,7 @@ const fake = {} as Database;
 `,
       'test/other-type.ts':
         "import type { App } from './unrelated.ts';\nconst value = {} as App;\n",
-      'test/shadow.ts': `import type { Db } from '@study/db';
+      'test/shadow.ts': `import type { Db } from '../src/core/database/index.ts';
 
 function example() { type Db = { name: string };
  return {} as Db;
@@ -40,7 +40,7 @@ function example() { type Db = { name: string };
       'test/local-type.ts': 'type App = { name: string };\nconst value = {} as App;\n',
       'test/good.ts': `import { test } from '@study/testing';
 
-import { createTestDatabase } from '@study/db/testing';
+import { createTestDatabase } from './database/test-database.ts';
 
 const db = createTestDatabase();
 

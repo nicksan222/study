@@ -1,16 +1,27 @@
 /** @file Lists project materials with the requested filters and ordering. */
 
-import type { z } from 'zod';
 import type {
   MaterialId,
   materialCountInputSchema as countInputSchema,
   materialsInputSchema
 } from '@study/contracts';
-import * as s from '@study/db';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from '@study/db';
-import type { StoreResources } from './material-store-resources.repository.ts';
+import type { z } from 'zod';
 
+import * as s from '../core/database/index.ts';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  sql
+} from '../core/database/index.ts';
 import { makeReads, required } from './material-reads.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 import { makeWrites } from './material-writes.repository.ts';
 
 type Input = z.output<typeof materialsInputSchema>;

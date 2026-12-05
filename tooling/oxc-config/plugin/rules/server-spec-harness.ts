@@ -58,6 +58,9 @@ export default defineRule({
         if (typeof source === 'string' && source.startsWith('.'))
           for (const name of injectableBindings(node)) applicationClasses.add(name);
 
+        if (spec && source === '@study/testing' && namedImports(node, 'test').length)
+          context.report({ node, message: 'Register NestJS specs directly with vite-plus/test.' });
+
         if (source === '@nestjs/core')
           for (const specifier of namedImports(node, 'NestFactory'))
             context.report({

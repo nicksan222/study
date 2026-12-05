@@ -16,22 +16,46 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { moduleSources } from '../application-layout.ts';
-
-const runtimePackages = /^(?:effect|@effect\/[^/]+)(?:\/|$)/;
-
-const decoratorValidation = /^class-(?:validator|transformer)(?:\/|$)/;
+import { moduleEdges } from '../architecture-imports.ts';
+import {
+  excludesDecoratorValidation,
+  excludesRuntimePackage
+} from '../forbidden-package-policy.ts';
 
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
-    return moduleSources((node, source) => {
-      if (runtimePackages.test(source))
+    return moduleEdges(context, (node, source) => {
+      if (source === null) return;
+
+      if (
+        source === '@study/server/theme-css' &&
+        !context.filename
+          .replaceAll('\\', '/')
+          .endsWith('/tooling/scripts/development/generate-theme-css.ts')
+      ) {
+        context.report({
+          node,
+          message: 'Only the theme CSS generator imports the database theme reader.'
+        });
+
+        return;
+      }
+
+      if (
+        source === '@study/server/testing/seed' &&
+        !context.filename.replaceAll('\\', '/').includes('/tooling/scripts/seed/')
+      )
+        context.report({
+          node,
+          message: 'Only database seed scripts import the server seed fixture.'
+        });
+      else if (excludesRuntimePackage(source))
         context.report({
           node,
           message: 'Use NestJS providers, promises and Bun APIs; do not import this package.'
         });
-      else if (decoratorValidation.test(source))
+      else if (excludesDecoratorValidation(source))
         context.report({
           node,
           message: 'Validate with Zod schemas from @study/contracts; do not import this package.'

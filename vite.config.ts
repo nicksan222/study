@@ -24,6 +24,7 @@ export default defineConfig({
           environment: 'node',
           include: [
             'apps/server/src/**/*.spec.ts',
+            'apps/server/src/**/*.controller.e2e-spec.ts',
             'apps/server/test/*.e2e-spec.ts',
             'packages/localization/test/**/*.test.ts'
           ],
@@ -78,9 +79,9 @@ export default defineConfig({
       {
         test: {
           name: 'database',
-          setupFiles: ['packages/db/test/setup.ts'],
+          setupFiles: ['apps/server/test/database/setup.ts'],
           environment: 'node',
-          include: ['packages/db/**/*.test.ts'],
+          include: ['apps/server/test/database/**/*.test.ts'],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout

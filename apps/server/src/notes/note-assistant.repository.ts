@@ -11,6 +11,8 @@ import type {
   MessageId,
   NoteId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   asc,
@@ -27,10 +29,8 @@ import {
   messages,
   notes,
   sql
-} from '@study/db';
-import type { SQL } from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
+} from '../core/database/index.ts';
+import type { SQL } from '../core/database/index.ts';
 import { decodeJson } from './support/assistant-json.ts';
 
 /** Turns read at once when choosing the prefix to compact. */

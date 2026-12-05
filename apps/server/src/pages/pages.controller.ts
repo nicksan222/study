@@ -1,15 +1,20 @@
 import { RequiresAccount } from '../core/ai/requires-account.guard.ts';
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import { PageRetirementService } from './page-retirement.service.ts';
 import { PagesService } from './pages.service.ts';
 
-type Input<K extends keyof PagesService> = PagesService[K] extends (input: infer I) => unknown
-  ? I
-  : never;
+type Services = Pick<PagesService, keyof PagesService> &
+  Pick<PageRetirementService, keyof PageRetirementService>;
+
+type Input<K extends keyof Services> = Services[K] extends (input: infer I) => unknown ? I : never;
 
 @Contract('pages')
 export class PagesController implements ContractImplementation<'pages'> {
-  constructor(private readonly pages: PagesService) {}
+  constructor(
+    private readonly pages: PagesService,
+    private readonly retirement: PageRetirementService
+  ) {}
 
   count(input: Input<'count'>) {
     return this.pages.count(input);
@@ -104,18 +109,18 @@ export class PagesController implements ContractImplementation<'pages'> {
   }
 
   previewHistory(input: Input<'previewHistory'>) {
-    return this.pages.previewHistory(input);
+    return this.retirement.previewHistory(input);
   }
 
   retireHistory(input: Input<'retireHistory'>) {
-    return this.pages.retireHistory(input);
+    return this.retirement.retireHistory(input);
   }
 
   previewDeletion(input: Input<'previewDeletion'>) {
-    return this.pages.previewDeletion(input);
+    return this.retirement.previewDeletion(input);
   }
 
   delete(input: Input<'delete'>) {
-    return this.pages.delete(input);
+    return this.retirement.delete(input);
   }
 }

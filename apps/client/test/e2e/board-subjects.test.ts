@@ -293,7 +293,7 @@ test.browser.stable(
 
     await expect(biology).toBeVisible();
     // Study has already listed the subject when its own row becomes unreadable.
-    using _unreadable = failRowReads('projects', project.id);
+    await using _unreadable = await failRowReads('projects', project.id);
 
     await biology.click();
     const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });

@@ -1,6 +1,5 @@
 import type { UserConfig } from 'vite-plus';
 
-import { pendingRemoval } from './pending-removal.ts';
 import { upstreamSkillPatterns } from './upstream-skills.ts';
 
 type LintConfig = NonNullable<UserConfig['lint']>;
@@ -55,11 +54,10 @@ export const lint = {
     '**/.astro/**',
     '**/generated/**',
     '**/routeTree.gen.ts',
-    'packages/db/drizzle/**',
+    'apps/server/drizzle/**',
     // Bundled source bytes are imported as data, including code examples.
     'tooling/scripts/seed/fixtures/files/**',
-    'target/**',
-    ...pendingRemoval.files
+    'target/**'
   ],
   rules: {
     // Readability and rendering safety beyond the correctness category.

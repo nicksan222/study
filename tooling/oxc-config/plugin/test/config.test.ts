@@ -51,7 +51,6 @@ test.unit.stable(
         `
     for (const [specifier, suffix] of [
       ['@study/contracts', '/src/index.ts'],
-      ['@study/db', '/src/index.ts'],
       ['@study/testing', '/src/index.ts'],
       ['@study/testing/resources', '/src/resources.ts'],
       ['@study/testing/vitest', '/src/vitest.ts']
@@ -83,10 +82,11 @@ test.unit.stable(
     const diagnostics = await lintFiles(
       { assert },
       {
-        'test/mock-context.e2e-spec.ts': String.raw`import { test } from "@study/testing";
+        'src/notes/notes.controller.e2e-spec.ts': String.raw`import { test } from "vite-plus/test";
 
-test.unit.stable("mocked method", (t) => {
-  t.mock.method(Math, "random", () => 0.5);
+test("mocked method", ({ mock, expect }) => {
+  mock.method(Math, "random", () => 0.5);
+  expect(Math.random()).toBe(0.5);
 });`,
         'test/testing/mock-import.ts':
           "import { mock as tracker } from 'node:test';\n\nexport const mocking = tracker;\n",
@@ -95,9 +95,9 @@ test.unit.stable("mocked method", (t) => {
 
   return tracker;
 }`,
-        'test/real.e2e-spec.ts': String.raw`import { test } from "@study/testing";
+        'src/pages/pages.controller.e2e-spec.ts': String.raw`import { test } from "vite-plus/test";
 
-test.unit.stable("real value", ({ onTestFinished, assert }) => {
+test("real value", ({ onTestFinished, assert }) => {
   onTestFinished(() => {});
   assert.strictEqual(Math.max(1, 2), 2);
 });`
@@ -117,7 +117,9 @@ test.unit.stable("real value", ({ onTestFinished, assert }) => {
       diagnostics.filter(({ code }) => code === 'import(no-nodejs-modules)').length,
       1
     );
-    assert.ok(diagnostics.every(({ filename }) => !filename.endsWith('/real.e2e-spec.ts')));
+    assert.ok(
+      diagnostics.every(({ filename }) => !filename.endsWith('/pages.controller.e2e-spec.ts'))
+    );
   }
 );
 

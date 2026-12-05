@@ -5,6 +5,27 @@ const converted = new WeakMap<z.ZodType, z.ZodType>();
 
 const digits = /^\d+$/;
 
+function rebuildObject(object: z.ZodObject) {
+  const shape = Object.fromEntries(
+    Object.entries(object.shape).map(([key, value]) => [key, modelInput(value as z.ZodType)])
+  );
+
+  const catchall = object._zod.def.catchall as z.ZodType | undefined;
+  const rebuilt = z
+    .object(shape)
+    .check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
+
+  return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
+}
+
+function rebuildArray(array: z.ZodArray) {
+  const element = modelInput(array.element as z.ZodType);
+
+  return element === array.element
+    ? array
+    : z.array(element).check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
+}
+
 function rebuild(schema: z.ZodType): z.ZodType {
   const def = schema._zod.def;
 
@@ -15,19 +36,8 @@ function rebuild(schema: z.ZodType): z.ZodType {
         .regex(digits)
         .transform((value) => BigInt(value))
         .pipe(schema as z.ZodType<unknown, bigint>);
-    case 'object': {
-      const object = schema as z.ZodObject;
-      const shape = Object.fromEntries(
-        Object.entries(object.shape).map(([key, value]) => [key, modelInput(value as z.ZodType)])
-      );
-
-      const catchall = object._zod.def.catchall as z.ZodType | undefined;
-      const rebuilt = z
-        .object(shape)
-        .check(...((object._zod.def.checks ?? []) as z.core.$ZodCheck<Record<string, unknown>>[]));
-
-      return catchall ? rebuilt.catchall(modelInput(catchall)) : rebuilt;
-    }
+    case 'object':
+      return rebuildObject(schema as z.ZodObject);
     case 'optional':
       return modelInput((schema as z.ZodOptional).unwrap() as z.ZodType).optional();
     case 'nullable':
@@ -36,16 +46,8 @@ function rebuild(schema: z.ZodType): z.ZodType {
       return modelInput((schema as z.ZodDefault).unwrap() as z.ZodType).default(
         (schema as z.ZodDefault)._zod.def.defaultValue as never
       );
-    case 'array': {
-      const array = schema as z.ZodArray;
-      const element = modelInput(array.element as z.ZodType);
-
-      return element === array.element
-        ? schema
-        : z
-            .array(element)
-            .check(...((array._zod.def.checks ?? []) as z.core.$ZodCheck<unknown[]>[]));
-    }
+    case 'array':
+      return rebuildArray(schema as z.ZodArray);
     case 'union':
       return z.union(
         (schema as z.ZodUnion).options.map((option) => modelInput(option as z.ZodType))

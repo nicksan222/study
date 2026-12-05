@@ -21,8 +21,7 @@ must be `@study/client`, and its internal import alias must be `#client`.
 | `apps/client`           | Shared React application: routes, screens, frontend state, queries, and application client integration. Runs in the browser and the desktop webview. |
 | `apps/desktop`          | Tauri host and packaging: native windows, OS integration, updates, and ownership of the private server process. Loads the shared client build.       |
 | `apps/server`           | TypeScript application services, AI integration, persistence access, RPC handlers, and background work.                                              |
-| `packages/contracts`    | Browser-safe schemas, identifiers, errors, and typed Effect RPC contracts shared by client and server.                                               |
-| `packages/db`           | Drizzle schema and SQLite connection and transaction primitives used by the server.                                                                  |
+| `packages/contracts`    | Browser-safe Zod schemas, identifiers, errors, and typed oRPC contracts shared by client and server.                                                 |
 | `packages/ui`           | Shared presentation primitives without application data or feature behavior.                                                                         |
 | `packages/localization` | English and Italian user-visible copy and formatting.                                                                                                |
 | `apps/landing`          | Public website, separate from the application client.                                                                                                |
@@ -66,9 +65,8 @@ window. The name `client` describes this shared role.
 - Desktop releases package and coordinate the native host and Bun runtime.
   Readiness, shutdown, backend failure, and local transport remain explicit
   engineering responsibilities.
-- Sharing a client reduces duplication but does not provide automatic platform
-  parity. Browser sign-in and native sign-in differ; updates and desktop
-  diagnostics require native support and separate verification.
+- Browser sign-in and native sign-in differ. Updates and desktop diagnostics
+  require native support and separate verification.
 - The shared client includes a small amount of host integration. A focused
   boundary is preferred over scattering host checks across feature screens.
 - A single frontend workspace favors shared behavior over independently evolving

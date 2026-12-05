@@ -71,7 +71,7 @@ export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
-    const test = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\//.test(filename);
+    const test = /\.(?:test|(?:e2e-)?spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\//.test(filename);
 
     return moduleEdges(context, (node, source, typeOnly) =>
       checkImport(context, filename, test, node, source, typeOnly)

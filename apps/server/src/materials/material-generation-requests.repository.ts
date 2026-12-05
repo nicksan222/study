@@ -2,10 +2,10 @@
 
 import type { ErrorKind } from '@study/contracts';
 import { StudyError, materialGenerationInputSchema } from '@study/contracts';
-import * as s from '@study/db';
-import { eq } from '@study/db';
 import type { z } from 'zod';
 
+import * as s from '../core/database/index.ts';
+import { eq } from '../core/database/index.ts';
 import { codec, makeGenerationQueries } from './material-generation-queries.repository.ts';
 import { required } from './material-reads.repository.ts';
 import { unixSeconds as now } from './material-store-resources.repository.ts';

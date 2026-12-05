@@ -1,4 +1,4 @@
-import { materialAidExportSchema } from '@study/contracts';
+import { materialAidExportSchema, materialVersionIdSchema } from '@study/contracts';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
@@ -7,6 +7,7 @@ import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { jsonSafe, revive } from '../core/workflows/schema-json.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
+import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
 
 const apps: TestApp[] = [];
@@ -17,7 +18,12 @@ async function open() {
 
   apps.push(app);
 
-  return { app, clock, materials: app.get(MaterialsService) };
+  return {
+    app,
+    clock,
+    retirement: app.get(MaterialRetirementService),
+    materials: app.get(MaterialsService)
+  };
 }
 
 afterEach(async () => {
@@ -72,6 +78,9 @@ describe('MaterialsService', () => {
     expect(materials.archive({ id: first.id }).archived_at).not.toBeNull();
     expect(materials.unarchive({ id: first.id }).archived_at).toBeNull();
     expect(() => materials.create({ title: ' ', content: flashcards })).toThrow(invalid);
+    expect(() => materials.version({ id: materialVersionIdSchema.parse(999n) })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
   });
 
   test('exports flashcards as formula-safe CSV and typed aid JSON', async () => {
@@ -105,39 +114,45 @@ describe('MaterialsService', () => {
   });
 
   test('deletion requires the previewed token and completes through its workflow', async () => {
-    const { app, materials } = await open();
+    const { app, materials, retirement } = await open();
     const material = materials.create({ title: 'Doomed', content: flashcards, publish: true });
     const kept = materials.create({ title: 'Kept', content: flashcards, publish: true });
-    const preview = await materials.previewDeletion({ materialId: material.id });
+    const preview = await retirement.previewDeletion({ materialId: material.id });
 
     await expect(
-      materials.requestDeletion({ materialId: material.id, token: `${preview.token}x` })
+      retirement.requestDeletion({ materialId: material.id, token: `${preview.token}x` })
     ).rejects.toThrow(invalid);
 
-    const requested = await materials.requestDeletion({
+    const requested = await retirement.requestDeletion({
       materialId: material.id,
       token: preview.token
     });
 
     expect(requested.status).toBe('pending');
+    expect(() => materials.version({ id: material.version.id })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
+    expect(() => materials.createVersion({ materialId: material.id, content: flashcards })).toThrow(
+      expect.objectContaining({ kind: 'not_found' })
+    );
     await app.get(OutboxDispatcher).dispatch();
     const control = app.get(WorkflowControlService);
     const runs = await control.list({ workflow: 'materials.deletion' });
 
     expect(runs).toHaveLength(1);
     await Promise.all(runs.map((run) => control.result(run.id)));
-    expect(materials.deletion({ materialId: material.id }).status).toBe('completed');
+    expect(retirement.deletion({ materialId: material.id }).status).toBe('completed');
     expect(materials.count({ archived: false })).toBe(1n);
     expect(materials.get({ id: kept.id }).title).toBe('Kept');
   });
 
   test('history preview protects the latest versions', async () => {
-    const { materials } = await open();
+    const { materials, retirement } = await open();
     const material = materials.create({ title: 'Cards', content: flashcards, publish: true });
 
     materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
     materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
-    const preview = await materials.previewHistoryPrune({
+    const preview = await retirement.previewHistoryPrune({
       materialId: material.id,
       policy: { keepLatest: 1 }
     });

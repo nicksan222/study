@@ -18,7 +18,7 @@ export const versionPageSchema = z.object({
 
 export type MaterialVersionPage = z.infer<typeof versionPageSchema>;
 
-export const citationPageSchema = z.object({
+const citationPageSchema = z.object({
   items: z.array(materialCitationSchema),
   nextCursor: citationMarkerSchema.nullable()
 });

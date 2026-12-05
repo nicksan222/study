@@ -147,13 +147,8 @@ export class ChatGptSignIn {
     this.controller.abort(reason);
     this.settle.reject(reason);
 
-    const server = this.server;
-
-    if (server) {
-      server.stop(false);
-      // Let the accepted callback response flush before closing any stalled connections.
-      void Bun.sleep(50).then(() => server.stop(true));
-    }
+    // Stop taking callbacks while the accepted response finishes writing.
+    void this.server?.stop(false);
   }
 
   async finish(timeoutMs: number, signal?: AbortSignal): Promise<ChatGptSignInResult> {
@@ -168,34 +163,8 @@ export class ChatGptSignIn {
 
     try {
       const callback = await Promise.race([this.callback, aborted(abort)]);
-      const clientId = callback.clientId ?? this.options.clientId ?? dynamicClient;
 
-      if (clientId === dynamicClient) throw new StudyError('config', 'OpenAI issued no client id');
-
-      const response = await (this.options.fetch ?? fetch)(
-        issuerUrl(this.options.issuer, '/api/accounts/oauth/token'),
-        {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/x-www-form-urlencoded',
-            accept: 'application/json'
-          },
-          body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            client_id: clientId,
-            code: callback.code,
-            code_verifier: this.verifier,
-            redirect_uri: this.redirect,
-            resource
-          }).toString(),
-          redirect: 'error',
-          signal: abort
-        }
-      );
-
-      assertTokenResponse(response.status, 'Sign-in token exchange failed');
-
-      return this.result(await readBounded(response, 1024 * 1024), clientId);
+      return await this.exchange(callback, abort);
     } catch (error) {
       if (abort.aborted && !(error instanceof StudyError))
         throw abort.reason instanceof DOMException && abort.reason.name === 'TimeoutError'
@@ -206,6 +175,37 @@ export class ChatGptSignIn {
     } finally {
       this.dispose();
     }
+  }
+
+  private async exchange(callback: Callback, abort: AbortSignal): Promise<ChatGptSignInResult> {
+    const clientId = callback.clientId ?? this.options.clientId ?? dynamicClient;
+
+    if (clientId === dynamicClient) throw new StudyError('config', 'OpenAI issued no client id');
+
+    const response = await (this.options.fetch ?? fetch)(
+      issuerUrl(this.options.issuer, '/api/accounts/oauth/token'),
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json'
+        },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: clientId,
+          code: callback.code,
+          code_verifier: this.verifier,
+          redirect_uri: this.redirect,
+          resource
+        }).toString(),
+        redirect: 'error',
+        signal: abort
+      }
+    );
+
+    assertTokenResponse(response.status, 'Sign-in token exchange failed');
+
+    return this.result(await readBounded(response, 1024 * 1024), clientId);
   }
 
   private receive(params: URLSearchParams): boolean {
@@ -256,16 +256,8 @@ export class ChatGptSignIn {
     return url.toString();
   }
 
-  private result(bytes: Uint8Array, clientId: string): ChatGptSignInResult {
-    let tokens: z.output<typeof tokenSchema>;
-
-    try {
-      tokens = tokenSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
-    } catch {
-      throw new Error('Invalid sign-in token response');
-    }
-
-    const claims = readIdClaims(tokens.id_token);
+  private verifiedClaims(idToken: string | undefined, clientId: string): Claims {
+    const claims = readIdClaims(idToken);
     const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     const now = this.options.now?.() ?? Date.now();
 
@@ -277,6 +269,20 @@ export class ChatGptSignIn {
       !(claims.exp > now / 1000)
     )
       throw new Error('Invalid ID token claims');
+
+    return claims;
+  }
+
+  private result(bytes: Uint8Array, clientId: string): ChatGptSignInResult {
+    let tokens: z.output<typeof tokenSchema>;
+
+    try {
+      tokens = tokenSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
+    } catch {
+      throw new Error('Invalid sign-in token response');
+    }
+
+    const claims = this.verifiedClaims(tokens.id_token, clientId);
 
     if (!tokens.access_token) throw new Error('Empty ChatGPT access token');
 

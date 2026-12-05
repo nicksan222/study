@@ -14,11 +14,9 @@ import { sourceKindSchema } from '../../sources/sniff.ts';
 import { messageRoleSchema, selectionReferenceSchema } from './note-context.entity.ts';
 import { messageFormatSchema } from './note-mode.entity.ts';
 
-export const versionStatusSchema = z.enum(['complete', 'pending', 'writing', 'failed']);
+const versionStatusSchema = z.enum(['complete', 'pending', 'writing', 'failed']);
 
-export type VersionStatus = z.infer<typeof versionStatusSchema>;
-
-export const versionOriginSchema = z.enum([
+const versionOriginSchema = z.enum([
   'answer',
   'edited',
   'convert',
@@ -28,9 +26,7 @@ export const versionOriginSchema = z.enum([
   'typed'
 ]);
 
-export type VersionOrigin = z.infer<typeof versionOriginSchema>;
-
-export const messageCitationSchema = z.object({
+const messageCitationSchema = z.object({
   origin: z.literal('agent').optional(),
   precision: z.enum(['exact', 'approximate', 'unavailable']).optional(),
   evidence: z
@@ -63,7 +59,7 @@ export const messageCitationSchema = z.object({
 
 export type MessageCitation = z.infer<typeof messageCitationSchema>;
 
-export const messageVersionSchema = z.object({
+const messageVersionSchema = z.object({
   id: versionIdSchema,
   number: z.bigint(),
   origin: versionOriginSchema,
@@ -77,27 +73,25 @@ export const messageVersionSchema = z.object({
 
 export type MessageVersion = z.infer<typeof messageVersionSchema>;
 
-export const messagePartSchema = z.object({
+const messagePartSchema = z.object({
   id: partIdSchema,
   sourceId: sourceIdSchema.nullable(),
   sourceName: z.string(),
   sourceKind: sourceKindSchema
 });
 
-export type MessagePart = z.infer<typeof messagePartSchema>;
-
 export const captureKeySchema = z.string().min(1).max(200);
 
 export const messageDescriptionSchema = z.string().max(240);
 
-export const sectionTitleTextSchema = z.string().min(1).max(80);
+const sectionTitleTextSchema = z.string().min(1).max(80);
 
-export const sectionTitleSchema = z.object({
+const sectionTitleSchema = z.object({
   versionId: versionIdSchema,
   title: sectionTitleTextSchema
 });
 
-export const questionKindSchema = z.enum(['note', 'question', 'undetermined']);
+const questionKindSchema = z.enum(['note', 'question', 'undetermined']);
 
 export type QuestionKind = z.infer<typeof questionKindSchema>;
 

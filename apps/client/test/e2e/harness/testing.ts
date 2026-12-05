@@ -111,11 +111,10 @@ const testHarness = testBrowser.extend<Fixtures>({
     using voice = microphoneEnabled ? createVoiceMock() : undefined;
 
     await using stack = await openWebStack({
-      ai: aiEnabled ? ai.runtime : undefined,
+      ai: aiEnabled ? ai : undefined,
       firstRun,
       modelUpdateNotices,
-      overrides: voice?.overrides,
-      speechFetch: voice?.speechFetch,
+      voice,
       useDefaultNoteAppearance,
       settings: boardCaptures ? boardSettings : {},
       ...chatGpt

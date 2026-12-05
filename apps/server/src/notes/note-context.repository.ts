@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { NoteMode, notebookBodyCaptureKey, StudyError } from '@study/contracts';
+import { NoteMode, StudyError } from '@study/contracts';
 import type {
   MessageId,
   NoteId,
@@ -11,6 +11,8 @@ import type {
   VersionId,
   ContentSnapshotId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   desc,
@@ -22,7 +24,6 @@ import {
   messages,
   note_context_pages,
   note_context_sources,
-  note_deletions,
   note_merges,
   note_pages,
   note_retired_intents,
@@ -31,12 +32,9 @@ import {
   notes,
   or,
   pages,
-  sql,
-  workflow_retired_correlations
-} from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
-import { activeMessageCondition } from './notes.repository.ts';
+  sql
+} from '../core/database/index.ts';
+import { activeMessageCondition, selectedMessages } from './notes.repository.ts';
 
 type ContextRow = typeof note_run_contexts.$inferSelect;
 
@@ -64,16 +62,6 @@ export class NoteContextRepository {
     if (!row) throw new StudyError('not_found', 'Note is unavailable');
 
     return row;
-  }
-
-  isDeleted(tx: Transaction, id: NoteId): boolean {
-    return (
-      tx.orm
-        .select({ id: note_deletions.note_id })
-        .from(note_deletions)
-        .where(eq(note_deletions.note_id, id))
-        .get() !== undefined
-    );
   }
 
   byRequest(tx: Transaction, requestId: string): ContextRow | undefined {
@@ -115,22 +103,6 @@ export class NoteContextRepository {
         .select({ key: note_retired_intents.intent_key })
         .from(note_retired_intents)
         .where(eq(note_retired_intents.request_id, requestId))
-        .get() !== undefined
-    );
-  }
-
-  /** A generation correlation retired by note or input deletion. */
-  generationRetired(tx: Transaction, requestId: string): boolean {
-    return (
-      tx.orm
-        .select({ id: workflow_retired_correlations.correlation_id })
-        .from(workflow_retired_correlations)
-        .where(
-          and(
-            eq(workflow_retired_correlations.correlation_id, requestId),
-            eq(workflow_retired_correlations.event_type, 'NoteGenerationRequested')
-          )
-        )
         .get() !== undefined
     );
   }
@@ -280,37 +252,6 @@ export class NoteContextRepository {
     };
   }
 
-  private selectedMessages(tx: Transaction) {
-    return tx.orm
-      .select({ message: messages, version: message_versions })
-      .from(messages)
-      .leftJoin(
-        message_versions,
-        and(
-          eq(message_versions.id, messages.active_version_id),
-          eq(message_versions.message_id, messages.id)
-        )
-      );
-  }
-
-  notebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
-    const row = this.selectedMessages(tx)
-      .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
-      .get();
-
-    if (!row) return undefined;
-
-    if (!row.version || row.version.status !== 'complete')
-      throw new StudyError('invalid_input', 'Notebook body version is unavailable');
-
-    return {
-      messageId: row.message.id,
-      versionId: row.version.id,
-      role: row.message.role,
-      text: row.version.text
-    };
-  }
-
   /** Complete selected versions, newest first trimmed to the history limit, returned oldest first. */
   history(
     tx: Transaction,
@@ -320,7 +261,55 @@ export class NoteContextRepository {
     allowEmpty: boolean,
     policy: HistoryPolicy = {}
   ): NoteMessageSnapshot[] {
-    const rows = this.selectedMessages(tx)
+    const rows = this.historyRows(tx, noteId, through, threadRoot, policy);
+    const bounded = this.historyBounded(tx, noteId, policy);
+    let remaining = historyLimit;
+    const history: NoteMessageSnapshot[] = [];
+
+    for (const { message, version } of rows) {
+      if (!version || version.status !== 'complete')
+        throw new StudyError('invalid_input', 'note has an unfinished message');
+
+      if (version.text.length > remaining) {
+        if (bounded && history.length > 0) break;
+
+        throw new StudyError('not_enough', 'Active note messages exceed the context limit');
+      }
+
+      remaining -= version.text.length;
+      history.push({
+        messageId: message.id,
+        versionId: version.id,
+        role: message.role,
+        text: version.text
+      });
+    }
+
+    if (!history.length && !allowEmpty)
+      throw new StudyError('invalid_input', 'note has no complete messages');
+
+    return history.reverse();
+  }
+
+  private historyBounded(tx: Transaction, noteId: NoteId, policy: HistoryPolicy): boolean {
+    const mode = tx.orm
+      .select({ mode: notes.mode })
+      .from(notes)
+      .where(eq(notes.id, noteId))
+      .get()?.mode;
+    const bounded = policy.bounded ?? this.isMerged(tx, noteId);
+
+    return bounded || mode === NoteMode.Assistant;
+  }
+
+  private historyRows(
+    tx: Transaction,
+    noteId: NoteId,
+    through: MessageId | undefined,
+    threadRoot: PartId | undefined,
+    policy: HistoryPolicy
+  ) {
+    return selectedMessages(tx)
       .where(
         and(
           eq(messages.note_id, noteId),
@@ -342,43 +331,11 @@ export class NoteContextRepository {
             version?.status === 'pending'
           )
       );
-    const mode = tx.orm
-      .select({ mode: notes.mode })
-      .from(notes)
-      .where(eq(notes.id, noteId))
-      .get()?.mode;
-    const bounded = policy.bounded ?? this.isMerged(tx, noteId);
-    let remaining = historyLimit;
-    const history: NoteMessageSnapshot[] = [];
-
-    for (const { message, version } of rows) {
-      if (!version || version.status !== 'complete')
-        throw new StudyError('invalid_input', 'note has an unfinished message');
-
-      if (version.text.length > remaining) {
-        if ((bounded || mode === NoteMode.Assistant) && history.length > 0) break;
-
-        throw new StudyError('not_enough', 'Active note messages exceed the context limit');
-      }
-
-      remaining -= version.text.length;
-      history.push({
-        messageId: message.id,
-        versionId: version.id,
-        role: message.role,
-        text: version.text
-      });
-    }
-
-    if (!history.length && !allowEmpty)
-      throw new StudyError('invalid_input', 'note has no complete messages');
-
-    return history.reverse();
   }
 
   /** A complete top-level message used as an attachment thread's root. */
   root(tx: Transaction, noteId: NoteId, messageId: MessageId): NoteMessageSnapshot {
-    const row = this.selectedMessages(tx)
+    const row = selectedMessages(tx)
       .where(
         and(
           eq(messages.note_id, noteId),

@@ -1,16 +1,9 @@
 /** @file Generates authored Page alternatives from exact captured note evidence. */
 
-import { StepFailedError, Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
-import {
-  errorKindSchema,
-  isRetryable,
-  selectionReferenceKey,
-  StudyError,
-  transformPublicationSchema
-} from '@study/contracts';
+import { Workflow } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
+import { selectionReferenceKey, StudyError, transformPublicationSchema } from '@study/contracts';
 import type {
-  ErrorKind,
   PageCitation,
   PageTransformContext,
   PageVersionId,
@@ -19,41 +12,21 @@ import type {
 } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
+import { createEvidenceCatalog } from '../../core/ai/context-preparation/context-preparation.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import type { AgentRunOwner } from '../../core/workflows/agent-progress.service.ts';
+import { parseStored, stringify } from '../../core/workflows/schema-json.service.ts';
+import { exhausted, outcome } from '../../core/workflows/workflow-engine.module.ts';
 import { PageTransformAgent } from '../agents/page-transform.agent.ts';
-import { EvidenceCatalog } from '../decoders/evidence-catalog.decoder.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
 import { pageTransformPrompt } from '../decoders/page-transform-prompt.decoder.ts';
 import { validatePageTransform } from '../decoders/page-transform.decoder.ts';
-import { decodeStored, encodeStored } from '../decoders/transform-request.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService, transformInactive } from '../pages.service.ts';
 
 type GenerationRequested = OutboxEventOf<'PageGenerationRequested'>;
 
 type CitationReference = Pick<PageCitation, 'input' | 'target' | 'anchor'>;
-
-/** A journaled step outcome: a domain failure is recorded once instead of being retried. */
-type StepOutcome<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
-
-async function outcome<T>(work: () => T | Promise<T>): Promise<StepOutcome<T>> {
-  try {
-    return { ok: true, value: await work() };
-  } catch (error) {
-    if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
-
-    return { ok: false, kind: errorKindSchema.parse(error.kind), message: error.message };
-  }
-}
-
-function exhausted(error: unknown): StepOutcome<never> {
-  if (!(error instanceof StepFailedError)) throw error;
-
-  return { ok: false, kind: 'transient', message: error.cause.message };
-}
 
 /**
  * Writes the requested Page from the captured notes, merged Pages or study notes, and publishes
@@ -65,7 +38,7 @@ function exhausted(error: unknown): StepOutcome<never> {
   emits: ['PagePublished', 'PageGenerationFailed']
 })
 @Workflow(PAGE_TRANSFORM_WORKFLOW)
-export class TransformWorkflow {
+export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly pages: PagesService,
     private readonly agents: AgentRunner
@@ -88,7 +61,7 @@ export class TransformWorkflow {
     // Journaled results are JSON, so the publication travels with its bigints as strings.
     const generated = await ctx
       .step('generate-authored-document', ({ signal }) =>
-        outcome(async () => encodeStored(await this.generate(request, event, signal)))
+        outcome(async () => stringify(await this.generate(request, event, signal)))
       )
       .catch(exhausted);
     const published = generated.ok
@@ -98,7 +71,7 @@ export class TransformWorkflow {
               String(
                 await this.publish(
                   request,
-                  decodeStored(transformPublicationSchema, generated.value),
+                  parseStored(transformPublicationSchema, generated.value),
                   { instanceId: ctx.workflowId, step: 'publish-authored-document', attempt }
                 )
               )
@@ -139,7 +112,7 @@ export class TransformWorkflow {
     const current = this.pages.transform({ requestId: request.id });
 
     if (transformInactive(current, eventId))
-      throw new StudyError('cancelled', 'Page generation is no longer active');
+      throw new StudyError('cancelled', 'Page generation request is inactive');
 
     if (request.studyNotes) return this.pages.notes().studyNotesContext({ requestId: request.id });
 
@@ -154,11 +127,11 @@ export class TransformWorkflow {
     signal: AbortSignal
   ): Promise<TransformPublication> {
     const context = await this.context(request, event.eventId);
-    const catalog = new EvidenceCatalog<CitationReference>();
+    const catalog = createEvidenceCatalog<CitationReference>([]);
 
     for (const input of context.inputs)
       for (const [index, excerpt] of input.excerpts.entries())
-        catalog.add({
+        catalog.addDocument({
           key: `${selectionReferenceKey(input.input)}:${index}`,
           name: input.name,
           reference: {
@@ -171,7 +144,7 @@ export class TransformWorkflow {
         });
 
     for (const message of context.messages)
-      catalog.add({
+      catalog.addDocument({
         key: `message:${message.versionId}`,
         name: `${message.role} ${message.messageId}`,
         reference: {
@@ -191,7 +164,7 @@ export class TransformWorkflow {
     );
 
     if (transformInactive(this.pages.transform({ requestId: request.id }), event.eventId))
-      throw new StudyError('cancelled', 'Page generation is no longer active');
+      throw new StudyError('cancelled', 'Page generation request is inactive');
 
     try {
       const result = canonicalPageTransformOutput(output, editTarget?.document?.blocks);

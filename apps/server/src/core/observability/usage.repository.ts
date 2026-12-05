@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { aiUsage, sql } from '@study/db';
-import type { SQL } from '@study/db';
 
 import { DatabaseService } from '../database/database.service.ts';
+import { aiUsage, sql } from '../database/index.ts';
+import type { SQL } from '../database/index.ts';
 import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usage.ts';
 
 type TotalsRow = { [K in keyof UsageTotals]: bigint | number | null };
@@ -17,16 +17,20 @@ const totalsColumns = sql`
   COUNT(DISTINCT ${aiUsage.runId}) AS runs,
   COALESCE(SUM(${aiUsage.incomplete}), 0) AS incomplete`;
 
-const totals = (row: TotalsRow | undefined): UsageTotals => ({
-  input: Number(row?.input ?? 0),
-  cacheRead: Number(row?.cacheRead ?? 0),
-  cacheWrite: Number(row?.cacheWrite ?? 0),
-  output: Number(row?.output ?? 0),
-  reasoning: Number(row?.reasoning ?? 0),
-  requests: Number(row?.requests ?? 0),
-  runs: Number(row?.runs ?? 0),
-  incomplete: Number(row?.incomplete ?? 0)
-});
+function totals(row: TotalsRow | undefined): UsageTotals {
+  const count = (metric: keyof UsageTotals) => Number(row?.[metric] ?? 0);
+
+  return {
+    input: count('input'),
+    cacheRead: count('cacheRead'),
+    cacheWrite: count('cacheWrite'),
+    output: count('output'),
+    reasoning: count('reasoning'),
+    requests: count('requests'),
+    runs: count('runs'),
+    incomplete: count('incomplete')
+  };
+}
 
 /** Durable provider token accounting in the `ai_usage` table. */
 @Injectable()

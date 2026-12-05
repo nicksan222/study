@@ -15,6 +15,7 @@ import type { WorkflowEngineModuleOptions } from './workflow-engine.module-defin
 import { WorkflowFailuresService } from './workflow-failures.service.ts';
 import { WorkflowRetirementRepository } from './workflow-retirement.repository.ts';
 import { WorkflowRetirementService } from './workflow-retirement.service.ts';
+import { WorkflowSchedulesRepository } from './workflow-schedules.repository.ts';
 
 /**
  * Durable workflows on the application database. `@Workflow()` classes are providers of their
@@ -34,6 +35,7 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
   ],
   providers: [
     SqliteWorkflowStore,
+    WorkflowSchedulesRepository,
     AgentProgressRepository,
     WorkflowRetirementRepository,
     WorkflowControlService,
@@ -49,3 +51,8 @@ import { WorkflowRetirementService } from './workflow-retirement.service.ts';
   ]
 })
 export class WorkflowEngineModule extends ConfigurableWorkflowEngineModule {}
+
+export { exhausted, outcome, settled, unavailable } from './step-outcome.ts';
+export type { StepOutcome } from './step-outcome.ts';
+
+export { executionStatus } from './execution-status.ts';

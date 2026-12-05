@@ -105,41 +105,52 @@ function usePageDeletionCopy(model: Model) {
   return { label, title, description, confirmation };
 }
 
-function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
-  const [mode, setMode] = useState<'item' | 'version'>();
-  const [versionId, setVersionId] = useState<PageVersionId>();
-  const pagination = useCursorWindow<PageVersionId>(String(page.id));
+function usePageVersionHistory(pageId: PageSummary['id'], enabled: boolean) {
+  const pagination = useCursorWindow<PageVersionId>(String(pageId));
   const historyQuery = useQuery(
     orpc.pages.versions.queryOptions({
-      input:
-        mode === 'version'
-          ? { pageId: page.id, limit: pagination.limit, cursor: pagination.cursor }
-          : skipToken
+      input: enabled ? { pageId, limit: pagination.limit, cursor: pagination.cursor } : skipToken
     })
   );
-  const history = {
+
+  useCursorRecovery(pagination, historyQuery.error);
+
+  return {
     ...historyQuery,
     hasNextPage: !!historyQuery.data?.nextCursor,
     pagination,
     isFetchingNextPage: historyQuery.isFetching,
     fetchNextPage: () => pagination.more(historyQuery.data?.nextCursor)
   };
+}
 
-  useCursorRecovery(pagination, historyQuery.error);
+function usePageDeletionPreview(
+  pageId: PageSummary['id'],
+  mode: 'item' | 'version' | undefined,
+  versionId: PageVersionId | undefined
+) {
   const whole = useQuery(
     orpc.pages.previewDeletion.queryOptions({
-      input: mode === 'item' ? { id: page.id } : skipToken
+      input: mode === 'item' ? { id: pageId } : skipToken
     })
   );
   const exact = useQuery(
     orpc.pages.previewHistory.queryOptions({
       input:
         mode === 'version' && versionId !== undefined
-          ? { pageId: page.id, keepLatest: 1, versionId }
+          ? { pageId, keepLatest: 1, versionId }
           : skipToken
     })
   );
-  const preview = mode === 'item' ? whole : exact;
+
+  return mode === 'item' ? whole : exact;
+}
+
+function usePageNotebookDeletion(page: PageSummary, onDeleted?: () => void) {
+  const [mode, setMode] = useState<'item' | 'version'>();
+  const [versionId, setVersionId] = useState<PageVersionId>();
+  const history = usePageVersionHistory(page.id, mode === 'version');
+  const preview = usePageDeletionPreview(page.id, mode, versionId);
   const remove = useMutation({
     mutationFn: async () => {
       const token = preview.data?.token;

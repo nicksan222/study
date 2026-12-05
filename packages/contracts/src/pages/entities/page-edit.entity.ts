@@ -13,7 +13,7 @@ export const editOutcomeSchema = z.object({
 
 export type EditOutcome = z.infer<typeof editOutcomeSchema>;
 
-export const createGeneratedOutcomeSchema = z.object({
+const createGeneratedOutcomeSchema = z.object({
   pageId: pageIdSchema,
   version: versionSchema,
   replayed: z.boolean()

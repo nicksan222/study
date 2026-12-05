@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { materialVersionIdSchema } from '../ids.ts';
 import { materialContentInputSchema } from '../materials/entities/material-content.entity.ts';
-import { materialGenerationSnapshotSchema } from '../materials/entities/material-generation.entity.ts';
 import { materialKindSchema } from '../materials/entities/material.entity.ts';
 
 export const materialNoveltyItemSchema = z.object({
@@ -56,34 +55,5 @@ export const materialGenerationPlanInputSchema = z.object({
 
 export const materialNoveltyReviewInputSchema = z.object({
   history: materialGenerationHistorySchema,
-  candidate: materialContentInputSchema
-});
-
-/** Procedure receipts retain references rather than readable historical exercise bodies. */
-export const materialGenerationProcedureInputSchema = z.object({
-  request: materialGenerationSnapshotSchema,
-  generationEventId: z.string().min(1)
-});
-
-export const materialGenerationHistoryInputSchema = z.object({ requestId: z.string().min(1) });
-
-export const materialGenerationPlanProcedureInputSchema = z.object({
-  ...materialGenerationProcedureInputSchema.shape,
-  prompt: z.string().max(101000),
-  history: materialGenerationHistoryReferencesSchema
-});
-
-export const materialGenerationCandidateInputSchema = z.object({
-  ...materialGenerationProcedureInputSchema.shape,
-  prompt: z.string(),
-  plan: materialGenerationPlanSchema,
-  history: materialGenerationHistoryReferencesSchema,
-  feedback: z.string(),
-  scope: z.string().min(1)
-});
-
-export const materialNoveltyProcedureInputSchema = z.object({
-  ...materialGenerationProcedureInputSchema.shape,
-  history: materialGenerationHistoryReferencesSchema,
   candidate: materialContentInputSchema
 });

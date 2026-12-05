@@ -10,6 +10,8 @@ import type {
   QuestionVersionInput,
   VersionId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   citations,
@@ -27,12 +29,9 @@ import {
   notes,
   sql,
   workflow_instances,
-  workflow_retired_correlations,
   workflowEvents
-} from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
-import { activeMessageCondition } from './notes.repository.ts';
+} from '../core/database/index.ts';
+import { activeMessageCondition, noteDeleting } from './notes.repository.ts';
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -147,7 +146,7 @@ export class NoteAuthoringRepository {
       .where(and(eq(messages.id, input.messageId), activeMessageCondition()))
       .get();
 
-    if (row?.role !== 'user' || row.format !== 'text' || this.isDeleting(tx, row.note_id))
+    if (row?.role !== 'user' || row.format !== 'text' || noteDeleting(tx, row.note_id))
       return undefined;
 
     const version = this.version(tx, input.expectedActiveVersionId);
@@ -395,37 +394,12 @@ export class NoteAuthoringRepository {
       .map((row) => row.anchor);
   }
 
-  generationRetired(tx: Transaction, requestId: string): boolean {
-    return (
-      tx.orm
-        .select({ id: workflow_retired_correlations.correlation_id })
-        .from(workflow_retired_correlations)
-        .where(
-          and(
-            eq(workflow_retired_correlations.correlation_id, requestId),
-            eq(workflow_retired_correlations.event_type, 'NoteGenerationRequested')
-          )
-        )
-        .get() !== undefined
-    );
-  }
-
   messageVersion(tx: Transaction, id: VersionId): VersionRow | undefined {
     return this.version(tx, id);
   }
 
   private version(tx: Transaction, id: VersionId): VersionRow | undefined {
     return tx.orm.select().from(message_versions).where(eq(message_versions.id, id)).get();
-  }
-
-  isDeleting(tx: Transaction, noteId: NoteId): boolean {
-    return (
-      tx.orm
-        .select({ id: note_deletions.note_id })
-        .from(note_deletions)
-        .where(eq(note_deletions.note_id, noteId))
-        .get() !== undefined
-    );
   }
 
   /** A question whose active version is an answer based on the asked version. */

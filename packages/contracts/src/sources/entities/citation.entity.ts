@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { sourceIdSchema } from '../../ids.ts';
 import { anchorSchema } from './document.entity.ts';
 
-export const sourceCitationSchema = z.object({
+const sourceCitationSchema = z.object({
   marker: z.int(),
   sourceId: sourceIdSchema.nullable(),
   sourceName: z.string(),

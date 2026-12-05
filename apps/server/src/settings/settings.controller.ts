@@ -15,11 +15,15 @@ import type {
 
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
+import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
 
 @Contract('settings')
 export class SettingsController implements ContractImplementation<'settings'> {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    private readonly models: ModelSettingsService
+  ) {}
 
   voiceSettings() {
     return this.settings.voiceSettings();
@@ -30,27 +34,27 @@ export class SettingsController implements ContractImplementation<'settings'> {
   }
 
   saveModelTier(input: SaveModelTierInput) {
-    return this.settings.saveModelTier(input);
+    return this.models.saveModelTier(input);
   }
 
   modelUpdates() {
-    return this.settings.modelUpdates();
+    return this.models.modelUpdates();
   }
 
   modelCatalog() {
-    return this.settings.modelCatalog();
+    return this.models.modelCatalog();
   }
 
   refreshModelCatalog() {
-    return this.settings.refreshModelCatalog();
+    return this.models.refreshModelCatalog();
   }
 
   applyModelUpdate(input: ModelUpdate) {
-    return this.settings.applyModelUpdate(input);
+    return this.models.applyModelUpdate(input);
   }
 
   dismissModelUpdate(input: ModelUpdate) {
-    return this.settings.dismissModelUpdate(input);
+    return this.models.dismissModelUpdate(input);
   }
 
   usage(input: UsageQuery) {
@@ -102,7 +106,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
   }
 
   llmSettings() {
-    return this.settings.llmSettings();
+    return this.models.llmSettings();
   }
 
   reviewSettings() {
@@ -114,7 +118,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
   }
 
   saveLlmSettings(input: LlmSettings) {
-    return this.settings.saveLlmSettings(input);
+    return this.models.saveLlmSettings(input);
   }
 
   saveReviewSettings(input: ReviewSettings) {

@@ -1,4 +1,4 @@
-import type { Db } from '@study/db';
+import type { Db } from '@study/server/testing/seed';
 
 import type { SeedSummary } from '../types.ts';
 import type { ProjectDefinition, SeedHarness } from './scope.ts';

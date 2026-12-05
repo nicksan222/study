@@ -1,18 +1,18 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { errorKindSchema, StudyError } from '@study/contracts';
 
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
-import { MaterialsService } from '../materials.service.ts';
+import { MaterialRetirementService } from '../material-retirement.service.ts';
 
 /** Stops every run that carried pruned versions' content, then settles the prune. */
 @StartsOn('MaterialHistoryPruneRequested', { subscription: 'materials/history' })
 @Workflow('materials.history')
-export class MaterialHistoryWorkflow {
+export class MaterialHistoryWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
-    private readonly materials: MaterialsService,
+    private readonly retirement: MaterialRetirementService,
     private readonly control: WorkflowControlService
   ) {}
 
@@ -23,7 +23,7 @@ export class MaterialHistoryWorkflow {
 
     try {
       const executions = await ctx.step('retire', () =>
-        this.materials.materialHistoryExecutions(operationId)
+        this.retirement.materialHistoryExecutions(operationId)
       );
 
       await ctx.step('terminate', async () => {
@@ -35,13 +35,13 @@ export class MaterialHistoryWorkflow {
         );
       });
       await ctx.step('finish', () => {
-        this.materials.finishMaterialHistory({ operationId, attempt });
+        this.retirement.finishMaterialHistory({ operationId, attempt });
       });
     } catch (error) {
       const kind = error instanceof StudyError ? errorKindSchema.parse(error.kind) : 'internal';
 
       await ctx.step('fail', () => {
-        this.materials.failMaterialHistory({ operationId, attempt, errorKind: kind });
+        this.retirement.failMaterialHistory({ operationId, attempt, errorKind: kind });
       });
     }
   }

@@ -185,7 +185,6 @@ JavaScript package or Cargo build.
 - The desktop app’s OS application data directory contains `study.sqlite` and `diagnostics.log`.
 - Explicitly installed dictation assets live beside the selected database in `<database>.voice/ready`.
   Removing Voice deletes those downloadable assets; drafts and settings remain in SQLite.
-- Existing caches from retired local-model implementations are not imported or used.
 
 The Linux native development launcher selects `target/dev-data`. The browser development
 database defaults to `target/web/study.sqlite`. The `seed` script replaces the selected browser
@@ -193,8 +192,7 @@ development database. Stop Study and point `STUDY_DATABASE` at a disposable path
 
 ## Captures of the app
 
-The website’s older stills and clips are retained as recorded examples. For current UI changes,
-use the browser inspection and visual-reference workflows below.
+Use the browser inspection and visual-reference workflows for current UI changes.
 
 ## The agent team
 
@@ -302,27 +300,29 @@ inclusion in Study, as defined in the Apache-2.0 license, is dual licensed under
 [Apache 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), without any additional terms or
 conditions.
 
-The server in `apps/server` is a NestJS application with entry `src/main.ts`. Features live in
-`src/<feature>/` as a module, controller, service and repository; shared infrastructure lives in
-`src/core/`. The server uses Drizzle with schema modules in `packages/db/src/schema`.
-Run `bun gen` after changing the schema and `bun gen:check` to check drift.
-`packages/contracts` owns the typed oRPC contracts and Zod schemas. The shared desktop
-and browser client calls the feature controllers through those contracts, using TanStack Query
-and the oRPC utilities in `apps/client/src/lib/api`. Files are generated with `nest generate`;
-the NestJS architecture is recorded in [NestJS application server](../doc/adr/nestjs-application-server.md).
+## Application architecture
 
-`@study/db` exports `Db` and the schema; it contains no business rules. Behavior lives in feature
-services, with a sibling `.spec.ts` beside the file under test and whole-application tests in
-`apps/server/test`. Tests use fresh SQLite databases and actual services. `apps/server/src/main.ts`
-starts and stops the server process. The app is local only; ChatGPT provider sign-in is retained.
+The NestJS application in `apps/server` runs on Bun. Each feature has a module,
+controller, service and private repository under `src/<feature>`. Shared infrastructure
+lives in `src/core`; Drizzle schema, migrations and connection code live in
+`src/core/database`. Run `bun gen` after changing the schema, `bun gen:check` to check
+generated files, and `bun run --filter @study/server test:database` for focused database
+coverage.
 
-Tests import `test` from `@study/testing` and request native assertions as callback
-fixtures. Real server cases register with `test.server.stable`; pure logic uses
-`test.unit.stable`. `node:assert` imports are forbidden. `bun run server:test`
-runs the server and package suites; `bun run quality:test` runs lint, development,
-desktop permission, and shared runner tests. Server fixtures use Vitest lifecycle
-hooks to close resources before deleting SQLite files. Test-runner imports stay out
-of production modules.
+`packages/contracts` owns the oRPC contracts and Zod schemas. The shared desktop and
+browser client uses TanStack Query and oRPC utilities from `apps/client/src/lib/api`.
+Generate server files with the Nest CLI. See [NestJS application server](../doc/adr/nestjs-application-server.md).
+
+Feature service specs live beside the code under test. RPC `.controller.e2e-spec.ts` files live
+beside their controllers and use real HTTP transport, isolated SQLite and Nest providers.
+Shared testing fixtures live in `apps/server/test/testing`.
+
+Feature specs use Vitest and compile providers with `Test.createTestingModule()`.
+`createTestApp()` builds the real application for RPC and workflow tests, with a
+fresh SQLite file. The database suites use the shared `@study/testing` fixtures.
+`bun run server:test` runs the server suites; `bun run quality:test` runs the tooling
+and shared runner suites. Lifecycle hooks close connections before removing test
+files.
 
 Run `bun run integrations:e2e` with Docker available to run the real provider tests.
 The launcher prepares one shared disposable environment and invokes Vitest once.
@@ -587,8 +587,7 @@ test.unit.stable('browser host capabilities are explicit', async ({ mock, expect
 
 `vi` is a callback fixture for native clock and inspection utilities. Browser tests use `test.browser.stable` through the same public
 import and receive native Playwright assertions, page, screenshot and accessibility fixtures.
-Their `rpc.client` and `rpc.runPromise` support setup and checks against the page’s real server;
-the client scope closes before the server is released. The `test` namespace is reserved for registration, classification, suites and hooks; Oxlint rejects runtime helpers and opaque context spreads.
+Their `rpc.client` supports setup and checks against the page’s real server. The `test` namespace is reserved for registration, classification, suites and hooks; Oxlint rejects runtime helpers and opaque context spreads.
 
 TypeScript narrowing assertions require an explicitly typed local binding: request `{ assert: assertions }` and declare `const assert: test.Assert = assertions;`. Ordinary `expect` assertions need no extra annotation. Test helpers accept the utilities they need through explicit parameters typed with `Pick<test.unit.Context, ...>`.
 
@@ -608,26 +607,25 @@ test.unit.stable.for(['english', 'italian'] as const)(
 );
 ```
 
-| Fixture       | Prepared resources                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction.  |
-| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                    |
-| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.                |
-| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.    |
-| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                   |
-| `db`          | One isolated SQLite connection, opened only when requested.                                        |
-| `databases`   | An owned factory for tests requiring several independent databases or migration inputs.            |
-| `server`      | Real application, store and bound Effect service runtime; workers start explicitly.                |
-| Server `rpc`  | Real HTTP endpoint and scoped client, sharing the requested server; `reopen()` preserves its data. |
-| Browser `rpc` | Typed client and `runPromise`, connected to the same isolated server used by the browser page.     |
+| Fixture       | Prepared resources                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| `react`       | Component/hook rendering, memory router context, localization, UI providers and user interaction. |
+| Client `rpc`  | Schema-validated `given`, `handle` and `update`; unplanned calls fail teardown.                   |
+| Client `page` | Real app routes with explicit empty-workspace snapshots and owned router histories.               |
+| `mock`        | Scoped runtime module mocks and spies, with automatic restoration and isolated subject imports.   |
+| `assistant`   | Fresh chat RPC handlers, message fixtures and owned asynchronous page rendering.                  |
+| `db`          | One isolated SQLite connection, opened only when requested.                                       |
+| `databases`   | An owned factory for tests requiring several independent databases or migration inputs.           |
+| `server`      | Real NestJS application and its service providers, backed by isolated SQLite.                     |
+| Server `rpc`  | Typed client on the app’s real HTTP endpoint.                                                     |
+| Browser `rpc` | Typed client connected to the same isolated server used by the browser page.                      |
 
 Stable, regression, migration and characterization classifications share the prepared
 runner: `test.server.regression({ regression: 'evidence_integrity' })(name, callback)` receives
 the same fixtures. Keep catalog metadata literal. For a localized React case, use
 `test.unit.stable.extend('locale', 'italian')(name, callback)`.
 
-Request `runTestEffect` for scoped Effect execution and `observeUntil` for observable
-state. `pollUntil` is reserved for external engines without subscriptions and needs
+Request `observeUntil` for observable state. `pollUntil` is reserved for external engines without subscriptions and needs
 an explicit observation budget. Process and temporary-resource helpers register ownership
 with the native runner; fixture implementations and standalone scripts retain internal
 facets for composing their owners.
@@ -636,7 +634,7 @@ Oxlint requires the public namespace in ordinary tests, keeps classifications vi
 rejects direct assertion/helper imports, and prevents manual database/application
 construction and local setup wrappers. The narrow fixture-lifecycle tests exercise the
 constructors themselves. Domain database tests use their own runner environment so merely
-loading a test never configures server workflow schema. Native RPC and browser checks use
+loading a test never configures server workflow schema. oRPC and browser checks use
 real services and isolated data.
 
 Generic mechanisms live in `packages/testing`; database, protocol and application

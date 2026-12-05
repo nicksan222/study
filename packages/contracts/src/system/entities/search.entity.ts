@@ -32,7 +32,7 @@ const materialSearchTargetSchema = z.object({
   materialKind: materialKindSchema
 });
 
-export const searchTargetSchema = z.union([
+const searchTargetSchema = z.union([
   projectSearchTargetSchema,
   noteSearchTargetSchema,
   z.object({ type: z.literal('page'), pageId: pageIdSchema }),
@@ -50,9 +50,7 @@ export const searchTargetSchema = z.union([
   })
 ]);
 
-export type SearchTarget = z.infer<typeof searchTargetSchema>;
-
-export const searchHitSchema = z.object({
+const searchHitSchema = z.object({
   kind: z.enum(['project', 'note', 'message', 'source', 'material', 'page', 'question']),
   title: z.string(),
   at: z.bigint(),

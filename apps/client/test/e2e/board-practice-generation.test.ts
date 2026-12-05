@@ -61,7 +61,7 @@ async function membraneTransport(rpc: Rpc, study: test.browser.Context['study'])
 test.browser.stable(
   'Board practice generate',
   async ({ page, rpc, study, sourcePeer, expect, expectScreenshot }) => {
-    study.notes.connect();
+    await study.notes.connect();
     const project = await rpc.client.projects.create({ name: 'Biology' });
 
     await rpc.ago(120 * minute, () =>

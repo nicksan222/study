@@ -31,8 +31,6 @@ type Entries = {
   }[keyof Inputs[F] & string];
 }[keyof Inputs & string];
 
-export type RpcTag = Entries['tag'];
-
 /** Fixed outputs by tag; any unplanned call fails. */
 export type RpcFixtureValues = { readonly [E in Entries as E['tag']]?: E['output'] };
 
@@ -67,14 +65,15 @@ async function validated(path: readonly string[], value: unknown): Promise<unkno
 }
 
 /** A change stream that opens at once and stays silent until `signal` aborts. */
-function idle(signal: AbortSignal | undefined): AsyncIterable<never> {
+function idle(signal: AbortSignal | undefined): AsyncIterableIterator<never> {
   return {
-    [Symbol.asyncIterator]: () => ({
-      next: () =>
-        new Promise<never>((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-        })
-    })
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    next: () =>
+      new Promise<never>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })
   };
 }
 

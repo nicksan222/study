@@ -34,7 +34,7 @@ import { bunOperation, namespaceImport } from '../process-operations.ts';
 import { fixtureOwnerPath, testApiOwnerPath, testFile } from '../test-owners.ts';
 
 /** Application server specs run under the plain Vitest runner with their own fixtures. */
-const applicationServerSpec = /\/apps\/server\/(?:src\/.+\.spec|test\/[^/]+\.e2e-spec)\.ts$/;
+const applicationServerSpec = /\/apps\/server\/(?:src\/.+\.(?:e2e-)?spec|test\/app\.e2e-spec)\.ts$/;
 
 function importedCall(context: any, node: any, source: RegExp, name: string): boolean {
   const value = resolveValue(context, node);
@@ -136,12 +136,18 @@ function directTestBody(context: any, node: any): boolean {
 function disposableFixture(context: any, node: any): boolean {
   const value = importedValue(context, node);
 
-  return Boolean(
-    value?.name === 'createTestDatabase' ||
-    ['createServerFixture', 'createServerTest'].includes(value?.name ?? '') ||
-    (value?.source === '@study/db' && value.name === 'Db.open') ||
-    (value?.source?.includes('server') && value.name === 'App.open')
+  if (!value) return false;
+
+  return (
+    ['createTestDatabase', 'createServerFixture', 'createServerTest'].includes(value.name) ||
+    (value.name === 'App.open' && value.source.includes('server'))
   );
+}
+
+function directDatabaseOpen(context: any, node: any): boolean {
+  const value = importedValue(context, node);
+
+  return value?.name === 'Db.open' && /\/core\/database\/(?:db|index)\.ts$/.test(value.source);
 }
 
 function directTestFixtureApi(context: any, node: any): boolean {
@@ -187,7 +193,8 @@ function checkEdge(context: any, node: any, edge: Edge): void {
   if (
     !test &&
     path.includes('/src/') &&
-    /^@study\/(?:contracts\/(?:react\/)?testing|server\/testing|db\/testing)$/.test(source)
+    (/^@study\/(?:contracts\/(?:react\/)?testing|server\/testing(?:\/.*)?)$/.test(source) ||
+      /(?:^|\/)test-database\.ts$/.test(source))
   )
     context.report({ node, messageId: 'fixtureImport' });
 
@@ -200,6 +207,9 @@ function checkEdge(context: any, node: any, edge: Edge): void {
 /** Tests outside the API owners reach rendering and private fixtures through callback fixtures. */
 function checkTestFixtureEdge(context: any, node: any, edge: Edge, source: string): void {
   if (!edge.actualTest || edge.apiOwner) return;
+
+  if (source === '@study/server/testing/seed' && edge.path.includes('/tooling/scripts/seed/'))
+    return;
 
   if (clientApiSpec.test(edge.path)) {
     if (/^(?:@testing-library\/(?:react|dom|user-event))$/.test(source))
@@ -284,7 +294,9 @@ function checkTestCall(context: any, node: any, fixtureOwner: boolean): void {
 
   if (
     !fixtureOwner &&
-    (disposableFixture(context, node.callee) || directTestFixtureApi(context, node.callee))
+    (directDatabaseOpen(context, node.callee) ||
+      disposableFixture(context, node.callee) ||
+      directTestFixtureApi(context, node.callee))
   )
     context.report({ node, messageId: 'fixtureAcquisition' });
 

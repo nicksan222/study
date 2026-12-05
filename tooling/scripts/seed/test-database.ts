@@ -1,4 +1,4 @@
-import { Db } from '@study/db';
+import { Db } from '@study/server/testing/seed';
 import type { test } from '@study/testing';
 
 /** A database path in its own scoped directory; nothing else lives beside it. */

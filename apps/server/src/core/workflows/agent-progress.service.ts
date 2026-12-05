@@ -82,7 +82,7 @@ export class AgentProgressService implements OnApplicationBootstrap {
         Number(row.attempt) !== owner.attempt ||
         row.status !== 'running'
       )
-        throw new StudyError('cancelled', 'Agent progress is no longer active');
+        throw new StudyError('cancelled', 'Agent progress attempt is inactive');
 
       this.runs.update(tx, row, event, value.phase, now);
     });

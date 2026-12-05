@@ -1,6 +1,5 @@
 const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
   contracts: ['react', 'testing', 'react/testing'],
-  db: ['testing', 'schema-builder'],
   icons: [],
   integrations: [],
   localization: [],
@@ -20,7 +19,7 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
 };
 
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
-  server: ['testing'],
+  server: ['testing', 'testing/control', 'testing/seed', 'theme-css'],
   client: [],
   tooling: ['development/rpc-proxy']
 };
@@ -109,7 +108,9 @@ export function packageExportIssues(path: string, exportsValue: unknown): string
         key,
         target,
         allowed,
-        path === 'apps/server' && key === './testing' ? './test/testing/' : scope.sourcePrefix
+        path === 'apps/server' && key.startsWith('./testing')
+          ? './test/testing/'
+          : scope.sourcePrefix
       )
     );
 

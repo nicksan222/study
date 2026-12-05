@@ -1,4 +1,4 @@
-import { sql } from '@study/db';
+import { sql } from '@study/server/testing/seed';
 import { test } from '@study/testing';
 
 import { code, paragraph, textSource } from './builders/content.ts';

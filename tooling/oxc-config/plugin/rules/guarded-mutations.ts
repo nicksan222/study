@@ -7,11 +7,11 @@
  * │ Missing predicates and recognized tautologies fail; targeted upserts are allowed.        │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { sql } from '@study/db';                                                       │
+ * │   import { sql } from '../core/database/index.ts';                                       │
  * │   sql`DELETE FROM notes WHERE id = ${id}`;                                               │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import { sql } from '@study/db';                                                       │
+ * │   import { sql } from '../core/database/index.ts';                                       │
  * │   sql`DELETE FROM notes WHERE 1 = 1`;                                                    │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

@@ -1,18 +1,23 @@
 import { Workflow } from '@nestjs/workflows';
-import type { WorkflowContext } from '@nestjs/workflows';
+import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 
 import { AgentRunner } from '../../core/ai/agent-runner.service.ts';
 import { eventOf, StartsOn } from '../../core/outbox/outbox.decorators.ts';
 import type { OutboxEventOf, OutboxInput } from '../../core/outbox/outbox.decorators.ts';
+import {
+  exhausted,
+  outcome,
+  settled,
+  unavailable
+} from '../../core/workflows/workflow-engine.module.ts';
 import { SectionTitleAgent } from '../agents/section-title.agent.ts';
 import { SectionTitlesService } from '../section-titles.service.ts';
-import { exhausted, outcome, settled, unavailable } from './support/step-outcome.ts';
 
 /** Names a notebook section and records the name against the exact version it describes. */
 @StartsOn('NoteSectionTitleRequested', { subscription: 'notes/section-title' })
 @Workflow('notes.section-title')
-export class SectionTitleWorkflow {
+export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly sections: SectionTitlesService,
     private readonly agents: AgentRunner

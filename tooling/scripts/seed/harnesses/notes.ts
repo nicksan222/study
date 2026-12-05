@@ -1,5 +1,11 @@
 import type { MaterialId, SourceId, PageId } from '@study/contracts';
-import { notes, project_notes, note_sources, note_pages, note_materials } from '@study/db';
+import {
+  notes,
+  project_notes,
+  note_sources,
+  note_pages,
+  note_materials
+} from '@study/server/testing/seed';
 
 import type { Exchange } from '../types.ts';
 import { createMessages } from './messages.ts';

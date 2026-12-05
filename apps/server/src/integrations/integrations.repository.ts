@@ -9,6 +9,8 @@ import type {
   PageId,
   SourceId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   desc,
@@ -19,9 +21,7 @@ import {
   integration_imports,
   integration_receipts,
   projects
-} from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
+} from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 
 /** A staged note with the fingerprint of its original bytes. */

@@ -18,6 +18,8 @@ import { parseStored } from '../core/workflows/schema-json.service.ts';
 import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import type { ReplyRequestRow, RunContextRow } from './note-authoring.repository.ts';
+import { generationRetired } from './notes.repository.ts';
+import { noteDeleting } from './notes.repository.ts';
 import { noteExcerpt } from './support/excerpt.ts';
 
 /** Lists notes with their background activity, and checks that a backup holds valid note records. */
@@ -33,7 +35,7 @@ export class NoteOverviewService implements BackupHooks {
   /** A page of the note's unfinished background work, newest first. */
   noteWork(input: NoteWorkInput): NoteWorkPage {
     return this.database.read((tx) => {
-      if (!this.repository.note(tx, input.noteId) || this.repository.isDeleting(tx, input.noteId))
+      if (!this.repository.note(tx, input.noteId) || noteDeleting(tx, input.noteId))
         throw new StudyError('not_found', 'Note is unavailable');
 
       const rows = this.repository.workItems(tx, input.noteId, input.limit, input.before);
@@ -73,7 +75,7 @@ export class NoteOverviewService implements BackupHooks {
       throw new StudyError('invalid_input', 'Backup requires completed note cleanup');
 
     for (const selection of this.repository.selections(tx))
-      selectionTargetsSchema.parse(JSON.parse(selection));
+      parseStored(selectionTargetsSchema, selection);
 
     for (const row of this.repository.runContexts(tx))
       this.validateCapture(tx, row, requireRetired);
@@ -99,7 +101,7 @@ export class NoteOverviewService implements BackupHooks {
     )
       throw new StudyError('invalid_input', 'Backup capture identity is invalid');
 
-    if (requireRetired && !this.repository.generationRetired(tx, row.request_id))
+    if (requireRetired && !generationRetired(tx, row.request_id))
       throw new StudyError('invalid_input', 'Backup contains actionable note capture');
   }
 

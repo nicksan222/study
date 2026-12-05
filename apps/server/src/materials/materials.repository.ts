@@ -1,10 +1,10 @@
 /** @file Binds material persistence to one transaction and reads the workflow runs a request owns. */
 
 import { Injectable } from '@nestjs/common';
-import { and, eq, sql, workflow_instances } from '@study/db';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { and, eq, sql, workflow_instances } from '../core/database/index.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import { MaterialBackupStore } from './material-backup.repository.ts';
 import { makeMaterialCitationsStore } from './material-citations.repository.ts';

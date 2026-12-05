@@ -18,12 +18,14 @@ export const edges = [orpc, noteSchema];`,
       'apps/client/src/pages/notes/server.tsx': "export * from '@study/server/testing';",
       'apps/client/src/pages/notes/factory.tsx':
         "import { createStudyClient } from '@study/contracts';\nexport const edges = [createStudyClient];",
+      'apps/client/src/pages/notes/link.tsx': "import { createStudyLink } from '@study/contracts';",
       'apps/client/src/pages/notes/relative.tsx': "export * from '../../../../server/src/rpc.ts';",
       'apps/client/src/pages/notes/reach.tsx': "export * from '../../../../server/src/main.ts';"
     });
 
     expect(paths).toEqual([
       'apps/client/src/pages/notes/factory.tsx',
+      'apps/client/src/pages/notes/link.tsx',
       'apps/client/src/pages/notes/orpc.tsx',
       'apps/client/src/pages/notes/reach.tsx',
       'apps/client/src/pages/notes/relative.tsx',

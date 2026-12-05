@@ -42,10 +42,14 @@ import type { BackupHooks } from '../core/backups/backup-participant.decorator.t
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import { jsonDigest } from '../core/workflows/schema-json.service.ts';
+import { MaterialRetirementService } from '../materials/materials.module.ts';
+import type { MaterialLearningParticipant } from '../materials/materials.module.ts';
 import { MaterialsService } from '../materials/materials.service.ts';
-import type { MaterialLearningParticipant } from '../materials/materials.service.ts';
 import { SettingsService } from '../settings/settings.service.ts';
-import { impactToken, LearningRepository } from './learning.repository.ts';
+import { LearningReviewRepository } from './learning-review.repository.ts';
+import { LearningRepository } from './learning.repository.ts';
+import { PracticeRepository } from './practice.repository.ts';
 
 export interface SubmittedAnswer {
   readonly attemptId: QuizAttemptId;
@@ -77,17 +81,20 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: LearningRepository,
+    private readonly practiceSlots: PracticeRepository,
+    private readonly reviews: LearningReviewRepository,
     private readonly outbox: OutboxService,
     private readonly materials: MaterialsService,
+    private readonly retirement: MaterialRetirementService,
     private readonly settings: SettingsService
   ) {}
 
   onModuleInit(): void {
-    this.materials.registerLearningParticipant(this);
+    this.retirement.registerLearningParticipant(this);
   }
 
   validateBackup(tx: Transaction): boolean {
-    this.repository.validateSlots(tx);
+    this.practiceSlots.validateSlots(tx);
 
     return true;
   }
@@ -95,14 +102,14 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
   // Practice
 
   practice(input: PracticeInput): Practice {
-    return this.database.read((tx) => this.repository.practice(tx, input.projectId));
+    return this.database.read((tx) => this.practiceSlots.practice(tx, input.projectId));
   }
 
   startPractice(input: StartPracticeInput): Practice {
     return this.database.transaction(changes, (tx) => {
       this.materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
-      const ids = this.repository.startPractice(tx, input.projectId, input.inputs);
-      const result = this.repository.practice(tx, input.projectId);
+      const ids = this.practiceSlots.startPractice(tx, input.projectId, input.inputs);
+      const result = this.practiceSlots.practice(tx, input.projectId);
 
       if (result.epoch !== null)
         for (const id of ids) this.requestSlot(tx, id, input.projectId, result.epoch);
@@ -113,23 +120,23 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   stopPractice(input: PracticeInput): Practice {
     return this.database.transaction(changes, (tx) => {
-      const current = this.repository.control(tx, input.projectId);
+      const current = this.practiceSlots.control(tx, input.projectId);
 
       if (current?.enabled) {
         this.materials.closeGenerationScopeInTransaction(tx, {
           scopeId: current.epoch,
           projectId: input.projectId
         });
-        this.repository.stopPractice(tx, input.projectId, current.epoch);
+        this.practiceSlots.stopPractice(tx, input.projectId, current.epoch);
       }
 
-      return this.repository.practice(tx, input.projectId);
+      return this.practiceSlots.practice(tx, input.projectId);
     });
   }
 
   answerPracticeQuestion(input: AnswerPracticeQuestionInput): QuizAttempt {
     return this.database.transaction(changes, (tx) => {
-      const result = this.repository.answerPractice(tx, input.slotId, input.answer);
+      const result = this.practiceSlots.answerPractice(tx, input.slotId, input.answer);
 
       if (result.slotId !== null) {
         if (input.answer.type === 'open')
@@ -144,7 +151,7 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   retryPracticeQuestion(input: RetryPracticeQuestionInput): PracticeSlot {
     return this.database.transaction(changes, (tx) => {
-      const { slot, requested } = this.repository.retryPractice(tx, input.slotId);
+      const { slot, requested } = this.practiceSlots.retryPractice(tx, input.slotId);
 
       if (requested)
         this.requestSlot(
@@ -166,13 +173,13 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   /** The slot while its practice session runs. */
   practiceSlot(slotId: string): PracticeSlot | null {
-    return this.database.read((tx) => this.repository.activeSlot(tx, slotId));
+    return this.database.read((tx) => this.practiceSlots.activeSlot(tx, slotId));
   }
 
   /** Starts the attempt for a slot's published question; null when the slot is gone or stopped. */
   publishPracticeSlot(input: PublishPracticeSlotInput): QuizAttempt | null {
     return this.database.transaction(changes, (tx) =>
-      this.repository.publishPractice(
+      this.practiceSlots.publishPractice(
         tx,
         input.slotId,
         input.versionId,
@@ -181,9 +188,9 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
     );
   }
 
-  /** Records a failed generation attempt on its slot; false when the attempt is no longer current. */
+  /** Records a failed generation attempt on its slot; false for an inactive attempt. */
   failPracticeSlot(input: PracticeSlotFailure): boolean {
-    return this.database.transaction(changes, (tx) => this.repository.failPractice(tx, input));
+    return this.database.transaction(changes, (tx) => this.practiceSlots.failPractice(tx, input));
   }
 
   // Quizzes
@@ -230,19 +237,19 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
 
   reviewCard(input: ReviewCardInput): ReviewedCard {
     return this.database.transaction(changes, (tx) =>
-      this.repository.reviewCard(tx, input.versionId, input.cardId, input.rating)
+      this.reviews.reviewCard(tx, input.versionId, input.cardId, input.rating)
     );
   }
 
   dueCards(input: DueCardsInput): DueCardsPage {
     return this.database.read((tx) =>
-      this.repository.dueCards(tx, { ...input, ...this.settings.reviewSettingsInTransaction(tx) })
+      this.reviews.dueCards(tx, { ...input, ...this.settings.reviewSettingsInTransaction(tx) })
     );
   }
 
   studySummary(input: StudySummaryInput): StudySummary {
     return this.database.read((tx) =>
-      this.repository.studySummary(
+      this.reviews.studySummary(
         tx,
         input.projectId,
         this.settings.reviewSettingsInTransaction(tx).newCardsPerDay
@@ -254,14 +261,12 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
     return this.database.read((tx) => {
       const { newCardsPerDay } = this.settings.reviewSettingsInTransaction(tx);
 
-      return input.materialIds.map((id) =>
-        this.repository.materialProgress(tx, id, newCardsPerDay)
-      );
+      return input.materialIds.map((id) => this.reviews.materialProgress(tx, id, newCardsPerDay));
     });
   }
 
   reviewHistory(input: ReviewHistoryInput): ReviewHistoryPage {
-    return this.database.read((tx) => this.repository.reviewHistory(tx, input));
+    return this.database.read((tx) => this.reviews.reviewHistory(tx, input));
   }
 
   // Material retirement
@@ -329,7 +334,7 @@ export class LearningService implements OnModuleInit, BackupHooks, MaterialLearn
       depth: 0,
       attemptId,
       questionId,
-      answerHash: impactToken([answer, eventId])
+      answerHash: jsonDigest([answer, eventId])
     });
   }
 }

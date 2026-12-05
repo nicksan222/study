@@ -5,7 +5,7 @@ import {
   source_snapshots,
   source_extraction_revisions,
   source_processing
-} from '@study/db';
+} from '@study/server/testing/seed';
 import { CryptoHasher } from 'bun';
 
 import type { SourceFixture } from '../types.ts';

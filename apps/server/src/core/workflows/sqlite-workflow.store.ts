@@ -26,6 +26,9 @@ import type {
   WorkflowWrite
 } from '@nestjs/workflows';
 import { rateWindowRoom, takeRateWindow } from '@nestjs/workflows/core';
+
+import { DatabaseService } from '../database/database.service.ts';
+import type { Transaction } from '../database/database.service.ts';
 import {
   and,
   asc,
@@ -39,18 +42,19 @@ import {
   workflow_instances,
   workflow_journal,
   workflow_rate_windows,
-  workflow_schedules,
   workflow_signals
-} from '@study/db';
-
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
+} from '../database/index.ts';
 import {
+  compare,
+  decode,
+  encode,
+  int,
   readRecord,
   workflowErrorSchema,
   workflowJournalEntrySchema,
   workflowWaitsSchema
 } from './workflow-records.ts';
+import { WorkflowSchedulesRepository } from './workflow-schedules.repository.ts';
 
 const runnable: WorkflowStatus[] = ['pending', 'running', 'suspended', 'compensating'];
 
@@ -60,30 +64,7 @@ const cancellable: WorkflowStatus[] = ['pending', 'running', 'suspended'];
 
 type InstanceRow = typeof workflow_instances.$inferSelect;
 
-type ScheduleRow = typeof workflow_schedules.$inferSelect;
-
 type Claimed = { readonly instance: WorkflowInstance };
-
-/** `undefined` is stored as SQL NULL so it reads back as never set. */
-function encode(value: unknown): string | null {
-  return value === undefined ? null : JSON.stringify(value);
-}
-
-function decode(value: string | null): unknown {
-  return value === null ? undefined : JSON.parse(value);
-}
-
-function int(value: number | bigint): number;
-
-function int(value: number | bigint | null): number | null;
-
-function int(value: number | bigint | null): number | null {
-  return value === null ? null : Number(value);
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 function slot(workflow: string, key?: string | null): string {
   return JSON.stringify(key === undefined ? [workflow] : [workflow, key]);
@@ -120,24 +101,6 @@ function instance(row: InstanceRow): WorkflowInstance {
   };
 }
 
-function schedule(row: ScheduleRow): WorkflowScheduleRecord {
-  return {
-    id: row.id,
-    workflow: row.workflow,
-    declared: int(row.declared) === 1,
-    spec: decode(row.spec),
-    input: decode(row.input),
-    paused: int(row.paused) === 1,
-    wakeAt: int(row.wake_at),
-    state: decode(row.state),
-    revision: int(row.revision),
-    leaseOwner: row.lease_owner,
-    leaseUntil: int(row.lease_until),
-    createdAt: int(row.created_at),
-    updatedAt: int(row.updated_at)
-  };
-}
-
 /** Admits rows in order while each partition has room, as claims and limits require. */
 function firsts<T extends Claimed>(
   rows: readonly T[],
@@ -168,6 +131,7 @@ function firsts<T extends Claimed>(
 export class SqliteWorkflowStore implements WorkflowStore {
   constructor(
     private readonly database: DatabaseService,
+    private readonly schedules: WorkflowSchedulesRepository,
     storage: WorkflowStorage
   ) {
     storage.registerSource(this);
@@ -430,148 +394,31 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   async saveSchedule(save: WorkflowScheduleSave): Promise<WorkflowScheduleRecord | null> {
-    return this.database.transaction(['workflows'], (tx) => {
-      const existing = tx.orm
-        .select()
-        .from(workflow_schedules)
-        .where(eq(workflow_schedules.id, save.id))
-        .get();
-
-      if (
-        save.expectRevision === null
-          ? existing !== undefined
-          : existing === undefined || int(existing.revision) !== save.expectRevision
-      )
-        return null;
-
-      const values = {
-        id: save.id,
-        workflow: save.workflow,
-        declared: save.declared ? 1 : 0,
-        spec: encode(save.spec),
-        input: encode(save.input),
-        paused: save.paused ? 1 : 0,
-        wake_at: save.wakeAt,
-        state: encode(save.state),
-        revision: (existing ? int(existing.revision) : 0) + 1,
-        lease_owner: existing?.lease_owner ?? null,
-        lease_token: save.releaseLease ? null : (existing?.lease_token ?? null),
-        lease_until: save.releaseLease ? null : int(existing?.lease_until ?? null),
-        created_at: existing ? int(existing.created_at) : save.now,
-        updated_at: save.now
-      };
-
-      tx.orm
-        .insert(workflow_schedules)
-        .values(values)
-        .onConflictDoUpdate({ target: workflow_schedules.id, set: values })
-        .run();
-
-      return this.schedule(tx, save.id);
-    });
+    return this.database.transaction(['workflows'], (tx) => this.schedules.save(tx, save));
   }
 
   async getSchedule(id: string): Promise<WorkflowScheduleRecord | null> {
-    return this.database.read((tx) => this.schedule(tx, id));
+    return this.database.read((tx) => this.schedules.get(tx, id));
   }
 
   async listSchedules(query: WorkflowScheduleQuery): Promise<WorkflowScheduleRecord[]> {
-    return this.database.read((tx) =>
-      tx.orm
-        .select()
-        .from(workflow_schedules)
-        .where(
-          and(
-            query.workflow === undefined
-              ? undefined
-              : eq(workflow_schedules.workflow, query.workflow),
-            query.declared === undefined
-              ? undefined
-              : eq(workflow_schedules.declared, query.declared ? 1 : 0)
-          )
-        )
-        .all()
-        .map(schedule)
-        .sort((a, b) => compare(a.id, b.id))
-        .slice(query.offset, query.offset + query.limit)
-    );
+    return this.database.read((tx) => this.schedules.list(tx, query));
   }
 
   async deleteSchedule(id: string, revision?: number): Promise<boolean> {
-    return this.database.transaction(['workflows'], (tx) => {
-      const deleted = tx.orm
-        .delete(workflow_schedules)
-        .where(
-          and(
-            eq(workflow_schedules.id, id),
-            revision === undefined ? undefined : eq(workflow_schedules.revision, revision)
-          )
-        )
-        .returning({ id: workflow_schedules.id })
-        .all();
-
-      return deleted.length > 0;
-    });
+    return this.database.transaction(['workflows'], (tx) =>
+      this.schedules.delete(tx, id, revision)
+    );
   }
 
   async claimSchedules(request: WorkflowScheduleClaimRequest): Promise<WorkflowScheduleRecord[]> {
-    return this.database.transaction([], (tx) => {
-      const targets = new Set(request.workflows);
-      const due = tx.orm
-        .select()
-        .from(workflow_schedules)
-        .where(
-          and(
-            eq(workflow_schedules.paused, 0),
-            isNotNull(workflow_schedules.wake_at),
-            lte(workflow_schedules.wake_at, request.now)
-          )
-        )
-        .all()
-        .map(schedule)
-        .filter(
-          (record) =>
-            (record.leaseUntil === null || record.leaseUntil < request.now) &&
-            targets.has(record.workflow)
-        )
-        .sort((a, b) => a.wakeAt! - b.wakeAt! || compare(a.id, b.id))
-        .slice(0, request.limit);
-
-      for (const record of due) {
-        tx.orm
-          .update(workflow_schedules)
-          .set({
-            lease_token: request.token,
-            lease_owner: request.owner,
-            lease_until: request.leaseUntil
-          })
-          .where(eq(workflow_schedules.id, record.id))
-          .run();
-        record.leaseOwner = request.owner;
-        record.leaseUntil = request.leaseUntil;
-      }
-
-      return due;
-    });
+    return this.database.transaction([], (tx) => this.schedules.claim(tx, request));
   }
 
   async writeSchedule(id: string, token: string, write: WorkflowScheduleWrite): Promise<boolean> {
-    return this.database.transaction(['workflows'], (tx) => {
-      const updated = tx.orm
-        .update(workflow_schedules)
-        .set({
-          state: encode(write.state),
-          wake_at: write.wakeAt,
-          revision: sql`${workflow_schedules.revision} + 1`,
-          updated_at: write.now,
-          ...(write.release ? { lease_token: null, lease_until: null } : {})
-        })
-        .where(and(eq(workflow_schedules.id, id), eq(workflow_schedules.lease_token, token)))
-        .returning({ id: workflow_schedules.id })
-        .all();
-
-      return updated.length > 0;
-    });
+    return this.database.transaction(['workflows'], (tx) =>
+      this.schedules.write(tx, id, token, write)
+    );
   }
 
   async claim(request: WorkflowClaimRequest): Promise<WorkflowClaim> {
@@ -680,48 +527,51 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
       if (w.signal) this.signalWith(tx, w.signal);
 
-      if (w.release) {
-        const { waits, signalCursor } = w.release;
-        const missed = waits.some(
-          (wait) =>
-            tx.orm
-              .select({ id: workflow_signals.id })
-              .from(workflow_signals)
-              .where(
-                and(
-                  eq(workflow_signals.name, wait.signal),
-                  wait.key === null
-                    ? sql`${workflow_signals.key} IS NULL`
-                    : eq(workflow_signals.key, wait.key),
-                  gt(workflow_signals.id, signalCursor)
-                )
-              )
-              .get() !== undefined
-        );
-
-        changes.waits = JSON.stringify(waits);
-        changes.lease_token = null;
-        changes.lease_until = null;
-        changes.wake_at =
-          missed || (int(row.cancel_requested) === 1 && w.status === 'suspended')
-            ? w.now
-            : w.release.wakeAt;
-      }
-
-      if (
-        w.status !== undefined ||
-        w.output !== undefined ||
-        w.error !== undefined ||
-        w.customStatus !== undefined ||
-        w.release
-      )
-        changes.updated_at = w.now;
+      if (w.release) Object.assign(changes, this.released(tx, w.release, row, w));
 
       if (Object.keys(changes).length)
-        tx.orm.update(workflow_instances).set(changes).where(eq(workflow_instances.id, id)).run();
+        tx.orm
+          .update(workflow_instances)
+          .set({ ...changes, updated_at: w.now })
+          .where(eq(workflow_instances.id, id))
+          .run();
 
       return true;
     });
+  }
+
+  private released(
+    tx: Transaction,
+    { waits, signalCursor, wakeAt }: NonNullable<WorkflowWrite['release']>,
+    row: InstanceRow,
+    write: WorkflowWrite
+  ) {
+    const missed = waits.some(
+      (wait) =>
+        tx.orm
+          .select({ id: workflow_signals.id })
+          .from(workflow_signals)
+          .where(
+            and(
+              eq(workflow_signals.name, wait.signal),
+              wait.key === null
+                ? sql`${workflow_signals.key} IS NULL`
+                : eq(workflow_signals.key, wait.key),
+              gt(workflow_signals.id, signalCursor)
+            )
+          )
+          .get() !== undefined
+    );
+
+    return {
+      waits: JSON.stringify(waits),
+      lease_token: null,
+      lease_until: null,
+      wake_at:
+        missed || (int(row.cancel_requested) === 1 && write.status === 'suspended')
+          ? write.now
+          : wakeAt
+    };
   }
 
   private insert(tx: Transaction, data: NewWorkflowInstance) {
@@ -842,12 +692,6 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return tx.orm.select().from(workflow_instances).where(eq(workflow_instances.id, id)).get();
   }
 
-  private schedule(tx: Transaction, id: string): WorkflowScheduleRecord | null {
-    const row = tx.orm.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
-
-    return row ? schedule(row) : null;
-  }
-
   private lastSignalId(tx: Transaction): number {
     const row = tx.orm
       .select({ id: sql<number | bigint | null>`max(${workflow_signals.id})` })
@@ -901,21 +745,22 @@ export class SqliteWorkflowStore implements WorkflowStore {
     const heldBy = (key: string) => held.get(key) ?? 0;
     const roomIn = (key: string, max: number) =>
       rateWindowRoom(this.window(tx, key), max, request.now);
+    const concurrencyRoom = (
+      name: string,
+      key: string | null | undefined,
+      limit?: number | null
+    ) => (limit == null || key === null ? Infinity : limit - heldBy(slot(name, key)));
+    const rateRoom = (name: string, key: string | null | undefined, max?: number) =>
+      max === undefined || key === null ? Infinity : roomIn(slot(name, key), max);
     const free = (i: WorkflowInstance) => {
       const limit = limits.get(i.workflow);
       const rule = rules.get(i.workflow);
 
       return {
-        total: limit?.limit != null ? limit.limit - heldBy(slot(i.workflow)) : Infinity,
-        key:
-          limit?.perKey != null && i.concurrencyKey !== null
-            ? limit.perKey - heldBy(slot(i.workflow, i.concurrencyKey))
-            : Infinity,
-        rate: rule?.limit ? roomIn(slot(i.workflow), rule.limit.max) : Infinity,
-        rateKey:
-          rule?.perKey && i.rateLimitKey !== null
-            ? roomIn(slot(i.workflow, i.rateLimitKey), rule.perKey.max)
-            : Infinity
+        total: concurrencyRoom(i.workflow, undefined, limit?.limit),
+        key: concurrencyRoom(i.workflow, i.concurrencyKey, limit?.perKey),
+        rate: rateRoom(i.workflow, undefined, rule?.limit?.max),
+        rateKey: rateRoom(i.workflow, i.rateLimitKey, rule?.perKey?.max)
       };
     };
     const open = candidates.filter(({ instance: i }) =>

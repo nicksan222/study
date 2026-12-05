@@ -153,7 +153,7 @@ test.browser.stable(
 test.browser.stable(
   'Board practice empty',
   async ({ page, expect, rpc, study, expectScreenshot }) => {
-    study.notes.connect();
+    await study.notes.connect();
     const { project } = await biology(rpc, { sources: false });
 
     await page.goto(`/practice?project=${project.id}`);

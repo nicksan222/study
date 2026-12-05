@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { WorkflowEvent, WorkflowEventType } from '@study/contracts';
+
+import type { Transaction } from '../database/database.service.ts';
 import {
   and,
   asc,
@@ -10,9 +12,7 @@ import {
   workflowReceipts,
   workflow_instances,
   workflow_retired_correlations
-} from '@study/db';
-
-import type { Transaction } from '../database/database.service.ts';
+} from '../database/index.ts';
 
 /** A committed event as stored: its id and its encoded payload. */
 export interface StoredEvent {

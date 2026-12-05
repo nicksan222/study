@@ -52,12 +52,13 @@ in a local database. Dictation runs locally after you install a speech model in 
 Study is built in the open, and contributions are welcome. Start with
 [CONTRIBUTING.md](.github/CONTRIBUTING.md).
 
-The shared React application in `apps/client` runs in the browser and the Tauri desktop
-host. The desktop shell runs a private NestJS server in `apps/server`; feature modules
-expose typed oRPC contracts from `packages/contracts` and use Drizzle over one local
-SQLite database. Model calls use your ChatGPT provider sign-in. The accepted structure and
-tradeoffs are recorded in [Shared application client](doc/adr/shared-application-client.md)
-and [NestJS application server](doc/adr/nestjs-application-server.md).
+The shared React application in `apps/client` runs in the browser and the Tauri
+desktop host. Tauri starts the private NestJS server on Bun. The client uses oRPC
+and TanStack Query with Zod contracts in `packages/contracts`. The server stores
+your library and durable workflow state in one local SQLite database managed by
+Drizzle. Model calls use your ChatGPT provider sign-in. See
+[Shared application client](doc/adr/shared-application-client.md) and
+[NestJS application server](doc/adr/nestjs-application-server.md).
 
 ## License
 

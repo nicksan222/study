@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import type { ThemeFile, ThemePage, ThemePageInput } from '@study/contracts';
-import { and, eq, gt, preferences, sql, themes } from '@study/db';
 import { themeFileSchema } from '@study/theme';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { and, eq, gt, preferences, sql, themes } from '../core/database/index.ts';
 
 const selectedTheme = and(eq(preferences.scope, 'theme'), eq(preferences.key, 'selected'));
 

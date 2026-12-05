@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { materialCardIdSchema, materialIdSchema, materialVersionIdSchema } from '../../ids.ts';
 import { learningRatingSchema } from './learning.entity.ts';
 
-export const flashcardSnapshotSchema = z.object({
+const flashcardSnapshotSchema = z.object({
   version_id: materialVersionIdSchema,
   material_id: materialIdSchema,
   card_id: materialCardIdSchema,
@@ -12,9 +12,7 @@ export const flashcardSnapshotSchema = z.object({
   back: z.string()
 });
 
-export type FlashcardSnapshot = z.infer<typeof flashcardSnapshotSchema>;
-
-export const cardScheduleSchema = z.object({
+const cardScheduleSchema = z.object({
   card_id: materialCardIdSchema,
   due: z.bigint(),
   last_review: z.bigint().nullable(),
@@ -28,9 +26,7 @@ export const cardScheduleSchema = z.object({
   lapses: z.bigint()
 });
 
-export type CardSchedule = z.infer<typeof cardScheduleSchema>;
-
-export const cardReviewSchema = z.object({
+const cardReviewSchema = z.object({
   id: z.bigint(),
   card_id: materialCardIdSchema,
   version_id: materialVersionIdSchema,
@@ -38,8 +34,6 @@ export const cardReviewSchema = z.object({
   rating: learningRatingSchema,
   elapsed_days: z.number()
 });
-
-export type CardReview = z.infer<typeof cardReviewSchema>;
 
 export const reviewedCardSchema = z.object({
   snapshot: flashcardSnapshotSchema,
@@ -55,11 +49,7 @@ export const dueCardSchema = z.object({
   due: z.bigint()
 });
 
-export type DueCard = z.infer<typeof dueCardSchema>;
-
 export const reviewHistoryItemSchema = z.object({
   review: cardReviewSchema,
   snapshot: flashcardSnapshotSchema
 });
-
-export type ReviewHistoryItem = z.infer<typeof reviewHistoryItemSchema>;

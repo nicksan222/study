@@ -199,7 +199,7 @@ test.browser.stable(
 test.browser.stable(
   'Board notes item actions',
   async ({ page, rpc, study, expect, expectScreenshot }) => {
-    study.notes.connectAccount();
+    await study.notes.connectAccount();
     const project = await rpc.client.projects.create({ name: 'Biology' });
     const note = await rpc.client.notes.createUntitledNote({ project: project.id });
 
@@ -331,7 +331,7 @@ test.browser.stable(
     await page.goto(`/projects?project=${projectId}`);
     await expect(note).toBeVisible();
     // The subject's notes are already listed when the note's own row becomes unreadable.
-    using _unreadable = failRowReads('notes', noteId);
+    await using _unreadable = await failRowReads('notes', noteId);
 
     await note.click();
     const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });

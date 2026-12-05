@@ -8,12 +8,12 @@
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // apps/server/test/example.test.ts                                                    │
- * │   import { createTestDatabase } from '@study/db/testing';                                │
+ * │   import { createTestDatabase } from './database/test-database.ts';                      │
  * │   const database = await createTestDatabase();                                           │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // apps/server/test/example.test.ts                                                    │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   const db = {} as Db;                                                                   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
@@ -33,23 +33,24 @@ export default defineRule({
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
 
-    if (!/\/apps\/server\/(?:test\/|src\/.*\.(?:test|spec)\.)/.test(filename)) return {};
+    if (!/\/apps\/server\/(?:test\/|src\/.*\.(?:test|(?:e2e-)?spec)\.)/.test(filename)) return {};
 
     const namedTypes = new Map<string, any>();
     const namespaces = new Map<string, { types: readonly string[]; specifier: any }>();
 
     function ownedTypes(source: string): readonly string[] {
-      if (source === '@study/db') return ['Db', 'Transaction'];
-
       if (!source.startsWith('.')) return [];
 
       const target = withoutExtension(resolveRelative(filename, source));
 
       if (target.endsWith('/apps/server/src/core/database/database.service'))
-        return ['DatabaseService'];
+        return ['DatabaseService', 'Transaction'];
 
-      if (target.endsWith('/packages/db/src/index') || target.endsWith('/packages/db/src/db'))
-        return ['Db', 'Transaction'];
+      if (
+        target.endsWith('/apps/server/src/core/database/index') ||
+        target.endsWith('/apps/server/src/core/database/db')
+      )
+        return ['Db', 'DbTransaction'];
 
       return [];
     }

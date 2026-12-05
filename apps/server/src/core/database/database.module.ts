@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { Db } from '@study/db';
 
 import { activatePendingRestore } from '../backups/restore-activation.ts';
 import { STUDY_OPTIONS } from '../config/study-options.ts';
@@ -7,6 +6,7 @@ import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseLeaseHolder } from './database-lease.ts';
 import { DatabaseService } from './database.service.ts';
+import { Db } from './index.ts';
 import { OwnershipService } from './ownership.service.ts';
 
 @Module({

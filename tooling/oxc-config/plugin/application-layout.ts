@@ -1,30 +1,12 @@
-/** Feature folders shared by the application server and its contract package. */
-const features = [
-  'auth',
-  'integrations',
-  'learning',
-  'materials',
-  'notes',
-  'pages',
-  'projects',
-  'recordings',
-  'settings',
-  'sources',
-  'system',
-  'themes',
-  'voice',
-  'workflows'
-] as const;
-
 export const kebab = '[a-z0-9]+(?:-[a-z0-9]+)*';
 
-const featureNames: ReadonlySet<string> = new Set(features);
+const featureFolder = new RegExp(`^(${kebab})/`);
 
-/** The first path segment when it names a feature folder. */
+/** A Nest feature occupies a kebab-case folder beside the shared core. */
 export function featureOf(path: string): string | undefined {
-  const [first] = path.split('/');
+  const name = featureFolder.exec(path)?.[1];
 
-  return first !== undefined && featureNames.has(first) ? first : undefined;
+  return name === 'core' ? undefined : name;
 }
 
 /** The file path below a workspace folder such as `/apps/server/src/`, or null outside it. */
@@ -54,46 +36,11 @@ export function withoutExtension(path: string): string {
   return path.replace(/\.[cm]?[jt]sx?$/, '');
 }
 
-/**
- * Visits every static and dynamic module edge of a file: imports, re-exports, import types
- * and `import()` expressions with literal specifiers.
- */
-export function moduleSources(
-  check: (node: any, source: string, typeOnly: boolean) => void
-): Record<string, (node: any) => void> {
-  const literal = (node: any): string | undefined =>
-    node?.type === 'Literal' && typeof node.value === 'string' ? node.value : undefined;
+/** Resolve an import to the server's SQLite driver or its public query primitives. */
+export function databasePrimitive(filename: string, source: string): boolean {
+  if (!source.startsWith('.')) return false;
 
-  const declaration = (node: any) => {
-    const source = literal(node.source);
+  const path = resolveRelative(filename.replaceAll('\\', '/'), source);
 
-    if (source === undefined) return;
-
-    const specifiers: any[] = node.specifiers ?? [];
-    const typeOnly =
-      node.importKind === 'type' ||
-      node.exportKind === 'type' ||
-      (specifiers.length > 0 &&
-        specifiers.every(
-          (specifier) => specifier.importKind === 'type' || specifier.exportKind === 'type'
-        ));
-
-    check(node, source, typeOnly);
-  };
-
-  return {
-    ImportDeclaration: declaration,
-    ExportNamedDeclaration: declaration,
-    ExportAllDeclaration: declaration,
-    ImportExpression(node: any) {
-      const source = literal(node.source);
-
-      if (source !== undefined) check(node, source, false);
-    },
-    TSImportType(node: any) {
-      const source = literal(node.argument?.literal ?? node.argument ?? node.source);
-
-      if (source !== undefined) check(node, source, true);
-    }
-  };
+  return /\/apps\/server\/src\/core\/database\/(?:db|index)$/.test(withoutExtension(path));
 }

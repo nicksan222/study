@@ -32,5 +32,3 @@ export const themeFileSchema = z.object({
 export type ThemeFile = z.infer<typeof themeFileSchema>;
 
 export const themeCatalogEntrySchema = themeFileSchema.extend({ builtin: z.boolean() });
-
-export type ThemeCatalogEntry = z.infer<typeof themeCatalogEntrySchema>;

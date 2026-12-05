@@ -59,7 +59,7 @@ test.unit.stable.for([
     'browser specs cannot own resources, mock requests or use fixed waits',
     {
       'apps/client/test/e2e/bad.test.ts':
-        "import { chromium } from 'playwright'; import { createTestDatabase } from '@study/db/testing'; import { serve } from '@study/server/runtime'; page.route('**/*', handler); page.waitForTimeout(50);",
+        "import { chromium } from 'playwright'; import { control } from '@study/server/testing/control'; import { createTestApp } from '@study/server/testing'; page.route('**/*', handler); page.waitForTimeout(50);",
       'apps/client/test/e2e/harness/index.ts':
         "import { chromium } from 'playwright'; chromium.launch();"
     },

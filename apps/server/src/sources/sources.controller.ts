@@ -19,22 +19,30 @@ import type {
 
 import { Contract } from '../core/rpc/contract.decorator.ts';
 import type { ContractImplementation } from '../core/rpc/contract.decorator.ts';
-import { SourcesService } from './sources.service.ts';
+import {
+  SourceConversionService,
+  SourceRetirementService,
+  SourcesService
+} from './sources.service.ts';
 
 @Contract('sources')
 export class SourcesController implements ContractImplementation<'sources'> {
-  constructor(private readonly sources: SourcesService) {}
+  constructor(
+    private readonly sources: SourcesService,
+    private readonly conversion: SourceConversionService,
+    private readonly retirement: SourceRetirementService
+  ) {}
 
   conversionStrategies() {
-    return this.sources.conversionStrategies();
+    return this.conversion.conversionStrategies();
   }
 
   previewHistory(input: SourceHistoryInput) {
-    return this.sources.previewHistory(input);
+    return this.retirement.previewHistory(input);
   }
 
   retireHistory(input: SourceHistoryRetire) {
-    return this.sources.retireHistory(input);
+    return this.retirement.retireHistory(input);
   }
 
   extractions(input: ExtractionHistoryInput) {
@@ -54,7 +62,7 @@ export class SourcesController implements ContractImplementation<'sources'> {
   }
 
   importCapability(input: ImportCapabilityInput) {
-    return this.sources.importCapability(input);
+    return this.conversion.importCapability(input);
   }
 
   get(input: SourceIdInput) {
@@ -102,11 +110,11 @@ export class SourcesController implements ContractImplementation<'sources'> {
   }
 
   previewDeletion(input: SourceIdInput) {
-    return this.sources.previewDeletion(input);
+    return this.retirement.previewDeletion(input);
   }
 
   delete(input: SourceIdInput) {
-    return this.sources.delete(input);
+    return this.retirement.delete(input);
   }
 
   requestProcessing(input: RequestProcessingInput) {

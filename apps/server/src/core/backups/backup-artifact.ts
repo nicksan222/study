@@ -19,7 +19,7 @@ export const maxArtifact = MAX_BACKUP_BYTES + 16384;
 
 export const digest = (bytes: Uint8Array) => new CryptoHasher('sha256').update(bytes).digest('hex');
 
-export const journalSchema = z.object({
+const journalSchema = z.object({
   state: z.enum(['restart-required', 'applied', 'target-changed', 'activation-failed']),
   token: restoreTokenSchema,
   backupId: backupIdSchema,

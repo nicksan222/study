@@ -1,6 +1,6 @@
 /** Workspace files that own the shared test API, named once for every test lint rule. */
 export function testFile(path: string): boolean {
-  return /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
+  return /\.(?:test|(?:e2e-)?spec)\.[cm]?[jt]sx?$/.test(path);
 }
 
 function workspaceRoot(path: string): string {
@@ -15,18 +15,11 @@ function workspaceFile(path: string, files: readonly string[]): boolean {
   return files.some((file) => path === `${root}/${file}`);
 }
 
-const scenarioAliases: Record<string, string> = {
-  'apps/client/src/test/scenarios.tsx': '#client/test/scenarios.tsx',
-  'apps/server/test/testing/scenarios.ts': '#testing/scenarios'
-};
-
-/** The import alias a scenario owner publishes, or undefined for any other file. */
-function scenarioOwnerSource(path: string): string | undefined {
-  return Object.entries(scenarioAliases).find(([file]) => workspaceFile(path, [file]))?.[1];
-}
-
 function databaseScenarioOwnerPath(path: string): boolean {
-  return workspaceFile(path, ['packages/db/test/scenarios.ts', 'packages/db/test/setup.ts']);
+  return workspaceFile(path, [
+    'apps/server/test/database/scenarios.ts',
+    'apps/server/test/database/setup.ts'
+  ]);
 }
 
 function coreTestOwnerPath(path: string): boolean {
@@ -43,7 +36,10 @@ export function testApiOwnerPath(path: string): boolean {
     path.includes('/packages/testing/src/') ||
     coreTestOwnerPath(path) ||
     databaseScenarioOwnerPath(path) ||
-    scenarioOwnerSource(path) !== undefined ||
+    workspaceFile(path, [
+      'apps/client/src/test/scenarios.tsx',
+      'apps/server/test/testing/scenarios.ts'
+    ]) ||
     browserTestOwnerPath(path) ||
     workspaceFile(path, ['apps/client/src/test/setup.ts', 'apps/server/test/testing/setup.ts'])
   );
@@ -52,14 +48,14 @@ export function testApiOwnerPath(path: string): boolean {
 /** Fixture owners and the tests that exercise fixture construction directly. */
 export function fixtureOwnerPath(path: string): boolean {
   return workspaceFile(path, [
-    'apps/server/test/testing/fixture.ts',
-    'apps/server/test/testing/fixture.test.ts',
-    'apps/server/test/testing/automatic-fixture-scenario.ts',
-    'apps/server/test/server/database-ownership.test.ts',
-    'packages/db/test/testing.test.ts',
-    'packages/db/test/db.test.ts',
-    'packages/db/test/snapshot-reference.test.ts',
-    'packages/db/test/pages.test.ts',
+    'apps/server/test/database/test-database.ts',
+    'apps/server/test/database/testing.test.ts',
+    'apps/server/test/database/backup.test.ts',
+    'apps/server/test/database/schema.test.ts',
+    'apps/server/test/database/constraints.test.ts',
+    'apps/server/test/database/db.test.ts',
+    'apps/server/test/database/snapshot-reference.test.ts',
+    'apps/server/test/database/pages.test.ts',
     'packages/testing/test/resources.test.ts',
     'packages/testing/test/process.test.ts',
     'packages/testing/test/react.test.ts'

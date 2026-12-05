@@ -59,9 +59,9 @@ test.unit.stable(
       'packages/integrations/node_modules/dep/index.js',
       'tooling/.turbo/turbo-test.log',
       'tooling/test-results/run/trace.zip',
-      'packages/db/coverage/report.json',
-      'packages/db/.fallow/cache',
-      'packages/db/__pycache__/fixture.pyc'
+      'apps/server/test/database/coverage/report.json',
+      'apps/server/test/database/.fallow/cache',
+      'apps/server/test/database/__pycache__/fixture.pyc'
     ]) {
       const target = path.join(root, file);
 
@@ -84,9 +84,9 @@ test.unit.stable(
     for (const generated of [
       'tooling/.turbo',
       'tooling/test-results',
-      'packages/db/coverage',
-      'packages/db/.fallow',
-      'packages/db/__pycache__'
+      'apps/server/test/database/coverage',
+      'apps/server/test/database/.fallow',
+      'apps/server/test/database/__pycache__'
     ])
       expect(await fs.exists(path.join(context.path, generated))).toBe(false);
 
@@ -101,18 +101,12 @@ test.unit.stable(
     const lock = Bun.JSON5.parse(await Bun.file(new URL('bun.lock', root)).text()) as {
       workspaces: Record<string, unknown>;
     };
-    const dockerfile = await Bun.file(new URL('Dockerfile', import.meta.url)).text();
-    const installLayer = dockerfile.split('RUN bun install')[0]!;
-    const inputs = [...installLayer.matchAll(/^COPY(?: --\S+)* (.+)$/gm)].flatMap((match) =>
-      match[1]!.split(/\s+/).slice(0, -1)
-    );
+    await using context = await buildContext();
 
-    expect(inputs).toEqual(
-      expect.arrayContaining(
-        Object.keys(lock.workspaces).map((workspace) =>
-          workspace ? `${workspace}/package.json` : 'package.json'
-        )
-      )
-    );
+    for (const workspace of Object.keys(lock.workspaces)) {
+      const manifest = path.join(context.path, workspace, 'package.json');
+
+      expect(await Bun.file(manifest).exists(), manifest).toBe(true);
+    }
   }
 );

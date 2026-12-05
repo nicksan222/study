@@ -33,7 +33,7 @@ export const transformReportSchema = z.object({
 export type TransformReport = z.infer<typeof transformReportSchema>;
 
 /** Note captures and standalone page captures share the generation contract. */
-export const pageTransformContextSchema = runSelectionContextSchema.extend({
+const pageTransformContextSchema = runSelectionContextSchema.extend({
   noteId: noteIdSchema.nullable()
 });
 

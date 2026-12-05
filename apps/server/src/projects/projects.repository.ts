@@ -1,9 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { projectIconSchema, projectIdSchema, StudyError } from '@study/contracts';
 import type { Project, ProjectIcon, ProjectId, ProjectNoteInput } from '@study/contracts';
-import { and, desc, eq, lt, notes, project_notes, projects } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import {
+  and,
+  desc,
+  eq,
+  lt,
+  notes,
+  pageById,
+  project_notes,
+  projects
+} from '../core/database/index.ts';
 
 function project(value: typeof projects.$inferSelect): Project {
   return {
@@ -41,15 +50,17 @@ export class ProjectsRepository {
   }
 
   /** Newest first, strictly before `before` when given. */
-  list(tx: Transaction, input: { readonly limit: number; readonly before?: ProjectId }): Project[] {
-    return tx.orm
+  list(tx: Transaction, input: { readonly limit: number; readonly before?: ProjectId }) {
+    const rows = tx.orm
       .select()
       .from(projects)
       .where(input.before === undefined ? undefined : lt(projects.id, input.before))
       .orderBy(desc(projects.id))
-      .limit(input.limit)
+      .limit(input.limit + 1)
       .all()
       .map(project);
+
+    return pageById(rows, input.limit);
   }
 
   create(tx: Transaction, name: string, timestamp: bigint): Project {

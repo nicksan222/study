@@ -66,16 +66,7 @@ export class ProjectsService {
 
   /** `next` is the cursor for the following page, or null on the last page. */
   list(input: ProjectPageInput): ProjectPage {
-    return this.database.read((tx) => {
-      const items = this.repository.list(tx, input);
-      const last = items.at(-1);
-      const more =
-        last !== undefined &&
-        items.length === input.limit &&
-        this.repository.list(tx, { limit: 1, before: last.id }).length > 0;
-
-      return { items, next: more ? last.id : null };
-    });
+    return this.database.read((tx) => this.repository.list(tx, input));
   }
 
   create(input: CreateProjectInput): Project {

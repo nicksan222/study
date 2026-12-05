@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { noteIdSchema, projectIdSchema } from '../../ids.ts';
 import { noteSchema } from '../entities/note.entity.ts';
 
-export const noteCursorSchema = z.object({ updatedAt: z.bigint(), id: noteIdSchema });
+const noteCursorSchema = z.object({ updatedAt: z.bigint(), id: noteIdSchema });
 
 export type NoteCursor = z.infer<typeof noteCursorSchema>;
 

@@ -7,11 +7,11 @@
  * │ for NULL. SQL assignments to NULL and quoted text remain allowed.                        │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { isNull } from '@study/db';                                                    │
+ * │   import { isNull } from '../core/database/index.ts';                                    │
  * │   isNull(notes.title);                                                                   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import { eq } from '@study/db';                                                        │
+ * │   import { eq } from '../core/database/index.ts';                                        │
  * │   eq(notes.title, null);                                                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

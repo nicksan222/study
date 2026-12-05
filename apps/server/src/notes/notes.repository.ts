@@ -17,11 +17,14 @@ import type {
   NoteId,
   NotePageInput,
   NoteSelection,
+  NoteMessageSnapshot,
   PartId,
   ProjectId,
   SourceId,
   VersionId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   asc,
@@ -51,10 +54,66 @@ import {
   recordings,
   sources,
   sql,
+  workflow_retired_correlations,
   workflowEvents
-} from '@study/db';
+} from '../core/database/index.ts';
+import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 
-import type { Transaction } from '../core/database/database.service.ts';
+export function selectedMessages(tx: Transaction) {
+  return tx.orm
+    .select({ message: messages, version: message_versions })
+    .from(messages)
+    .leftJoin(
+      message_versions,
+      and(
+        eq(message_versions.id, messages.active_version_id),
+        eq(message_versions.message_id, messages.id)
+      )
+    );
+}
+
+export function readNotebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
+  const row = selectedMessages(tx)
+    .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
+    .get();
+
+  if (!row) return undefined;
+
+  if (!row.version || row.version.status !== 'complete')
+    throw new StudyError('invalid_input', 'Notebook body version is unavailable');
+
+  return {
+    messageId: row.message.id,
+    versionId: row.version.id,
+    role: row.message.role,
+    text: row.version.text
+  };
+}
+
+export function noteDeleting(tx: Transaction, id: NoteId): boolean {
+  return (
+    tx.orm
+      .select({ id: note_deletions.note_id })
+      .from(note_deletions)
+      .where(eq(note_deletions.note_id, id))
+      .get() !== undefined
+  );
+}
+
+export function generationRetired(tx: Transaction, requestId: string): boolean {
+  return (
+    tx.orm
+      .select({ id: workflow_retired_correlations.correlation_id })
+      .from(workflow_retired_correlations)
+      .where(
+        and(
+          eq(workflow_retired_correlations.correlation_id, requestId),
+          eq(workflow_retired_correlations.event_type, 'NoteGenerationRequested')
+        )
+      )
+      .get() !== undefined
+  );
+}
 
 type NoteRow = typeof notes.$inferSelect;
 
@@ -336,31 +395,7 @@ export class NotesRepository {
             .from(message_section_titles)
             .where(eq(message_section_titles.version_id, m.active_version_id))
             .get();
-    const answer = m.question_version_id
-      ? tx.orm
-          .select({
-            messageId: note_question_answers.answer_message_id,
-            versionId: note_question_answers.answer_version_id,
-            requestId: note_question_answers.request_id,
-            archivedAt: messages.archived_at
-          })
-          .from(note_question_answers)
-          .leftJoin(messages, eq(messages.id, note_question_answers.answer_message_id))
-          .where(eq(note_question_answers.version_id, m.question_version_id))
-          .get()
-      : undefined;
-    const question =
-      m.question_kind && m.question_origin && m.question_version_id
-        ? {
-            kind: m.question_kind,
-            origin: m.question_origin,
-            versionId: m.question_version_id,
-            ...(answer?.messageId == null ? {} : { answerMessageId: answer.messageId }),
-            ...(answer?.versionId == null ? {} : { answerVersionId: answer.versionId }),
-            ...(answer?.requestId == null ? {} : { answerRequestId: answer.requestId }),
-            answerArchived: answer?.archivedAt != null
-          }
-        : undefined;
+    const question = this.question(tx, m);
 
     return {
       ...(question ? { question } : {}),
@@ -423,6 +458,33 @@ export class NotesRepository {
     };
   }
 
+  private question(tx: Transaction, m: typeof messages.$inferSelect) {
+    if (!m.question_kind || !m.question_origin || !m.question_version_id) return undefined;
+
+    const answer = tx.orm
+      .select({
+        answerMessageId: note_question_answers.answer_message_id,
+        answerVersionId: note_question_answers.answer_version_id,
+        answerRequestId: note_question_answers.request_id,
+        archivedAt: messages.archived_at
+      })
+      .from(note_question_answers)
+      .leftJoin(messages, eq(messages.id, note_question_answers.answer_message_id))
+      .where(eq(note_question_answers.version_id, m.question_version_id))
+      .get();
+    const question = {
+      kind: m.question_kind,
+      origin: m.question_origin,
+      versionId: m.question_version_id
+    };
+
+    if (!answer) return { ...question, answerArchived: false };
+
+    const { archivedAt, ...receipt } = answer;
+
+    return { ...question, ...receipt, answerArchived: archivedAt !== null };
+  }
+
   citations(tx: Transaction, versionId: VersionId): MessageCitation[] {
     return tx.orm
       .select()
@@ -431,16 +493,6 @@ export class NotesRepository {
       .orderBy(asc(citations.marker))
       .all()
       .map(citation);
-  }
-
-  versionOwner(tx: Transaction, versionId: VersionId): MessageId | null {
-    return (
-      tx.orm
-        .select({ id: message_versions.message_id })
-        .from(message_versions)
-        .where(eq(message_versions.id, versionId))
-        .get()?.id ?? null
-    );
   }
 
   /** Message ids of one thread page, oldest first. */
@@ -611,32 +663,9 @@ export class NotesRepository {
     );
   }
 
-  private selectedMessages(tx: Transaction) {
-    return tx.orm
-      .select({ message: messages, version: message_versions })
-      .from(messages)
-      .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id));
-  }
-
-  notebookBody(
-    tx: Transaction,
-    noteId: NoteId
-  ): { messageId: MessageId; versionId: VersionId; text: string } | undefined {
-    const row = this.selectedMessages(tx)
-      .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
-      .get();
-
-    if (!row) return undefined;
-
-    if (!row.version || row.version.status !== 'complete')
-      throw new StudyError('invalid_input', 'Notebook body version is unavailable');
-
-    return { messageId: row.message.id, versionId: row.version.id, text: row.version.text };
-  }
-
   /** The note's visible top-level authored text, joined into one body. */
   notebookBodyFallback(tx: Transaction, noteId: NoteId): string {
-    return this.selectedMessages(tx)
+    return selectedMessages(tx)
       .where(
         and(
           eq(messages.note_id, noteId),
@@ -651,16 +680,6 @@ export class NotesRepository {
       .map(({ version }) => version?.text ?? '')
       .filter((text) => text.trim())
       .join('\n\n');
-  }
-
-  isDeleting(tx: Transaction, id: NoteId): boolean {
-    return (
-      tx.orm
-        .select({ id: note_deletions.note_id })
-        .from(note_deletions)
-        .where(eq(note_deletions.note_id, id))
-        .get() !== undefined
-    );
   }
 
   archivedItems(tx: Transaction, noteId: NoteId): ArchivedNoteItem[] {
@@ -750,7 +769,7 @@ export class NotesRepository {
     return row
       ? {
           revision: row.revision,
-          targets: selectionTargetsSchema.parse(JSON.parse(row.selection))
+          targets: parseStored(selectionTargetsSchema, row.selection)
         }
       : null;
   }
@@ -758,7 +777,7 @@ export class NotesRepository {
   updateSelection(tx: Transaction, noteId: NoteId, value: NoteSelection): void {
     tx.orm
       .update(notes)
-      .set({ selection_revision: value.revision, selection: JSON.stringify(value.targets) })
+      .set({ selection_revision: value.revision, selection: stringify(value.targets) })
       .where(eq(notes.id, noteId))
       .run();
   }
@@ -813,15 +832,38 @@ export class NotesRepository {
       .where(
         or(
           eq(note_run_contexts.note_id, noteId),
-          sql`EXISTS (SELECT 1 FROM json_each(${note_run_contexts.snapshot}, '$.additionalNoteIds') j WHERE j.value = ${noteId})`
+          sql`EXISTS (SELECT 1 FROM json_each(${note_run_contexts.snapshot}, '$.additionalNoteIds') j WHERE j.value = ${String(noteId)})`
         )
       )
       .all()
       .map((row) => row.id);
+
+    for (const contextId of contextIds) {
+      const retained = tx.orm.get(sql`
+        SELECT 1 FROM material_evidence_inputs i
+        LEFT JOIN material_generation_requests r ON r.id=i.request_id
+        WHERE i.note_context_id=${contextId} AND (i.version_id IS NOT NULL OR r.cancelled=0)
+        UNION ALL
+        SELECT 1 FROM learning_practice_inputs i
+        JOIN learning_practice_slots p ON p.id=i.slot_id
+        JOIN learning_practice_controls c ON c.project_id=p.project_id AND c.epoch=p.epoch
+        WHERE i.note_context_id=${contextId} AND p.status IN ('pending','ready') AND c.enabled=1
+        UNION ALL
+        SELECT 1 FROM page_transform_requests r JOIN json_each(r.request, '$.studyNotes.inputs') j
+        WHERE r.cancelled=0 AND r.result_version_id IS NULL AND json_extract(j.value, '$.kind')='note'
+          AND json_extract(j.value, '$.contextId')=${contextId} LIMIT 1
+      `);
+
+      if (retained)
+        throw new StudyError('invalid_input', 'Practice retains note evidence', {
+          resource: 'note_practice_evidence'
+        });
+    }
+
     const events = tx.orm
       .select({ correlationId: workflowEvents.correlationId })
       .from(workflowEvents)
-      .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${noteId}`)
+      .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`)
       .all()
       .map((row) => row.correlationId);
 

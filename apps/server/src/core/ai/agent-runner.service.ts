@@ -3,6 +3,7 @@ import type { AiCallOptions, AiTextResult, AiUsageEvent } from '@nestjs/ai';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { OnApplicationBootstrap, Type } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
+import { isWorkflowInterrupt } from '@nestjs/workflows';
 import { isRetryable, StudyError } from '@study/contracts';
 import { agentRunIdSchema } from '@study/contracts';
 import type {
@@ -10,6 +11,7 @@ import type {
   AgentPhase,
   AgentUpdate,
   ErrorKind,
+  Language,
   ProcedurePurpose
 } from '@study/contracts';
 import { APICallError } from 'ai';
@@ -43,6 +45,7 @@ export interface ToolProgress {
 
 export interface AgentRunOptions {
   readonly signal?: AbortSignal;
+  readonly language?: Language;
   /** Identifies the run in usage rows and in tool context; generated when absent. */
   readonly runId?: string;
   /** Model steps, each a model call and its tool calls: 1 to 20, default 5. */
@@ -71,7 +74,7 @@ export interface AgentRunOptions {
 }
 
 /** Agents may start agents through their tools up to this depth. */
-export const agentNestingLimit = 16;
+const agentNestingLimit = 16;
 
 const preferencesHeading =
   'User preferences (apply where compatible with the task, required output format and source fidelity):';
@@ -140,41 +143,12 @@ export class AgentRunner implements OnApplicationBootstrap {
     if (!parsed.success)
       throw new StudyError('invalid_input', 'Invalid agent input', { cause: parsed.error });
 
-    let prompt: AgentPrompt;
-
-    try {
-      prompt = options.prompt ?? agent.prompt(parsed.data);
-    } catch (cause) {
-      throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
-    }
-
-    const runId = agentRunIdSchema.parse(options.runId ?? crypto.randomUUID());
-    const stop = new AbortController();
-    const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
-    const progress = new ProgressBatch(
-      {
-        runId,
-        agentId: agent.name,
-        phase: options.phase ?? 'generating',
-        mode: agent.output ? 'object' : 'text',
-        trace: {
-          kind: 'agent',
-          purpose: options.purpose ?? 'agent',
-          parentRunId: options.parent ? agentRunIdSchema.parse(options.parent.runId) : null,
-          ...(options.parent?.toolCallId ? { parentToolCallId: options.parent.toolCallId } : {}),
-          attempt: options.attempt ?? 1,
-          startedAtMs: BigInt(this.clock.now()),
-          ...(options.recordInput === false ? {} : { input: traceDetail(parsed.data) })
-        }
-      },
-      options.observe,
-      (error) => stop.abort(error)
+    const { prompt, environment, progress, signal } = this.prepareRun(
+      agent,
+      parsed.data,
+      options,
+      depth
     );
-    const environment: AgentEnvironment = {
-      runId,
-      depth,
-      searchSources: options.searchSources
-    };
     let published = false;
     const publish = (update: AgentUpdate) => {
       published = true;
@@ -185,7 +159,15 @@ export class AgentRunner implements OnApplicationBootstrap {
     try {
       progress.write({ type: 'start' });
 
-      const call = await this.callOptions(agent, parsed.data, prompt, steps, environment, signal);
+      const call = await this.callOptions(
+        agent,
+        parsed.data,
+        prompt,
+        steps,
+        environment,
+        signal,
+        options.language
+      );
 
       const output = await attempts(
         () =>
@@ -206,6 +188,13 @@ export class AgentRunner implements OnApplicationBootstrap {
 
       return output;
     } catch (error) {
+      // The workflow worker requeues an interrupted model step when control returns to it.
+      if (isWorkflowInterrupt(signal.reason)) {
+        progress.close();
+
+        throw signal.reason;
+      }
+
       const failure = progress.failure ?? agentFailure(error, signal);
 
       progress.fail(failure.kind);
@@ -214,16 +203,66 @@ export class AgentRunner implements OnApplicationBootstrap {
     }
   }
 
+  private prepareRun(
+    agent: Agent<unknown, unknown>,
+    input: unknown,
+    options: AgentRunOptions & { readonly prompt?: string },
+    depth: number
+  ) {
+    let prompt: AgentPrompt;
+
+    try {
+      prompt = options.prompt ?? agent.prompt(input);
+    } catch (cause) {
+      throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
+    }
+
+    const runId = agentRunIdSchema.parse(options.runId ?? crypto.randomUUID());
+    const stop = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+    const progress = new ProgressBatch(
+      {
+        runId,
+        agentId: agent.name,
+        phase: options.phase ?? 'generating',
+        mode: agent.output ? 'object' : 'text',
+        trace: this.trace(input, options)
+      },
+      options.observe,
+      (error) => stop.abort(error)
+    );
+    const environment: AgentEnvironment = {
+      runId,
+      depth,
+      searchSources: options.searchSources
+    };
+
+    return { prompt, environment, progress, signal };
+  }
+
+  private trace(input: unknown, options: AgentRunOptions): NonNullable<AgentObservation['trace']> {
+    return {
+      kind: 'agent',
+      purpose: options.purpose ?? 'agent',
+      parentRunId: options.parent ? agentRunIdSchema.parse(options.parent.runId) : null,
+      ...(options.parent?.toolCallId ? { parentToolCallId: options.parent.toolCallId } : {}),
+      attempt: options.attempt ?? 1,
+      startedAtMs: BigInt(this.clock.now()),
+      ...(options.recordInput === false ? {} : { input: traceDetail(input) })
+    };
+  }
+
   private async callOptions(
     agent: Agent<unknown, unknown>,
     input: unknown,
     prompt: AgentPrompt,
     maxSteps: number,
     environment: AgentEnvironment,
-    signal: AbortSignal
+    signal: AbortSignal,
+    preferredLanguage?: Language
   ): Promise<AiCallOptions> {
     const [language, model, override] = await Promise.all([
-      this.preferences.language(),
+      preferredLanguage ?? this.preferences.language(),
       this.preferences.modelFor(agent.tier),
       this.invocations.model(agent.tier, { definition: agent, input, prompt })
     ]);
@@ -236,7 +275,7 @@ export class AgentRunner implements OnApplicationBootstrap {
 
     return {
       model: override ?? agent.tier,
-      label: agent.name,
+      label: agent.id,
       instructions: withCapabilities(withRules(agent.instructions(language), rules), capabilities),
       ...(typeof prompt === 'string'
         ? { prompt }
@@ -350,16 +389,13 @@ function agentLimits(options: AgentRunOptions): { steps: number; retries: number
   return { steps, retries };
 }
 
-export function withRules(instructions: string, rules: readonly string[]): string {
+function withRules(instructions: string, rules: readonly string[]): string {
   return rules.length === 0
     ? instructions
     : `${instructions}\n\n${preferencesHeading}\n${rules.join('\n\n')}`;
 }
 
-export function withCapabilities(
-  instructions: string,
-  capabilities: readonly ToolCapability[]
-): string {
+function withCapabilities(instructions: string, capabilities: readonly ToolCapability[]): string {
   if (capabilities.length === 0) return instructions;
 
   const wiki = capabilities.map(
@@ -415,25 +451,21 @@ function agentUpdate(chunk: UIMessageChunk, names: Map<string, string>): AgentUp
   }
 }
 
+const modelHttpFailures: Readonly<Partial<Record<number, ErrorKind>>> = {
+  400: 'invalid_input',
+  401: 'auth',
+  402: 'config',
+  403: 'auth',
+  404: 'model_unavailable',
+  405: 'unsupported',
+  408: 'transient',
+  409: 'transient',
+  422: 'invalid_input',
+  429: 'rate_limited'
+};
+
 function httpFailure(status: number): ErrorKind {
-  switch (status) {
-    case 400:
-    case 422:
-      return 'invalid_input';
-    case 401:
-    case 403:
-      return 'auth';
-    case 402:
-      return 'config';
-    case 404:
-      return 'model_unavailable';
-    case 405:
-      return 'unsupported';
-    case 429:
-      return 'rate_limited';
-    default:
-      return status >= 500 || status === 408 || status === 409 ? 'transient' : 'config';
-  }
+  return modelHttpFailures[status] ?? (status >= 500 ? 'transient' : 'config');
 }
 
 function studyCause(error: unknown, depth = 0): StudyError | undefined {
@@ -487,7 +519,7 @@ async function attempts<T>(
   }
 }
 
-export function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
+function agentFailure(error: unknown, signal?: AbortSignal): StudyError {
   if (signal?.aborted)
     return error instanceof StudyError && error.kind === 'cancelled'
       ? error
@@ -553,7 +585,7 @@ class ProgressBatch {
       try {
         this.observe({ ...this.run, event: { type: 'failed', kind } });
       } catch {
-        // The run already failed; its owner no longer accepting progress changes nothing.
+        // The run already failed; its owner may have stopped accepting progress.
       }
     }
 

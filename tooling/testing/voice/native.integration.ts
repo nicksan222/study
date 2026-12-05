@@ -89,7 +89,7 @@ const regressionDirectory = Bun.env.STUDY_VOICE_REGRESSION_DIRECTORY;
 for (const strategy of speechRecognitionStrategies) {
   const { model } = strategy;
 
-  describe(model.id, { sequential: true }, () => {
+  describe(`Speech recognition with ${model.id}`, { sequential: true }, () => {
     const compatible = voiceSamples.filter(({ language }) => model.languages.includes(language));
     let recognizer: VoiceModelFixture;
 
@@ -120,6 +120,7 @@ for (const strategy of speechRecognitionStrategies) {
           samples: pcm16(noisy ? withRoomNoise(pcm) : pcm)
         });
 
+        expect.assertions(2);
         expectTranscript(recording, text);
       });
 
@@ -135,6 +136,7 @@ for (const strategy of speechRecognitionStrategies) {
       await client.settings.saveVoiceSettings({ filterSilence: false, denoise: false });
       const { text } = await client.voice.transcribe({ samples: samples.concat(padding) });
 
+      expect.assertions(2);
       expectTranscript(recording, text);
     });
 
@@ -147,8 +149,12 @@ for (const strategy of speechRecognitionStrategies) {
       });
     });
 
-    if (model.id === 'parakeet-tdt-v3' && regressionDirectory)
-      test('preserves full text at the reported mel-frame boundaries', () =>
-        verifyParakeetFrameBoundary(expect, recognizer, regressionDirectory));
+    test.runIf(model.id === 'parakeet-tdt-v3' && regressionDirectory)(
+      'preserves full text at the reported mel-frame boundaries',
+      async () => {
+        expect.hasAssertions();
+        await verifyParakeetFrameBoundary(expect, recognizer, regressionDirectory!);
+      }
+    );
   });
 }

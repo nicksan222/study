@@ -1,15 +1,15 @@
 /** @file Validates generated question specifications against supported question kinds and required fields. */
 
-import type { z } from 'zod';
 import { StudyError } from '@study/contracts';
 import type {
   materialGenerationInputSchema,
   materialGenerationPublicationSchema
 } from '@study/contracts';
+import type { z } from 'zod';
 
 export function assertQuestionSpec(
-  spec: (z.output<typeof materialGenerationInputSchema>)['questionSpec'],
-  content: (z.output<typeof materialGenerationPublicationSchema>)['content']
+  spec: z.output<typeof materialGenerationInputSchema>['questionSpec'],
+  content: z.output<typeof materialGenerationPublicationSchema>['content']
 ) {
   if (!spec) return;
 
@@ -25,8 +25,8 @@ export function assertQuestionSpec(
 
 /** Rejects generated quizzes that violate the requested count or kind; option counts apply only to choice questions. */
 export function assertQuizConfig(
-  config: (z.output<typeof materialGenerationInputSchema>)['quizConfig'],
-  content: (z.output<typeof materialGenerationPublicationSchema>)['content']
+  config: z.output<typeof materialGenerationInputSchema>['quizConfig'],
+  content: z.output<typeof materialGenerationPublicationSchema>['content']
 ) {
   if (!config) return;
 

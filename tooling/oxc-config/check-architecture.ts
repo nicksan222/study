@@ -16,9 +16,12 @@ for (const directory of ['apps', 'packages']) {
   }
 }
 
-const issues = workspaceArchitecture(manifests);
-
 const manifest = await Bun.file(new URL('package.json', root)).json();
+
+manifests['.'] = manifest;
+manifests.tooling = await Bun.file(new URL('tooling/package.json', root)).json();
+
+const issues = workspaceArchitecture(manifests);
 
 const cargo = Bun.TOML.parse(await Bun.file(new URL('.cargo/config.toml', root)).text()) as {
   build?: { 'target-dir'?: unknown };

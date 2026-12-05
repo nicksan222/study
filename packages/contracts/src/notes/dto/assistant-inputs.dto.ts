@@ -26,14 +26,14 @@ export const assistantAskInputSchema = z.object({
 
 export type AssistantAskInput = z.infer<typeof assistantAskInputSchema>;
 
-export const assistantCompactionInputSchema = z.object({
+const assistantCompactionInputSchema = z.object({
   noteId: noteIdSchema,
   throughMessageId: messageIdSchema
 });
 
 export type AssistantCompactionInput = z.infer<typeof assistantCompactionInputSchema>;
 
-export const assistantToolKeySchema = z.object({
+const assistantToolKeySchema = z.object({
   versionId: versionIdSchema,
   name: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
   ordinal: z.int().min(1).max(100)
@@ -41,14 +41,14 @@ export const assistantToolKeySchema = z.object({
 
 export type AssistantToolKey = z.infer<typeof assistantToolKeySchema>;
 
-export const assistantToolIntentSchema = z.object({
+const assistantToolIntentSchema = z.object({
   ...assistantToolKeySchema.shape,
   input: z.json()
 });
 
 export type AssistantToolIntent = z.infer<typeof assistantToolIntentSchema>;
 
-export const assistantToolResultSchema = z.object({
+const assistantToolResultSchema = z.object({
   ...assistantToolKeySchema.shape,
   result: z.json()
 });

@@ -29,7 +29,7 @@ export function useSourceExtraction(
   return exact ? pinned : current;
 }
 
-const extractionWorkflows = ['source-ingestion/v1', 'source-correction/v1'];
+const extractionWorkflows = ['sources.ingestion', 'sources.correction'];
 
 /** The bounded live workflow view follows the source's current request identity. */
 export function useSourceProcessingExecution(id: SourceId, enabled = true) {

@@ -14,7 +14,7 @@ const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);
 
 const natural = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 
-export const sourcePlanLimitsSchema = z
+const sourcePlanLimitsSchema = z
   .object({
     maxPieceChars: positive,
     maxPassageChars: positive,
@@ -36,7 +36,7 @@ export const defaultSourcePlanLimits: SourcePlanLimits = {
   maxPieces: 128
 };
 
-export const sourceSelectionSchema = z.union([
+const sourceSelectionSchema = z.union([
   z.object({ mode: z.literal('complete') }),
   z.object({
     mode: z.literal('selected'),

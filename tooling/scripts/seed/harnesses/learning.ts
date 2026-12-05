@@ -2,7 +2,7 @@ import { identifyMatchingPair } from '@study/contracts';
 import { quizOrderingItemIdSchema } from '@study/contracts';
 import { materialContentInputSchema } from '@study/contracts';
 import type { MaterialContentInput } from '@study/contracts';
-import { eq } from '@study/db';
+import { eq } from '@study/server/testing/seed';
 import {
   materials,
   material_versions,
@@ -15,7 +15,7 @@ import {
   material_quiz_choices,
   material_quiz_ordering_items,
   material_quiz_open_answers
-} from '@study/db';
+} from '@study/server/testing/seed';
 
 import type { MaterialFixture } from '../types.ts';
 import type { ProjectHarness } from './scope.ts';

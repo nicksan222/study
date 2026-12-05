@@ -1,7 +1,6 @@
 /** Procedure builders that attach the read dependencies or write scopes of every endpoint. */
 import { eventIterator, isContractProcedure, oc } from '@orpc/contract';
 import type { AnyContractProcedure, AnyContractRouter, AnySchema } from '@orpc/contract';
-
 import { z } from 'zod';
 
 export const allDependencies = [
@@ -87,7 +86,10 @@ export function stream<I extends AnySchema, E extends AnySchema>(input: I, event
 }
 
 /** One committed change: the scopes it wrote, or a change outside the database. */
-export const changeSchema = z.union([z.array(z.enum(allDependencies)).min(1), z.literal('external')]);
+export const changeSchema = z.union([
+  z.array(z.enum(allDependencies)).min(1),
+  z.literal('external')
+]);
 
 export type Change = z.infer<typeof changeSchema>;
 

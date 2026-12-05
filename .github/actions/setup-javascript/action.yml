@@ -24,7 +24,6 @@ runs:
     - name: 📦 Install frozen workspace dependencies
       shell: bash
       env:
-        ONNXRUNTIME_NODE_INSTALL: skip
         IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
       run: |
         args=(--frozen-lockfile)

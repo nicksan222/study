@@ -1,5 +1,6 @@
 /** @file Model, tool, speech and outbound HTTP calls answered by the peer that launched the application. */
 import { StudyError } from '@study/contracts';
+import { createMockModel } from '@study/testing';
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 
@@ -9,6 +10,7 @@ import type { SpeechInput } from '../../../src/core/speech/speech.service.ts';
 import {
   fetchTargetHeader,
   peerFailureSchema,
+  peerGenerationSchema,
   peerPaths,
   peerSpeechReplySchema,
   peerToolReplySchema
@@ -17,9 +19,6 @@ import {
 type ModelV4 = Extract<LanguageModel, { readonly specificationVersion: 'v4' }>;
 
 type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
-
-type StreamPart =
-  Awaited<ReturnType<ModelV4['doStream']>>['stream'] extends ReadableStream<infer P> ? P : never;
 
 function failureOf(body: unknown): Error | undefined {
   const failure = peerFailureSchema.safeParse(body);
@@ -49,33 +48,6 @@ async function call(peer: string, path: string, body: unknown, signal?: AbortSig
   return reply;
 }
 
-/** Stream parts of a complete generation, in the order a provider emits them. */
-function streamOf(response: GenerateResult): ReadableStream<StreamPart> {
-  const parts: StreamPart[] = [
-    { type: 'stream-start', warnings: [] },
-    ...response.content.flatMap((part): StreamPart[] =>
-      part.type === 'text'
-        ? [
-            { type: 'text-start', id: 'output' },
-            { type: 'text-delta', id: 'output', delta: part.text },
-            { type: 'text-end', id: 'output' }
-          ]
-        : part.type === 'tool-call'
-          ? [part]
-          : []
-    ),
-    { type: 'finish', finishReason: response.finishReason, usage: response.usage }
-  ];
-
-  return new ReadableStream({
-    start(controller) {
-      for (const part of parts) controller.enqueue(part);
-
-      controller.close();
-    }
-  });
-}
-
 /** Every agent and tool call is answered by the peer's scripted expectations. */
 export function remoteInvocations(peer: string): AgentInvocations {
   return {
@@ -88,23 +60,35 @@ export function remoteInvocations(peer: string): AgentInvocations {
         input: z.encode(definition.input, input)
       });
 
-      const generate = async (options: Parameters<ModelV4['doGenerate']>[0]) =>
-        (await call(
-          peer,
-          peerPaths.generate,
-          { invocation, answered: options.prompt.some((message) => message.role === 'tool') },
-          options.abortSignal
-        )) as GenerateResult;
-      const model: ModelV4 = {
-        specificationVersion: 'v4',
-        provider: 'study-testing',
-        modelId: 'typed-mock',
-        supportedUrls: {},
-        doGenerate: generate,
-        doStream: async (options) => ({ stream: streamOf(await generate(options)) })
+      const generate = async (
+        options: Parameters<ModelV4['doGenerate']>[0]
+      ): Promise<GenerateResult> => {
+        const { content, finishReason, usage } = peerGenerationSchema.parse(
+          await call(
+            peer,
+            peerPaths.generate,
+            { invocation, answered: options.prompt.some((message) => message.role === 'tool') },
+            options.abortSignal
+          )
+        );
+
+        return {
+          content,
+          finishReason: { ...finishReason, raw: undefined },
+          warnings: [],
+          usage: {
+            inputTokens: {
+              ...usage.inputTokens,
+              noCache: undefined,
+              cacheRead: undefined,
+              cacheWrite: undefined
+            },
+            outputTokens: { ...usage.outputTokens, text: undefined, reasoning: undefined }
+          }
+        };
       };
 
-      return model;
+      return createMockModel(generate);
     },
     async executeTool({ definition, input }, run, signal) {
       const reply = peerToolReplySchema.parse(
@@ -142,9 +126,7 @@ export function remoteFetch(peer: string): Fetch {
 export function remoteSpeech(peer: string) {
   return {
     async transcribe(input: SpeechInput, cancellation: AbortSignal) {
-      return peerSpeechReplySchema.parse(
-        await call(peer, peerPaths.speech, input, cancellation)
-      );
+      return peerSpeechReplySchema.parse(await call(peer, peerPaths.speech, input, cancellation));
     }
   };
 }

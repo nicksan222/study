@@ -1,11 +1,11 @@
 import { noteIdSchema, projectIdSchema } from '@study/contracts';
 import type { ProjectIcon } from '@study/contracts';
-import { sql } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp, TestAppOptions } from '../../test/testing/create-test-app.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { sql } from '../core/database/index.ts';
 import { ProjectsService } from './projects.service.ts';
 
 const apps: TestApp[] = [];

@@ -11,6 +11,8 @@ import { AssistantAgent } from './agents/assistant.agent.ts';
 import { NoteAssistantAgent } from './agents/note-assistant.agent.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';
 import { QuestionClassificationAgent } from './agents/question-classification.agent.ts';
+import { ReplyAgent } from './agents/reply.agent.ts';
+import { RewriteAgent } from './agents/rewrite.agent.ts';
 import { SectionTitleAgent } from './agents/section-title.agent.ts';
 import {
   EnglishInstructionSuggestionAgent,
@@ -24,15 +26,19 @@ import { NoteAssistantService } from './note-assistant.service.ts';
 import { NoteAuthoringRepository } from './note-authoring.repository.ts';
 import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
+import { NoteDeletionService } from './note-deletion.service.ts';
 import { NoteMergeRepository } from './note-merge.repository.ts';
 import { NoteOverviewService } from './note-overview.service.ts';
 import { NotePagesService } from './note-pages.service.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
+import { NoteRepliesService } from './note-replies.service.ts';
+import { NoteReplyGenerationService } from './note-reply-generation.service.ts';
 import { NoteTitlesService } from './note-titles.service.ts';
 import { NotesController } from './notes.controller.ts';
 import { NotesRepository } from './notes.repository.ts';
 import { NotesService } from './notes.service.ts';
+import { ReplyAttachmentsWakeService } from './reply-attachments-wake.service.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 import { AssistantRuns, AssistantToolInterceptor } from './support/assistant-tool.ts';
 import { AssistantNotesTools } from './tools/assistant-notes.tool.ts';
@@ -43,6 +49,7 @@ import { AssistantThemesTools } from './tools/assistant-themes.tool.ts';
 import { NotebookAssistantTools } from './tools/notebook-assistant.tool.ts';
 import { NoteDeletionWorkflow } from './workflows/note-deletion.workflow.ts';
 import { NoteQuestionWorkflow } from './workflows/note-question.workflow.ts';
+import { NoteReplyWorkflow } from './workflows/note-reply.workflow.ts';
 import { NoteTitleWorkflow } from './workflows/note-title.workflow.ts';
 import { SectionTitleWorkflow } from './workflows/section-title.workflow.ts';
 import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.workflow.ts';
@@ -56,6 +63,7 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     NoteContextService,
     NoteContextRepository,
     NoteDeletionWorkflow,
+    NoteDeletionService,
     NoteAuthoringRepository,
     NoteTitlesService,
     NoteQuestionsService,
@@ -66,6 +74,11 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     SectionTitleAgent,
     NoteTitleWorkflow,
     NoteQuestionWorkflow,
+    NoteReplyWorkflow,
+    NoteReplyGenerationService,
+    ReplyAttachmentsWakeService,
+    ReplyAgent,
+    RewriteAgent,
     SectionTitleWorkflow,
     NoteAssistantService,
     NoteAssistantRepository,
@@ -82,6 +95,7 @@ import { TransformSuggestionWorkflow } from './workflows/transform-suggestion.wo
     AssistantThemesTools,
     NotebookAssistantTools,
     NotePagesService,
+    NoteRepliesService,
     NoteMergeRepository,
     NoteRecordingPostsRepository,
     EnglishTitleSuggestionAgent,

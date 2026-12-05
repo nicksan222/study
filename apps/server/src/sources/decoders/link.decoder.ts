@@ -102,13 +102,17 @@ async function followRedirects(
     response = await send(url, { redirect: 'manual', signal, headers });
   }
 
-  if (response.status < 200 || response.status >= 300) {
+  return readPage(url, response, options.maxBytes ?? 32 * 1024 * 1024);
+}
+
+async function readPage(url: URL, response: Response, maxBytes: number): Promise<FetchedLink> {
+  if (!response.ok) {
     await discard(response);
 
     throw statusFailure(response.status);
   }
 
-  const bytes = await boundedBytes(response, options.maxBytes ?? 32 * 1024 * 1024);
+  const bytes = await boundedBytes(response, maxBytes);
   const mime = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
 
   return {

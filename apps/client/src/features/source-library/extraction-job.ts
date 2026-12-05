@@ -101,7 +101,7 @@ function isExtractionRetryable(kind: Execution['failureKind']) {
 
 function retryRevision(status: Status, { processing, execution, capability }: JobInput) {
   // Retrying ingestion would discard the original operation for a failed correction.
-  if (!processing || execution?.workflow !== 'source-ingestion/v1') return;
+  if (!processing || execution?.workflow !== 'sources.ingestion') return;
 
   if (status === 'cancelled') return processing.revision;
 
@@ -118,7 +118,7 @@ function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
 
   if (status === 'unsupported' && !execution) return 'MaterialExtractionNoDecoder';
 
-  if (status === 'running' && execution?.workflow === 'source-correction/v1')
+  if (status === 'running' && execution?.workflow === 'sources.correction')
     return 'MaterialCorrectionRunning';
 
   return statusLabels[status];

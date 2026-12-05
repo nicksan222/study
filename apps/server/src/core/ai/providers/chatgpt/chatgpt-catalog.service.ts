@@ -120,20 +120,7 @@ export class ChatGptCatalog {
           throw new StudyError('transient', 'ChatGPT model catalog request failed', { cause });
         });
 
-      if (response.ok) {
-        const parsed = catalogSchema.safeParse(
-          parseJson(await readBounded(response, 2 * 1024 * 1024))
-        );
-
-        if (!parsed.success) throw new StudyError('transient', 'Invalid ChatGPT model catalog');
-
-        return parsed.data.models
-          .filter(
-            ({ slug, visibility, display_name }) =>
-              visibility === 'list' && allowsAiModel(slug, display_name)
-          )
-          .map(({ slug }) => slug);
-      }
+      if (response.ok) return readModels(response);
 
       await response.body?.cancel();
 
@@ -142,17 +129,32 @@ export class ChatGptCatalog {
         continue;
       }
 
-      if (response.status === 401) throw new StudyError('auth', 'ChatGPT session rejected');
-
-      if (response.status === 403)
-        throw new StudyError('unsupported', 'ChatGPT model catalog access denied');
-
-      if (response.status === 429)
-        throw new StudyError('rate_limited', 'ChatGPT model catalog rate limited');
-
-      throw new StudyError('transient', 'ChatGPT model catalog unavailable');
+      throw catalogFailure(response.status);
     }
   }
+}
+
+async function readModels(response: Response): Promise<string[]> {
+  const parsed = catalogSchema.safeParse(parseJson(await readBounded(response, 2 * 1024 * 1024)));
+
+  if (!parsed.success) throw new StudyError('transient', 'Invalid ChatGPT model catalog');
+
+  return parsed.data.models
+    .filter(
+      ({ slug, visibility, display_name }) =>
+        visibility === 'list' && allowsAiModel(slug, display_name)
+    )
+    .map(({ slug }) => slug);
+}
+
+function catalogFailure(status: number): StudyError {
+  if (status === 401) return new StudyError('auth', 'ChatGPT session rejected');
+
+  if (status === 403) return new StudyError('unsupported', 'ChatGPT model catalog access denied');
+
+  if (status === 429) return new StudyError('rate_limited', 'ChatGPT model catalog rate limited');
+
+  return new StudyError('transient', 'ChatGPT model catalog unavailable');
 }
 
 function parseJson(bytes: Uint8Array): unknown {

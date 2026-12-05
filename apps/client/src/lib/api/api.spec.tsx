@@ -69,8 +69,11 @@ function fakeServer(read: Reader) {
     async call(path, input, options) {
       const tag = path.join('.');
 
-      if (tag === 'system.changes')
-        return { [Symbol.asyncIterator]: () => stream.open(options.signal) };
+      if (tag === 'system.changes') {
+        const iterator = stream.open(options.signal);
+
+        return { ...iterator, [Symbol.asyncIterator]: () => iterator };
+      }
 
       calls.set(tag, (calls.get(tag) ?? 0) + 1);
 
@@ -149,6 +152,11 @@ test('every reconnect refetches every query and reports the outage meanwhile', a
   await waitFor(() => expect(view.result.current.status).toBe('connected'));
   expect(server.stream.connections).toBe(2);
   await waitFor(() => expect(server.calls('settings.modelUpdates')).toBe(models + 1));
+  const projects = server.calls('projects.list');
+
+  server.stream.emit(['notes']);
+  await waitFor(() => expect(server.calls('projects.list')).toBe(projects + 1));
+  expect(view.result.current.status).toBe('connected');
 });
 
 test('an authorization failure clears data the reader may no longer see', async () => {

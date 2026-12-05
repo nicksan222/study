@@ -2,19 +2,14 @@ import { z } from 'zod';
 
 import { transformReportSchema } from '../pages/entities/page-transform.entity.ts';
 import { blockContentSchema } from '../sources/entities/document.entity.ts';
-import type { BlockContent } from '../sources/entities/document.entity.ts';
 
 const transformReportNoteSchema = transformReportSchema.shape.notes.element;
 
-type ProviderBlockContent =
-  | Exclude<BlockContent, { type: 'image' }>
-  | (Omit<Extract<BlockContent, { type: 'image' }>, 'sourceId'> & { sourceId: string });
-
 /** Provider JSON carries image source identifiers as decimal strings. */
 const providerBlockContentSchema = z.union(
-  blockContentSchema.options.map((option: z.ZodObject) =>
+  blockContentSchema.options.map((option) =>
     'sourceId' in option.shape ? option.extend({ sourceId: z.string().regex(/^-?\d+$/) }) : option
-  ) as unknown as readonly [z.ZodType<ProviderBlockContent>, ...z.ZodType<ProviderBlockContent>[]]
+  )
 );
 
 /** Transient provider output uses ordinals until fresh canonical blocks exist. */

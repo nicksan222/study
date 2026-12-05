@@ -2,9 +2,9 @@
 
 import { StudyError } from '@study/contracts';
 import type { MaterialId } from '@study/contracts';
-import { eq, inArray } from '@study/db';
-import * as s from '@study/db';
 
+import { eq, inArray } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
 import { bindStore } from './material-store-resources.repository.ts';
 
 export const MaterialDeletionOwnershipStore = bindStore(({ db, decodeEvent }) => ({

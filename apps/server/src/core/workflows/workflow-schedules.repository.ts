@@ -1,0 +1,181 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  WorkflowScheduleClaimRequest,
+  WorkflowScheduleQuery,
+  WorkflowScheduleRecord,
+  WorkflowScheduleSave,
+  WorkflowScheduleWrite
+} from '@nestjs/workflows';
+
+import type { Transaction } from '../database/database.service.ts';
+import { and, eq, isNotNull, lte, sql, workflow_schedules } from '../database/index.ts';
+import { compare, decode, encode, int } from './workflow-records.ts';
+
+type ScheduleRow = typeof workflow_schedules.$inferSelect;
+
+function schedule(row: ScheduleRow): WorkflowScheduleRecord {
+  return {
+    id: row.id,
+    workflow: row.workflow,
+    declared: int(row.declared) === 1,
+    spec: decode(row.spec),
+    input: decode(row.input),
+    paused: int(row.paused) === 1,
+    wakeAt: int(row.wake_at),
+    state: decode(row.state),
+    revision: int(row.revision),
+    leaseOwner: row.lease_owner,
+    leaseUntil: int(row.lease_until),
+    createdAt: int(row.created_at),
+    updatedAt: int(row.updated_at)
+  };
+}
+
+function values(save: WorkflowScheduleSave, existing: ScheduleRow | undefined) {
+  const previous = existing ?? {
+    revision: 0,
+    lease_owner: null,
+    lease_token: null,
+    lease_until: null,
+    created_at: save.now
+  };
+
+  return {
+    id: save.id,
+    workflow: save.workflow,
+    declared: Number(save.declared),
+    spec: encode(save.spec),
+    input: encode(save.input),
+    paused: Number(save.paused),
+    wake_at: save.wakeAt,
+    state: encode(save.state),
+    revision: int(previous.revision) + 1,
+    lease_owner: previous.lease_owner,
+    lease_token: save.releaseLease ? null : previous.lease_token,
+    lease_until: save.releaseLease ? null : int(previous.lease_until),
+    created_at: int(previous.created_at),
+    updated_at: save.now
+  };
+}
+
+/** Revision-checked schedule definitions and fenced leases held by due workers. */
+@Injectable()
+export class WorkflowSchedulesRepository {
+  save(tx: Transaction, save: WorkflowScheduleSave): WorkflowScheduleRecord | null {
+    const existing = this.row(tx, save.id);
+    const revision = existing ? int(existing.revision) : null;
+
+    if (revision !== save.expectRevision) return null;
+
+    const row = values(save, existing);
+
+    tx.orm
+      .insert(workflow_schedules)
+      .values(row)
+      .onConflictDoUpdate({ target: workflow_schedules.id, set: row })
+      .run();
+
+    return this.get(tx, save.id);
+  }
+
+  get(tx: Transaction, id: string): WorkflowScheduleRecord | null {
+    const row = this.row(tx, id);
+
+    return row ? schedule(row) : null;
+  }
+
+  list(tx: Transaction, query: WorkflowScheduleQuery): WorkflowScheduleRecord[] {
+    return tx.orm
+      .select()
+      .from(workflow_schedules)
+      .where(
+        and(
+          query.workflow === undefined
+            ? undefined
+            : eq(workflow_schedules.workflow, query.workflow),
+          query.declared === undefined
+            ? undefined
+            : eq(workflow_schedules.declared, Number(query.declared))
+        )
+      )
+      .all()
+      .map(schedule)
+      .sort((a, b) => compare(a.id, b.id))
+      .slice(query.offset, query.offset + query.limit);
+  }
+
+  delete(tx: Transaction, id: string, revision?: number): boolean {
+    const deleted = tx.orm
+      .delete(workflow_schedules)
+      .where(
+        and(
+          eq(workflow_schedules.id, id),
+          revision === undefined ? undefined : eq(workflow_schedules.revision, revision)
+        )
+      )
+      .returning({ id: workflow_schedules.id })
+      .all();
+
+    return deleted.length > 0;
+  }
+
+  claim(tx: Transaction, request: WorkflowScheduleClaimRequest): WorkflowScheduleRecord[] {
+    const targets = new Set(request.workflows);
+    const due = tx.orm
+      .select()
+      .from(workflow_schedules)
+      .where(
+        and(
+          eq(workflow_schedules.paused, 0),
+          isNotNull(workflow_schedules.wake_at),
+          lte(workflow_schedules.wake_at, request.now)
+        )
+      )
+      .all()
+      .map(schedule)
+      .filter(
+        (record) =>
+          (record.leaseUntil === null || record.leaseUntil < request.now) &&
+          targets.has(record.workflow)
+      )
+      .sort((a, b) => a.wakeAt! - b.wakeAt! || compare(a.id, b.id))
+      .slice(0, request.limit);
+
+    for (const record of due) {
+      tx.orm
+        .update(workflow_schedules)
+        .set({
+          lease_token: request.token,
+          lease_owner: request.owner,
+          lease_until: request.leaseUntil
+        })
+        .where(eq(workflow_schedules.id, record.id))
+        .run();
+      record.leaseOwner = request.owner;
+      record.leaseUntil = request.leaseUntil;
+    }
+
+    return due;
+  }
+
+  write(tx: Transaction, id: string, token: string, write: WorkflowScheduleWrite): boolean {
+    const updated = tx.orm
+      .update(workflow_schedules)
+      .set({
+        state: encode(write.state),
+        wake_at: write.wakeAt,
+        revision: sql`${workflow_schedules.revision} + 1`,
+        updated_at: write.now,
+        ...(write.release ? { lease_token: null, lease_until: null } : {})
+      })
+      .where(and(eq(workflow_schedules.id, id), eq(workflow_schedules.lease_token, token)))
+      .returning({ id: workflow_schedules.id })
+      .all();
+
+    return updated.length > 0;
+  }
+
+  private row(tx: Transaction, id: string): ScheduleRow | undefined {
+    return tx.orm.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
+  }
+}

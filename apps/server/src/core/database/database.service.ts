@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { allDependencies } from '@study/contracts';
 import type { DependencyScope } from '@study/contracts';
-import { sql } from '@study/db';
-import { Db } from '@study/db';
-import type { DbTransaction } from '@study/db';
 
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseLeaseHolder } from './database-lease.ts';
+import { sql } from './index.ts';
+import { Db } from './index.ts';
+import type { DbTransaction } from './index.ts';
 
 export interface RevisionSnapshot {
   readonly generation: string;
@@ -18,7 +18,6 @@ export interface RevisionSnapshot {
 /** A synchronous transaction capability; it expires when its callback returns. */
 export interface Transaction {
   readonly orm: DbTransaction['orm'];
-  exec(statement: string): void;
   /** A savepoint whose committed writes also advance `changes`. */
   transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T;
 }
@@ -124,7 +123,7 @@ function readRevisions(db: DbTransaction): RevisionSnapshot {
   return { generation: row.generation, scopes };
 }
 
-export function changedScopes(
+function changedScopes(
   before: RevisionSnapshot,
   after: RevisionSnapshot
 ): readonly DependencyScope[] {
@@ -192,7 +191,6 @@ function capability(db: DbTransaction, tracking: Tracking): Transaction {
     get orm() {
       return db.orm;
     },
-    exec: (statement) => db.exec(statement),
     transaction: (changes, work) =>
       db.transaction((nested) => runTracked(nested, changes, work, tracking))
   };

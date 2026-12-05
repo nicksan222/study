@@ -1,7 +1,7 @@
 import { encodeFailure, StudyError } from '@study/contracts';
-import { DrizzleQueryError } from '@study/db';
 import { describe, expect, test } from 'vite-plus/test';
 
+import { DrizzleQueryError } from '../database/index.ts';
 import { asStudyError, classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
 
 describe('classifyError', () => {

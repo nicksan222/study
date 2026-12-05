@@ -25,7 +25,7 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'parameterized-sql', {
-      'src/bad.ts': `import { Db as Database } from '@study/db';
+      'src/bad.ts': `import { Db as Database } from './core/database/index.ts';
 import { sql as query } from 'drizzle-orm';
 const db = Database.open(':memory:');
 db.exec('DELETE FROM items');
@@ -63,13 +63,13 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'parameterized-sql', {
-      'src/bad.ts': `import { sql as query } from '@study/db';
- import * as database from '@study/db';
+      'src/bad.ts': `import { sql as query } from './core/database/index.ts';
+ import * as database from './core/database/index.ts';
  query.raw(input);
  database.sql.raw(input);
 `,
-      'src/good.ts': `import { sql as query } from '@study/db';
-import * as database from '@study/db';
+      'src/good.ts': `import { sql as query } from './core/database/index.ts';
+import * as database from './core/database/index.ts';
 query.raw('SELECT 1');
 database.sql.raw(\`SELECT 1\`);
 function f(database, query) { database.sql.raw(input);
@@ -79,5 +79,19 @@ query.raw(input);
 
     assert.strictEqual(diagnostics.length, 2, JSON.stringify(diagnostics));
     assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/src/bad.ts')));
+  }
+);
+
+test.unit.stable(
+  'database adapters forward raw execution only as the transaction capability',
+  async ({ assert }) => {
+    const diagnostics = await lintRule({ assert }, 'parameterized-sql', {
+      'src/core/database/database.service.ts': `import type { DbTransaction } from './index.ts';
+function capability(db: DbTransaction) {
+  return { exec: (statement) => db.exec(statement), unsafe: (statement) => db.exec(statement) };
+}`
+    });
+
+    assert.strictEqual(diagnostics.length, 1, JSON.stringify(diagnostics));
   }
 );

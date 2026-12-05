@@ -15,11 +15,11 @@ import type {
   SearchKind,
   SourceId
 } from '@study/contracts';
-import * as schema from '@study/db';
-import { eq, sql } from '@study/db';
-import type { SQL } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import * as schema from '../core/database/index.ts';
+import { eq, sql } from '../core/database/index.ts';
+import type { SQL } from '../core/database/index.ts';
 
 /** What a full-text match points at, before it is presented with its current title. */
 type Target =

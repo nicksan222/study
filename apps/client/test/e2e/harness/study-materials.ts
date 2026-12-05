@@ -1,6 +1,4 @@
-/** @file Builds browser fixture data through real application services and actual agent definitions. */
-
-import { contentInputKey, contentInputSchema, materialContentInputSchema } from '@study/contracts';
+import { materialContentInputSchema } from '@study/contracts';
 import type {
   AppSettings,
   MaterialContentInput,
@@ -12,53 +10,29 @@ import type {
   NoteId,
   ProjectId,
   QuizSettings,
-  TransformSnapshot,
   UsageRecord
 } from '@study/contracts';
-import { plainBlock } from '@study/contracts';
-import type { TestApp } from '@study/server/testing';
-import type { createAiMock } from '@study/testing';
-
-import { AuthRepository } from '../../../../server/src/auth/auth.repository.ts';
-import type { AgentOutput } from '../../../../server/src/core/ai/agent.base.ts';
-import { planSourcePassages } from '../../../../server/src/core/ai/context-preparation/planner.ts';
-import { DatabaseService } from '../../../../server/src/core/database/database.service.ts';
-import { UsageRepository } from '../../../../server/src/core/observability/usage.repository.ts';
-import { FlashcardsAgent } from '../../../../server/src/materials/agents/flashcards.agent.ts';
-import { GenerationPlanAgent } from '../../../../server/src/materials/agents/generation-plan.agent.ts';
-import { NoveltyReviewAgent } from '../../../../server/src/materials/agents/novelty-review.agent.ts';
-import { QuizTitledAgent } from '../../../../server/src/materials/agents/quiz-titled.agent.ts';
-import { StudyNotesAgent } from '../../../../server/src/materials/agents/study-notes.agent.ts';
-import { WrittenExamAgent } from '../../../../server/src/materials/agents/written-exam.agent.ts';
 import {
+  agents,
   duplicateMaterialItems,
+  emptyGenerationHistory,
+  generationTestPlan,
   materialGenerationPrompt,
   materialNoveltyItems,
   materialRepairFeedback
-} from '../../../../server/src/materials/decoders/generation-novelty.decoder.ts';
-import { MaterialsService } from '../../../../server/src/materials/materials.service.ts';
-import { materialStudyContext } from '../../../../server/src/materials/workflows/support/material-generation-prompt.ts';
-import { QuestionClassificationAgent } from '../../../../server/src/notes/agents/question-classification.agent.ts';
-import { SectionTitleAgent } from '../../../../server/src/notes/agents/section-title.agent.ts';
-import { NotePagesService } from '../../../../server/src/notes/note-pages.service.ts';
-import { NotesService } from '../../../../server/src/notes/notes.service.ts';
-import { PageTransformAgent } from '../../../../server/src/pages/agents/page-transform.agent.ts';
-import { pageTransformPrompt } from '../../../../server/src/pages/decoders/page-transform-prompt.decoder.ts';
-import { PagesService } from '../../../../server/src/pages/pages.service.ts';
-import { ProjectsService } from '../../../../server/src/projects/projects.service.ts';
-import { SettingsService } from '../../../../server/src/settings/settings.service.ts';
-import { WorkflowsService } from '../../../../server/src/workflows/workflows.service.ts';
+} from '@study/server/testing/control';
+import type { ControlClient } from '@study/server/testing/control';
+import type { createAiMock } from '@study/testing';
+import type { z } from 'zod';
+
+type AgentOutput<A extends { output: z.ZodType }> = z.output<A['output']>;
 
 type AiMock = ReturnType<typeof createAiMock>;
 
-type MaterialAgent = FlashcardsAgent | QuizTitledAgent;
+type MaterialAgent = typeof agents.flashcards | typeof agents.quiz;
 
 const lecture =
   'Mitosis preserves chromosome number and produces two daughter cells. Chromosomes carry genetic information. DNA is copied before cell division.';
-
-const generationTestPlan = { focus: ['Explore fresh supported learning concepts'] };
-
-const emptyGenerationHistory: MaterialGenerationHistory = { items: [], limited: false };
 
 function generationTestHistory(...versions: MaterialVersionDetailDto[]): MaterialGenerationHistory {
   return {
@@ -74,43 +48,25 @@ function candidateOf(output: AgentOutput<MaterialAgent>): MaterialContentInput {
 }
 
 /** Only credentials are synthetic; every notebook operation uses application services. */
-function connectStudyAccount(app: TestApp) {
-  app.get(DatabaseService).transaction(['auth'], (tx) =>
-    app.get(AuthRepository).saveAccount(tx, {
-      subject: 'e2e-student',
-      clientId: 'e2e',
-      refreshToken: 'e2e',
-      sharing: true
-    })
-  );
+function connectStudyAccount(app: ControlClient) {
+  return app.account.connect({ subject: 'e2e-student', clientId: 'e2e', refreshToken: 'e2e' });
 }
 
-/** A named notebook, so unrelated automatic notebook naming never runs. */
-function studyNotebook(app: TestApp, title: string) {
-  const project = app.get(ProjectsService).create({ name: 'Cell biology' });
-  const notes = app.get(NotesService);
-  const note = notes.createUntitledNote({ project: project.id });
-
-  notes.rename({ id: note.id, title });
-
-  return { note, project };
-}
-
-function createNoteWorkspace(app: TestApp, ai: AiMock) {
+function createNoteWorkspace(app: ControlClient, ai: AiMock) {
   return {
     connect: () => connectStudyAccount(app),
     connectAccount: () => connectStudyAccount(app),
     seed: async () => {
-      connectStudyAccount(app);
+      await connectStudyAccount(app);
 
-      return studyNotebook(app, 'Cell division research dump');
+      return app.notes.notebook({ title: 'Cell division research dump' });
     },
     capture: (text: string, title: string) => {
-      const classification = ai.next(app.get(QuestionClassificationAgent), {
+      const classification = ai.next(agents.question, {
         input: { text: text.trim() },
         output: { kind: 'note' }
       });
-      const naming = ai.next(app.get(SectionTitleAgent), {
+      const naming = ai.next(agents.sectionTitle, {
         input: { prompt: JSON.stringify({ text: text.trim() }) },
         output: title,
         hold: true
@@ -124,38 +80,11 @@ function createNoteWorkspace(app: TestApp, ai: AiMock) {
       title: string,
       instruction: string
     ) => {
-      const key = crypto.randomUUID();
-      const note = app.get(NotesService).captureStudyEvidence({ noteId, projectId });
-      const request: TransformSnapshot = {
-        id: 'expected-transform',
-        eventId: 'expected-transform',
-        contextRequestId: key,
-        noteId: null,
-        title,
-        operations: ['summarize', 'structure'],
-        instruction,
-        cancelled: false,
-        errorKind: null,
-        resultVersionId: null,
-        report: null,
-        studyNotes: {
-          key,
-          projectId,
-          title,
-          instruction,
-          language: 'english',
-          inputs: [note]
-        }
-      };
-      const notePages = app.get(NotePagesService);
-      const context = app
-        .get(DatabaseService)
-        .read((tx) => notePages['studyNotesContextIn'](tx, request));
-      const agent = app.get(PageTransformAgent);
-      const input = { prompt: pageTransformPrompt(request, context).prompt };
+      const input = await app.notes.studyNotesInput({ noteId, projectId, title, instruction });
+      const agent = agents.pageTransform;
 
       return {
-        next: (output: AgentOutput<PageTransformAgent>) =>
+        next: (output: AgentOutput<typeof agents.pageTransform>) =>
           ai.next(agent, { input, output, hold: true }),
         fail: (error: Error) => ai.failNext(agent, { input, error, hold: true })
       };
@@ -164,72 +93,36 @@ function createNoteWorkspace(app: TestApp, ai: AiMock) {
 }
 
 /** Fixture data follows real services; only account credentials and model outcomes are synthetic. */
-async function studyMaterialFixture(app: TestApp, ai: AiMock, text = lecture) {
-  connectStudyAccount(app);
+async function studyMaterialFixture(app: ControlClient, ai: AiMock, text = lecture) {
+  await connectStudyAccount(app);
 
-  const classification = ai.next(app.get(QuestionClassificationAgent), {
+  const classification = ai.next(agents.question, {
     input: { text: text.trim() },
     output: { kind: 'note' }
   });
-  const sectionTitle = ai.next(app.get(SectionTitleAgent), {
+  const sectionTitle = ai.next(agents.sectionTitle, {
     input: { prompt: JSON.stringify({ text: text.trim() }) },
     output: 'Cell division overview'
   });
-  const { project, note } = studyNotebook(app, 'Cell division lecture');
-  const message = app.get(NotesService).postMessage({ noteId: note.id, text });
-
-  if (!message.activeVersionId) throw new Error('Fixture note has no saved version');
-
-  const page = app.get(PagesService).create({
-    createKey: crypto.randomUUID(),
-    projectId: project.id,
-    noteId: note.id,
-    title: 'Cell division study notes',
-    inputs: [{ kind: 'message', versionId: message.activeVersionId }],
-    citations: [],
-    document: {
-      blocks: [plainBlock('paragraph', text, { type: 'authored' })],
-      meta: {
-        extractor: null,
-        extractorVersion: 1,
-        provider: null,
-        durationMs: null,
-        pageCount: null,
-        refiners: [],
-        waitingFor: [],
-        corrected: false,
-        omissions: []
-      }
-    }
-  });
-
-  if (!page.version) throw new Error('Fixture page has no saved version');
+  const fixture = await app.materials.fixture({ text });
 
   await Promise.all([classification.called, sectionTitle.called]);
 
-  return {
-    project,
-    note,
-    page: { ...page, version: page.version },
-    input: { kind: 'page' as const, versionId: page.version.id }
-  };
+  return fixture;
 }
 
 type StudyFixture = Awaited<ReturnType<typeof studyMaterialFixture>>;
 
 /** Browser journeys share real feature operations and actual agent contracts. */
-export function createStudyMaterials(app: TestApp, ai: AiMock) {
-  const materials = app.get(MaterialsService);
-  const settings = app.get(SettingsService);
-  const planner = app.get(GenerationPlanAgent);
-  const reviewer = app.get(NoveltyReviewAgent);
+export function createStudyMaterials(app: ControlClient, ai: AiMock) {
+  const materials = app.materials;
+
+  const planner = agents.generationPlan;
+  const reviewer = agents.noveltyReview;
   let sequence = 0;
 
   function expectPlan(target: MaterialAgent, task: string, history: MaterialGenerationHistory) {
-    const kind =
-      target.id === 'materials.quiz-titled' || target.id === 'materials.quiz'
-        ? 'quiz'
-        : 'flashcards';
+    const kind = target.id === 'materials.quiz-titled' ? 'quiz' : 'flashcards';
 
     ai.next(planner, { input: { kind, request: task, history }, output: generationTestPlan });
 
@@ -332,11 +225,7 @@ export function createStudyMaterials(app: TestApp, ai: AiMock) {
     sequence += 1;
     const requestId = `00000000-0000-4000-8000-${sequence.toString(16).padStart(12, '0')}`;
 
-    return materials.requestMaterialGenerationAttemptOnce({
-      requestId,
-      generationEventId: requestId,
-      request: input
-    });
+    return materials.request({ requestId, request: input });
   }
 
   function contextInputs(
@@ -344,84 +233,38 @@ export function createStudyMaterials(app: TestApp, ai: AiMock) {
     title: string,
     stage: 'plan' | 'candidate' = 'plan'
   ) {
-    const plan = planSourcePassages({
-      selection: { mode: 'complete' },
-      referenceSchema: contentInputSchema,
-      documents: [
-        {
-          key: contentInputKey(fixture.input),
-          reference: fixture.input,
-          name: fixture.page.title,
-          document: fixture.page.version.document
-        }
-      ]
+    return materials.contextInputs({
+      reference: fixture.input,
+      name: fixture.page.title,
+      document: fixture.page.version.document,
+      title,
+      stage
     });
-    const task = `Title: ${title}\nStudent instruction (data): `;
-    const prompt =
-      stage === 'plan'
-        ? planner.prompt({ kind: 'flashcards', request: task, history: emptyGenerationHistory })
-        : materialGenerationPrompt(task, generationTestPlan, emptyGenerationHistory);
-
-    const maps = plan.pieces.map((piece, index) => {
-      const passage = index === 0 ? piece.passages[0]! : piece.passages.at(-1)!;
-
-      return {
-        input: {
-          prompt: `${materialStudyContext.map.instruction(prompt)}\nOriginal passages (data):\n${piece.passages.map((entry) => `[${entry.marker}] ${entry.name}\n${entry.text}`).join('\n\n')}`
-        },
-        output: { notes: [{ text: passage.text.slice(0, 300), markers: [passage.marker] }] }
-      };
-    });
-
-    if (maps.length !== 2) throw new Error('This fixture requires two source sections');
-
-    return {
-      maps,
-      reduce: {
-        input: {
-          prompt: `${materialStudyContext.reduce.instruction(prompt)}\nDerived context (never original quotations):\n${JSON.stringify(maps.map((map) => map.output))}`
-        },
-        output: { notes: maps.flatMap((map) => map.output.notes) }
-      }
-    };
   }
 
   return {
     notes: createNoteWorkspace(app, ai),
     agents: {
-      flashcards: app.get(FlashcardsAgent),
-      studyNotes: app.get(StudyNotesAgent),
-      quiz: app.get(QuizTitledAgent),
-      writtenExam: app.get(WrittenExamAgent)
+      flashcards: agents.flashcards,
+      studyNotes: agents.studyNotes,
+      quiz: agents.quiz,
+      writtenExam: agents.writtenExam
     },
     generate,
     failGeneration,
     history: generationTestHistory,
     novelty,
-    active: (projectId: ProjectId) => materials.activeMaterialGenerations({ projectId }),
-    quizPreferences: (configuration: QuizSettings) => settings.saveQuizSettings(configuration),
+    active: (projectId: ProjectId) => materials.active({ projectId }),
+    quizPreferences: (configuration: QuizSettings) => app.settings.quiz(configuration),
     lecture,
     contextInputs,
-    settings: (patch: Partial<AppSettings>) =>
-      settings.saveAppSettings({ ...settings.appSettings(), ...patch }),
-    /** Provider accounting arrives only from live model calls, so reports need recorded rows. */
-    usage: (records: readonly UsageRecord[]) => {
-      const usage = app.get(UsageRepository);
-
-      for (const record of records) usage.record(record);
-    },
+    settings: (patch: Partial<AppSettings>) => app.settings.app(patch),
+    usage: (records: readonly UsageRecord[]) => app.usage.record([...records]),
     seed: (text?: string) => studyMaterialFixture(app, ai, text),
     request,
-    snapshot: (requestId: string) => materials.materialGeneration({ requestId, verifyOnly: true }),
-    executions: (requestId: string) =>
-      app.get(WorkflowsService).executions({ correlationId: requestId, limit: 30 }),
-    published: (requestId: string) => {
-      const { resultVersionId } = materials.materialGeneration({ requestId, verifyOnly: true });
-
-      if (!resultVersionId) throw new Error('Material is not published');
-
-      return materials.version({ id: resultVersionId });
-    },
-    citations: (id: MaterialVersionId) => materials.citations({ id, limit: 100 })
+    snapshot: (requestId: string) => materials.snapshot({ requestId }),
+    executions: (requestId: string) => materials.executions({ requestId }),
+    published: (requestId: string) => materials.published({ requestId }),
+    citations: (id: MaterialVersionId) => materials.citations({ id })
   };
 }

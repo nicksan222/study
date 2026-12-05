@@ -75,7 +75,7 @@ test.unit.stable(
   async ({ rpc, react, expect }) => {
     const { user, screen } = react;
     const newest = execution('newest', 'material-generation/v1');
-    const older = execution('older', 'source-ingestion/v1');
+    const older = execution('older', 'sources.ingestion');
     const cursor = { id: newest.id, createdAtMs: newest.createdAtMs };
     const inputs: unknown[] = [];
 

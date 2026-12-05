@@ -1,19 +1,9 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
-import type { Type } from '@nestjs/common';
-import {
-  detectedMime,
-  documentSchema,
-  isDelimitedSource,
-  Language,
-  sniff,
-  StudyError,
-  textConversionInputSchema
-} from '@study/contracts';
+import { Injectable } from '@nestjs/common';
+import { detectedMime, isDelimitedSource, sniff, StudyError } from '@study/contracts';
 import type {
   AddLinkInput,
   Anchor,
   ContentSnapshotId,
-  ConversionStrategy,
   CorrectBlockInput,
   CountSourcesInput,
   CreateSourceInput,
@@ -23,8 +13,6 @@ import type {
   ExactExtractionInput,
   ExtractionHistoryInput,
   ExtractionPage,
-  ImportCapability,
-  ImportCapabilityInput,
   NoteId,
   NoteSource,
   NoteSourcesInput,
@@ -35,11 +23,7 @@ import type {
   RevisionExportInput,
   SetSourceProjectInput,
   Source,
-  SourceDeletionPreview,
   SourceExport,
-  SourceHistoryInput,
-  SourceHistoryPreview,
-  SourceHistoryRetire,
   SourceId,
   SourceIdInput,
   SourceKind,
@@ -50,47 +34,23 @@ import type {
   SourcePreviewInput,
   SourceProcessing,
   SourceProcessingJob,
-  SourcePublicationRequested,
-  WorkflowEventType
+  SourcePublicationRequested
 } from '@study/contracts';
-import { text } from '@study/localization';
-import type { StaticMessageKey } from '@study/localization';
 
-import type { AgentBase, AgentInput, AgentOutput } from '../core/ai/agent.base.ts';
-import { AI_CREDENTIALS, AI_PREFERENCES } from '../core/ai/ai.tokens.ts';
-import type { AiCredentials, AiPreferences } from '../core/ai/ai.tokens.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
 import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
-import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
-import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
-import { TextConversionAgent } from './agents/text-conversion.agent.ts';
-import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
-import { decoderPath } from './decoders/capability.decoder.ts';
-import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
 import { validateLink } from './decoders/link.decoder.ts';
-import { decodePdf } from './decoders/pdf.decoder.ts';
 import { validateRecordingImport } from './decoders/recording.decoder.ts';
-import { decodeText } from './decoders/text.decoder.ts';
-import { visionDocument } from './decoders/vision.decoder.ts';
 import { sameBytes, SourcesRepository } from './sources.repository.ts';
 
-export type ConversionInput = { kind: 'text'; text: string } | { kind: 'pdf'; bytes: Uint8Array };
-
-/** Runs a conversion agent for the caller, which owns cancellation and progress. */
-export type ConversionContext = {
-  generate: <A extends AgentBase>(agent: Type<A>, input: AgentInput<A>) => Promise<AgentOutput<A>>;
-};
-
-export type ConversionStrategyDescription = {
-  id: string;
-  label: StaticMessageKey;
-  supportedInputs: ConversionInput['kind'][];
-};
+export { SourceRetirementService } from './source-retirement.service.ts';
+export { SourceConversionService } from './source-conversion.service.ts';
+export type { ConversionContext } from './source-conversion.service.ts';
 
 export type RecordingImport = {
   requestId: string;
@@ -142,19 +102,6 @@ const changes = ['sources'] as const;
 
 const MAX_PREVIEW_BYTES = 2 * 1024 * 1024;
 
-const MAX_CONVERTED_TEXT = 100_000;
-
-const publicationEvents: WorkflowEventType[] = [
-  'SourceProcessingRequested',
-  'SourceCorrectionRequested',
-  'SourceIndexed',
-  'SourceProcessingFailed'
-];
-
-const conversionStrategies: readonly ConversionStrategyDescription[] = [
-  { id: 'chatgpt', label: 'ConversionChatGpt', supportedInputs: ['text', 'pdf'] }
-];
-
 function requestedEvent(
   sourceId: SourceId,
   revision: number,
@@ -173,16 +120,6 @@ function requestedEvent(
   };
 }
 
-function convertedDocument(value: Document): Document {
-  const document = documentSchema.parse(value);
-  const size = document.blocks.reduce((total, block) => total + block.text.length, 0);
-
-  if (!size || size > MAX_CONVERTED_TEXT)
-    throw new StudyError('invalid_input', 'Conversion returned empty or oversized text');
-
-  return document;
-}
-
 /**
  * Uploaded files, links and recordings with their originals, revisions and extracted documents.
  * Commits processing requests through the outbox; extraction runs in the source workflows.
@@ -194,121 +131,8 @@ export class SourcesService {
     private readonly repository: SourcesRepository,
     private readonly clock: Clock,
     private readonly outbox: OutboxService,
-    private readonly retirement: WorkflowRetirementService,
-    private readonly control: WorkflowControlService,
-    @Optional() @Inject(AI_CREDENTIALS) private readonly credentials?: AiCredentials,
-    @Optional() @Inject(AI_PREFERENCES) private readonly preferences?: AiPreferences
+    private readonly retirement: WorkflowRetirementService
   ) {}
-
-  async conversionStrategies(): Promise<ConversionStrategy[]> {
-    const language = (await this.preferences?.language()) ?? Language.ENGLISH;
-    const locale = language === Language.ITALIAN ? 'italian' : 'english';
-
-    return conversionStrategies.map((strategy) => ({
-      id: strategy.id,
-      name: text(locale, strategy.label),
-      supportedInputs: [...strategy.supportedInputs]
-    }));
-  }
-
-  conversionStrategy(id: string): ConversionStrategyDescription {
-    const strategy = conversionStrategies.find((item) => item.id === id);
-
-    if (!strategy) throw new StudyError('unsupported', 'Conversion strategy is unavailable');
-
-    return strategy;
-  }
-
-  conversionStrategyForInput(
-    preferredId: string,
-    kind: ConversionInput['kind']
-  ): ConversionStrategyDescription {
-    const strategy = this.conversionStrategy(preferredId);
-
-    if (!strategy.supportedInputs.includes(kind))
-      throw new StudyError('unsupported', 'No conversion strategy supports this input');
-
-    return strategy;
-  }
-
-  /** Converts pasted text or a PDF into a document with the strategy's agents. */
-  async convertDocument(
-    strategyId: string,
-    input: ConversionInput,
-    context: ConversionContext
-  ): Promise<Document> {
-    this.conversionStrategyForInput(strategyId, input.kind);
-
-    if (input.kind === 'text') {
-      if (!textConversionInputSchema.safeParse({ text: input.text }).success)
-        throw new StudyError('invalid_input', 'Invalid conversion input');
-
-      const markdown = await context.generate(TextConversionAgent, { text: input.text });
-
-      return convertedDocument(
-        decodeText({
-          bytes: new TextEncoder().encode(markdown),
-          kind: 'text',
-          mime: 'text/markdown'
-        })
-      );
-    }
-
-    checkInput(input.bytes, DEFAULT_MAX_BYTES);
-    const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
-      throw new StudyError('invalid_input', 'Cannot read PDF', { cause });
-    });
-    const transcription = await context.generate(PdfTextConversionAgent, {
-      prompt: `Transcribe all ${pageCount} page(s) in order.`,
-      data: input.bytes.toBase64(),
-      mediaType: 'application/pdf'
-    });
-    let document: Document;
-
-    try {
-      document = visionDocument(transcription.pages, pageCount);
-    } catch (cause) {
-      throw new StudyError('invalid_input', 'Invalid PDF transcription', { cause });
-    }
-
-    return convertedDocument(document);
-  }
-
-  /** Transcribes one image into a single-page document with the vision agent. */
-  async transcribeImage(
-    image: { bytes: Uint8Array; mime: string },
-    context: ConversionContext
-  ): Promise<Document> {
-    checkInput(image.bytes, DEFAULT_MAX_BYTES);
-
-    const transcription = await context.generate(VisionTranscriptionAgent, {
-      prompt: 'Transcribe all 1 page(s) in order.',
-      data: image.bytes.toBase64(),
-      mediaType: image.mime
-    });
-
-    return visionDocument(transcription.pages, 1);
-  }
-
-  decodeImportedMarkdown(bytes: Uint8Array): Document {
-    return decodeText({ bytes, kind: 'text', mime: 'text/markdown' });
-  }
-
-  async importCapability(input: ImportCapabilityInput): Promise<ImportCapability> {
-    const path = decoderPath(input);
-    const account = this.credentials ? await this.credentials.account() : undefined;
-    const authentication =
-      account === undefined ? 'unavailable' : account?.refreshToken ? 'session_configured' : 'signed_out';
-
-    return {
-      kind: input.kind,
-      recognized: input.kind !== 'other',
-      status: path === 'none' || path === 'vision' ? 'unavailable' : 'supported',
-      path,
-      reason: path === 'none' ? 'no_decoder' : path === 'vision' ? 'provider_unverified' : 'local_decoder',
-      provider: { authentication, capability: 'unverified' }
-    };
-  }
 
   get({ id }: SourceIdInput): Source {
     return this.database.read((tx) => this.repository.require(tx, id));
@@ -320,16 +144,7 @@ export class SourcesService {
 
   /** `next` is the cursor for the following page, or null on the last page. */
   list(input: SourcePageInput): SourcePage {
-    return this.database.read((tx) => {
-      const items = this.repository.list(tx, input);
-      const last = items.at(-1);
-      const more =
-        last !== undefined &&
-        items.length === input.limit &&
-        this.repository.list(tx, { ...input, limit: 1, before: last.id }).length > 0;
-
-      return { items, next: more ? last.id : null };
-    });
+    return this.database.read((tx) => this.repository.list(tx, input));
   }
 
   count(input: CountSourcesInput): bigint {
@@ -721,7 +536,10 @@ export class SourcesService {
     this.repository.attach(tx, input);
   }
 
-  archiveNoteInTransaction(tx: Transaction, input: SourceLink & { archivedAt: bigint | null }): void {
+  archiveNoteInTransaction(
+    tx: Transaction,
+    input: SourceLink & { archivedAt: bigint | null }
+  ): void {
     this.repository.archiveNoteSource(tx, input);
   }
 
@@ -734,100 +552,11 @@ export class SourcesService {
   }
 
   /** The block a citation quotes, or null when the quote is not in that block of the source's extraction. */
-  citationEvidenceInTransaction(tx: Transaction, input: CitationEvidenceInput): CitationEvidence | null {
+  citationEvidenceInTransaction(
+    tx: Transaction,
+    input: CitationEvidenceInput
+  ): CitationEvidence | null {
     return this.repository.citationEvidence(tx, input);
-  }
-
-  validateBackup(tx: Transaction): boolean {
-    return this.repository.validateBackup(tx);
-  }
-
-  previewHistory(input: SourceHistoryInput): SourceHistoryPreview {
-    return this.database.read((tx) => this.repository.historyPreview(tx, input));
-  }
-
-  /** Retires unpinned extractions confirmed by a preview token and stops the runs that captured them. */
-  async retireHistory(input: SourceHistoryRetire): Promise<SourceHistoryPreview> {
-    const { preview, runs } = this.database.transaction(changes, (tx) => {
-      const preview = this.repository.historyPreview(tx, input);
-
-      if (preview.token !== input.token)
-        throw new StudyError('invalid_input', 'Source history preview changed');
-
-      if (preview.blockedSnapshotIds.length)
-        throw new StudyError('invalid_input', 'Exact evidence retains source extraction history');
-
-      const snapshotIds = preview.candidates.map((item) => item.snapshotId);
-      const correlations = this.repository.extractionCorrelations(tx, input.sourceId, snapshotIds);
-      const runs = [
-        ...this.retirement.retire(tx, correlations.ids, publicationEvents),
-        ...this.retirement.retire(tx, correlations.inputIds, ['SourceCorrectionRequested'])
-      ];
-
-      this.retirement.scrub(tx, correlations.ids);
-      this.retirement.scrubCorrectionInputs(tx, correlations.inputIds);
-      this.repository.retireExtractions(tx, input.sourceId, snapshotIds);
-
-      if (snapshotIds.length) {
-        const eventId = crypto.randomUUID();
-
-        this.outbox.emit(tx, {
-          type: 'SourceHistoryPruned',
-          eventId,
-          causationId: null,
-          correlationId: eventId,
-          inputVersion: 1,
-          depth: 0,
-          sourceId: input.sourceId,
-          snapshotIds
-        });
-      }
-
-      return { preview, runs };
-    });
-
-    await this.terminate(runs, 'Source history retired');
-
-    return preview;
-  }
-
-  previewDeletion({ id }: SourceIdInput): SourceDeletionPreview {
-    return this.database.read((tx) => this.repository.deletionPreview(tx, id));
-  }
-
-  /** Deletes the source with its revisions and extractions, retiring every run that carried them. */
-  async delete({ id }: SourceIdInput): Promise<boolean> {
-    const runs = this.database.transaction(changes, (tx) => {
-      const correlations = this.repository.retirementCorrelations(tx, id);
-
-      if (!this.repository.delete(tx, id)) return null;
-
-      const runs = this.retirement.retire(tx, correlations, [
-        ...publicationEvents,
-        'SourceProjectChanged'
-      ]);
-
-      this.retirement.scrub(tx, correlations);
-      const eventId = crypto.randomUUID();
-
-      this.outbox.emit(tx, {
-        type: 'SourceDeleted',
-        eventId,
-        causationId: null,
-        correlationId: eventId,
-        inputVersion: 1,
-        depth: 0,
-        sourceId: id
-      });
-
-      return runs;
-    });
-
-    if (runs === null) return false;
-
-    await this.terminate(runs, 'Source deleted');
-
-    return true;
   }
 
   private upload(
@@ -855,15 +584,6 @@ export class SourcesService {
     this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
 
     return source;
-  }
-
-  private async terminate(runs: readonly string[], reason: string): Promise<void> {
-    await Promise.all(
-      [...new Set(runs)].map(async (id) => {
-        await this.control.terminate(id, reason);
-        await this.control.result(id).catch(() => undefined);
-      })
-    );
   }
 }
 

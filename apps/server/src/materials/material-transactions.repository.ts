@@ -1,8 +1,9 @@
 /** @file Provides transaction helpers for composing atomic material store operations. */
 
 import { StudyError } from '@study/contracts';
-import { DrizzleQueryError } from '@study/db';
 import { ZodError } from 'zod';
+
+import { DrizzleQueryError } from '../core/database/index.ts';
 
 /** SQLite owns the last word on snapshot integrity; classify by code, never trigger text. */
 export function materialIntegrity<T>(work: () => T): T {

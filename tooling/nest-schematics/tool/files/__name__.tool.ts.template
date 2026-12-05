@@ -2,8 +2,7 @@ import type { AgentFunctionContext } from '@nestjs/ai';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import type { AgentEnvironment } from '<%= core %>/ai/agent-environment.ts';
-import { AgentTool } from '<%= core %>/ai/tools/agent-tool.ts';
+import { AgentTool } from '<%= core %>/ai/tools/agent-tool.decorator.ts';
 
 const inputSchema = z.object({ query: z.string().min(1) });
 
@@ -21,7 +20,7 @@ export class <%= classify(name) %>Tool {
   })
   async run(
     { query }: z.infer<typeof inputSchema>,
-    context: AgentFunctionContext<AgentEnvironment>
+    context: AgentFunctionContext
   ): Promise<string> {
     context.signal.throwIfAborted();
 

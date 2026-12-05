@@ -48,12 +48,43 @@
     "mode": "mild",
     "minTokens": 50,
     "minLines": 5,
-    "minOccurrences": 2,
-    // The 51-token open-answer join belongs to two independent feature stores.
-    // Sharing it would expose a private store or move domain queries into @study/db.
-    // This exact content/count exception expires if either query or copy count changes.
-    "ignoredClones": ["dup:328fd34f:2"]
+    "minOccurrences": 2
   },
+  // The workflow engine calls runners and storage via these public interfaces.
+  // Model providers and tier-specific agents are dispatched polymorphically.
+  "usedClassMembers": [
+    { "implements": "WorkflowRunner", "members": ["run"] },
+    {
+      "implements": "WorkflowStore",
+      "members": [
+        "create",
+        "createInTransaction",
+        "get",
+        "list",
+        "requestCancel",
+        "reopen",
+        "delete",
+        "signal",
+        "signalInTransaction",
+        "signals",
+        "purge",
+        "saveSchedule",
+        "getSchedule",
+        "listSchedules",
+        "deleteSchedule",
+        "claimSchedules",
+        "writeSchedule",
+        "claim",
+        "renew",
+        "write"
+      ]
+    },
+    {
+      "implements": "ModelV4",
+      "members": ["specificationVersion", "provider", "supportedUrls", "doGenerate", "doStream"]
+    },
+    { "extends": "TransformSuggestionAgent", "members": ["name"] }
+  ],
   "boundaries": {
     "zones": [
       {
@@ -61,12 +92,11 @@
         // Public fixture facets are test code; Oxlint prohibits production imports.
         "patterns": [
           "**/*.test.*",
-          "**/*.spec.ts",
+          "**/*.spec.{ts,tsx}",
           "**/*.e2e-spec.ts",
           "**/test/**",
           "**/tests/**",
           "packages/testing/**",
-          "packages/db/src/testing.ts",
           "packages/contracts/src/testing.ts",
           "packages/contracts/src/react-testing.ts"
         ]
@@ -94,10 +124,6 @@
       {
         "name": "ui",
         "patterns": ["packages/ui/src/**"]
-      },
-      {
-        "name": "db",
-        "patterns": ["packages/db/src/**"]
       },
       // Earlier zones win: core and the composition root are carved out before features.
       {
@@ -159,12 +185,8 @@
         "allow": ["theme", "icons"]
       },
       {
-        "from": "db",
-        "allow": ["contracts", "theme"]
-      },
-      {
         "from": "server-core",
-        "allow": ["contracts", "db", "localization", "theme", "integrations"]
+        "allow": ["contracts", "localization", "theme", "integrations"]
       },
       {
         "from": "server-features",
@@ -172,7 +194,6 @@
           "server-core",
           "server-features",
           "contracts",
-          "db",
           "localization",
           "theme",
           "integrations"
@@ -180,7 +201,7 @@
       },
       {
         "from": "server-app",
-        "allow": ["server-core", "server-features", "contracts", "db", "localization", "theme"]
+        "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
         "from": "client",
@@ -200,7 +221,6 @@
           "localization",
           "ui",
           "icons",
-          "db",
           "server-core",
           "server-app",
           "server-features",
@@ -218,7 +238,6 @@
           "localization",
           "ui",
           "icons",
-          "db",
           "server-core",
           "server-app",
           "server-features",
@@ -235,6 +254,10 @@
   // Astro's native compiler consumes this pinned transitive runtime without a source import.
   "ignoreDependencies": ["@emnapi/runtime"],
   "entry": [
+    // Bun loads this module before the Nest CLI starts.
+    "tooling/nest-schematics/nest-typescript.preload.ts",
+    // The release smoke test pipes this program into the packaged Bun executable.
+    "tooling/scripts/release/probe-runtime.ts",
     // The speech worker is spawned by path.
     "apps/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",
@@ -243,7 +266,6 @@
     // Compile-only fixture boundaries are checked by their environment-specific tsconfigs.
     "apps/server/test/testing/scenarios.types.ts",
     "apps/client/test/e2e/harness/fixtures.types.ts",
-    "apps/server/test/testing/automatic-fixture-scenario.ts",
     "tooling/testing/integrations/run.ts",
     // Explicit opt-in real speech integration runner; models are supplied by the caller.
     "tooling/testing/voice/native.integration.ts"
@@ -251,13 +273,25 @@
   // Oxlint loads this plugin from the specifier in tooling/oxc-config/lint.ts.
   "framework": [
     {
+      "name": "study-nest-schematics",
+      "enablers": ["@nestjs/schematics"],
+      // collection.json resolves each "factory" as <role>/index.ts#main.
+      "entryPoints": ["tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts"],
+      "usedExports": [
+        {
+          "pattern": "tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts",
+          "exports": ["main"]
+        }
+      ]
+    },
+    {
       "name": "study-oxlint",
       "enablers": ["vite-plus"],
       "toolingDependencies": ["@stylistic/eslint-plugin"],
       // Test runners consume these default exports as fixture configuration and global setup.
       "configPatterns": [
+        "apps/server/test/testing/dom-environment.ts",
         "apps/client/playwright.config.ts",
-        "apps/server/test/testing/automatic-fixture.config.ts",
         "apps/client/test/e2e/harness/preflight.ts"
       ]
     }

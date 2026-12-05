@@ -420,7 +420,7 @@ test.browser.stable(
     );
 
     await choose(copy.WorkspaceWritingTitle);
-    const rejected = rejectWorkspacePreferenceWrites();
+    const rejected = await rejectWorkspacePreferenceWrites();
 
     // Retyping the saved interval submits it again, so the board's "still 3 seconds" is literal.
     await interval.fill('');
@@ -449,7 +449,7 @@ test.browser.stable(
       });
     }
 
-    rejected[Symbol.dispose]();
+    await rejected[Symbol.asyncDispose]();
     await retry.click();
     await expect(failure).toHaveCount(0);
     await expect(interval).toHaveAttribute('aria-invalid', 'false');

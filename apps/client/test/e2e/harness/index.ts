@@ -12,9 +12,9 @@ const testE2e = harness.browser.stable.extend<{
   expectScreenshot: ExpectScreenshot;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
   /** Makes the real server fail reads of one note or subject until the returned owner is disposed. */
-  failRowReads: (table: 'notes' | 'projects', id: bigint) => Disposable;
+  failRowReads: (table: 'notes' | 'projects', id: bigint) => Promise<AsyncDisposable>;
   /** Makes the real server reject workspace preference saves until the returned owner is disposed. */
-  rejectWorkspacePreferenceWrites: () => Disposable;
+  rejectWorkspacePreferenceWrites: () => Promise<AsyncDisposable>;
   loseCreationResponse: Journey['loseCreationResponse'];
   setVisualViewport: Journey['setVisualViewport'];
   transferFile: typeof transferFile;
@@ -23,9 +23,26 @@ const testE2e = harness.browser.stable.extend<{
 }>({
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
   liveReads: async ({ page }, provide) => provide(await routeLiveReads(page)),
-  failRowReads: async ({ app }, provide) => provide((table, id) => app.failRowReads(table, id)),
+  failRowReads: async ({ app }, provide) =>
+    provide(async (table, id) => {
+      const fault = await app.faults.failRowReads({ table, id });
+
+      return {
+        async [Symbol.asyncDispose]() {
+          await app.faults.release(fault);
+        }
+      };
+    }),
   rejectWorkspacePreferenceWrites: async ({ app }, provide) =>
-    provide(() => app.rejectWorkspacePreferenceWrites()),
+    provide(async () => {
+      const fault = await app.faults.rejectWorkspacePreferenceWrites();
+
+      return {
+        async [Symbol.asyncDispose]() {
+          await app.faults.release(fault);
+        }
+      };
+    }),
   loseCreationResponse: async ({ journey }, provide) => provide(journey.loseCreationResponse),
   placeCaretAtEnd: async ({ browserName: _browserName }, provide) => provide(placeCaretAtEnd),
   selectEditorText: async ({ browserName: _browserName }, provide) => provide(selectEditorText),

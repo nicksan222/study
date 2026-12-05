@@ -11,6 +11,8 @@ test.unit.stable(
       { assert },
       'contracts-boundary',
       {
+        'packages/contracts/src/ai/page-transform.ts': "import { z } from 'zod';",
+        'packages/contracts/src/search/targets.ts': 'export {};',
         'packages/contracts/src/ids.ts': "import { z } from 'zod';\nexport const id = z.string();",
         'packages/contracts/src/notes/notes.contract.ts': `import { oc } from '@orpc/contract';
 import { noteSchema } from './entities/note.entity.ts';
@@ -23,12 +25,13 @@ export const notes = [oc, noteSchema, id];`,
         'packages/contracts/src/notes/dto/createNote.ts': 'export const createNote = 1;',
         'packages/contracts/src/notes/entities/note.ts': 'export const note = 1;',
         'packages/contracts/src/glossary/glossary.contract.ts': 'export const glossary = 1;',
+        'packages/contracts/src/glossary/wrong.contract.ts': 'export {};',
         'packages/contracts/src/projects/entities/project.entity.ts': `import { ProjectsService } from '@study/server';
-import { projects } from '@study/db';
+import { eq } from 'drizzle-orm';
 import { Injectable } from '@nestjs/common';
 import { file } from 'bun';
 import { names } from '../../../../localization/src/index.ts';
-export const project = [ProjectsService, projects, Injectable, file, names];`
+export const project = [ProjectsService, eq, Injectable, file, names];`
       },
       true
     );
@@ -40,7 +43,7 @@ export const project = [ProjectsService, projects, Injectable, file, names];`
         )
         .sort()
     ).toEqual([
-      ...['glossary/glossary.contract.ts', 'notes/dto/createNote.ts', 'notes/entities/note.ts'].map(
+      ...['glossary/wrong.contract.ts', 'notes/dto/createNote.ts', 'notes/entities/note.ts'].map(
         (path) =>
           `${path}: Contract files are <feature>/<feature>.contract.ts, kebab-case helpers, ` +
           '<feature>/dto/*.dto.ts or <feature>/entities/*.entity.ts; shared modules sit at ' +

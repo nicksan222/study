@@ -6,7 +6,7 @@ import type { SourcePassageGroup, SourcePassagePlan } from './planner.ts';
 
 const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);
 
-export const contextReductionLimitsSchema = z
+const contextReductionLimitsSchema = z
   .object({
     maxResultBytes: positive,
     maxReductionBytes: positive,
@@ -30,7 +30,7 @@ export interface DurableSteps {
   step<T>(name: string, schema: z.ZodType<T>, execute: () => Promise<T>): Promise<T>;
 }
 
-export const directSteps: DurableSteps = {
+const directSteps: DurableSteps = {
   step: (_name, schema, execute) => execute().then((value) => schema.parse(value))
 };
 

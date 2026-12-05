@@ -7,7 +7,6 @@ import {
   LlmModel,
   LlmProvider
 } from '@study/contracts';
-import { sql } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp } from '../../test/testing/create-test-app.ts';
@@ -16,6 +15,8 @@ import { AdmissionService } from '../core/ai/admission.service.ts';
 import { ChatGptCatalog } from '../core/ai/providers/chatgpt/chatgpt-catalog.service.ts';
 import { ChatGptSession } from '../core/ai/providers/chatgpt/chatgpt-session.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
+import { sql } from '../core/database/index.ts';
+import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
 import type { ProviderCatalog } from './strategies/api-key-catalog.strategy.ts';
@@ -33,6 +34,7 @@ class Catalogs {
   api: Record<string, { models: string[]; suggestions?: Record<string, string> }> = {};
   chat: string[] = [];
   account: string | undefined;
+  chatModels = () => Promise.resolve(this.chat);
 
   overrides(): TestAppOptions['overrides'] {
     return [
@@ -61,7 +63,7 @@ class Catalogs {
             )
         }
       },
-      { provide: ChatGptCatalog, useValue: { models: () => Promise.resolve(this.chat) } },
+      { provide: ChatGptCatalog, useValue: { models: () => this.chatModels() } },
       {
         provide: ChatGptSession,
         useValue: { accountKey: () => Promise.resolve(this.account) }
@@ -75,7 +77,12 @@ async function open(catalogs = new Catalogs()) {
 
   apps.push(app);
 
-  return { app, settings: app.get(SettingsService), database: app.get(DatabaseService) };
+  return {
+    app,
+    models: app.get(ModelSettingsService),
+    settings: app.get(SettingsService),
+    database: app.get(DatabaseService)
+  };
 }
 
 function run(app: TestApp, statement: ReturnType<typeof sql>) {
@@ -84,7 +91,7 @@ function run(app: TestApp, statement: ReturnType<typeof sql>) {
 
 describe('SettingsService', () => {
   test('defaults, updates, model selection and rollback', async () => {
-    const { app, settings } = await open();
+    const { app, settings, models } = await open();
 
     expect(settings.quizSettings()).toStrictEqual(defaultQuizSettings);
     const quiz = {
@@ -140,8 +147,8 @@ describe('SettingsService', () => {
       smart: { provider: LlmProvider.CHAT_GPT }
     };
 
-    await settings.saveLlmSettings(llm);
-    expect(settings.llmSettings()).toStrictEqual({
+    await models.saveLlmSettings(llm);
+    expect(models.llmSettings()).toStrictEqual({
       ...llm,
       tiny: { provider: LlmProvider.CHAT_GPT, model: LlmModel.SOL }
     });
@@ -151,7 +158,7 @@ describe('SettingsService', () => {
       app,
       sql`UPDATE preferences SET value = ${JSON.stringify(LlmModel.ASTRA)} WHERE scope = 'llm' AND key = 'tiny'`
     );
-    expect(settings.llmSettings().tiny.model).toBe(LlmModel.SOL);
+    expect(models.llmSettings().tiny.model).toBe(LlmModel.SOL);
     settings.saveMaterialSettings({ sift: false });
     settings.saveReviewSettings({ newCardsPerDay: 42 });
     expect(settings.materialSettings()).toStrictEqual({ sift: false });
@@ -317,9 +324,34 @@ describe('SettingsService', () => {
 });
 
 describe('model catalog', () => {
+  test('refresh discards models returned after switching accounts', async () => {
+    const catalogs = new Catalogs();
+
+    catalogs.account = 'account-1';
+    const { models } = await open(catalogs);
+
+    catalogs.chatModels = async () => {
+      catalogs.account = 'account-2';
+
+      return ['account-1-model'];
+    };
+
+    expect(await models.refreshModelCatalog()).toEqual({
+      apiAvailable: true,
+      chatAvailable: false
+    });
+    expect((await models.modelCatalog()).models).toEqual({});
+    catalogs.chat = ['account-2-model'];
+    catalogs.chatModels = () => Promise.resolve(catalogs.chat);
+    expect(await models.refreshModelCatalog()).toEqual({ apiAvailable: true, chatAvailable: true });
+    expect((await models.modelCatalog()).models[String(LlmProvider.CHAT_GPT)]).toEqual(
+      catalogs.chat
+    );
+  });
+
   test('discovered models round-trip and unpinned providers require an explicit choice', async () => {
     const catalogs = new Catalogs();
-    const { settings } = await open(catalogs);
+    const { models: settings } = await open(catalogs);
     const selection = {
       tiny: { provider: 'deepseek' },
       medium: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
@@ -362,7 +394,7 @@ describe('model catalog', () => {
 
   test('a refresh keeps the selection pinned and applies only the current recommendation', async () => {
     const catalogs = new Catalogs();
-    let { app, settings } = await open(catalogs);
+    let { app, models: settings } = await open(catalogs);
     const notice = {
       tier: 'medium',
       provider: LlmProvider.CHAT_GPT,
@@ -386,7 +418,7 @@ describe('model catalog', () => {
     await settings.dismissModelUpdate(notice);
     app = await app.reopen();
     apps.push(app);
-    settings = app.get(SettingsService);
+    settings = app.get(ModelSettingsService);
     await refresh(notice.model);
     expect(await settings.modelUpdates()).toEqual([]);
     const latest = { ...notice, model: 'gpt-6.3-sol' };
@@ -408,7 +440,7 @@ describe('model catalog', () => {
 
   test('a newly discovered tier recommendation persists without changing the selection', async () => {
     const catalogs = new Catalogs();
-    const { settings } = await open(catalogs);
+    const { models: settings } = await open(catalogs);
     const previousModel = 'haiku-current';
     const model = 'new-claude-model';
 

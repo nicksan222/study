@@ -78,19 +78,16 @@ function mount(
     ...base,
     'materials.list': vi
       .fn<StudyClient['materials.list']>()
-      .mockImplementation(({ cursor, limit }) =>
-        Promise.resolve({
-          items: empty
-            ? []
-            : paginated && !cursor && limit !== undefined && limit <= 30
-              ? [extra.summary]
-              : restored
-                ? [cards.summary]
-                : [quiz.summary, cards.summary],
-          nextCursor:
-            paginated && !cursor && limit !== undefined && limit <= 30 ? extra.summary.id : null
-        })
-      ),
+      .mockImplementation(async ({ cursor, limit }) => {
+        const firstPage = paginated && !cursor && limit !== undefined && limit <= 30;
+        const items = firstPage
+          ? [extra.summary]
+          : restored
+            ? [cards.summary]
+            : [quiz.summary, cards.summary];
+
+        return { items: empty ? [] : items, nextCursor: firstPage ? extra.summary.id : null };
+      }),
     'materials.get': vi
       .fn<StudyClient['materials.get']>()
       .mockImplementation(({ id }) =>

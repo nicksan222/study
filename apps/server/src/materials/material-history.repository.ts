@@ -3,12 +3,11 @@
 import { StudyError, errorKindSchema } from '@study/contracts';
 import type { ErrorKind } from '@study/contracts';
 import * as h from '@study/contracts';
-import { eq, and, desc, inArray } from '@study/db';
-import * as s from '@study/db';
 import type { z } from 'zod';
 
-import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
-import { impactToken } from './codecs/impact-token.codec.ts';
+import { eq, and, desc, inArray } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
+import { jsonDigest, parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 import { makeContent } from './material-content.repository.ts';
 import { makeHistoryBodyBytes } from './material-history-bytes.repository.ts';
 import { makeReads, required } from './material-reads.repository.ts';
@@ -153,7 +152,7 @@ function makeHistory(resources: StoreResources) {
 
     return {
       ...value,
-      token: impactToken({
+      token: jsonDigest({
         value,
         versions,
         bodies,

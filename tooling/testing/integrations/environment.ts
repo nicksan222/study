@@ -152,6 +152,9 @@ export async function runIntegrationTests(
       'build',
       '--load',
       '--quiet',
+      ...(process.env.SSL_CERT_FILE
+        ? ['--secret', `id=trusted_ca,src=${process.env.SSL_CERT_FILE}`]
+        : []),
       '--file',
       'tooling/testing/integrations/Dockerfile',
       '--tag',

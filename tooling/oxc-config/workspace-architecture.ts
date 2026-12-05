@@ -1,3 +1,7 @@
+import {
+  excludesDecoratorValidation,
+  excludesRuntimePackage
+} from './plugin/forbidden-package-policy.ts';
 import { packageExportIssues } from './plugin/package-export-policy.ts';
 
 export interface WorkspaceManifest {
@@ -25,8 +29,6 @@ export function dependencyIdentity(packages: Record<string, readonly unknown[]>)
   return issues;
 }
 
-const excludedPackages = /^(?:effect|@effect\/.+|class-validator|class-transformer)$/;
-
 const modelPackages = /^(?:ai|@ai-sdk\/.+|@nestjs\/ai)$/;
 
 /** Model packages run in the server; the testing package only builds deterministic mocks. */
@@ -48,11 +50,11 @@ function dependencyIssues(
   const issues: string[] = [];
 
   for (const name of Object.keys(dependencies)) {
-    if (excludedPackages.test(name))
+    if (excludesRuntimePackage(name) || excludesDecoratorValidation(name))
       issues.push(`${path}: ${name} is outside the application stack.`);
 
-    if (/^drizzle-(?:orm|kit)(?:\/|$)/.test(name) && path !== 'packages/db')
-      issues.push(`${path}: ${name} belongs exclusively to @study/db.`);
+    if (/^drizzle-(?:orm|kit)(?:\/|$)/.test(name) && path !== 'apps/server')
+      issues.push(`${path}: ${name} belongs exclusively to apps/server.`);
 
     const modelIssue = modelDependencyIssue(path, name);
 

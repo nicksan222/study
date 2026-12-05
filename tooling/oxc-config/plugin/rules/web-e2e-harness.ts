@@ -373,7 +373,7 @@ export default defineRule({
         });
 
       if (
-        /^(?:playwright(?:-core)?(?:\/|$)|@playwright\/|@study\/db(?:\/|$)|@study\/server(?:\/|$)|vite(?:-plus)?$|node:(?:http|net|child_process|timers(?:\/promises)?))/.test(
+        /^(?:playwright(?:-core)?(?:\/|$)|@playwright\/|@study\/server(?:\/|$)|vite(?:-plus)?$|node:(?:http|net|child_process|timers(?:\/promises)?))/.test(
           source
         )
       )

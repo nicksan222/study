@@ -51,12 +51,12 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
-      'src/features/materials/store/unsafe.ts': `
+      'src/materials/unsafe.repository.ts': `
       Number(value.expectedVersionId);
       Number(value.baseVersionId);
       parseInt(target.documentId, 10);
     `,
-      'src/features/materials/decoders/safe.ts': `
+      'src/materials/decoders/safe.decoder.ts': `
       String(value.expectedVersionId);
       String(value.baseVersionId);
       String(target.documentId);
@@ -66,7 +66,9 @@ test.unit.stable(
     });
 
     assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/store/unsafe.ts')));
+    assert.ok(
+      diagnostics.every(({ filename }) => filename.endsWith('/materials/unsafe.repository.ts'))
+    );
   }
 );
 
@@ -76,12 +78,12 @@ test.unit.stable(
     const assert: test.Assert = assertions;
 
     const diagnostics = await lintRule({ assert }, 'no-lossy-ids', {
-      'src/features/materials/store/unsafe.ts': `
+      'src/materials/unsafe.repository.ts': `
       Number(value.annotationId);
       Number(value.target.range.versionId);
       Number(revision.source.currentDocumentId);
     `,
-      'src/features/notes/store/offsets.ts': `
+      'src/notes/offsets.repository.ts': `
       Number(row.range_start);
       Number(row.range_end);
       Number(processing.revision);
@@ -90,7 +92,9 @@ test.unit.stable(
     });
 
     assert.strictEqual(diagnostics.length, 3, JSON.stringify(diagnostics));
-    assert.ok(diagnostics.every(({ filename }) => filename.endsWith('/store/unsafe.ts')));
+    assert.ok(
+      diagnostics.every(({ filename }) => filename.endsWith('/materials/unsafe.repository.ts'))
+    );
   }
 );
 
@@ -98,8 +102,8 @@ test.unit.stable.for([
   [
     'deletion and retired receipt identities remain lossless while attempt counters are numeric',
     {
-      'src/features/notes/store/deletion.ts': `Number(row.note_id); parseInt(value.noteId, 10); Number(row.attempt);`,
-      'src/features/materials/store/note-retirement.ts': `Number(row.result_version_id);
+      'src/notes/deletion.repository.ts': `Number(row.note_id); parseInt(value.noteId, 10); Number(row.attempt);`,
+      'src/materials/note-retirement.repository.ts': `Number(row.result_version_id);
  Number(row.proposed_version_id);
  String(row.base_version_id);
  String(value.requestId);
@@ -110,7 +114,7 @@ test.unit.stable.for([
   [
     'Material cleanup members, original sources and retained candidate identities stay lossless',
     {
-      'src/features/sources/store/material-deletion.ts': `
+      'src/sources/material-deletion.repository.ts': `
       Number(candidate.source_id); parseInt(member.materialId, 10); Number(owner.deletion_id);
       Number(candidate.revision); Number(status.attempt); String(candidate.source_id); String(owner.deletion_id);
     `
@@ -120,7 +124,7 @@ test.unit.stable.for([
   [
     'history candidates and exact attachment roots remain lossless across preview and SQL proofs',
     {
-      'src/features/notes/store/material-history.ts': `
+      'src/notes/material-history.repository.ts': `
       Number(attachment.documentId); parseInt(attachment.sourceId, 10); Number(member.version_id);
 
       String(attachment.documentId); String(attachment.sourceId); Number(policy.keepLatest); Number(state.attempt);
@@ -132,9 +136,9 @@ test.unit.stable.for([
   [
     'backup inventories keep exact content identities while bounded scope counts remain numeric',
     {
-      'src/features/system/store/backup.ts':
+      'src/system/backup.repository.ts':
         'Number(row.material_id); parseInt(row.version_id, 10); Number(row.n); Number(scope.tombstones); String(row.document_id);',
-      'src/features/notes/store/backup.ts':
+      'src/notes/backup.repository.ts':
         'Number(row.note_id); String(row.request_id); Number(row.revision);'
     },
     3

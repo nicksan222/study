@@ -1,18 +1,9 @@
 import { StudyError } from '@study/contracts';
-import { speechRecognitionStrategies } from '@study/server/testing';
-import type { TestOverride } from '@study/server/testing';
+import type { PeerSpeechRequest as SpeechInput } from '@study/server/testing/control';
 import { createControlledOperation } from '@study/testing';
-
-import { SpeechService } from '../../../../server/src/core/speech/speech.service.ts';
-import type { SpeechInput } from '../../../../server/src/core/speech/speech.service.ts';
-import { SPEECH_RECOGNITION } from '../../../../server/src/voice/voice.service.ts';
-
-const [recognition] = speechRecognitionStrategies;
 
 /** Controls only the native inference boundary; installation, services, RPC and capture stay real. */
 export function createVoiceMock() {
-  if (!recognition) throw new Error('No speech recognition model is registered');
-
   const lifetime = new AbortController();
   const bodies = ['browser-asr-fixture', 'browser-vad-fixture'].map((text) =>
     new TextEncoder().encode(text)
@@ -71,14 +62,10 @@ export function createVoiceMock() {
     }
   };
 
-  const overrides: readonly TestOverride[] = [
-    { provide: SPEECH_RECOGNITION, useValue: { ...recognition, assets } },
-    { provide: SpeechService, useValue: speech }
-  ];
-
   return {
+    assets,
     speechFetch,
-    overrides,
+    transcribe: speech.transcribe,
     get downloads() {
       return downloads;
     },

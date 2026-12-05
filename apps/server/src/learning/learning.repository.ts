@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  contentInputKey,
-  contentInputSchema,
-  defaultQuizSettings,
   isTextQuestionKind,
   matchingAssociationsSchema,
-  materialGenerationPayloadSchema,
   orderingAnswerJsonSchema,
   StudyError
 } from '@study/contracts';
@@ -13,19 +9,10 @@ import type {
   AnswerQuestionInput,
   AttemptsInput,
   AttemptsPage,
-  ContentInput,
-  DueCardsInput,
-  DueCardsPage,
-  ErrorKind,
   GradingSnapshot,
-  LearningRating,
   MatchingDefinitionId,
-  MaterialCardId,
   MaterialId,
-  MaterialProgress,
   MaterialVersionId,
-  Practice,
-  PracticeSlot,
   ProjectId,
   PublishGradeInput,
   QuizAnswerSubmitted,
@@ -37,31 +24,23 @@ import type {
   QuizChoiceId,
   QuizOrderingItemId,
   QuizQuestionId,
-  QuizSettings,
-  ReviewedCard,
-  ReviewHistoryInput,
-  ReviewHistoryPage,
-  StartQuizInput,
-  StudySummary
+  StartQuizInput
 } from '@study/contracts';
-import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from '@study/db';
-import * as s from '@study/db';
 import { z } from 'zod';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { and, asc, desc, eq, inArray, lt, sql } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
+import { quizReferenceAnswers } from '../core/database/learning-content.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
-import { ReviewSchedulerService } from '../core/scheduling/review-scheduler.service.ts';
-import type { Memory } from '../core/scheduling/review-scheduler.service.ts';
-import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
+import { jsonDigest } from '../core/workflows/schema-json.service.ts';
 
 type QuestionRow = typeof s.material_quiz_questions.$inferSelect;
 
 type ResponseRow = typeof s.material_quiz_responses.$inferSelect;
 
 type ChoiceRow = typeof s.material_quiz_choices.$inferSelect;
-
-type SlotRow = typeof s.learning_practice_slots.$inferSelect;
 
 type MatchingPairs = NonNullable<QuestionRow['matching_pairs']>;
 
@@ -73,41 +52,13 @@ type InProgressQuestion = QuizAttemptInProgress['questions'][number];
 
 type SubmittedAnswer = Pick<QuizAnswerSubmitted, 'attemptId' | 'questionId' | 'answerHash'>;
 
-/** The cards a review session offers, in one collection or one material. */
-interface Eligibility {
-  readonly projectId?: ProjectId;
-  readonly materialId?: MaterialId;
-  readonly before?: bigint;
-  readonly newCardsPerDay: number;
-}
-
-/** A committed practice answer, with the slot reserved to replace it when it was new. */
-export interface PracticeAnswer {
-  readonly attempt: QuizAttempt;
-  readonly slotId: string | null;
-  readonly projectId: ProjectId;
-  readonly epoch: string;
-  readonly questionId: QuizQuestionId;
-}
-
 /** What learning history an exact set of material versions owns. */
 export interface MaterialHistory {
   readonly token: string;
   readonly requestIds: readonly string[];
 }
 
-const scheduleStates = { new: 0, learning: 1, review: 2, relearning: 3 } as const;
-
-const scheduleStateNames = ['new', 'learning', 'review', 'relearning'] as const;
-
-const storedInputsSchema = z.array(contentInputSchema);
-
-/** Unscheduled cards use a stable zero due value for pagination. */
-const dueAt = sql<bigint>`coalesce(${s.material_card_schedules.due}, 0)`.mapWith(
-  s.material_card_schedules.due
-);
-
-function invalid(message: string): never {
+export function invalid(message: string): never {
   throw new StudyError('invalid_input', message);
 }
 
@@ -115,24 +66,13 @@ function staleGrade(): never {
   throw new StudyError('invalid_input', 'stale quiz grade');
 }
 
-function required<T>(row: T | undefined): T {
+export function required<T>(row: T | undefined): T {
   if (row === undefined) throw new StudyError('internal', 'expected row is missing');
 
   return row;
 }
 
-/** A stable digest of a JSON value; bigints are written as decimal strings. */
-export function impactToken(value: unknown): string {
-  return new Bun.CryptoHasher('sha256')
-    .update(
-      JSON.stringify(value, (_key, item: unknown) =>
-        typeof item === 'bigint' ? String(item) : item
-      )
-    )
-    .digest('hex');
-}
-
-function cursorPage<T, C>(rows: readonly T[], limit: number, cursor: (row: T) => C) {
+export function cursorPage<T, C>(rows: readonly T[], limit: number, cursor: (row: T) => C) {
   return {
     items: rows.slice(0, limit),
     nextCursor: rows.length > limit ? cursor(required(rows[limit - 1])) : null
@@ -156,16 +96,6 @@ function shuffled<T>(items: readonly T[]): T[] {
   }
 
   return result;
-}
-
-function contentInputColumns(input: ContentInput) {
-  return {
-    page_version_id: input.kind === 'page' ? input.versionId : null,
-    note_context_id: input.kind === 'note' ? input.contextId : null,
-    source_id: input.kind === 'source' ? input.sourceId : null,
-    source_revision: input.kind === 'source' ? input.revision : null,
-    source_snapshot_id: input.kind === 'source' ? input.snapshotId : null
-  };
 }
 
 function encodeAssociations(associations: MatchingAssociations): string {
@@ -216,6 +146,37 @@ function matchingView(pairs: MatchingPairs, order: MatchingDefinitionId[], answe
   };
 }
 
+function isTextResponse(question: QuestionRow, response: ResponseRow): boolean {
+  return isTextQuestionKind(question.kind) && response.question_kind === question.kind;
+}
+
+function hasGradingText(answer: string | null, reference: string): answer is string {
+  return Boolean(answer?.trim() && reference.trim());
+}
+
+function matchingQuestion(q: SnapshotQuestion, response: ResponseRow | undefined) {
+  return matchingView(
+    required(q.matching_pairs ?? undefined),
+    q.matching_order ?? [],
+    response?.answer ?? null
+  );
+}
+
+function scoredPairs(
+  question: QuestionRow,
+  item: Extract<InProgressQuestion, { kind: 'matching' }>
+) {
+  return (question.matching_pairs ?? []).map(({ termId, definitionId }) => ({
+    termId,
+    definitionId,
+    score: item.answer?.associations.some(
+      (answer) => answer.termId === termId && answer.definitionId === definitionId
+    )
+      ? 1
+      : 0
+  }));
+}
+
 /** Distinguishes unanswered responses from pending and settled grades. */
 function responseGrading(response: ResponseRow | undefined) {
   if (!response) return 'unanswered' as const;
@@ -231,38 +192,17 @@ function expectedAnswerKind(kind: QuestionRow['kind']) {
 }
 
 /** Compares a repeated practice answer with the committed one; choices are an unordered set. */
-function sameAnswer(
-  previous: InProgressQuestion['answer'],
-  answer: AnswerQuestionInput['answer']
-): boolean {
-  if (previous?.type === 'open' && answer.type === 'open') return previous.answer === answer.answer;
-
-  if (previous?.type === 'choice' && answer.type === 'choice')
-    return (
-      previous.choiceIds.length === answer.choiceIds.length &&
-      previous.choiceIds.every((id) => answer.choiceIds.includes(id))
-    );
-
-  return false;
-}
-
-/** The outbox event id of a slot's current generation attempt. */
-export function generationEventId(row: Pick<SlotRow, 'id' | 'generation_attempt'>): string {
-  return row.generation_attempt === 0n ? row.id : `${row.id}/retry/${row.generation_attempt}`;
-}
-
-/** All learning persistence: quiz attempts, card schedules, practice slots and their history. */
+/** Quiz definitions, attempt snapshots, grading and material history. */
 @Injectable()
 export class LearningRepository {
   constructor(
     private readonly clock: Clock,
-    private readonly outbox: OutboxService,
-    private readonly reviews: ReviewSchedulerService
+    private readonly outbox: OutboxService
   ) {}
 
   // Quiz definitions and attempt snapshots
 
-  private published(tx: Transaction, versionId: MaterialVersionId, kind: 'quiz' | 'flashcards') {
+  published(tx: Transaction, versionId: MaterialVersionId, kind: 'quiz' | 'flashcards') {
     const version = tx.orm
       .select()
       .from(s.material_versions)
@@ -500,11 +440,7 @@ export class LearningRepository {
       if (q.kind === 'matching')
         return {
           ...base,
-          ...matchingView(
-            required(q.matching_pairs ?? undefined),
-            q.matching_order ?? [],
-            response?.answer ?? null
-          )
+          ...matchingQuestion(q, response)
         };
 
       if (isTextQuestionKind(q.kind))
@@ -539,21 +475,7 @@ export class LearningRepository {
       materialId: version.material_id,
       startedAt: attempt.started_at
     };
-    const references = new Map(
-      tx.orm
-        .select({
-          questionId: s.material_quiz_open_answers.question_id,
-          referenceAnswer: s.material_quiz_open_answers.reference_answer
-        })
-        .from(s.material_quiz_open_answers)
-        .innerJoin(
-          s.material_quiz_questions,
-          eq(s.material_quiz_questions.id, s.material_quiz_open_answers.question_id)
-        )
-        .where(eq(s.material_quiz_questions.version_id, attempt.version_id))
-        .all()
-        .map((a) => [a.questionId, a.referenceAnswer])
-    );
+    const references = quizReferenceAnswers(tx, attempt.version_id);
     const results: QuizAttemptCompletedQuestion[] = items.map((item) => {
       const response = responseByQuestion.get(item.id);
       const question = required(questionById.get(item.id));
@@ -575,15 +497,7 @@ export class LearningRepository {
         return {
           ...item,
           ...result,
-          pairs: (question.matching_pairs ?? []).map((pair) => ({
-            termId: pair.termId,
-            definitionId: pair.definitionId,
-            score: item.answer?.associations.some(
-              (a) => a.termId === pair.termId && a.definitionId === pair.definitionId
-            )
-              ? 1
-              : 0
-          }))
+          pairs: scoredPairs(question, item)
         };
 
       if (!('choices' in item))
@@ -947,19 +861,12 @@ export class LearningRepository {
     return stored?.type === 'QuizAnswerSubmitted' ? stored : null;
   }
 
-  /** The submitted text and its reference, while the submission is still the latest one. */
-  gradingSnapshot(tx: Transaction, event: SubmittedAnswer, allowGraded = false): GradingSnapshot {
-    const latest = this.latestSubmission(tx, event.attemptId, event.questionId);
-
-    if (!latest || latest.answerHash !== event.answerHash) return staleGrade();
-
-    const attempt = this.attemptRow(tx, event.attemptId);
-    const version = this.published(tx, attempt.version_id, 'quiz');
-
-    if (!this.attemptQuestions(tx, attempt.id).some((q) => q.id === event.questionId))
-      return staleGrade();
-
-    const row = tx.orm
+  private gradingAnswer(
+    tx: Transaction,
+    event: SubmittedAnswer,
+    version: typeof s.material_versions.$inferSelect
+  ) {
+    return tx.orm
       .select({
         question: s.material_quiz_questions,
         response: s.material_quiz_responses,
@@ -971,7 +878,7 @@ export class LearningRepository {
         and(
           eq(s.material_quiz_responses.question_id, s.material_quiz_questions.id),
           eq(s.material_quiz_responses.version_id, s.material_quiz_questions.version_id),
-          eq(s.material_quiz_responses.attempt_id, attempt.id)
+          eq(s.material_quiz_responses.attempt_id, event.attemptId)
         )
       )
       .innerJoin(
@@ -989,15 +896,28 @@ export class LearningRepository {
         )
       )
       .get();
+  }
+
+  /** The submitted text and its reference, while the submission is still the latest one. */
+  gradingSnapshot(tx: Transaction, event: SubmittedAnswer, allowGraded = false): GradingSnapshot {
+    const latest = this.latestSubmission(tx, event.attemptId, event.questionId);
+
+    if (latest?.answerHash !== event.answerHash) return staleGrade();
+
+    const attempt = this.attemptRow(tx, event.attemptId);
+    const version = this.published(tx, attempt.version_id, 'quiz');
+
+    if (!this.attemptQuestions(tx, attempt.id).some((q) => q.id === event.questionId))
+      return staleGrade();
+
+    const row = this.gradingAnswer(tx, event, version);
 
     if (
       !row ||
-      !isTextQuestionKind(row.question.kind) ||
-      row.response.question_kind !== row.question.kind ||
-      !row.response.answer?.trim() ||
-      !row.reference.reference_answer.trim() ||
+      !isTextResponse(row.question, row.response) ||
+      !hasGradingText(row.response.answer, row.reference.reference_answer) ||
       (!allowGraded && row.response.score !== null) ||
-      impactToken([row.response.answer, latest.eventId]) !== event.answerHash
+      jsonDigest([row.response.answer, latest.eventId]) !== event.answerHash
     )
       return staleGrade();
 
@@ -1041,9 +961,7 @@ export class LearningRepository {
     return this.attemptView(tx, attempt.id);
   }
 
-  // Flashcards
-
-  private projectMaterialScope(tx: Transaction, projectId?: ProjectId) {
+  projectMaterialScope(tx: Transaction, projectId?: ProjectId) {
     if (projectId === undefined) return undefined;
 
     if (!tx.orm.select().from(s.projects).where(eq(s.projects.id, projectId)).get())
@@ -1056,847 +974,6 @@ export class LearningRepository {
         .from(s.project_materials)
         .where(eq(s.project_materials.project_id, projectId))
     );
-  }
-
-  private cardSnapshot(tx: Transaction, versionId: MaterialVersionId, cardId: MaterialCardId) {
-    this.published(tx, versionId, 'flashcards');
-
-    const entry = tx.orm
-      .select()
-      .from(s.material_flashcard_entries)
-      .where(
-        and(
-          eq(s.material_flashcard_entries.version_id, versionId),
-          eq(s.material_flashcard_entries.card_id, cardId)
-        )
-      )
-      .get();
-
-    if (!entry) throw new StudyError('not_found', 'card snapshot missing');
-
-    return entry;
-  }
-
-  /** Scheduling belongs to the stable card identity, not to its versioned content. */
-  private cardMemory(tx: Transaction, cardId: MaterialCardId, at: bigint): Memory {
-    const schedule = tx.orm
-      .select()
-      .from(s.material_card_schedules)
-      .where(eq(s.material_card_schedules.card_id, cardId))
-      .get();
-
-    if (!schedule) return this.reviews.first(at);
-
-    return {
-      stability: schedule.stability,
-      difficulty: schedule.difficulty,
-      reps: Number(schedule.reps),
-      lapses: Number(schedule.lapses),
-      due: schedule.due,
-      state: scheduleStates[schedule.state],
-      lastReview: schedule.last_review,
-      elapsedDays: Number(schedule.elapsed_days),
-      scheduledDays: Number(schedule.scheduled_days),
-      learningSteps: Number(schedule.learning_steps)
-    };
-  }
-
-  /** Schedules and records a review against its published snapshot. */
-  reviewCard(
-    tx: Transaction,
-    versionId: MaterialVersionId,
-    cardId: MaterialCardId,
-    rating: LearningRating,
-    at: bigint = this.clock.unixSeconds()
-  ): ReviewedCard {
-    const snapshot = this.cardSnapshot(tx, versionId, cardId);
-    const before = this.cardMemory(tx, cardId, at);
-
-    if (before.lastReview !== null && at < before.lastReview)
-      invalid('review precedes previous review');
-
-    const next = this.reviews.review(before, rating, at);
-    const values = {
-      card_id: cardId,
-      due: next.due,
-      last_review: next.lastReview,
-      elapsed_days: BigInt(next.elapsedDays),
-      scheduled_days: BigInt(next.scheduledDays),
-      learning_steps: BigInt(next.learningSteps),
-      stability: next.stability,
-      difficulty: next.difficulty,
-      reps: BigInt(next.reps),
-      lapses: BigInt(next.lapses),
-      state: scheduleStateNames[next.state]
-    };
-
-    tx.orm
-      .insert(s.material_card_schedules)
-      .values(values)
-      .onConflictDoUpdate({ target: s.material_card_schedules.card_id, set: values })
-      .run();
-
-    const review = required(
-      tx.orm
-        .insert(s.material_card_reviews)
-        .values({
-          card_id: cardId,
-          version_id: versionId,
-          reviewed_at: at,
-          rating,
-          elapsed_days: before.lastReview === null ? 0 : Number(at - before.lastReview) / 86400
-        })
-        .returning()
-        .get()
-    );
-
-    return { snapshot, schedule: values, review };
-  }
-
-  reviewHistory(tx: Transaction, input: ReviewHistoryInput): ReviewHistoryPage {
-    this.cardSnapshot(tx, input.versionId, input.cardId);
-
-    const rows = tx.orm
-      .select({ review: s.material_card_reviews, snapshot: s.material_flashcard_entries })
-      .from(s.material_card_reviews)
-      .innerJoin(
-        s.material_flashcard_entries,
-        and(
-          eq(s.material_flashcard_entries.version_id, s.material_card_reviews.version_id),
-          eq(s.material_flashcard_entries.card_id, s.material_card_reviews.card_id)
-        )
-      )
-      .where(
-        and(
-          eq(s.material_card_reviews.card_id, input.cardId),
-          input.cursor ? lt(s.material_card_reviews.id, input.cursor) : undefined
-        )
-      )
-      .orderBy(desc(s.material_card_reviews.id))
-      .limit(input.limit + 1)
-      .all();
-
-    return cursorPage(rows, input.limit, (row) => row.review.id);
-  }
-
-  private eligible(tx: Transaction, input: Eligibility) {
-    const scope = this.projectMaterialScope(tx, input.projectId);
-    const midnight = new Date(this.clock.now());
-
-    midnight.setHours(0, 0, 0, 0);
-
-    const since = BigInt(Math.floor(midnight.getTime() / 1000));
-    const count = tx.orm.get<{ n: bigint }>(
-      sql`SELECT count(*) AS n FROM (SELECT min(reviewed_at) AS first FROM material_card_reviews GROUP BY card_id) WHERE first >= ${since}`
-    );
-    const allowance = Math.max(0, input.newCardsPerDay - Number(count?.n ?? 0));
-    const before = input.before ?? this.clock.unixSeconds();
-
-    return [
-      scope,
-      input.materialId === undefined
-        ? undefined
-        : eq(s.material_versions.material_id, input.materialId),
-      eq(s.material_versions.status, 'published'),
-      isNull(s.materials.archived_at),
-      sql`${s.material_versions.number} = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = ${s.material_versions.material_id} AND latest.status = 'published')`,
-      lte(dueAt, before),
-      sql`(${s.material_card_schedules.reps} > 0 OR ${s.material_flashcard_entries.card_id} IN (
-          SELECT e.card_id FROM material_flashcard_entries e
-          JOIN material_versions v ON v.id = e.version_id
-          JOIN materials m ON m.id = v.material_id
-          LEFT JOIN material_card_schedules cs ON cs.card_id = e.card_id
-          WHERE v.status = 'published' AND m.archived_at IS NULL
-            AND v.number = (SELECT max(latest.number) FROM material_versions latest WHERE latest.material_id = v.material_id AND latest.status = 'published')
-            AND coalesce(cs.reps, 0) = 0
-            AND coalesce(cs.due, 0) <= ${before}
-          ORDER BY coalesce(cs.due, 0), e.card_id LIMIT ${allowance}
-        ))`
-    ];
-  }
-
-  private eligibleCards(tx: Transaction, input: Eligibility & Pick<DueCardsInput, 'cursor'>) {
-    return tx.orm
-      .select({
-        snapshot: s.material_flashcard_entries,
-        schedule: s.material_card_schedules,
-        due: dueAt
-      })
-      .from(s.material_flashcard_entries)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_flashcard_entries.version_id)
-      )
-      .innerJoin(s.materials, eq(s.materials.id, s.material_versions.material_id))
-      .leftJoin(
-        s.material_card_schedules,
-        eq(s.material_card_schedules.card_id, s.material_flashcard_entries.card_id)
-      )
-      .where(
-        and(
-          ...this.eligible(tx, input),
-          input.cursor
-            ? or(
-                gt(dueAt, input.cursor.due),
-                and(
-                  eq(dueAt, input.cursor.due),
-                  gt(s.material_flashcard_entries.card_id, input.cursor.cardId)
-                )
-              )
-            : undefined
-        )
-      );
-  }
-
-  dueCards(tx: Transaction, input: DueCardsInput & { newCardsPerDay: number }): DueCardsPage {
-    return cursorPage(
-      this.eligibleCards(tx, input)
-        .orderBy(asc(dueAt), asc(s.material_flashcard_entries.card_id))
-        .limit(input.limit + 1)
-        .all(),
-      input.limit,
-      (row) => ({ due: row.due, cardId: row.snapshot.card_id })
-    );
-  }
-
-  private dueCount(tx: Transaction, input: Eligibility): number {
-    return Number(
-      tx.orm.get<{ n: number }>(sql`SELECT count(*) AS n FROM (${this.eligibleCards(tx, input)})`)
-        ?.n ?? 0
-    );
-  }
-
-  private lastStudiedAt(tx: Transaction, projectId: ProjectId): bigint | null {
-    const scope = this.projectMaterialScope(tx, projectId);
-    const reviewed = tx.orm
-      .select({ at: sql<bigint | null>`max(${s.material_card_reviews.reviewed_at})` })
-      .from(s.material_card_reviews)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_card_reviews.version_id)
-      )
-      .where(scope)
-      .get()?.at;
-    const finished = tx.orm
-      .select({ at: sql<bigint | null>`max(${s.material_quiz_attempts.finished_at})` })
-      .from(s.material_quiz_attempts)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_quiz_attempts.version_id)
-      )
-      .where(and(scope, eq(s.material_quiz_attempts.status, 'completed')))
-      .get()?.at;
-
-    return [reviewed, finished]
-      .filter((at) => at != null)
-      .map(BigInt)
-      .reduce<bigint | null>((latest, at) => (latest !== null && latest > at ? latest : at), null);
-  }
-
-  private retry(tx: Transaction, projectId: ProjectId): StudySummary['retry'] {
-    const latest = tx.orm
-      .select({
-        id: s.material_quiz_attempts.id,
-        materialId: s.materials.id,
-        title: s.materials.title
-      })
-      .from(s.material_quiz_attempts)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_quiz_attempts.version_id)
-      )
-      .innerJoin(s.materials, eq(s.materials.id, s.material_versions.material_id))
-      .where(
-        and(
-          this.projectMaterialScope(tx, projectId),
-          eq(s.material_quiz_attempts.status, 'completed'),
-          isNull(s.materials.archived_at)
-        )
-      )
-      .orderBy(desc(s.material_quiz_attempts.finished_at), desc(s.material_quiz_attempts.id))
-      .get();
-
-    if (!latest) return null;
-
-    const view = this.attemptView(tx, latest.id);
-    const score = view.status === 'completed' ? view.scoring.score : null;
-
-    return score !== null && score < 1
-      ? { materialId: latest.materialId, title: latest.title }
-      : null;
-  }
-
-  /** Cards due today, the latest study activity and the latest quiz worth retrying. */
-  studySummary(tx: Transaction, projectId: ProjectId, newCardsPerDay: number): StudySummary {
-    const endOfToday = new Date(this.clock.now());
-
-    endOfToday.setHours(24, 0, 0, 0);
-
-    return {
-      dueToday: this.dueCount(tx, {
-        projectId,
-        newCardsPerDay,
-        before: BigInt(Math.floor(endOfToday.getTime() / 1000) - 1)
-      }),
-      lastStudiedAt: this.lastStudiedAt(tx, projectId),
-      retry: this.retry(tx, projectId)
-    };
-  }
-
-  private lastAttempt(tx: Transaction, materialId: MaterialId): MaterialProgress['lastAttempt'] {
-    const row = tx.orm
-      .select({ id: s.material_quiz_attempts.id })
-      .from(s.material_quiz_attempts)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_quiz_attempts.version_id)
-      )
-      .where(
-        and(
-          eq(s.material_versions.material_id, materialId),
-          eq(s.material_quiz_attempts.status, 'completed')
-        )
-      )
-      .orderBy(desc(s.material_quiz_attempts.finished_at), desc(s.material_quiz_attempts.id))
-      .get();
-
-    if (!row) return null;
-
-    const attempt = this.attemptView(tx, row.id);
-
-    if (attempt.status !== 'completed') return null;
-
-    return {
-      correct: attempt.questions.filter((question) => question.score === 1).length,
-      total: attempt.scoring.questionCount
-    };
-  }
-
-  /** Compact progress of one material's latest published version. */
-  materialProgress(
-    tx: Transaction,
-    materialId: MaterialId,
-    newCardsPerDay: number
-  ): MaterialProgress {
-    const version = tx.orm
-      .select({ id: s.material_versions.id, kind: s.material_versions.kind })
-      .from(s.material_versions)
-      .where(
-        and(
-          eq(s.material_versions.material_id, materialId),
-          eq(s.material_versions.status, 'published')
-        )
-      )
-      .orderBy(desc(s.material_versions.number))
-      .get();
-
-    if (!version) return { materialId, items: 0, lastAttempt: null, dueCards: 0 };
-
-    if (version.kind === 'quiz') {
-      const questions = tx.orm
-        .select({ n: sql<number>`count(*)` })
-        .from(s.material_quiz_questions)
-        .where(eq(s.material_quiz_questions.version_id, version.id))
-        .get();
-
-      return {
-        materialId,
-        items: Number(questions?.n ?? 0),
-        lastAttempt: this.lastAttempt(tx, materialId),
-        dueCards: 0
-      };
-    }
-
-    const cards = tx.orm
-      .select({ n: sql<number>`count(*)` })
-      .from(s.material_flashcard_entries)
-      .where(eq(s.material_flashcard_entries.version_id, version.id))
-      .get();
-
-    return {
-      materialId,
-      items: Number(cards?.n ?? 0),
-      lastAttempt: null,
-      dueCards: this.dueCount(tx, { materialId, newCardsPerDay })
-    };
-  }
-
-  // Practice
-
-  private slot(tx: Transaction, slotId: string) {
-    return tx.orm
-      .select()
-      .from(s.learning_practice_slots)
-      .where(eq(s.learning_practice_slots.id, slotId))
-      .get();
-  }
-
-  control(tx: Transaction, projectId: ProjectId) {
-    return tx.orm
-      .select()
-      .from(s.learning_practice_controls)
-      .where(eq(s.learning_practice_controls.project_id, projectId))
-      .get();
-  }
-
-  private view(row: SlotRow, failure: ErrorKind | null = row.failure_kind): PracticeSlot {
-    return {
-      slotId: row.id,
-      projectId: row.project_id,
-      epoch: row.epoch,
-      ordinal: row.ordinal,
-      kind: row.kind,
-      status: row.status === 'pending' && failure ? 'failed' : row.status,
-      generationAttempt: row.generation_attempt,
-      failureKind: row.status === 'pending' ? failure : null,
-      inputs: parseStored(storedInputsSchema, row.inputs),
-      versionId: row.version_id,
-      attemptId: row.attempt_id
-    };
-  }
-
-  private executionStatus(tx: Transaction) {
-    return tx.orm
-      .select({ status: s.workflow_instances.status })
-      .from(s.workflowReceipts)
-      .innerJoin(s.workflow_instances, eq(s.workflow_instances.id, s.workflowReceipts.executionId));
-  }
-
-  /**
-   * Why a pending slot's generation stopped, if it did. A recorded kind wins; otherwise a
-   * terminal generation run, or a terminal preparation run when no generation was queued.
-   * Stored run errors do not keep their kind, so a failed run reads as `internal`.
-   */
-  private failureKind(tx: Transaction, row: SlotRow): ErrorKind | null {
-    if (row.status !== 'pending') return null;
-
-    if (row.failure_kind) return row.failure_kind;
-
-    const eventId = generationEventId(row);
-    const execution = this.executionStatus(tx)
-      .where(
-        and(
-          eq(s.workflowReceipts.eventId, eventId),
-          eq(s.workflowReceipts.subscription, 'materials/generation')
-        )
-      )
-      .get();
-
-    if (execution) return terminalFailure(execution.status);
-
-    // A committed generation event is durable work even before it is delivered.
-    const queued = tx.orm
-      .select({ id: s.workflowEvents.eventId })
-      .from(s.workflowEvents)
-      .where(eq(s.workflowEvents.eventId, eventId))
-      .get();
-
-    if (queued) return null;
-
-    const preparation = this.executionStatus(tx)
-      .innerJoin(s.workflowEvents, eq(s.workflowEvents.eventId, s.workflowReceipts.eventId))
-      .where(
-        and(
-          eq(s.workflowReceipts.subscription, 'learning/practice-slot'),
-          eq(s.workflowEvents.correlationId, row.id),
-          sql`COALESCE(json_extract(${s.workflowEvents.payload}, '$.generationAttempt'), 0) = ${row.generation_attempt}`
-        )
-      )
-      .orderBy(desc(s.workflowEvents.createdAt), desc(s.workflowEvents.eventId))
-      .limit(1)
-      .get();
-
-    return preparation ? terminalFailure(preparation.status) : null;
-  }
-
-  practice(tx: Transaction, projectId: ProjectId): Practice {
-    const current = this.control(tx, projectId);
-    const rows = current
-      ? tx.orm
-          .select()
-          .from(s.learning_practice_slots)
-          .where(
-            and(
-              eq(s.learning_practice_slots.project_id, projectId),
-              eq(s.learning_practice_slots.epoch, current.epoch),
-              inArray(s.learning_practice_slots.status, ['pending', 'ready'])
-            )
-          )
-          .orderBy(s.learning_practice_slots.ordinal)
-          .limit(2)
-          .all()
-      : [];
-
-    return {
-      projectId,
-      enabled: current?.enabled ?? false,
-      epoch: current?.epoch ?? null,
-      slots: rows.map((row) => this.view(row, this.failureKind(tx, row)))
-    };
-  }
-
-  /** A pending slot of the running practice session, or null. */
-  activeSlot(tx: Transaction, slotId: string): PracticeSlot | null {
-    const row = this.slot(tx, slotId);
-
-    if (!row) return null;
-
-    const current = this.control(tx, row.project_id);
-
-    return current?.enabled && current.epoch === row.epoch && row.status === 'pending'
-      ? this.view(row, this.failureKind(tx, row))
-      : null;
-  }
-
-  private reserve(
-    tx: Transaction,
-    projectId: ProjectId,
-    epoch: string,
-    ordinal: bigint,
-    inputs: readonly ContentInput[]
-  ): string {
-    const id = crypto.randomUUID();
-
-    tx.orm
-      .insert(s.learning_practice_slots)
-      .values({
-        id,
-        project_id: projectId,
-        epoch,
-        ordinal,
-        kind: ordinal % 3n === 2n ? 'open' : 'choice',
-        status: 'pending',
-        inputs: stringify([...inputs])
-      })
-      .run();
-
-    for (const [position, input] of inputs.entries())
-      tx.orm
-        .insert(s.learning_practice_inputs)
-        .values({ slot_id: id, position: BigInt(position), ...contentInputColumns(input) })
-        .run();
-
-    return id;
-  }
-
-  /** Opens a practice session with two reserved slots; a running session is left unchanged. */
-  startPractice(tx: Transaction, projectId: ProjectId, inputs: readonly ContentInput[]): string[] {
-    if (this.control(tx, projectId)?.enabled) return [];
-
-    if (
-      !inputs.length ||
-      inputs.length > 20 ||
-      new Set(inputs.map(contentInputKey)).size !== inputs.length
-    )
-      invalid('invalid practice inputs');
-
-    const epoch = crypto.randomUUID();
-
-    tx.orm
-      .insert(s.learning_practice_controls)
-      .values({ project_id: projectId, epoch, enabled: true })
-      .onConflictDoUpdate({
-        target: s.learning_practice_controls.project_id,
-        set: { epoch, enabled: true }
-      })
-      .run();
-
-    return [
-      this.reserve(tx, projectId, epoch, 0n, inputs),
-      this.reserve(tx, projectId, epoch, 1n, inputs)
-    ];
-  }
-
-  /** Closes a practice session and cancels its open slots. */
-  stopPractice(tx: Transaction, projectId: ProjectId, epoch: string): void {
-    const session = and(
-      eq(s.learning_practice_slots.project_id, projectId),
-      eq(s.learning_practice_slots.epoch, epoch)
-    );
-
-    tx.orm
-      .update(s.learning_practice_controls)
-      .set({ enabled: false })
-      .where(
-        and(
-          eq(s.learning_practice_controls.project_id, projectId),
-          eq(s.learning_practice_controls.epoch, epoch)
-        )
-      )
-      .run();
-    tx.orm
-      .update(s.learning_practice_slots)
-      .set({ status: 'cancelled' })
-      .where(and(session, inArray(s.learning_practice_slots.status, ['pending', 'ready'])))
-      .run();
-    tx.orm
-      .delete(s.learning_practice_inputs)
-      .where(
-        inArray(
-          s.learning_practice_inputs.slot_id,
-          tx.orm
-            .select({ id: s.learning_practice_slots.id })
-            .from(s.learning_practice_slots)
-            .where(and(session, eq(s.learning_practice_slots.status, 'cancelled')))
-        )
-      )
-      .run();
-  }
-
-  /** Marks a slot answered and reserves the next one with the same inputs. */
-  private refill(tx: Transaction, row: SlotRow): string {
-    tx.orm
-      .update(s.learning_practice_slots)
-      .set({ status: 'answered' })
-      .where(eq(s.learning_practice_slots.id, row.id))
-      .run();
-    tx.orm
-      .delete(s.learning_practice_inputs)
-      .where(eq(s.learning_practice_inputs.slot_id, row.id))
-      .run();
-
-    const last = required(
-      tx.orm
-        .select()
-        .from(s.learning_practice_slots)
-        .where(
-          and(
-            eq(s.learning_practice_slots.project_id, row.project_id),
-            eq(s.learning_practice_slots.epoch, row.epoch)
-          )
-        )
-        .orderBy(desc(s.learning_practice_slots.ordinal))
-        .limit(1)
-        .get()
-    );
-
-    return this.reserve(tx, row.project_id, row.epoch, last.ordinal + 1n, this.view(row).inputs);
-  }
-
-  private answerSlot(tx: Transaction, slotId: string) {
-    const row = this.slot(tx, slotId);
-
-    if (!row || row.attempt_id === null || row.version_id === null)
-      return invalid('practice slot is not ready');
-
-    const current = this.control(tx, row.project_id);
-
-    if (
-      row.status !== 'answered' &&
-      (!current?.enabled || current.epoch !== row.epoch || row.status !== 'ready')
-    )
-      invalid('practice slot is inactive');
-
-    return { ...row, attempt_id: row.attempt_id };
-  }
-
-  /** Commits a practice answer once; repeating the same answer returns the committed attempt. */
-  answerPractice(
-    tx: Transaction,
-    slotId: string,
-    answer: AnswerQuestionInput['answer']
-  ): PracticeAnswer {
-    const row = this.answerSlot(tx, slotId);
-    const attempt = this.attemptView(tx, row.attempt_id);
-    const question = attempt.questions[0];
-
-    if (!question) return invalid('invalid practice attempt');
-
-    const session = { projectId: row.project_id, epoch: row.epoch, questionId: question.id };
-
-    if (row.status === 'answered') {
-      if (!sameAnswer(question.answer, answer))
-        invalid('practice answer differs from the committed response');
-
-      return { attempt, slotId: null, ...session };
-    }
-
-    if (attempt.status !== 'in_progress') invalid('invalid practice attempt');
-
-    const result = this.answerQuestion(
-      tx,
-      { attemptId: row.attempt_id, questionId: question.id, answer },
-      row.id
-    );
-
-    return { attempt: result, slotId: this.refill(tx, row), ...session };
-  }
-
-  /** Requests another generation for a failed pending slot. */
-  retryPractice(tx: Transaction, slotId: string): { slot: PracticeSlot; requested: boolean } {
-    const row = this.slot(tx, slotId);
-    const current = row ? this.control(tx, row.project_id) : undefined;
-
-    if (!row || !current?.enabled || current.epoch !== row.epoch || row.status !== 'pending')
-      return invalid('practice slot is inactive');
-
-    const scope = tx.orm
-      .select()
-      .from(s.material_generation_scopes)
-      .where(eq(s.material_generation_scopes.id, row.epoch))
-      .get();
-
-    if (scope && (!scope.enabled || scope.project_id !== row.project_id))
-      invalid('practice generation scope is closed');
-
-    const failure = this.failureKind(tx, row);
-
-    if (!failure) {
-      if (row.generation_attempt > 0n) return { slot: this.view(row, null), requested: false };
-
-      invalid('practice slot has not failed');
-    }
-
-    if (!row.failure_kind)
-      tx.orm
-        .update(s.learning_practice_slots)
-        .set({ failure_kind: failure })
-        .where(eq(s.learning_practice_slots.id, row.id))
-        .run();
-
-    const updated = required(
-      tx.orm
-        .update(s.learning_practice_slots)
-        .set({ generation_attempt: row.generation_attempt + 1n, failure_kind: null })
-        .where(eq(s.learning_practice_slots.id, row.id))
-        .returning()
-        .get()
-    );
-
-    return { slot: this.view(updated, null), requested: true };
-  }
-
-  /** Records the failure of a slot's current generation attempt while its session runs. */
-  failPractice(
-    tx: Transaction,
-    input: { slotId: string; projectId: ProjectId; generationEventId: string; errorKind: ErrorKind }
-  ): boolean {
-    const row = this.slot(tx, input.slotId);
-
-    if (
-      !row ||
-      row.project_id !== input.projectId ||
-      row.status !== 'pending' ||
-      generationEventId(row) !== input.generationEventId
-    )
-      return false;
-
-    const current = this.control(tx, row.project_id);
-
-    if (!current?.enabled || current.epoch !== row.epoch) return false;
-
-    tx.orm
-      .update(s.learning_practice_slots)
-      .set({ failure_kind: input.errorKind })
-      .where(eq(s.learning_practice_slots.id, row.id))
-      .run();
-
-    return true;
-  }
-
-  private assertPublicationIntent(tx: Transaction, row: SlotRow) {
-    const request = tx.orm
-      .select()
-      .from(s.material_generation_requests)
-      .where(eq(s.material_generation_requests.id, row.id))
-      .get();
-
-    if (!request || request.project_id !== row.project_id)
-      return invalid('invalid practice generation intent');
-
-    const intent = parseStored(materialGenerationPayloadSchema, request.payload);
-    const captured = this.view(row).inputs;
-
-    if (
-      intent.kind !== 'quiz' ||
-      intent.scopeId !== row.epoch ||
-      intent.questionSpec?.count !== 1 ||
-      intent.questionSpec.kind !== row.kind ||
-      intent.inputs.length !== captured.length ||
-      intent.inputs.some(
-        (input, i) => contentInputKey(input) !== contentInputKey(required(captured[i]))
-      )
-    )
-      invalid('invalid practice generation intent');
-  }
-
-  /** Starts the attempt of a slot's published question; only the exact requested kind is accepted. */
-  publishPractice(
-    tx: Transaction,
-    slotId: string,
-    versionId: MaterialVersionId,
-    feedbackTiming: QuizSettings['feedbackTiming']
-  ): QuizAttempt | null {
-    const row = this.slot(tx, slotId);
-
-    if (!row) return null;
-
-    if (row.version_id !== null) {
-      if (row.version_id !== versionId || row.attempt_id === null)
-        return invalid('practice publication conflict');
-
-      return this.attemptView(tx, row.attempt_id);
-    }
-
-    if (!this.activeSlot(tx, slotId)) return null;
-
-    const version = tx.orm
-      .select()
-      .from(s.material_versions)
-      .where(
-        and(
-          eq(s.material_versions.id, versionId),
-          inArray(
-            s.material_versions.material_id,
-            tx.orm
-              .select({ id: s.project_materials.material_id })
-              .from(s.project_materials)
-              .where(eq(s.project_materials.project_id, row.project_id))
-          ),
-          eq(s.material_versions.kind, 'quiz'),
-          eq(s.material_versions.status, 'published'),
-          eq(s.material_versions.generation_request_id, slotId)
-        )
-      )
-      .get();
-
-    this.assertPublicationIntent(tx, row);
-
-    const questions = tx.orm
-      .select()
-      .from(s.material_quiz_questions)
-      .where(eq(s.material_quiz_questions.version_id, versionId))
-      .all();
-    const question = questions[0];
-
-    if (
-      !version ||
-      !question ||
-      questions.length !== 1 ||
-      (row.kind === 'open'
-        ? question.kind !== 'open'
-        : question.kind !== 'single_choice' && question.kind !== 'multiple_choice')
-    )
-      invalid('invalid practice quiz publication');
-
-    const attempt = this.startQuiz(tx, {
-      versionId,
-      configuration: { ...defaultQuizSettings, feedbackTiming }
-    });
-
-    tx.orm
-      .update(s.learning_practice_slots)
-      .set({ status: 'ready', version_id: versionId, attempt_id: attempt.id })
-      .where(eq(s.learning_practice_slots.id, slotId))
-      .run();
-
-    return attempt;
-  }
-
-  /** Decodes every slot's captured inputs. */
-  validateSlots(tx: Transaction): void {
-    for (const row of tx.orm.select().from(s.learning_practice_slots).all())
-      parseStored(storedInputsSchema, row.inputs);
   }
 
   // Material retirement
@@ -1940,7 +1017,7 @@ export class LearningRepository {
   inspectHistory(tx: Transaction, versions: readonly MaterialVersionId[]): MaterialHistory {
     const value = this.history(tx, versions);
 
-    return { token: impactToken(value), requestIds: value.requestIds };
+    return { token: jsonDigest(value), requestIds: value.requestIds };
   }
 
   /** Cancels the practice slots that hold these versions; returns the requests they own. */
@@ -1998,10 +1075,4 @@ export class LearningRepository {
       )
       .run();
   }
-}
-
-function terminalFailure(status: string): ErrorKind | null {
-  if (status === 'cancelled') return 'cancelled';
-
-  return status === 'failed' || status === 'compensation_failed' ? 'internal' : null;
 }

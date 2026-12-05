@@ -11,11 +11,16 @@ import { Clock } from '../../src/core/clock/clock.service.ts';
 import { studyOptions } from '../../src/core/config/study-options.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
 import { DatabaseService } from '../../src/core/database/database.service.ts';
+import { sql } from '../../src/core/database/index.ts';
 import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
 import { VoiceModelsService } from '../../src/core/speech/voice-models.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset, SpeechFetch } from '../../src/core/speech/voice-models.ts';
+import {
+  removeDatabase,
+  temporaryDatabase
+} from '../../src/core/workflows/testing/database-files.ts';
 import { selectSpeechRecognitionStrategy } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 import { SPEECH_RECOGNITION } from '../../src/voice/voice.service.ts';
 
@@ -55,6 +60,7 @@ export class TestClock extends Clock {
 export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {
   /** Defaults to a fresh file removed when the application closes. */
   readonly databasePath?: string;
+  readonly port?: number;
   readonly clock?: Clock;
   /** Providers replaced for this application, such as a strategy that would reach the network. */
   readonly overrides?: readonly TestOverride[];
@@ -90,18 +96,6 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-function temporaryDatabase(): string {
-  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
-}
-
-async function remove(path: string): Promise<void> {
-  for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) {
-    const handle = Bun.file(file);
-
-    if (await handle.exists()) await handle.delete();
-  }
-}
-
 function sqlLiteral(value: bigint | number | string): string {
   return typeof value === 'string' ? `'${value.replaceAll("'", "''")}'` : String(value);
 }
@@ -109,7 +103,7 @@ function sqlLiteral(value: bigint | number | string): string {
 /** Installs temporary SQL objects on the application's connection; disposing drops them. */
 function fault(database: DatabaseService, statements: readonly string[]): Disposable {
   database.transaction([], (tx) => {
-    for (const statement of statements) tx.exec(statement);
+    for (const statement of statements) tx.orm.run(sql.raw(statement));
   });
 
   return {
@@ -118,7 +112,7 @@ function fault(database: DatabaseService, statements: readonly string[]): Dispos
         for (const statement of statements) {
           const [, kind, object] = /CREATE TEMP (VIEW|TRIGGER) (\S+)/.exec(statement) ?? [];
 
-          if (kind && object) tx.exec(`DROP ${kind} IF EXISTS temp.${object}`);
+          if (kind && object) tx.orm.run(sql.raw(`DROP ${kind} IF EXISTS temp.${object}`));
         }
       })
   };
@@ -138,6 +132,7 @@ async function start(
 ): Promise<TestApp> {
   const {
     clock,
+    port,
     overrides = [],
     speechModelId,
     speechFetch,
@@ -147,7 +142,7 @@ async function start(
     ...settings
   } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
-  const [{ AppModule }, { listen }] = await Promise.all([
+  const [{ AppModule }, { applicationOptions, listen }] = await Promise.all([
     import('../../src/app.module.ts'),
     import('../../src/bootstrap.ts')
   ]);
@@ -180,15 +175,13 @@ async function start(
     builder = builder.overrideProvider(provide).useValue(useValue);
 
   const module = await builder.compile();
-  const app = module.createNestApplication({
-    bodyParser: false,
-    logger: false,
-    abortOnError: false
-  });
-  const server = await listen(app);
+  const app = module.createNestApplication(applicationOptions);
+  const server = await listen(app, port);
   let closed: Promise<void> | undefined;
   const close = (cleanup: boolean) =>
-    (closed ??= server.close().then(() => (cleanup ? remove(options.databasePath) : undefined)));
+    (closed ??= server
+      .close()
+      .then(() => (cleanup ? removeDatabase(options.databasePath) : undefined)));
 
   return {
     app,

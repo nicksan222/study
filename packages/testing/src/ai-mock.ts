@@ -14,6 +14,45 @@ type GenerateResult = Awaited<ReturnType<ModelV4['doGenerate']>>;
 type StreamPart =
   Awaited<ReturnType<ModelV4['doStream']>>['stream'] extends ReadableStream<infer P> ? P : never;
 
+/** Stream parts of a complete generation, in the order a provider emits them. */
+function streamOf(response: GenerateResult): ReadableStream<StreamPart> {
+  const parts: StreamPart[] = [
+    { type: 'stream-start', warnings: [] },
+    ...response.content.flatMap((part): StreamPart[] =>
+      part.type === 'text'
+        ? [
+            { type: 'text-start', id: 'output' },
+            { type: 'text-delta', id: 'output', delta: part.text },
+            { type: 'text-end', id: 'output' }
+          ]
+        : part.type === 'tool-call'
+          ? [part]
+          : []
+    ),
+    { type: 'finish', finishReason: response.finishReason, usage: response.usage }
+  ];
+
+  return new ReadableStream({
+    start(controller) {
+      for (const part of parts) controller.enqueue(part);
+
+      controller.close();
+    }
+  });
+}
+
+/** A model that exposes the same scripted generation through both provider methods. */
+export function createMockModel(generate: ModelV4['doGenerate']): ModelV4 {
+  return {
+    specificationVersion: 'v4',
+    provider: 'study-testing',
+    modelId: 'typed-mock',
+    supportedUrls: {},
+    doGenerate: generate,
+    doStream: async (options) => ({ stream: streamOf(await generate(options)) })
+  };
+}
+
 /**
  * An agent or tool definition. Without `mode`, a definition whose `output` is absent or a string
  * answers in text, and any other answers with an object. A call matches a planned definition by identity, or by `id` and the
@@ -287,41 +326,7 @@ export function createAiMock() {
       };
     }
 
-    return {
-      specificationVersion: 'v4',
-      provider: 'study-testing',
-      modelId: 'typed-mock',
-      supportedUrls: {},
-      doGenerate: respond,
-      async doStream(options) {
-        const response = await respond(options);
-        const parts: StreamPart[] = [
-          { type: 'stream-start', warnings: [] },
-          ...response.content.flatMap((part): StreamPart[] =>
-            part.type === 'text'
-              ? [
-                  { type: 'text-start', id: 'output' },
-                  { type: 'text-delta', id: 'output', delta: part.text },
-                  { type: 'text-end', id: 'output' }
-                ]
-              : part.type === 'tool-call'
-                ? [part]
-                : []
-          ),
-          { type: 'finish', finishReason: response.finishReason, usage: response.usage }
-        ];
-
-        return {
-          stream: new ReadableStream({
-            start(controller) {
-              for (const part of parts) controller.enqueue(part);
-
-              controller.close();
-            }
-          })
-        };
-      }
-    };
+    return createMockModel(respond);
   }
 
   function verify() {
@@ -381,6 +386,34 @@ export function createAiMock() {
         },
         options.hold
       );
+    },
+    /** Resolve calls from a subprocess through the schema registered by the test. */
+    remoteModel(id: string | undefined, input: Json) {
+      const plan = plans.find((entry) => entry.state === 'queued' && entry.id === id);
+
+      if (!plan) return fail(`No model expectation for ${id}`);
+
+      return model({ definition: plan.definition, input: codec(plan.inputSchema).decode(input) });
+    },
+    async remoteTool(id: string | undefined, input: Json, signal: AbortSignal) {
+      const scripted = requested.shift();
+
+      if (scripted) {
+        await scripted.operation.run(undefined, signal);
+
+        return { run: true as const };
+      }
+
+      const plan = plans.find((entry) => entry.state === 'queued' && entry.id === id);
+
+      if (!plan) return fail(`No tool expectation for ${id}`);
+
+      const result = await consume(
+        { definition: plan.definition, input: codec(plan.inputSchema).decode(input) },
+        signal
+      );
+
+      return { value: result.json };
     },
     runtime: {
       model: async (_tier: unknown, call: Invocation) => model(call),

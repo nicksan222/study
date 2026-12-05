@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "StudyResourceSchematic",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name of the feature module.",
+      "$default": { "$source": "argv", "index": 0 }
+    },
+    "path": { "type": "string", "format": "path" },
+    "sourceRoot": { "type": "string" },
+    "language": { "type": "string" },
+    "flat": { "type": "boolean" },
+    "spec": { "type": "boolean" },
+    "specFileSuffix": { "type": "string" },
+    "format": { "type": "boolean" },
+    "skipImport": {
+      "type": "boolean",
+      "default": false,
+      "description": "Do not import the feature module into its parent."
+    }
+  },
+  "required": ["name"]
+}

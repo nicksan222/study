@@ -12,15 +12,11 @@ const limit = z.int().min(1).max(100).default(30);
 
 export const materialInputSchema = z.object({ id: materialIdSchema });
 
-export type MaterialInput = z.infer<typeof materialInputSchema>;
-
 export const archiveInputSchema = materialInputSchema;
 
 export const unarchiveInputSchema = materialInputSchema;
 
 export const materialVersionInputSchema = z.object({ id: materialVersionIdSchema });
-
-export type MaterialVersionInput = z.infer<typeof materialVersionInputSchema>;
 
 export const publishVersionInputSchema = materialVersionInputSchema;
 

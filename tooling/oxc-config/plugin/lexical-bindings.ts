@@ -29,7 +29,12 @@ export function binding(context: any, node: any): any {
   }
 }
 
-export function imported(context: any, node: any, source: RegExp, name?: string): boolean {
+export function imported(
+  context: any,
+  node: any,
+  source: RegExp | ((source: string) => boolean),
+  name?: string
+): boolean {
   return (
     binding(context, node)?.defs.some((definition: any) => {
       const specifier = definition.node;
@@ -37,7 +42,9 @@ export function imported(context: any, node: any, source: RegExp, name?: string)
 
       return (
         declaration?.type === 'ImportDeclaration' &&
-        source.test(declaration.source.value) &&
+        (typeof source === 'function'
+          ? source(declaration.source.value)
+          : source.test(declaration.source.value)) &&
         (!name || specifier.imported?.name === name || specifier.imported?.value === name)
       );
     }) ?? false

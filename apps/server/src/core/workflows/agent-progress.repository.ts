@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import type { WorkflowStatus } from '@nestjs/workflows';
 import {
   agentProgressLimit,
   agentToolProgressSchema,
@@ -11,6 +10,9 @@ import type {
   AgentToolProgress,
   ExecutionStatus
 } from '@study/contracts';
+import { z } from 'zod';
+
+import type { Transaction } from '../database/database.service.ts';
 import {
   aiUsage,
   desc,
@@ -19,11 +21,9 @@ import {
   sql,
   workflow_agent_runs,
   workflow_instances
-} from '@study/db';
-import { z } from 'zod';
-
-import type { Transaction } from '../database/database.service.ts';
+} from '../database/index.ts';
 import type { AgentRunOwner } from './agent-progress.service.ts';
+import { executionStatus } from './execution-status.ts';
 import { parseStored, stringify } from './schema-json.service.ts';
 
 export const toolsSchema = z.array(agentToolProgressSchema);
@@ -37,23 +37,6 @@ export interface AgentRunRecord {
   readonly run: AgentRunRow;
   readonly executionStatus: ExecutionStatus;
   readonly usage: { readonly input: number; readonly output: number; readonly requests: number };
-}
-
-function executionStatusOf(status: WorkflowStatus, cancelRequested: boolean): ExecutionStatus {
-  switch (status) {
-    case 'pending':
-    case 'running':
-    case 'compensating':
-      return cancelRequested ? 'cancelling' : 'running';
-    case 'suspended':
-      return cancelRequested ? 'cancelling' : 'suspended';
-    case 'cancelled':
-      return 'cancelled';
-    case 'completed':
-    case 'failed':
-    case 'compensation_failed':
-      return 'completed';
-  }
 }
 
 function toolsAfter(
@@ -233,7 +216,7 @@ export class AgentProgressRepository {
 
     return rows.reverse().map(({ run, instance }) => ({
       run,
-      executionStatus: executionStatusOf(instance.status, Number(instance.cancel_requested) === 1),
+      executionStatus: executionStatus(instance.status, Number(instance.cancel_requested) === 1),
       usage: usage.get(run.run_id) ?? { input: 0, output: 0, requests: 0 }
     }));
   }

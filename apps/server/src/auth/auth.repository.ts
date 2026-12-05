@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray, preferences } from '@study/db';
 import { z } from 'zod';
 
 import type { Account } from '../core/ai/ai.tokens.ts';
 import type { Transaction } from '../core/database/database.service.ts';
+import { and, eq, inArray, preferences } from '../core/database/index.ts';
 
 const accountScope = 'private.chatgpt';
 

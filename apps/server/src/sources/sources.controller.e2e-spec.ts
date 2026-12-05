@@ -1,0 +1,70 @@
+import { sourceIdSchema } from '@study/contracts';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
+
+import { createTestApp } from '../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
+import { sql } from '../core/database/index.ts';
+
+let app: TestApp;
+
+beforeEach(async () => {
+  app = await createTestApp();
+});
+
+afterEach(() => app.close());
+
+test('backups reject sources whose original bytes disagree with the recorded digest', async () => {
+  const encode = (value: string) => new TextEncoder().encode(value);
+  const source = await app.client.sources.create({
+    name: 'notes.txt',
+    bytes: encode('one'),
+    projectId: null
+  });
+
+  const intact = await app.client.system.createBackup({});
+
+  app.get(DatabaseService).transaction([], (tx) => {
+    tx.orm.run(
+      sql`UPDATE source_blobs SET bytes = ${encode('two')} WHERE source_id = ${source.id}`
+    );
+  });
+
+  await expect(app.client.system.createBackup({})).rejects.toMatchObject({ kind: 'invalid_input' });
+  expect(await app.client.system.listBackups({})).toStrictEqual([intact]);
+});
+
+test('publishes the text and PDF input types accepted by the ChatGPT conversion strategy', async () => {
+  const strategies = await app.client.sources.conversionStrategies({});
+
+  expect(strategies).toContainEqual(
+    expect.objectContaining({ id: 'chatgpt', supportedInputs: ['text', 'pdf'] })
+  );
+});
+
+test('procedures return sources, original bytes and typed failures', async () => {
+  const sources = app.client.sources;
+  const id = sourceIdSchema.parse(999n);
+  const bytes = new TextEncoder().encode('a,b\n1,2\n');
+
+  await expect(sources.get({ id })).rejects.toMatchObject({ kind: 'not_found' });
+  expect(await sources.find({ id })).toBeNull();
+  await expect(
+    sources.addLink({ url: 'file:///etc/hosts', projectId: null })
+  ).rejects.toMatchObject({ kind: 'invalid_input' });
+  const created = await sources.create({ name: 'table.csv', bytes, projectId: null });
+
+  expect(created).toMatchObject({ name: 'table.csv', origin: 'attachment' });
+  expect(await sources.get({ id: created.id })).toStrictEqual(created);
+  expect((await sources.sourceExport({ id: created.id })).bytes).toStrictEqual(bytes);
+  expect(await sources.sourceProcessing({ id: created.id })).toMatchObject({
+    sourceId: created.id,
+    revision: 1
+  });
+  await expect(
+    sources.requestProcessing({ id: created.id, expectedRevision: 2 })
+  ).rejects.toMatchObject({ kind: 'invalid_input' });
+  expect((await sources.previewDeletion({ id: created.id })).blockedBy).toStrictEqual([]);
+  expect(await sources.delete({ id: created.id })).toBe(true);
+  await expect(sources.get({ id: created.id })).rejects.toMatchObject({ kind: 'not_found' });
+});

@@ -9,7 +9,6 @@ export { NotePagePanel } from './note-page-panel';
 
 export { startDrafts, startDraft, startDraftKey, dismissStartDraft } from './start-drafts.queries';
 export { creationFlow } from './start.queries';
-export { useLocalCell } from './local-state';
 
 export { useRegenerateNoteTitle } from './note-title.queries';
 

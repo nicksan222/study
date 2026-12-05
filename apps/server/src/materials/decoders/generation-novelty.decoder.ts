@@ -1,9 +1,9 @@
-/** @file Material-owned novelty contracts; prior exercises are comparison data, never source evidence. */
-import type { z } from 'zod';
 import type { MaterialContentInput, MaterialVersionDetailDto } from '@study/contracts';
 import type { materialNoveltyItemSchema as noveltyItemSchema } from '@study/contracts';
 import { materialGenerationHistorySchema } from '@study/contracts';
 import type { materialGenerationPlanSchema, materialNoveltyReviewSchema } from '@study/contracts';
+/** @file Material-owned novelty contracts; prior exercises are comparison data, never source evidence. */
+import type { z } from 'zod';
 
 /** Keep comparison data visibly separate from the captured evidence supplied by the runner. */
 export function materialGenerationPrompt(
@@ -59,7 +59,7 @@ export function materialNoveltyItems(
 /** Return zero-based candidate indices; an earlier item in the same candidate also counts. */
 export function duplicateMaterialItems(
   content: MaterialContentInput,
-  history: readonly (z.output<typeof noveltyItemSchema>)[]
+  history: readonly z.output<typeof noveltyItemSchema>[]
 ) {
   const seen = new Set(history.map(({ key }) => key));
   const duplicates: number[] = [];

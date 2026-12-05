@@ -22,7 +22,7 @@ export interface AgentToolOptions<Input> extends Omit<ToolCapability, 'name'> {
   readonly inputSchema: z.ZodType<Input>;
 }
 
-export const TOOL_CAPABILITY = Symbol('TOOL_CAPABILITY');
+const TOOL_CAPABILITY = Symbol('TOOL_CAPABILITY');
 
 /**
  * Makes a provider method a model tool, called as `(input, context: AgentFunctionContext)`.
@@ -39,19 +39,20 @@ export function AgentTool<Input>(options: AgentToolOptions<Input>): MethodDecora
   );
 }
 
-/** A tool class the provider runs itself, such as web search: no method, only a capability. */
-export interface ProviderTool {
-  readonly capability: ToolCapability;
-  readonly providerTool: 'web_search';
+/** Marks an injectable capability executed by the model provider. */
+export function ProviderTool(capability: ToolCapability & { name: 'web_search' }): ClassDecorator {
+  return SetMetadata(TOOL_CAPABILITY, capability);
 }
 
-export function isProviderTool(type: Type): type is Type & ProviderTool {
-  return 'providerTool' in type && 'capability' in type;
+export function isProviderTool(type: Type): boolean {
+  return Reflect.hasMetadata(TOOL_CAPABILITY, type);
 }
 
 /** The capabilities declared by the `@AgentTool()` methods of a tool class, or by a provider tool. */
 export function toolCapabilities(type: Type): readonly ToolCapability[] {
-  if (isProviderTool(type)) return [type.capability];
+  const provider = Reflect.getMetadata(TOOL_CAPABILITY, type) as ToolCapability | undefined;
+
+  if (provider) return [provider];
 
   const capabilities: ToolCapability[] = [];
 

@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { WorkflowJournalEntry } from '@nestjs/workflows';
 import type { WorkflowEventType } from '@study/contracts';
+
+import type { Transaction } from '../database/database.service.ts';
 import {
   and,
   eq,
@@ -12,9 +14,7 @@ import {
   workflow_journal,
   workflow_retired_correlations,
   workflow_retired_executions
-} from '@study/db';
-
-import type { Transaction } from '../database/database.service.ts';
+} from '../database/index.ts';
 import { readRecord, workflowJournalEntrySchema } from './workflow-records.ts';
 
 /** What the publication fence reads about one step of one run. */

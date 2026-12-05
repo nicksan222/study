@@ -1,6 +1,6 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep feature controllers thin: one injected feature service and no local recovery. │
+ * │ @file Keep feature controllers thin: injected feature services and no local recovery. │
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ A feature controller injecting anything other than its own feature service, and          │
@@ -38,6 +38,25 @@ function injectsService(parameter: any, serviceBindings: ReadonlySet<string>): b
   );
 }
 
+function delegatesToService(node: any, bindings: ReadonlySet<string>): boolean {
+  const statements = node.value.body.body;
+
+  if (statements.length !== 1) return false;
+
+  const statement = statements[0];
+  const call = statement.argument ?? statement.expression;
+
+  if (call?.type !== 'CallExpression' || call.callee.type !== 'MemberExpression') return false;
+
+  const target = call.callee.object;
+
+  return (
+    target.type === 'MemberExpression' &&
+    target.object.type === 'ThisExpression' &&
+    bindings.has(target.property.name)
+  );
+}
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
@@ -49,9 +68,10 @@ export default defineRule({
 
     if (feature === undefined) return {};
 
-    const service = `${feature}/${feature}.service`;
+    const service = new RegExp(`^${feature}/[a-z0-9-]+\\.service$`);
+    const serviceFields = new Set<string>();
     const serviceBindings = new Set<string>();
-    const injectMessage = `Controllers inject only ${feature}.service.ts from their own feature.`;
+    const injectMessage = `Controllers inject services owned by the ${feature} feature.`;
 
     return {
       ImportDeclaration(node: any) {
@@ -59,10 +79,30 @@ export default defineRule({
 
         if (typeof source !== 'string' || !source.startsWith('.')) return;
 
-        if (withoutExtension(resolveRelative(path, source)) !== service) return;
+        if (!service.test(withoutExtension(resolveRelative(path, source)))) return;
 
         for (const specifier of node.specifiers ?? [])
-          if (specifier.type === 'ImportSpecifier') serviceBindings.add(specifier.local.name);
+          if (specifier.type === 'ImportSpecifier' && specifier.imported.name.endsWith('Service'))
+            serviceBindings.add(specifier.local.name);
+      },
+      'ClassBody:exit'(node: any) {
+        const contract = node.parent.decorators?.some(
+          (decorator: any) => decorator.expression?.callee?.name === 'Contract'
+        );
+
+        if (!contract) return;
+
+        for (const member of node.body) {
+          if (
+            member.kind === 'method' &&
+            member.value.body &&
+            !delegatesToService(member, serviceFields)
+          )
+            context.report({
+              node: member,
+              message: 'A contract controller method delegates directly to its feature service.'
+            });
+        }
       },
       TryStatement(node: any) {
         context.report({
@@ -74,6 +114,7 @@ export default defineRule({
         for (const parameter of node.value?.params ?? [])
           if (!injectsService(parameter, serviceBindings))
             context.report({ node: parameter, message: injectMessage });
+          else serviceFields.add((parameter.parameter ?? parameter).name);
       }
     };
   }

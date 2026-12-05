@@ -3,10 +3,10 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
-import { eq, workflowEvents, workflowReceipts } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '../database/database.service.ts';
+import { eq, workflowEvents, workflowReceipts } from '../database/index.ts';
 import {
   openCoreApp,
   removeDatabase,

@@ -12,7 +12,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 FROM integration-base AS integration-obsidian
 ARG OBSIDIAN_VERSION=1.15.0
-RUN architecture="$(dpkg --print-architecture)"; \
+RUN --mount=type=secret,id=trusted_ca \
+    if [ -f /run/secrets/trusted_ca ]; then export CURL_CA_BUNDLE=/run/secrets/trusted_ca; fi; \
+    architecture="$(dpkg --print-architecture)"; \
     case "$architecture" in \
       arm64) asset="Obsidian-${OBSIDIAN_VERSION}-arm64.AppImage"; digest="fb350986a6083f1a26330c297ba2bef8191d60f00f982d4b420c821aceaf04f5" ;; \
       amd64) asset="Obsidian-${OBSIDIAN_VERSION}.AppImage"; digest="1dd8cfb593deaa644101bdb4df65b159ed7985993b6572dd25fd1363459e91cc" ;; \
@@ -25,26 +27,12 @@ RUN architecture="$(dpkg --print-architecture)"; \
     && cd /opt && /tmp/obsidian.AppImage --appimage-extract >/dev/null \
     && mv squashfs-root obsidian && chmod -R a+rX /opt/obsidian && rm /tmp/obsidian.AppImage
 
-FROM integration-base AS integrations
-COPY --from=integration-obsidian /opt/obsidian /opt/obsidian
-
-RUN mkdir /workspace && chown bun:bun /workspace
+FROM integration-obsidian AS integrations
+COPY --chown=bun:bun . /workspace/
 WORKDIR /workspace
-COPY --chown=bun:bun package.json bun.lock ./
-COPY --chown=bun:bun apps/server/package.json apps/server/package.json
-COPY --chown=bun:bun apps/client/package.json apps/client/package.json
-COPY --chown=bun:bun apps/desktop/package.json apps/desktop/package.json
-COPY --chown=bun:bun packages/contracts/package.json packages/contracts/package.json
-COPY --chown=bun:bun packages/db/package.json packages/db/package.json
-COPY --chown=bun:bun packages/icons/package.json packages/icons/package.json
-COPY --chown=bun:bun packages/integrations/package.json packages/integrations/package.json
-COPY --chown=bun:bun packages/localization/package.json packages/localization/package.json
-COPY --chown=bun:bun packages/testing/package.json packages/testing/package.json
-COPY --chown=bun:bun packages/theme/package.json packages/theme/package.json
-COPY --chown=bun:bun packages/ui/package.json packages/ui/package.json
-COPY --chown=bun:bun tooling/package.json tooling/package.json
 USER bun
-RUN bun install --frozen-lockfile --ignore-scripts
-COPY --chown=bun:bun . .
-RUN mkdir -p tooling/test-results
+RUN --mount=type=secret,id=trusted_ca,uid=1000 \
+    if [ -f /run/secrets/trusted_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/trusted_ca; fi; \
+    mkdir -p tooling/test-results && bun install --frozen-lockfile --ignore-scripts \
+    && rm -rf /home/bun/.bun/install/cache
 CMD ["sleep", "infinity"]

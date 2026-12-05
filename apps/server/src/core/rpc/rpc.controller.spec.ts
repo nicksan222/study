@@ -21,16 +21,15 @@ const router = {
       try {
         for (let value = input.from; ; value++) {
           yield value;
-          await new Promise((resolve) => setTimeout(resolve, 5));
         }
       } finally {
-        streams.closed = signal?.aborted ?? true;
+        closed.resolve(signal?.aborted ?? true);
       }
     })
   }
 };
 
-const streams = { closed: false };
+const closed = Promise.withResolvers<boolean>();
 
 let app: INestApplication;
 
@@ -80,5 +79,5 @@ test('event iterators stream over the HTTP route until the client aborts', async
   controller.abort();
 
   expect(received).toStrictEqual([2n ** 62n, 2n ** 62n + 1n, 2n ** 62n + 2n]);
-  await expect.poll(() => streams.closed).toBe(true);
+  await expect(closed.promise).resolves.toBe(true);
 });

@@ -58,12 +58,15 @@ test.unit.stable(
       {
         'vite.config.ts': "import { testPolicy } from '@study/testing';",
         'apps/client/playwright.config.ts': "import { testPolicy } from '@study/testing';",
-        'apps/server/src/runtime/config.ts': "import { testPolicy } from '@study/testing';"
+        'apps/server/src/core/config/config.service.ts':
+          "import { testPolicy } from '@study/testing';"
       },
       true
     );
 
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.filename.endsWith('/apps/server/src/runtime/config.ts')).toBe(true);
+    expect(
+      diagnostics[0]?.filename.endsWith('/apps/server/src/core/config/config.service.ts')
+    ).toBe(true);
   }
 );

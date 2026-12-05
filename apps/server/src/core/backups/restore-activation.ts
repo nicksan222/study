@@ -24,7 +24,7 @@ const partial =
   /^(scratch|recovery)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
 
 /** Removes interrupted temporaries and returns the journal only when a restore awaits activation. */
-export async function pendingActivation(root: string): Promise<Journal | undefined> {
+async function pendingActivation(root: string): Promise<Journal | undefined> {
   await privateDirectory(root);
   await removeDatabase(join(root, 'scratch.sqlite'));
 

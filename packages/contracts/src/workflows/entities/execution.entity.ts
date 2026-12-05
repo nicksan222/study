@@ -9,7 +9,7 @@ export type ExecutionId = z.infer<typeof executionIdSchema>;
 
 const timestampSchema = z.bigint().min(0n).max(9223372036854775807n);
 
-export const executionStatuses = [
+const executionStatuses = [
   'running',
   'suspended',
   'completed',

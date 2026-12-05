@@ -7,13 +7,16 @@ import {
   WorkflowStateError
 } from '@nestjs/workflows';
 import type {
+  SignalWorkflowOptions,
   StartWorkflowOptions,
   WorkflowCancelResult,
   WorkflowInstance,
   WorkflowInstanceDetails,
   WorkflowJournalEntry,
   WorkflowListFilter,
-  WorkflowStartResult
+  WorkflowStartResult,
+  WorkflowSignal,
+  WorkflowSignalSendResult
 } from '@nestjs/workflows';
 import { StudyError } from '@study/contracts';
 import type { z } from 'zod';
@@ -79,6 +82,15 @@ export class WorkflowControlService {
     return guarded(() =>
       this.client.start(workflow, input, tx === undefined ? rest : { ...rest, transaction: tx })
     );
+  }
+
+  /** Sends a durable, deduplicated wake-up to workflows waiting on the same key. */
+  signal<T>(
+    signal: WorkflowSignal<T>,
+    payload: NoInfer<T>,
+    options: SignalWorkflowOptions
+  ): Promise<WorkflowSignalSendResult> {
+    return guarded(() => this.client.signal(signal, payload, options));
   }
 
   /** Requests cooperative cancellation; `accepted` is false once the run has finished. */

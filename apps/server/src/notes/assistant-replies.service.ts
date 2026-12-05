@@ -5,7 +5,12 @@ import {
   NoteMode,
   StudyError
 } from '@study/contracts';
-import type { AssistantMemory, ReplySnapshot } from '@study/contracts';
+import type {
+  AssistantCompactionPlan,
+  AssistantMemory,
+  NoteId,
+  ReplySnapshot
+} from '@study/contracts';
 
 import { AgentRunner } from '../core/ai/agent-runner.service.ts';
 import type { AgentRunOptions } from '../core/ai/agent-runner.service.ts';
@@ -18,7 +23,7 @@ import { AssistantRuns } from './support/assistant-tool.ts';
 /** What a reply run reports while it streams. */
 export type AssistantReplyOptions = Pick<
   AgentRunOptions,
-  'signal' | 'runId' | 'onProgress' | 'onToolProgress' | 'observe' | 'attempt'
+  'signal' | 'language' | 'runId' | 'onProgress' | 'onToolProgress' | 'observe' | 'attempt'
 >;
 
 const memoryPreface = 'Summary of earlier note (context, not a new request):\n';
@@ -57,32 +62,36 @@ export class AssistantRepliesService {
       return plan.memory;
 
     while (plan.characters > assistantContextBudget.keepRecent && plan.messages.length) {
-      const boundary = plan.messages.at(-1)!;
-      const output = await this.runner.run(
-        AssistantCompactionAgent,
-        {
-          previous: plan.memory?.summary ?? '',
-          messages: plan.messages.map(({ role, text }) => ({ role, text }))
-        },
-        { signal, maxRetries: 0 }
-      );
-      const summary = compactionOutputSchema.safeParse(output.trim());
-
-      if (!summary.success)
-        throw new StudyError('transient', 'Assistant memory could not be summarized', {
-          cause: summary.error
-        });
-
-      this.assistant.saveAssistantMemory({
-        noteId,
-        throughMessageId: boundary.messageId,
-        summary: summary.data,
-        updatedAtMs: this.assistant.now()
-      });
+      await this.compact(noteId, plan, signal);
       plan = this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
     }
 
     return plan.memory;
+  }
+
+  private async compact(noteId: NoteId, plan: AssistantCompactionPlan, signal?: AbortSignal) {
+    const boundary = plan.messages.at(-1)!;
+    const output = await this.runner.run(
+      AssistantCompactionAgent,
+      {
+        previous: plan.memory?.summary ?? '',
+        messages: plan.messages.map(({ role, text }) => ({ role, text }))
+      },
+      { signal, maxRetries: 0 }
+    );
+    const summary = compactionOutputSchema.safeParse(output.trim());
+
+    if (!summary.success)
+      throw new StudyError('transient', 'Assistant memory could not be summarized', {
+        cause: summary.error
+      });
+
+    this.assistant.saveAssistantMemory({
+      noteId,
+      throughMessageId: boundary.messageId,
+      summary: summary.data,
+      updatedAtMs: this.assistant.now()
+    });
   }
 
   /** Streams the Assistant's answer to the last question of `snapshot`, after `memory`. */

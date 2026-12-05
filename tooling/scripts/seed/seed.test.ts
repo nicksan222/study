@@ -1,5 +1,5 @@
-import { Db, sql } from '@study/db';
-import { projects, source_blobs, sources, page_versions } from '@study/db';
+import { Db, sql } from '@study/server/testing/seed';
+import { projects, source_blobs, sources, page_versions } from '@study/server/testing/seed';
 import { test } from '@study/testing';
 
 import { databaseOwner } from '#tooling/testing/application';
@@ -236,8 +236,8 @@ test.unit.stable(
         Bun.argv[0]!,
         '-e',
         `
-      import { Db } from '@study/db';
-      import { projects } from '@study/db';
+      import { Db } from '@study/server/testing/seed';
+      import { projects } from '@study/server/testing/seed';
       const db = await Db.open(process.argv[1]);
       db.orm.insert(projects).values({
         name: 'Orphaned WAL subject', created_at: 1n, updated_at: 1n

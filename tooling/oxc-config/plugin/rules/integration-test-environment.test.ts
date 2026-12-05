@@ -46,6 +46,19 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'the shared runtime may inherit an installed provider stage',
+  async ({ expect, assert: assertions }) => {
+    const assert: test.Assert = assertions;
+    const files = fixture({
+      [`${directory}/Dockerfile`]:
+        'FROM node AS integration-obsidian\nFROM integration-obsidian AS integrations\n'
+    });
+
+    expect(await lintFiles({ assert }, files, 'integration-test-environment', true)).toEqual([]);
+  }
+);
+
+test.unit.stable(
   'provider tests cannot create a separate Docker runtime',
   async ({ expect, assert: assertions }) => {
     const assert: test.Assert = assertions;

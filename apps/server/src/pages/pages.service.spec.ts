@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { PageRetirementService } from './page-retirement.service.ts';
 import { PagesService } from './pages.service.ts';
 
 const apps: TestApp[] = [];
@@ -39,7 +40,7 @@ async function open() {
 
   apps.push(app);
 
-  return { app, clock, pages: app.get(PagesService) };
+  return { app, clock, retirement: app.get(PageRetirementService), pages: app.get(PagesService) };
 }
 
 afterEach(async () => {
@@ -111,7 +112,7 @@ describe('PagesService', () => {
   });
 
   test('retires older history bodies and deletes a Page with a matching preview token', async () => {
-    const { pages, clock } = await open();
+    const { pages, clock, retirement } = await open();
     const page = pages.create(standalone('History'));
 
     clock.adjust(10);
@@ -122,19 +123,19 @@ describe('PagesService', () => {
       document: document([paragraph('alpha second')])
     });
 
-    const preview = pages.previewHistory({ pageId: page.id, keepLatest: 1 });
+    const preview = retirement.previewHistory({ pageId: page.id, keepLatest: 1 });
 
     expect(preview.versionIds).toStrictEqual([page.version!.id]);
     await expect(
-      pages.retireHistory({ pageId: page.id, keepLatest: 1, token: 'stale' })
+      retirement.retireHistory({ pageId: page.id, keepLatest: 1, token: 'stale' })
     ).rejects.toMatchObject({ kind: 'invalid_input' });
     expect(
-      await pages.retireHistory({ pageId: page.id, keepLatest: 1, token: preview.token })
+      await retirement.retireHistory({ pageId: page.id, keepLatest: 1, token: preview.token })
     ).toMatchObject({ versionIds: [page.version!.id] });
 
-    const deletion = pages.previewDeletion({ id: page.id });
+    const deletion = retirement.previewDeletion({ id: page.id });
 
-    await pages.delete({ pageId: page.id, token: deletion.token });
+    await retirement.delete({ pageId: page.id, token: deletion.token });
     expect(() => pages.get({ id: page.id })).toThrow(
       expect.objectContaining({ kind: 'not_found' })
     );

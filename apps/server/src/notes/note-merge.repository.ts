@@ -11,6 +11,8 @@ import type {
   SourceId,
   VersionId
 } from '@study/contracts';
+
+import type { Transaction } from '../core/database/database.service.ts';
 import {
   and,
   asc,
@@ -31,9 +33,7 @@ import {
   page_transform_requests,
   project_notes,
   sql
-} from '@study/db';
-
-import type { Transaction } from '../core/database/database.service.ts';
+} from '../core/database/index.ts';
 import { parseStored, stringify } from '../core/workflows/schema-json.service.ts';
 
 type MessageRow = typeof messages.$inferSelect;

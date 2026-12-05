@@ -21,7 +21,7 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   type/tests/build, generated database drift, tooling tests, server checks, and the
   landing Bun check. CI runs equivalent gates; `Test and build` is the required aggregate.
 - Run `bun run web:e2e` in the devcontainer for the Playwright browser journeys. They use
-  the built client with isolated SQLite and Effect RPC. Use the Desktop E2E workflow for
+  the built client with isolated SQLite and oRPC. Use the Desktop E2E workflow for
   native WebView coverage.
 - Use local web in the browser for roughly 99% of app work. Check localhost:5173 first;
   only start `bun dev` if Study is not already working locally. Reuse running servers.

@@ -8,23 +8,12 @@ import { DatabaseModule } from '../../database/database.module.ts';
 import { OutboxModule } from '../../outbox/outbox.module.ts';
 import { WorkflowEngineModule } from '../workflow-engine.module.ts';
 
+export { temporaryDatabase, removeDatabase } from './database-files.ts';
+
 export interface CoreApp {
   readonly path: string;
   get<T>(token: Type<T>): T;
   close(): Promise<void>;
-}
-
-/** A fresh database path; `removeDatabase` deletes it with its journal files. */
-export function temporaryDatabase(): string {
-  return `/tmp/study-${crypto.randomUUID()}.sqlite`;
-}
-
-export async function removeDatabase(path: string): Promise<void> {
-  for (const file of [path, `${path}-wal`, `${path}-shm`, `${path}-journal`]) {
-    const handle = Bun.file(file);
-
-    if (await handle.exists()) await handle.delete();
-  }
 }
 
 /**

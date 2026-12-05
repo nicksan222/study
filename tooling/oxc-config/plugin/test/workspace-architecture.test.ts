@@ -5,21 +5,23 @@ import {
   workspaceArchitecture
 } from '#tooling/oxc-config/workspace-architecture';
 
+import { runtimeFamily } from '../forbidden-package-policy.ts';
+
 const valid = {
   'apps/server': {
     name: '@study/server',
-    dependencies: { '@nestjs/ai': '1.0.0', ai: '7.1.0', '@study/contracts': '*' }
+    dependencies: {
+      '@nestjs/ai': '1.0.0',
+      ai: '7.1.0',
+      '@study/contracts': '*',
+      'drizzle-orm': '1.0.0-rc.5'
+    },
+    devDependencies: { 'drizzle-kit': '1.0.0-rc.5' }
   },
   'packages/contracts': {
     name: '@study/contracts',
     exports: { '.': './src/index.ts' },
     dependencies: { zod: '4.6.7', '@orpc/contract': '1.17.3' }
-  },
-  'packages/db': {
-    name: '@study/db',
-    exports: { '.': './src/index.ts' },
-    dependencies: { 'drizzle-orm': '1.0.0-rc.5' },
-    devDependencies: { 'drizzle-kit': '1.0.0-rc.5' }
   }
 };
 
@@ -38,7 +40,7 @@ test.unit.stable(
       dependencyIdentity({
         ...packages,
         'apps/server/zod': ['zod@4.7.0'],
-        'packages/db/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
+        'apps/server/drizzle-orm': ['drizzle-orm@1.0.0-rc.5']
       }).length,
       2
     );
@@ -97,7 +99,7 @@ test.unit.stable(
       ...valid,
       'packages/contracts': {
         name: '@study/contracts',
-        dependencies: { '@study/server': '*', '@study/db': '*', react: '19' },
+        dependencies: { '@study/server': '*', '@study/ui': '*', react: '19' },
         exports: { './*': './src/*' }
       }
     });
@@ -151,7 +153,7 @@ test.unit.stable(
       },
       'packages/testing': {
         exports: { '.': './src/index.ts' },
-        peerDependencies: { '@effect/platform-bun': '4' },
+        peerDependencies: { [`@${runtimeFamily}/platform-bun`]: '4' },
         optionalDependencies: { 'class-transformer': '0.5' }
       }
     });

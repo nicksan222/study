@@ -1,4 +1,5 @@
 """Verify the shipped server starts, migrates a fresh database and shuts down on stdin EOF."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import shutil
@@ -6,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from urllib.parse import urlparse
 
 source = Path(sys.argv[1]).resolve()
@@ -15,9 +17,9 @@ for notice in ("NOTICE", "LICENSE-MIT", "LICENSE-APACHE", "LICENSE-T3CODE"):
 for manifest in (source / "server/node_modules").rglob("package.json"):
     name = json.loads(manifest.read_text()).get("name", "")
     if name in ("mermaid", "@huggingface/transformers", "sqlite-vec") or name.startswith(("@mermaid-js/", "onnxruntime-")):
-        raise RuntimeError(f"Retired model or diagram dependency in runtime: {manifest}")
+        raise RuntimeError(f"Unexpected model or diagram dependency in runtime: {manifest}")
 if any((source / "server/apps/server/src/core/ai/diagram").rglob("*.ts")):
-    raise RuntimeError("Retired diagram worker in runtime")
+    raise RuntimeError("Unexpected diagram worker in runtime")
 
 if sys.platform.startswith("linux"):
     for manifest in (source / "server/node_modules").rglob("package.json"):
@@ -53,25 +55,38 @@ with tempfile.TemporaryDirectory() as temporary:
             f"stdout={speech.stdout.strip()!r} stderr={speech.stderr.strip()!r}"
         )
     database = Path(temporary) / "study.sqlite"
-    result = subprocess.run(
-        [str(bun), "src/main.ts"],
-        input="", text=True, capture_output=True, timeout=60, cwd=runtime / "server/apps/server",
-        env=dict(os.environ, STUDY_DATABASE=str(database)),
-    )
-    if result.returncode:
-        raise RuntimeError(result.stderr)
-    ready = json.loads(result.stdout.strip())
-    url = urlparse(ready["url"])
-    if url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port:
-        raise RuntimeError(f"Invalid server readiness: {ready}")
-    if not database.is_file():
-        raise RuntimeError("Packaged server did not create its database")
-    reopened = subprocess.run(
-        [str(bun), "src/main.ts"],
-        input="", text=True, capture_output=True, timeout=60, cwd=runtime / "server/apps/server",
-        env=dict(os.environ, STUDY_DATABASE=str(database)),
-    )
-    if reopened.returncode:
-        raise RuntimeError(reopened.stderr)
-    if not json.loads(reopened.stdout.strip()).get("url"):
-        raise RuntimeError("Packaged server did not reopen its database")
+    directory = runtime / "server/apps/server"
+    environment = dict(os.environ, STUDY_DATABASE=str(database), STUDY_MODEL_UPDATE_NOTICES="0")
+    for phase in ("fresh", "reopen"):
+        start = time.monotonic()
+        with ThreadPoolExecutor(max_workers=1) as reader, subprocess.Popen(
+            [str(bun), "src/main.ts"], cwd=directory, env=environment,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+        ) as server:
+            try:
+                announcement = reader.submit(server.stdout.readline).result(timeout=60)
+                elapsed = time.monotonic() - start
+                ready = json.loads(announcement)
+                url = urlparse(ready["url"])
+                if (ready.keys() != {"url"} or url.scheme != "http" or url.hostname != "127.0.0.1"
+                        or not url.port or url.path not in ("", "/") or url.username is not None or url.password is not None
+                        or url.query or url.fragment):
+                    raise RuntimeError(f"Invalid server readiness: {ready}")
+                print(f"{phase.capitalize()} database ready in {elapsed:.3f} s", flush=True)
+                # Run the probe within the staged workspace so its imports use the shipped contracts.
+                subprocess.run([str(bun), "-", phase], cwd=directory, text=True, timeout=30, check=True,
+                               input=Path(__file__).with_name("probe-runtime.ts").read_text(),
+                               env=dict(environment, STUDY_PROBE_URL=ready["url"]))
+                if sys.platform.startswith("linux"):
+                    status = Path(f"/proc/{server.pid}/status").read_text()
+                    peak = next(line for line in status.splitlines() if line.startswith("VmHWM:"))
+                    print(f"Peak server RSS ({phase}): {int(peak.split()[1]) * 1024 / 1e6:.1f} MB", flush=True)
+                server.stdin.close()
+                extra = reader.submit(server.stdout.read).result(timeout=15)
+                if server.wait(timeout=15) or extra:
+                    raise RuntimeError(f"Unexpected server shutdown: exit={server.returncode}, stdout={extra!r}")
+            finally:
+                if server.poll() is None:
+                    server.kill()
+        if not database.is_file():
+            raise RuntimeError("Packaged server did not create its database")

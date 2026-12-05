@@ -4,17 +4,22 @@ import { StudyError } from '@study/contracts';
 import { materialVersionIdSchema } from '@study/contracts';
 import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '@study/contracts';
 import { isTextQuestionKind } from '@study/contracts';
-import { materialCreatorSchema, materialKindSchema, materialSummarySchema } from '@study/contracts';
+import {
+  materialKindSchema,
+  materialSummarySchema,
+  materialVersionSummarySchema
+} from '@study/contracts';
 import type {
   MaterialDetailDto,
   MaterialSummaryDto,
   MaterialVersionDetailDto
 } from '@study/contracts';
-import { eq, and, asc, desc, sql, inArray } from '@study/db';
-import * as s from '@study/db';
-import type { StoreResources } from './material-store-resources.repository.ts';
 
+import { eq, and, asc, desc, sql, inArray } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
+import { quizReferenceAnswers } from '../core/database/learning-content.ts';
 import { makeExactInputs } from './material-exact-inputs.repository.ts';
+import type { StoreResources } from './material-store-resources.repository.ts';
 
 type QuizQuestionDetailDto = Extract<
   MaterialVersionDetailDto,
@@ -102,8 +107,7 @@ export function makeReads(resources: StoreResources) {
     const id = row.id;
 
     return {
-      ...row,
-      creator: materialCreatorSchema.parse(row.creator),
+      ...materialVersionSummarySchema.parse(row),
       inputs: makeExactInputs(resources).inputs({ kind: 'version', id }),
       parents: store.orm
         .select()
@@ -159,20 +163,7 @@ export function makeReads(resources: StoreResources) {
       byQuestion.set(c.question_id, group);
     }
 
-    const openRows = store.orm
-      .select({
-        questionId: s.material_quiz_open_answers.question_id,
-        reference: s.material_quiz_open_answers.reference_answer
-      })
-      .from(s.material_quiz_open_answers)
-      .innerJoin(
-        s.material_quiz_questions,
-        eq(s.material_quiz_questions.id, s.material_quiz_open_answers.question_id)
-      )
-      .where(eq(s.material_quiz_questions.version_id, id))
-      .all();
-
-    const references = new Map(openRows.map((r) => [r.questionId, r.reference]));
+    const references = quizReferenceAnswers(store, id);
 
     const questions: QuizQuestionDetailDto[] = store.orm
       .select()
@@ -347,9 +338,7 @@ export function makeReads(resources: StoreResources) {
       })
     );
 
-    return ids.map((id) =>
-      materialSummarySchema.parse(required(byMaterial.get(id)))
-    );
+    return ids.map((id) => materialSummarySchema.parse(required(byMaterial.get(id))));
   }
 
   return {

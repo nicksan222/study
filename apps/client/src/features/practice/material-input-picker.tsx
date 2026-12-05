@@ -89,7 +89,7 @@ function MaterialInput({
   onChange: Dispatch<SetStateAction<ContentInput[]>>;
   disabled: boolean;
 }) {
-  const { t, count } = useI18n();
+  const localization = useI18n();
   const extraction = useQuery(
     orpc.sources.currentExtraction.queryOptions({ input: { id: source.id } })
   );
@@ -98,19 +98,14 @@ function MaterialInput({
   const selected = inputs.find((input) => input.kind === 'source' && input.sourceId === source.id);
   const ready = current?.document.blocks.some((block) => hasTextualContent(block.content));
   const pages = current?.document.meta.pageCount;
-  const kind = t(`sourceKind.${source.kind}`);
   const Icon = sourceIcons[source.kind];
-  const description = extraction.isPending
-    ? t('LoadingStudy')
-    : ready
-      ? [
-          kind,
-          ...(pages ? [count('page', Number(pages))] : []),
-          t('PracticeMaterialTextExtracted')
-        ].join(' · ')
-      : job.status === 'queued' || job.status === 'running'
-        ? t('PracticeMaterialExtracting')
-        : `${kind} · ${t('PracticeMaterialNeedsExtraction')}`;
+  const description = materialInputDescription(localization, {
+    pending: extraction.isPending,
+    ready,
+    status: job.status,
+    kind: source.kind,
+    pages
+  });
 
   return (
     <Settings.ToggleRow
@@ -142,4 +137,36 @@ function MaterialInput({
       }}
     />
   );
+}
+
+function materialInputDescription(
+  { t, count }: ReturnType<typeof useI18n>,
+  {
+    pending,
+    ready,
+    status,
+    kind,
+    pages
+  }: {
+    pending: boolean;
+    ready: boolean | undefined;
+    status: ReturnType<typeof useExtractionJob>['status'];
+    kind: Source['kind'];
+    pages: number | null | undefined;
+  }
+) {
+  if (pending) return t('LoadingStudy');
+
+  const label = t(`sourceKind.${kind}`);
+
+  if (ready)
+    return [
+      label,
+      ...(pages ? [count('page', pages)] : []),
+      t('PracticeMaterialTextExtracted')
+    ].join(' · ');
+
+  if (status === 'queued' || status === 'running') return t('PracticeMaterialExtracting');
+
+  return `${label} · ${t('PracticeMaterialNeedsExtraction')}`;
 }

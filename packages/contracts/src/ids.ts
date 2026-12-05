@@ -78,8 +78,6 @@ export type QuizOrderingItemId = z.infer<typeof quizOrderingItemIdSchema>;
 
 export const matchingTermIdSchema = z.uuid().brand<'MatchingTermId'>();
 
-export type MatchingTermId = z.infer<typeof matchingTermIdSchema>;
-
 export const matchingDefinitionIdSchema = z.uuid().brand<'MatchingDefinitionId'>();
 
 export type MatchingDefinitionId = z.infer<typeof matchingDefinitionIdSchema>;

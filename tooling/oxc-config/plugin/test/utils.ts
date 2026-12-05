@@ -32,10 +32,8 @@ async function writeSources(files: Record<string, string>, directory: string): P
 async function runLint(
   { assert: assertions }: Pick<test.unit.Context, 'assert'>,
   directory: string,
-  server: string,
-  rule?: string,
-  workspace = false,
-  toolingFixtures: readonly string[] = []
+  paths: readonly string[],
+  rule?: string
 ): Promise<Diagnostic[]> {
   const assert: test.Assert = assertions;
 
@@ -51,15 +49,6 @@ async function runLint(
       })
     );
 
-  const present = new Set(new Bun.Glob('*').scanSync({ cwd: directory, onlyFiles: false }));
-  const paths = ['packages', 'apps']
-    .filter((name) => present.has(name))
-    .map((name) => join(directory, name));
-
-  // Tooling also contains the copied lint implementation. Inspect only explicitly
-  // authored tooling fixtures, never infrastructure copied to run a rule.
-  for (const name of toolingFixtures) paths.push(join(directory, name));
-
   const result = Bun.spawnSync(
     [
       process.execPath,
@@ -70,7 +59,7 @@ async function runLint(
       '--no-ignore',
       '--format',
       'json',
-      ...(workspace ? paths : [server])
+      ...paths
     ],
     { cwd: root }
   );
@@ -102,10 +91,8 @@ export async function lintFiles(
   return await runLint(
     { assert },
     directory,
-    server,
-    rule,
-    workspace,
-    Object.keys(files).filter((name) => name.startsWith('tooling/'))
+    Object.keys(files).map((name) => join(workspace ? directory : server, name)),
+    rule
   );
 }
 

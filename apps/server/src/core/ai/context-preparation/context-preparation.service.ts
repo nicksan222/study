@@ -374,3 +374,5 @@ function originalEvidence<Ref>(
     }
   };
 }
+
+export { createEvidenceCatalog } from './evidence.ts';

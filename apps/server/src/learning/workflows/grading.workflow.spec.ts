@@ -1,6 +1,4 @@
 import type { QuizAttemptId, WorkflowEvent } from '@study/contracts';
-import * as s from '@study/db';
-import { eq, sql } from '@study/db';
 import { createAiMock } from '@study/testing';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
@@ -8,6 +6,8 @@ import { createTestApp, TestClock } from '../../../test/testing/create-test-app.
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
 import { DatabaseService } from '../../core/database/database.service.ts';
+import * as s from '../../core/database/index.ts';
+import { eq, sql } from '../../core/database/index.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { OutboxService } from '../../core/outbox/outbox.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
@@ -88,7 +88,7 @@ function services(app: TestApp) {
       );
     },
     exec(statement: string) {
-      database.transaction(['learning'], (tx) => tx.exec(statement));
+      database.transaction(['learning'], (tx) => tx.orm.run(sql.raw(statement)));
     },
     response() {
       return database.read((tx) => tx.orm.select().from(s.material_quiz_responses).get());

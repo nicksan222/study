@@ -67,7 +67,7 @@ test.unit.beforeEach(({ vi }) => {
 function execution(overrides: Partial<Execution> = {}): Execution {
   return {
     id: executionIdSchema.parse('ingestion'),
-    workflow: 'source-ingestion/v1',
+    workflow: 'sources.ingestion',
     correlationId: 'request-1',
     status: 'completed',
     outcome: 'failure',

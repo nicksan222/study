@@ -5,9 +5,11 @@ import { duplicateMaterialItems, materialNoveltyItems } from './generation-novel
 import { assertQuestionSpec, assertQuizConfig } from './question-spec.decoder.ts';
 
 type Question = Extract<MaterialContentInput, { kind: 'quiz' }>['questions'][number];
+
 type QuizConfig = Parameters<typeof assertQuizConfig>[0];
 
 const open = { kind: 'open', prompt: 'Q', explanation: 'E', referenceAnswer: 'A' } as const;
+
 const choice = {
   kind: 'single_choice',
   prompt: 'Q',
@@ -17,18 +19,23 @@ const choice = {
     { text: 'B', isCorrect: false }
   ]
 } as const satisfies Question;
+
 const multiple = { ...choice, kind: 'multiple_choice' } as const satisfies Question;
+
 const threeChoices = {
   ...choice,
   choices: [...choice.choices, { text: 'C', isCorrect: false }]
 } satisfies Question;
+
 const blank = { ...open, kind: 'fill_blank', prompt: 'A prime has ____ divisors.' } as const;
+
 const ordering = {
   kind: 'ordering',
   prompt: 'Order',
   explanation: 'E',
   items: [{ text: 'A' }, { text: 'B' }]
 } as const satisfies Question;
+
 const matching = {
   kind: 'matching',
   prompt: 'Match',
@@ -38,6 +45,7 @@ const matching = {
     { term: 'B', definition: 'b' }
   ]
 } as const satisfies Question;
+
 const statement = {
   kind: 'true_false',
   prompt: 'ATP carries energy.',
@@ -52,7 +60,11 @@ const mixed = {
   difficulty: 'balanced'
 } as const satisfies NonNullable<QuizConfig>;
 
-const only = (questionKind: NonNullable<QuizConfig>['questionKind']) => ({ ...mixed, questionKind });
+const only = (questionKind: NonNullable<QuizConfig>['questionKind']) => ({
+  ...mixed,
+  questionKind
+});
+
 const quiz = (...questions: Question[]): MaterialContentInput => ({ kind: 'quiz', questions });
 
 test.each<[string, QuizConfig, MaterialContentInput]>([
@@ -64,14 +76,22 @@ test.each<[string, QuizConfig, MaterialContentInput]>([
   ['a blank in a mixed quiz', mixed, quiz(blank, choice)],
   ['ordering only', only('ordering'), quiz(ordering, ordering)],
   ['matching only', only('matching'), quiz(matching, matching)],
-  ['statements whatever the choice count', { ...only('true_false'), choiceCount: 6 }, quiz(statement, statement)]
+  [
+    'statements whatever the choice count',
+    { ...only('true_false'), choiceCount: 6 },
+    quiz(statement, statement)
+  ]
 ])('a generated quiz satisfies its configuration: %s', (_, config, content) => {
   expect(() => assertQuizConfig(config, content)).not.toThrow();
 });
 
 test.each<[string, QuizConfig, MaterialContentInput]>([
   ['too few questions', mixed, quiz(open)],
-  ['flashcards instead of a quiz', mixed, { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] }],
+  [
+    'flashcards instead of a quiz',
+    mixed,
+    { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] }
+  ],
   ['a choice in an open quiz', only('open'), quiz(open, choice)],
   ['an open question in a choice quiz', only('choice'), quiz(choice, open)],
   ['a different number of options', mixed, quiz(choice, threeChoices)],
@@ -113,7 +133,12 @@ test('repeated questions are found across history and within a quiz despite cita
   const content = quiz(
     { ...open, prompt: 'What is ATP? [1]', explanation: 'Evidence [1]', referenceAnswer: 'Energy' },
     { ...open, prompt: 'What powers cells?', explanation: 'Evidence [1]', referenceAnswer: 'ATP' },
-    { ...open, prompt: 'What powers cells?! [2]', explanation: 'Evidence [2]', referenceAnswer: 'ATP' }
+    {
+      ...open,
+      prompt: 'What powers cells?! [2]',
+      explanation: 'Evidence [2]',
+      referenceAnswer: 'ATP'
+    }
   );
 
   expect(

@@ -1,4 +1,4 @@
-import { createBlock } from '@study/contracts';
+import { createBlock, materialVersionDetailSchema } from '@study/contracts';
 import type {
   ContentInput,
   MaterialContentInput,
@@ -12,6 +12,8 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 import { createTestApp, TestClock } from '../../../test/testing/create-test-app.ts';
 import type { TestApp } from '../../../test/testing/create-test-app.ts';
 import { AGENT_INVOCATIONS } from '../../core/ai/agent-invocations.tokens.ts';
+import { DatabaseService } from '../../core/database/database.service.ts';
+import { sql } from '../../core/database/index.ts';
 import { OutboxDispatcher } from '../../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../core/workflows/workflow-control.service.ts';
 import { NotesService } from '../../notes/notes.service.ts';
@@ -70,6 +72,7 @@ async function open(
     from?: 'page' | 'note';
     autoTitle?: boolean;
     quizConfig?: QuizConfig;
+    questionSpec?: MaterialGenerationInput['questionSpec'];
   } = {}
 ) {
   const ai = createAiMock();
@@ -89,6 +92,7 @@ async function open(
     kind: options.kind ?? 'flashcards',
     inputs: [input],
     autoTitle: options.autoTitle,
+    questionSpec: options.questionSpec,
     quizConfig: options.quizConfig
   });
   const history = materials.materialGenerationHistory({ requestId: request.id });
@@ -124,7 +128,7 @@ function noteInput(app: TestApp, projectId: ProjectId): ContentInput {
   const notes = app.get(NotesService);
   const note = notes.create({ project: projectId, title: 'Biology notebook' });
 
-  notes.postMessage({ noteId: note.id, text: evidence });
+  notes.saveBody({ noteId: note.id, text: evidence, expectedVersionId: null });
 
   return notes.captureStudyEvidence({ noteId: note.id, projectId });
 }
@@ -194,11 +198,12 @@ describe('MaterialGenerationWorkflow', () => {
     const runs = await settle(app);
     const settled = generation(materials, request);
 
-    expect(runs).toMatchObject([{ status: 'fulfilled' }]);
+    expect(runs).toStrictEqual([{ status: 'fulfilled', value: String(settled.resultVersionId) }]);
     expect(settled).toMatchObject({ errorKind: null, cancelled: false });
 
     const version = materials.version({ id: settled.resultVersionId! });
 
+    expect(version).toStrictEqual(materialVersionDetailSchema.parse(version));
     expect(version.content).toMatchObject(content);
     expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
       { quote: evidence }
@@ -207,7 +212,8 @@ describe('MaterialGenerationWorkflow', () => {
   });
 
   test('publishes a cited quiz', async () => {
-    const opened = await open({ kind: 'quiz' });
+    const questionSpec = { count: 1, kind: 'choice' } as const;
+    const opened = await open({ kind: 'quiz', questionSpec });
     const { ai, app, materials, request } = opened;
     const content: Quiz = {
       kind: 'quiz',
@@ -229,7 +235,10 @@ describe('MaterialGenerationWorkflow', () => {
 
     expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
 
-    const version = materials.version({ id: generation(materials, request).resultVersionId! });
+    const settled = generation(materials, request);
+
+    expect(settled.questionSpec).toStrictEqual(questionSpec);
+    const version = materials.version({ id: settled.resultVersionId! });
 
     expect(version.content).toMatchObject(content);
     expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
@@ -257,6 +266,42 @@ describe('MaterialGenerationWorkflow', () => {
     ai.verify();
   });
 
+  test('resumes an interrupted candidate and publishes exactly one version and event', async () => {
+    const opened = await open();
+    const { ai, app, request } = opened;
+    const content = cards('What does mitosis produce?');
+    const interrupted = expectCandidate(opened, content, { hold: true });
+
+    await interrupted.called;
+    expectCandidate(opened, content, { planned: false });
+    expectReview(opened, content);
+
+    const resumed = await app.reopen();
+
+    apps.push(resumed);
+    await interrupted.aborted;
+    const control = resumed.get(WorkflowControlService);
+    const runs = await control.list({ workflow: materialGenerationWorkflowName });
+
+    expect(runs).toHaveLength(1);
+    const result = await control.result(runs[0]!.id);
+
+    const materials = resumed.get(MaterialsService);
+    const version = materials.version({ id: generation(materials, request).resultVersionId! });
+
+    expect(result).toBe(String(version.id));
+    expect(materials.versions({ materialId: version.material_id, limit: 10 }).items).toHaveLength(
+      1
+    );
+    expect(
+      resumed.get(DatabaseService).read((tx) =>
+        tx.orm.all(sql`SELECT event_id FROM workflow_events
+        WHERE type = 'MaterialPublished' AND correlation_id = ${request.id}`)
+      )
+    ).toHaveLength(1);
+    ai.verify();
+  });
+
   test('stops without publishing when the request is cancelled mid-run', async () => {
     const opened = await open();
     const { ai, app, materials, request } = opened;
@@ -264,7 +309,23 @@ describe('MaterialGenerationWorkflow', () => {
     const settling = settle(app);
 
     await candidate.called;
+    const [run] = await app
+      .get(WorkflowControlService)
+      .list({ workflow: materialGenerationWorkflowName });
+    const publication = {
+      requestId: request.id,
+      content: cards('What does mitosis produce?'),
+      citations: [{ marker: 1n, input: request.inputs[0]!, blockOrdinal: 0, quote: evidence }]
+    };
+    const stale = { instanceId: run!.id, step: 'publish', attempt: 1 };
+    const cancelled = expect.objectContaining({ kind: 'cancelled' });
+
+    expect(() => materials.publishMaterialGeneration(publication, stale)).toThrow(cancelled);
+
     await materials.cancelMaterialGeneration({ requestId: request.id });
+    const interrupted = { instanceId: run!.id, step: 'candidate-0', attempt: 1 };
+
+    expect(() => materials.publishMaterialGeneration(publication, interrupted)).toThrow(cancelled);
     candidate.release();
     await settling;
 
@@ -356,7 +417,7 @@ describe('MaterialGenerationWorkflow', () => {
     const version = materials.version({ id: settled.resultVersionId! });
 
     expect(settled.autoTitle).toBe(true);
-    expect(materials.get({ id: version.materialId }).title).toBe('Mitosis outcomes');
+    expect(materials.get({ id: version.material_id }).title).toBe('Mitosis outcomes');
     ai.verify();
   });
 

@@ -1,4 +1,4 @@
-/** @file Owns generated study material: library, export, generation, written exams and retirement. */
+/** @file Owns generated study material: library, export, generation, written exams. */
 
 import { Injectable } from '@nestjs/common';
 import {
@@ -17,15 +17,10 @@ import type {
   CreateMaterialVersionInput,
   ErrorKind,
   ExportMaterialVersionInput,
-  HistoryPreview,
-  HistoryPrune,
-  HistoryScope,
   MaterialCitation,
   MaterialCitationPage,
   MaterialCitationsInput,
   MaterialCountInput,
-  MaterialDeletion,
-  MaterialDeletionPreview,
   MaterialDetailDto,
   MaterialGeneration,
   MaterialGenerationHistory,
@@ -42,21 +37,20 @@ import type {
   MaterialVersionPage,
   MaterialVersionsInput,
   ProjectId,
-  RequestHistoryPrune,
-  RequestMaterialDeletion,
   ResolvedContentInput,
   RetryMaterialGenerationInput,
   SetMaterialCitationsInput,
-  WorkflowEventType,
   WrittenExamInput,
   WrittenExamResult
 } from '@study/contracts';
 
 import { AgentRunner } from '../core/ai/agent-runner.service.ts';
 import { ContextPreparationService } from '../core/ai/context-preparation/context-preparation.service.ts';
+import { BackupParticipant } from '../core/backups/backup-participant.decorator.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';
 import { OutboxService } from '../core/outbox/outbox.service.ts';
+import type { AgentRunOwner } from '../core/workflows/agent-progress.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { WorkflowRetirementService } from '../core/workflows/workflow-retirement.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
@@ -66,7 +60,6 @@ import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import type { WrittenExamAgentInput } from './agents/written-exam.agent.ts';
 import { exportBudget } from './codecs/export-budget.codec.ts';
-import { impactToken } from './codecs/impact-token.codec.ts';
 import { serializeMaterialVersion } from './codecs/material-export.codec.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
 import { MaterialsRepository } from './materials.repository.ts';
@@ -75,38 +68,6 @@ const changes = ['materials'] as const;
 
 /** The workflow that generates requested material; cancelling a request cancels its runs. */
 export const materialGenerationWorkflowName = 'materials.generation';
-
-/** Events whose pending work a material deletion or history prune retires. */
-const retiredEventTypes: readonly WorkflowEventType[] = [
-  'PracticeSlotRequested',
-  'QuizAnswerSubmitted',
-  'MaterialPublished',
-  'MaterialGenerationRequested',
-  'MaterialGenerationFailed'
-];
-
-type Impact = { readonly token: string; readonly requestIds: readonly string[] };
-
-/**
- * Learning state that depends on material versions. Learning registers itself at startup so a
- * deletion or history prune previews, retires and removes its private work in the same
- * transaction, without materials depending on learning.
- */
-export interface MaterialLearningParticipant {
-  inspectMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): Impact;
-  prepareMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): readonly string[];
-  scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): void;
-  prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): readonly string[];
-  scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): void;
-}
-
-const noLearning: MaterialLearningParticipant = {
-  inspectMaterialHistory: () => ({ token: '', requestIds: [] }),
-  prepareMaterialHistory: () => [],
-  scrubMaterialHistory: () => undefined,
-  prepareMaterialDeletion: () => [],
-  scrubMaterialDeletion: () => undefined
-};
 
 type ExamStep = WrittenExamInput['step'];
 
@@ -125,19 +86,33 @@ const comparableQuestion = (question: string) =>
     .trimEnd()
     .toLowerCase();
 
+function examEvidence(pages: ResolvedContentInput[]): ExamEvidence {
+  return pages.map(({ name, document }) => ({
+    name,
+    preview: (document.blocks.find(({ text }) => text.trim())?.text ?? '').slice(0, 600)
+  }));
+}
+
+function nextExamStep(step: ExamStep): ExamStep {
+  return step.kind === 'answer' && step.history.length === writtenExamTurnLimit
+    ? { ...step, kind: 'finish' }
+    : step;
+}
+
+function requireExamTurn(
+  result: WrittenExamResult,
+  allowed: WrittenExamResult['kind'][]
+): WrittenExamResult {
+  if (!allowed.includes(result.kind)) throw new UnexpectedExamTurn();
+
+  return result;
+}
+
 /** The turn kinds each step accepts; anything else is an unusable model answer. */
 function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult {
-  if (step.kind === 'start') {
-    if (next.kind === 'opening' || next.kind === 'unavailable') return next;
+  if (step.kind === 'start') return requireExamTurn(next, ['opening', 'unavailable']);
 
-    throw new UnexpectedExamTurn();
-  }
-
-  if (step.kind === 'hint') {
-    if (next.kind === 'hint') return next;
-
-    throw new UnexpectedExamTurn();
-  }
+  if (step.kind === 'hint') return requireExamTurn(next, ['hint']);
 
   if (next.kind === 'summary') {
     if (next.understood ? step.history.length >= 2 : step.kind === 'finish') return next;
@@ -155,10 +130,9 @@ function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult 
   return next;
 }
 
+@BackupParticipant()
 @Injectable()
 export class MaterialsService implements NoteMaterialLinks {
-  private learning: MaterialLearningParticipant = noLearning;
-
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: MaterialsRepository,
@@ -171,11 +145,6 @@ export class MaterialsService implements NoteMaterialLinks {
     private readonly agents: AgentRunner,
     private readonly contextPreparation: ContextPreparationService
   ) {}
-
-  /** Lets learning take part in material deletion and history pruning. */
-  registerLearningParticipant(participant: MaterialLearningParticipant): void {
-    this.learning = participant;
-  }
 
   // Library
 
@@ -545,8 +514,13 @@ export class MaterialsService implements NoteMaterialLinks {
     this.repository.stores(tx).generation.closeScope(input);
   }
 
-  publishMaterialGeneration(publication: MaterialGenerationPublication): MaterialVersionId {
+  publishMaterialGeneration(
+    publication: MaterialGenerationPublication,
+    owner: AgentRunOwner
+  ): MaterialVersionId {
     return this.database.transaction(changes, (tx) => {
+      this.retirement.assertActive(tx, owner);
+
       const store = this.repository.stores(tx).generation;
       const request = store.materialGeneration({
         requestId: publication.requestId,
@@ -574,12 +548,13 @@ export class MaterialsService implements NoteMaterialLinks {
     });
   }
 
-  notifyMaterialGenerationFailed(input: {
-    requestId: string;
-    generationEventId: string;
-    errorKind: ErrorKind;
-  }): void {
+  notifyMaterialGenerationFailed(
+    input: { requestId: string; generationEventId: string; errorKind: ErrorKind },
+    owner: AgentRunOwner
+  ): void {
     this.database.transaction(changes, (tx) => {
+      this.retirement.assertActive(tx, owner);
+
       const { request, event, failureId, created } = this.repository
         .stores(tx)
         .generation.prepareFailure(input);
@@ -677,10 +652,7 @@ export class MaterialsService implements NoteMaterialLinks {
         blocks: document.blocks
       }))
     );
-    const evidence: ExamEvidence = pages.map(({ name, document }) => ({
-      name,
-      preview: (document.blocks.find(({ text }) => text.trim())?.text ?? '').slice(0, 600)
-    }));
+    const evidence = examEvidence(pages);
     const searched = new Set<string>();
     const run = async (request: ExamStep, shown: ExamEvidence) => {
       const { next } = await this.agents.run(
@@ -702,10 +674,7 @@ export class MaterialsService implements NoteMaterialLinks {
 
       return next;
     };
-    const request: ExamStep =
-      step.kind === 'answer' && step.history.length === writtenExamTurnLimit
-        ? { ...step, kind: 'finish' }
-        : step;
+    const request = nextExamStep(step);
 
     if (request.kind === 'finish') {
       const recap = async () => examResult(request, await run(request, evidence));
@@ -729,269 +698,5 @@ export class MaterialsService implements NoteMaterialLinks {
     }
 
     return examResult(request, next);
-  }
-
-  // History pruning
-
-  previewHistoryPrune(scope: HistoryScope): Promise<HistoryPreview> {
-    return Promise.try(() => this.database.read((tx) => this.historyPreview(tx, scope)));
-  }
-
-  requestHistoryPrune(input: RequestHistoryPrune): Promise<HistoryPrune> {
-    return Promise.try(() =>
-      this.database.transaction(changes, (tx) => {
-        const stores = this.repository.stores(tx);
-        const store = stores.history;
-
-        if (store.findMaterialHistory(input) !== undefined) return store.accept(input);
-
-        const current = this.historyPreview(tx, input);
-
-        if (
-          current.token !== input.token ||
-          impactToken(current.candidateIds) !== impactToken(input.candidateIds)
-        )
-          throw new StudyError('invalid_input', 'History preview changed');
-
-        const state = store.accept(input);
-
-        stores.cleanup.prepare({
-          kind: 'history',
-          id: state.operationId,
-          versionIds: state.candidateIds
-        });
-        store.retain({
-          operationId: state.operationId,
-          requestIds: stores.historyPublication.materialHistoryPublication(state.candidateIds),
-          kind: 'publication'
-        });
-        store.retain({
-          operationId: state.operationId,
-          requestIds: this.learning.inspectMaterialHistory(tx, state.candidateIds).requestIds,
-          kind: 'learning'
-        });
-        this.learning.prepareMaterialHistory(tx, state.candidateIds);
-        this.retirement.retire(tx, this.historyRequests(tx, state.operationId), retiredEventTypes);
-        this.emitHistory(tx, state);
-
-        return state;
-      })
-    );
-  }
-
-  historyPrune(input: { operationId: string }): HistoryPrune {
-    return this.database.read((tx) => this.repository.stores(tx).history.materialHistory(input));
-  }
-
-  retryHistoryPrune(input: { operationId: string }): HistoryPrune {
-    return this.database.transaction(changes, (tx) => {
-      const store = this.repository.stores(tx).history;
-      const prior = store.materialHistory(input);
-      const state = store.retry({
-        ...input,
-        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
-      });
-
-      if (state.attempt !== prior.attempt) this.emitHistory(tx, state);
-
-      return state;
-    });
-  }
-
-  /** Retires the work of a prune; the returned runs are terminated after commit. */
-  materialHistoryExecutions(operationId: string): string[] {
-    return this.database.transaction(changes, (tx) =>
-      this.retirement.retire(tx, this.historyRequests(tx, operationId), retiredEventTypes)
-    );
-  }
-
-  finishMaterialHistory(input: { operationId: string; attempt: number }): HistoryPrune {
-    return this.database.transaction(changes, (tx) => {
-      const stores = this.repository.stores(tx);
-      const state = stores.history.materialHistory(input);
-
-      if (state.status === 'completed' || state.attempt !== input.attempt) return state;
-
-      stores.cleanup.scrub({ kind: 'history', id: input.operationId });
-      this.learning.scrubMaterialHistory(tx, state.candidateIds);
-      stores.history.scrub(input);
-      this.retirement.scrub(tx, this.historyRequests(tx, input.operationId));
-
-      return stores.history.settle({ ...input, errorKind: null });
-    });
-  }
-
-  failMaterialHistory(input: {
-    operationId: string;
-    attempt: number;
-    errorKind: ErrorKind;
-  }): HistoryPrune {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).history.settle(input)
-    );
-  }
-
-  private historyPreview(tx: Transaction, scope: HistoryScope): HistoryPreview {
-    const base = this.repository.stores(tx).historyPreview.materialHistoryPreview(scope);
-    const learning = this.learning.inspectMaterialHistory(tx, base.candidateIds);
-
-    return {
-      ...base,
-      privateRequestIds: [...new Set([...base.privateRequestIds, ...learning.requestIds])],
-      token: impactToken([base.token, learning.token])
-    };
-  }
-
-  private historyRequests(tx: Transaction, operationId: string): string[] {
-    return [
-      ...this.repository.stores(tx).historyOwnership.materialHistoryOwnership({ operationId })
-    ];
-  }
-
-  private emitHistory(tx: Transaction, state: HistoryPrune) {
-    this.outbox.emit(tx, {
-      type: 'MaterialHistoryPruneRequested',
-      eventId: `${state.operationId}/${state.attempt}`,
-      causationId: null,
-      correlationId: state.operationId,
-      inputVersion: 1,
-      depth: 0,
-      operationId: state.operationId,
-      attempt: state.attempt
-    });
-  }
-
-  // Deletion
-
-  previewDeletion(input: { materialId: MaterialId }): Promise<MaterialDeletionPreview> {
-    return Promise.try(() =>
-      this.database.read((tx) => this.deletionPreview(tx, input.materialId))
-    );
-  }
-
-  requestDeletion(input: RequestMaterialDeletion): Promise<MaterialDeletion> {
-    return Promise.try(() =>
-      this.database.transaction(changes, (tx) => {
-        const stores = this.repository.stores(tx);
-        const prior = stores.deletion.findMaterialDeletion(input.materialId);
-
-        if (prior === undefined && this.deletionPreview(tx, input.materialId).token !== input.token)
-          throw new StudyError('invalid_input', 'Deletion preview changed');
-
-        const base =
-          prior === undefined
-            ? stores.deletionPreview.materialDeletionPreview(input.materialId)
-            : null;
-        const status = stores.deletion.accept({
-          ...input,
-          token: base?.token ?? input.token,
-          operationId: crypto.randomUUID()
-        });
-
-        if (prior !== undefined) return status;
-
-        stores.cleanup.prepare({ kind: 'deletion', id: status.materialId });
-        stores.deletionOwnership.retain({
-          deletionId: status.materialId,
-          requestIds: this.learning.prepareMaterialDeletion(tx, status.materialIds),
-          kind: 'learning'
-        });
-        stores.deletionOwnership.retain({
-          deletionId: status.materialId,
-          requestIds: stores.deletionOwnership.materialDeletionOwnership(status.materialId)
-            .publicationIds,
-          kind: 'publication'
-        });
-        this.retirement.retire(tx, this.deletionRequests(tx, status.materialId), retiredEventTypes);
-        this.emitDeletion(tx, status);
-
-        return status;
-      })
-    );
-  }
-
-  deletion(input: { materialId: MaterialId }): MaterialDeletion {
-    return this.database.read((tx) =>
-      this.repository.stores(tx).deletion.materialDeletion(input.materialId)
-    );
-  }
-
-  retryDeletion(input: { materialId: MaterialId }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const store = this.repository.stores(tx).deletion;
-      const prior = store.materialDeletion(input.materialId);
-      const status = store.retry({
-        materialId: input.materialId,
-        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
-      });
-
-      if (status.attempt !== prior.attempt) this.emitDeletion(tx, status);
-
-      return status;
-    });
-  }
-
-  /** Retires the work of a deletion; the returned runs are terminated after commit. */
-  materialDeletionExecutions(materialId: MaterialId): string[] {
-    return this.database.transaction(changes, (tx) =>
-      this.retirement.retire(tx, this.deletionRequests(tx, materialId), retiredEventTypes)
-    );
-  }
-
-  finishMaterialDeletion(input: { materialId: MaterialId; attempt: number }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const stores = this.repository.stores(tx);
-      const status = stores.deletion.materialDeletion(input.materialId);
-
-      if (status.status === 'completed' || status.attempt !== input.attempt) return status;
-
-      stores.cleanup.scrub({ kind: 'deletion', id: status.materialId });
-      this.learning.scrubMaterialDeletion(tx, status.materialIds);
-      stores.deletion.scrub(status.materialId);
-      this.retirement.scrub(tx, this.deletionRequests(tx, status.materialId));
-
-      return stores.deletion.settle({ ...input, errorKind: null });
-    });
-  }
-
-  failMaterialDeletion(input: {
-    materialId: MaterialId;
-    attempt: number;
-    errorKind: ErrorKind;
-  }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) =>
-      this.repository.stores(tx).deletion.settle(input)
-    );
-  }
-
-  private deletionPreview(tx: Transaction, materialId: MaterialId): MaterialDeletionPreview {
-    const base = this.repository.stores(tx).deletionPreview.materialDeletionPreview(materialId);
-    const learning = this.learning.inspectMaterialHistory(tx, base.versionIds);
-
-    return {
-      ...base,
-      token: impactToken([base.token, learning.token]),
-      privateRequestIds: [...new Set([...base.privateRequestIds, ...learning.requestIds])]
-    };
-  }
-
-  private deletionRequests(tx: Transaction, materialId: MaterialId): string[] {
-    return [
-      ...this.repository.stores(tx).deletionOwnership.materialDeletionOwnership(materialId)
-        .requestIds
-    ];
-  }
-
-  private emitDeletion(tx: Transaction, status: MaterialDeletion) {
-    this.outbox.emit(tx, {
-      type: 'MaterialDeletionRequested',
-      eventId: `${status.operationId}/${status.attempt}`,
-      causationId: null,
-      correlationId: status.operationId,
-      inputVersion: 1,
-      depth: 0,
-      materialId: status.materialId,
-      attempt: status.attempt
-    });
   }
 }

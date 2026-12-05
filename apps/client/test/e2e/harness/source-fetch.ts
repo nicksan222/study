@@ -6,6 +6,7 @@ export function openSourcePeer() {
     throw new Error('No source response planned');
   });
   const server = Bun.serve({
+    idleTimeout: 0,
     hostname: '127.0.0.1',
     port: 0,
     async fetch(request) {

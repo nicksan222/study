@@ -7,27 +7,51 @@
  * │ binding. Only literal strings or interpolation-free templates are accepted by raw.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import { sql } from '@study/db';                                                       │
+ * │   import { sql } from '../core/database/index.ts';                                       │
  * │   sql`SELECT * FROM notes WHERE id = ${id}`;                                             │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import { sql } from '@study/db';                                                       │
+ * │   import { sql } from '../core/database/index.ts';                                       │
  * │   sql.raw(`SELECT * FROM notes WHERE id = ${id}`);                                       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { memberName as property, imported } from '../lexical-bindings.ts';
+import { memberName as property } from '../lexical-bindings.ts';
+import { api } from './persistence-syntax.ts';
 import { production, typedOwner } from './synchronous-transactions.ts';
 
 function rawSql(context: any, callee: any): boolean {
   if (property(callee) !== 'raw') return false;
 
+  return api(context, callee.object, 'sql');
+}
+
+function forwardsTransactionExec(filename: string, node: any): boolean {
+  if (
+    !/\/apps\/server\/src\/core\/(?:database\/database\.service|backups\/backup-snapshots\.store)\.ts$/.test(
+      filename
+    )
+  )
+    return false;
+
+  const fn = node.parent;
+  const argument = node.arguments[0];
+
   return (
-    imported(context, callee.object, /^(?:drizzle-orm|@study\/db)$/, 'sql') ||
-    (property(callee.object) === 'sql' &&
-      imported(context, callee.object.object, /^(?:drizzle-orm|@study\/db)$/))
+    fn.type === 'ArrowFunctionExpression' &&
+    fn.parent.key?.name === 'exec' &&
+    argument?.type === 'Identifier' &&
+    fn.params[0]?.name === argument.name
+  );
+}
+
+function unsafeConnectionExec(context: any, node: any, callee: any): boolean {
+  return (
+    property(callee) === 'exec' &&
+    typedOwner(context, callee.object) &&
+    !forwardsTransactionExec(context.filename.replaceAll('\\', '/'), node)
   );
 }
 
@@ -40,11 +64,11 @@ export default defineRule({
       CallExpression(node) {
         const callee: any = node.callee;
 
-        if (property(callee) === 'exec' && typedOwner(context, callee.object)) {
+        if (unsafeConnectionExec(context, node, callee)) {
           context.report({
             node,
             message:
-              'Connection exec belongs in packages/db infrastructure; use parameterized Drizzle queries in the server.'
+              'Connection exec belongs in core/database infrastructure; use parameterized Drizzle queries in the server.'
           });
 
           return;

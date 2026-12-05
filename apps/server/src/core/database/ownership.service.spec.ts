@@ -1,19 +1,24 @@
 import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { StudyError } from '@study/contracts';
 import { spawnScopedProcess } from '@study/testing/process';
 import { temporaryDirectory } from '@study/testing/resources';
 import { $ } from 'bun';
-import { afterEach, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseLease, OwnershipService } from './ownership.service.ts';
 
 let ownership: OwnershipService;
 
+let module: TestingModule;
+
 beforeAll(async () => {
-  const module = await Test.createTestingModule({ providers: [OwnershipService] }).compile();
+  module = await Test.createTestingModule({ providers: [OwnershipService] }).compile();
 
   ownership = module.get(OwnershipService);
 });
+
+afterAll(() => module?.close());
 
 const serverDirectory = Bun.fileURLToPath(new URL('../../..', import.meta.url));
 
@@ -102,8 +107,10 @@ describe('OwnershipService', () => {
       [
         process.execPath,
         '-e',
-        `const { OwnershipService } = await import(${JSON.stringify(serviceModule)});
-await new OwnershipService().acquire(${JSON.stringify(path)});
+        `const { Test } = await import('@nestjs/testing');
+const { OwnershipService } = await import(${JSON.stringify(serviceModule)});
+const module = await Test.createTestingModule({ providers: [OwnershipService] }).compile();
+await module.get(OwnershipService).acquire(${JSON.stringify(path)});
 console.log('owned');
 await new Promise(() => {});`
       ],

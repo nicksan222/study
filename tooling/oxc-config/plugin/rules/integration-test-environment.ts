@@ -87,13 +87,13 @@ async function providerProblems(
   if (!fixture.executable?.startsWith(`/opt/${id}/`))
     problems.push(`Provider ${id} needs an executable installed below /opt/${id}/.`);
 
-  if (
-    !new RegExp(`^FROM .+ AS integration-${id}$`, 'mi').test(docker) ||
-    !new RegExp(`^COPY --from=integration-${id} /opt/${id} /opt/${id}$`, 'm').test(docker)
-  )
-    problems.push(
-      `Install ${id} in stage integration-${id} and copy /opt/${id} into the shared image.`
-    );
+  const stage = `integration-${id}`;
+  const ownsStage = new RegExp(`^FROM .+ AS ${stage}$`, 'mi').test(docker);
+  const copies = new RegExp(`^COPY --from=${stage} /opt/${id} /opt/${id}$`, 'm').test(docker);
+  const inherits = new RegExp(`^FROM ${stage} AS integrations$`, 'mi').test(docker);
+
+  if (!ownsStage || !(copies || inherits))
+    problems.push(`Install ${id} in stage ${stage} and include /opt/${id} in the shared image.`);
 
   return problems;
 }

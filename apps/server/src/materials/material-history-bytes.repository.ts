@@ -1,8 +1,9 @@
 /** @file Counts logical history body columns without claiming physical SQLite reclamation. */
 
 import type { MaterialVersionId } from '@study/contracts';
-import { inArray, eq } from '@study/db';
-import * as s from '@study/db';
+
+import { inArray, eq } from '../core/database/index.ts';
+import * as s from '../core/database/index.ts';
 import type { StoreResources } from './material-store-resources.repository.ts';
 
 /** Logical stored UTF-8 body bytes, excluding SQLite row/index overhead and retained copies. */

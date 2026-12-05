@@ -4,22 +4,25 @@ import {
   notebookBodyCaptureKey,
   projectIdSchema
 } from '@study/contracts';
+import { afterEach, describe, expect, test } from 'vite-plus/test';
+
+import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
+import type { TestApp } from '../../test/testing/create-test-app.ts';
+import { DatabaseService } from '../core/database/database.service.ts';
 import {
   eq,
   note_deletion_correlations,
   note_run_contexts,
   notes as noteRows,
   sql
-} from '@study/db';
-import { afterEach, describe, expect, test } from 'vite-plus/test';
-
-import { createTestApp, TestClock } from '../../test/testing/create-test-app.ts';
-import type { TestApp } from '../../test/testing/create-test-app.ts';
-import { DatabaseService } from '../core/database/database.service.ts';
+} from '../core/database/index.ts';
 import { OutboxDispatcher } from '../core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../core/workflows/workflow-control.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
+import { SettingsService } from '../settings/settings.service.ts';
+import { NoteDeletionService } from './note-deletion.service.ts';
+import { NoteRepliesService } from './note-replies.service.ts';
 import { NotesService } from './notes.service.ts';
 
 const apps: TestApp[] = [];
@@ -276,7 +279,8 @@ describe('NotesService', () => {
     const note = notes.create({ title: 'Doomed' });
     const kept = notes.create({ title: 'Kept' });
 
-    notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
+    const message = notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
+
     database.transaction([], (tx) =>
       tx.orm
         .insert(note_run_contexts)
@@ -305,7 +309,13 @@ describe('NotesService', () => {
           .where(eq(note_deletion_correlations.note_id, note.id))
           .all()
       )
-    ).toStrictEqual([{ id: 'request-1' }]);
+    ).toEqual(
+      expect.arrayContaining([
+        { id: 'request-1' },
+        { id: `question/${message.id}/${message.activeVersionId}` },
+        { id: `section-title/${message.id}/${message.activeVersionId}` }
+      ])
+    );
     expect(database.read((tx) => tx.orm.all(sql`SELECT * FROM note_run_contexts`))).toStrictEqual(
       []
     );
@@ -313,13 +323,17 @@ describe('NotesService', () => {
       database.read((tx) => tx.orm.select().from(noteRows).where(eq(noteRows.id, note.id)).all())
     ).toStrictEqual([]);
 
-    const failed = notes.failNoteDeletion({ noteId: note.id, attempt: 1, errorKind: 'transient' });
+    const failed = app
+      .get(NoteDeletionService)
+      .failNoteDeletion({ noteId: note.id, attempt: 1, errorKind: 'transient' });
 
     expect(failed).toMatchObject({ status: 'failed', errorKind: 'transient' });
     const retried = notes.retryNoteDeletion({ id: note.id });
 
     expect(retried).toMatchObject({ status: 'pending', attempt: 2, errorKind: null });
-    expect(notes.finishNoteDeletion({ noteId: note.id, attempt: 1 })).toStrictEqual(retried);
+    expect(
+      app.get(NoteDeletionService).finishNoteDeletion({ noteId: note.id, attempt: 1 })
+    ).toStrictEqual(retried);
 
     await app.get(OutboxDispatcher).dispatch();
     const control = app.get(WorkflowControlService);
@@ -388,4 +402,140 @@ describe('NotesService', () => {
       notes.mergeNotes({ ...input, noteIds: [second.id, first.id, merged.id] })
     ).rejects.toThrow(invalid);
   });
+});
+
+test('Ask replays the original question and publishes exactly one answer', async () => {
+  const { notes } = await open();
+  const note = notes.create({ title: 'Cell biology' });
+  const input = {
+    noteId: note.id,
+    expectedSelectionRevision: 0n,
+    text: 'What divides during mitosis?',
+    intentKey: 'mitosis'
+  };
+  const ask = notes.ask(input);
+
+  expect(notes.ask(input)).toStrictEqual(ask);
+  expect(() => notes.ask({ ...input, text: 'Different question' })).toThrow(invalid);
+  expect(notes.replySnapshot(ask).messages.at(-1)?.versionId).toBe(ask.userVersionId);
+  const answer = { requestId: ask.requestId, text: 'The nucleus divides.', citations: [] };
+
+  expect(notes.publishReply(answer)).toBe(ask.versionId);
+  expect(notes.publishReply(answer)).toBe(ask.versionId);
+  expect(() => notes.publishReply({ ...answer, text: 'Another answer' })).toThrow(invalid);
+  const revised = notes.reanswer({ messageId: ask.messageId });
+
+  expect(revised.messageId).toBe(ask.messageId);
+  expect(notes.requireReplySnapshot(revised).messages.at(-1)?.versionId).toBe(ask.userVersionId);
+  notes.publishReply({ requestId: revised.requestId, text: 'The nucleus.', citations: [] });
+  expect(notes.thread({ noteId: note.id, limit: 10 }).items).toHaveLength(2);
+  const large = notes.create({ title: 'Long history' });
+
+  notes.postMessage({
+    noteId: large.id,
+    text: 'x'.repeat(100_000),
+    format: 'document',
+    requestReply: false
+  });
+  notes.postMessage({
+    noteId: large.id,
+    text: 'y'.repeat(100_000),
+    format: 'document',
+    requestReply: false
+  });
+  expect(() => notes.ask({ ...input, noteId: large.id })).toThrow(
+    expect.objectContaining({ kind: 'not_enough' })
+  );
+  expect(notes.thread({ noteId: large.id, limit: 10 }).items).toHaveLength(2);
+});
+
+test('question answers keep the original selected and fence reclassification and superseded rewrites', async () => {
+  const { notes } = await open();
+  const note = notes.create({ title: 'Cell cycle' });
+  const question = notes.postMessage({
+    noteId: note.id,
+    text: 'What is mitosis?',
+    requestReply: false
+  });
+  const target = { messageId: question.id, expectedActiveVersionId: question.activeVersionId! };
+  const marked = notes.setMessageKind({ ...target, kind: 'question' });
+
+  expect(marked.activeVersionId).toBe(target.expectedActiveVersionId);
+  const request = notes.answerQuestion(target);
+
+  expect(marked.question?.answerRequestId).toBe(request.requestId);
+  notes.setMessageKind({ ...target, kind: 'note' });
+  expect(() =>
+    notes.publishReply({ requestId: request.requestId, text: 'Division', citations: [] })
+  ).toThrow(invalid);
+  notes.setMessageKind({ ...target, kind: 'question' });
+  notes.publishReply({ requestId: request.requestId, text: 'Division', citations: [] });
+  expect(notes.message({ id: question.id }).versions.at(-1)?.text).toContain('What is mitosis?');
+  const first = notes.rewriteMessage({ messageId: question.id, origin: 'improve' });
+  const next = notes.rewriteMessage({ messageId: question.id, origin: 'summarize' });
+
+  expect(() =>
+    notes.publishReply({ requestId: first.requestId, text: 'Stale', citations: [] })
+  ).toThrow();
+  expect(
+    notes.publishReply({ requestId: next.requestId, text: 'Nuclear division', citations: [] })
+  ).toBe(next.versionId);
+});
+
+test('automatically converts a multiline note and retries its failed conversion on the same receipt', async () => {
+  const { notes, app } = await open();
+  const settings = app.get(SettingsService);
+
+  settings.saveWorkspacePreferences({
+    ...settings.workspacePreferences(),
+    textConversionMode: 'automatic'
+  });
+  const note = notes.create({ title: 'Lecture' });
+  const posted = notes.postMessage({
+    noteId: note.id,
+    text: 'Cell cycle\nMitosis',
+    requestReply: false
+  });
+  const version = posted.versions.find((v) => v.origin === 'convert');
+
+  expect(version?.status).toBe('pending');
+  const input = {
+    messageId: posted.id,
+    expectedActiveVersionId: posted.activeVersionId!,
+    strategyId: 'chatgpt'
+  };
+  const receipt = notes.convertMessage(input);
+
+  expect(receipt.versionId).toBe(version?.id);
+  expect(
+    app
+      .get(DatabaseService)
+      .transaction(['notes'], (tx) => app.get(NoteRepliesService).failConversion(tx, receipt))
+  ).toBe(true);
+  expect(notes.convertMessage(input)).toStrictEqual(receipt);
+  notes.publishReply({ requestId: receipt.requestId, text: 'Cell cycle: mitosis.', citations: [] });
+  expect(notes.message({ id: posted.id }).activeVersionId).toBe(version?.id);
+});
+
+test('requestReply reuses its intent and anchors the assistant turn to the saved user message', async () => {
+  const { notes } = await open();
+  const note = notes.create({ title: 'Cell biology' });
+  const question = notes.postMessage({
+    noteId: note.id,
+    text: 'Which organelle stores DNA?',
+    requestReply: false
+  });
+  const intent = { noteId: note.id, intentKey: 'answer-organelle' };
+  const receipt = notes.requestReply(intent);
+
+  expect(notes.requestReply(intent)).toStrictEqual(receipt);
+  expect(notes.message({ id: receipt.messageId }).replyTo).toBe(question.id);
+  expect(notes.requireReplySnapshot(receipt).messages.at(-1)?.versionId).toBe(
+    question.activeVersionId
+  );
+  expect(() => notes.requestReply({ ...intent, instruction: 'Different work' })).toThrow(invalid);
+  expect(
+    notes.publishReply({ requestId: receipt.requestId, text: 'The nucleus.', citations: [] })
+  ).toBe(receipt.versionId);
+  expect(notes.requestReply(intent)).toStrictEqual(receipt);
 });

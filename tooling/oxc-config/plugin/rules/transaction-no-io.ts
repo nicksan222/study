@@ -8,11 +8,11 @@
  * │ rather than following arbitrary helper calls or nested functions.                        │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   async function write(db: Db) { await fetch(url); db.transaction(() => 1); }            │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   import type { Db } from '@study/db';                                                   │
+ * │   import type { Db } from '../core/database/index.ts';                                   │
  * │   function write(db: Db) { db.transaction(() => fetch(url)); }                           │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */

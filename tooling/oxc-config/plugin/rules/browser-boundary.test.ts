@@ -18,16 +18,16 @@ test.unit.stable(
         'apps/client/src/lib/transport/client.ts': "export { invoke } from '@tauri-apps/api/core';",
         'packages/ui/src/native.ts': "import('@tauri-apps/plugin-opener');",
         'packages/contracts/src/dynamic.ts': "const name = 'x'; import(name);",
-        'apps/server/src/client/index.ts': "import { invoke } from '@tauri-apps/api/core';",
-        'apps/server/src/features/notes/service/native.ts':
-          "import { invoke } from '@tauri-apps/api/core';"
+        'apps/server/src/notes/notes.service.ts': "import { invoke } from '@tauri-apps/api/core';"
       },
       true
     );
 
-    assert.strictEqual(diagnostics.length, 5, JSON.stringify(diagnostics));
+    assert.strictEqual(diagnostics.length, 4, JSON.stringify(diagnostics));
     assert.ok(
-      diagnostics.every(({ filename }) => !/\/(?:lib\/host|service\/native)\.ts$/.test(filename)),
+      diagnostics.every(
+        ({ filename }) => !/\/(?:lib\/host|notes\/notes\.service)\.ts$/.test(filename)
+      ),
       JSON.stringify(diagnostics)
     );
   }

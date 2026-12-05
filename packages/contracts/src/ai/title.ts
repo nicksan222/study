@@ -1,4 +1,1 @@
-export {
-  promptInputSchema as titleInputSchema,
-  textOutputSchema as titleOutputSchema
-} from './shared.ts';
+export { promptInputSchema as titleInputSchema } from './shared.ts';

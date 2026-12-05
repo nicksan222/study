@@ -61,7 +61,15 @@
       "cache": false
     },
     "@study/server#check": {
-      "dependsOn": ["test", "typecheck", "integrations", "//#check:global", "//#check:landing"],
+      "dependsOn": [
+        "test",
+        "test:database",
+        "gen:check",
+        "typecheck",
+        "integrations",
+        "//#check:global",
+        "//#check:landing"
+      ],
       "cache": false
     },
     "@study/desktop#check": {
@@ -78,9 +86,9 @@
       "cache": false,
       "envMode": "loose"
     },
-    "@study/db#check": {
-      "dependsOn": ["test", "gen:check", "typecheck", "//#check:global", "//#check:landing"],
-      "cache": false
+    "test:database": {
+      "cache": false,
+      "envMode": "loose"
     },
     "@study/server#typecheck": {
       "inputs": [
@@ -124,12 +132,7 @@
     },
     "@study/contracts#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/server/test/testing/**",
-        "$TURBO_ROOT$/packages/db/**",
-        "!$TURBO_ROOT$/packages/db/.turbo/**"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
@@ -142,24 +145,14 @@
     },
     "@study/localization#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/server/test/testing/**",
-        "$TURBO_ROOT$/packages/db/**",
-        "!$TURBO_ROOT$/packages/db/.turbo/**"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
     "@study/theme#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/apps/server/test/testing/**",
-        "$TURBO_ROOT$/packages/db/**",
-        "!$TURBO_ROOT$/packages/db/.turbo/**"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/server/test/testing/**"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
@@ -295,8 +288,7 @@
         "tooling/scripts/release/prepare-runtime.ts",
         "apps/server/src/**",
         "packages/contracts/src/**",
-        "packages/db/src/**",
-        "packages/db/drizzle/**",
+        "apps/server/drizzle/**",
         "packages/integrations/src/**",
         "packages/localization/src/**",
         "packages/theme/src/**"
@@ -306,14 +298,17 @@
       "dependsOn": ["//#desktop:runtime"],
       "cache": false,
       "envMode": "loose",
-      "inputs": ["tooling/scripts/release/smoke_runtime.py"]
+      "inputs": [
+        "tooling/scripts/release/smoke_runtime.py",
+        "tooling/scripts/release/probe-runtime.ts"
+      ]
     },
     "//#gen:theme:check": {
       "cache": false,
       "inputs": ["packages/theme/src/**", "tooling/scripts/development/generate-theme-css.ts"]
     },
     "//#check:generated": {
-      "dependsOn": ["//#gen:theme:check", "@study/db#gen:check"],
+      "dependsOn": ["//#gen:theme:check", "@study/server#gen:check"],
       "cache": false
     },
     "//#check:hygiene": {
@@ -321,7 +316,7 @@
       "cache": false
     },
     "//#check:database": {
-      "dependsOn": ["@study/db#test"],
+      "dependsOn": ["@study/server#test:database"],
       "cache": false
     }
   },

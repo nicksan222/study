@@ -1,9 +1,9 @@
 /** @file Validates PDF readability and page count before source processing delegates page transcription. */
 
 import { StudyError } from '@study/contracts';
-import { PDFDocument } from 'pdf-lib';
 
 export async function decodePdf(bytes: Uint8Array): Promise<number> {
+  const { PDFDocument } = await import('pdf-lib');
   let count: number;
 
   try {

@@ -215,7 +215,7 @@ test.unit.stable(
     ]);
     assert.isTrue(types.every((task) => task.endsWith('#typecheck')));
     assert.include(selected, '@study/client#build');
-    assert.deepEqual(database, ['@study/db#test']);
+    assert.deepEqual(database, ['@study/server#test:database']);
     assert.deepEqual(server, ['@study/server#test']);
     assert.sameMembers(
       shared.filter((task) => !task.endsWith('#typecheck')),
@@ -320,7 +320,7 @@ test.unit.stable.for([
 test.unit.stable.for([
   {
     script: 'gen:check',
-    required: ['//#gen:theme:check', '@study/db#gen:check'],
+    required: ['//#gen:theme:check', '@study/server#gen:check'],
     excluded: ['@study/server#test', '@study/client#test']
   },
   {
@@ -330,7 +330,7 @@ test.unit.stable.for([
   },
   {
     script: 'server-check',
-    required: ['@study/server#typecheck', '@study/server#test', '@study/db#test'],
+    required: ['@study/server#typecheck', '@study/server#test', '@study/server#test:database'],
     excluded: ['@study/client#e2e', '@study/client#test']
   },
   {
@@ -396,7 +396,7 @@ test.unit.stable(
       '@study/server#test',
       '@study/client#test',
       '@study/desktop#check',
-      '@study/db#gen:check'
+      '@study/server#gen:check'
     ]);
     const invalid = await repo.run([
       'check',

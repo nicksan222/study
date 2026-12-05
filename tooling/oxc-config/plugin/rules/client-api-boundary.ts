@@ -19,7 +19,8 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { moduleSources, pathBelow, resolveRelative } from '../application-layout.ts';
+import { pathBelow, resolveRelative } from '../application-layout.ts';
+import { moduleEdges } from '../architecture-imports.ts';
 
 const serverPackages = /^(?:@study\/server|@orpc\/[^/]+)(?:\/|$)/;
 
@@ -70,7 +71,9 @@ export default defineRule({
 
     if (path.startsWith('lib/api/')) return definitions;
 
-    const sources = moduleSources((node, source) => {
+    const sources = moduleEdges(context, (node, source) => {
+      if (source === null) return;
+
       if (queryLibraries.test(source)) {
         context.report({ node, message: queryMessage });
 
@@ -86,7 +89,7 @@ export default defineRule({
       if (source !== '@study/contracts' || node.type !== 'ImportDeclaration') return;
 
       for (const specifier of node.specifiers ?? [])
-        if (specifier.imported?.name === 'createStudyClient')
+        if (['createStudyClient', 'createStudyLink'].includes(specifier.imported?.name))
           context.report({ node: specifier, message });
     });
 

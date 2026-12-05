@@ -3,10 +3,10 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 import { sourceIdSchema } from '@study/contracts';
 import type { WorkflowEvent } from '@study/contracts';
-import { eq, workflowEvents, workflow_instances } from '@study/db';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '../database/database.service.ts';
+import { eq, workflowEvents, workflow_instances } from '../database/index.ts';
 import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';
 import { StartsOn } from '../outbox/outbox.decorators.ts';
 import { OutboxService } from '../outbox/outbox.service.ts';
@@ -121,7 +121,7 @@ describe('WorkflowRetirementService', () => {
     expect(() => assertActive({ ...owner, instanceId: 'missing' })).toThrow(fenced);
   });
 
-  test('a cancelled run can no longer publish', async () => {
+  test('cancellation prevents publication', async () => {
     const { app, owner, assertActive } = await publishing(deleted('cancel', 'correlation-cancel'));
 
     await app.get(WorkflowControlService).cancel(owner.instanceId);

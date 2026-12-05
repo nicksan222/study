@@ -1,4 +1,7 @@
-import type { SpeechAsset, SpeechRecognitionStrategy } from './speech-recognition.strategy.ts';
+import type {
+  SpeechRecognitionAsset,
+  SpeechRecognitionStrategy
+} from './speech-recognition.strategy.ts';
 
 function asset(
   repo: string,
@@ -6,7 +9,7 @@ function asset(
   filename: string,
   size: number,
   sha256: string
-): SpeechAsset {
+): SpeechRecognitionAsset {
   return {
     filename,
     url: `https://huggingface.co/${repo}/resolve/${revision}/${filename}`,

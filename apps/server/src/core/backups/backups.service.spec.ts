@@ -3,11 +3,11 @@ import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { backupScopeSchema, StudyError } from '@study/contracts';
 import type { BackupScope } from '@study/contracts';
-import { Db } from '@study/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { Clock } from '../clock/clock.service.ts';
 import type { Transaction } from '../database/database.service.ts';
+import { Db } from '../database/index.ts';
 import { temporaryDatabase } from '../workflows/testing/open-core-app.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsStore } from './backup-snapshots.store.ts';
@@ -104,6 +104,32 @@ describe('BackupsService', () => {
       kind: 'invalid_input'
     });
     await expect(app.backups.import('AAAA')).rejects.toBeInstanceOf(StudyError);
+  });
+
+  it('refuses staged bytes changed after acceptance and preserves the current database', async () => {
+    const current = app.db.contentIdentity();
+    const manifest = await app.backups.create();
+    const preview = await app.backups.previewRestore(manifest.id);
+
+    await app.backups.accept({
+      token: preview.token,
+      backupId: manifest.id,
+      target: preview.target,
+      sha256: manifest.sha256,
+      acknowledgeReplacement: true
+    });
+    await app.module.close();
+    app.db.close();
+    await Bun.write(path + '.backups/restore.sqlite', 'damaged snapshot');
+    await activatePendingRestore(path);
+    app = await open(path);
+
+    expect(await app.backups.status()).toMatchObject({
+      state: 'activation-failed',
+      backupId: manifest.id,
+      recoveryCopy: false
+    });
+    expect(app.db.contentIdentity()).toBe(current);
   });
 
   it('accepts a previewed restore and applies it before the next open', async () => {

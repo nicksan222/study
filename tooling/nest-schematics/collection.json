@@ -21,6 +21,12 @@
       "factory": "./repository/index.ts#main",
       "description": "Create a transaction-scoped repository in a feature.",
       "schema": "./repository/schema.json"
+    },
+    "resource": {
+      "aliases": ["res"],
+      "factory": "./resource/index.ts#main",
+      "description": "Create a Nest feature module, controller, service and repository for an RPC resource.",
+      "schema": "./resource/schema.json"
     }
   }
 }

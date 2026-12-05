@@ -18,6 +18,16 @@ export class NotesController {
   constructor(private readonly notes: NotesService) {}
   list() { return this.notes.list(); }
 }`,
+        'apps/server/src/auth/auth.controller.ts': `import { Contract } from '../core/rpc/contract.decorator.ts';
+import { AuthService } from './auth.service.ts';
+import { SessionsService } from './sessions.service.ts';
+@Contract('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService, private readonly sessions: SessionsService) {}
+  session() { return this.sessions.current(); }
+  list() { return this.auth.list(); }
+  update() { if (this.auth.ready()) this.auth.update(); }
+}`,
         'apps/server/src/pages/pages.controller.ts': `import { Controller, Inject } from '@nestjs/common';
 import { DatabaseService } from '../core/database/database.service.ts';
 import { NotesService } from '../notes/notes.service.ts';
@@ -44,11 +54,12 @@ export class RpcController {
     );
 
     expect(
-      diagnostics.map(({ filename, message }) => `${filename.split('/').at(-1)}: ${message}`)
+      diagnostics.map(({ filename, message }) => `${filename.split('/').at(-1)}: ${message}`).sort()
     ).toEqual([
-      'pages.controller.ts: Controllers inject only pages.service.ts from their own feature.',
-      'pages.controller.ts: Controllers inject only pages.service.ts from their own feature.',
-      'pages.controller.ts: Controllers inject only pages.service.ts from their own feature.',
+      'auth.controller.ts: A contract controller method delegates directly to its feature service.',
+      'pages.controller.ts: Controllers inject services owned by the pages feature.',
+      'pages.controller.ts: Controllers inject services owned by the pages feature.',
+      'pages.controller.ts: Controllers inject services owned by the pages feature.',
       'pages.controller.ts: Controllers let failures reach the exception filter; do not use try.'
     ]);
   }

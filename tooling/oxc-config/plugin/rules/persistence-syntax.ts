@@ -1,3 +1,4 @@
+import { databasePrimitive } from '../application-layout.ts';
 import {
   binding,
   imported,
@@ -7,12 +8,13 @@ import {
 } from '../lexical-bindings.ts';
 import { typedOwner } from './synchronous-transactions.ts';
 
-const sources = /^(?:@study\/db(?:\/.*)?|drizzle-orm(?:\/.*)?)$/;
-
 export function api(context: any, node: any, name: string, seen = new Set<any>()): boolean {
   if (!enterNode(node, seen)) return false;
 
   const valueImport = (target: any, importedName?: string): boolean => {
+    const sources = (source: string) =>
+      /^drizzle-orm(?:\/|$)/.test(source) || databasePrimitive(context.filename, source);
+
     if (!imported(context, target, sources, importedName)) return false;
 
     const specifier = binding(context, target)?.defs[0]?.node;

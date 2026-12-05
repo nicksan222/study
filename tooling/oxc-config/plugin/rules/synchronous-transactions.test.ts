@@ -32,7 +32,7 @@ class Fixture { constructor(private readonly database: DatabaseService) {}
     'typed parameters, aliases and named callbacks are recognized',
     {
       'apps/server/src/notes/notes.repository.ts': `import type { Transaction } from '../core/database/database.service.ts';
-import { Db as Database } from '@study/db';
+import { Db as Database } from '../core/database/index.ts';
 
 export function nested(tx: Transaction) { return tx.transaction([], async (inner) => inner); }
 const work = async () => 1;

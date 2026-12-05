@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const voiceModelSchema = z.object({
+const voiceModelSchema = z.object({
   id: z.string(),
   name: z.string(),
   languages: z.array(z.string()),

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { StudyError } from '@study/contracts';
 import type { MessageId, NoteId, ProjectId, SourceId } from '@study/contracts';
-import { eq, messages, note_recording_posts, notes, sources } from '@study/db';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { eq, messages, note_recording_posts, notes, sources } from '../core/database/index.ts';
 
 export interface RecordingMessageInput {
   readonly requestId: string;
@@ -48,6 +48,12 @@ export class NoteRecordingPostsRepository {
       return receipt.message_id;
     }
 
+    this.assertRecordingSource(tx, input);
+
+    return null;
+  }
+
+  private assertRecordingSource(tx: Transaction, input: RecordingMessageInput) {
     const note = tx.orm
       .select({ id: notes.id })
       .from(notes)
@@ -64,8 +70,6 @@ export class NoteRecordingPostsRepository {
       !source.mime.startsWith('audio/')
     )
       throw new StudyError('invalid_input', 'Recording note or source is unavailable');
-
-    return null;
   }
 
   finish(tx: Transaction, input: RecordingMessageInput, messageId: MessageId): MessageId {

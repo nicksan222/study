@@ -1,10 +1,10 @@
 import type { ClientLink } from '@orpc/client';
-import { QueryClientProvider } from '@tanstack/react-query';
-import type { QueryClient } from '@tanstack/react-query';
+import type { Change } from '@study/contracts';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { client, configureRpcTransport } from './client.ts';
+import { orpc, configureRpcTransport } from './client.ts';
 import { invalidateChange, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
@@ -16,56 +16,64 @@ const reconnectDelayMs = 500;
 
 const maxReconnectDelayMs = 10_000;
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
-  });
-}
-
 /**
  * Follows the server's committed changes: each event invalidates queries that read a changed
- * scope, and every (re)connect invalidates everything that may have changed while away.
+ * scope, and every reconnect invalidates everything that may have changed while away.
  */
 export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
   const [status, setStatus] = useState<ChangeStreamStatus>('connecting');
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
+    const streamed = orpc.system.changes.experimental_streamedOptions({
+      input: {},
+      queryFnOptions: { maxChunks: 1 }
+    });
+    // A broad refresh of application reads must complete while the change stream stays open.
+    const streamClient = new QueryClient();
 
-    void (async () => {
-      let failures = 0;
+    streamClient.mount();
+    const observer = new QueryObserver<Change[]>(streamClient, {
+      ...streamed,
+      queryFn: async (context): Promise<Change[]> => {
+        await streamed.queryFn(context);
 
-      while (!signal.aborted) {
-        try {
-          const changes = await client.system.changes({}, { signal });
+        throw new Error('Change stream closed');
+      },
+      retry: true,
+      retryDelay: (failures) => Math.min(reconnectDelayMs * 2 ** failures, maxReconnectDelayMs),
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      structuralSharing: false,
+      gcTime: 0
+    });
+    let last: Change[] | undefined;
+    let failures = 0;
+    let connected = false;
 
-          failures = 0;
-          setStatus('connected');
-          void queryClient.invalidateQueries();
+    const unsubscribe = observer.subscribe((result) => {
+      if (result.failureCount > failures) setStatus('reconnecting');
 
-          for await (const change of changes) void invalidateChange(queryClient, change);
-        } catch {
-          /* Reconnect below; the next connection invalidates everything. */
-        }
+      failures = result.failureCount;
 
-        if (signal.aborted) return;
+      if (result.data === undefined || result.data === last) return;
 
-        setStatus('reconnecting');
-        await wait(Math.min(reconnectDelayMs * 2 ** failures++, maxReconnectDelayMs), signal);
+      last = result.data;
+
+      if (!result.data.length) {
+        setStatus('connected');
+
+        if (connected) void queryClient.invalidateQueries();
+
+        connected = true;
+      } else {
+        void invalidateChange(queryClient, result.data[0]!);
       }
-    })();
+    });
 
-    return () => controller.abort();
+    return () => {
+      unsubscribe();
+      streamClient.unmount();
+    };
   }, [queryClient]);
 
   return status;

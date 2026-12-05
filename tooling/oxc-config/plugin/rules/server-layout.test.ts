@@ -23,23 +23,29 @@ test.unit.stable(
       'apps/server/src/notes/agents/note-reply.agent.ts': 'export {};',
       'apps/server/src/notes/workflows/support/retry-budget.ts': 'export {};',
       'apps/server/src/sources/decoders/pdf.decoder.ts': 'export {};',
-      'apps/server/test/main.e2e-spec.ts': 'export {};',
+      'apps/server/src/notes/notes.controller.e2e-spec.ts': 'export {};',
+      'apps/server/src/notes/notes.service.e2e-spec.ts': 'export {};',
+      'apps/server/test/notes.e2e-spec.ts': 'export {};',
+      'apps/server/test/app.e2e-spec.ts': 'export {};',
       'apps/server/test/testing/create-test-app.ts': 'export {};',
       'apps/server/src/helpers.ts': 'export {};',
       'apps/server/src/core/clock.ts': 'export {};',
       'apps/server/src/notes/helpers.ts': 'export {};',
       'apps/server/src/notes/agents/reply.ts': 'export {};',
       'apps/server/src/glossary/glossary.service.ts': 'export {};',
+      'apps/server/src/glossary/wrong-name.module.ts': 'export {};',
       'apps/server/test/main.test.ts': 'export {};'
     });
 
     expect(paths).toEqual([
       'apps/server/src/core/clock.ts',
-      'apps/server/src/glossary/glossary.service.ts',
+      'apps/server/src/glossary/wrong-name.module.ts',
       'apps/server/src/helpers.ts',
       'apps/server/src/notes/agents/reply.ts',
       'apps/server/src/notes/helpers.ts',
-      'apps/server/test/main.test.ts'
+      'apps/server/src/notes/notes.service.e2e-spec.ts',
+      'apps/server/test/main.test.ts',
+      'apps/server/test/notes.e2e-spec.ts'
     ]);
   }
 );

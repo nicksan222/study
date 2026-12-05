@@ -2,12 +2,13 @@
 import { implement } from '@orpc/server';
 import { contentInputKey, contentInputSchema, plainBlock } from '@study/contracts';
 import type { TransformSnapshot } from '@study/contracts';
-import { WorkflowWorker } from '@nestjs/workflows';
 
 import { AuthRepository } from '../../../src/auth/auth.repository.ts';
 import { planSourcePassages } from '../../../src/core/ai/context-preparation/planner.ts';
 import { DatabaseService } from '../../../src/core/database/database.service.ts';
+import { ChangeStreamService } from '../../../src/core/live/change-stream.service.ts';
 import { UsageRepository } from '../../../src/core/observability/usage.repository.ts';
+import { OutboxDispatcher } from '../../../src/core/outbox/outbox-dispatcher.service.ts';
 import { SqliteWorkflowStore } from '../../../src/core/workflows/sqlite-workflow.store.ts';
 import { GenerationPlanAgent } from '../../../src/materials/agents/generation-plan.agent.ts';
 import { materialGenerationPrompt } from '../../../src/materials/decoders/generation-novelty.decoder.ts';
@@ -32,20 +33,53 @@ function studyNotebook(app: TestApp, title: string) {
   return { note: notes.rename({ id: note.id, title }), project };
 }
 
-/** Holds every claim of durable work while paused; resuming looks for work at once. */
+/** Pause delivery before admission and hold claims already admitted by the dispatcher. */
 function workerGate(app: TestApp) {
   const store = app.get(SqliteWorkflowStore);
   const claim = store.claim.bind(store);
+  const dispatcher = app.get(OutboxDispatcher);
+  const dispatch = dispatcher.dispatch.bind(dispatcher);
 
   return {
     pause() {
+      dispatcher.dispatch = () => Promise.resolve();
       store.claim = (request) => claim({ ...request, workflows: [] });
     },
     resume() {
       store.claim = claim;
-      app.get(WorkflowWorker).kick();
+      dispatcher.dispatch = dispatch;
+
+      return dispatch();
     }
   };
+}
+
+async function finishRetries(app: TestApp, clock: TestClock, id: string, signal?: AbortSignal) {
+  const store = app.get(SqliteWorkflowStore);
+  const owner = new AbortController();
+  const lifetime = signal ? AbortSignal.any([signal, owner.signal]) : owner.signal;
+  const changes = app.get(ChangeStreamService).open(lifetime);
+
+  try {
+    while (!signal?.aborted) {
+      const run = await store.get(id);
+
+      if (!run) throw new Error('Workflow was not admitted');
+
+      if (['completed', 'failed', 'cancelled', 'compensation_failed'].includes(run.status)) return;
+
+      if (run.status === 'suspended' && run.wakeAt === null)
+        throw new Error('Workflow is waiting for a signal');
+
+      if (run.status === 'suspended' && run.wakeAt !== null)
+        clock.set(Math.max(clock.now(), run.wakeAt));
+
+      await changes.next();
+    }
+  } finally {
+    owner.abort();
+    await changes.return();
+  }
 }
 
 /** The control router of `app`, whose writes go straight to its services. */
@@ -74,7 +108,10 @@ export function controlRouter(app: TestApp, clock: TestClock) {
 
   return os.router({
     clock: {
-      adjust: os.clock.adjust.handler(({ input }) => clock.adjust(input.millis))
+      adjust: os.clock.adjust.handler(({ input }) => clock.adjust(input.millis)),
+      finishRetries: os.clock.finishRetries.handler(({ input, signal }) =>
+        finishRetries(app, clock, input.id, signal)
+      )
     },
     account: {
       connect: os.account.connect.handler(({ input }) =>
@@ -188,9 +225,7 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       executions: os.materials.executions.handler(({ input: { requestId } }) =>
         app.get(WorkflowsService).executions({ correlationId: requestId, limit: 30 })
       ),
-      published: os.materials.published.handler(({ input: { requestId } }) =>
-        published(requestId)
-      ),
+      published: os.materials.published.handler(({ input: { requestId } }) => published(requestId)),
       citations: os.materials.citations.handler(({ input: { id } }) =>
         materials().citations({ id, limit: 100 })
       ),

@@ -133,7 +133,7 @@ describe('TransformWorkflow', () => {
     mock.verify();
   });
 
-  test('refuses a merge publication from an attempt that no longer owns its run', async () => {
+  test('refuses a merge publication from an attempt without run ownership', async () => {
     using mock = createAiMock();
     const { app, pages } = await open([{ provide: AGENT_INVOCATIONS, useValue: mock.runtime }]);
     const { originals, request, prompt } = requestMerge(pages);
@@ -162,7 +162,7 @@ describe('TransformWorkflow', () => {
     ).toThrow(
       expect.objectContaining({
         kind: 'cancelled',
-        message: 'Workflow publication is no longer active'
+        message: 'Workflow publication attempt is inactive'
       })
     );
     expect(pages.transform({ requestId: request.id }).resultVersionId).toBeNull();

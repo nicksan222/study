@@ -16,8 +16,6 @@ export const orderingAnswerSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length)
 });
 
-export type OrderingAnswer = z.infer<typeof orderingAnswerSchema>;
-
 /** Stored JSON form of an ordering answer; item ids are written as decimal strings. */
 export const orderingAnswerJsonSchema = z.codec(z.string(), orderingAnswerSchema, {
   decode: (text, context) => {
@@ -48,8 +46,6 @@ export const matchingAssociationsSchema = z
       new Set(associations.map((association) => association.definitionId)).size ===
         associations.length
   );
-
-export type MatchingAssociations = z.infer<typeof matchingAssociationsSchema>;
 
 export const matchingAnswerSchema = z.object({
   type: z.literal('matching'),

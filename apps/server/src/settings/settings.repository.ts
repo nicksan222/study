@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { modelCatalogSchema, modelSuggestionsSchema, modelUpdateSchema } from '@study/contracts';
-import { and, eq, preferences } from '@study/db';
 import { z } from 'zod';
 
 import type { Transaction } from '../core/database/database.service.ts';
+import { and, eq, preferences } from '../core/database/index.ts';
 
 const catalogIdentitySchema = z.object({
   id: z.string(),
@@ -12,7 +12,7 @@ const catalogIdentitySchema = z.object({
   releaseDate: z.string()
 });
 
-export const catalogIdentitiesSchema = z.record(z.string(), z.array(catalogIdentitySchema));
+const catalogIdentitiesSchema = z.record(z.string(), z.array(catalogIdentitySchema));
 
 /** What a provider catalog said about each model, kept so later catalogs can name successors. */
 export type CatalogIdentities = z.infer<typeof catalogIdentitiesSchema>;
@@ -63,7 +63,7 @@ export class SettingsRepository {
     );
   }
 
-  /** Saves the record as the whole scope, removing keys it no longer has. */
+  /** Saves the record as the whole scope, removing absent keys. */
   replace(tx: Transaction, scope: PreferenceScope, value: object): void {
     tx.orm.delete(preferences).where(eq(preferences.scope, scope)).run();
     this.patch(tx, scope, value);
