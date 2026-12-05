@@ -1754,6 +1754,7 @@ export const english = Object.freeze({
   ThemeJson: 'Theme JSON',
   ThemeJsonHint:
     'Paste a Study theme or choose a JSON file (up to 64 KB). Use version, id, name, and optional colors, light and dark palettes.',
+  ThemeIdConflict: 'A theme with this ID already exists or is protected. Choose a different ID.',
   ThemeImportFailed:
     'Could not save this theme. Check its JSON, color values and unique ID, then try again.',
   AppearanceFailed: 'Could not load or save appearance. Try again.',

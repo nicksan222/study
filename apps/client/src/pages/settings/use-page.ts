@@ -1,5 +1,5 @@
 import { Appearance } from '@study/server/api';
-import type { ProjectId, AppearancePreferencesPatch } from '@study/server/api';
+import type { ProjectId, AppearancePreferencesPatch, StudyClient } from '@study/server/api';
 import type { Appearance as AppearanceMode } from '@study/theme';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -12,6 +12,8 @@ import type { loadAppearance } from '#client/lib/appearance.ts';
 import { useAppSettingsPatch } from './general/app-settings';
 import type { SettingsSectionId } from './page.view';
 
+type ThemeProcedures = StudyClient['themes'];
+
 export interface AppearanceModel {
   data?: Awaited<ReturnType<typeof loadAppearance>>;
   loading: boolean;
@@ -22,9 +24,9 @@ export interface AppearanceModel {
   setZoom: (percent: number) => void;
   setAppearance: (mode: AppearanceMode) => void;
   selectTheme: (id: string) => void;
-  importTheme: (json: string) => Promise<unknown>;
-  saveTheme: (json: string) => Promise<unknown>;
-  deleteTheme: (id: string) => Promise<unknown>;
+  importTheme: (json: string) => ReturnType<ThemeProcedures['importTheme']>;
+  saveTheme: (json: string) => ReturnType<ThemeProcedures['save']>;
+  deleteTheme: (id: string) => ReturnType<ThemeProcedures['delete']>;
 }
 
 /** Loads persisted appearance data and refreshes it after preference or theme mutations. */
@@ -68,7 +70,7 @@ export function useAppearance(): AppearanceModel {
       mutations.forEach((mutation) => mutation.reset());
     },
     setPreferences: (value) => {
-      void savePreferences.mutateAsync(value).catch(() => {});
+      savePreferences.mutate(value);
     },
     setZoom: (zoomPercent) => {
       if (settings.data) void saveSettings.mutateAsync({ zoomPercent }).catch(() => {});
@@ -87,7 +89,7 @@ export function useAppearance(): AppearanceModel {
           .catch(() => {});
     },
     selectTheme: (id) => {
-      void select.mutateAsync({ id }).catch(() => {});
+      select.mutate({ id });
     },
     importTheme: (json) => importTheme.mutateAsync({ json }),
     saveTheme: (json) => saveTheme.mutateAsync({ json }),

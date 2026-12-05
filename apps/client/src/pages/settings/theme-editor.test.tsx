@@ -1,6 +1,7 @@
 import { catalogs } from '@study/localization';
+import { StudyError } from '@study/server/api';
 import type * as UiModule from '@study/ui';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -32,19 +33,7 @@ test('requires the deletion phrase before deleting the selected theme and announ
 }) => {
   const remove = vi.fn().mockResolvedValue(undefined);
   const close = vi.fn();
-  const model: AppearanceModel = {
-    loading: false,
-    error: false,
-    pending: false,
-    retry: vi.fn(),
-    setPreferences: vi.fn(),
-    setZoom: vi.fn(),
-    setAppearance: vi.fn(),
-    selectTheme: vi.fn(),
-    importTheme: vi.fn(),
-    saveTheme: vi.fn(),
-    deleteTheme: remove
-  };
+  const model = appearanceModel({ deleteTheme: remove });
 
   render(
     <ThemeEditor.Delete
@@ -71,4 +60,40 @@ test('requires the deletion phrase before deleting the selected theme and announ
     type: 'success'
   });
   expect(close).toHaveBeenCalledOnce();
+});
+
+function appearanceModel(overrides: Partial<AppearanceModel>): AppearanceModel {
+  return {
+    loading: false,
+    error: false,
+    pending: false,
+    retry: vi.fn(),
+    setPreferences: vi.fn(),
+    setZoom: vi.fn(),
+    setAppearance: vi.fn(),
+    selectTheme: vi.fn(),
+    importTheme: vi.fn(),
+    saveTheme: vi.fn(),
+    deleteTheme: vi.fn(),
+    ...overrides
+  };
+}
+
+test('shows the specific conflict message for a theme ID rejected by the server', async ({
+  expect
+}) => {
+  const failure = new StudyError('invalid_input', 'Private failure details', {
+    reason: 'themes.write_conflict'
+  });
+  const close = vi.fn();
+  const model = appearanceModel({ importTheme: vi.fn().mockRejectedValue(failure) });
+
+  render(<ThemeEditor editor={{ type: 'import' }} model={model} onClose={close} />);
+  fireEvent.change(await screen.findByRole('textbox', { name: catalogs.english.ThemeJson }), {
+    target: { value: '{"version":1,"id":"ocean","name":"Ocean"}' }
+  });
+  await userEvent.setup().click(screen.getByRole('button', { name: catalogs.english.Save }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(catalogs.english.ThemeIdConflict);
+  expect(close).not.toHaveBeenCalled();
 });

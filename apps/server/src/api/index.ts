@@ -387,3 +387,4 @@ export {
 export { promptInputSchema } from './ai/shared.ts';
 export { titleInputSchema } from '../notes/metadata/dto/title-input.dto.ts';
 export type { WorkflowEventType } from './events.ts';
+export { themeFailureSchema } from '../settings/themes/support/theme-failure.shared.ts';
