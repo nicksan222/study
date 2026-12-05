@@ -155,6 +155,45 @@ test.unit.stable(
 );
 
 test.unit.stable(
+  'Nest specs and helpers use the native test harness imports',
+  async ({ assert: assertions }) => {
+    const assert: test.Assert = assertions;
+
+    const diagnostics = await lintFiles(
+      { assert },
+      {
+        'apps/server/src/notes/notes.controller.e2e-spec.ts':
+          "export { NestFactory as bootstrap } from '@nestjs/core';",
+        'apps/server/src/pages/pages.service.spec.ts': "export * as legacy from '@study/testing';",
+        'apps/server/src/settings/settings.service.spec.ts':
+          "import { test as legacy } from '@study/testing';\n\nexport const register = legacy;\n",
+        'apps/server/src/voice/voice.service.spec.ts': "export { vi } from 'vite-plus/test';",
+        'apps/server/test/testing/native.ts': "export { NestFactory } from '@nestjs/core';",
+        'apps/server/src/main.ts': "export { NestFactory } from '@nestjs/core';",
+        'apps/server/src/projects/projects.service.spec.ts':
+          "export { DiscoveryService } from '@nestjs/core';\nexport { createAiMock } from '@study/testing';",
+        'apps/server/test/database/db.test.ts': "export { test } from '@study/testing';",
+        'apps/client/src/testing.spec.ts': "export { test } from '@study/testing';"
+      },
+      undefined,
+      true
+    );
+
+    assert.ok(
+      diagnostics.every(({ code }) => code === 'eslint(no-restricted-imports)'),
+      JSON.stringify(diagnostics)
+    );
+    assert.deepStrictEqual(diagnostics.map(({ filename }) => filename.split('/').at(-1)).sort(), [
+      'native.ts',
+      'notes.controller.e2e-spec.ts',
+      'pages.service.spec.ts',
+      'settings.service.spec.ts',
+      'voice.service.spec.ts'
+    ]);
+  }
+);
+
+test.unit.stable(
   'Vitest expectations accept a diagnostic message and reject a third argument',
   async ({ assert: assertions }) => {
     const assert: test.Assert = assertions;

@@ -7,6 +7,20 @@ type LintConfig = NonNullable<UserConfig['lint']>;
 const noServerMocks =
   'Server tests must exercise real application handlers and dependencies without mocking.';
 
+const serverMockImports = [
+  { name: 'node:test', importNames: ['mock'], message: noServerMocks },
+  { name: 'vitest', importNames: ['vi', 'vitest'], message: noServerMocks },
+  { name: 'vite-plus/test', importNames: ['vi', 'vitest'], message: noServerMocks },
+  { name: '@jest/globals', importNames: ['jest'], message: noServerMocks },
+  { name: 'jest-mock', message: noServerMocks }
+];
+
+const nestFactoryImport = {
+  name: '@nestjs/core',
+  importNames: ['NestFactory'],
+  message: 'Server tests create applications with Test.createTestingModule.'
+};
+
 const declarations = [
   'interface',
   'type',
@@ -207,20 +221,37 @@ export const lint = {
         'react/rules-of-hooks': 'off',
         'typescript/array-type': ['error', { default: 'array' }],
         'eslint/no-restricted-properties': ['error', { property: 'mock', message: noServerMocks }],
+        'eslint/no-restricted-imports': ['error', { paths: serverMockImports }],
+        // Constructor injection reads decorator metadata, which needs value imports.
+        'typescript/consistent-type-imports': 'off'
+      }
+    },
+    {
+      files: ['**/apps/server/**/testing/**/*.ts'],
+      rules: {
+        'eslint/no-restricted-imports': [
+          'error',
+          { paths: [...serverMockImports, nestFactoryImport] }
+        ]
+      }
+    },
+    {
+      files: ['**/apps/server/**/*.{spec,e2e-spec}.ts'],
+      rules: {
         'eslint/no-restricted-imports': [
           'error',
           {
             paths: [
-              { name: 'node:test', importNames: ['mock'], message: noServerMocks },
-              { name: 'vitest', importNames: ['vi', 'vitest'], message: noServerMocks },
-              { name: 'vite-plus/test', importNames: ['vi', 'vitest'], message: noServerMocks },
-              { name: '@jest/globals', importNames: ['jest'], message: noServerMocks },
-              { name: 'jest-mock', message: noServerMocks }
+              ...serverMockImports,
+              nestFactoryImport,
+              {
+                name: '@study/testing',
+                importNames: ['test'],
+                message: 'Register NestJS specs directly with vite-plus/test.'
+              }
             ]
           }
-        ],
-        // Constructor injection reads decorator metadata, which needs value imports.
-        'typescript/consistent-type-imports': 'off'
+        ]
       }
     }
   ]
