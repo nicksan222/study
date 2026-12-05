@@ -3,8 +3,8 @@ import type { TestingModule } from '@nestjs/testing';
 import { noteIdSchema } from '@study/contracts';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { TestClock } from '../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { TestClock } from '../../test/testing/test-clock.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
 import type { Transaction } from '../core/database/database.service.ts';

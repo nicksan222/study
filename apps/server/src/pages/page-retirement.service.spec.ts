@@ -3,8 +3,8 @@ import { createBlock } from '@study/contracts';
 import type { Block, CreatePageInput } from '@study/contracts';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { TestClock } from '../../test/testing/create-test-app.ts';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { TestClock } from '../../test/testing/test-clock.ts';
 import { AuthModule } from '../auth/auth.module.ts';
 import { Clock } from '../core/clock/clock.service.ts';
 import { CoreModule } from '../core/core.module.ts';

@@ -25,34 +25,11 @@ import { SPEECH_RECOGNITION } from '../../src/voice/voice.service.ts';
 export { OwnershipService } from '../../src/core/database/ownership.service.ts';
 export { denoisePcm } from '../../src/core/speech/denoise.ts';
 export { speechRecognitionStrategies } from '../../src/voice/strategies/speech-recognition.strategy.ts';
+export { TestClock } from './test-clock.ts';
 
 /** Downloads and verifies `assets` into `root/ready`, as an explicit install would. */
 export function prepareSpeechFixture(root: string, assets: readonly SpeechAsset[]): Promise<void> {
   return new VoiceModels(root, assets).install(new AbortController().signal);
-}
-
-/** A clock that only moves when a test moves it. */
-export class TestClock extends Clock {
-  constructor(private millis = 0) {
-    super();
-  }
-
-  override now(): number {
-    return this.millis;
-  }
-
-  set(millis: number): void {
-    this.millis = millis;
-  }
-
-  adjust(millis: number): void {
-    this.millis += millis;
-  }
-
-  /** The time `millis` before now, for seeding rows that are already old. */
-  ago(millis: number): number {
-    return this.millis - millis;
-  }
 }
 
 export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {
