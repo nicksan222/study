@@ -2,9 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   integrationImportIdSchema,
   integrationImportsInputSchema,
-  previewIntegrationInputSchema,
-  startIntegrationImportSchema,
-  StudyError
+  startIntegrationImportSchema
 } from '@study/contracts';
 import type {
   IntegrationImport,
@@ -17,7 +15,6 @@ import type {
   PreviewIntegrationInput,
   StartIntegrationImportInput
 } from '@study/contracts';
-import { integrationProvider, integrationProviders } from '@study/integrations';
 
 import { Clock } from '../core/clock/clock.service.ts';
 import { DatabaseService } from '../core/database/database.service.ts';
@@ -29,6 +26,7 @@ import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
 import * as featureErrors from './errors.ts';
+import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 import type {
   ImportAttempt,
@@ -93,20 +91,6 @@ function linkedText(note: IntegrationNote, state: IntegrationImport): string {
   return text;
 }
 
-function importPlan(input: PreviewIntegrationInput): IntegrationPlan {
-  const capability = integrationProvider(input.providerId).capabilities.import;
-
-  if (!capability) throw featureErrors.unsupported();
-
-  try {
-    return capability.plan(input);
-  } catch (cause) {
-    if (cause instanceof StudyError) throw cause;
-
-    throw featureErrors.invalidInput('Invalid integration content', { cause });
-  }
-}
-
 function required(state: IntegrationImport | undefined): IntegrationImport {
   if (!state) throw featureErrors.notFound();
 
@@ -123,6 +107,7 @@ export class IntegrationsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: IntegrationsRepository,
+    private readonly planning: IntegrationImportPlanningService,
     private readonly outbox: OutboxService,
     private readonly retirement: WorkflowRetirementService,
     private readonly clock: Clock,
@@ -133,21 +118,16 @@ export class IntegrationsService {
   ) {}
 
   providers(): IntegrationProvider[] {
-    return integrationProviders();
+    return this.planning.providers();
   }
 
   previewImport(input: PreviewIntegrationInput): IntegrationImport {
-    const parsed = previewIntegrationInputSchema.safeParse(input);
-
-    if (!parsed.success)
-      throw featureErrors.invalidInput('Invalid integration import', { cause: parsed.error });
-
-    const plan = importPlan(parsed.data);
+    const { providerId, sourceKey, plan } = this.planning.preview(input);
     const fingerprints = importFingerprints(plan);
     const state: IntegrationImport = {
       id: integrationImportIdSchema.parse(crypto.randomUUID()),
-      providerId: parsed.data.providerId,
-      sourceKey: parsed.data.sourceKey,
+      providerId,
+      sourceKey,
       status: 'preview',
       projectId: null,
       attempt: 0,

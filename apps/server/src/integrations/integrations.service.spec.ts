@@ -14,6 +14,7 @@ import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
+import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 import { IntegrationsService } from './integrations.service.ts';
 
@@ -262,6 +263,7 @@ test('fences settlement from a cancelled attempt after a replacement attempt sta
     providers: [
       IntegrationsService,
       IntegrationsRepository,
+      IntegrationImportPlanningService,
       SourceConversionService,
       { provide: NotesService, useValue: {} },
       { provide: PagesService, useValue: {} },
