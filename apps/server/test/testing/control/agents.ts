@@ -1,0 +1,65 @@
+/** @file Agent definitions as scripted model expectations name them, without application code. */
+import {
+  materialFlashcardsContentInputSchema,
+  materialGenerationPlanInputSchema,
+  materialGenerationPlanSchema,
+  materialNoveltyReviewInputSchema,
+  materialNoveltyReviewSchema,
+  materialStudyNotesSchema,
+  pageTransformOutputSchema,
+  promptInputSchema,
+  questionClassificationSchema,
+  questionInputSchema,
+  titleInputSchema,
+  titledQuizGenerationOutputSchema,
+  writtenExamAgentInputSchema,
+  writtenExamAgentOutputSchema
+} from '@study/contracts';
+import type { MaterialGenerationHistory, MaterialGenerationPlan } from '@study/contracts';
+
+export {
+  duplicateMaterialItems,
+  materialGenerationPrompt,
+  materialNoveltyItems,
+  materialRepairFeedback
+} from '../../../src/materials/decoders/generation-novelty.decoder.ts';
+
+/** Each agent by its id and the schemas its calls cross the provider boundary with. */
+export const agents = {
+  flashcards: {
+    id: 'materials.flashcards',
+    input: promptInputSchema,
+    output: materialFlashcardsContentInputSchema
+  },
+  quiz: { id: 'materials.quiz-titled', input: promptInputSchema, output: titledQuizGenerationOutputSchema },
+  studyNotes: { id: 'materials.study-notes', input: promptInputSchema, output: materialStudyNotesSchema },
+  writtenExam: {
+    id: 'materials.written-exam',
+    input: writtenExamAgentInputSchema,
+    output: writtenExamAgentOutputSchema
+  },
+  generationPlan: {
+    id: 'materials.generation-plan',
+    input: materialGenerationPlanInputSchema,
+    output: materialGenerationPlanSchema
+  },
+  noveltyReview: {
+    id: 'materials.novelty-review',
+    input: materialNoveltyReviewInputSchema,
+    output: materialNoveltyReviewSchema
+  },
+  question: { id: 'notes.question', input: questionInputSchema, output: questionClassificationSchema },
+  sectionTitle: { id: 'notes.section-title', input: titleInputSchema },
+  pageTransform: {
+    id: 'pages.page-transform',
+    input: promptInputSchema,
+    output: pageTransformOutputSchema
+  }
+} as const;
+
+/** The coverage plan scripted generations answer with. */
+export const generationTestPlan: MaterialGenerationPlan = {
+  focus: ['Explore fresh supported learning concepts']
+};
+
+export const emptyGenerationHistory: MaterialGenerationHistory = { items: [], limited: false };
