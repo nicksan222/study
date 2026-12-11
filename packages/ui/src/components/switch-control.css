@@ -1,0 +1,52 @@
+.study-switch-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 2.5rem;
+  height: 1.5rem;
+  flex: none;
+  padding: 0.1875rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--ui-track);
+  cursor: pointer;
+  transition: background-color 140ms ease-out;
+}
+.study-switch-control::before {
+  content: '';
+  position: absolute;
+  inset: -0.625rem -0.25rem;
+}
+.study-switch-control[data-checked] {
+  background: var(--primary);
+}
+.study-switch-thumb {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--theme-white);
+  box-shadow: var(--ui-raised-shadow);
+  transition: transform 120ms ease-out;
+}
+.study-switch-control[data-checked] .study-switch-thumb {
+  background: var(--primary-foreground);
+  transform: translateX(1rem);
+}
+.study-switch-control:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--background),
+    0 0 0 4px var(--primary);
+}
+.study-switch-control[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-switch-control,
+  .study-switch-thumb {
+    transition: none;
+  }
+}

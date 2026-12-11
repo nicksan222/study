@@ -1,0 +1,38 @@
+---
+import { catalogs } from '@study/localization';
+import Logo from './Logo.astro';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const name = catalogs[Astro.props.lang === 'en' ? 'english' : 'italian'].AppName;
+---
+
+<div class="product-frame">
+  <div class="product-chrome" aria-hidden="true"><Logo size={19} />{name}</div>
+  <slot />
+</div>
+
+<style>
+  .product-frame {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--background);
+    box-shadow: 0 2px 4px rgb(31 30 29 / 4%), 0 16px 40px -24px rgb(31 30 29 / 23%);
+  }
+  .product-chrome {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding-inline: 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink);
+    background: var(--sidebar);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+</style>

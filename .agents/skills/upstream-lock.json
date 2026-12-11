@@ -1,0 +1,25 @@
+{
+  "skills": [
+    {
+      "name": "design-taste-frontend",
+      "repository": "https://github.com/Leonxlnx/taste-skill",
+      "revision": "12af471f627f866411b4bd785b19646d3672784c",
+      "path": "skills/taste-skill"
+    },
+    {
+      "name": "react-best-practices",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "revision": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+      "path": "skills/react-best-practices",
+      "adaptations": [
+        "AGENTS.md links to three rule files resolve through the bundled rules/ directory."
+      ]
+    },
+    {
+      "name": "composition-patterns",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "revision": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
+      "path": "skills/composition-patterns"
+    }
+  ]
+}

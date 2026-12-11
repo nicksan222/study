@@ -1,0 +1,234 @@
+.study-toggle-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: 0.5rem;
+  background: var(--ui-neutral-fill);
+}
+.study-toggle {
+  border-radius: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.study-toggle:hover:not([data-pressed]) {
+  color: var(--foreground);
+}
+.study-toggle[data-pressed] {
+  background: var(--ui-raised);
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: var(--ui-raised-shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-toggle {
+    transition: none;
+  }
+}
+.study-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.usage {
+  display: grid;
+  gap: 1rem;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.usage-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.usage-toolbar > .ui-search-field {
+  flex: 1 1 13.75rem;
+}
+.usage-toolbar > .study-select-trigger {
+  width: auto;
+  min-width: 11.25rem;
+  max-width: 100%;
+}
+.usage-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2rem;
+}
+.usage-summary {
+  flex: 0 1 12.5rem;
+  min-width: 0;
+}
+.usage-value {
+  font-size: 2.5rem;
+  line-height: 3rem;
+  font-weight: 600;
+  margin-block: 0 0.5rem;
+}
+.usage-caption {
+  color: var(--contrast-muted-foreground);
+  line-height: 1.25rem;
+}
+/* A result count labels the listing directly beneath it. */
+.usage-count {
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.usage-count + * {
+  margin-top: -0.5rem;
+}
+.usage-note {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.usage-chart {
+  flex: 1 1 22.5rem;
+  min-width: 0;
+  margin: 0;
+}
+.usage-chart figcaption {
+  font-weight: 500;
+  line-height: 1.25rem;
+  padding-bottom: 0.875rem;
+}
+.usage-chart-plot {
+  display: flex;
+  gap: 0.625rem;
+}
+.usage-chart-axis,
+.usage-chart-range {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.6875rem;
+  line-height: 0.75rem;
+}
+.usage-chart-axis {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 7.75rem;
+}
+.usage-chart-axis > span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+.usage-chart-axis > [data-tick='peak'] {
+  top: 0.25rem;
+}
+.usage-chart-axis > [data-tick='half'] {
+  top: 3.875rem;
+}
+.usage-chart-axis > [data-tick='zero'] {
+  top: 7.5rem;
+}
+.usage-chart-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.usage-chart svg {
+  display: block;
+  width: 100%;
+  height: 7.75rem;
+}
+.usage-chart-range {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 0.375rem;
+}
+.usage-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.usage-line {
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.usage-area {
+  fill: var(--accent);
+  opacity: 0.6;
+}
+.usage-point {
+  /* Points stay hoverable for their tooltips without marking the line. */
+  fill: transparent;
+}
+.usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.375rem, 1fr));
+  gap: 1.5rem;
+  margin: 0.75rem 0 0;
+}
+.usage-totals dt {
+  color: var(--contrast-muted-foreground);
+  line-height: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+.usage-totals dd {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 500;
+  margin: 0;
+}
+.usage-table-scroll {
+  overflow-x: auto;
+}
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0 0.25rem;
+}
+.usage-heading h4 {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.usage-table th {
+  font-weight: 400;
+  color: var(--contrast-muted-foreground);
+}
+.usage-table th,
+.usage-table td {
+  padding: 0.75rem 0 0.75rem 0.75rem;
+  line-height: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.usage-table td {
+  font-size: 0.875rem;
+}
+.usage-table th:first-child,
+.usage-table td:first-child {
+  width: 40%;
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.usage-table td:first-child {
+  font-weight: 500;
+}
+.usage-table td:first-child .usage-caption {
+  font-weight: 400;
+}

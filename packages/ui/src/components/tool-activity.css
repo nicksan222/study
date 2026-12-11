@@ -1,0 +1,49 @@
+.ui-tool-activity-detail {
+  min-width: 0;
+}
+.ui-tool-activity-note,
+.ui-tool-activity-detail > p {
+  margin: 0;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+}
+.ui-tool-activity-detail > textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.25rem;
+  resize: vertical;
+  box-sizing: border-box;
+  border: 0;
+  max-height: 15rem;
+  max-width: 100%;
+  overflow: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0.625rem;
+  border-radius: var(--control-radius);
+  background: var(--muted);
+  color: var(--foreground);
+  font: 0.6875rem/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.ui-tool-activity-detail > textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.ui-tool-activity-detail > .ui-tool-activity-notice {
+  margin-block-start: 0.375rem;
+}
+.ui-tool-activity-name {
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.ui-tool-activity-metadata {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}

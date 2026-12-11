@@ -1,0 +1,265 @@
+import { catalogs } from '@study/localization';
+import { defaultQuizSettings, Language } from '@study/server/api';
+
+import { test } from './harness/index.ts';
+import type { BrowserFixtures } from './harness/index.ts';
+
+test.use({ video: { mode: 'on', size: { width: 1440, height: 900 } } });
+
+const copy = catalogs.english;
+
+async function checkFeedbackTiming(
+  {
+    page,
+    rpc,
+    expect,
+    expectScreenshot,
+    expectAccessibility,
+    setDevice
+  }: Pick<
+    BrowserFixtures,
+    'page' | 'rpc' | 'expect' | 'expectScreenshot' | 'expectAccessibility' | 'setDevice'
+  >,
+  timing: 'end' | 'immediate'
+) {
+  await page.goto('/notes');
+  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: copy.Settings });
+
+  await dialog.getByRole('button', { name: copy.SettingsQuizzes, exact: true }).click();
+  const feedback = dialog.getByRole('combobox', {
+    name: copy.PracticeFeedbackTiming,
+    exact: true
+  });
+
+  await expect(feedback).toHaveText(copy.PracticeFeedbackAtEnd);
+
+  if (timing === 'immediate') {
+    await feedback.click();
+    await page.getByRole('option', { name: copy.PracticeFeedbackImmediately, exact: true }).click();
+    await expect(feedback).toHaveText(copy.PracticeFeedbackImmediately);
+    await expect(feedback).toBeEnabled();
+  }
+
+  await expectScreenshot('feedback-setting', {
+    ready: () => expect(feedback).toBeEnabled()
+  });
+  await page.reload();
+  const preferences = await rpc.client.settings.quizSettings({});
+
+  expect(preferences.feedbackTiming).toBe(timing);
+  await rpc.client.settings.saveQuizSettings({ ...preferences, shuffleChoices: false });
+  const material = await rpc.client.materials.create({
+    title: 'Practice feedback',
+    content: {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'true_false',
+          prompt: 'Two is prime.',
+          isTrue: true,
+          explanation: 'Two has exactly two divisors.'
+        },
+        {
+          kind: 'true_false',
+          prompt: 'Four is prime.',
+          isTrue: false,
+          explanation: 'Four has three divisors.'
+        }
+      ]
+    }
+  });
+
+  await page.goto(`/practice/${material.id}`);
+  await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();
+  await page.getByRole('radio', { name: copy.PracticeTrue, exact: false }).check();
+  await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
+
+  if (timing === 'immediate') {
+    await expect(page.getByRole('status').filter({ hasText: copy.VerdictCorrect })).toHaveText(
+      copy.VerdictCorrect
+    );
+    await expect(
+      page.getByRole('radio', {
+        name: `${copy.PracticeTrue} ${copy.RightAnswer}`,
+        exact: true
+      })
+    ).toBeDisabled();
+    await expect(page.getByText('Two has exactly two divisors.', { exact: true })).toBeVisible();
+    await expectScreenshot('immediate-correct', {
+      ready: () =>
+        expect(page.locator('.study-practice-choice[data-tone="correct"]')).toHaveCount(1)
+    });
+    await expectAccessibility('immediate-feedback');
+    await page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true }).click();
+  } else {
+    await expect(page.getByText(copy.VerdictCorrect, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true }).click();
+  }
+
+  await expect(page.getByRole('heading', { name: 'Four is prime.' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Four is prime.' })).toBeVisible();
+  // Changing the preference must not change this attempt's captured mode.
+  await rpc.client.settings.saveQuizSettings({
+    ...defaultQuizSettings,
+    feedbackTiming: timing === 'end' ? 'immediate' : 'end'
+  });
+  await page.getByRole('radio', { name: copy.PracticeTrue, exact: false }).check();
+  await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
+
+  if (timing === 'immediate') {
+    await expect(page.getByRole('status').filter({ hasText: copy.VerdictIncorrect })).toHaveText(
+      copy.VerdictIncorrect
+    );
+    await expect(
+      page.getByRole('radio', { name: `${copy.PracticeTrue} ${copy.YourAnswer}`, exact: true })
+    ).toBeChecked();
+    await expect(
+      page.getByRole('radio', {
+        name: `${copy.PracticeFalse} ${copy.RightAnswer}`,
+        exact: true
+      })
+    ).toBeDisabled();
+    await expect(page.getByText('Four has three divisors.', { exact: true })).toBeVisible();
+    const actions = page.getByRole('button', { name: copy.PracticeActions, exact: true });
+
+    await expect(actions).toHaveAttribute('aria-expanded', 'true');
+    await actions.click();
+    await expect(actions).toHaveAttribute('aria-expanded', 'false');
+    await expectScreenshot('immediate-incorrect', {
+      ready: () =>
+        expect(page.locator('.study-practice-choice[data-tone="incorrect"]')).toHaveCount(1)
+    });
+    await expectAccessibility('incorrect-feedback');
+    await page.setViewportSize({ width: 2560, height: 1440 });
+    await expect(actions).toHaveAttribute('aria-expanded', 'false');
+    await actions.click();
+    await expect(actions).toHaveAttribute('aria-expanded', 'true');
+    await setDevice('desktop');
+    await page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true }).click();
+  } else {
+    await expect(page.getByText(copy.VerdictIncorrect, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true }).click();
+  }
+
+  await page.getByRole('button', { name: copy.PracticeFinishQuiz, exact: true }).click();
+  await expect(page.getByText(/^50%/)).toBeVisible();
+}
+
+test('Practice end feedback persists and controls answer verdicts', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot,
+  expectAccessibility,
+  setDevice
+}) => {
+  await checkFeedbackTiming(
+    { page, rpc, expect, expectScreenshot, expectAccessibility, setDevice },
+    'end'
+  );
+  await expectScreenshot('completed-feedback', {
+    ready: () => expect(page.getByText(/^50%/)).toBeVisible()
+  });
+});
+
+test('Practice immediate feedback persists and controls answer verdicts', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot,
+  expectAccessibility,
+  setDevice
+}) => {
+  await checkFeedbackTiming(
+    { page, rpc, expect, expectScreenshot, expectAccessibility, setDevice },
+    'immediate'
+  );
+  await expectScreenshot('completed-feedback', {
+    ready: () => expect(page.getByText(/^50%/)).toBeVisible()
+  });
+  const italian = catalogs.italian;
+  const settings = await rpc.client.settings.appSettings({});
+
+  await rpc.client.settings.saveAppSettings({ ...settings, language: Language.ITALIAN });
+  await page.reload();
+  await page.getByRole('button', { name: italian.Settings, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: italian.Settings });
+
+  await dialog.getByRole('button', { name: italian.SettingsQuizzes, exact: true }).click();
+  await page.setViewportSize({ width: 800, height: 900 });
+  const feedback = dialog.getByRole('combobox', {
+    name: italian.PracticeFeedbackTiming,
+    exact: true
+  });
+
+  await expect(feedback).toHaveText(italian.PracticeFeedbackAtEnd);
+  await expect(feedback).toBeEnabled();
+  await feedback.focus();
+  await feedback.press('Enter');
+  await page
+    .getByRole('option', { name: italian.PracticeFeedbackImmediately, exact: true })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(feedback).toHaveText(italian.PracticeFeedbackImmediately);
+  await expect(feedback).toBeEnabled();
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  // The dialog fits at 800 wide; the capture uses the nearest device.
+  await setDevice('tablet');
+  await expectScreenshot('feedback-setting', {
+    ready: () => expect(feedback).toHaveText(italian.PracticeFeedbackImmediately)
+  });
+  await expectAccessibility('italian-feedback-setting');
+});
+
+test('Practice feedback preserves question and control geometry', async ({
+  page,
+  rpc,
+  expect,
+  expectScreenshot
+}) => {
+  await rpc.client.settings.saveQuizSettings({
+    ...defaultQuizSettings,
+    feedbackTiming: 'immediate',
+    shuffleChoices: false
+  });
+  const material = await rpc.client.materials.create({
+    title: 'Stable practice',
+    content: {
+      kind: 'quiz',
+      questions: [
+        {
+          kind: 'true_false',
+          prompt: 'The cell membrane regulates what enters and leaves the cell.',
+          isTrue: true,
+          explanation: 'A selectively permeable membrane controls the passage of substances.'
+        }
+      ]
+    }
+  });
+
+  await page.goto(`/practice/${material.id}`);
+  await page.getByRole('button', { name: copy.PracticeStartQuiz }).click();
+  await page.getByRole('radio', { name: copy.PracticeTrue, exact: false }).check();
+  const elements = page
+    .locator('.study-practice-active')
+    .locator(
+      '.study-practice-prompt, .study-practice-answers, .study-practice-choice, .study-practice-stage-footer > button'
+    );
+  const before = await Promise.all((await elements.all()).map((element) => element.boundingBox()));
+
+  await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true })
+  ).toBeEnabled();
+  const after = await Promise.all((await elements.all()).map((element) => element.boundingBox()));
+
+  expect(after).toEqual(before);
+  await expectScreenshot('stable-feedback', {
+    ready: () =>
+      expect(
+        page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true })
+      ).toBeEnabled()
+  });
+});

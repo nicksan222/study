@@ -1,0 +1,8 @@
+import { Injectable } from '@nestjs/common';
+
+/**
+ * <%= classify(name) %> rows. Every method takes the caller's `Transaction` (a type import from
+ * `#core/database/database.service`) as its first argument and runs inside it.
+ */
+@Injectable()
+export class <%= classify(name) %>Repository {}

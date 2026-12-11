@@ -1,0 +1,23 @@
+---
+import notebook from '#landing/assets/study-notebook.webp';
+import Icon from '../Icon.astro';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const c = t(Astro.props.lang).home;
+---
+
+<section class="hero frame" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <h1 id="hero-title">{c.title[0]} <em>{c.title[1]}</em></h1>
+    <p class="hero-lead">{c.lead}</p>
+    <div class="hero-actions">
+      <a class="saas-primary" href="#download">{c.download}<Icon name="arrow-right" size={17} /></a>
+      <a class="saas-secondary" href="#product">{c.explore}</a>
+    </div>
+    <p class="hero-platforms">{c.platforms}</p>
+  </div>
+  <img class="hero-illustration" src={notebook.src} width={notebook.width} height={notebook.height} alt="" fetchpriority="high" />
+</section>

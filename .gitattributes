@@ -1,0 +1,5 @@
+# Screenshot baselines live in Git LFS so clones and history stay small.
+apps/client/test/e2e/baselines/**/*.png filter=lfs diff=lfs merge=lfs -text
+
+# Drizzle hashes migration file bytes on every platform.
+apps/server/drizzle/**/migration.sql text eol=lf

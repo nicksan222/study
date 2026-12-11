@@ -1,0 +1,147 @@
+:root {
+  --app-scrollbar-width: 6px;
+  --appearance-contrast-base: 100%;
+  --appearance-contrast-boost: 0%;
+  --appearance-contrast-border-boost: 0%;
+  --appearance-contrast-target: var(--theme-black);
+  --app-scrollbar-thumb: var(--scrollbar-thumb-light);
+  --app-scrollbar-thumb-hover: var(--scrollbar-thumb-hover-light);
+  /*
+   * Compact UI geometry. Keep these values semantic so sidebar, palette,
+   * tooltip, and toolbar controls cannot quietly drift apart.
+   */
+  --sidebar-content-inset: 0.5rem;
+  --sidebar-icon-color: color-mix(
+    in srgb,
+    var(--contrast-sidebar-muted-foreground) 85%,
+    var(--sidebar)
+  );
+  --glass-blur: 12px;
+  --glass-opacity: 80%;
+  --ui-animation-duration: 150ms;
+  --ui-control-border: color-mix(in srgb, var(--contrast-input) 45%, var(--background));
+  --ui-surface-border: color-mix(in srgb, var(--contrast-border) 60%, var(--background));
+  --ui-divider-border: color-mix(in srgb, var(--contrast-border) 45%, var(--background));
+  --ui-field-border: var(--input);
+  --ui-field-border-hover: color-mix(in srgb, var(--foreground) 32%, var(--background));
+  --ui-focus-ring: color-mix(in srgb, var(--primary) 22%, transparent);
+  --ui-invalid-ring: color-mix(in srgb, var(--destructive) 20%, transparent);
+  --ui-neutral-fill: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --ui-neutral-fill-strong: color-mix(in srgb, var(--foreground) 11%, var(--background));
+  --ui-track: color-mix(in srgb, var(--foreground) 18%, var(--background));
+  --ui-raised: var(--theme-white);
+  --ui-raised-shadow:
+    0 1px 2px color-mix(in srgb, var(--theme-black) 10%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--theme-black) 5%, transparent);
+  --glass-saturation: 1.14;
+  --desktop-window-right-resize-inset: 0px;
+  --workspace-topbar-height: 48px;
+  @variant dark {
+    --appearance-contrast-target: var(--theme-white);
+    --app-scrollbar-thumb: var(--scrollbar-thumb-dark);
+    --app-scrollbar-thumb-hover: var(--scrollbar-thumb-hover-dark);
+    --glass-blur: 16px;
+    --glass-saturation: 1.08;
+    --ui-field-border: color-mix(in srgb, var(--foreground) 16%, var(--background));
+    --ui-field-border-hover: color-mix(in srgb, var(--foreground) 30%, var(--background));
+    --ui-focus-ring: color-mix(in srgb, var(--primary) 38%, transparent);
+    --ui-neutral-fill: color-mix(in srgb, var(--foreground) 8%, var(--background));
+    --ui-neutral-fill-strong: color-mix(in srgb, var(--foreground) 14%, var(--background));
+    --ui-track: color-mix(in srgb, var(--foreground) 22%, var(--background));
+    --ui-raised: color-mix(in srgb, var(--foreground) 16%, var(--background));
+    --ui-raised-shadow:
+      0 1px 2px color-mix(in srgb, var(--theme-black) 35%, transparent),
+      0 0 0 1px color-mix(in srgb, var(--theme-white) 6%, transparent);
+  }
+}
+
+/* Compute contrast from the current semantic color palette. */
+:root {
+  --contrast-input: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--input) var(--appearance-contrast-base), transparent),
+    var(--foreground) var(--appearance-contrast-border-boost)
+  );
+  --contrast-border: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--border) var(--appearance-contrast-base), transparent),
+    var(--foreground) var(--appearance-contrast-border-boost)
+  );
+  --contrast-foreground: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--foreground) var(--appearance-contrast-base), var(--background)),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-muted-foreground: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--muted-foreground) 60%, var(--foreground))
+        var(--appearance-contrast-base),
+      var(--background)
+    ),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-placeholder: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--placeholder) 60%, var(--foreground)) var(--appearance-contrast-base),
+      var(--background)
+    ),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-secondary-label: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--secondary-label) 60%, var(--foreground))
+        var(--appearance-contrast-base),
+      var(--background)
+    ),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-popover-foreground: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--popover-foreground) var(--appearance-contrast-base), var(--popover)),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-accent-foreground: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--accent-foreground) var(--appearance-contrast-base), var(--accent)),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-secondary-foreground: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      var(--secondary-foreground) var(--appearance-contrast-base),
+      var(--secondary)
+    ),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-sidebar-foreground: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--sidebar-foreground) var(--appearance-contrast-base), var(--sidebar)),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-sidebar-muted-foreground: color-mix(
+    in oklab,
+    color-mix(
+      in oklab,
+      color-mix(in oklab, var(--sidebar-muted-foreground) 60%, var(--sidebar-foreground))
+        var(--appearance-contrast-base),
+      var(--sidebar)
+    ),
+    var(--appearance-contrast-target) var(--appearance-contrast-boost)
+  );
+  --contrast-sidebar-border: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--sidebar-border) var(--appearance-contrast-base), transparent),
+    var(--sidebar-foreground) var(--appearance-contrast-border-boost)
+  );
+}
+
+[data-study-ui-portal] {
+  font-family: var(--font-sans);
+}

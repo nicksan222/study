@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "types": ["bun", "vite-plus/test/globals"]
+  },
+  "include": [
+    "../../packages/localization/test/api.types.ts",
+    "../../apps/server/src/**/*.ts",
+    "../../apps/server/test/app.spec.ts",
+    "../../apps/server/test/database/**/*.ts",
+    "../../apps/server/test/testing/create-test-app.ts",
+    "../../apps/server/test/testing/control/*.ts",
+    "../../apps/server/test/testing/support/**/*.ts",
+    "../../apps/server/test/testing/reflect.ts"
+  ]
+}

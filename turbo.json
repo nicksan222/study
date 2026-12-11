@@ -1,0 +1,294 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "cacheDir": ".turbo/cache",
+  "globalDependencies": [
+    "*",
+    ".cargo/**",
+    ".github/**",
+    ".devcontainer/**",
+    ".agents/**",
+    "tooling/**",
+    "apps/landing/**",
+    "apps/server/test/testing/support/**",
+    "!**/.turbo/**",
+    "!**/node_modules/**",
+    "!**/dist/**",
+    "!**/.astro/**",
+    "!**/.tanstack/**",
+    "!**/test-results/**"
+  ],
+  "globalEnv": ["CI", "NODE_ENV", "STUDY_*", "VITE_*", "CARGO_*", "RUST*", "BUN_*"],
+  "tasks": {
+    "check": {
+      "dependsOn": ["test", "typecheck", "//#check:global", "//#check:landing"],
+      "cache": false
+    },
+    "//#check:global": {
+      "dependsOn": ["//#check-shell", "//#lint:repo", "//#fallow:repo", "//#gen:theme:check"],
+      "cache": false,
+      "inputs": ["package.json", "tooling/oxc-config/**", "tooling/fallow.jsonc"]
+    },
+    "//#check:landing": {
+      "cache": false,
+      "inputs": [
+        "apps/landing/src/**",
+        "apps/landing/public/**",
+        "apps/landing/*.json",
+        "apps/landing/*.mjs",
+        "apps/landing/bun.lock"
+      ],
+      "envMode": "loose"
+    },
+    "test": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "@study/tooling#check": {
+      "dependsOn": [
+        "test:vitest",
+        "test:python",
+        "typecheck",
+        "//#check:global",
+        "//#check:landing"
+      ],
+      "cache": false
+    },
+    "@study/client#check": {
+      "dependsOn": ["test", "typecheck", "e2e", "//#check:global", "//#check:landing"],
+      "cache": false
+    },
+    "@study/server#check": {
+      "dependsOn": [
+        "test",
+        "test:database",
+        "gen:check",
+        "typecheck",
+        "integrations",
+        "//#check:global",
+        "//#check:landing"
+      ],
+      "cache": false
+    },
+    "@study/desktop#check": {
+      "dependsOn": [
+        "//#check:global",
+        "//#check:landing",
+        "//#runtime:smoke",
+        "fmt:check",
+        "lint",
+        "deny",
+        "test",
+        "docs"
+      ],
+      "cache": false,
+      "envMode": "loose"
+    },
+    "test:database": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "@study/server#typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/tooling/typescript/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
+      ]
+    },
+    "@study/client#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!src/routeTree.gen.ts",
+        "$TURBO_ROOT$/packages/**",
+        "!$TURBO_ROOT$/packages/**/.turbo/**"
+      ],
+      "outputs": ["src/routeTree.gen.ts"]
+    },
+    "build": {
+      "dependsOn": ["^build", "typecheck"],
+      "outputs": ["dist/**"]
+    },
+    "@study/client#build": {
+      "dependsOn": ["^build", "typecheck", "@study/tooling#typecheck"],
+      "inputs": ["$TURBO_DEFAULT$", "!src/routeTree.gen.ts"],
+      "outputs": ["dist/**"]
+    },
+    "e2e": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "envMode": "loose"
+    },
+    "integrations": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "gen:check": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "@study/localization#test": {
+      "dependsOn": ["^typecheck"],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
+    "@study/theme#test": {
+      "dependsOn": ["^typecheck"],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
+    "@study/ui#test": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/client/vite.config.ts",
+        "$TURBO_ROOT$/apps/client/src/test/**",
+        "$TURBO_ROOT$/tooling/scripts/development/rpc-proxy.ts"
+      ],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
+    "@study/client#test": {
+      "dependsOn": ["^typecheck"],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
+    "@study/tooling#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/client/vite.config.ts",
+        "$TURBO_ROOT$/apps/client/test/e2e/**"
+      ]
+    },
+    "@study/tooling#test": {
+      "cache": false,
+      "envMode": "loose",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/src/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/permissions/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/capabilities/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/tests/**"
+      ]
+    },
+    "@study/tooling#test:vitest": {
+      "cache": false,
+      "envMode": "loose",
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/src/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/permissions/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/capabilities/**",
+        "$TURBO_ROOT$/apps/desktop/src-tauri/tests/**"
+      ]
+    },
+    "@study/tooling#test:python": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "fmt:check": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "lint": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "deny": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "docs": {
+      "cache": false,
+      "envMode": "loose"
+    },
+    "//#lint:repo": {
+      "inputs": ["package.json", "vite.config.ts", "tooling/oxc-config/**", "tooling/fallow.jsonc"],
+      "cache": false
+    },
+    "//#fallow:repo": {
+      "inputs": ["package.json", "vite.config.ts", "tooling/oxc-config/**", "tooling/fallow.jsonc"],
+      "cache": false
+    },
+    "//#check-shell": {
+      "inputs": ["tooling/scripts/**/*.sh"],
+      "cache": false
+    },
+    "//#check:native": {
+      "dependsOn": [
+        "//#runtime:smoke",
+        "@study/desktop#fmt:check",
+        "@study/desktop#lint",
+        "@study/desktop#deny",
+        "@study/desktop#test",
+        "@study/desktop#docs"
+      ],
+      "cache": false
+    },
+    "//#check:types": {
+      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "cache": false
+    },
+    "//#check:shared": {
+      "dependsOn": [
+        "@study/localization#test",
+        "@study/theme#test",
+        "@study/ui#test",
+        "@study/tooling#test:python"
+      ],
+      "cache": false
+    },
+    "//#desktop:runtime": {
+      "cache": false,
+      "envMode": "loose",
+      "inputs": [
+        "package.json",
+        "bun.lock",
+        "apps/*/package.json",
+        "packages/*/package.json",
+        "tooling/package.json",
+        "tooling/scripts/release/prepare-runtime.ts",
+        "apps/server/src/**",
+        "apps/server/drizzle/**",
+        "packages/localization/src/**",
+        "packages/theme/src/**"
+      ]
+    },
+    "//#runtime:smoke": {
+      "dependsOn": ["//#desktop:runtime"],
+      "cache": false,
+      "envMode": "loose",
+      "inputs": [
+        "tooling/scripts/release/smoke_runtime.py",
+        "tooling/scripts/release/probe-runtime.ts"
+      ]
+    },
+    "//#gen:theme:check": {
+      "cache": false,
+      "inputs": ["packages/theme/src/**", "tooling/scripts/development/generate-theme-css.ts"]
+    },
+    "//#check:generated": {
+      "dependsOn": ["//#gen:theme:check", "@study/server#gen:check"],
+      "cache": false
+    },
+    "//#check:hygiene": {
+      "dependsOn": ["//#check:global", "//#check:generated"],
+      "cache": false
+    },
+    "//#check:database": {
+      "dependsOn": ["@study/server#test:database"],
+      "cache": false
+    }
+  },
+  "futureFlags": {
+    "affectedUsingTaskInputs": true
+  }
+}

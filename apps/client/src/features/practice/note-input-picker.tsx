@@ -1,0 +1,125 @@
+import { NoteIcon } from '@study/icons';
+import type { ContentInput, NoteId, ProjectId } from '@study/server/api';
+import { ErrorState, Loading, RetryButton, Settings, useNowMinute } from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
+
+import { orpc } from '#client/lib/api/index.ts';
+import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
+import { useI18n } from '#client/lib/i18n.tsx';
+
+import { useRecoveringNoteList } from '../note-workspace/note-reads';
+import { matchesSourceQuery, useSourceAge } from './source-row-details';
+
+type NoteInput = Extract<ContentInput, { kind: 'note' }>;
+
+export function NoteInputPicker({
+  project,
+  query,
+  inputs,
+  onChange,
+  disabled,
+  onCapturePending
+}: {
+  project: ProjectId;
+  query: string;
+  inputs: ContentInput[];
+  onChange: Dispatch<SetStateAction<ContentInput[]>>;
+  disabled: boolean;
+  onCapturePending: (pending: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const age = useSourceAge(useNowMinute());
+  const { captures, capture, change } = useNoteCapture(project, onChange, onCapturePending);
+  const { state: notes, pagination: window } = useRecoveringNoteList(project);
+
+  const visible = (notes.data?.items ?? []).filter((note) =>
+    matchesSourceQuery(note.title || t('NoteUntitled'), query)
+  );
+
+  return (
+    <Settings.Section title={t('Notes')}>
+      {notes.isPending && <Loading label={t('LoadingStudy')} layout="panel" />}
+      {notes.isError && (
+        <ErrorState
+          layout="inline"
+          title={t('QuizInputsError')}
+          action={<RetryButton label={t('Retry')} onClick={() => void notes.refetch()} />}
+        />
+      )}
+      {capture.isError && <ErrorState layout="inline" title={t('QuizInputsError')} />}
+      <Settings.Group>
+        {visible.map((note) => {
+          const captured = captures.get(note.id);
+          const selected =
+            !!captured &&
+            inputs.some((input) => input.kind === 'note' && input.contextId === captured.contextId);
+
+          const title = note.title || t('NoteUntitled');
+
+          return (
+            <Settings.ToggleRow
+              key={String(note.id)}
+              icon={<NoteIcon />}
+              title={title}
+              description={age(note.updatedAt, 'PracticeSourceEdited', 'PracticeSourceEditedNow')}
+              checked={selected}
+              disabled={disabled || capture.isPending || (!selected && inputs.length >= 20)}
+              onCheckedChange={(checked) => change(note.id, checked, captured)}
+            />
+          );
+        })}
+      </Settings.Group>
+      {notes.isSuccess && !visible.length && (
+        <Settings.Feedback>
+          {t(notes.data?.items.length ? 'PracticeSourcesNoMatch' : 'PagesNoNotes')}
+        </Settings.Feedback>
+      )}
+      <CursorWindowActions
+        {...window}
+        hasMore={!!notes.data?.next}
+        pending={notes.isFetching}
+        more={() => window.more(notes.data?.next)}
+      />
+    </Settings.Section>
+  );
+}
+
+function useNoteCapture(
+  project: ProjectId,
+  onChange: Dispatch<SetStateAction<ContentInput[]>>,
+  onCapturePending: (pending: boolean) => void
+) {
+  const [captures, setCaptures] = useState<ReadonlyMap<NoteId, NoteInput>>(() => new Map());
+  const capture = useMutation({
+    mutationFn: async (noteId: NoteId) => {
+      const input = await orpc.notes.captureStudyEvidence.call({ noteId, projectId: project });
+
+      setCaptures((previous) => new Map(previous).set(noteId, input));
+      onChange((previous) => [...previous, input]);
+
+      return input;
+    }
+  });
+
+  function captureNote(noteId: NoteId) {
+    onCapturePending(true);
+    void capture
+      .mutateAsync(noteId)
+      .catch(() => undefined)
+      .finally(() => onCapturePending(false));
+  }
+
+  function change(noteId: NoteId, checked: boolean, captured?: NoteInput) {
+    if (!checked && captured) {
+      onChange((previous) =>
+        previous.filter((input) => input.kind !== 'note' || input.contextId !== captured.contextId)
+      );
+    } else if (checked && captured) {
+      onChange((previous) => (previous.length < 20 ? [...previous, captured] : previous));
+    } else if (checked) captureNote(noteId);
+  }
+
+  return { captures, capture, change };
+}

@@ -1,0 +1,58 @@
+---
+title: Flashcard
+headline: Trasforma il tuo materiale di studio in flashcard.
+description: Genera carte dalle fonti selezionate, scopri le risposte e valuta quanto ricordi.
+section: practice
+order: 2
+stage:
+  example: flashcards
+---
+
+import DocStep from '../../../components/DocStep.astro';
+
+Le flashcard ti aiutano a ricordare idee tratte da note, materiali e [appunti di studio](../pages/).
+
+<DocStep number={1} example="flashcards">
+<header slot="intro">
+
+## Crea un insieme
+
+Scegli il materiale che vuoi ricordare.
+
+</header>
+
+Apri **Esercitazioni**, scegli **Genera esercizi** e seleziona **Flashcard**. In **Fonti**, scegli fino a 20 elementi e aggiungi un argomento facoltativo. La generazione usa la tua connessione a ChatGPT e salva il risultato.
+
+Puoi creare più insiemi con fonti o istruzioni diverse. Ogni mazzo usa il contenuto delle fonti selezionate al momento della generazione.
+
+</DocStep>
+
+<DocStep number={2} example="flashcards">
+<header slot="intro">
+
+## Ripassa
+
+Prova a ricordare la risposta prima di mostrarla, poi valuta quanto bene la ricordavi.
+
+</header>
+
+Apri l'insieme salvato. Prova a ricordare la risposta prima di mostrarla con **Mostra risposta** o Spazio. Poi valuta quanto ricordavi: **Di nuovo**, **Difficile**, **Bene** o **Facile**. I tasti da 1 a 4 scelgono le stesse valutazioni dopo che la risposta è visibile.
+
+Quando ripassi in una materia, Study carica le carte in scadenza per quell'insieme. Quando non ce ne sono, puoi scegliere **Ripeti le flashcard** per rivederle tutte.
+
+</DocStep>
+
+<DocStep number={3} example="page">
+<header slot="intro">
+
+## Mantieni utile il materiale
+
+Rivedi il materiale di partenza quando una scheda richiede più contesto.
+
+</header>
+
+Rivedi il materiale di partenza e genera un nuovo mazzo quando vuoi riportare le modifiche nelle carte. Archivia gli insiemi che non usi più; dall'archivio puoi vederne l'anteprima e ripristinarli.
+
+Per applicare le stesse idee con delle domande, prova gli [esercizi](../practice/).
+
+</DocStep>

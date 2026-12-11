@@ -1,0 +1,203 @@
+@import './components/practice.css';
+@import './components/onboarding.css';
+@import './components/workspace-desk.css';
+@import './components/chat.css';
+@import './components/assistant.css';
+@import './components/notebook-editor.css';
+@import './components/citation.css';
+@import './components/rich-note.css';
+@import './components/writing-surface.css';
+@import './components/material-library.css';
+@import './note-workspace.css';
+@import 'tailwindcss';
+@import './theme.css';
+@import './utility-theme.css';
+@import './component-tokens.css';
+@import './components/shell.css';
+@import './components/composer.css';
+@import './components/attachment-preview.css';
+@import './components/workspace.css';
+@import './components/error-state.css';
+@import './components/run-steps.css';
+@import './components/state-message.css';
+@import './components/generation-preview.css';
+@import './components/search-field.css';
+@import './components/sidebar.css';
+@import './components/identity.css';
+@import './components/list.css';
+@import './components/loading.css';
+@import './components/menu.css';
+@import './components/settings.css';
+@import './components/danger-dialog.css';
+@import './components/toast.css';
+@import './components/switch-control.css';
+@import './components/ai-button.css';
+@import './components/usage.css';
+@source "./";
+@source "../../../apps/client/src";
+
+@custom-variant dark (&:is(.dark, .dark *));
+@custom-variant light (&:not(.dark, .dark *));
+
+/* Secondary hovering pointers reveal sidebar actions on touch-primary devices. */
+@custom-variant any-hover {
+  @media (any-hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* The app's 2px outlines stay inside controls at clipped and scrollport edges. */
+  *,
+  ::before,
+  ::after {
+    outline-offset: -2px;
+  }
+  :where([data-slot='menu-popup']):focus,
+  :where([data-slot='menu-popup']):focus-visible {
+    @apply outline-none ring-0;
+  }
+  html,
+  body {
+    background-color: var(--app-chrome-background);
+  }
+  body {
+    @apply text-foreground relative;
+  }
+}
+
+body {
+  /* Reference the theme token (not a literal stack) so the Settings ->
+     Appearance runtime override of --font-sans reaches all interface text. */
+  font-family: var(--font-sans);
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  /* Root zoom already scales the viewport-backed percentage height. */
+  min-height: 100%;
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  overflow: hidden;
+}
+
+#root {
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: hidden;
+  overscroll-behavior-y: none;
+  padding-top: max(env(safe-area-inset-top), 0px);
+  padding-right: var(--desktop-window-right-resize-inset);
+}
+
+/* App-chrome grain. Baked into each surface's own background (behind
+   content) rather than a fixed overlay on top: a full-viewport overlay
+   forces the compositor to re-blend every frame any animation produces,
+   which multiplied idle GPU cost. The overlay's 0.035 opacity lives in the
+   SVG rect instead. Surfaces that float over the body must repeat the
+   --surface-grain background, or they stand out against the body. */
+body {
+  background-image: var(--surface-grain);
+  background-repeat: repeat;
+  background-size: var(--surface-grain-size);
+}
+
+pre,
+code {
+  font-family: var(--font-mono);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: var(--app-scrollbar-width);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--app-scrollbar-thumb-hover);
+}
+
+/* ---------------------------------------------------------------------------
+   Latch additions
+   --------------------------------------------------------------------------- */
+
+/* Respect the OS reduced-motion preference everywhere (SPEC §9.5). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+[data-slot='dialog-popup'],
+[data-slot='dialog-backdrop'],
+.study-menu-popup,
+.study-combobox-popup,
+[data-slot='tooltip-popup'] {
+  transition-duration: var(--ui-animation-duration);
+}
+
+::view-transition-old(root) {
+  animation: study-view-fade-out calc(var(--ui-animation-duration) * 0.6) ease-out both;
+}
+
+::view-transition-new(root) {
+  animation: study-view-fade-in var(--ui-animation-duration) ease-out both;
+}
+
+@keyframes study-view-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes study-view-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+.ui-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  letter-spacing: -0.035em;
+  font-size: 1.125rem;
+  font-weight: 600;
+}

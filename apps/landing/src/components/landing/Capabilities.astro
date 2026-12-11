@@ -1,0 +1,27 @@
+---
+import mountain from '#landing/assets/field-summaries.webp';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props {
+  lang: Lang;
+}
+
+const { guide, product } = t(Astro.props.lang).home;
+---
+
+<section class="study-guide frame" id="product" aria-label={product}>
+  <div class="guide-gather">
+    <h2>{guide.gather.title}</h2>
+    <p><span id="notes"><span id="dictation">{guide.gather.notes}</span></span> <span id="materials"><span id="subjects">{guide.gather.materials}</span></span></p>
+  </div>
+  <img src={mountain.src} width={mountain.width} height={mountain.height} alt="" loading="lazy" decoding="async" />
+  <div class="guide-connect">
+    <h2>{guide.connect.title}</h2>
+    <p><span id="search"><span id="answers">{guide.connect.search}</span></span> <span id="summaries">{guide.connect.summaries}</span></p>
+  </div>
+  <div class="guide-practice">
+    <h2>{guide.practice.title}</h2>
+    <p><span id="flashcards">{guide.practice.flashcards}</span> <span id="quizzes"><span id="written-exams">{guide.practice.quizzes}</span></span></p>
+  </div>
+</section>

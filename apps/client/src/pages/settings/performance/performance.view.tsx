@@ -1,0 +1,62 @@
+import { RetryButton, Loading, Settings } from '@study/ui';
+
+import { useI18n } from '#client/lib/i18n.tsx';
+
+import type { usePerformanceSettings } from './use-performance';
+
+export function PerformanceSettingsView({
+  model
+}: {
+  model: ReturnType<typeof usePerformanceSettings>;
+}) {
+  const { t } = useI18n();
+  const rows = [
+    {
+      key: 'active',
+      title: 'PerformanceSettingsParallel',
+      description: 'PerformanceSettingsParallelDescription',
+      validation: 'PerformanceSettingsParallelValidation'
+    },
+    {
+      key: 'queued',
+      title: 'PerformanceSettingsQueue',
+      description: 'PerformanceSettingsQueueDescription',
+      validation: 'PerformanceSettingsQueueValidation'
+    }
+  ] as const;
+
+  return (
+    <Settings.Section title={t('PerformanceSettingsTitle')} busy={model.pending}>
+      {model.error && (
+        <Settings.Status
+          action={
+            <RetryButton variant="outline" size="sm" onClick={model.retry} label={t('Retry')} />
+          }
+        >
+          {t('PerformanceSettingsError')}
+        </Settings.Status>
+      )}
+      {model.loading && !model.error && <Loading label={t('LoadingSettings')} layout="panel" />}
+      {model.data && (
+        <Settings.Group>
+          {rows.map((row) => {
+            const control = model[row.key];
+
+            return (
+              <Settings.NumberRow
+                key={row.key}
+                title={t(row.title)}
+                description={t(row.description)}
+                min={control.min}
+                max={control.max}
+                value={control.value}
+                error={control.valid ? undefined : t(row.validation)}
+                onValueChange={control.setValue}
+              />
+            );
+          })}
+        </Settings.Group>
+      )}
+    </Settings.Section>
+  );
+}

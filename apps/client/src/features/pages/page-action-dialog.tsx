@@ -1,0 +1,35 @@
+import { Dialog, DialogPopup, DialogHeading } from '@study/ui';
+import type { ReactNode } from 'react';
+
+import { useI18n } from '#client/lib/i18n.tsx';
+
+/** Shared close guard and accessible heading for pending page actions. */
+export function PageActionDialog({
+  pending,
+  onClose,
+  title,
+  description,
+  children
+}: {
+  pending: boolean;
+  onClose: () => void;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+    >
+      <DialogPopup closeLabel={t('Close')}>
+        <DialogHeading title={<> {title} </>} description={<> {description} </>} />
+        {children}
+      </DialogPopup>
+    </Dialog>
+  );
+}

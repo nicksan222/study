@@ -1,0 +1,352 @@
+import { EditIcon } from '@study/icons';
+import {
+  projectInitials,
+  projectIconSchema,
+  projectIconColors,
+  projectSymbols,
+  projectEmojis
+} from '@study/server/api';
+import type { Project, ProjectIcon } from '@study/server/api';
+import {
+  Button,
+  Dialog,
+  DialogPopup,
+  DialogFooter,
+  DialogHeading,
+  ErrorState,
+  IconChoices,
+  IdentityEditor,
+  Input,
+  Label,
+  SearchField,
+  Toggle,
+  ToggleGroup,
+  toastManager
+} from '@study/ui';
+import { useMutation } from '@tanstack/react-query';
+import { useId, useRef, useState } from 'react';
+
+import { orpc } from '#client/lib/api/index.ts';
+import { useI18n } from '#client/lib/i18n.tsx';
+
+import { subjectColors, subjectSymbols } from './subject-icon-options';
+import { useSubjectIconFence } from './subject-icon-pending';
+import { SubjectIdentity } from './subject-identity';
+
+/** Persists the canonical icon before refreshing every subject presentation. */
+function useSubjectIconMutation(project: Project, onSaved: () => void) {
+  const { t } = useI18n();
+  const mutation = useMutation(orpc.projects.setIcon.mutationOptions());
+  const fence = useSubjectIconFence(project.id);
+
+  return {
+    ...mutation,
+    mutate: (icon: ProjectIcon) => {
+      if (!fence.acquire()) return;
+
+      void mutation
+        .mutateAsync({ id: project.id, icon })
+        .then(() => {
+          toastManager.add({ title: t('SubjectIconSaved'), type: 'success' });
+          onSaved();
+        })
+        .catch(() => {})
+        .finally(fence.release);
+    }
+  };
+}
+
+type Mode = 'symbol' | 'emoji' | 'monogram';
+
+/** Retains per-mode choices locally while sharing the selected accent across modes. */
+function useIconDraft(project: Project) {
+  const [icon, setIcon] = useState<ProjectIcon>(project.icon);
+  const [mode, setMode] = useState<Mode>(
+    project.icon.kind === 'automatic' ? 'monogram' : project.icon.kind
+  );
+  const [letters, setLetters] = useState(
+    project.icon.kind === 'monogram' ? project.icon.value : projectInitials(project.name)
+  );
+  const remembered = useRef<Record<Mode, ProjectIcon>>({
+    symbol: { kind: 'symbol', value: 'book', color: 'neutral' },
+    emoji: { kind: 'emoji', value: '📚', color: 'neutral' },
+    monogram: { kind: 'automatic', color: 'neutral' }
+  });
+
+  return {
+    icon,
+    setIcon,
+    mode,
+    letters,
+    setLetters,
+    valid: projectIconSchema.safeParse(icon).success,
+    unchanged:
+      icon.kind === project.icon.kind &&
+      icon.color === project.icon.color &&
+      (icon.kind === 'automatic' ||
+        (project.icon.kind !== 'automatic' && icon.value === project.icon.value)),
+    changeMode(next: Mode) {
+      if (next === mode) return;
+
+      remembered.current[mode] = icon;
+      setMode(next);
+      setIcon({ ...remembered.current[next], color: icon.color });
+    }
+  };
+}
+
+/** Validates the complete icon draft and prevents dismissal during its save. */
+export function SubjectIconDialog({
+  project,
+  open,
+  onOpenChange
+}: {
+  project: Project;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const field = useId();
+  const draft = useIconDraft(project);
+  const { icon, setIcon, mode, valid, unchanged } = draft;
+  const mutation = useSubjectIconMutation(project, () => onOpenChange(false));
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!mutation.isPending) onOpenChange(next);
+      }}
+    >
+      <DialogPopup closeLabel={t('Close')} variant="identity">
+        <DialogHeading title={t('SubjectIconTitle')} description={t('SubjectIconHelp')} />
+        <IdentityEditor.Form
+          id={field}
+          onSubmit={(event) => {
+            event.preventDefault();
+
+            if (!mutation.isPending && valid && !unchanged) mutation.mutate(icon);
+          }}
+        >
+          <IdentityEditor.Preview>
+            <SubjectIdentity name={project.name} icon={valid ? icon : project.icon} size="large" />
+            <IdentityEditor.Name>{project.name}</IdentityEditor.Name>
+            <ToggleGroup
+              aria-label={t('SubjectIconMode')}
+              value={[mode]}
+              disabled={mutation.isPending}
+              onValueChange={(values) => {
+                const next = values[0];
+
+                if (next === 'symbol' || next === 'emoji' || next === 'monogram')
+                  draft.changeMode(next);
+              }}
+            >
+              <Toggle value="symbol">{t('SubjectIconSymbols')}</Toggle>
+              <Toggle value="emoji">{t('SubjectIconEmojis')}</Toggle>
+              <Toggle value="monogram">{t('SubjectIconMonogram')}</Toggle>
+            </ToggleGroup>
+          </IdentityEditor.Preview>
+          <IdentityEditor.Field>
+            <Label>{t('SubjectIconColor')}</Label>
+            <IconChoices
+              label={t('SubjectIconColor')}
+              variant="colors"
+              value={icon.color}
+              disabled={mutation.isPending}
+              options={projectIconColors.map((color) => ({
+                value: color,
+                label: t(subjectColors[color]),
+                content: <IdentityEditor.Color color={color} />
+              }))}
+              onValueChange={(color) => setIcon({ ...icon, color })}
+            />
+          </IdentityEditor.Field>
+          {mode === 'symbol' && (
+            <SymbolChoices
+              project={project}
+              icon={icon}
+              onChange={setIcon}
+              disabled={mutation.isPending}
+            />
+          )}
+          {mode === 'emoji' && (
+            <IconChoices
+              label={t('SubjectIconEmojis')}
+              value={icon.kind === 'emoji' ? icon.value : undefined}
+              disabled={mutation.isPending}
+              options={projectEmojis.map((value) => ({
+                value,
+                label: `${t('SubjectIconEmojiLabel')} ${value}`,
+                content: <span aria-hidden="true">{value}</span>
+              }))}
+              onValueChange={(value) => setIcon({ kind: 'emoji', value, color: icon.color })}
+            />
+          )}
+          {mode === 'monogram' && (
+            <MonogramChoices
+              field={field}
+              icon={icon}
+              letters={draft.letters}
+              disabled={mutation.isPending}
+              onChange={setIcon}
+              onLetters={draft.setLetters}
+            />
+          )}
+          {mutation.error && (
+            <ErrorState
+              layout="inline"
+              title={t('SubjectIconSaveFailed')}
+              description={t('SubjectIconSaveRetry')}
+            />
+          )}
+        </IdentityEditor.Form>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            disabled={mutation.isPending}
+            onClick={() => onOpenChange(false)}
+          >
+            {t('Cancel')}
+          </Button>
+          <Button type="submit" form={field} disabled={mutation.isPending || !valid || unchanged}>
+            {t('Save')}
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+/** Searches localized symbol names without changing the stable symbol values sent to storage. */
+function SymbolChoices({
+  project,
+  icon,
+  onChange,
+  disabled
+}: {
+  project: Project;
+  icon: ProjectIcon;
+  onChange: (icon: ProjectIcon) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const [search, setSearch] = useState('');
+  const options = projectSymbols.filter((value) =>
+    t(subjectSymbols[value].label).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())
+  );
+
+  return (
+    <IdentityEditor.Choices>
+      <SearchField
+        aria-label={t('SubjectIconSearch')}
+        size="lg"
+        placeholder={t('SubjectIconSearch')}
+        value={search}
+        disabled={disabled}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <IconChoices
+        label={t('SubjectIconSymbols')}
+        value={icon.kind === 'symbol' ? icon.value : undefined}
+        disabled={disabled}
+        options={options.map((value) => ({
+          value,
+          label: t(subjectSymbols[value].label),
+          content: (
+            <SubjectIdentity
+              name={project.name}
+              icon={{ kind: 'symbol', value, color: icon.color }}
+            />
+          )
+        }))}
+        onValueChange={(value) => onChange({ kind: 'symbol', value, color: icon.color })}
+      />
+      {!options.length && <IdentityEditor.Empty>{t('SearchNoResults')}</IdentityEditor.Empty>}
+    </IdentityEditor.Choices>
+  );
+}
+
+/** Separates title-derived initials from explicitly saved Unicode letters. */
+function MonogramChoices({
+  field,
+  icon,
+  letters,
+  disabled,
+  onChange,
+  onLetters
+}: {
+  field: string;
+  icon: ProjectIcon;
+  letters: string;
+  disabled: boolean;
+  onChange: (icon: ProjectIcon) => void;
+  onLetters: (letters: string) => void;
+}) {
+  const { t } = useI18n();
+  const automatic = icon.kind === 'automatic';
+
+  return (
+    <IdentityEditor.Choices>
+      <ToggleGroup
+        aria-label={t('SubjectIconMonogram')}
+        value={[automatic ? 'automatic' : 'custom']}
+        disabled={disabled}
+        onValueChange={(values) => {
+          if (values[0] === 'automatic') onChange({ kind: 'automatic', color: icon.color });
+
+          if (values[0] === 'custom')
+            onChange({ kind: 'monogram', value: letters, color: icon.color });
+        }}
+      >
+        <Toggle value="automatic">{t('SubjectIconAutomatic')}</Toggle>
+        <Toggle value="custom">{t('SubjectIconCustom')}</Toggle>
+      </ToggleGroup>
+      {!automatic && (
+        <IdentityEditor.Field>
+          <Label htmlFor={field + '-letters'}>{t('SubjectIconLetters')}</Label>
+          <Input
+            id={field + '-letters'}
+            size="lg"
+            value={letters}
+            autoComplete="off"
+            maxLength={24}
+            aria-describedby={field + '-help'}
+            disabled={disabled}
+            onChange={(event) => {
+              const value = event.target.value.normalize('NFC').toLocaleUpperCase('en-US');
+
+              onLetters(value);
+              onChange({ kind: 'monogram', value, color: icon.color });
+            }}
+          />
+          <IdentityEditor.Help id={field + '-help'}>
+            {t('SubjectIconLettersHelp')}
+          </IdentityEditor.Help>
+        </IdentityEditor.Field>
+      )}
+    </IdentityEditor.Choices>
+  );
+}
+
+/** Starts a fresh icon draft for the reviewed subject whenever the chooser opens. */
+export function SubjectIconEditor({
+  project,
+  disabled = false
+}: {
+  project: Project;
+  disabled?: boolean;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button variant="ghost-muted" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
+        <EditIcon size={14} aria-hidden="true" />
+        {t('SubjectIconChange')}
+      </Button>
+      {open && <SubjectIconDialog project={project} open onOpenChange={setOpen} />}
+    </>
+  );
+}

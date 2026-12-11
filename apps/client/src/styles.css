@@ -1,0 +1,13 @@
+@import 'react-pdf/dist/Page/TextLayer.css';
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/1.5 var(--font-sans);
+}

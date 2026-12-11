@@ -1,0 +1,182 @@
+---
+// Every page's frame: the head and the footer. Pages own their navigation and keep the
+// app palette. `path` is the page's address without its language, for the switch.
+import '@study/ui/theme.css';
+import '@fontsource-variable/inter';
+import appPreflight from 'tailwindcss/preflight.css?raw';
+import '../styles/global.css';
+import Logo from '../components/Logo.astro';
+import { href, repo, releases, t } from '../i18n/strings';
+import type { Lang } from '../i18n/strings';
+
+interface Props {
+  lang: Lang;
+  title: string;
+  description: string;
+  path: string;
+}
+
+const { lang, title, description, path } = Astro.props;
+
+const s = t(lang);
+
+const other: Lang = lang === 'en' ? 'it' : 'en';
+
+const canonical = new URL(href(lang, path), Astro.site);
+
+const cardText = s.home.title.join(' ');
+
+const ogImage = new URL(href(lang, 'og.png'), Astro.site);
+---
+
+<!doctype html>
+<html lang={lang} class:list={[{ dark: path !== '' }]} data-immersive="true">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <slot name="head" />
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en" href={new URL(href('en', path), Astro.site)} />
+    <link rel="alternate" hreflang="it" href={new URL(href('it', path), Astro.site)} />
+    <link rel="alternate" hreflang="x-default" href={new URL(href('en', path), Astro.site)} />
+    <link rel="icon" href={href('en', 'favicon.svg')} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={href('en', 'apple-touch-icon.png')} />
+    <!-- The page's --canvas in each theme (global.css), which a meta tag cannot read. -->
+    <meta name="theme-color" content={path === '' ? '#f0eee6' : '#191817'} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={cardText} />
+    <meta property="og:locale" content={lang === 'en' ? 'en_US' : 'it_IT'} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image:alt" content={cardText} />
+    <style is:inline set:html={`@scope (.study-example, [data-study-ui-portal]) { ${appPreflight} }`} />
+  </head>
+  <body>
+    <a class="skip button button-quiet" href="#main">{s.skip}</a>
+    <slot />
+    <footer class:list={['footer', 'footer-immersive', { 'footer-home': path === '' }]}>
+      <div class="frame footer-inner">
+        <a class="wordmark" href={href(lang)}>
+          <Logo size={24} />
+          <span>Study</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href={href(lang, 'docs/')}>{s.nav.docs}</a></li>
+          <li><a href={releases}>{s.nav.download}</a></li>
+          <li><a href={`${repo}/blob/main/.github/CONTRIBUTING.md`}>{s.footer.contribute}</a></li>
+          <li><a href={`${repo}/issues`}>{s.footer.bug}</a></li>
+          <li><a href={repo}>{s.nav.github}</a></li>
+          <li><a href={href(other, path)} hreflang={other} lang={other}>{s.otherLang}</a></li>
+        </ul>
+        <p class="footer-license">{s.footer.license}</p>
+      </div>
+    </footer>
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: fixed;
+    top: var(--s-2);
+    left: var(--s-2);
+    z-index: 20;
+    transform: translateY(-200%);
+  }
+  .skip:focus-visible {
+    transform: none;
+  }
+
+  .wordmark {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    font-weight: 600;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+  }
+  .footer {
+    margin-top: var(--s-10);
+    background: var(--sidebar);
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+  .footer-inner {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 16px 28px;
+    align-items: center;
+    padding-block: var(--s-7);
+  }
+  .footer .wordmark {
+    color: var(--ink);
+  }
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    justify-content: center;
+  }
+  .footer-links a {
+    text-decoration: none;
+  }
+  .footer-links a:hover {
+    color: var(--ink);
+  }
+  .footer-license {
+    color: var(--ink-3);
+  }
+  .footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .footer-license {
+    white-space: nowrap;
+  }
+  .footer-immersive {
+    background: transparent;
+    margin-top: 64px;
+    font-family: 'Study Display', var(--font);
+  }
+  .footer-immersive .footer-inner {
+    border-top: 1px solid var(--border);
+    padding-block: 24px;
+  }
+  .footer-home .footer-inner {
+    width: calc(100% - 80px);
+    max-width: 1292px;
+    padding-inline: 0;
+  }
+  @media (max-width: 1040px) {
+    .footer-inner {
+      grid-template-columns: 1fr auto;
+    }
+    .footer-links {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-content: flex-start;
+    }
+    .footer-license {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+  }
+  @media (max-width: 640px) {
+    .footer-home .footer-inner {
+      width: calc(100% - 44px);
+    }
+  }
+</style>
