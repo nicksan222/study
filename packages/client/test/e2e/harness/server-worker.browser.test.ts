@@ -110,6 +110,60 @@ test('the web client runs on the server worker and keeps its data across a reloa
   expect(httpCalls).toEqual([]);
 });
 
+test('the worker build installs and boots isolated from its cache with the network off', async ({
+  context,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  await page.goto(url);
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', /manifest/);
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    const parsed = await (await fetch(link.href)).json();
+    const icons = await Promise.all(
+      parsed.icons.map(async ({ src }: { src: string }) => {
+        const response = await fetch(new URL(src, link.href));
+
+        return response.ok && response.headers.get('content-type');
+      })
+    );
+
+    return { ...parsed, icons };
+  });
+
+  expect(manifest).toMatchObject({
+    name: 'Study',
+    short_name: 'Study',
+    start_url: expect.any(String),
+    scope: expect.any(String),
+    display: 'standalone',
+    theme_color: expect.stringMatching(/^#/),
+    background_color: expect.stringMatching(/^#/)
+  });
+  expect(manifest.icons).toContain('image/png');
+  expect(manifest.icons).not.toContain(false);
+
+  await onboard(page, 'Offline sentinel');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The service worker controls the page once it has installed, which precaches the shell.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        if (navigator.serviceWorker.controller) resolve();
+        else navigator.serviceWorker.addEventListener('controllerchange', () => resolve());
+      })
+  );
+
+  await context.setOffline(true);
+  await page.reload();
+  await expectSubject(page, 'Offline sentinel', expect);
+  await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+});
+
 test('a second tab waits while another tab holds the database, then takes it over', async ({
   context,
   page,

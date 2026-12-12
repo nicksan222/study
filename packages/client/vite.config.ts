@@ -26,20 +26,93 @@ const isolated = {
   'cross-origin-embedder-policy': 'require-corp'
 };
 
+// The dark theme's `--background`, which is also the logo's ink.
+const shellColor = '#1f1e1d';
+
+const appIcon = (file: string) =>
+  Bun.file(
+    Bun.fileURLToPath(new URL(`../../apps/desktop/src-tauri/icons/${file}`, import.meta.url))
+  );
+
+const icons = [
+  { src: 'icons/study-256.png', sizes: '256x256', file: appIcon('128x128@2x.png') },
+  { src: 'icons/study-512.png', sizes: '512x512', file: appIcon('icon.png') }
+];
+
+const manifest = {
+  name: 'Study',
+  short_name: 'Study',
+  id: './',
+  start_url: './',
+  scope: './',
+  display: 'standalone',
+  theme_color: shellColor,
+  background_color: shellColor,
+  icons: icons.map(({ src, sizes }) => ({ src, sizes, type: 'image/png' }))
+};
+
+/** Writes `sw.js`, which precaches every other file the build wrote into `outDir`. */
+async function buildServiceWorker(outDir: string): Promise<void> {
+  const files = (await Array.fromAsync(new Bun.Glob('**').scan(outDir))).sort();
+  const digest = new Bun.CryptoHasher('sha256');
+
+  for (const file of files) digest.update(file).update(await Bun.file(`${outDir}/${file}`).bytes());
+
+  const shell = {
+    version: digest.digest('hex').slice(0, 16),
+    // The scope URL serves the page itself.
+    files: files.map((file) => (file === 'index.html' ? './' : file))
+  };
+  const result = await Bun.build({
+    entrypoints: [Bun.fileURLToPath(new URL('./src/service-worker.ts', import.meta.url))],
+    outdir: outDir,
+    naming: 'sw.js',
+    target: 'browser',
+    minify: true,
+    define: { STUDY_SHELL: JSON.stringify(shell) },
+    throw: false
+  });
+
+  if (!result.success) throw new AggregateError(result.logs, 'Service worker build failed');
+}
+
 /**
  * `--mode worker` runs the server in a browser Web Worker: pages are cross-origin isolated and a
- * build writes the server's worker bundle beside the client.
+ * build writes the server's worker bundle beside the client, with a web app manifest and a
+ * service worker that keeps the build available offline.
  */
 function serverWorker(): Plugin {
   let outDir: string | undefined;
+  let base = '/';
 
   return {
     name: 'study-server-worker',
     config: (_config, { mode }) =>
       mode === 'worker' ? { server: { headers: isolated }, preview: { headers: isolated } } : {},
     configResolved(config) {
+      base = config.base;
+
       if (config.mode === 'worker' && config.command === 'build')
         outDir = Bun.fileURLToPath(new URL(config.build.outDir, `file://${config.root}/`));
+    },
+    transformIndexHtml: () =>
+      outDir
+        ? [
+            { tag: 'link', attrs: { rel: 'manifest', href: `${base}manifest.webmanifest` } },
+            { tag: 'meta', attrs: { name: 'theme-color', content: shellColor } }
+          ]
+        : [],
+    async generateBundle() {
+      if (!outDir) return;
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'manifest.webmanifest',
+        source: JSON.stringify(manifest)
+      });
+
+      for (const { src, file } of icons)
+        this.emitFile({ type: 'asset', fileName: src, source: await file.bytes() });
     },
     async closeBundle() {
       if (!outDir) return;
@@ -51,6 +124,8 @@ function serverWorker(): Plugin {
       });
 
       if ((await build.exited) !== 0) throw new Error(await new Response(build.stderr).text());
+
+      await buildServiceWorker(outDir);
     }
   };
 }
