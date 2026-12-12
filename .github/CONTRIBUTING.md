@@ -222,14 +222,15 @@ the image.
 
 Releases are manual. Run the **🚀 Release** workflow from `main` in the Actions tab
 (or `gh workflow run release.yml`). Its `commit` input takes a commit on `main` and defaults
-to the latest one; the release refuses commits that are not on `main` or whose required
-`Test and build` check has not passed. Its `version` input defaults to the next patch after
-the newest published release (`v0.1.9` becomes `0.1.10`), and never goes below the Tauri base
-version. Enter a version to start a new series such as `0.2.0`; it must be newer than every
-published release. The version is embedded through the effective Tauri config without a
-version-bump commit, and the workflow creates its tag on the chosen commit. Releases run one
-at a time. Re-running failed jobs keeps the version. Keep workspace and base Tauri versions
-aligned when changing the release series.
+to the latest one; the release refuses commits that are not on `main`, whose required
+`Test and build` check has not passed, or that predate manual releases. Its `version` input
+defaults to the next patch after the newest published release (`v0.1.9` becomes `0.1.10`),
+and never goes below the Tauri base version. Enter a `MAJOR.MINOR.PATCH` version to start a
+new series such as `0.2.0`; it must be newer than every published release. The version is
+embedded through the effective Tauri config without a version-bump commit, and the workflow
+creates its tag on the chosen commit. Releases run one at a time. Re-running failed jobs
+keeps the version. Keep workspace and base Tauri versions aligned when changing the release
+series.
 
 The release builds Tauri packages on Linux x64/ARM64, macOS Apple
 Silicon and Windows x64. Each build retains its signed bundles as an isolated Actions

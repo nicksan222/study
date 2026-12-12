@@ -82,8 +82,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(next_version(f"v{major}.{minor}.9\nv{major}.{minor}.10\n"), f"{major}.{minor}.11")
         self.assertEqual(next_version("v0.0.99\n"), base)
         self.assertEqual(next_version(published, f"{major}.{minor + 1}.0"), f"{major}.{minor + 1}.0")
-        for requested in [f"{major}.{minor}.{patch + 7}", f"{major}.{minor}.{patch}", "1.2", "v9.9.9", f"{major}.{minor}.65536"]:
+        for requested in [f"{major}.{minor}.{patch + 7}", f"{major}.{minor}.{patch}", "1.2", "v9.9.9", f"{major}.{minor}.65536",
+                          f"{major}.{minor}.{patch + 9}-rc.1"]:
             next_version(published, requested, ok=False)
+        candidate = f"v{major}.{minor + 1}.0-rc.1\n"
+        self.assertEqual(next_version(published + candidate), f"{major}.{minor + 1}.0")
+        self.assertEqual(next_version(candidate, f"{major}.{minor + 1}.0"), f"{major}.{minor + 1}.0")
+        next_version(candidate, base, ok=False)
 
     def test_tauri_signer_accepts_existing_minisign_key_format(self):
         artifact = self.root / "installer"
