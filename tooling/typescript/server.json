@@ -17,6 +17,7 @@
   "include": [
     "../../packages/localization/test/api.types.ts",
     "../../packages/server/src/**/*.ts",
+    "../../packages/server/web/**/*.ts",
     "../../packages/server/test/app.spec.ts",
     "../../packages/server/test/database/**/*.ts",
     "../../packages/server/test/testing/create-test-app.ts",
