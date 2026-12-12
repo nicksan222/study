@@ -84,15 +84,15 @@ class WebSqlite {
         try {
           const result = work(...values);
 
-          this.depth -= 1;
           this.exec(savepoint ? `RELEASE ${savepoint}` : 'COMMIT');
 
           return result;
         } catch (error) {
-          this.depth -= 1;
           this.exec(savepoint ? `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}` : 'ROLLBACK');
 
           throw error;
+        } finally {
+          this.depth -= 1;
         }
       };
 
