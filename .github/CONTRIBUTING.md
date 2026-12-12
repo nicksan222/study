@@ -232,10 +232,8 @@ Silicon and Windows x64. Each build retains its signed bundles as an isolated Ac
 artifact. `tooling/scripts/release/release.sh` then verifies every updater with Minisign, checks
 all four platform/version/file digests, preserves the website's stable download names,
 and writes `latest.json` once. A single publisher uploads the complete set and clears the
-draft only after that validation. Published releases are immutable to retries.
-After successful publication, main CI keeps five published releases: the current Latest
-updater target and the four most recently published others. Older releases and their
-assets are deleted; drafts and Git tags are preserved.
+draft only after that validation. Published releases are immutable to retries
+and are never deleted automatically.
 
 Generate a signing key using `bun --bun tauri signer generate -w /secure/location/study.key`.
 Keep a secure backup; never commit it. Set the repository variable `STUDY_UPDATE_PUBLIC_KEY`
