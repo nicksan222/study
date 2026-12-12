@@ -54,4 +54,4 @@ jobs:
       - name: Verify the packaged WebView reaches the server
         if: matrix.runner == 'xcode-27'
         shell: bash
-        run: python3 tooling/scripts/release/smoke_macos_webview.py target/devcontainer/release/bundle/dmg/*.dmg
+        run: bun tooling/scripts/release/smoke-macos-webview.ts target/devcontainer/release/bundle/dmg/*.dmg

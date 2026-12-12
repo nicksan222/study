@@ -248,6 +248,8 @@
     // The release workflow runs these by path.
     "tooling/scripts/release/tag.ts",
     "tooling/scripts/release/publish.ts",
+    "tooling/scripts/release/smoke-runtime.ts",
+    "tooling/scripts/release/smoke-macos-webview.ts",
     // CI workflows and composite actions run these by path.
     "tooling/scripts/ci/required-lanes.ts",
     "tooling/scripts/ci/gallery-link.ts",
