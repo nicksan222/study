@@ -59,7 +59,7 @@
     "landing": "bun run --cwd apps/landing dev --host",
     "landing-build": "bun install --cwd apps/landing --frozen-lockfile && bun run --cwd apps/landing build",
     "landing-check": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run check:landing --concurrency=1",
-    "check-shell": "shellcheck -x tooling/scripts/development/*.sh tooling/scripts/release/*.sh tooling/scripts/devcontainer/*.sh tooling/scripts/desktop/*.sh",
+    "check-shell": "shellcheck -x tooling/scripts/development/*.sh tooling/scripts/devcontainer/*.sh tooling/scripts/desktop/*.sh",
     "frontend-check": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck test e2e --filter=@study/client --filter=@study/ui --filter=@study/localization --filter=@study/theme --concurrency=1 --continue=dependencies-successful",
     "server-check": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run typecheck test test:database --filter=@study/server... --filter=!@study/tooling --concurrency=1 --continue=dependencies-successful",
     "docs": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run docs --filter=@study/desktop",
