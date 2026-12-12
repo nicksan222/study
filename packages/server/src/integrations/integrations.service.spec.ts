@@ -16,6 +16,7 @@ import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { ProjectsService } from '../projects/projects.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
+import { integrationImportSchema } from './entities/integration-import.entity.ts';
 import type { IntegrationImport } from './entities/integration-import.entity.ts';
 import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
@@ -87,6 +88,11 @@ describe('IntegrationsService', () => {
 
     expect(result.status).toBe('completed');
     expect(statuses(result)).toStrictEqual(['imported', 'imported']);
+    const control = app.get(WorkflowControlService);
+    const [run] = await control.list({ workflow: 'integrations.import' });
+
+    expect(run).toMatchObject({ status: 'completed' });
+    await expect(control.resultOf(run!.id, integrationImportSchema)).resolves.toStrictEqual(result);
     expect(integrations.imports({ limit: 1 })).toStrictEqual([result]);
     expect(rows<{ title: string }>(app, 'SELECT title FROM notes ORDER BY title')).toStrictEqual([
       { title: 'Cells' },

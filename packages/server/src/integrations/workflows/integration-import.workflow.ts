@@ -4,6 +4,7 @@ import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nest
 import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
 import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { jsonSafe } from '#core/workflows/schema-json.service';
 
 import { errorKindSchema, isRetryable, StudyError } from '../../api/errors.ts';
 import type { ErrorKind } from '../../api/errors.ts';
@@ -48,16 +49,18 @@ function failureKind(error: unknown): ErrorKind {
  * Publishes a confirmed integration import: reserves a destination note per item, publishes each
  * pending item, then completes the attempt. A failure settles the attempt as failed with the item
  * it stopped on, so a retry resumes from the items still pending.
+ * The output is the `IntegrationImport` with its ids as text; read it with
+ * `WorkflowControlService.resultOf(id, integrationImportSchema)`.
  */
 @StartsOn('IntegrationImportRequested', {
   subscription: 'integrations/import',
   emits: ['SourceProcessingRequested', 'PagePublished']
 })
 @Workflow('integrations.import')
-export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, IntegrationImport> {
+export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, unknown> {
   constructor(private readonly integrations: IntegrationsService) {}
 
-  async run(ctx: WorkflowContext, input: OutboxInput): Promise<IntegrationImport> {
+  async run(ctx: WorkflowContext, input: OutboxInput): Promise<unknown> {
     const event = eventOf(input) as OutboxEventOf<'IntegrationImportRequested'>;
     const attempt = { id: event.importId, attempt: event.attempt };
     let key: string | undefined;
@@ -76,7 +79,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         this.integrations.reserveImport({ ...attempt, owner })
       );
 
-      if (!pending) return this.integrations.import(attempt);
+      if (!pending) return jsonSafe(this.integrations.import(attempt));
 
       for (const item of pending) {
         key = item;
@@ -85,7 +88,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
           this.integrations.publishImportItem({ ...publication, owner })
         );
 
-        if (!published) return this.integrations.import(attempt);
+        if (!published) return jsonSafe(this.integrations.import(attempt));
 
         key = undefined;
       }
@@ -94,7 +97,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         this.integrations.settleImport({ ...attempt, errorKind: null, owner })
       );
 
-      return this.integrations.import(attempt);
+      return jsonSafe(this.integrations.import(attempt));
     } catch (error) {
       const errorKind = failureKind(error);
       const failedKey = key;
