@@ -31,14 +31,13 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   without coordination.
 - Keep the committed website captures. The Playwright visual-reference workflow in
   `.github/CONTRIBUTING.md` covers browser journey screenshots.
-- Release uses Tauri bundling and tauri-action on native Linux/macOS/Windows runners.
-  `apps/desktop/src-tauri/tauri.conf.json` owns packaging; `createUpdaterArtifacts` produces
-  signed updater assets. Platform jobs retain isolated artifacts; `tooling/scripts/release` verifies
-  every signature and the four-platform set, preserves stable website download names, and
-  writes the updater feed once. The macOS runner inspects the built app signature for the
-  configured audio-input entitlement and its microphone privacy description. A single
-  publisher clears the draft only after validation. Secrets are
-  `TAURI_SIGNING_PRIVATE_KEY`, optional password, and Apple signing/notarization credentials;
+- Release is one manual workflow: release-it (`.release-it.json`) tags the chosen `main`
+  commit and opens a draft; a tauri-action matrix on native Linux/macOS/Windows runners
+  uploads bundles under versionless `releaseAssetNamePattern` names and merges `latest.json`.
+  `apps/desktop/src-tauri/tauri.conf.json` owns packaging, including ad-hoc macOS signing;
+  `createUpdaterArtifacts` produces signed updater assets. The publisher checks the
+  four-platform feed before clearing the draft. Glue between steps lives in small Bun
+  TypeScript scripts (`tooling/scripts/release/tag.ts`, `publish.ts`), not inline shell. Secrets are `TAURI_SIGNING_PRIVATE_KEY` and its optional password;
   `STUDY_UPDATE_PUBLIC_KEY` is public configuration. Never bake secrets into the image.
 - Preserve the mounted host Claude/Codex/GitHub credentials and Herdr setup.
   `tooling/scripts/devcontainer/post-create.py` configures those logins at runtime.

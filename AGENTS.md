@@ -192,7 +192,8 @@ services guard domain publication within their write transactions.
   Website demo, still and clip assets live with the landing app.
 - `bun run agents`, `bun run agents-stop`, `bun run agents-reset`, `bun run agents-doctor`,
   `bun run agents-usage`: maintainer team tooling. Keep handoffs in `target/agents/<session>/task.md`.
-- `bun run desktop:build` / `bun run package <platform>`: native build/packaging; the native shell bundles the private server.
+- `bun run desktop:build` / `bun run package [--target <rust-target>] [--no-sign]`: native build/packaging; the native shell bundles the private server.
+- `bun run release --dry-run`: preview the next release tag. Releases run from the manual Release workflow.
 
 The devcontainer builds native artifacts into `target/devcontainer`. Keep that
 `CARGO_TARGET_DIR` and use `cargo clean` explicitly to remove artifacts.

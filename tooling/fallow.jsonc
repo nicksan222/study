@@ -245,6 +245,9 @@
     "tooling/nest-schematics/nest-typescript.preload.ts",
     // The release smoke test pipes this program into the packaged Bun executable.
     "tooling/scripts/release/probe-runtime.ts",
+    // The release workflow runs these by path.
+    "tooling/scripts/release/tag.ts",
+    "tooling/scripts/release/publish.ts",
     // The speech worker is spawned by path.
     "packages/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",

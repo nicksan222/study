@@ -9,7 +9,11 @@ type Workflow = {
       needs?: string | string[];
       if?: string;
       'runs-on'?: string;
-      strategy?: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: number[] } };
+      strategy?: {
+        'fail-fast': boolean;
+        'max-parallel'?: number;
+        matrix: { shard?: number[]; include?: { target: string }[] };
+      };
       uses?: string;
       steps?: {
         id?: string;
@@ -164,43 +168,35 @@ test.for(['success', 'failure', 'cancelled', 'skipped', 'missing'])(
   }
 );
 
-test('release publication waits for every platform and the packaged macOS WebView', async ({
+test('manual release builds every platform with tauri-action before publishing', async ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
 
   const release = Bun.YAML.parse(
     await Bun.file(new URL('.github/workflows/release.yml', root)).text()
-  ) as Workflow;
-  const platforms = ['linux_x64', 'linux_arm64', 'macos', 'windows'];
+  ) as Workflow & { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
 
-  assert.sameMembers(release.jobs.publish!.needs as string[], [
-    'version',
-    ...platforms,
-    'macos_webview'
-  ]);
+  assert.sameMembers(Object.keys(release.on), ['workflow_dispatch']);
+  assert.sameMembers(Object.keys(release.on.workflow_dispatch.inputs), ['commit', 'version']);
+  assert.notProperty(workflow.jobs, 'release');
+  assert.sameMembers(release.jobs.publish!.needs as string[], ['version', 'build']);
 
-  const webview = release.jobs.macos_webview!;
+  const build = release.jobs.build!;
 
-  assert.equal(webview.needs, 'macos');
-  assert.equal(webview['runs-on'], 'xcode-27');
+  assert.equal(build.needs, 'version');
+  assert.sameMembers(
+    build.strategy!.matrix.include!.map((platform) => platform.target),
+    [
+      'x86_64-unknown-linux-gnu',
+      'aarch64-unknown-linux-gnu',
+      'aarch64-apple-darwin',
+      'x86_64-pc-windows-msvc'
+    ]
+  );
   assert.equal(
-    webview.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name,
-    'bundle-macos-aarch64'
+    build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'))?.with
+      ?.releaseAssetNamePattern,
+    'study-[platform]-[arch][ext]'
   );
-  assert.isTrue(
-    webview.steps!.some((step) =>
-      step.run?.includes('smoke_macos_webview.py target/macos-release/study-macos-aarch64.dmg')
-    )
-  );
-
-  for (const name of platforms) {
-    const job = release.jobs[name]!;
-
-    assert.equal(job.needs, 'version');
-    assert.equal(job.uses, './.github/workflows/release-platform.yml');
-    assert.isUndefined(job.if);
-
-    assert.isUndefined(job.strategy);
-  }
 });
