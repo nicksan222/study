@@ -12,11 +12,13 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { StorageChoice } from '#client/app/storage-choice.tsx';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 import { toAppearanceMode } from '#client/lib/appearance-mode.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useStorageChoice } from '#client/lib/storage-mode.queries.ts';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';
 import { GeneralSettings } from '#client/pages/settings/general/index.tsx';
@@ -51,6 +53,7 @@ const slides = [
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const settings = useQuery(appSettingsQueryOptions());
+  const storage = useStorageChoice();
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [step, setStep] = useState(0);
@@ -59,7 +62,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
   const createSubject = useMutation(orpc.projects.create.mutationOptions());
   const pending = save.isPending || createSubject.isPending;
-  const open = replaying || (!dismissed && settings.data?.onboarded === false);
+  const open = replaying || welcomePending(dismissed, storage.chosen, settings.data);
   const slide = slides[step]!;
   const finish = async (withSubject: boolean) => {
     if (pending || !settings.data) return;
@@ -84,6 +87,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      <StorageChoice model={storage} />
       <Onboarding
         open={open}
         appName={t('AppName')}
@@ -238,6 +242,15 @@ function Personalize() {
       {model.data && <ColorScheme model={model} showHeading={false} />}
     </OnboardingSetup>
   );
+}
+
+/** The first-run welcome waits until the library location is settled. */
+function welcomePending(
+  dismissed: boolean,
+  storageChosen: boolean,
+  settings?: { onboarded: boolean }
+) {
+  return !dismissed && storageChosen && settings?.onboarded === false;
 }
 
 function nextLabel(step: number, pending: boolean) {

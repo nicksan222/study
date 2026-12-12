@@ -137,6 +137,12 @@
   display: grid;
   gap: 1.5rem;
 }
+.ui-onboarding-visual [role='radiogroup'] > .settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.ui-onboarding-visual .settings-choice {
+  padding: 0.75rem;
+}
 .ui-onboarding-visual .settings-section {
   margin: 0;
 }

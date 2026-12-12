@@ -24,4 +24,5 @@ export type PreferenceScope =
   | 'app'
   | 'llm'
   | 'material'
-  | 'review';
+  | 'review'
+  | 'storage';

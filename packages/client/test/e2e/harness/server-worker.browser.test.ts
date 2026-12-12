@@ -46,8 +46,18 @@ async function serveWorkerClient(
   return `http://127.0.0.1:${address.port}/notes`;
 }
 
-/** Completes onboarding with one subject, which the database keeps. */
+/** Keeps the library on this device at the first-run storage step. */
+async function chooseThisDevice(page: Page): Promise<void> {
+  const step = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
+
+  await step.getByRole('radio', { name: copy.StorageLocal, exact: true }).click();
+  await step.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
+}
+
+/** Keeps the library on this device, then completes onboarding with one subject. */
 async function onboard(page: Page, subject: string): Promise<void> {
+  await chooseThisDevice(page);
+
   for (const name of [copy.OnboardingWelcomeTitle, copy.GeneralSettingsLanguage, copy.ColorScheme])
     await page
       .getByRole('dialog', { name, exact: true })
@@ -100,6 +110,9 @@ test('the web client runs on the server worker and keeps its data across a reloa
     if (new URL(request.url()).pathname.startsWith('/rpc')) httpCalls.push(request.url());
   });
   await page.goto(url);
+  const storage = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
+
+  await expect(storage.getByRole('radio', { name: copy.StorageTurso })).toBeDisabled();
   await onboard(page, 'Worker sentinel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -107,6 +120,7 @@ test('the web client runs on the server worker and keeps its data across a reloa
   await page.reload();
   await expectSubject(page, 'Worker sentinel', expect);
   await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
+  await expect(storage).toHaveCount(0);
   expect(httpCalls).toEqual([]);
 });
 
@@ -221,6 +235,9 @@ test('the worker build exports the library as a SQLite file holding its data', a
   const dialog = await openDataSettings(page);
 
   await expect(dialog.getByText(copy.DataBackupsUnavailable, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('group', { name: copy.StorageModeTitle })).toContainText(
+    copy.StorageLocal
+  );
   const downloadEvent = page.waitForEvent('download');
 
   await dialog.getByRole('button', { name: copy.DataExportLibrary, exact: true }).click();

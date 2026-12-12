@@ -1,15 +1,24 @@
 import { automaticProjectIcon } from '@study/server/api';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
 import type * as OnboardingModule from '#client/app/onboarding.tsx';
 import type * as ReplayModule from '#client/features/onboarding/index.tsx';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type * as HostModule from '#client/lib/host.ts';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
 function createApi() {
-  return { read: vi.fn(), save: vi.fn(), create: vi.fn(), signIn: vi.fn() };
+  return {
+    read: vi.fn(),
+    save: vi.fn(),
+    create: vi.fn(),
+    signIn: vi.fn(),
+    storage: vi.fn(),
+    saveStorage: vi.fn(),
+    persist: vi.fn()
+  };
 }
 
 let api: ReturnType<typeof createApi>;
@@ -52,6 +61,12 @@ test.beforeEach(async ({ moduleMocks }) => {
       AiAccountSettings: () => <button onClick={api.signIn}>ChatGPT sign in</button>
     }))
   );
+  moduleMocks.use(
+    vi.doMock('#client/lib/host.ts', async (load) => ({
+      ...(await load<typeof HostModule>()),
+      requestPersistentStorage: api.persist
+    }))
+  );
   ({ ReplayOnboarding } = await import('#client/features/onboarding/index.tsx'));
   ({ OnboardingProvider } = await import('./onboarding'));
 });
@@ -80,9 +95,13 @@ function mount(
   const cache = rpcTestTransport(async (tag, input) =>
     tag === 'settings.appSettings'
       ? api.read()
-      : tag === 'projects.create'
-        ? api.create(input)
-        : api.save(input)
+      : tag === 'settings.storageSettings'
+        ? api.storage()
+        : tag === 'settings.saveStorageSettings'
+          ? api.saveStorage(input)
+          : tag === 'projects.create'
+            ? api.create(input)
+            : api.save(input)
   );
 
   render(
@@ -151,6 +170,34 @@ test('shows first run, supports back, and saves completion before closing', asyn
   );
   expect(api.create).toHaveBeenCalledExactlyOnceWith({ name: 'Biology' });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.storage).not.toHaveBeenCalled();
+});
+test('the browser build asks where the library lives before the welcome and stores the choice', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  api.storage.mockResolvedValue({ mode: null });
+  api.saveStorage.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+  mount({ rpcTestTransport, render });
+  const choice = await screen.findByRole('dialog', { name: 'StorageChoiceTitle' });
+
+  expect(within(choice).getByRole('radio', { name: 'StorageLocal' })).toBeChecked();
+  expect(within(choice).getByRole('radio', { name: 'StorageTurso' })).toBeDisabled();
+  expect(screen.queryByRole('heading', { name: 'OnboardingWelcomeTitle' })).toBeNull();
+  fireEvent.click(within(choice).getByRole('button', { name: /OnboardingNext/ }));
+  expect(await within(choice).findByRole('alert')).toHaveTextContent('StorageChoiceFailed');
+  fireEvent.click(within(choice).getByRole('button', { name: /OnboardingNext/ }));
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  expect(screen.queryByRole('dialog', { name: 'StorageChoiceTitle' })).toBeNull();
+  expect(api.saveStorage).toHaveBeenLastCalledWith({ mode: 'local' });
+  expect(api.persist).toHaveBeenCalled();
+});
+test('a chosen library location goes straight to the welcome', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  api.storage.mockResolvedValue({ mode: 'local' });
+  mount({ rpcTestTransport, render });
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  expect(screen.queryByRole('dialog', { name: 'StorageChoiceTitle' })).toBeNull();
 });
 test('creates the first subject once when finishing is retried', async ({ expect }) => {
   mount({ rpcTestTransport, render });

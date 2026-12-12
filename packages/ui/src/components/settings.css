@@ -168,7 +168,25 @@
   color: var(--contrast-muted-foreground);
   cursor: pointer;
 }
-.settings-choice:hover,
+.settings-choice-copy {
+  display: grid;
+  gap: 0.125rem;
+  text-align: start;
+}
+.settings-choice-label {
+  color: var(--contrast-foreground);
+}
+.settings-choice-description {
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.settings-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.settings-choice:not(:disabled):hover,
 .settings-theme-card:hover {
   background: color-mix(in oklab, var(--accent) 10%, transparent);
 }

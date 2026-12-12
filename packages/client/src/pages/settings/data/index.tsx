@@ -19,6 +19,7 @@ import { useRef, useState } from 'react';
 import { client } from '#client/lib/api/index.ts';
 import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useStorageMode } from '#client/lib/storage-mode.queries.ts';
 
 import { useDataSettings } from './data-owner.queries';
 
@@ -54,12 +55,27 @@ export function DataSettings() {
     return (
       <Settings.Section title={t('DataSettingsTitle')}>
         <Settings.Feedback>{t('DataBackupsUnavailable')}</Settings.Feedback>
+        <LibraryLocation />
         <LibraryExport />
         <LibraryImport />
       </Settings.Section>
     );
 
   return <BackupSettings />;
+}
+
+/** Where the browser build keeps the library, as chosen on first run. */
+function LibraryLocation() {
+  const { t } = useI18n();
+  const storage = useStorageMode();
+
+  return (
+    <Settings.Group>
+      <Settings.Row title={t('StorageModeTitle')} description={t('StorageLocalHelp')}>
+        {storage.data?.mode === 'local' && <span>{t('StorageLocal')}</span>}
+      </Settings.Row>
+    </Settings.Group>
+  );
 }
 
 /** Download the whole library as one SQLite file, named for the local day of the export. */

@@ -787,6 +787,15 @@ export const italian = Object.freeze({
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',
   DataBackupsUnavailable: 'I backup non sono ancora disponibili in questa versione dell’app web.',
+  StorageChoiceTitle: 'Dove vuoi tenere la tua libreria?',
+  StorageChoiceDescription: 'Scegli dove Study conserva materie, fonti e appunti.',
+  StorageLocal: 'Su questo dispositivo',
+  StorageLocalHelp:
+    'Salvata solo in questo browser e disponibile anche offline. Cancellare i dati di questo sito la elimina: esporta un file della libreria per conservarne una copia.',
+  StorageTurso: 'Sincronizza con Turso',
+  StorageTursoUnavailable: 'Non ancora disponibile.',
+  StorageChoiceFailed: 'Non è stato possibile salvare la scelta. Riprova.',
+  StorageModeTitle: 'Posizione della libreria',
   DataExportTitle: 'File della libreria',
   DataExportLibraryHelp:
     'Scarica tutto ciò che si trova in questo browser come un unico file di database SQLite. Le credenziali dell’account sono escluse.',

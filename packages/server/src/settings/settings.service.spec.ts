@@ -283,4 +283,19 @@ describe('SettingsService', () => {
 
     expect(reopened.settings.voiceSettings()).toEqual(configured);
   });
+
+  test('the library storage mode starts unchosen and keeps a supported choice across reopening', async () => {
+    databasePath = temporaryDatabase();
+    const { settings } = await open();
+
+    expect(settings.storageSettings()).toStrictEqual({ mode: null });
+    expect(() => settings.saveStorageSettings({ mode: 'turso' } as never)).toThrow(
+      expect.objectContaining(invalid)
+    );
+    expect(settings.storageSettings()).toStrictEqual({ mode: null });
+    settings.saveStorageSettings({ mode: 'local' });
+    const reopened = await reopen();
+
+    expect(reopened.settings.storageSettings()).toStrictEqual({ mode: 'local' });
+  });
 });

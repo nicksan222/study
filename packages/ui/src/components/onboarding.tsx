@@ -37,7 +37,8 @@ export function Onboarding({
   step: number;
   backLabel: string;
   nextLabel: string;
-  skipLabel: string;
+  /** Without a skip label the step must be completed, such as a required first-run choice. */
+  skipLabel?: string;
   closeLabel: string;
   pending: boolean;
   error?: string;
@@ -65,9 +66,7 @@ export function Onboarding({
       >
         <div className="ui-onboarding-top">
           <StudyBrand name={appName} />
-          <Button variant="ghost" onClick={onClose} disabled={pending}>
-            {skipLabel}
-          </Button>
+          <SkipButton label={skipLabel} pending={pending} onClose={onClose} />
         </div>
         <div className="ui-onboarding-content" key={step}>
           <div className="ui-onboarding-copy">
@@ -108,6 +107,24 @@ export function Onboarding({
         </div>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function SkipButton({
+  label,
+  pending,
+  onClose
+}: {
+  label?: string;
+  pending: boolean;
+  onClose: () => void;
+}) {
+  if (!label) return null;
+
+  return (
+    <Button variant="ghost" onClick={onClose} disabled={pending}>
+      {label}
+    </Button>
   );
 }
 

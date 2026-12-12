@@ -62,7 +62,8 @@ test('searches continuation context and exports the entire snapshot', async ({ e
     diagnostics: true,
     accountSignIn: true,
     speech: true,
-    backups: true
+    backups: true,
+    storageChoice: false
   });
   vi.mocked(host.diagnosticLog).mockResolvedValue(snapshot);
   const cleanup = setup({ render });
@@ -97,7 +98,8 @@ test.for(['english', 'italian'] as const)('shows browser fallback in %s', (local
     diagnostics: false,
     accountSignIn: true,
     speech: true,
-    backups: true
+    backups: true,
+    storageChoice: false
   });
   vi.mocked(host.diagnosticLog).mockClear();
   const cleanup = setup({ render }, locale);
@@ -116,7 +118,8 @@ test('shows loading, error and recovers to empty on refresh', async ({ expect })
     diagnostics: true,
     accountSignIn: true,
     speech: true,
-    backups: true
+    backups: true,
+    storageChoice: false
   });
   let reject!: (reason: Error) => void;
 

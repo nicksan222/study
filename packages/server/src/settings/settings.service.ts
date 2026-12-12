@@ -11,6 +11,8 @@ import { UsageService } from '#core/observability/usage.service';
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
+import { saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
+import type { SaveStorageSettings } from './dto/save-storage-settings.dto.ts';
 import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema, defaultAgentRules } from './entities/agent-rules.entity.ts';
@@ -34,6 +36,8 @@ import { defaultQuizSettings, quizSettingsSchema } from './entities/quiz-setting
 import type { QuizSettings } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
 import type { ReviewSettings } from './entities/review-settings.entity.ts';
+import { storageSettingsSchema } from './entities/storage-settings.entity.ts';
+import type { StorageSettings } from './entities/storage-settings.entity.ts';
 import type { UsageReport } from './entities/usage-report.entity.ts';
 import { defaultVoiceSettings, voiceSettingsSchema } from './entities/voice-settings.entity.ts';
 import type { VoiceSettings } from './entities/voice-settings.entity.ts';
@@ -208,6 +212,18 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     const value = parseSetting(materialSettingsSchema, input, 'Invalid settings');
 
     return this.write((tx) => this.repository.replace(tx, 'material', value));
+  }
+
+  storageSettings(): StorageSettings {
+    return this.database.read((tx) =>
+      this.stored(tx, 'storage', storageSettingsSchema, { mode: null })
+    );
+  }
+
+  saveStorageSettings(input: SaveStorageSettings): Saved {
+    const value = parseSetting(saveStorageSettingsSchema, input, 'Invalid settings');
+
+    return this.write((tx) => this.repository.replace(tx, 'storage', value));
   }
 
   language(): Promise<Language> {

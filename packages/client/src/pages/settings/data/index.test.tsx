@@ -38,6 +38,11 @@ test.beforeEach(async ({ moduleMocks }) => {
       })
     }))
   );
+  moduleMocks.use(
+    vi.doMock('#client/lib/storage-mode.queries.ts', () => ({
+      useStorageMode: () => ({ data: { mode: 'local' } })
+    }))
+  );
   ({ DataSettings } = await import('./index'));
   backupQueries = await import('./data-owner.queries');
 });
@@ -124,6 +129,7 @@ test('explains unavailable backups without reading backup state', ({ expect }) =
   render(<DataSettings />);
   expect(screen.getByRole('heading', { name: 'DataSettingsTitle' })).toBeVisible();
   expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
+  expect(screen.getByRole('group', { name: 'StorageModeTitle' })).toHaveTextContent('StorageLocal');
   expect(backupQueries.useDataSettings).not.toHaveBeenCalled();
 });
 

@@ -42,7 +42,8 @@ test('browser RPC uses its reachable origin and exposes no native capabilities',
     diagnostics: false,
     accountSignIn: true,
     speech: true,
-    backups: true
+    backups: true,
+    storageChoice: false
   });
   expect(native.invoke).not.toHaveBeenCalled();
 });
@@ -56,7 +57,8 @@ test('the server worker cannot receive sign-in callbacks, run speech models or k
     diagnostics: false,
     accountSignIn: false,
     speech: false,
-    backups: false
+    backups: false,
+    storageChoice: true
   });
 });
 
@@ -72,8 +74,21 @@ test('desktop RPC discovers the private server and exposes native capabilities',
     diagnostics: true,
     accountSignIn: true,
     speech: true,
-    backups: true
+    backups: true,
+    storageChoice: false
   });
+});
+
+test('persistent storage is requested where the browser offers it and a refusal is ignored', ({
+  expect
+}) => {
+  vi.stubGlobal('navigator', {});
+  expect(() => host.requestPersistentStorage()).not.toThrow();
+  const persist = vi.fn(() => Promise.reject(new Error('refused')));
+
+  vi.stubGlobal('navigator', { storage: { persist } });
+  host.requestPersistentStorage();
+  expect(persist).toHaveBeenCalledOnce();
 });
 
 test('the server runs on this device natively or behind a loopback browser origin', ({

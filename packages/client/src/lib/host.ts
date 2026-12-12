@@ -48,7 +48,8 @@ export function prepareSignInBrowser(): SignInBrowser {
 /**
  * What this runtime can do. Native capabilities need Tauri. The in-browser server worker
  * lacks the HTTP server that receives a provider's sign-in redirect, and the file system and
- * processes that speech models and backups need.
+ * processes that speech models and backups need. Its library lives in browser storage, so
+ * the person chooses where it lives on first run.
  */
 export function hostCapabilities() {
   const native = isTauri();
@@ -59,8 +60,14 @@ export function hostCapabilities() {
     diagnostics: native,
     accountSignIn: server,
     speech: server,
-    backups: server
+    backups: server,
+    storageChoice: !server
   };
+}
+
+/** Asks the browser not to evict the library under storage pressure; a refusal changes nothing. */
+export function requestPersistentStorage(): void {
+  void navigator.storage?.persist?.().catch(() => {});
 }
 
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
