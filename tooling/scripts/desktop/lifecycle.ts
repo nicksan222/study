@@ -8,6 +8,8 @@ import { dlopen, FFIType } from 'bun:ffi';
  */
 import { $ } from 'bun';
 
+import { openLockFile } from '../development/file-lock.ts';
+
 const dead = new Set(['Z', 'X']);
 
 const stateFiles = ['dbus.pid', 'dbus.identity', 'dbus.sock'];
@@ -140,8 +142,6 @@ async function verify(pid: number, start: string, bus: string) {
 
 function libc() {
   return dlopen('libc.so.6', {
-    open: { args: [FFIType.cstring, FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
     close: { args: [FFIType.i32], returns: FFIType.i32 },
     syscall: {
       args: [FFIType.i64, FFIType.i64, FFIType.i64, FFIType.i64, FFIType.i64],
@@ -256,18 +256,14 @@ async function status(state: string, budget = 2000): Promise<BusStatus> {
 async function locked<Result>(state: string, work: () => Promise<Result>) {
   await $`mkdir -p ${state}`.quiet();
 
-  const { open, flock, close } = libc();
-  const path = new TextEncoder().encode(`${state}/dbus.lock\0`);
-  // O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC
-  const descriptor = open(path, 0o1 | 0o100 | 0o2000 | 0o2000000, 0o644);
+  const lock = openLockFile(`${state}/dbus.lock`, 0o644);
 
-  if (descriptor < 0) throw new Error('desktop D-Bus: could not open dbus.lock');
+  if (!lock) throw new Error('desktop D-Bus: could not open dbus.lock');
 
   try {
     const deadline = performance.now() + 5000;
 
-    // LOCK_EX | LOCK_NB
-    while (flock(descriptor, 2 | 4) !== 0) {
+    while (!lock.tryLock()) {
       if (performance.now() >= deadline) throw new Error('desktop D-Bus: lock timed out');
 
       await Bun.sleep(20);
@@ -275,7 +271,7 @@ async function locked<Result>(state: string, work: () => Promise<Result>) {
 
     return await work();
   } finally {
-    close(descriptor);
+    lock.close();
   }
 }
 

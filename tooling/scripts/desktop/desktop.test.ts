@@ -250,6 +250,10 @@ async function windowRoot(
   for (const name of ['lifecycle.ts', 'query.sh', 'status.sh', 'wait.sh', ...extra])
     await Bun.write(`${copied}/${name}`, Bun.file(`${scripts}${name}`));
 
+  await Bun.write(
+    `${root}/tooling/scripts/development/file-lock.ts`,
+    Bun.file(`${scripts}../development/file-lock.ts`)
+  );
   await Bun.write(`${root}/target/desktop.env`, "export SWAYSOCK='/tmp/managed-sway'\n");
   await Bun.write(
     `${root}/bin/swaymsg`,
