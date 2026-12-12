@@ -56,7 +56,7 @@ for service in "${services[@]}"; do
       kill -- "$signal_target" 2>/dev/null || true
       # Keep tracking until shutdown completes. A timeout preserves the PID file
       # and reports failure instead of claiming the desktop is ready to restart.
-      if ! python3 "$repo/tooling/scripts/desktop/lifecycle.py" wait-exit "$signal_target"; then
+      if ! bun "$repo/tooling/scripts/desktop/lifecycle.ts" wait-exit "$signal_target"; then
         echo "$service is still stopping; retry desktop-stop shortly." >&2
         exit 1
       fi
@@ -73,7 +73,7 @@ if ((app_only)); then
 fi
 
 # The private session bus stops after its app/browser clients, while --app keeps it alive.
-python3 "$repo/tooling/scripts/desktop/lifecycle.py" dbus stop
+bun "$repo/tooling/scripts/desktop/lifecycle.ts" dbus stop
 
 # The compositor is last. Its socket is the authority for the seat helper and all
 # Wayland clients, and removing desktop.env prevents later callers using it.

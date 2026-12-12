@@ -170,7 +170,7 @@ Run `bun gen:check` to check generated database outputs
 without changing the database schema. The equivalent package scripts are `bun run gen` and
 `bun run gen:check`.
 Desktop inspection recipes call `swaymsg` and `jq` directly. The scripts in
-`tooling/scripts/desktop/` manage the virtual desktop; `lifecycle.py` owns private D-Bus
+`tooling/scripts/desktop/` manage the virtual desktop; `lifecycle.ts` owns private D-Bus
 startup, reuse and shutdown, plus bounded process waiting. Desktop commands need no
 JavaScript package or Cargo build.
 

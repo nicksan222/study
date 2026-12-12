@@ -5,7 +5,7 @@ cd "$repo"
 desktop=false window=false
 [ ! -f target/desktop.env ] || desktop=true
 diagnostic=$(bash "$repo/tooling/scripts/desktop/query.sh" exists 2>&1) && window=true
-bus=$(python3 tooling/scripts/desktop/lifecycle.py dbus status) || true
+bus=$(bun tooling/scripts/desktop/lifecycle.ts dbus status) || true
 pid=null
 if [ -f "$repo/target/desktop/app.pid" ]; then
   candidate=$(cat "$repo/target/desktop/app.pid")

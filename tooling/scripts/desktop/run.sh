@@ -18,7 +18,7 @@ if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -z "${WAYLAND_DISPLAY:-}
   # shellcheck source=/dev/null
   . "$repo/target/desktop.env"
   export DBUS_SESSION_BUS_ADDRESS
-  DBUS_SESSION_BUS_ADDRESS=$(python3 "$repo/tooling/scripts/desktop/lifecycle.py" dbus ensure --env-file "$repo/target/desktop.env" --address-only)
+  DBUS_SESSION_BUS_ADDRESS=$(bun "$repo/tooling/scripts/desktop/lifecycle.ts" dbus ensure --env-file "$repo/target/desktop.env" --address-only)
   unset DISPLAY WAYLAND_SOCKET
 
   # Send Study's HTTP links to persistent Chromium inside the container. It

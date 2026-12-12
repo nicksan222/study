@@ -11,10 +11,10 @@ for tool in bun cargo; do check "$tool" "$tool" --version; done
 check 'Vite+ dependencies' test -f node_modules/vite-plus/package.json
 if [[ $(uname -s) == Linux ]]; then
   check 'GTK3 / WebKitGTK / libsoup' pkg-config --exists gtk+-3.0 webkit2gtk-4.1 libsoup-3.0
-  for tool in python3 jq timeout dbus-daemon dbus-send sway grim wtype wf-recorder ffmpeg curl flock setsid; do check "$tool" command -v "$tool"; done
+  for tool in jq timeout dbus-daemon dbus-send sway grim wtype wf-recorder ffmpeg curl flock setsid; do check "$tool" command -v "$tool"; done
   check 'desktop status' bun run --silent desktop-status
   if [[ -f target/desktop.env ]]; then
-    check 'managed desktop D-Bus session' python3 tooling/scripts/desktop/lifecycle.py dbus status
+    check 'managed desktop D-Bus session' bun tooling/scripts/desktop/lifecycle.ts dbus status
   fi
 fi
 exit "$failed"
