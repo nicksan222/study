@@ -72,6 +72,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          grep -q '^ *next-version)' tooling/scripts/release/release.sh || {
+            echo "::error::Commit $RELEASE_COMMIT predates manual releases; choose a later commit on main"; exit 1; }
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name' > published-tags.txt
           version=$(bash tooling/scripts/release/release.sh next-version "${REQUESTED_VERSION#v}" < published-tags.txt)
           tag="v$version"
