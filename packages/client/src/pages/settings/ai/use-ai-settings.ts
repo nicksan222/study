@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
-import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
+import { hostCapabilities, prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
 
 import { useProviderSettings } from './use-provider-settings';
@@ -171,6 +171,7 @@ function useAccountSignIn() {
 
   return {
     signInUnsupported: unsupported(start.error) || unsupported(startError),
+    signInAvailable: hostCapabilities().accountSignIn,
     pending: [start.isPending, attempt !== undefined && finish.isPending, cancel.isPending].some(
       Boolean
     ),

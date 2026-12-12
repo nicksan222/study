@@ -1298,6 +1298,7 @@ export const english = Object.freeze({
   AiSettingsSignOut: 'Sign out',
   AiSettingsSignInLocalOnly:
     'Open Study through a forwarded local HTTP port, or use the desktop app, then sign in again.',
+  AiSettingsSignInUnavailable: 'Sign-in isn’t available in this version of the web app yet.',
   AiSettingsOpenSignIn: 'Open sign-in',
   AiSettingsCancelSignIn: 'Cancel sign-in',
   AiSettingsWaiting: 'Waiting for sign-in.',

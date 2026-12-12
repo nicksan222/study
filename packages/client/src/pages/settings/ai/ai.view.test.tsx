@@ -35,6 +35,7 @@ function settingsModel({ vi }: Pick<ClientTestContext, 'vi'>): ModelSettings {
     },
     loading: false,
     signInUnsupported: false,
+    signInAvailable: true,
     error: false,
     pending: false,
     cancelling: false,
@@ -69,6 +70,18 @@ test('keeps account actions separate from localized model controls without reque
   expect(container.querySelectorAll('.settings-group')).toHaveLength(1);
   expect(container.querySelector('.settings-group')?.children).toHaveLength(3);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('account sign-in this runtime cannot complete stays visible but disabled', ({ expect }) => {
+  const model = settingsModel({ vi });
+
+  model.data = { ...model.data!, status: { signedIn: false, email: null, sharing: false } };
+  model.signInAvailable = false;
+  render(<aiSettings.AiAccountSettingsView model={model} />);
+  expect(screen.getByRole('button', { name: 'Accedi a ChatGPT' })).toBeDisabled();
+  expect(
+    screen.getByText('L’accesso non è ancora disponibile in questa versione dell’app web.')
+  ).toBeInTheDocument();
 });
 
 function withAnthropic({ vi }: Pick<ClientTestContext, 'vi'>) {

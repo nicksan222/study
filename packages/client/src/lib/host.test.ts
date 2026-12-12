@@ -37,8 +37,21 @@ test('browser RPC uses its reachable origin and exposes no native capabilities',
   expect
 }) => {
   expect(await host.serverUrl()).toBe(window.location.origin);
-  expect(host.hostCapabilities()).toEqual({ updates: false, diagnostics: false });
+  expect(host.hostCapabilities()).toEqual({
+    updates: false,
+    diagnostics: false,
+    accountSignIn: true
+  });
   expect(native.invoke).not.toHaveBeenCalled();
+});
+
+test('the server worker cannot receive account sign-in callbacks', ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  expect(host.hostCapabilities()).toEqual({
+    updates: false,
+    diagnostics: false,
+    accountSignIn: false
+  });
 });
 
 test('desktop RPC discovers the private server and exposes native capabilities', async ({
@@ -48,7 +61,11 @@ test('desktop RPC discovers the private server and exposes native capabilities',
   native.invoke.mockResolvedValue({ baseUrl: 'http://127.0.0.1:43891' });
   expect(await host.serverUrl()).toBe('http://127.0.0.1:43891');
   expect(native.invoke).toHaveBeenCalledExactlyOnceWith('server_connection');
-  expect(host.hostCapabilities()).toEqual({ updates: true, diagnostics: true });
+  expect(host.hostCapabilities()).toEqual({
+    updates: true,
+    diagnostics: true,
+    accountSignIn: true
+  });
 });
 
 test('the server runs on this device natively or behind a loopback browser origin', ({
