@@ -21,13 +21,16 @@ ci_version() {
 }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
 next_version() {
-  # Reads published release tags on stdin. Without a request, bumps the newest patch,
-  # never going below the Tauri base, which starts a new release series.
-  local requested=${1:-} base latest candidate major minor patch
+  # Reads published release tags on stdin. Releases are MAJOR.MINOR.PATCH. Without a request,
+  # bumps the newest patch, never going below the Tauri base or a published prerelease.
+  local requested=${1:-} tags base latest prerelease candidate major minor patch
+  tags=$(cat)
   base=$(jq -r .version "$repo_root/apps/desktop/src-tauri/tauri.conf.json")
-  latest=$(sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+  latest=$(sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<< "$tags" | sort -V | tail -n 1)
+  prerelease=$(sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)-[0-9A-Za-z.-]+$/\1/p' <<< "$tags" | sort -V | tail -n 1)
   if [ -n "$requested" ]; then
-    versioned "$requested"; candidate=$requested
+    [[ $requested =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "release version must be MAJOR.MINOR.PATCH: $requested"
+    candidate=$requested
   elif [ -z "$latest" ]; then
     candidate=$base
   else
@@ -35,10 +38,16 @@ next_version() {
     candidate="$major.$minor.$((patch + 1))"
     newer "$candidate" "$base" || candidate=$base
   fi
+  if [ -z "$requested" ] && [ -n "$prerelease" ] && newer "$prerelease" "$candidate"; then
+    candidate=$prerelease
+  fi
   if [ -n "$latest" ] && ! newer "$candidate" "$latest"; then
     fail "release version $candidate must be newer than published $latest"
   fi
-  IFS=.- read -r major minor patch _ <<< "$candidate"
+  if [ -n "$prerelease" ] && newer "$prerelease" "$candidate"; then
+    fail "release version $candidate must not be older than published prerelease $prerelease"
+  fi
+  IFS=. read -r major minor patch <<< "$candidate"
   if [ "$major" -gt 255 ] || [ "$minor" -gt 255 ] || [ "$patch" -gt 65535 ]; then
     fail 'release version exceeds the Windows version limit'
   fi
