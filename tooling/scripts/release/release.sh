@@ -19,6 +19,31 @@ ci_version() {
   [ "$patch" -le 65535 ] || fail 'CI release patch exceeds the Windows version limit'
   printf '%s.%s.%s\n' "$major" "$minor" "$patch"
 }
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }
+next_version() {
+  # Reads published release tags on stdin. Without a request, bumps the newest patch,
+  # never going below the Tauri base, which starts a new release series.
+  local requested=${1:-} base latest candidate major minor patch
+  base=$(jq -r .version "$repo_root/apps/desktop/src-tauri/tauri.conf.json")
+  latest=$(sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' | sort -V | tail -n 1)
+  if [ -n "$requested" ]; then
+    versioned "$requested"; candidate=$requested
+  elif [ -z "$latest" ]; then
+    candidate=$base
+  else
+    IFS=. read -r major minor patch <<< "$latest"
+    candidate="$major.$minor.$((patch + 1))"
+    newer "$candidate" "$base" || candidate=$base
+  fi
+  if [ -n "$latest" ] && ! newer "$candidate" "$latest"; then
+    fail "release version $candidate must be newer than published $latest"
+  fi
+  IFS=.- read -r major minor patch _ <<< "$candidate"
+  if [ "$major" -gt 255 ] || [ "$minor" -gt 255 ] || [ "$patch" -gt 65535 ]; then
+    fail 'release version exceeds the Windows version limit'
+  fi
+  printf '%s\n' "$candidate"
+}
 formats() {
   case "$1" in
     linux-x86_64|linux-aarch64) INSTALL=.AppImage; UPDATE=.AppImage; UPDATER=$1; TARGET=${1/linux-/}-unknown-linux-gnu ;;
@@ -147,6 +172,7 @@ assemble() {
 }
 case "${1:-}" in
   ci-version) ci_version "$2" ;;
+  next-version) next_version "${2:-}" ;;
   ensure-tag)
     repository=$2 tag=$3 commit=$4
     if ! gh api "repos/$repository/git/ref/tags/$tag" >/dev/null 2>&1; then
@@ -184,5 +210,5 @@ case "${1:-}" in
     set -- bun --bun "$repo_root/node_modules/.bin/tauri" build --config "$config" --target "$TARGET"
     if [ "$unsigned" = --unsigned ]; then set -- "$@" --no-sign; fi
     "$@" -- --locked ;;
-  *) fail 'usage: release.sh ci-version|ensure-tag|configure|check-config|prepare|assemble|apple-environment|verify-macos|build' ;;
+  *) fail 'usage: release.sh ci-version|next-version|ensure-tag|configure|check-config|prepare|assemble|apple-environment|verify-macos|build' ;;
 esac

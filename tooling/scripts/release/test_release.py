@@ -74,6 +74,23 @@ class ReleaseTests(unittest.TestCase):
         for sequence in ["0", "-1", "1.2", "abc", "99999999999999999999", "65535"]:
             self.cli("ci-version", sequence, ok=False)
 
+    def test_next_version_follows_published_releases(self):
+        base = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())["version"]
+        major, minor, patch = map(int, base.split("."))
+        newer = f"{major}.{minor}.{patch + 8}"
+        published = f"v{major}.{minor}.{patch + 7}\nv{major}.{minor}.{patch + 1}\nnot-a-version\n"
+        def next_version(tags, *requested, ok=True):
+            result = subprocess.run(["bash", str(CLI), "next-version", *requested], cwd=ROOT, env=self.env, input=tags, text=True, capture_output=True)
+            self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+            return result.stdout.strip()
+        self.assertEqual(next_version(""), base)
+        self.assertEqual(next_version(published), newer)
+        self.assertEqual(next_version(f"v{major}.{minor}.9\nv{major}.{minor}.10\n"), f"{major}.{minor}.11")
+        self.assertEqual(next_version("v0.0.99\n"), base)
+        self.assertEqual(next_version(published, f"{major}.{minor + 1}.0"), f"{major}.{minor + 1}.0")
+        for requested in [f"{major}.{minor}.{patch + 7}", f"{major}.{minor}.{patch}", "1.2", "v9.9.9", f"{major}.{minor}.65536"]:
+            next_version(published, requested, ok=False)
+
     def test_tauri_signer_accepts_existing_minisign_key_format(self):
         artifact = self.root / "installer"
         artifact.write_bytes(b"desktop update")
