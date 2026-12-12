@@ -8,7 +8,7 @@ import { MaterialsService } from '../../../src/materials/materials.service.ts';
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
-import type { World } from './world.ts';
+import type { World } from './population.ts';
 
 const evidence = 'Glycolysis splits glucose into two pyruvate molecules.';
 

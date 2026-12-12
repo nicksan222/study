@@ -4,7 +4,7 @@ import { ProjectsService } from '../../../src/projects/projects.service.ts';
 import { RecordingsService } from '../../../src/recordings/recordings.service.ts';
 import { SettingsService } from '../../../src/settings/settings.service.ts';
 import { SourcesService } from '../../../src/sources/sources.service.ts';
-import type { World } from './world.ts';
+import type { World } from './population.ts';
 
 const encoder = new TextEncoder();
 

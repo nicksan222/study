@@ -1,11 +1,11 @@
-import type { FakeCall } from '@nestjs/ai/testing';
+import type { FakeModelCall } from '@nestjs/ai/testing';
 import { createBlock } from '@study/server/api';
 
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
 import { SourcesService } from '../../../src/sources/sources.service.ts';
-import type { World } from './world.ts';
+import type { World } from './population.ts';
 
 const evidence = 'Meiosis produces four distinct gametes.';
 
@@ -21,7 +21,7 @@ const meta = {
   omissions: []
 };
 
-function respond(call: FakeCall) {
+function respond(call: FakeModelCall) {
   const answered = call.toolResults.length > 0;
 
   if (call.tools.includes('update_review_settings'))

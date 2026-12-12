@@ -1,12 +1,11 @@
-import { WorkflowSchedules } from '@nestjs/workflows';
 import { createBlock } from '@study/server/api';
 import type { NoteId } from '@study/server/api';
 
 import { NotesService } from '../../../src/notes/notes.service.ts';
-import { PAGE_TRANSFORM_WORKFLOW, PagesService } from '../../../src/pages/pages.service.ts';
+import { PagesService } from '../../../src/pages/pages.service.ts';
 import { PageRetirementService } from '../../../src/pages/retirement/page-retirement.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
-import type { World } from './world.ts';
+import type { World } from './population.ts';
 
 const meta = {
   extractor: null,
@@ -36,7 +35,7 @@ const cite = { toolCalls: [{ name: 'sources', input: { query: 'osmosis' } }] };
 
 /**
  * A notebook Page with edited history, cited and proposed versions, a merge whose result is
- * deleted, a Page with retired history and a paused transform schedule.
+ * deleted and a Page with retired history.
  */
 export async function populatePages({ app, model, clock, settle }: World): Promise<void> {
   const pages = app.get(PagesService);
@@ -138,12 +137,4 @@ export async function populatePages({ app, model, clock, settle }: World): Promi
     token: retirement.previewHistory({ pageId: history.id, keepLatest: 1 }).token
   });
   pages.archive({ id: history.id, archived: true });
-
-  const schedules = app.get(WorkflowSchedules);
-
-  await schedules.upsert('pages.transform.nightly', {
-    workflow: PAGE_TRANSFORM_WORKFLOW,
-    cron: '0 3 * * *'
-  });
-  await schedules.pause('pages.transform.nightly');
 }
