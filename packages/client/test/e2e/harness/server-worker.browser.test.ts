@@ -1,5 +1,5 @@
 import { catalogs } from '@study/localization';
-import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
+import { readDatabaseImage, spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 import type { Page } from 'playwright';
 import { preview } from 'vite-plus';
 
@@ -193,6 +193,44 @@ test('a second tab waits while another tab holds the database, then takes it ove
   await expect(elsewhere).toHaveCount(0);
   await expectSubject(second, 'First tab', expect);
   await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
+});
+
+test('the worker build exports the library as a SQLite file holding its data', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  await page.goto(url);
+  await onboard(page, 'Exported sentinel');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: copy.Settings });
+
+  await dialog
+    .getByRole('navigation')
+    .getByRole('button', { name: copy.DataSettingsTitle, exact: true })
+    .click();
+  await expect(dialog.getByText(copy.DataBackupsUnavailable, { exact: true })).toBeVisible();
+  const downloadEvent = page.waitForEvent('download');
+
+  await dialog.getByRole('button', { name: copy.DataExportLibrary, exact: true }).click();
+  const download = await downloadEvent;
+  const saved = info.outputPath('study-library.sqlite');
+
+  await download.saveAs(saved);
+  const bytes = await Bun.file(saved).bytes();
+
+  expect(download.suggestedFilename()).toMatch(/^study-library-\d{4}-\d{2}-\d{2}\.sqlite$/);
+  expect(new TextDecoder().decode(bytes.subarray(0, 16))).toBe('SQLite format 3\0');
+  // Rollback-journal format: the file opens on its own, with no write-ahead log beside it.
+  expect([bytes[18], bytes[19]]).toEqual([1, 1]);
+
+  const library = await readDatabaseImage(bytes);
+
+  expect(library.integrity).toEqual(['ok']);
+  expect(library.projects).toContain('Exported sentinel');
 });
 
 test('server code hashes inside the server worker as it does on Bun', async ({

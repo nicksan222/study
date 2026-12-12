@@ -18,6 +18,8 @@ export interface Snapshot {
   transaction<T>(work: (tx: SnapshotTransaction) => T): T;
   /** Copies the snapshot to `path`; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void>;
+  /** Serializes the snapshot as one database image; fails past `maximumBytes`. */
+  serialize(maximumBytes: number): Uint8Array;
   close(): void;
 }
 
@@ -47,6 +49,7 @@ function snapshot(db: Db): Snapshot {
     copy: async (path, maximumBytes) => {
       await db.snapshot(path, maximumBytes);
     },
+    serialize: (maximumBytes) => db.serialize(maximumBytes),
     close: () => db.close()
   };
 }
@@ -57,6 +60,11 @@ export function supportedSnapshotIdentity(): Promise<string> {
 
 export async function openSnapshot(path: string): Promise<Snapshot> {
   return snapshot(await Db.openSnapshot(path));
+}
+
+/** Opens a serialized database image in memory, apart from every file. */
+export async function deserializeSnapshot(image: Uint8Array): Promise<Snapshot> {
+  return snapshot(await Db.deserialize(image));
 }
 
 export async function withSnapshot<A>(path: string, use: (snapshot: Snapshot) => A): Promise<A> {

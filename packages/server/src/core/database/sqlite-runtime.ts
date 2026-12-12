@@ -28,6 +28,13 @@ export async function openSqlite(path: string, access?: 'readonly'): Promise<Sql
   );
 }
 
+/** Open a writable in-memory connection over a serialized database image. */
+export async function deserializeSqlite(bytes: Uint8Array): Promise<Sqlite> {
+  await configureSqliteRuntime();
+
+  return Database.deserialize(bytes, { safeIntegers: true });
+}
+
 /** Bun uses the restricted system SQLite on macOS unless a full library is selected. */
 function configureSqliteRuntime(): Promise<void> {
   if (process.platform !== 'darwin') return Promise.resolve();

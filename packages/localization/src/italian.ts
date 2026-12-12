@@ -787,6 +787,11 @@ export const italian = Object.freeze({
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',
   DataBackupsUnavailable: 'I backup non sono ancora disponibili in questa versione dell’app web.',
+  DataExportTitle: 'File della libreria',
+  DataExportLibraryHelp:
+    'Scarica tutto ciò che si trova in questo browser come un unico file di database SQLite. Le credenziali dell’account sono escluse.',
+  DataExportLibrary: 'Esporta libreria',
+  DataExportFailed: 'Impossibile esportare la libreria. Riprova.',
   DataCreate: 'Crea backup',
   DataImport: 'Importa file di backup',
   DataDownload: 'Scarica',

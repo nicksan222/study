@@ -6,7 +6,7 @@ import { migrateSync } from 'drizzle-orm/sqlite-core/async/session';
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import { migrations } from './generated/migrations.ts';
 import { databaseRelations } from './relations.ts';
-import { openSqlite } from './sqlite-runtime.ts';
+import { deserializeSqlite, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
@@ -100,13 +100,19 @@ export class Db {
     }
   }
 
-  /** SQLite's online backup includes committed WAL pages in one consistent snapshot. */
+  /** Write a consistent image of the database to a file, returning its page count. */
   snapshot(path: string, maximumBytes?: number): Promise<number> {
+    const bytes = this.serialize(maximumBytes);
+    const pages = bytes.byteLength / this.pageSize();
+
+    return replaceFile(path, bytes).then(() => pages);
+  }
+
+  /** SQLite reads every page through the pager, so the image includes committed WAL pages. */
+  serialize(maximumBytes?: number): Uint8Array {
     this.assertActive();
 
-    const pageSize = Number(
-      this.sqlite.query<{ page_size: bigint }, []>('PRAGMA page_size').get()!.page_size
-    );
+    const pageSize = this.pageSize();
 
     const checkSize = (pages: number) => {
       if (maximumBytes !== undefined && pages * pageSize > maximumBytes)
@@ -119,22 +125,43 @@ export class Db {
 
     // Reserve writers while checking size and serializing so the allocation cannot outgrow its bound.
     this.sqlite.exec('BEGIN IMMEDIATE');
-    let bytes: Uint8Array;
 
     try {
       checkSize(
         Number(this.sqlite.query<{ page_count: bigint }, []>('PRAGMA page_count').get()!.page_count)
       );
-      bytes = this.sqlite.serialize();
+      const bytes = this.sqlite.serialize();
+
       checkSize(Math.ceil(bytes.byteLength / pageSize));
       this.sqlite.exec('COMMIT');
+
+      return bytes;
     } catch (error) {
       this.sqlite.exec('ROLLBACK');
 
       throw error;
     }
+  }
 
-    return replaceFile(path, bytes).then(() => bytes.byteLength / pageSize);
+  /** Open an in-memory connection over a serialized image, which owns all of its pages. */
+  static async deserialize(image: Uint8Array): Promise<Db> {
+    const bytes = image.slice();
+
+    // A WAL-mode header would ask for a log that an in-memory image neither has nor needs.
+    bytes[18] = 1;
+    bytes[19] = 1;
+
+    const sqlite = await deserializeSqlite(bytes);
+
+    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
+
+    return new Db(sqlite, ':memory:');
+  }
+
+  private pageSize(): number {
+    return Number(
+      this.sqlite.query<{ page_size: bigint }, []>('PRAGMA page_size').get()!.page_size
+    );
   }
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */

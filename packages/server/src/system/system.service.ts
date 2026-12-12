@@ -61,6 +61,10 @@ export class SystemService {
     return this.backups.read(id);
   }
 
+  exportLibrary(): Promise<Uint8Array<ArrayBuffer>> {
+    return this.backups.export();
+  }
+
   importBackup(bytes: string): Promise<BackupManifest> {
     return this.backups.import(bytes);
   }

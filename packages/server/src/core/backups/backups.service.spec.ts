@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
@@ -48,8 +49,9 @@ class Content {
     return this.accept;
   }
 
-  sanitizeBackup(_tx: Transaction): void {
+  sanitizeBackup(tx: Transaction): void {
     this.sanitized += 1;
+    tx.orm.delete(projects).where(eq(projects.name, 'Credential')).run();
   }
 }
 
@@ -102,6 +104,32 @@ describe('BackupsService', () => {
 
     await app.backups.delete(imported.id);
     expect(await app.backups.list()).toHaveLength(1);
+  });
+
+  it('exports the live database as one sanitized SQLite file, beside no backup folder', async () => {
+    app.db.orm
+      .insert(projects)
+      .values([
+        { name: 'Exported', created_at: 1n, updated_at: 1n },
+        { name: 'Credential', created_at: 1n, updated_at: 1n }
+      ])
+      .run();
+    // The rows are committed to the write-ahead log, not yet to the database file.
+    expect(Bun.file(`${path}-wal`).size).toBeGreaterThan(0);
+
+    const bytes = await app.backups.export();
+    const copy = await Db.deserialize(bytes);
+
+    expect(new TextDecoder().decode(bytes.subarray(0, 16))).toBe('SQLite format 3\0');
+    // Rollback-journal format: the file opens on its own, with no log beside it.
+    expect([bytes[18], bytes[19]]).toEqual([1, 1]);
+    expect(copy.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+      { name: 'Exported' }
+    ]);
+    // Compaction leaves no sanitized content in free pages.
+    expect(Buffer.from(bytes).includes('Credential')).toBe(false);
+    await expect(Bun.file(app.backups.root).stat()).rejects.toThrow();
+    copy.close();
   });
 
   it('exports the original artifact bytes if the file changes during validation', async () => {

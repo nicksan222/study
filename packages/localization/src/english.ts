@@ -764,6 +764,11 @@ export const english = Object.freeze({
   DataSettingsDescription:
     'Keep a local backup of your study material. Download a copy to store it somewhere safe.',
   DataBackupsUnavailable: 'Backups aren’t available in this version of the web app yet.',
+  DataExportTitle: 'Library file',
+  DataExportLibraryHelp:
+    'Download everything in this browser as one SQLite database file. Account credentials are excluded.',
+  DataExportLibrary: 'Export library',
+  DataExportFailed: 'Could not export your library. Try again.',
   DataCreate: 'Create backup',
   DataImport: 'Import backup file',
   DataDownload: 'Download',

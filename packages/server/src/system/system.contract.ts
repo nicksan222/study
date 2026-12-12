@@ -10,6 +10,7 @@ import { searchInputSchema } from './dto/search.dto.ts';
 import {
   backupBytesSchema,
   backupManifestSchema,
+  libraryFileSchema,
   listedBackupSchema,
   restorePreviewSchema,
   restoreStatusSchema
@@ -33,6 +34,7 @@ export const systemContract = {
   acceptRestore: mutation(acceptRestoreSchema, restoreStatusSchema, { changes: ['system'] }),
   restoreStatus: query(none, restoreStatusSchema, reads),
   discardRestoreRecovery: mutation(none, z.void(), external),
+  exportLibrary: query(none, libraryFileSchema, reads),
   health: query(none, healthSchema, reads),
   search: query(searchInputSchema, searchResultSchema, reads),
   startWorkers: mutation(none, z.void(), external),

@@ -48,6 +48,30 @@ export async function openWebSqlite(path: string): Promise<WebSqlite> {
   return new WebSqlite(sqlite3, new OpfsSAHPoolDb(path));
 }
 
+/** Open a writable in-memory connection that takes ownership of a copy of a database image. */
+export async function deserializeWebSqlite(bytes: Uint8Array): Promise<WebSqlite> {
+  const sqlite3 = await (engine ??= sqlite3InitModule());
+  const { capi, wasm } = sqlite3;
+  const connection = new WebSqlite(sqlite3, new sqlite3.oo1.DB(':memory:'));
+  const image = wasm.allocFromTypedArray(bytes);
+  const result = capi.sqlite3_deserialize(
+    connection.handle,
+    'main',
+    image,
+    bytes.byteLength,
+    bytes.byteLength,
+    capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE
+  );
+
+  if (result !== capi.SQLITE_OK) {
+    connection.close();
+
+    throw new Error(`Cannot open database image: ${capi.sqlite3_js_rc_str(result)}`);
+  }
+
+  return connection;
+}
+
 class WebSqlite {
   private readonly statements = new Map<string, WebStatement>();
   private depth = 0;

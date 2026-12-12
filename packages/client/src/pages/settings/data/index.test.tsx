@@ -2,6 +2,7 @@ import { backupIdSchema, restoreTokenSchema } from '@study/server/api';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
+import { configureRpcTransport } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as BackupQueriesModule from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as DataModule from '#client/pages/settings/data/index.tsx';
@@ -116,6 +117,22 @@ test('explains unavailable backups without reading backup state', ({ expect }) =
   expect(screen.getByRole('heading', { name: 'DataSettingsTitle' })).toBeVisible();
   expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
   expect(backupQueries.useDataSettings).not.toHaveBeenCalled();
+});
+
+test('reports a failed library export where backups are unavailable', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  const release = configureRpcTransport(
+    rpcTestTransport(() => Promise.reject(new Error('export failed'))).transport
+  );
+
+  try {
+    render(<DataSettings />);
+    fireEvent.click(screen.getByRole('button', { name: 'DataExportLibrary' }));
+    expect(await screen.findByText('DataExportFailed')).toBeVisible();
+    expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
+  } finally {
+    release();
+  }
 });
 
 test('shows complete scopes and requires deliberate acceptance of the exact reviewed backup', ({

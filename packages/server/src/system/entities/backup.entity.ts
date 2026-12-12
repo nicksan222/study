@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { binaryBytesSchema } from '../../api/wire.ts';
+
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 
 export const MAX_MANAGED_BACKUPS = 8;
@@ -87,3 +89,8 @@ export type RestoreStatus = z.infer<typeof restoreStatusSchema>;
 
 /** Base64 backup bytes; clients never choose a server filesystem path. */
 export const backupBytesSchema = z.string().max(Math.ceil((MAX_BACKUP_BYTES + 16384) / 3) * 4);
+
+/** A sanitized SQLite image of the live library, carried as bytes. */
+export const libraryFileSchema = binaryBytesSchema.refine(
+  (bytes) => bytes.length <= MAX_BACKUP_BYTES
+);

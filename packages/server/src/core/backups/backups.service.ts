@@ -47,7 +47,11 @@ import {
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import type { BackupHooks } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
-import { supportedSnapshotIdentity, withSnapshot } from './backup-snapshots.store.ts';
+import {
+  deserializeSnapshot,
+  supportedSnapshotIdentity,
+  withSnapshot
+} from './backup-snapshots.store.ts';
 import type { Snapshot, SnapshotTransaction } from './backup-snapshots.store.ts';
 
 const conflict = () =>
@@ -134,6 +138,23 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         return manifest;
       })
     );
+  }
+
+  /** The live database as one sanitized SQLite image, built in memory beside no backup files. */
+  export(): Promise<Uint8Array<ArrayBuffer>> {
+    return this.exclusive(async () => {
+      const copy = await deserializeSnapshot(this.db.serialize(MAX_BACKUP_BYTES));
+
+      try {
+        this.prepare(copy);
+        // Rebuild the pages after sanitizing so no removed credential survives in free pages.
+        copy.compact();
+
+        return new Uint8Array(copy.serialize(MAX_BACKUP_BYTES));
+      } finally {
+        copy.close();
+      }
+    }, 'memory');
   }
 
   list(): Promise<ListedBackup[]> {
@@ -302,7 +323,10 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
     });
   }
 
-  private async exclusive<A>(work: () => Promise<A>): Promise<A> {
+  private async exclusive<A>(
+    work: () => Promise<A>,
+    storage: 'files' | 'memory' = 'files'
+  ): Promise<A> {
     if (this.active || this.closed) throw conflict();
 
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -310,10 +334,12 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
     this.active = promise;
 
     try {
-      if (this.db.path === ':memory:')
-        throw new StudyError('unsupported', 'Backups require a file database');
+      if (storage === 'files') {
+        if (this.db.path === ':memory:')
+          throw new StudyError('unsupported', 'Backups require a file database');
 
-      await privateDirectory(this.root);
+        await privateDirectory(this.root);
+      }
 
       return await work();
     } catch (cause) {

@@ -53,6 +53,10 @@ export class SystemController implements ContractImplementation<'system'> {
     return this.system.discardRestoreRecovery();
   }
 
+  exportLibrary() {
+    return this.system.exportLibrary();
+  }
+
   health() {
     return this.system.health();
   }

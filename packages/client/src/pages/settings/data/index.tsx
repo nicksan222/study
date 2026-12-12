@@ -7,6 +7,7 @@ import {
   DangerDialog,
   DangerDialogContext,
   DataManagement,
+  downloadFile,
   ErrorState,
   IconButton,
   Settings,
@@ -14,6 +15,7 @@ import {
 } from '@study/ui';
 import { useRef, useState } from 'react';
 
+import { client } from '#client/lib/api/index.ts';
 import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -51,10 +53,59 @@ export function DataSettings() {
     return (
       <Settings.Section title={t('DataSettingsTitle')}>
         <Settings.Feedback>{t('DataBackupsUnavailable')}</Settings.Feedback>
+        <LibraryExport />
       </Settings.Section>
     );
 
   return <BackupSettings />;
+}
+
+/** Download the whole library as one SQLite file, named for the local day of the export. */
+function LibraryExport() {
+  const { t } = useI18n();
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  return (
+    <>
+      <Settings.Group>
+        <Settings.Row title={t('DataExportTitle')} description={t('DataExportLibraryHelp')}>
+          <Button
+            variant="outline"
+            // Stay focusable while busy, so a keyboard export keeps focus on this button.
+            aria-disabled={status === 'busy'}
+            aria-busy={status === 'busy'}
+            onClick={async () => {
+              if (status === 'busy') return;
+
+              setStatus('busy');
+
+              try {
+                const bytes = await client.system.exportLibrary({});
+                const today = new Date();
+                const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+                  .map((part) => String(part).padStart(2, '0'))
+                  .join('-');
+
+                downloadFile(
+                  `study-library-${day}.sqlite`,
+                  new Blob([bytes], { type: 'application/vnd.sqlite3' })
+                );
+                setStatus('idle');
+              } catch {
+                setStatus('failed');
+              }
+            }}
+          >
+            <DownloadIcon size={14} aria-hidden="true" />
+            {t('DataExportLibrary')}
+          </Button>
+        </Settings.Row>
+      </Settings.Group>
+      {status === 'failed' && (
+        <ErrorState title={t('ErrorStateTitle')} description={t('DataExportFailed')} />
+      )}
+    </>
+  );
 }
 
 /** Derive mutation gates from the same reconciled owner state. */

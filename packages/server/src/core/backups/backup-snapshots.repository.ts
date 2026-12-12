@@ -22,6 +22,11 @@ export class BackupSnapshotsRepository {
     await this.connection.db.snapshot(path, maximumBytes);
   }
 
+  /** One consistent image of the live database; fails past `maximumBytes`. */
+  serialize(maximumBytes: number): Uint8Array {
+    return this.connection.db.serialize(maximumBytes);
+  }
+
   read<T>(work: (tx: SnapshotTransaction) => T): T {
     return this.connection.db.transaction((tx) => work(snapshotTransaction(tx)));
   }
