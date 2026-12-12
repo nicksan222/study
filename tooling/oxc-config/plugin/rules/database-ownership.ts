@@ -4,6 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Raw SQLite access belongs to core/database, and table factories belong to its schema.    │
+ * │ Only the SQLite runtime names the raw driver, so a host can supply another one.          │
  * │ Only the connection owner runs migrations. Schema modules use named column and table     │
  * │ imports so the rule can distinguish schema declarations from runtime operations.         │
  * │                                                                                          │
@@ -28,6 +29,9 @@ const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'v
 const connectionMessage =
   'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.';
 
+const driverMessage =
+  'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.';
+
 const schemaMessage =
   'SQLite schema factories belong in packages/server/src/core/database/schema/.';
 
@@ -48,9 +52,9 @@ export default defineRule({
     const ownedImports = new Map<string, 'connection' | 'schema'>();
 
     function kind(source: string, exports = false): 'connection' | 'schema' | null {
-      if (source === 'bun:sqlite' && runtimeOwner && !exports) return null;
+      if (source === 'bun:sqlite') return runtimeOwner && !exports ? null : 'connection';
 
-      if (/^(?:bun:sqlite$|drizzle-orm\/bun-sqlite(?:\/|$))/.test(source))
+      if (/^drizzle-orm\/bun-sqlite(?:\/|$)/.test(source))
         return connectionOwner && !exports ? null : 'connection';
 
       if (/^drizzle-orm\/sqlite-core(?:\/|$)/.test(source))
@@ -99,7 +103,13 @@ export default defineRule({
           node.specifiers.length === 0 ||
           node.specifiers.some((s) => s.type !== 'ImportSpecifier' || s.importKind !== 'type')
         )
-          context.report({ node, message: connectionMessage });
+          context.report({
+            node,
+            message:
+              connectionOwner && node.source.value === 'bun:sqlite'
+                ? driverMessage
+                : connectionMessage
+          });
       } else if (
         node.specifiers.some(
           (s) =>

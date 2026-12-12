@@ -1,5 +1,3 @@
-import { Database } from 'bun:sqlite';
-
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
@@ -7,7 +5,8 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import { databaseRelations } from './relations.ts';
-import { configureSqliteRuntime } from './sqlite-runtime.ts';
+import { openSqlite } from './sqlite-runtime.ts';
+import type { Sqlite } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -32,13 +31,13 @@ function schemaSqlText(value: string): string {
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: Database;
+  private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
 
-  private constructor(sqlite: Database, path: string) {
+  private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
     this.path = path;
     this.database = drizzle({
@@ -65,12 +64,10 @@ export class Db {
   static async open(path: string): Promise<Db> {
     const migrationsFolder = Bun.fileURLToPath(new URL('../../../drizzle', import.meta.url));
 
-    await configureSqliteRuntime();
-
     if (path !== ':memory:')
       await ensurePrivateFile(path, Bun.file(`${migrationsFolder}/initial.sqlite`));
 
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite = await openSqlite(path);
 
     try {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
@@ -92,9 +89,7 @@ export class Db {
 
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
-    await configureSqliteRuntime();
-
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite = await openSqlite(path);
 
     try {
       const result = sqlite.query<{ busy: bigint }, []>('PRAGMA wal_checkpoint(TRUNCATE)').get();
@@ -232,12 +227,7 @@ export class Db {
 
   /** Validate untrusted schema before running integrity checks or opening it for writes. */
   static async validateSnapshot(path: string): Promise<string> {
-    await configureSqliteRuntime();
-
-    const sqlite = new Database(path, {
-      readonly: true,
-      safeIntegers: true
-    });
+    const sqlite = await openSqlite(path, 'readonly');
 
     const candidate = new Db(sqlite, path);
 
@@ -277,7 +267,7 @@ export class Db {
   static async openSnapshot(path: string): Promise<Db> {
     await Db.validateSnapshot(path);
 
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite = await openSqlite(path);
 
     sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
 
@@ -405,7 +395,7 @@ function isAsyncFunction(work: Function): boolean {
 
 function runTransaction<T>(
   orm: StudyOrm,
-  sqlite: Database,
+  sqlite: Sqlite,
   identity: () => string,
   work: (tx: DbTransaction) => T
 ): T {
