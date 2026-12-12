@@ -13,6 +13,7 @@
     "../../packages/client/test/e2e/**/*.ts",
     "../oxc-config/**/*.ts",
     "../scripts/desktop/*.ts",
+    "../scripts/devcontainer/*.ts",
     "../scripts/development/*.ts",
     "../scripts/release/*.ts",
     "../scripts/seed/**/*.ts",

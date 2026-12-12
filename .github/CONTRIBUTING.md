@@ -438,7 +438,7 @@ there is no dependency graph, affected selector or route registration.
 
 Run development and checks inside `.devcontainer`, including screenshots. The repository
 has one environment definition: Debian Trixie, Bun 1.4.4, explicitly installed font packages,
-and Chromium selected by the lockfile-pinned Playwright 1.65.0. `post-create.py` installs
+and Chromium selected by the lockfile-pinned Playwright 1.65.0. `post-create.ts` installs
 the browser once during setup; tests never download browsers or use system Chromium.
 After changing the Playwright lockfile entry, rebuild the devcontainer to provision
 the matching browser before running tests. Local development and browser CI use this same configuration. Linux x64 is selected
