@@ -17,6 +17,8 @@ let recording: boolean;
 
 let modelState: 'ready' | 'missing';
 
+let speech: boolean;
+
 let api: RpcTestTransport;
 
 const voiceStatus = () => ({ ...readyVoiceStatus, state: modelState });
@@ -41,6 +43,7 @@ let transcriptionRequested: ReturnType<typeof Promise.withResolvers<void>>;
 test.beforeEach(async ({ moduleMocks }) => {
   recording = false;
   modelState = 'ready';
+  speech = true;
   transcriptionRequested = Promise.withResolvers();
   transcription = new Promise((resolve, reject) => {
     finishTranscription = resolve;
@@ -49,6 +52,7 @@ test.beforeEach(async ({ moduleMocks }) => {
   moduleMocks.use(
     vi.doMock('#client/lib/host.ts', () => ({
       microphoneAvailable: () => true,
+      hostCapabilities: () => ({ speech }),
       serverOnThisDevice: () => true,
       captureMicrophone: async ({
         onChunk,
@@ -122,6 +126,23 @@ test('keeps recovery copyable when the same mounted control moves to a different
   expect(screen.getByRole('button', { name: /^Copy$/ })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Retry insertion' })).toBeDisabled();
   expect(otherDraft).not.toHaveBeenCalled();
+});
+
+test('explains unavailable dictation without asking for the speech model', async ({ expect }) => {
+  speech = false;
+  api.queryClient.clear();
+  render(<DictationButton onTranscript={() => {}} />, { wrapper: api.wrapper });
+
+  expect(
+    screen.getByRole('button', {
+      name: 'Dictation isn’t available in this version of the web app yet.'
+    })
+  ).toBeDisabled();
+  await act(() => api.queryClient.refetchQueries());
+  expect(api.queryClient.getQueryState(orpc.voice.status.queryKey({ input: {} }))).toMatchObject({
+    status: 'pending',
+    fetchStatus: 'idle'
+  });
 });
 
 test('retains keyboard focus through opening and finishing a recording', async ({ expect }) => {

@@ -10,6 +10,7 @@ export const italian = Object.freeze({
   VoiceFinishingBacklog: 'Registrazione interrotta. Trascrizione dell’audio rimanente…',
   VoiceCancel: 'Annulla dettatura',
   VoiceUnavailable: 'La dettatura richiede accesso al microfono su localhost o HTTPS',
+  VoiceSpeechUnavailable: 'La dettatura non è ancora disponibile in questa versione dell’app web.',
   VoiceCaptureFailed: 'Registrazione interrotta o non avviata. Controlla il microfono e riprova.',
   VoiceNoSpeech: 'Nessuna voce rilevata. Prova a registrare di nuovo.',
   VoiceRecoveryOptions: 'Opzioni di recupero del dettato',
@@ -785,6 +786,7 @@ export const italian = Object.freeze({
   DataSettingsTitle: 'Dati e backup',
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',
+  DataBackupsUnavailable: 'I backup non sono ancora disponibili in questa versione dell’app web.',
   DataCreate: 'Crea backup',
   DataImport: 'Importa file di backup',
   DataDownload: 'Scarica',

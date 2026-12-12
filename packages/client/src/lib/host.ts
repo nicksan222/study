@@ -46,16 +46,20 @@ export function prepareSignInBrowser(): SignInBrowser {
 }
 
 /**
- * What this runtime can do. Native capabilities need Tauri; account sign-in needs an HTTP
- * server to receive the provider's redirect, which the in-browser server worker lacks.
+ * What this runtime can do. Native capabilities need Tauri. The in-browser server worker
+ * lacks the HTTP server that receives a provider's sign-in redirect, and the file system and
+ * processes that speech models and backups need.
  */
 export function hostCapabilities() {
   const native = isTauri();
+  const server = import.meta.env.MODE !== 'worker';
 
   return {
     updates: native,
     diagnostics: native,
-    accountSignIn: import.meta.env.MODE !== 'worker'
+    accountSignIn: server,
+    speech: server,
+    backups: server
   };
 }
 

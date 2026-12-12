@@ -4,10 +4,24 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { VoiceLanguageRow, VoiceModelControls } from '#client/features/voice/index.ts';
 import { orpc } from '#client/lib/api/index.ts';
+import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useSettingsPatchAutosave } from '#client/lib/settings-autosave.ts';
 
 export function VoiceSettings() {
+  const { t } = useI18n();
+
+  if (!hostCapabilities().speech)
+    return (
+      <Settings.Section title={t('VoiceTitle')}>
+        <Settings.Feedback>{t('VoiceSpeechUnavailable')}</Settings.Feedback>
+      </Settings.Section>
+    );
+
+  return <AvailableVoiceSettings />;
+}
+
+function AvailableVoiceSettings() {
   const { t } = useI18n();
   const preferences = useQuery(orpc.settings.voiceSettings.queryOptions({ input: {} }));
   const write = useMutation(orpc.settings.saveVoiceSettings.mutationOptions());

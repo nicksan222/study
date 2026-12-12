@@ -14,6 +14,7 @@ import {
 } from '@study/ui';
 import { useRef, useState } from 'react';
 
+import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useDataSettings } from './data-owner.queries';
@@ -43,8 +44,21 @@ type DataView = ReturnType<typeof useDataSettings> & {
 
 type DeletionControl = { setDeletion: (target: BackupDeletion | undefined) => void };
 
-/** Derive mutation gates from the same reconciled owner state. */
 export function DataSettings() {
+  const { t } = useI18n();
+
+  if (!hostCapabilities().backups)
+    return (
+      <Settings.Section title={t('DataSettingsTitle')}>
+        <Settings.Feedback>{t('DataBackupsUnavailable')}</Settings.Feedback>
+      </Settings.Section>
+    );
+
+  return <BackupSettings />;
+}
+
+/** Derive mutation gates from the same reconciled owner state. */
+function BackupSettings() {
   const { state, owner } = useDataSettings();
   const [deletion, setDeletion] = useState<BackupDeletion>();
   const busy = state.busy || !!state.uncertain;

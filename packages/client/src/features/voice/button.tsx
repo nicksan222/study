@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { ReactNode, RefObject } from 'react';
 
 import { client, orpc } from '#client/lib/api/index.ts';
-import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
+import { captureMicrophone, hostCapabilities, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { VoiceModelControls, VoiceModelSetup } from './model-controls';
@@ -60,7 +60,9 @@ function useDictation({
   useDictationSubmissionOwner(owner, session);
 
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
-  const model = useQuery(orpc.voice.status.queryOptions({ input: {} }));
+  const model = useQuery(
+    orpc.voice.status.queryOptions({ input: {}, enabled: hostCapabilities().speech })
+  );
   const preferences = useQuery(orpc.settings.voiceSettings.queryOptions({ input: {} }));
   const [setup, setSetup] = useState(false);
   const [capturedTarget, setCapturedTarget] = useState<typeof targetKey>();
@@ -242,7 +244,7 @@ function DictationAction({
 }
 
 function triggerState({ state, owned, disabled }: Model) {
-  const available = microphoneAvailable();
+  const unavailable = unavailableLabel();
   const progress = owned ? progressLabel(state) : undefined;
   const active = owned && (state.phase === 'recording' || !!progress);
   const error = owned && state.phase === 'error' ? state.error : undefined;
@@ -254,8 +256,8 @@ function triggerState({ state, owned, disabled }: Model) {
     retry,
     active,
     progress,
-    label: triggerLabel(available, active, retry),
-    disabled: !available || disabled || !enabled
+    label: triggerLabel(unavailable, active, retry),
+    disabled: !!unavailable || disabled || !enabled
   };
 }
 
@@ -275,8 +277,18 @@ function progressLabel({ phase, backlog }: Model['state']): StaticMessageKey | u
   return undefined;
 }
 
-function triggerLabel(available: boolean, active: boolean, retry: boolean): StaticMessageKey {
-  if (!available) return 'VoiceUnavailable';
+function unavailableLabel(): StaticMessageKey | undefined {
+  if (!hostCapabilities().speech) return 'VoiceSpeechUnavailable';
+
+  return microphoneAvailable() ? undefined : 'VoiceUnavailable';
+}
+
+function triggerLabel(
+  unavailable: StaticMessageKey | undefined,
+  active: boolean,
+  retry: boolean
+): StaticMessageKey {
+  if (unavailable) return unavailable;
 
   if (active) return 'VoiceCancel';
 

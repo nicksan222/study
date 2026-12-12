@@ -40,17 +40,23 @@ test('browser RPC uses its reachable origin and exposes no native capabilities',
   expect(host.hostCapabilities()).toEqual({
     updates: false,
     diagnostics: false,
-    accountSignIn: true
+    accountSignIn: true,
+    speech: true,
+    backups: true
   });
   expect(native.invoke).not.toHaveBeenCalled();
 });
 
-test('the server worker cannot receive account sign-in callbacks', ({ expect }) => {
+test('the server worker cannot receive sign-in callbacks, run speech models or keep backups', ({
+  expect
+}) => {
   vi.stubEnv('MODE', 'worker');
   expect(host.hostCapabilities()).toEqual({
     updates: false,
     diagnostics: false,
-    accountSignIn: false
+    accountSignIn: false,
+    speech: false,
+    backups: false
   });
 });
 
@@ -64,7 +70,9 @@ test('desktop RPC discovers the private server and exposes native capabilities',
   expect(host.hostCapabilities()).toEqual({
     updates: true,
     diagnostics: true,
-    accountSignIn: true
+    accountSignIn: true,
+    speech: true,
+    backups: true
   });
 });
 
