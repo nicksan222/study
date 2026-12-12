@@ -22,9 +22,9 @@ export type PopulationStep = (world: World) => Promise<void>;
 
 /** Every table the Drizzle schema declares, by its SQL name. */
 export function schemaTableNames(): string[] {
-  return Object.values(schema)
-    .filter((value): value is SQLiteTable => is(value, SQLiteTable))
-    .map((table) => getTableName(table));
+  return Object.values(schema).flatMap((value) =>
+    is(value, SQLiteTable) ? [getTableName(value)] : []
+  );
 }
 
 /** Runs `steps` against the application on `databasePath`, leaving the file behind. */
