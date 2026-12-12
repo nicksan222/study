@@ -1,132 +1,94 @@
-import { createORPCClient } from '@orpc/client';
-import { RPCLink } from '@orpc/client/message-port';
-import { wireJsonSerializers } from '@study/server/api';
-import type { StudyClient } from '@study/server/api';
+import { catalogs } from '@study/localization';
 import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
-import type { Page } from 'playwright';
+import { preview } from 'vite-plus';
 
 import { test } from './index.ts';
 
-// The server's configuration loads SharedArrayBuffer, which only a cross-origin isolated page has.
-const isolated = {
-  'cross-origin-opener-policy': 'same-origin',
-  'cross-origin-embedder-policy': 'require-corp'
-};
+const copy = catalogs.english;
 
-type Listener = (event: { data: unknown }) => void;
+const configFile = Bun.fileURLToPath(new URL('../../../vite.config.ts', import.meta.url));
 
-type WorkerStatus = { type: 'ready' } | { type: 'failed'; error: string };
-
-/** Builds the worker bundle with the server's own build script. */
-async function buildWorker(directory: string): Promise<void> {
-  await using build = spawnScopedProcess([process.execPath, 'run', 'build:web', directory], {
-    cwd: Bun.fileURLToPath(new URL('../../../../server', import.meta.url)),
-    timeout: testPolicy.processTimeout,
-    stdout: 'ignore',
-    stderr: 'pipe'
-  });
+/** Builds the client in worker mode, which bundles the server worker beside it. */
+async function buildWorkerClient(outDir: string): Promise<void> {
+  await using build = spawnScopedProcess(
+    [process.execPath, '--bun', 'vp', 'build', '--mode', 'worker', '--outDir', outDir],
+    {
+      cwd: Bun.fileURLToPath(new URL('../../..', import.meta.url)),
+      timeout: testPolicy.processTimeout,
+      stdout: 'ignore',
+      stderr: 'pipe'
+    }
+  );
 
   if ((await build.exited) !== 0) throw new Error(await new Response(build.stderr).text());
 }
 
-/** Serves the worker bundle beside a blank isolated page. */
-function serveBundle(directory: string) {
-  return Bun.serve({
-    port: 0,
-    async fetch(request) {
-      const path = new URL(request.url).pathname;
-
-      if (path === '/')
-        return new Response('<!doctype html>', {
-          headers: { ...isolated, 'content-type': 'text/html' }
-        });
-
-      const file = Bun.file(`${directory}${path}`);
-
-      return (await file.exists())
-        ? new Response(file, { headers: isolated })
-        : new Response(null, { status: 404 });
-    }
-  });
-}
-
-/**
- * Starts the worker on the page's MessageChannel and relays the page's end of it to this
- * process, so the oRPC client here talks to the server through the browser's port.
- */
-async function connectWorker(page: Page) {
-  const listeners = new Set<Listener>();
-  let sent = Promise.resolve();
-
-  await page.exposeBinding('fromServer', (_source, data: unknown) => {
-    for (const listener of listeners) listener({ data });
-  });
-
-  const status = await page.evaluate(
-    () =>
-      new Promise<WorkerStatus>((resolve) => {
-        const worker = new Worker('/worker.js', { type: 'module' });
-        const channel = new MessageChannel();
-        const fromServer: (data: unknown) => void = Reflect.get(globalThis, 'fromServer');
-
-        channel.port1.addEventListener('message', (event) => fromServer(event.data));
-        channel.port1.start();
-        Reflect.set(globalThis, 'toServer', (data: unknown) => channel.port1.postMessage(data));
-        worker.addEventListener('message', (event) => resolve(event.data), { once: true });
-        worker.addEventListener('error', (event) =>
-          resolve({ type: 'failed', error: event.message })
-        );
-        worker.postMessage(null, [channel.port2]);
-      })
-  );
-  const port = {
-    on(event: string, listener: Listener) {
-      if (event === 'message') listeners.add(listener);
-    },
-    postMessage(data: unknown) {
-      // Chained, so requests reach the page in order and a failed relay fails the test.
-      sent = sent.then(() =>
-        page.evaluate((message) => Reflect.get(globalThis, 'toServer')(message), data)
-      );
-    }
-  };
-  const client: StudyClient = createORPCClient(
-    new RPCLink({ port, customJsonSerializers: wireJsonSerializers })
-  );
-
-  return { status, client, delivered: () => sent };
-}
-
-test('the server worker keeps its database in the origin private file system', async ({
+test('the web client runs on the server worker and keeps its data across a reload', async ({
   page,
-  context,
+  resources,
   expect
 }, info) => {
-  const directory = info.outputPath('server-worker');
+  const outDir = info.outputPath('worker-client');
 
-  await buildWorker(directory);
-  using server = serveBundle(directory);
+  await buildWorkerClient(outDir);
+  const web = await preview({
+    configFile,
+    mode: 'worker',
+    build: { outDir },
+    preview: { host: '127.0.0.1', port: 0, strictPort: false }
+  });
 
-  await page.goto(server.url.href);
-  const first = await connectWorker(page);
+  resources.manage(web);
+  const address = web.httpServer.address();
 
-  expect(first.status).toEqual({ type: 'ready' });
-  expect((await first.client.projects.list({ limit: 10 })).items).toEqual([]);
+  if (!address || typeof address === 'string') throw new Error('Vite did not open a TCP port');
 
-  const project = await first.client.projects.create({ name: 'Worker sentinel' });
+  // No Study HTTP server runs, so any call that left the browser would reach this origin.
+  const httpCalls: string[] = [];
 
-  await first.delivered();
-  // Closing the page ends its worker, as a reload or a closed tab does.
-  await page.close();
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/rpc')) httpCalls.push(request.url());
+  });
+  await page.goto(`http://127.0.0.1:${address.port}/notes`);
 
-  const reopened = await context.newPage();
+  for (const name of [copy.OnboardingWelcomeTitle, copy.GeneralSettingsLanguage, copy.ColorScheme])
+    await page
+      .getByRole('dialog', { name, exact: true })
+      .getByRole('button', { name: copy.OnboardingNext, exact: true })
+      .click();
 
-  await reopened.goto(server.url.href);
-  const second = await connectWorker(reopened);
+  await page
+    .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
+    .getByRole('textbox', { name: copy.OnboardingFirstSubject })
+    .fill('Worker sentinel');
+  await page
+    .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
+    .getByRole('button', { name: copy.OnboardingNext, exact: true })
+    .click();
 
-  expect(second.status).toEqual({ type: 'ready' });
-  expect((await second.client.projects.list({ limit: 10 })).items).toEqual([
-    expect.objectContaining({ id: project.id, name: 'Worker sentinel' })
-  ]);
-  await second.delivered();
+  for (const name of [
+    copy.OnboardingNotesTitle,
+    copy.OnboardingPagesTitle,
+    copy.OnboardingWorkflowTitle
+  ])
+    await page
+      .getByRole('dialog', { name, exact: true })
+      .getByRole('button', { name: copy.OnboardingNext, exact: true })
+      .click();
+
+  const finish = page
+    .getByRole('dialog', { name: copy.OnboardingConnectTitle, exact: true })
+    .getByRole('button', { name: copy.OnboardingFinish, exact: true });
+
+  await finish.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // A reload ends the worker; the next one reopens the database in the origin private file system.
+  await page.reload();
+  const picker = page.getByRole('combobox', { name: copy.ChooseProject });
+
+  await picker.click();
+  await expect(page.getByRole('option', { name: 'Worker sentinel', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
+  expect(httpCalls).toEqual([]);
 });
