@@ -1,4 +1,4 @@
-/** Stages the private server, its production dependencies, migrations and native Bun runtime. */
+/** Stages the private server, its production dependencies, initial database and native Bun runtime. */
 import { $ } from 'bun';
 
 if (!process.versions.bun) throw new Error('Run through bun run desktop:runtime');
@@ -50,10 +50,6 @@ for (const path of [
   await $`mkdir -p ${target.slice(0, target.lastIndexOf('/'))}`;
   await $`cp -R ${root}${path} ${target}`;
 }
-
-// Only migration SQL is needed at runtime. Drizzle Kit uses snapshots during generation.
-for await (const migration of new Bun.Glob('packages/server/drizzle/*/migration.sql').scan(root))
-  await Bun.write(`${server}/${migration}`, Bun.file(`${root}${migration}`));
 
 // The desktop host runs `bun src/main.ts` from the staged server package directory.
 if (!(await Bun.file(`${server}/packages/server/src/main.ts`).exists()))

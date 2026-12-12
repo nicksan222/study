@@ -1,12 +1,14 @@
 import { projectIdSchema } from '@study/server/api';
 import { sql, eq, getTableName } from 'drizzle-orm';
+import { readMigrationFiles } from 'drizzle-orm/migrator';
 
+import { migrations } from '../../src/core/database/generated/migrations.ts';
 import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
 import { spawnScopedProcess } from '../testing/support/process.ts';
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
-import { copyMigrations, directoryEntries } from './migrations.ts';
+import { copyMigrations, directoryEntries, migrationsFolder } from './migrations.ts';
 
 function assertThrowsMatching(
   { assert: assertions }: Pick<DatabaseContext, 'assert'>,
@@ -142,6 +144,12 @@ test('Drizzle reads and writes identities beyond Number precision without losing
       connection.close();
     }
   });
+});
+
+test('Drizzle generation bundles the migration folder exactly as the migrator reads it', ({
+  expect
+}) => {
+  expect(migrations).toEqual(readMigrationFiles({ migrationsFolder }));
 });
 
 test('Drizzle generation is stable and leaves SQL-managed FTS outside schema diffs', async ({

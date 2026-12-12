@@ -1,9 +1,10 @@
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
+import { migrateSync } from 'drizzle-orm/sqlite-core/async/session';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { migrations } from './generated/migrations.ts';
 import { databaseRelations } from './relations.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
@@ -62,19 +63,18 @@ export class Db {
   }
 
   static async open(path: string): Promise<Db> {
-    const migrationsFolder = Bun.fileURLToPath(new URL('../../../drizzle', import.meta.url));
-
     if (path !== ':memory:')
-      await ensurePrivateFile(path, Bun.file(`${migrationsFolder}/initial.sqlite`));
+      await ensurePrivateFile(
+        path,
+        Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
+      );
 
     const sqlite = await openSqlite(path);
 
     try {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
-      migrate(drizzle({ client: sqlite }), {
-        migrationsFolder
-      });
+      migrateSync(migrations, drizzle({ client: sqlite })._.session);
       sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
