@@ -1,9 +1,10 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { createBlock } from '@study/server/api';
 import type { NoteId } from '@study/server/api';
-import { getTableName, is } from 'drizzle-orm';
+import { getTableName, is, sql } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
+import type { Db } from '../../../src/core/database/db.ts';
 import * as schema from '../../../src/core/database/schema.ts';
 import { OutboxDispatcher } from '../../../src/core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../../src/core/workflows/workflow-control.service.ts';
@@ -58,6 +59,13 @@ export function schemaTableNames(): string[] {
   return Object.values(schema).flatMap((value) =>
     is(value, SQLiteTable) ? [getTableName(value)] : []
   );
+}
+
+/** The tables among `names` that hold no row. */
+export function emptyTables(db: Db, names: readonly string[]): string[] {
+  return names
+    .filter((name) => db.orm.get(sql`SELECT 1 FROM ${sql.identifier(name)} LIMIT 1`) === undefined)
+    .toSorted();
 }
 
 /** Runs `steps` against the application on `databasePath`, leaving the file behind. */

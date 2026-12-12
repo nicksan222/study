@@ -18,6 +18,22 @@ export const unpopulatedTables: readonly string[] = [
   'workflow_schedules'
 ];
 
+/**
+ * Where the journey leaves its database and the names of the tables it filled, and where the
+ * upgrade check places the ones written by the base revision.
+ */
+export const populatedDatabase = artifact('populated-database');
+
+export const baseDatabase = artifact('database-upgrade');
+
+function artifact(directory: string) {
+  const path = Bun.fileURLToPath(
+    new URL(`../../../../../target/${directory}/populated.db`, import.meta.url)
+  );
+
+  return { path, tables: `${path}.tables.json` };
+}
+
 /** Writes a database at `databasePath` in which the application has used every feature. */
 export function populateDatabase(databasePath: string): Promise<void> {
   return populate(databasePath, [

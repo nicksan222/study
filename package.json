@@ -17,6 +17,7 @@
     "test": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run test --concurrency=1",
     "web:e2e": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run e2e --filter=@study/client --concurrency=1",
     "gen": "bun tooling/scripts/development/generate-theme-css.ts && bun run --filter @study/server gen && bun run --filter @study/client gen:routes",
+    "database-upgrade": "bun tooling/scripts/development/database-upgrade.ts",
     "gen:check": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run check:generated --concurrency=1 --continue=dependencies-successful",
     "desktop:dev": "bun --bun vp run --fail-if-no-match --filter @study/desktop tauri dev",
     "desktop:build": "bun --bun vp run --fail-if-no-match --filter @study/desktop tauri build --config src-tauri/tauri.bundle.conf.json",
