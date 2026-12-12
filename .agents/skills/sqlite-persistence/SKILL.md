@@ -17,3 +17,6 @@ description: Use when working on schema, queries, migrations or data integrity i
 - Store preferences under the feature's existing scope and keys through its service.
 - Use isolated real SQLite through the repository test fixtures. Run
   `bun run --filter @study/server test:database` for database coverage.
+- A new table needs a writer in `packages/server/test/database/fixtures`: extend a
+  `populate-*.ts` step so its owning service leaves a row there. `populated-database.test.ts`
+  fails for any table of the schema left empty and not listed in `unpopulatedTables`.
