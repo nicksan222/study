@@ -1,28 +1,11 @@
-import { createBlock } from '@study/server/api';
 import type { NoteId } from '@study/server/api';
 
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';
 import { PageRetirementService } from '../../../src/pages/retirement/page-retirement.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
+import { createPage, paragraphDocument } from './population.ts';
 import type { World } from './population.ts';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
-
-const document = (text: string) => ({
-  blocks: [createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] })],
-  meta
-});
 
 const rewrite = (text: string) => ({
   object: {
@@ -43,14 +26,7 @@ export async function populatePages({ app, model, clock, settle }: World): Promi
   const retirement = app.get(PageRetirementService);
   const project = app.get(ProjectsService).create({ name: 'Chemistry' });
   const standalone = (title: string, text: string, noteId?: NoteId) =>
-    pages.create({
-      createKey: crypto.randomUUID(),
-      inputs: [],
-      citations: [],
-      title,
-      noteId,
-      document: document(text)
-    });
+    createPage(app, title, text, noteId);
   const evidence = standalone('Osmosis', 'Osmosis moves water across a membrane.');
   const input = { kind: 'page', versionId: evidence.version!.id } as const;
 
@@ -58,7 +34,7 @@ export async function populatePages({ app, model, clock, settle }: World): Promi
     createKey: crypto.randomUUID(),
     title: 'Osmosis summary',
     projectId: project.id,
-    document: document('Water crosses membranes [1]'),
+    document: paragraphDocument('Water crosses membranes [1]'),
     inputs: [input],
     citations: [
       { marker: 1, input, anchor: { type: 'authored' }, target: null, quote: 'Osmosis moves water' }
@@ -129,7 +105,7 @@ export async function populatePages({ app, model, clock, settle }: World): Promi
     pageId: history.id,
     expectedVersionId: history.version!.id,
     key: crypto.randomUUID(),
-    document: document('Hypotonic cells swell; hypertonic cells shrink.')
+    document: paragraphDocument('Hypotonic cells swell; hypertonic cells shrink.')
   });
   await retirement.retireHistory({
     pageId: history.id,

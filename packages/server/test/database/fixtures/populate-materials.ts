@@ -1,25 +1,13 @@
-import { createBlock } from '@study/server/api';
 import type { MaterialContentInput, MaterialGenerationInput } from '@study/server/api';
 
 import { MaterialsService } from '../../../src/materials/materials.service.ts';
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
+import { createPage } from './population.ts';
 import type { World } from './population.ts';
 
 const evidence = 'Mitosis produces two identical nuclei.';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 /** A project with a published Page and notebook, and generated flashcards and a quiz citing the Page. */
 export async function populateMaterials({ app, model, settle }: World): Promise<void> {
@@ -27,18 +15,7 @@ export async function populateMaterials({ app, model, settle }: World): Promise<
   const notes = app.get(NotesService);
   const materials = app.get(MaterialsService);
   const project = app.get(ProjectsService).create({ name: 'Biology' });
-  const page = pages.create({
-    createKey: crypto.randomUUID(),
-    inputs: [],
-    citations: [],
-    title: 'Biology',
-    document: {
-      blocks: [
-        createBlock({ type: 'paragraph', inlines: [{ type: 'text', text: evidence, marks: [] }] })
-      ],
-      meta
-    }
-  });
+  const page = createPage(app, 'Biology', evidence);
 
   pages.attachProject({ pageId: page.id, projectId: project.id });
   const note = notes.create({ project: project.id, title: 'Biology notebook' });

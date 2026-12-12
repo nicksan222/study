@@ -1,5 +1,4 @@
 import type { FakeModel } from '@nestjs/ai/testing';
-import { createBlock } from '@study/server/api';
 import type { MaterialContentInput } from '@study/server/api';
 
 import { LearningService } from '../../../src/learning/learning.service.ts';
@@ -8,21 +7,10 @@ import { MaterialsService } from '../../../src/materials/materials.service.ts';
 import { NotesService } from '../../../src/notes/notes.service.ts';
 import { PagesService } from '../../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
+import { createPage } from './population.ts';
 import type { World } from './population.ts';
 
 const evidence = 'Glycolysis splits glucose into two pyruvate molecules.';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 const quiz = {
   kind: 'quiz',
@@ -102,18 +90,7 @@ export async function populateLearning({ app, model, settle }: World): Promise<v
   const learning = app.get(LearningService);
   const retirement = app.get(MaterialRetirementService);
   const project = app.get(ProjectsService).create({ name: 'Cell energy' });
-  const page = pages.create({
-    createKey: crypto.randomUUID(),
-    inputs: [],
-    citations: [],
-    title: 'Cell energy',
-    document: {
-      blocks: [
-        createBlock({ type: 'paragraph', inlines: [{ type: 'text', text: evidence, marks: [] }] })
-      ],
-      meta
-    }
-  });
+  const page = createPage(app, 'Cell energy', evidence);
 
   pages.attachProject({ pageId: page.id, projectId: project.id });
   const note = notes.create({ project: project.id, title: 'Cell energy notebook' });

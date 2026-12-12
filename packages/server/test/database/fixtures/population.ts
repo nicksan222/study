@@ -1,10 +1,13 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
+import { createBlock } from '@study/server/api';
+import type { NoteId } from '@study/server/api';
 import { getTableName, is } from 'drizzle-orm';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import * as schema from '../../../src/core/database/schema.ts';
 import { OutboxDispatcher } from '../../../src/core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../../src/core/workflows/workflow-control.service.ts';
+import { PagesService } from '../../../src/pages/pages.service.ts';
 import { createTestApp, TestClock } from '../../testing/create-test-app.ts';
 import type { TestApp } from '../../testing/create-test-app.ts';
 
@@ -19,6 +22,36 @@ export interface World {
 }
 
 export type PopulationStep = (world: World) => Promise<void>;
+
+/** An authored document of one paragraph. */
+export function paragraphDocument(text: string) {
+  return {
+    blocks: [createBlock({ type: 'paragraph', inlines: [{ type: 'text', text, marks: [] }] })],
+    meta: {
+      extractor: null,
+      extractorVersion: 1,
+      provider: null,
+      durationMs: null,
+      pageCount: null,
+      refiners: [],
+      waitingFor: [],
+      corrected: false,
+      omissions: []
+    }
+  };
+}
+
+/** Publishes a Page of one paragraph that cites nothing. */
+export function createPage(app: TestApp, title: string, text: string, noteId?: NoteId) {
+  return app.get(PagesService).create({
+    createKey: crypto.randomUUID(),
+    inputs: [],
+    citations: [],
+    title,
+    noteId,
+    document: paragraphDocument(text)
+  });
+}
 
 /** Every table the Drizzle schema declares, by its SQL name. */
 export function schemaTableNames(): string[] {

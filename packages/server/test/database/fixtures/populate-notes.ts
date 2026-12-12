@@ -1,25 +1,12 @@
 import type { FakeModelCall } from '@nestjs/ai/testing';
-import { createBlock } from '@study/server/api';
 
 import { NotesService } from '../../../src/notes/notes.service.ts';
-import { PagesService } from '../../../src/pages/pages.service.ts';
 import { ProjectsService } from '../../../src/projects/projects.service.ts';
 import { SourcesService } from '../../../src/sources/sources.service.ts';
+import { createPage } from './population.ts';
 import type { World } from './population.ts';
 
 const evidence = 'Meiosis produces four distinct gametes.';
-
-const meta = {
-  extractor: null,
-  extractorVersion: 1,
-  provider: null,
-  durationMs: null,
-  pageCount: null,
-  refiners: [],
-  waitingFor: [],
-  corrected: false,
-  omissions: []
-};
 
 function respond(call: FakeModelCall) {
   const answered = call.toolResults.length > 0;
@@ -41,7 +28,6 @@ function respond(call: FakeModelCall) {
 
 /** Notebooks with a cited reply, an answered question, a merge, a deletion and an assistant chat that changed a setting. */
 export async function populateNotes({ app, model, settle }: World): Promise<void> {
-  const pages = app.get(PagesService);
   const notes = app.get(NotesService);
   const project = app.get(ProjectsService).create({ name: 'Genetics' });
   const source = app.get(SourcesService).create({
@@ -61,19 +47,7 @@ export async function populateNotes({ app, model, settle }: World): Promise<void
 
   const note = notes.create({ project: project.id, title: 'Genetics seminar' });
 
-  pages.create({
-    createKey: crypto.randomUUID(),
-    inputs: [],
-    citations: [],
-    title: 'Meiosis',
-    noteId: note.id,
-    document: {
-      blocks: [
-        createBlock({ type: 'paragraph', inlines: [{ type: 'text', text: evidence, marks: [] }] })
-      ],
-      meta
-    }
-  });
+  createPage(app, 'Meiosis', evidence, note.id);
   notes.ask({
     noteId: note.id,
     intentKey: crypto.randomUUID(),
