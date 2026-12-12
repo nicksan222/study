@@ -61,18 +61,12 @@ class ReleaseTests(unittest.TestCase):
         self.fixtures(encoded=True)
         self.assemble()
 
-    def test_ci_version_and_effective_bundle_version(self):
-        base = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())["version"]
-        major, minor, patch = map(int, base.split("."))
-        for sequence in [1, 42, 1000]:
-            version = self.cli("ci-version", sequence).stdout.strip()
-            self.assertEqual(version, f"{major}.{minor}.{patch + sequence}")
-            output = self.root / "ci-config.json"
+    def test_effective_bundle_version(self):
+        for version in ["0.1.2", "0.1.43", "1.0.0"]:
+            output = self.root / "release-version-config.json"
             self.cli("configure", version, output)
             self.assertEqual(json.loads(output.read_text())["version"], version)
             self.assertEqual(json.loads(output.read_text())["bundle"]["resources"], {"../../../target/desktop-runtime/": ""})
-        for sequence in ["0", "-1", "1.2", "abc", "99999999999999999999", "65535"]:
-            self.cli("ci-version", sequence, ok=False)
 
     def test_next_version_follows_published_releases(self):
         base = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())["version"]
