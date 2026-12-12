@@ -8,14 +8,20 @@
  * │   session and the database module call.                                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Opens in-memory databases only. A web bundle supplies `openWebSqlite` as the runtime's   │
- * │ `openSqlite`, so the specs beside it, not the type checker, hold both engines to one     │
- * │ behavior.                                                                                │
+ * │ Opens `:memory:` or a file in the origin private file system, through the pool of        │
+ * │ sync access handles a dedicated worker can hold. A web bundle supplies `openWebSqlite`   │
+ * │ as the runtime's `openSqlite`, so the specs beside it, not the type checker, hold both   │
+ * │ engines to one behavior.                                                                 │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
-import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import type {
+  Database,
+  PreparedStatement,
+  SAHPoolUtil,
+  Sqlite3Static
+} from '@sqlite.org/sqlite-wasm';
 
 type Row = unknown[];
 
@@ -23,13 +29,23 @@ type Begin = 'BEGIN' | 'BEGIN DEFERRED' | 'BEGIN IMMEDIATE' | 'BEGIN EXCLUSIVE';
 
 let engine: Promise<Sqlite3Static> | undefined;
 
-/** Open an in-memory connection that reads integers as bigint, like the Bun driver's. */
-export async function openWebSqlite(path: string): Promise<WebSqlite> {
-  if (path !== ':memory:') throw new Error(`Cannot open ${path}: no persistent storage yet`);
+let pool: Promise<SAHPoolUtil> | undefined;
 
+/**
+ * Open a connection that reads integers as bigint, like the Bun driver's. A path other than
+ * `:memory:` names a file in the origin private file system's pool of sync access handles.
+ */
+export async function openWebSqlite(path: string): Promise<WebSqlite> {
   const sqlite3 = await (engine ??= sqlite3InitModule());
 
-  return new WebSqlite(sqlite3, new sqlite3.oo1.DB(':memory:'));
+  if (path === ':memory:') return new WebSqlite(sqlite3, new sqlite3.oo1.DB(':memory:'));
+
+  // By default a failed install removes the pool's directory, and the database with it.
+  const { OpfsSAHPoolDb } = await (pool ??= sqlite3.installOpfsSAHPoolVfs({
+    preserveOnInitFailure: true
+  }));
+
+  return new WebSqlite(sqlite3, new OpfsSAHPoolDb(path));
 }
 
 class WebSqlite {
