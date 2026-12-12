@@ -4,8 +4,8 @@
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
  * │ - Serves the `bun` module and the `Bun` global, so server code keeps its Bun calls.      │
- * │ - Implements the calls an in-memory boot and its reads make: environment, hashing,       │
- * │   deep equality and file URLs.                                                           │
+ * │ - Implements the calls a boot and its reads make: environment, hashing, deep             │
+ * │   equality, file URLs and lazy file references.                                          │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Files, processes, sockets and servers do not exist in a worker; calling one throws.      │
@@ -70,10 +70,22 @@ function deepEquals(left: unknown, right: unknown): boolean {
   );
 }
 
+/** A lazy reference, as Bun's is: only reading or writing through it needs a file system. */
+function file(path: string | URL): object {
+  return new Proxy(
+    {},
+    {
+      get: (_target, key) =>
+        key === 'then' ? undefined : unavailable(`file(${path}).${String(key)}`)
+    }
+  );
+}
+
 const implemented: Record<string, unknown> = {
   CryptoHasher,
   deepEquals,
   env: {},
+  file,
   fileURLToPath: (url: string | URL) => decodeURIComponent(new URL(url).pathname),
   pathToFileURL: (path: string) => new URL(`file://${path}`)
 };

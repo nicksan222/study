@@ -23,7 +23,12 @@ const runtime = (name: string) => new URL(`runtime/${name}`, import.meta.url).pa
 
 /** Module source replaced in the browser, keyed by its path under `src/`. */
 const replaced: Record<string, string> = {
-  'core/database/sqlite-runtime.ts': `export { openWebSqlite as openSqlite } from '${sources}core/database/sqlite-runtime.web.ts';`
+  'core/database/sqlite-runtime.ts': `export { openWebSqlite as openSqlite } from '${sources}core/database/sqlite-runtime.web.ts';`,
+  'core/database/ownership.service.ts': `export { WebOwnershipService as OwnershipService } from '${sources}core/database/ownership.web.ts';`,
+  'core/backups/restore-activation.ts': `export { activateNoRestore as activatePendingRestore, noRestoreGeneration as appliedRestoreGeneration } from '${sources}core/backups/restore-activation.web.ts';`,
+  // Snapshots keep the host's file helpers, which throw in a worker when called.
+  'core/database/files.ts': `export { ensurePoolFile as ensurePrivateFile } from '${sources}core/database/files.web.ts';
+export { replaceFile, temporaryDirectory } from '${sources}core/database/files.ts';`
 };
 
 /** Runtime modules a worker lacks, served by a browser implementation. */

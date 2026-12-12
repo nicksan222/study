@@ -291,12 +291,26 @@
       "detection": { "type": "fileExists", "pattern": "packages/server/web/build.ts" },
       // build.ts generates the worker entry, which loads globals.ts and worker.ts by path, and
       // substitutes these stand-ins for module names (bun, bun:wrap, async_hooks,
-      // timers/promises), so none of these imports appear in source.
+      // timers/promises), so none of these imports appear in source. Its `replaced` table
+      // likewise serves the server's `.web.ts` siblings in place of host modules.
       "entryPoints": [
         "packages/server/web/worker.ts",
-        "packages/server/web/runtime/{async-hooks,decorators,globals,polyfills,timers-promises}.ts"
+        "packages/server/web/runtime/{async-hooks,decorators,globals,polyfills,timers-promises}.ts",
+        "packages/server/src/core/{database/files,database/ownership,backups/restore-activation}.web.ts"
       ],
       "usedExports": [
+        {
+          "pattern": "packages/server/src/core/database/files.web.ts",
+          "exports": ["ensurePoolFile"]
+        },
+        {
+          "pattern": "packages/server/src/core/database/ownership.web.ts",
+          "exports": ["WebOwnershipService"]
+        },
+        {
+          "pattern": "packages/server/src/core/backups/restore-activation.web.ts",
+          "exports": ["activateNoRestore", "noRestoreGeneration"]
+        },
         {
           "pattern": "packages/server/web/runtime/bun.ts",
           "exports": ["CryptoHasher", "$", "listen"]

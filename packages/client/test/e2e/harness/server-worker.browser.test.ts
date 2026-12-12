@@ -90,12 +90,16 @@ async function connectWorker(page: Page) {
       );
     }
   };
+  const client: StudyClient = createORPCClient(
+    new RPCLink({ port, customJsonSerializers: wireJsonSerializers })
+  );
 
-  return { status, port, delivered: () => sent };
+  return { status, client, delivered: () => sent };
 }
 
-test('the server boots in a web worker and answers oRPC over a message port', async ({
+test('the server worker keeps its database in the origin private file system', async ({
   page,
+  context,
   expect
 }, info) => {
   const directory = info.outputPath('server-worker');
@@ -104,20 +108,25 @@ test('the server boots in a web worker and answers oRPC over a message port', as
   using server = serveBundle(directory);
 
   await page.goto(server.url.href);
-  const worker = await connectWorker(page);
+  const first = await connectWorker(page);
 
-  expect(worker.status).toEqual({ type: 'ready' });
+  expect(first.status).toEqual({ type: 'ready' });
+  expect((await first.client.projects.list({ limit: 10 })).items).toEqual([]);
 
-  const client: StudyClient = createORPCClient(
-    new RPCLink({ port: worker.port, customJsonSerializers: wireJsonSerializers })
-  );
+  const project = await first.client.projects.create({ name: 'Worker sentinel' });
 
-  expect((await client.projects.list({ limit: 10 })).items).toEqual([]);
+  await first.delivered();
+  // Closing the page ends its worker, as a reload or a closed tab does.
+  await page.close();
 
-  const project = await client.projects.create({ name: 'Worker sentinel' });
+  const reopened = await context.newPage();
 
-  expect((await client.projects.list({ limit: 10 })).items).toEqual([
+  await reopened.goto(server.url.href);
+  const second = await connectWorker(reopened);
+
+  expect(second.status).toEqual({ type: 'ready' });
+  expect((await second.client.projects.list({ limit: 10 })).items).toEqual([
     expect.objectContaining({ id: project.id, name: 'Worker sentinel' })
   ]);
-  await worker.delivered();
+  await second.delivered();
 });
