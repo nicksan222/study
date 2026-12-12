@@ -96,6 +96,30 @@ describe.each(engines)('SQLite connection on the %s', (_name, open) => {
     expect(sqlite.query('SELECT s FROM t').values()).toEqual([['outer']]);
   });
 
+  it('nests transactions again after a commit fails', () => {
+    sqlite.exec(
+      'CREATE TABLE parent (id INTEGER PRIMARY KEY); CREATE TABLE child (parent INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED)'
+    );
+    sqlite.exec('PRAGMA foreign_keys = ON');
+
+    const orphan = sqlite.transaction(() => {
+      sqlite.exec('INSERT INTO child VALUES (1)');
+    });
+    const inner = sqlite.transaction(() => {
+      insert(2n, 2, 'inner', null);
+    });
+    const outer = sqlite.transaction(() => {
+      insert(1n, 1, 'outer', null);
+      inner();
+    });
+
+    expect(orphan).toThrow('FOREIGN KEY constraint failed');
+    outer();
+
+    expect(sqlite.query('SELECT count(*) FROM child').values()).toEqual([[0n]]);
+    expect(sqlite.query('SELECT s FROM t ORDER BY s').values()).toEqual([['inner'], ['outer']]);
+  });
+
   it('raises failures with the SQLite result code the error classifier reads', () => {
     insert(1n, 1, 'a', null);
 
