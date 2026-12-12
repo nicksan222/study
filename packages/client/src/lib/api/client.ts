@@ -6,6 +6,7 @@ import type { StudyClient } from '@study/server/api';
 
 import { serverUrl } from '../host.ts';
 import { toStudyError } from './errors.ts';
+import { createWorkerLink } from './worker-link.ts';
 
 /** A route from the client to a server: the Study server, or a fake one in tests. */
 export type ServerLink = ClientLink<object>;
@@ -45,7 +46,8 @@ export function configureRpcTransport(link: ClientLink<object>): () => void {
 }
 
 export function currentTransport(): ClientLink<object> {
-  slot.active ??= createServerLink();
+  // A client built with `--mode worker` runs its server in the browser instead of over HTTP.
+  slot.active ??= import.meta.env.MODE === 'worker' ? createWorkerLink() : createServerLink();
 
   return slot.active;
 }

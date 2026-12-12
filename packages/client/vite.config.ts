@@ -4,6 +4,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig, normalizePath } from 'vite-plus';
+import type { Plugin } from 'vite-plus';
 
 const pdfPackage = Bun.pathToFileURL(Bun.resolveSync('pdfjs-dist/package.json', import.meta.dir));
 
@@ -18,6 +19,41 @@ const pdfAssets = ['cmaps', 'iccs', 'standard_fonts', 'wasm'].map((folder) => ({
   dest: `pdf-assets/${folder}`,
   rename: { stripBase: true } as const
 }));
+
+// The server's configuration loads SharedArrayBuffer, which only a cross-origin isolated page has.
+const isolated = {
+  'cross-origin-opener-policy': 'same-origin',
+  'cross-origin-embedder-policy': 'require-corp'
+};
+
+/**
+ * `--mode worker` runs the server in a browser Web Worker: pages are cross-origin isolated and a
+ * build writes the server's worker bundle beside the client.
+ */
+function serverWorker(): Plugin {
+  let outDir: string | undefined;
+
+  return {
+    name: 'study-server-worker',
+    config: (_config, { mode }) =>
+      mode === 'worker' ? { server: { headers: isolated }, preview: { headers: isolated } } : {},
+    configResolved(config) {
+      if (config.mode === 'worker' && config.command === 'build')
+        outDir = Bun.fileURLToPath(new URL(config.build.outDir, `file://${config.root}/`));
+    },
+    async closeBundle() {
+      if (!outDir) return;
+
+      const build = Bun.spawn([process.execPath, 'run', 'build:web', outDir], {
+        cwd: Bun.fileURLToPath(new URL('../server', import.meta.url)),
+        stdout: 'ignore',
+        stderr: 'pipe'
+      });
+
+      if ((await build.exited) !== 0) throw new Error(await new Response(build.stderr).text());
+    }
+  };
+}
 
 export default defineConfig({
   root: Bun.fileURLToPath(new URL('.', import.meta.url)),
@@ -36,6 +72,7 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    serverWorker(),
     viteStaticCopy({
       targets: [
         ...pdfAssets,
