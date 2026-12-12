@@ -71,7 +71,7 @@
     "agents-stop": "python3 tooling/scripts/agents/agents.py down",
     "agents-reset": "python3 tooling/scripts/agents/agents.py reset",
     "agents-doctor": "python3 tooling/scripts/agents/agents.py doctor",
-    "agents-usage": "python3 tooling/scripts/agents/usage.py",
+    "agents-usage": "bun tooling/scripts/agents/usage.ts",
     "check-crate": "bash tooling/scripts/development/check-crate.sh",
     "lint:repo": "bun tooling/oxc-config/check-theme-css.ts && bun run architecture:check && bun --bun vp check --deny-warnings",
     "fallow:repo": "bun --bun fallow --config tooling/fallow.jsonc --fail-on-issues",
