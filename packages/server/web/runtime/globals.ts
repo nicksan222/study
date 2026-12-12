@@ -12,16 +12,12 @@
  */
 
 import 'reflect-metadata';
-import { bun, useHashes } from './bun.ts';
+import { bun } from './bun.ts';
 
 type Timer = (handler: () => void, ms?: number, ...values: unknown[]) => unknown;
 
 /** Bun's browser polyfills for Node built-ins, which first-party modules may not import. */
-type Polyfills = {
-  Buffer: unknown;
-  process: object;
-  createHash: Parameters<typeof useHashes>[0];
-};
+type Polyfills = { Buffer: unknown; process: object };
 
 const scope = globalThis as Record<string, unknown>;
 
@@ -36,7 +32,6 @@ export function install(polyfills: Polyfills): void {
   scope.clearImmediate = (handle: unknown) => clearTimeout(handle as number);
   // Bun's browser `node:util` reads this binding inside `promisify`.
   scope.kCustomPromisifiedSymbol = Symbol.for('nodejs.util.promisify.custom');
-  useHashes(polyfills.createHash);
   wrapTimers();
 }
 

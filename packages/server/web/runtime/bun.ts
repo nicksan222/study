@@ -12,9 +12,9 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-type Bytes = string | ArrayBufferView | ArrayBuffer;
+import { Sha256 } from './sha256.ts';
 
-type Hash = { update(value: Uint8Array): unknown; digest(): Uint8Array };
+type Bytes = string | ArrayBufferView | ArrayBuffer;
 
 const unavailable =
   (name: string) =>
@@ -22,35 +22,37 @@ const unavailable =
     throw new Error(`Bun.${name} is not available in a web worker`);
   };
 
-let createHash: (algorithm: string) => Hash = unavailable('CryptoHasher');
-
-/** Takes the bundled `node:crypto` hash factory, which the build hands to `globals.ts`. */
-export function useHashes(factory: typeof createHash): void {
-  createHash = factory;
-}
-
-/** Bun's synchronous hasher over the bundled `node:crypto` implementation. */
+/** Bun's synchronous hasher, for the algorithm and encodings server code uses. */
 export class CryptoHasher {
-  private readonly hash: Hash;
+  private readonly hash = new Sha256();
 
   constructor(algorithm: string) {
-    this.hash = createHash(algorithm);
+    if (algorithm !== 'sha256') unavailable(`CryptoHasher('${algorithm}')`)();
   }
 
   update(value: Bytes): this {
     this.hash.update(
-      typeof value === 'string' || value instanceof ArrayBuffer
-        ? Buffer.from(value as string)
-        : Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+      typeof value === 'string'
+        ? new TextEncoder().encode(value)
+        : ArrayBuffer.isView(value)
+          ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
+          : new Uint8Array(value)
     );
 
     return this;
   }
 
-  digest(encoding?: BufferEncoding): string | Uint8Array {
-    const bytes = Buffer.from(this.hash.digest());
+  digest(encoding?: string): string | Uint8Array {
+    const bytes = this.hash.digest();
 
-    return encoding ? bytes.toString(encoding) : new Uint8Array(bytes);
+    if (encoding === undefined) return bytes;
+
+    if (encoding === 'hex') return bytes.toHex();
+
+    if (encoding === 'base64url')
+      return bytes.toBase64({ alphabet: 'base64url', omitPadding: true });
+
+    return unavailable(`CryptoHasher.digest('${encoding}')`)();
   }
 }
 

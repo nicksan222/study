@@ -140,3 +140,49 @@ test('a second tab waits while another tab holds the database, then takes it ove
   await expectSubject(second, 'First tab', expect);
   await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
 });
+
+test('server code hashes inside the server worker as it does on Bun', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  // Several updates, mixing text and bytes, spanning more than one 64-byte block.
+  const parts = ['Worker ', 'sentinel ✓ '.repeat(8)];
+  const hasher = () =>
+    new Bun.CryptoHasher('sha256').update(parts[0]!).update(new TextEncoder().encode(parts[1]));
+
+  await page.goto(url);
+  // A module worker that loads the built server bundle, as the client's worker does, then hashes.
+  const digests = await page.evaluate(
+    ({ bundle, parts }) => {
+      const source = `import ${JSON.stringify(bundle)};
+const hasher = () => new Bun.CryptoHasher('sha256')
+  .update(${JSON.stringify(parts[0])})
+  .update(new TextEncoder().encode(${JSON.stringify(parts[1])}));
+self.postMessage({
+  hex: hasher().digest('hex'),
+  base64url: hasher().digest('base64url'),
+  bytes: Array.from(hasher().digest())
+});`;
+      const worker = new Worker(
+        URL.createObjectURL(new Blob([source], { type: 'text/javascript' })),
+        {
+          type: 'module'
+        }
+      );
+
+      return new Promise((resolve, reject) => {
+        worker.addEventListener('message', (event) => resolve(event.data));
+        worker.addEventListener('error', (event) => reject(new Error(event.message)));
+      }).finally(() => worker.terminate());
+    },
+    { bundle: new URL('/worker.js', url).href, parts }
+  );
+
+  expect(digests).toEqual({
+    hex: hasher().digest('hex'),
+    base64url: hasher().digest('base64url'),
+    bytes: Array.from(hasher().digest())
+  });
+});

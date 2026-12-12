@@ -84,8 +84,7 @@ function completedModule(name: string): string {
  */
 const entry = `require(${JSON.stringify(runtime('globals.ts'))}).install({
   Buffer: require('node:buffer').Buffer,
-  process: require('node:process'),
-  createHash: require('node:crypto').createHash
+  process: require('node:process')
 });
 require(${JSON.stringify(new URL('worker.ts', import.meta.url).pathname)});`;
 
