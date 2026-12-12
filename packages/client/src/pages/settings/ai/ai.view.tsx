@@ -103,15 +103,16 @@ function AccountRow({
 }) {
   const { t } = useI18n();
   const connected = status.signedIn && (status.provider ?? 'chatgpt') === account.provider;
+  const unavailable = !connected && !model.signInAvailable;
   const description = connected
     ? (status[account.identity] ?? t('AiSettingsConnected'))
-    : t(account.description);
+    : t(unavailable ? 'AiSettingsSignInUnavailable' : account.description);
   const action = connected ? model.signOut : () => model.start(account.provider);
   const label = t(connected ? 'AiSettingsSignOut' : account.signIn);
 
   return (
     <Settings.Row title={t(account.title)} description={description}>
-      <AccountActions model={model} label={label} onClick={action} />
+      <AccountActions model={model} label={label} disabled={unavailable} onClick={action} />
     </Settings.Row>
   );
 }
@@ -119,10 +120,12 @@ function AccountRow({
 function AccountActions({
   model,
   label,
+  disabled,
   onClick
 }: {
   model: AiSettingsModel;
   label: string;
+  disabled: boolean;
   onClick: () => void;
 }) {
   const { t } = useI18n();
@@ -140,7 +143,7 @@ function AccountActions({
   }
 
   return (
-    <Button variant="outline" disabled={model.pending} onClick={onClick}>
+    <Button variant="outline" disabled={disabled || model.pending} onClick={onClick}>
       {label}
     </Button>
   );

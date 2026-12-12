@@ -1333,6 +1333,8 @@ export const italian = Object.freeze({
   AiSettingsSignOut: 'Esci',
   AiSettingsSignInLocalOnly:
     'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi accedi di nuovo.',
+  AiSettingsSignInUnavailable:
+    'L’accesso non è ancora disponibile in questa versione dell’app web.',
   AiSettingsOpenSignIn: 'Apri la pagina di accesso',
   AiSettingsCancelSignIn: 'Annulla accesso',
   AiSettingsWaiting: 'In attesa dell’accesso.',
