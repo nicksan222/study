@@ -20,3 +20,6 @@ description: Use when working on schema, queries, migrations or data integrity i
 - A new table needs a writer in `packages/server/test/database/fixtures`: extend a
   `populate-*.ts` step so its owning service leaves a row there. `populated-database.test.ts`
   fails for any table of the schema left empty and not listed in `unpopulatedTables`.
+- A migration must carry existing rows. `bun run database-upgrade <base-ref>` populates a
+  database at that revision and applies this checkout's migrations to it; the Database CI job
+  runs it against each pull request's base.
