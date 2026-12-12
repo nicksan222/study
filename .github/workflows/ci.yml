@@ -384,12 +384,3 @@ jobs:
                   summary.write(f"| {labels[name]} | {icons[result]} {result} |\n")
           sys.exit(set(results) != set(labels) or any(job['result'] != 'success' for job in results.values()))
           PYTHON
-
-  release:
-    name: Release desktop app
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-    uses: ./.github/workflows/release.yml
-    secrets: inherit

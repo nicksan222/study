@@ -11,6 +11,7 @@ type Workflow = {
       'runs-on'?: string;
       strategy?: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: number[] } };
       uses?: string;
+      with?: Record<string, string>;
       steps?: {
         id?: string;
         run?: string;
@@ -164,7 +165,7 @@ test.for(['success', 'failure', 'cancelled', 'skipped', 'missing'])(
   }
 );
 
-test('release publication waits for every platform and the packaged macOS WebView', async ({
+test('releases run on demand and build, verify and tag the one resolved main commit', async ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
@@ -173,6 +174,15 @@ test('release publication waits for every platform and the packaged macOS WebVie
     await Bun.file(new URL('.github/workflows/release.yml', root)).text()
   ) as Workflow;
   const platforms = ['linux_x64', 'linux_arm64', 'macos', 'windows'];
+  const commit = '${{ needs.version.outputs.commit }}';
+  const checkoutRef = (job: Workflow['jobs'][string]) =>
+    job.steps!.find((step) => step.uses?.startsWith('actions/checkout@'))?.with?.ref;
+
+  assert.notInclude(JSON.stringify(workflow.jobs), 'release.yml');
+  assert.equal(release.jobs.version!.if, "github.ref == 'refs/heads/main'");
+  assert.equal(checkoutRef(release.jobs.version!), '${{ steps.commit.outputs.commit }}');
+  assert.equal(checkoutRef(release.jobs.macos_webview!), commit);
+  assert.equal(checkoutRef(release.jobs.publish!), commit);
 
   assert.sameMembers(release.jobs.publish!.needs as string[], [
     'version',
@@ -182,7 +192,7 @@ test('release publication waits for every platform and the packaged macOS WebVie
 
   const webview = release.jobs.macos_webview!;
 
-  assert.equal(webview.needs, 'macos');
+  assert.sameMembers(webview.needs as string[], ['version', 'macos']);
   assert.equal(webview['runs-on'], 'xcode-27');
   assert.equal(
     webview.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name,
@@ -199,6 +209,7 @@ test('release publication waits for every platform and the packaged macOS WebVie
 
     assert.equal(job.needs, 'version');
     assert.equal(job.uses, './.github/workflows/release-platform.yml');
+    assert.equal(job.with?.commit, commit);
     assert.isUndefined(job.if);
 
     assert.isUndefined(job.strategy);

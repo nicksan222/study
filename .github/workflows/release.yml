@@ -1,13 +1,24 @@
-name: Release
+name: 🚀 Release
+run-name: Release ${{ inputs.version || 'next version' }} from ${{ inputs.commit || 'latest main' }}
 
 on:
-  workflow_call:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit on main to release (leave empty for the latest main commit)
+        required: false
+        default: ''
+      version:
+        description: Release version such as 0.2.0 (leave empty for the next patch after the latest release)
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
+# Versions follow the published releases, so releases run one at a time.
 concurrency:
-  group: release-${{ github.sha }}
+  group: release
   cancel-in-progress: false
 
 env:
@@ -16,27 +27,59 @@ env:
 
 jobs:
   version:
-    name: 🔖 Version & signing
+    name: 🔖 Commit, version & signing
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: read
     outputs:
+      commit: ${{ steps.commit.outputs.commit }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
+      - name: Resolve a commit on main that passed CI
+        id: commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          commit=${REQUESTED_COMMIT:-$main}
+          [[ $commit =~ ^[0-9a-fA-F]{7,40}$ ]] || { echo "::error::Commit must be a hexadecimal SHA: $commit"; exit 1; }
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq .sha)
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...$main" --jq .status)
+          case "$status" in
+            identical|ahead) ;;
+            *) echo "::error::Commit $commit is not on main"; exit 1 ;;
+          esac
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/check-runs?check_name=Test%20and%20build&per_page=100" \
+            --jq '[.check_runs[].conclusion] | any(. == "success")')
+          test "$passed" = true || { echo "::error::Test and build has not passed on $commit"; exit 1; }
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
-      - name: Derive CI version and check signing keys
+        with:
+          ref: ${{ steps.commit.outputs.commit }}
+      - name: Choose the version and check signing keys
         id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          RELEASE_COMMIT: ${{ steps.commit.outputs.commit }}
           HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY != '' }}
+        shell: bash
         run: |
-          version=$(bash tooling/scripts/release/release.sh ci-version "$GITHUB_RUN_NUMBER")
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name' > published-tags.txt
+          version=$(bash tooling/scripts/release/release.sh next-version "${REQUESTED_VERSION#v}" < published-tags.txt)
           tag="v$version"
-          published=$(gh release view "$tag" --json isDraft -q '.isDraft' 2>/dev/null || true)
-          test "$published" != false || { echo 'Published release assets are immutable'; exit 1; }
           test -n "$STUDY_UPDATE_PUBLIC_KEY" || { echo 'Set STUDY_UPDATE_PUBLIC_KEY'; exit 1; }
           test "$HAS_SIGNING_KEY" = true || { echo 'Set TAURI_SIGNING_PRIVATE_KEY or CARGO_PACKAGER_SIGN_PRIVATE_KEY'; exit 1; }
           bash tooling/scripts/release/release.sh configure "$version" target/release-config.json > /dev/null
           printf 'version=%s\ntag=%s\n' "$version" "$tag" >> "$GITHUB_OUTPUT"
+          printf '## 🚀 Releasing %s\n\nCommit: %s\n' "$tag" "$RELEASE_COMMIT" >> "$GITHUB_STEP_SUMMARY"
 
   linux_x64:
     name: 🐧 Linux x64
@@ -47,6 +90,7 @@ jobs:
       runner: ubuntu-24.04
       target: x86_64-unknown-linux-gnu
       version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
     secrets: inherit
 
   linux_arm64:
@@ -58,6 +102,7 @@ jobs:
       runner: ubuntu-24.04-arm
       target: aarch64-unknown-linux-gnu
       version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
     secrets: inherit
 
   macos:
@@ -69,6 +114,7 @@ jobs:
       runner: macos-15
       target: aarch64-apple-darwin
       version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
     secrets: inherit
 
   windows:
@@ -80,15 +126,18 @@ jobs:
       runner: windows-2022
       target: x86_64-pc-windows-msvc
       version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
     secrets: inherit
 
   macos_webview:
     name: Verify the macOS release WebView on macOS 27
-    needs: macos
+    needs: [version, macos]
     runs-on: xcode-27
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.commit }}
       - uses: actions/download-artifact@v8
         with:
           name: bundle-macos-aarch64
@@ -107,6 +156,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.commit }}
       - uses: ./.github/actions/setup
       - name: Download all platform build artifacts
         uses: actions/download-artifact@v8
@@ -122,12 +173,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           STUDY_RELEASE_TAG: ${{ needs.version.outputs.tag }}
+          STUDY_RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
         shell: bash
         run: |
           set -euo pipefail
           published=$(gh release view "$STUDY_RELEASE_TAG" --json isDraft -q '.isDraft' 2>/dev/null || true)
           test "$published" != false || { echo 'Published release assets are immutable'; exit 1; }
-          bash tooling/scripts/release/release.sh ensure-tag "$GITHUB_REPOSITORY" "$STUDY_RELEASE_TAG" "$GITHUB_SHA"
+          bash tooling/scripts/release/release.sh ensure-tag "$GITHUB_REPOSITORY" "$STUDY_RELEASE_TAG" "$STUDY_RELEASE_COMMIT"
           if test -z "$published"; then
             gh release create "$STUDY_RELEASE_TAG" --draft --verify-tag --title "$STUDY_RELEASE_TAG" --generate-notes
           fi
