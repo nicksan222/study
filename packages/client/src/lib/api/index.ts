@@ -9,6 +9,7 @@ export {
 } from './client.ts';
 export type { ServerLink } from './client.ts';
 export { toStudyError } from './errors.ts';
+export { isOpenElsewhere, onOpenElsewhereChange } from './worker-link.ts';
 export {
   ApiProvider,
   linkQueryClient,

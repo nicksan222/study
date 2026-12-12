@@ -1,13 +1,21 @@
 import { RetryButton, ErrorState } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, useEffect, useRef } from 'react';
+import { Activity, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 
-import { orpc, useChangeStreamStatus } from '#client/lib/api/index.ts';
+import {
+  isOpenElsewhere,
+  onOpenElsewhereChange,
+  orpc,
+  useChangeStreamStatus
+} from '#client/lib/api/index.ts';
 import { reportServerConnected } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-/** One endpoint outage screen preserves the mounted application and never replays writes. */
+/**
+ * One endpoint outage screen preserves the mounted application and never replays writes. While
+ * another tab holds the in-browser database, calls wait and a screen says so instead.
+ */
 export function ServerConnection({
   children,
   onReconnect,
@@ -18,6 +26,7 @@ export function ServerConnection({
   updateAction?: ReactNode;
 }) {
   const { t } = useI18n();
+  const elsewhere = useSyncExternalStore(onOpenElsewhereChange, isOpenElsewhere);
   const health = useQuery(orpc.system.health.queryOptions({ input: {} }));
   const stream = useChangeStreamStatus();
   const connected = stream !== 'reconnecting' && !health.isError;
@@ -40,8 +49,15 @@ export function ServerConnection({
 
   return (
     <>
-      <Activity mode={connected ? 'visible' : 'hidden'}>{children}</Activity>
-      {!connected && (
+      <Activity mode={connected && !elsewhere ? 'visible' : 'hidden'}>{children}</Activity>
+      {elsewhere && (
+        <ErrorState
+          layout="screen"
+          title={t('ServerConnectionElsewhereTitle')}
+          description={t('ServerConnectionElsewhereDescription')}
+        />
+      )}
+      {!connected && !elsewhere && (
         <ErrorState
           layout="screen"
           title={t('ServerConnectionTitle')}

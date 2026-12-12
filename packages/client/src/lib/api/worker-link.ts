@@ -5,12 +5,28 @@ import { StudyError, wireJsonSerializers } from '@study/server/api';
 
 import { toStudyError } from './errors.ts';
 
-type WorkerStatus = { type: 'ready' } | { type: 'failed'; error: string };
+type WorkerStatus = { type: 'waiting' } | { type: 'ready' } | { type: 'failed'; error: string };
+
+const ownership = new EventTarget();
+
+let openElsewhere = false;
+
+/** Whether this tab's server worker waits for another tab of the origin to close the database. */
+export function isOpenElsewhere(): boolean {
+  return openElsewhere;
+}
+
+/** Calls `listener` when `isOpenElsewhere` changes; returns the unsubscribe function. */
+export function onOpenElsewhereChange(listener: () => void): () => void {
+  ownership.addEventListener('change', listener);
+
+  return () => ownership.removeEventListener('change', listener);
+}
 
 /**
  * Starts the Study server in a Web Worker and routes calls over the port it serves. Calls wait
- * for its boot and reject as `internal` when it fails, such as while another tab holds the
- * database.
+ * for its boot, including while another tab holds the database, and reject as `internal` when
+ * it fails.
  */
 export function createWorkerLink(): ClientLink<object> {
   const worker = new Worker(`${import.meta.env.BASE_URL}worker.js`, { type: 'module' });
@@ -20,12 +36,13 @@ export function createWorkerLink(): ClientLink<object> {
       reject(new StudyError('internal', `Server worker failed: ${message}`));
 
     worker.addEventListener('error', (event) => fail(event.message), { once: true });
-    worker.addEventListener(
-      'message',
-      ({ data }: MessageEvent<WorkerStatus>) =>
-        data.type === 'ready' ? resolve() : fail(data.error),
-      { once: true }
-    );
+    worker.addEventListener('message', ({ data }: MessageEvent<WorkerStatus>) => {
+      openElsewhere = data.type === 'waiting';
+      ownership.dispatchEvent(new Event('change'));
+
+      if (data.type === 'ready') resolve();
+      else if (data.type === 'failed') fail(data.error);
+    });
   });
   const link = new RPCLink({
     port: channel.port1,

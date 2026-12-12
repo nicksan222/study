@@ -7,11 +7,13 @@
  * │   file system, so its data survives the worker, a reload and a closed tab.               │
  * │ - Serves the oRPC router over the first `MessagePort` it receives, with the HTTP         │
  * │   server's serializers and failure translation.                                          │
+ * │ - Holds the origin's database lock for its life before opening the database; reports     │
+ * │   `waiting` while another worker holds it and boots once the browser releases it.        │
  * │ - Reports `ready` or `failed` to its owner once boot settles.                            │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Loaded by `build.ts` after the browser runtime installs. One worker per origin holds     │
- * │ the database; another fails to boot with `failed` while the first lives.                 │
+ * │ the database; others wait for its lock, which the browser frees when that worker ends.   │
  * │ Needs a cross-origin isolated owner: the configuration module loads SharedArrayBuffer.   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
@@ -25,11 +27,36 @@ import { AppModule } from '../src/app.module.ts';
 import { throwRpcFailure } from '../src/core/rpc/failures.ts';
 import { RpcRouterService } from '../src/core/rpc/rpc-router.service.ts';
 
-/** What the worker posts to its owner once boot settles. */
-type WorkerStatus = { type: 'ready' } | { type: 'failed'; error: string };
+/** What the worker posts to its owner: `waiting` while another holds the database, then the boot. */
+type WorkerStatus = { type: 'waiting' } | { type: 'ready' } | { type: 'failed'; error: string };
 
 /** The database's name in the origin's storage pool, which only this worker reads. */
 const databasePath = '/study.sqlite';
+
+/** The Web Lock naming the database's owner; the browser releases it when that worker ends. */
+const ownerLock = 'study.database';
+
+/** Resolves once this worker holds `ownerLock`, which it keeps until it ends. */
+function ownDatabase(onWaiting: () => void): Promise<void> {
+  const owned = Promise.withResolvers<void>();
+  const hold = () => {
+    owned.resolve();
+
+    return new Promise<never>(() => undefined);
+  };
+
+  navigator.locks
+    .request(ownerLock, { ifAvailable: true }, (lock) => {
+      if (lock) return hold();
+
+      onWaiting();
+
+      return navigator.locks.request(ownerLock, hold);
+    })
+    .catch(owned.reject);
+
+  return owned.promise;
+}
 
 async function serve(port: MessagePort): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule.forRoot({ databasePath }), {
@@ -53,11 +80,16 @@ self.addEventListener(
 
     if (!port) return report({ type: 'failed', error: 'Expected a MessagePort' });
 
-    serve(port).then(
-      () => report({ type: 'ready' }),
-      (error: unknown) =>
-        report({ type: 'failed', error: error instanceof Error ? (error.stack ?? '') : `${error}` })
-    );
+    ownDatabase(() => report({ type: 'waiting' }))
+      .then(() => serve(port))
+      .then(
+        () => report({ type: 'ready' }),
+        (error: unknown) =>
+          report({
+            type: 'failed',
+            error: error instanceof Error ? (error.stack ?? '') : `${error}`
+          })
+      );
   },
   { once: true }
 );

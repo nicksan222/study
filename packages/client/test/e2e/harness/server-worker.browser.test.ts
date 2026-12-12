@@ -1,8 +1,10 @@
 import { catalogs } from '@study/localization';
 import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
+import type { Page } from 'playwright';
 import { preview } from 'vite-plus';
 
 import { test } from './index.ts';
+import type { BrowserFixtures } from './index.ts';
 
 const copy = catalogs.english;
 
@@ -23,13 +25,11 @@ async function buildWorkerClient(outDir: string): Promise<void> {
   if ((await build.exited) !== 0) throw new Error(await new Response(build.stderr).text());
 }
 
-test('the web client runs on the server worker and keeps its data across a reload', async ({
-  page,
-  resources,
-  expect
-}, info) => {
-  const outDir = info.outputPath('worker-client');
-
+/** Serves a worker-mode build of the client with Vite preview, without a Study HTTP server. */
+async function serveWorkerClient(
+  outDir: string,
+  resources: BrowserFixtures['resources']
+): Promise<string> {
   await buildWorkerClient(outDir);
   const web = await preview({
     configFile,
@@ -43,14 +43,11 @@ test('the web client runs on the server worker and keeps its data across a reloa
 
   if (!address || typeof address === 'string') throw new Error('Vite did not open a TCP port');
 
-  // No Study HTTP server runs, so any call that left the browser would reach this origin.
-  const httpCalls: string[] = [];
+  return `http://127.0.0.1:${address.port}/notes`;
+}
 
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/rpc')) httpCalls.push(request.url());
-  });
-  await page.goto(`http://127.0.0.1:${address.port}/notes`);
-
+/** Completes onboarding with one subject, which the database keeps. */
+async function onboard(page: Page, subject: string): Promise<void> {
   for (const name of [copy.OnboardingWelcomeTitle, copy.GeneralSettingsLanguage, copy.ColorScheme])
     await page
       .getByRole('dialog', { name, exact: true })
@@ -60,7 +57,7 @@ test('the web client runs on the server worker and keeps its data across a reloa
   await page
     .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
     .getByRole('textbox', { name: copy.OnboardingFirstSubject })
-    .fill('Worker sentinel');
+    .fill(subject);
   await page
     .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
     .getByRole('button', { name: copy.OnboardingNext, exact: true })
@@ -76,19 +73,70 @@ test('the web client runs on the server worker and keeps its data across a reloa
       .getByRole('button', { name: copy.OnboardingNext, exact: true })
       .click();
 
-  const finish = page
+  await page
     .getByRole('dialog', { name: copy.OnboardingConnectTitle, exact: true })
-    .getByRole('button', { name: copy.OnboardingFinish, exact: true });
+    .getByRole('button', { name: copy.OnboardingFinish, exact: true })
+    .click();
+}
 
-  await finish.click();
+/** Opens the subject picker and expects `subject` among its options. */
+async function expectSubject(page: Page, subject: string, expect: BrowserFixtures['expect']) {
+  await page.getByRole('combobox', { name: copy.ChooseProject }).click();
+  await expect(page.getByRole('option', { name: subject, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
+test('the web client runs on the server worker and keeps its data across a reload', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  // No Study HTTP server runs, so any call that left the browser would reach this origin.
+  const httpCalls: string[] = [];
+
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/rpc')) httpCalls.push(request.url());
+  });
+  await page.goto(url);
+  await onboard(page, 'Worker sentinel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // A reload ends the worker; the next one reopens the database in the origin private file system.
   await page.reload();
-  const picker = page.getByRole('combobox', { name: copy.ChooseProject });
-
-  await picker.click();
-  await expect(page.getByRole('option', { name: 'Worker sentinel', exact: true })).toBeVisible();
+  await expectSubject(page, 'Worker sentinel', expect);
   await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
   expect(httpCalls).toEqual([]);
+});
+
+test('a second tab waits while another tab holds the database, then takes it over', async ({
+  context,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  await page.goto(url);
+  await onboard(page, 'First tab');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Pages of one context share the origin's storage and locks, like two tabs of one browser.
+  const second = await context.newPage();
+  const elsewhere = second.getByRole('alert').filter({
+    has: second.getByRole('heading', { name: copy.ServerConnectionElsewhereTitle, exact: true })
+  });
+
+  await second.goto(url);
+  await expect(elsewhere).toBeVisible();
+  await expect(second.getByText(copy.ServerConnectionTitle, { exact: true })).toHaveCount(0);
+
+  // The waiting tab never opens the database, so the first keeps working.
+  await expectSubject(page, 'First tab', expect);
+
+  await page.close();
+  await expect(elsewhere).toHaveCount(0);
+  await expectSubject(second, 'First tab', expect);
+  await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
 });
