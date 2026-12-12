@@ -41,14 +41,7 @@ jobs:
       - name: Run the client journey in the native WebView
         if: matrix.runner != 'xcode-27'
         shell: bash
-        run: |
-          app="$PWD/target/devcontainer/release/study"
-          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; fi
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a dbus-run-session -- bun run --cwd packages/client e2e:desktop "$app"
-          else
-            bun run --cwd packages/client e2e:desktop "$app"
-          fi
+        run: bun tooling/scripts/ci/desktop-journey.ts
       - name: Build the macOS release candidate disk image
         if: matrix.runner == 'xcode-27'
         shell: bash
@@ -61,6 +54,4 @@ jobs:
       - name: Verify the packaged WebView reaches the server
         if: matrix.runner == 'xcode-27'
         shell: bash
-        run: |
-          sw_vers
-          python3 tooling/scripts/release/smoke_macos_webview.py target/devcontainer/release/bundle/dmg/*.dmg
+        run: python3 tooling/scripts/release/smoke_macos_webview.py target/devcontainer/release/bundle/dmg/*.dmg

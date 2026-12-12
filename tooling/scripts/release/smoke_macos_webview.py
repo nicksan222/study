@@ -1,6 +1,7 @@
 """Launch the packaged desktop executable and wait for the rendered client's health snapshot."""
 from contextlib import suppress
 import os
+import platform
 from pathlib import Path
 import selectors
 import signal
@@ -51,6 +52,7 @@ def wait_for_snapshot(output, timeout):
 
 
 if __name__ == "__main__":
+    print(f"macOS {platform.mac_ver()[0]}", flush=True)
     image = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="study-macos-image-") as temporary:
         install = Path(temporary)
