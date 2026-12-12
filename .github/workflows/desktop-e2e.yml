@@ -35,10 +35,9 @@ jobs:
       - name: Build Study with the test-only WebDriver
         if: matrix.runner != 'xcode-27'
         shell: bash
-        run: |
-          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json | tr -d '\r')
-          config=$(bash tooling/scripts/release/release.sh configure "$version" target/desktop-e2e.json --unsigned)
-          bun run --cwd apps/desktop tauri build --no-bundle --features desktop-e2e --config "$config" -- --locked
+        run: >-
+          bun run --cwd apps/desktop tauri build --no-bundle --features desktop-e2e
+          --config src-tauri/tauri.bundle.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
       - name: Run the client journey in the native WebView
         if: matrix.runner != 'xcode-27'
         shell: bash
@@ -56,10 +55,9 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: '-'
           MACOSX_DEPLOYMENT_TARGET: '12.0'
-        run: |
-          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
-          config=$(bash tooling/scripts/release/release.sh configure "$version" target/desktop-e2e.json --unsigned)
-          bun run --cwd apps/desktop tauri build --bundles dmg --config "$config" -- --locked
+        run: >-
+          bun run --cwd apps/desktop tauri build --bundles dmg
+          --config src-tauri/tauri.bundle.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
       - name: Verify the packaged WebView reaches the server
         if: matrix.runner == 'xcode-27'
         shell: bash

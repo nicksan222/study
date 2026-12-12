@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
+  "git": {
+    "commit": false,
+    "tagName": "v${version}",
+    "tagAnnotation": "Study ${version}",
+    "requireBranch": false,
+    "requireUpstream": false,
+    "push": false
+  },
+  "hooks": {
+    "before:github:release": "git push origin refs/tags/${tagName}"
+  },
+  "npm": false,
+  "github": {
+    "release": true,
+    "draft": true,
+    "releaseName": "v${version}",
+    "autoGenerate": true
+  }
+}

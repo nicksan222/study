@@ -220,29 +220,42 @@ the image.
 
 ## Releases
 
-Every push to `main` releases after the required `Test and build` CI job passes. PRs and
-manual CI runs do not publish. The version is the numeric Tauri base plus the CI run
-number in its patch component: base `0.1.1`, run 42 becomes `0.1.43`. This version is
-embedded through the effective Tauri config without a version-bump commit. The workflow
-creates `v0.1.43` on the exact checked commit. Failed runs keep their version on retry.
-Keep workspace and base Tauri versions aligned when changing the release series.
+Releases are manual. Run the **🚀 Release** workflow from the Actions tab (or
+`gh workflow run release.yml -f commit=<sha> -f version=<version>`). It takes two inputs:
 
-The release builds Tauri packages on Linux x64/ARM64, macOS Apple
-Silicon and Windows x64. Each build retains its signed bundles as an isolated Actions
-artifact. `tooling/scripts/release/release.sh` then verifies every updater with Minisign, checks
-all four platform/version/file digests, preserves the website's stable download names,
-and writes `latest.json` once. A single publisher uploads the complete set and clears the
-draft only after that validation. Published releases are immutable to retries.
+- **commit**: a commit on `main`. Leave it blank to release the latest `main` commit.
+  The release waits for the commit's `Test and build` check and requires it to pass.
+- **version**: an exact version such as `1.2.3`, or `patch`, `minor` or `major`. Leave it
+  blank for the next patch after the latest `v*` tag.
+
+The version lives only in the Git tag. [release-it](https://github.com/release-it/release-it)
+(configured in `.release-it.json`) works out the next version, creates the annotated
+`v<version>` tag on the chosen commit, pushes it and opens a draft GitHub release with
+generated notes. No version-bump commit is made. Preview locally with
+`bun run release --dry-run`. The workflow calls release-it through
+`tooling/scripts/release/tag.ts`, and `tooling/scripts/release/publish.ts` publishes the draft.
+
+The release then builds Tauri packages on Linux x64/ARM64, macOS Apple Silicon and
+Windows x64 from that commit in one matrix job, injecting the version and updater public
+key through Tauri's `--config`. [tauri-action](https://github.com/tauri-apps/tauri-action)
+uploads each platform's bundles and signatures to the draft and merges its entry into
+`latest.json`. Its `releaseAssetNamePattern` gives the assets versionless names such as
+`study-darwin-aarch64.dmg`, `study-windows-x64.exe` and `study-linux-amd64.AppImage`, so
+the website links to `releases/latest/download/<name>`. Platform jobs merge `latest.json`
+in parallel, so the publisher checks that it still lists all four platforms before
+publishing the draft as Latest.
 Releases are never deleted automatically.
+
+If a platform fails, use **Re-run failed jobs** on the same run so the existing tag and
+draft are reused. A new run would create the next version instead. To abandon a release,
+delete its draft and tag.
 
 Generate a signing key using `bun --bun tauri signer generate -w /secure/location/study.key`.
 Keep a secure backup; never commit it. Set the repository variable `STUDY_UPDATE_PUBLIC_KEY`
 to the base64 encoded public key printed by Tauri (not raw Minisign text), secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to the private key/password, and allow Actions to
-write release contents. The release preflight merges that same public key and endpoint into
+write release contents. The release checks that key before tagging and merges it into
 Tauri's effective bundler configuration; the app reads the embedded configuration.
-The release helper returns an absolute native configuration path on every platform so
-Tauri can resolve it after changing to the desktop package directory.
 Preserve the signing key pair across releases so installed clients can verify updates.
 Repositories that already store this identity in `CARGO_PACKAGER_SIGN_PRIVATE_KEY` can
 keep using it with its optional `CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD`. When both
@@ -257,36 +270,29 @@ before restart (and before the Windows installer exits). Browser, debug and unsi
 builds skip the updater. Linux in-app updates require the AppImage distribution.
 Tauri’s pre-build hook stages Bun, the private server’s source, locked production
 dependencies, the macOS SQLite library and Drizzle migrations under `target/desktop-runtime`. The same resources
-ship in both installers and updates. Every platform smoke-tests Tauri’s copied runtime
-from `target/devcontainer/<target>/release` in an isolated directory with a fresh database,
-then restarts against that database without depending on a system Bun installation.
-Before publishing, a macOS 27 runner installs Study from the built disk image into a
-temporary directory and requires the WebView to receive a healthy live RPC snapshot
-with an isolated database.
+ship in both installers and updates. The packaged WebView is exercised by the Desktop E2E
+workflow, not by the release.
 On macOS, startup validation selects the bundled SQLite library before opening a
 connection. Local development and runtime staging resolve SQLite through Homebrew, so
 install it with `brew install sqlite`. Use `bun run desktop:runtime` to stage the private
-server runtime independently. Release size reports use the same Cargo output directory.
+server runtime independently.
 Linux CI and the devcontainer use the pinned Patchelf 0.19.3 from
 `tooling/scripts/devcontainer/install-patchelf.sh`; older ELF rewriters corrupt Bun’s ARM64 symbol-version pointers.
 
-For local bundles without signing credentials, use `bun run package linux-x86_64 --unsigned`.
-This explicitly disables updater artifacts and signing for that build.
+For local bundles without signing credentials, use `bun run package --target <rust-target> --no-sign`.
+This skips code signing and updater signing for that build.
 
-For notarized macOS packages, also set `APPLE_SIGNING_IDENTITY`, `APPLE_CERTIFICATE`
-(base64 P12), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID`.
-The macOS build verifies the produced app's signed audio-input entitlement and microphone
-privacy description before its artifacts can reach publication. The entitlement lives beside
-Tauri's configuration and is retained in the effective signed configuration. Without Apple
-credentials, packaging uses ad-hoc signing so that entitlement is still embedded; a supplied
-certificate can provide its own identity. Distribution signing and notarization use the
-Apple credentials above.
+macOS bundles are ad-hoc signed by default (`signingIdentity: "-"` in `tauri.conf.json`),
+which still embeds the audio-input entitlement beside Tauri's configuration. For Developer
+ID signing and notarization, follow Tauri's macOS signing guide: add the `APPLE_*`
+secrets to the repository and pass them as `env` on the tauri-action step.
 Windows installers need separate platform signing credentials if desired. Intel Macs are
 not part of the current release target set.
 
-`bun run package linux-x86_64` (or `linux-aarch64`, `macos-aarch64`, `windows-x86_64`) invokes
-Tauri on a matching native runner; signed builds require the same updater key environment as CI. Output lives beneath the Cargo target directory's
-platform `release/bundle` directory. CI uses the same Tauri config at
+`bun run package` runs `tauri build` with the bundled-runtime config; pass Tauri options such
+as `--target aarch64-apple-darwin`. Run it on a matching native machine. Signed builds need
+`TAURI_SIGNING_PRIVATE_KEY` as in CI. Output lives beneath the Cargo target directory's
+`release/bundle` directory. CI uses the same Tauri config at
 `apps/desktop/src-tauri/tauri.conf.json`.
 
 ## License
@@ -349,28 +355,6 @@ Adding a provider requires its executable in `providers.json`, ordinary
 `providers/<provider>/*.integration.test.ts` files and a matching installation stage in
 the shared image. Oxlint enforces the shared installation and test coverage. Keep
 infrastructure lifecycle tests in the normal server suite, separate from provider behavior.
-
-### Release size reports
-
-Each release build retains a `size-report-<platform>` Actions artifact for 90 days.
-It lists logical file bytes for the staged runtime and built application, runtime
-components, packages and largest files, plus installer and updater file bytes.
-Symlinks are excluded and never followed. The application is the macOS `.app`
-bundle or the Linux/Windows executable, so it is not a complete installed-size
-measurement on Linux or Windows; do not add it to the runtime total on macOS,
-where the app already contains the runtime. Archive bytes are download sizes,
-not installed sizes. Compare builds on the same platform with the same toolchain,
-locks and settings.
-
-For a local report, run:
-
-```sh
-python3 tooling/scripts/release/size_report.py --runtime target/desktop-runtime --app PATH --artifact INSTALLER --artifact UPDATER
-```
-
-(after staging the runtime and building the application). Repeat `--artifact`
-for each download; identical paths are counted once. Redirect output outside the
-checkout when keeping a baseline.
 
 The server suite runs a Bun-hosted server against a disposable database, kills it after a durable request is committed, and verifies recovery after restart. This test uses real loopback networking and runs with the other server tests in `bun run server-check`.
 
@@ -530,10 +514,9 @@ checks retain the Cargo cache. Browser CI restores the workspace Turbo cache bef
 entering the devcontainer, where client builds can reuse it. Artifact uploads retain
 per-lane test reports and browser diagnostics even on failure.
 
-Release builds use four explicit parallel jobs for Linux x64, Linux ARM64, macOS ARM64
-and Windows x64. They call the same reusable platform workflow without a matrix. The
-single publisher waits for every platform, verifies the complete signed artifact set,
-and only then publishes the release.
+Release builds use one matrix job for Linux x64, Linux ARM64, macOS ARM64 and Windows x64.
+The publisher waits for every platform, checks that `latest.json` lists all four, and only
+then publishes the release.
 
 The shared Ubuntu runner setup retries transient APT download failures for both package
 indexes and installation. It fails the job if downloads still fail.

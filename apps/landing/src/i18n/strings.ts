@@ -13,11 +13,11 @@ export const releases = `${repo}/releases`;
 
 const latest = `${releases}/latest/download`;
 
-/** What the release publishes, one row per installer (tooling/scripts/release/release.sh enforces these stable names). */
+/** What the release publishes, one row per installer. tauri-action's `releaseAssetNamePattern` in the release workflow sets these versionless names. */
 export const platforms = [
-  { os: 'mac', file: 'study-macos-aarch64.dmg' },
-  { os: 'windows', file: 'study-windows-x86_64.exe' },
-  { os: 'linux', file: 'study-linux-x86_64.AppImage' },
+  { os: 'mac', file: 'study-darwin-aarch64.dmg' },
+  { os: 'windows', file: 'study-windows-x64.exe' },
+  { os: 'linux', file: 'study-linux-amd64.AppImage' },
   { os: 'linux-arm', file: 'study-linux-aarch64.AppImage' }
 ] as const;
 
