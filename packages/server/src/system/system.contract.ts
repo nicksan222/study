@@ -35,6 +35,8 @@ export const systemContract = {
   restoreStatus: query(none, restoreStatusSchema, reads),
   discardRestoreRecovery: mutation(none, z.void(), external),
   exportLibrary: query(none, libraryFileSchema, reads),
+  /** Stages the file for the next boot; the caller reloads to run on it. */
+  importLibrary: mutation(libraryFileSchema, z.void(), external),
   health: query(none, healthSchema, reads),
   search: query(searchInputSchema, searchResultSchema, reads),
   startWorkers: mutation(none, z.void(), external),

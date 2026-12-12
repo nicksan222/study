@@ -301,7 +301,7 @@
       "usedExports": [
         {
           "pattern": "packages/server/src/core/database/files.web.ts",
-          "exports": ["ensurePoolFile"]
+          "exports": ["ensurePoolFile", "stageWebLibrary", "activateStagedLibrary"]
         },
         {
           "pattern": "packages/server/src/core/database/ownership.web.ts",
@@ -309,7 +309,7 @@
         },
         {
           "pattern": "packages/server/src/core/backups/restore-activation.web.ts",
-          "exports": ["activateNoRestore", "noRestoreGeneration"]
+          "exports": ["noRestoreGeneration"]
         },
         {
           "pattern": "packages/server/web/runtime/bun.ts",

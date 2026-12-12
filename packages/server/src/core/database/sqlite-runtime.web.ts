@@ -40,12 +40,17 @@ export async function openWebSqlite(path: string): Promise<WebSqlite> {
 
   if (path === ':memory:') return new WebSqlite(sqlite3, new sqlite3.oo1.DB(':memory:'));
 
-  // By default a failed install removes the pool's directory, and the database with it.
-  const { OpfsSAHPoolDb } = await (pool ??= sqlite3.installOpfsSAHPoolVfs({
-    preserveOnInitFailure: true
-  }));
+  const { OpfsSAHPoolDb } = await webStoragePool();
 
   return new WebSqlite(sqlite3, new OpfsSAHPoolDb(path));
+}
+
+/** The origin private file system's pool, which holds every database file of this worker. */
+export async function webStoragePool(): Promise<SAHPoolUtil> {
+  const sqlite3 = await (engine ??= sqlite3InitModule());
+
+  // By default a failed install removes the pool's directory, and the database with it.
+  return (pool ??= sqlite3.installOpfsSAHPoolVfs({ preserveOnInitFailure: true }));
 }
 
 /** Open a writable in-memory connection that takes ownership of a copy of a database image. */

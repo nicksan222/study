@@ -3,7 +3,7 @@ import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core/async/session';
 
-import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { ensurePrivateFile, replaceFile } from './files.ts';
 import { migrations } from './generated/migrations.ts';
 import { databaseRelations } from './relations.ts';
 import { deserializeSqlite, openSqlite } from './sqlite-runtime.ts';
@@ -145,17 +145,38 @@ export class Db {
 
   /** Open an in-memory connection over a serialized image, which owns all of its pages. */
   static async deserialize(image: Uint8Array): Promise<Db> {
+    const sqlite = await Db.deserializeImage(image);
+
+    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
+
+    return new Db(sqlite, ':memory:');
+  }
+
+  /** Open an untrusted image in memory once it has the supported schema and integrity. */
+  static async deserializeSnapshot(image: Uint8Array): Promise<Db> {
+    const sqlite = await Db.deserializeImage(image);
+
+    try {
+      await Db.assertSupported(sqlite);
+    } catch (error) {
+      sqlite.close(true);
+
+      throw error;
+    }
+
+    sqlite.exec('PRAGMA recursive_triggers = ON;');
+
+    return new Db(sqlite, ':memory:');
+  }
+
+  private static deserializeImage(image: Uint8Array): Promise<Sqlite> {
     const bytes = image.slice();
 
     // A WAL-mode header would ask for a log that an in-memory image neither has nor needs.
     bytes[18] = 1;
     bytes[19] = 1;
 
-    const sqlite = await deserializeSqlite(bytes);
-
-    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
-
-    return new Db(sqlite, ':memory:');
+    return deserializeSqlite(bytes);
   }
 
   private pageSize(): number {
@@ -232,8 +253,8 @@ export class Db {
   private static async supportedSnapshotSchema() {
     if (Db.snapshotSchema) return Db.snapshotSchema;
 
-    await using folder = await temporaryDirectory('study-schema-');
-    const reference = await Db.open(folder.path + '/reference.sqlite');
+    // The migrator builds the same schema in memory as in a file, and a worker has no host folder.
+    const reference = await Db.open(':memory:');
 
     try {
       Db.snapshotSchema = {
@@ -256,38 +277,39 @@ export class Db {
   static async validateSnapshot(path: string): Promise<string> {
     const sqlite = await openSqlite(path, 'readonly');
 
-    const candidate = new Db(sqlite, path);
-
     try {
-      const reference = await Db.supportedSnapshotSchema();
-
-      sqlite.exec('PRAGMA trusted_schema = OFF;');
-
-      if (candidate.schemaSqlIdentity() !== reference.sql)
-        throw new TypeError('Unsupported snapshot schema');
-
-      const expected = reference.identity;
-
-      if (candidate.schemaIdentity() !== expected)
-        throw new TypeError('Unsupported snapshot schema');
-
-      sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
-
-      const integrity = sqlite
-        .query<{ integrity_check: string }, []>('PRAGMA integrity_check')
-        .all();
-
-      if (
-        integrity.length !== 1 ||
-        integrity[0]?.integrity_check !== 'ok' ||
-        sqlite.prepare('PRAGMA foreign_key_check').all().length
-      )
-        throw new TypeError('Invalid snapshot integrity');
-
-      return expected;
+      return await Db.assertSupported(sqlite);
     } finally {
       sqlite.close(true);
     }
+  }
+
+  /** Leaves foreign keys on once the schema matches; the caller owns the connection. */
+  private static async assertSupported(sqlite: Sqlite): Promise<string> {
+    const candidate = new Db(sqlite, ':memory:');
+    const reference = await Db.supportedSnapshotSchema();
+
+    sqlite.exec('PRAGMA trusted_schema = OFF;');
+
+    if (candidate.schemaSqlIdentity() !== reference.sql)
+      throw new TypeError('Unsupported snapshot schema');
+
+    const expected = reference.identity;
+
+    if (candidate.schemaIdentity() !== expected) throw new TypeError('Unsupported snapshot schema');
+
+    sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
+
+    const integrity = sqlite.query<{ integrity_check: string }, []>('PRAGMA integrity_check').all();
+
+    if (
+      integrity.length !== 1 ||
+      integrity[0]?.integrity_check !== 'ok' ||
+      sqlite.prepare('PRAGMA foreign_key_check').all().length
+    )
+      throw new TypeError('Invalid snapshot integrity');
+
+    return expected;
   }
 
   /** Open only after a caller has compared the untrusted file's schema to the supported schema. */

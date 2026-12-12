@@ -3,8 +3,6 @@
 import { $ } from 'bun';
 import type { BunFile } from 'bun';
 
-import { temporaryRoot } from '../config/temporary-root.ts';
-
 const posix = process.platform !== 'win32';
 
 async function restrictToOwner(path: string): Promise<void> {
@@ -45,21 +43,4 @@ async function publishPrivateFile(
   } finally {
     if (await Bun.file(temporary).exists()) await Bun.file(temporary).delete();
   }
-}
-
-/** A fresh private directory under the system temporary root. */
-export async function temporaryDirectory(prefix: string) {
-  const root = temporaryRoot().replace(/[\\/]+$/, '');
-  const path = `${root}/${prefix}${crypto.randomUUID()}`;
-
-  await $`mkdir -p ${path}`.quiet();
-
-  if (posix) await $`chmod 700 ${path}`.quiet();
-
-  return {
-    path,
-    [Symbol.asyncDispose]: async () => {
-      await $`rm -rf ${path}`.quiet();
-    }
-  };
 }

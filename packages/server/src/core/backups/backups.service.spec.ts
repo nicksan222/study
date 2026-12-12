@@ -132,6 +132,32 @@ describe('BackupsService', () => {
     copy.close();
   });
 
+  it('validates an imported library file and leaves the live library untouched', async () => {
+    app.db.orm.insert(projects).values({ name: 'Live', created_at: 1n, updated_at: 1n }).run();
+    const live = app.db.contentIdentity();
+    const image = await app.backups.export();
+    const foreign = await Db.deserialize(image);
+
+    foreign.exec('CREATE TABLE foreign_table (id INTEGER)');
+    const foreignImage = foreign.serialize();
+
+    foreign.close();
+
+    for (const bytes of [new TextEncoder().encode('not a database'), foreignImage])
+      await expect(app.backups.importLibrary(bytes)).rejects.toMatchObject({
+        kind: 'invalid_input'
+      });
+
+    app.content.accept = false;
+    await expect(app.backups.importLibrary(image)).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    app.content.accept = true;
+    // A valid file passes validation; Bun hosts replace their library by restoring a backup.
+    await expect(app.backups.importLibrary(image)).rejects.toMatchObject({ kind: 'unsupported' });
+    expect(app.db.contentIdentity()).toBe(live);
+  });
+
   it('exports the original artifact bytes if the file changes during validation', async () => {
     const manifest = await app.backups.create();
     const artifactPath = `${path}.backups/${manifest.id}.studybackup`;

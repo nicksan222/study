@@ -195,6 +195,19 @@ test('a second tab waits while another tab holds the database, then takes it ove
   await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
 });
 
+/** Opens Settings › Data in the settings dialog. */
+async function openDataSettings(page: Page) {
+  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: copy.Settings });
+
+  await dialog
+    .getByRole('navigation')
+    .getByRole('button', { name: copy.DataSettingsTitle, exact: true })
+    .click();
+
+  return dialog;
+}
+
 test('the worker build exports the library as a SQLite file holding its data', async ({
   page,
   resources,
@@ -205,13 +218,8 @@ test('the worker build exports the library as a SQLite file holding its data', a
   await page.goto(url);
   await onboard(page, 'Exported sentinel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: copy.Settings });
+  const dialog = await openDataSettings(page);
 
-  await dialog
-    .getByRole('navigation')
-    .getByRole('button', { name: copy.DataSettingsTitle, exact: true })
-    .click();
   await expect(dialog.getByText(copy.DataBackupsUnavailable, { exact: true })).toBeVisible();
   const downloadEvent = page.waitForEvent('download');
 
@@ -231,6 +239,67 @@ test('the worker build exports the library as a SQLite file holding its data', a
 
   expect(library.integrity).toEqual(['ok']);
   expect(library.projects).toContain('Exported sentinel');
+});
+
+/** Expects `kept` among the subjects and `replaced` gone. */
+async function expectOnlySubject(
+  page: Page,
+  kept: string,
+  replaced: string,
+  expect: BrowserFixtures['expect']
+) {
+  await page.getByRole('combobox', { name: copy.ChooseProject }).click();
+  await expect(page.getByRole('option', { name: kept, exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: replaced, exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+}
+
+test('the worker build replaces its library with an exported one, across a reload', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  await page.goto(url);
+  await onboard(page, 'Library A');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const downloadEvent = page.waitForEvent('download');
+
+  await (
+    await openDataSettings(page)
+  )
+    .getByRole('button', { name: copy.DataExportLibrary, exact: true })
+    .click();
+  const saved = info.outputPath('library-a.sqlite');
+
+  await (await downloadEvent).saveAs(saved);
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('complementary', { name: copy.SidebarNavigation })
+    .getByRole('button', { name: copy.NewProject, exact: true })
+    .click();
+  const create = page.getByRole('dialog', { name: copy.NewProject, exact: true });
+
+  await create.getByRole('textbox', { name: copy.ProjectName, exact: true }).fill('Library B');
+  await create.getByRole('button', { name: copy.CreateProject, exact: true }).click();
+  await expect(create).toBeHidden();
+
+  await (
+    await openDataSettings(page)
+  )
+    .locator(`input[type="file"][aria-label="${copy.DataImportLibrary}"]`)
+    .setInputFiles(saved);
+  const confirm = page.getByRole('alertdialog', { name: copy.DataImportLibraryTitle });
+  const reloaded = page.waitForEvent('load');
+
+  await confirm.getByRole('textbox').fill(copy.DataImportLibraryConfirmationWord);
+  await confirm.getByRole('button', { name: copy.DataImportLibrary, exact: true }).click();
+  await reloaded;
+  await expectOnlySubject(page, 'Library A', 'Library B', expect);
+
+  await page.reload();
+  await expectOnlySubject(page, 'Library A', 'Library B', expect);
 });
 
 test('server code hashes inside the server worker as it does on Bun', async ({

@@ -65,6 +65,10 @@ export class SystemService {
     return this.backups.export();
   }
 
+  importLibrary(bytes: Uint8Array): Promise<void> {
+    return this.backups.importLibrary(bytes);
+  }
+
   importBackup(bytes: string): Promise<BackupManifest> {
     return this.backups.import(bytes);
   }

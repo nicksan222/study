@@ -67,6 +67,11 @@ export async function deserializeSnapshot(image: Uint8Array): Promise<Snapshot> 
   return snapshot(await Db.deserialize(image));
 }
 
+/** Opens an untrusted database image in memory once it has the supported schema and integrity. */
+export async function openSnapshotImage(image: Uint8Array): Promise<Snapshot> {
+  return snapshot(await Db.deserializeSnapshot(image));
+}
+
 export async function withSnapshot<A>(path: string, use: (snapshot: Snapshot) => A): Promise<A> {
   const opened = await openSnapshot(path);
 

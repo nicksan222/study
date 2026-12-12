@@ -792,6 +792,17 @@ export const italian = Object.freeze({
     'Scarica tutto ciò che si trova in questo browser come un unico file di database SQLite. Le credenziali dell’account sono escluse.',
   DataExportLibrary: 'Esporta libreria',
   DataExportFailed: 'Impossibile esportare la libreria. Riprova.',
+  DataImportLibrary: 'Importa libreria',
+  DataImportLibraryHelp:
+    'Sostituisci tutto ciò che si trova in questo browser con un file della libreria esportato in precedenza.',
+  DataImportLibraryTitle: 'Sostituire questa libreria?',
+  DataImportLibraryWarning:
+    'Tutto ciò che si trova in questo browser verrà sostituito dal file scelto. La libreria attuale non potrà essere recuperata, quindi esportala prima se vuoi conservarla. Dovrai inserire di nuovo le credenziali degli account e accedere di nuovo.',
+  DataImportLibraryConfirmationWord: 'sostituisci',
+  DataImportLibraryConfirmationInstruction:
+    'Digita {word} per sostituire la libreria in questo browser.',
+  DataImportLibraryTooLarge: 'Questo file è troppo grande per essere importato come libreria.',
+  DataImportLibraryFailed: 'Impossibile importare questo file. La libreria attuale non è cambiata.',
   DataCreate: 'Crea backup',
   DataImport: 'Importa file di backup',
   DataDownload: 'Scarica',

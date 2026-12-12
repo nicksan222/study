@@ -57,6 +57,10 @@ export class SystemController implements ContractImplementation<'system'> {
     return this.system.exportLibrary();
   }
 
+  importLibrary(bytes: Uint8Array) {
+    return this.system.importLibrary(bytes);
+  }
+
   health() {
     return this.system.health();
   }

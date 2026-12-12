@@ -1,4 +1,4 @@
-import { backupIdSchema, restoreTokenSchema } from '@study/server/api';
+import { backupIdSchema, MAX_BACKUP_BYTES, restoreTokenSchema } from '@study/server/api';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
@@ -13,7 +13,15 @@ let DataSettings: typeof DataModule.DataSettings;
 
 let backupQueries: typeof BackupQueriesModule;
 
+const navigate = vi.fn((_options: object) => Promise.resolve());
+
 test.beforeEach(async ({ moduleMocks }) => {
+  navigate.mockClear();
+  moduleMocks.use(
+    vi.doMock('@tanstack/react-router', () => ({
+      useRouter: () => ({ navigate, history: { location: { href: '/settings?page=data' } } })
+    }))
+  );
   moduleMocks.use(
     vi.doMock('#client/pages/settings/data/data-owner.queries.ts', async (load) => ({
       ...(await load<typeof BackupQueriesModule>()),
@@ -130,6 +138,71 @@ test('reports a failed library export where backups are unavailable', async ({ e
     fireEvent.click(screen.getByRole('button', { name: 'DataExportLibrary' }));
     expect(await screen.findByText('DataExportFailed')).toBeVisible();
     expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
+  } finally {
+    release();
+  }
+});
+
+/** Choose a library file, then type the confirmation word in the replacement dialog. */
+function chooseLibrary(file: File) {
+  fireEvent.change(screen.getByLabelText('DataImportLibrary', { selector: 'input' }), {
+    target: { files: [file] }
+  });
+  const dialog = screen.getByRole('alertdialog', { name: 'DataImportLibraryTitle' });
+
+  fireEvent.change(within(dialog).getByLabelText('DataImportLibraryConfirmationInstruction'), {
+    target: { value: 'DataImportLibraryConfirmationWord' }
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'DataImportLibrary' }));
+}
+
+test('replaces the library with a confirmed file, then reloads on it', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  const calls: unknown[] = [];
+  const release = configureRpcTransport(
+    rpcTestTransport((tag, input) => {
+      calls.push([tag, input]);
+
+      return Promise.resolve();
+    }).transport
+  );
+
+  try {
+    render(<DataSettings />);
+    chooseLibrary(new File([new Uint8Array([1, 2, 3])], 'library.sqlite'));
+    await waitFor(() =>
+      expect(navigate.mock.calls).toEqual([
+        [{ href: '/settings?page=data', reloadDocument: true, replace: true }]
+      ])
+    );
+    expect(calls).toEqual([['system.importLibrary', new Uint8Array([1, 2, 3])]]);
+  } finally {
+    release();
+  }
+});
+
+test('reports an oversized or refused library file and stays on the current one', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  const read = vi.fn(() => Promise.reject(new Error('import failed')));
+  const release = configureRpcTransport(rpcTestTransport(read).transport);
+  const large = new File([], 'large.sqlite');
+
+  Object.defineProperty(large, 'size', { value: MAX_BACKUP_BYTES + 1 });
+
+  try {
+    render(<DataSettings />);
+    fireEvent.change(screen.getByLabelText('DataImportLibrary', { selector: 'input' }), {
+      target: { files: [large] }
+    });
+    expect(screen.getByText('DataImportLibraryTooLarge')).toBeVisible();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    chooseLibrary(new File([new Uint8Array([1])], 'library.sqlite'));
+    expect(await screen.findByText('DataImportLibraryFailed')).toBeVisible();
+    expect(read).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
   } finally {
     release();
   }

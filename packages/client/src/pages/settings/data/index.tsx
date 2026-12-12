@@ -1,6 +1,6 @@
 import { ArchiveIcon, DownloadIcon, RefreshIcon, DeleteIcon, UploadIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
-import { MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/server/api';
+import { MAX_BACKUP_BYTES, MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/server/api';
 import type { BackupId, RestorePreview, RestoreStatus } from '@study/server/api';
 import {
   Button,
@@ -13,6 +13,7 @@ import {
   Settings,
   StatusMessage
 } from '@study/ui';
+import { useRouter } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
 import { client } from '#client/lib/api/index.ts';
@@ -54,6 +55,7 @@ export function DataSettings() {
       <Settings.Section title={t('DataSettingsTitle')}>
         <Settings.Feedback>{t('DataBackupsUnavailable')}</Settings.Feedback>
         <LibraryExport />
+        <LibraryImport />
       </Settings.Section>
     );
 
@@ -104,6 +106,96 @@ function LibraryExport() {
       {status === 'failed' && (
         <ErrorState title={t('ErrorStateTitle')} description={t('DataExportFailed')} />
       )}
+    </>
+  );
+}
+
+/** Replace the library in this browser with an exported file, then reload to run on it. */
+function LibraryImport() {
+  const { t } = useI18n();
+  const router = useRouter();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File>();
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed' | 'too-large'>('idle');
+  const word = t('DataImportLibraryConfirmationWord');
+
+  return (
+    <>
+      <Settings.Group>
+        <Settings.Row title={t('DataImportLibrary')} description={t('DataImportLibraryHelp')}>
+          <DataManagement.File
+            ref={fileInput}
+            type="file"
+            accept=".sqlite,application/vnd.sqlite3"
+            aria-label={t('DataImportLibrary')}
+            tabIndex={-1}
+            onChange={(event) => {
+              const chosen = event.currentTarget.files?.[0];
+
+              event.currentTarget.value = '';
+
+              if (!chosen) return;
+
+              // Refuse before reading, so an oversized file never fills memory.
+              setStatus(chosen.size > MAX_BACKUP_BYTES ? 'too-large' : 'idle');
+              setFile(chosen.size > MAX_BACKUP_BYTES ? undefined : chosen);
+            }}
+          />
+          <Button
+            variant="outline"
+            aria-disabled={status === 'busy'}
+            aria-busy={status === 'busy'}
+            onClick={() => {
+              if (status !== 'busy') fileInput.current?.click();
+            }}
+          >
+            <UploadIcon size={14} aria-hidden="true" />
+            {t('DataChooseFile')}
+          </Button>
+        </Settings.Row>
+      </Settings.Group>
+      {(status === 'failed' || status === 'too-large') && (
+        <ErrorState
+          title={t('ErrorStateTitle')}
+          description={t(
+            status === 'failed' ? 'DataImportLibraryFailed' : 'DataImportLibraryTooLarge'
+          )}
+        />
+      )}
+      <DangerDialog
+        open={!!file}
+        onOpenChange={(open) => {
+          if (!open) setFile(undefined);
+        }}
+        title={t('DataImportLibraryTitle')}
+        description={t('DataImportLibraryWarning')}
+        confirmLabel={t('DataImportLibrary')}
+        cancelLabel={t('Cancel')}
+        pending={status === 'busy'}
+        confirmation={{
+          identity: file ? `${file.name}:${file.lastModified}` : 'no-file',
+          value: word,
+          label: t('DataImportLibraryConfirmationInstruction', { word })
+        }}
+        onConfirm={async () => {
+          if (!file) return;
+
+          setStatus('busy');
+
+          try {
+            await client.system.importLibrary(new Uint8Array(await file.arrayBuffer()));
+            // The worker swaps the staged library in as it boots again.
+            await router.navigate({
+              href: router.history.location.href,
+              reloadDocument: true,
+              replace: true
+            });
+          } catch {
+            setStatus('failed');
+            setFile(undefined);
+          }
+        }}
+      />
     </>
   );
 }

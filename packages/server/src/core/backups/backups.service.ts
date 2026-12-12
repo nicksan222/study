@@ -49,10 +49,12 @@ import type { BackupHooks } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import {
   deserializeSnapshot,
+  openSnapshotImage,
   supportedSnapshotIdentity,
   withSnapshot
 } from './backup-snapshots.store.ts';
 import type { Snapshot, SnapshotTransaction } from './backup-snapshots.store.ts';
+import { stageLibrary } from './restore-activation.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
@@ -151,6 +153,23 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         copy.compact();
 
         return new Uint8Array(copy.serialize(MAX_BACKUP_BYTES));
+      } finally {
+        copy.close();
+      }
+    }, 'memory');
+  }
+
+  /**
+   * Validate an exported library file and stage it to replace the live library at the next
+   * boot. Nothing changes unless the file passes every check a restore applies.
+   */
+  importLibrary(image: Uint8Array): Promise<void> {
+    return this.exclusive(async () => {
+      const copy = await openSnapshotImage(image).catch(() => Promise.reject(invalidBackup()));
+
+      try {
+        this.validate(copy);
+        await stageLibrary(this.db.path, copy.serialize(MAX_BACKUP_BYTES));
       } finally {
         copy.close();
       }
@@ -420,23 +439,25 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
 
   /** Exact schema, then every participant; a manifest must describe the snapshot exactly. */
   private async validateSnapshot(path: string, manifest?: BackupManifest) {
-    return withSnapshot(path, (snapshot) => {
-      const schema = snapshot.schemaIdentity();
-      const { scope, identity } = snapshot.transaction((tx) => {
-        for (const participant of this.participants)
-          if (participant.validateBackup?.(tx) === false) throw invalidBackup();
+    return withSnapshot(path, (snapshot) => this.validate(snapshot, manifest));
+  }
 
-        return { scope: this.scope(tx), identity: tx.contentIdentity() };
-      });
+  private validate(snapshot: Snapshot, manifest?: BackupManifest) {
+    const schema = snapshot.schemaIdentity();
+    const { scope, identity } = snapshot.transaction((tx) => {
+      for (const participant of this.participants)
+        if (participant.validateBackup?.(tx) === false) throw invalidBackup();
 
-      if (
-        manifest &&
-        (manifest.schema !== schema || JSON.stringify(scope) !== JSON.stringify(manifest.scope))
-      )
-        throw invalidBackup();
-
-      return { schema, scope, identity };
+      return { scope: this.scope(tx), identity: tx.contentIdentity() };
     });
+
+    if (
+      manifest &&
+      (manifest.schema !== schema || JSON.stringify(scope) !== JSON.stringify(manifest.scope))
+    )
+      throw invalidBackup();
+
+    return { schema, scope, identity };
   }
 
   /** Content is validated as it is; participants that sanitize do so instead. */

@@ -1,5 +1,6 @@
 /** Applies an accepted restore before the database is opened; never replaces an open connection. */
 
+import { StudyError } from '../../api/errors.ts';
 import { backupIdSchema, MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import type { Journal } from './backup-artifact.ts';
@@ -118,4 +119,11 @@ async function verifyStaged(staged: string, journal: Journal): Promise<void> {
   await withSnapshot(staged, (snapshot) => {
     if (snapshot.contentIdentity() !== journal.restored) throw invalidBackup();
   });
+}
+
+/** A host replaces its library by restoring a managed backup, which keeps a recovery copy. */
+export function stageLibrary(_path: string, _image: Uint8Array): Promise<void> {
+  return Promise.reject(
+    new StudyError('unsupported', 'Import a library by restoring a managed backup')
+  );
 }
