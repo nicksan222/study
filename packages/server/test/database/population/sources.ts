@@ -30,12 +30,7 @@ export async function populateSources({ app, settle }: World): Promise<void> {
 
   const note = notes.create({ project: project.id, title: 'Chemistry lecture' });
 
-  notes.postMessage({
-    noteId: note.id,
-    text: 'Reading for this lecture.',
-    sourceIds: [source.id],
-    requestReply: false
-  });
+  notes.postMessage({ noteId: note.id, text: '', sourceIds: [source.id], requestReply: false });
 
   const recording = recordings.create(note.id);
 
