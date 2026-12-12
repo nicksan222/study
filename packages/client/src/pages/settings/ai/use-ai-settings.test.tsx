@@ -1,0 +1,367 @@
+import { catalogs, createLocalization } from '@study/localization';
+import { apiKeyInputSchema, saveModelTierSchema, StudyError } from '@study/server/api';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
+
+import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type * as Host from '#client/lib/host.ts';
+import type * as AiSettingsModule from '#client/pages/settings/ai/index.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
+
+function createRuntime() {
+  return { native: false, openUrl: vi.fn() };
+}
+
+let runtime: ReturnType<typeof createRuntime>;
+
+function createOperations() {
+  return {
+    loadAiSettings: vi.fn(),
+    readModelCatalog: vi.fn(() => ({ models: {}, recommendations: [] })),
+    refreshModelCatalog: vi.fn(),
+    startChatGptSignIn: vi.fn(),
+    finishChatGptSignIn: vi.fn(),
+    cancelChatGptSignIn: vi.fn(),
+    signOutChatGpt: vi.fn(),
+    saveAiSettings: vi.fn(),
+    saveProviderApiKey: vi.fn()
+  };
+}
+
+let operations: ReturnType<typeof createOperations>;
+
+let aiSettings: typeof AiSettingsModule;
+
+test.beforeEach(async ({ moduleMocks }) => {
+  runtime = createRuntime();
+  operations = createOperations();
+  moduleMocks.use(
+    vi.doMock('#client/lib/host.ts', async (importOriginal) => {
+      const host = await importOriginal<typeof Host>();
+
+      return {
+        ...host,
+        prepareSignInBrowser: () =>
+          runtime.native
+            ? {
+                open: async (url: string) => {
+                  await runtime.openUrl(url);
+
+                  return true;
+                },
+                close: () => {}
+              }
+            : host.prepareSignInBrowser()
+      };
+    })
+  );
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({
+      useI18n: () => createLocalization('english')
+    }))
+  );
+  aiSettings = await import('./index');
+});
+
+test.beforeEach(() => {
+  runtime.native = false;
+  runtime.openUrl.mockReset().mockResolvedValue(undefined);
+});
+
+const settings = {
+  tiny: { provider: 1, model: 1 },
+  medium: { provider: 1, model: 1 },
+  smart: { provider: 1, model: 2 }
+} as const;
+
+function mount(
+  { vi, rpcTestTransport, render }: Pick<ClientTestContext, 'vi' | 'rpcTestTransport' | 'render'>,
+  Section = aiSettings.AiAccountSettings
+) {
+  vi.mocked(operations.loadAiSettings).mockResolvedValue({
+    settings,
+    providers: [],
+    status: { signedIn: Section === aiSettings.AiModelSettings, email: null, sharing: false }
+  });
+  const reads = {
+    'auth.status': async () => (await operations.loadAiSettings()).status,
+    'auth.providers': async () => (await operations.loadAiSettings()).providers,
+    'settings.modelCatalog': operations.readModelCatalog,
+    'settings.refreshModelCatalog': () =>
+      operations.refreshModelCatalog() ?? { apiAvailable: true, chatAvailable: true },
+    'settings.llmSettings': async () => (await operations.loadAiSettings()).settings
+  };
+  const fixture = rpcTestTransport(async (tag, input) => {
+    if (Object.hasOwn(reads, tag)) return reads[tag as keyof typeof reads]();
+
+    if (tag === 'auth.startSignIn') return operations.startChatGptSignIn();
+
+    if (tag === 'auth.finishSignIn') {
+      const value = await operations.finishChatGptSignIn(
+        (input as { attemptId: string }).attemptId
+      );
+
+      await fixture.notify();
+
+      return value;
+    }
+
+    if (tag === 'auth.cancelSignIn')
+      return operations.cancelChatGptSignIn((input as { attemptId: string }).attemptId);
+
+    if (tag === 'auth.signOut') return operations.signOutChatGpt();
+
+    if (tag === 'settings.saveModelTier')
+      return operations.saveAiSettings(saveModelTierSchema.parse(input));
+
+    if (tag === 'auth.saveApiKey')
+      return operations.saveProviderApiKey(apiKeyInputSchema.parse(input));
+
+    throw new Error(tag);
+  });
+
+  configureRpcTransport(fixture.transport);
+
+  return render(<Section />, { wrapper: fixture.wrapper });
+}
+
+test('refreshes the catalog every time Models is opened', async ({ expect }) => {
+  const context = { vi, rpcTestTransport, render };
+  const account = mount(context, aiSettings.AiAccountSettings);
+
+  await screen.findByRole('button', { name: catalogs.english.AiSettingsSignIn });
+  expect(operations.readModelCatalog).not.toHaveBeenCalled();
+  account.unmount();
+  const view = mount(context, aiSettings.AiModelSettings);
+
+  await waitFor(() => expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(1));
+  view.unmount();
+  mount(context, aiSettings.AiModelSettings);
+  await waitFor(() => expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(2));
+});
+
+test('reports a provider catalog failure and retries without disabling model choices', async ({
+  expect
+}) => {
+  operations.refreshModelCatalog.mockReturnValueOnce({
+    apiAvailable: false,
+    chatAvailable: true
+  });
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiModelSettings);
+
+  await screen.findByText(catalogs.english.AiSettingsCatalogFailed);
+  expect(screen.getByRole('combobox', { name: catalogs.english.AiSettingsMedium })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
+  expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(2);
+});
+
+test('saves a canonical model change while preserving the other tiers', async ({ expect }) => {
+  vi.mocked(operations.saveAiSettings).mockResolvedValue({});
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiModelSettings);
+  const user = userEvent.setup();
+
+  await user.click(
+    await screen.findByRole('combobox', { name: catalogs.english.AiSettingsMedium })
+  );
+  await user.click(await screen.findByRole('option', { name: /ChatGPT — Prefer Sol/ }));
+  await waitFor(() =>
+    expect(operations.saveAiSettings).toHaveBeenCalledWith({
+      tier: 'medium',
+      setup: { provider: 1, model: 2 }
+    })
+  );
+  expect(operations.startChatGptSignIn).not.toHaveBeenCalled();
+});
+
+function browserWindow({ vi }: Pick<ClientTestContext, 'vi'>) {
+  const popup = {
+    location: { replace: vi.fn() },
+    close: vi.fn(),
+    closed: false,
+    opener: window
+  };
+  const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+
+  return { popup, open };
+}
+
+const signInAttemptId = 'eeb65470-011f-45a1-95b7-2357dd211532';
+
+function pendingSignIn({ vi }: Pick<ClientTestContext, 'vi'>) {
+  vi.mocked(operations.startChatGptSignIn).mockResolvedValue({
+    url: 'https://auth.openai.com/test',
+    attemptId: signInAttemptId
+  });
+  vi.mocked(operations.finishChatGptSignIn).mockImplementation(
+    (_id, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      })
+  );
+  vi.mocked(operations.cancelChatGptSignIn).mockResolvedValue(true);
+}
+
+test('opens ChatGPT immediately and waits automatically with only a spinner', async ({
+  expect
+}) => {
+  const { popup, open } = browserWindow({ vi });
+
+  pendingSignIn({ vi });
+  const view = mount({ vi, rpcTestTransport, render });
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+  await waitFor(() =>
+    expect(popup.location.replace).toHaveBeenCalledWith('https://auth.openai.com/test')
+  );
+  await waitFor(() => expect(operations.finishChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
+  expect(
+    screen.getByRole('status', { name: catalogs.english.AiSettingsWaiting }).tagName.toLowerCase()
+  ).toBe('svg');
+  expect(
+    screen.queryByRole('link', { name: catalogs.english.AiSettingsOpenSignIn })
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'I completed sign-in' })).not.toBeInTheDocument();
+  expect(screen.queryByText(catalogs.english.AiSettingsWaiting)).not.toBeInTheDocument();
+  view.unmount();
+  await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
+  expect(popup.close).toHaveBeenCalled();
+});
+
+test('offers a recovery link when the browser blocks the sign-in tab', async ({ expect }) => {
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  pendingSignIn({ vi });
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  expect(
+    await screen.findByRole('link', { name: catalogs.english.AiSettingsOpenSignIn })
+  ).toHaveAttribute('href', 'https://auth.openai.com/test');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel sign-in' }));
+  await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
+  expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+});
+
+test('closes the sign-in tab when starting authorization fails', async ({ expect }) => {
+  const { popup } = browserWindow({ vi });
+
+  vi.mocked(operations.startChatGptSignIn).mockRejectedValue(new Error('Unavailable'));
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  await waitFor(() => expect(popup.close).toHaveBeenCalled());
+  expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+});
+
+test('finishes automatically, refreshes the account, and closes the browser tab', async ({
+  expect
+}) => {
+  const { popup } = browserWindow({ vi });
+
+  pendingSignIn({ vi });
+  vi.mocked(operations.finishChatGptSignIn).mockImplementation(async () => {
+    vi.mocked(operations.loadAiSettings).mockResolvedValue({
+      settings,
+      providers: [],
+      status: { signedIn: true, email: 'learner@example.com', sharing: true }
+    });
+
+    return { signedIn: true, email: 'learner@example.com', sharing: true };
+  });
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  expect(await screen.findByRole('button', { name: 'Sign out' })).toBeEnabled();
+  expect(screen.getByText('learner@example.com')).toBeInTheDocument();
+  expect(popup.close).toHaveBeenCalled();
+});
+
+test('a failed sign-in clears the spinner and allows another attempt', async ({ expect }) => {
+  const { popup } = browserWindow({ vi });
+
+  pendingSignIn({ vi });
+  vi.mocked(operations.finishChatGptSignIn).mockRejectedValue(new Error('Declined'));
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  await waitFor(() => expect(popup.close).toHaveBeenCalled());
+  expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+  expect(
+    screen.queryByRole('status', { name: catalogs.english.AiSettingsWaiting })
+  ).not.toBeInTheDocument();
+});
+
+test('a cancelled completion cannot clear or close its replacement sign-in', async ({ expect }) => {
+  const { popup, open } = browserWindow({ vi });
+
+  open.mockReturnValueOnce(null);
+  pendingSignIn({ vi });
+  vi.mocked(operations.startChatGptSignIn).mockResolvedValueOnce({
+    url: 'https://auth.openai.com/test',
+    attemptId: 'b6f2eeb8-26f3-475b-87fb-576c2ff4ea46'
+  });
+  let rejectOld!: (error: Error) => void;
+
+  vi.mocked(operations.finishChatGptSignIn).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectOld = reject;
+      })
+  );
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel sign-in' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  await waitFor(() =>
+    expect(operations.finishChatGptSignIn).toHaveBeenLastCalledWith(signInAttemptId)
+  );
+  await act(async () => {
+    rejectOld(new Error('Cancelled'));
+  });
+  expect(
+    screen.getByRole('status', { name: catalogs.english.AiSettingsWaiting })
+  ).toBeInTheDocument();
+  expect(popup.close).not.toHaveBeenCalled();
+});
+
+test('unsupported browser origins show localized sign-in guidance and close the blank tab', async ({
+  expect
+}) => {
+  const { popup } = browserWindow({ vi });
+
+  vi.mocked(operations.startChatGptSignIn).mockRejectedValue(
+    new StudyError('unsupported', 'Loopback required')
+  );
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  expect(await screen.findByText(catalogs.english.AiSettingsSignInLocalOnly)).toBeInTheDocument();
+  expect(popup.close).toHaveBeenCalled();
+});
+
+test('native sign-in opens the system browser without a webview popup', async ({ expect }) => {
+  runtime.native = true;
+  const { open } = browserWindow({ vi });
+
+  pendingSignIn({ vi });
+  const view = mount({ vi, rpcTestTransport, render });
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  await waitFor(() => expect(runtime.openUrl).toHaveBeenCalledWith('https://auth.openai.com/test'));
+  expect(open).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('status', { name: catalogs.english.AiSettingsWaiting })
+  ).toBeInTheDocument();
+  view.unmount();
+  await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
+});
+
+test('a native browser launch failure cancels its attempt instead of waiting forever', async ({
+  expect
+}) => {
+  runtime.native = true;
+  runtime.openUrl.mockRejectedValue(new Error('No browser'));
+  pendingSignIn({ vi });
+  mount({ vi, rpcTestTransport, render });
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in to ChatGPT' }));
+  await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
+  expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
+});

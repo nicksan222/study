@@ -1,0 +1,63 @@
+import { ChatNote, ChatMessage, ChatMessageText, ChatMessageActionToolbar } from '@study/ui';
+import { fireEvent, render, screen } from '@testing-library/react';
+
+import { test } from '#client/test/scenarios.tsx';
+
+test('keeps the reading anchor on older-page insertion and follows new arrivals only at the end', ({
+  expect
+}) => {
+  const view = render(
+    <ChatNote label="Note" jumpLabel="Latest" itemCount={3} firstItemKey="b">
+      <p>Notes</p>
+    </ChatNote>
+  );
+  const viewport = screen.getByRole('log', { name: 'Note' });
+  let height = 2000;
+
+  Object.defineProperties(viewport, {
+    scrollHeight: { get: () => height },
+    clientHeight: { value: 500 }
+  });
+  viewport.scrollTop = 100;
+  fireEvent.scroll(viewport);
+  expect(screen.getByRole('button', { name: 'Latest' })).toBeInTheDocument();
+  height = 2400;
+  view.rerender(
+    <ChatNote label="Note" jumpLabel="Latest" itemCount={4} firstItemKey="a">
+      <p>Older notes</p>
+    </ChatNote>
+  );
+  expect(viewport.scrollTop).toBe(500);
+  height = 2600;
+  view.rerender(
+    <ChatNote label="Note" jumpLabel="Latest" itemCount={5} firstItemKey="a">
+      <p>New note</p>
+    </ChatNote>
+  );
+  expect(viewport.scrollTop).toBe(500);
+  viewport.scrollTop = 2100;
+  fireEvent.scroll(viewport);
+  expect(screen.queryByRole('button', { name: 'Latest' })).not.toBeInTheDocument();
+  height = 2900;
+  view.rerender(
+    <ChatNote label="Note" jumpLabel="Latest" itemCount={6} firstItemKey="a">
+      <p>Another note</p>
+    </ChatNote>
+  );
+  expect(viewport.scrollTop).toBe(2900);
+});
+
+test('keeps quick notes literal and exposes their actions to keyboard users', ({ expect }) => {
+  render(
+    <ChatMessage>
+      <ChatMessageText text={'**Literal note**\nSecond line'} />
+      <ChatMessageActionToolbar aria-label="Note actions">
+        <button>Edit</button>
+      </ChatMessageActionToolbar>
+    </ChatMessage>
+  );
+  expect(screen.getByText('**Literal note** Second line')).toHaveTextContent('**Literal note**');
+  expect(screen.getByRole('group', { name: 'Note actions' })).toContainElement(
+    screen.getByRole('button', { name: 'Edit' })
+  );
+});

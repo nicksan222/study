@@ -1,0 +1,50 @@
+---
+import { landingCopy } from '@study/localization';
+import DocView from './DocView.astro';
+import ReadingNavigation from './ReadingNavigation.astro';
+import { slug } from '../i18n/docs';
+import type { Doc } from '../i18n/docs';
+import { href, repo, t } from '../i18n/strings';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang; doc: Doc; previous?: Doc; next?: Doc; headings: { depth: number; slug: string; text: string }[]; }
+
+const { lang, doc, previous, next, headings } = Astro.props;
+
+const s = t(lang);
+
+const chapters = headings.filter((heading) => heading.depth === 2);
+
+const link = (d: Doc) => href(lang, `docs/${slug(d)}/`);
+---
+          <article>
+            <header class="doc-hero">
+              <h1>{doc.data.headline}</h1>
+              <p class="lead">{doc.data.description}</p>
+            </header>
+            {chapters.length > 0 && <nav class="chapter-nav" data-reading-nav aria-label={landingCopy[lang].docsOnThisPage}><ol>{chapters.map((h) => <li><a data-reading-link href={`#${h.slug}`}>{h.text}</a></li>)}</ol></nav>}
+            {doc.data.stage && <div class="hero-stage"><h2 class="visually-hidden">{doc.data.title}</h2><DocView lang={lang} example={doc.data.stage.example} phase={doc.data.stage.phase} /></div>}
+            <div class="prose">
+              <slot />
+            </div>
+            <nav class="turn" aria-label={s.docs.turn}>
+              {previous ? (
+                <a href={link(previous)} class="turn-prev">
+                  <span>{s.docs.previous}</span>
+                  {previous.data.title}
+                </a>
+              ) : (
+                <span />
+              )}
+              {next && (
+                <a href={link(next)} class="turn-next">
+                  <span>{s.docs.next}</span>
+                  {next.data.title}
+                </a>
+              )}
+            </nav>
+            <p class="edit">
+              <a href={`${repo}/edit/main/apps/landing/${doc.filePath}`}>{s.docs.edit}</a>
+            </p>
+          </article>
+<ReadingNavigation />

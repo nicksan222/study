@@ -1,0 +1,185 @@
+import { StudyError, noteIdSchema, editOutcomeSchema, plainBlock } from '@study/server/api';
+import type { EditOutcome } from '@study/server/api';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
+
+import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
+
+import { blankDocument, authoredPage } from '../document-editing/test-support';
+import { useNotePageAutosave, useLinkedPages } from './note-page.queries';
+
+let api: ReturnType<typeof createApi>;
+
+const saveReceipt = (outcome: 'saved' | 'conflict', submitted: bigint, expected = 10n) =>
+  editOutcomeSchema.parse({
+    outcome,
+    replayed: false,
+    expectedVersionId: expected,
+    submittedVersionId: submitted,
+    currentVersionId: outcome === 'conflict' ? 11n : submitted
+  });
+
+const id = noteIdSchema.parse(1n);
+
+function initializeDocument() {
+  return (text: string) => ({
+    ...blankDocument(),
+    blocks: [plainBlock('paragraph', text, { type: 'authored' })]
+  });
+}
+
+let document: ReturnType<typeof initializeDocument>;
+
+function initializeMaterial() {
+  return (text = '', versionId = 10n) => authoredPage(2n, text, versionId);
+}
+
+let material: ReturnType<typeof initializeMaterial>;
+
+function mount<T>(
+  { rpcTestTransport, renderHook }: Pick<ClientTestContext, 'rpcTestTransport' | 'renderHook'>,
+  hook: () => T
+) {
+  const fixture = rpcTestTransport(async (tag, input) => {
+    if (tag === 'pages.save') return api.save(input);
+
+    if (tag === 'pages.get') return api.material(input);
+
+    if (tag === 'pages.list') return api.list(input);
+
+    throw new Error(`Unexpected ${tag}`);
+  });
+
+  return renderHook(hook, { wrapper: fixture.wrapper });
+}
+
+function createApi() {
+  return {
+    save: vi.fn(),
+    material: vi.fn(),
+    list: vi.fn()
+  };
+}
+
+test.beforeEach(() => {
+  api = createApi();
+
+  document = initializeDocument();
+  material = initializeMaterial();
+});
+
+test.beforeEach(() => {
+  vi.useFakeTimers();
+  vi.resetAllMocks();
+});
+test.afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+async function settle({ act, vi }: Pick<ClientTestContext, 'act' | 'vi'>) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+}
+
+test('autosaves typed pages and flushes trailing edits after the tab closes', async ({
+  expect
+}) => {
+  let finish!: (value: EditOutcome) => void;
+
+  api.save
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+    )
+    .mockResolvedValue(saveReceipt('saved', 12n, 11n));
+  const initial = material();
+  const view = mount({ rpcTestTransport, renderHook }, () => useNotePageAutosave(initial));
+  const first = document('First');
+  const last = document('Last');
+
+  act(() => view.result.current.change(first));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  expect(api.save.mock.calls[0]![0]).toMatchObject({
+    pageId: initial.id,
+    expectedVersionId: initial.version!.id,
+    document: first
+  });
+  act(() => view.result.current.change(last));
+  view.unmount();
+  await act(async () => {
+    finish(saveReceipt('saved', 11n, 10n));
+  });
+  expect(api.save).toHaveBeenCalledTimes(2);
+  expect(api.save.mock.calls[1]![0]).toMatchObject({ document: last, expectedVersionId: 11n });
+});
+
+test('preserves a failed save payload and requires an explicit retry with the same save key', async ({
+  expect
+}) => {
+  api.save
+    .mockRejectedValueOnce(new StudyError('transient', 'lost receipt'))
+    .mockResolvedValueOnce(saveReceipt('saved', 11n, 10n));
+  const initial = material();
+  const view = mount({ rpcTestTransport, renderHook }, () => useNotePageAutosave(initial));
+
+  act(() => view.result.current.change(document('Draft')));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(9000);
+  });
+  expect(api.save).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await view.result.current.save();
+  });
+  expect(api.save.mock.calls[1]![0]).toEqual(api.save.mock.calls[0]![0]);
+  await settle({ act, vi });
+  expect(view.result.current.dirty).toBe(false);
+});
+
+test('retains local edits on conflict until the user selects the saved version', async ({
+  expect
+}) => {
+  api.save.mockResolvedValue(saveReceipt('conflict', 12n, 10n));
+  const incoming = material('Another editor', 11n);
+
+  api.material.mockResolvedValue(incoming);
+  const initial = material();
+  const view = mount({ rpcTestTransport, renderHook }, () => useNotePageAutosave(initial));
+
+  act(() => view.result.current.change(document('Local')));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000);
+  });
+  await settle({ act, vi });
+  expect(view.result.current.document.blocks[0]!.text).toBe('Local');
+  expect(view.result.current.conflict?.id).toBe(initial.id);
+  act(() => view.result.current.acceptSavedVersion());
+  await settle({ act, vi });
+  expect(view.result.current.document.blocks[0]!.text).toBe('Another editor');
+});
+
+test('linked attachment pages remain bounded and request continuation only explicitly', async ({
+  expect
+}) => {
+  const item = material();
+
+  api.list.mockImplementation(async ({ limit }) => ({
+    items: [item],
+    nextCursor: limit < 60 ? item.id : null
+  }));
+  const view = mount({ rpcTestTransport, renderHook }, () => useLinkedPages(id));
+
+  await settle({ act, vi });
+  expect(view.result.current.data?.items).toHaveLength(1);
+  expect(api.list).toHaveBeenCalledTimes(1);
+  expect(api.list.mock.calls[0]![0]).toMatchObject({ noteId: id, limit: 30 });
+  await act(async () => view.result.current.pagination.more(item.id));
+  await settle({ act, vi });
+  expect(api.list.mock.calls.at(-1)![0]).toMatchObject({ noteId: id, limit: 60 });
+});

@@ -1,0 +1,38 @@
+---
+import Base from '#landing/layouts/Base.astro';
+import SiteNav from '#landing/components/SiteNav.astro';
+import DocView from '#landing/components/DocView.astro';
+import type { PreviewFeature, DocExample } from '#landing/i18n/doc-examples.ts';
+import { href, t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+import '#landing/styles/landing.css';
+import '#landing/styles/docs.css';
+
+interface Props { lang: Lang; feature: PreviewFeature }
+
+const { lang, feature } = Astro.props;
+
+const example: DocExample = feature === 'source' ? 'sources' : feature;
+
+const path = `previews/${feature}/`;
+
+const s = t(lang);
+
+const { title, description } = s.previewMetadata[feature];
+---
+<Base lang={lang} title={title} description={description} path={path}>
+  <meta slot="head" name="robots" content="noindex" />
+  <SiteNav lang={lang} path={path} />
+  <main id="main" class="docs frame preview-frame" tabindex="-1">
+    <nav class="all-guides" aria-label={s.docs.title}>
+      <a href={href(lang, 'docs/')}>{s.docs.title}</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{title}</span>
+    </nav>
+    <header class="doc-hero">
+      <h1>{title}</h1>
+      <p class="lead">{description}</p>
+    </header>
+    <DocView lang={lang} example={example} />
+  </main>
+</Base>

@@ -1,0 +1,277 @@
+import { catalogs } from '@study/localization';
+import {
+  quizAttemptCompletedSchema,
+  quizAttemptInProgressSchema,
+  materialDetailSchema,
+  materialVersionDetailSchema,
+  defaultQuizSettings
+} from '@study/server/api';
+import type { QuizAttempt } from '@study/server/api';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+import { vi } from 'vite-plus/test';
+
+import {
+  learningVersion,
+  materialRpc,
+  mountLibraryRoute
+} from '#client/features/material-library/test/support.tsx';
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { StudyClient } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
+
+const en = catalogs.english;
+
+const choice = {
+  id: 4n,
+  position: 0n,
+  kind: 'single_choice',
+  prompt: 'Which number is prime?',
+  choices: [
+    { id: 5n, position: 0n, text: 'Two' },
+    { id: 6n, position: 1n, text: 'Four' }
+  ],
+  answer: { type: 'choice', choiceIds: [5n] }
+};
+
+const initial = quizAttemptInProgressSchema.parse({
+  id: 70n,
+  versionId: 102n,
+  materialId: 41n,
+  status: 'in_progress',
+  startedAt: 1000n,
+  questions: [
+    choice,
+    { id: 7n, position: 1n, kind: 'open', prompt: 'Explain divisibility.', answer: null }
+  ]
+});
+
+const completed = quizAttemptCompletedSchema.parse({
+  ...initial,
+  id: 71n,
+  status: 'completed',
+  startedAt: 2000n,
+  finishedAt: 3000n,
+  scoring: { complete: true, gradedCount: 2, questionCount: 2, earned: 2, score: 1 },
+  questions: [
+    {
+      ...choice,
+      explanation: 'A prime number has exactly two divisors.',
+      score: 1,
+      feedback: null,
+      grading: 'graded',
+      choices: choice.choices.map((option) => ({ ...option, isCorrect: option.id === 5n }))
+    },
+    {
+      id: 7n,
+      position: 1n,
+      kind: 'fill_blank',
+      prompt: 'Two is a ____ number.',
+      answer: { type: 'open', answer: 'prime' },
+      referenceAnswer: 'prime',
+      explanation: 'Two has exactly two divisors.',
+      score: 1,
+      feedback: null,
+      grading: 'graded'
+    }
+  ]
+});
+
+function summary(attempt: QuizAttempt) {
+  return {
+    materialId: attempt.materialId,
+    attempt: {
+      id: attempt.id,
+      version_id: attempt.versionId,
+      status: attempt.status,
+      started_at: attempt.startedAt,
+      finished_at: attempt.status === 'completed' ? attempt.finishedAt : null
+    }
+  };
+}
+
+function mount(
+  {
+    vi,
+    render,
+    rpcHandlersTransport
+  }: Pick<ClientTestContext, 'vi' | 'render' | 'rpcHandlersTransport'>,
+  empty = false,
+  italian = false
+) {
+  const rpc = materialRpc({ vi });
+
+  if (italian)
+    rpc['settings.appSettings'].mockReturnValue(
+      Promise.resolve({ language: 2, appearance: 2, zoomPercent: 100, onboarded: true })
+    );
+
+  const version = materialVersionDetailSchema.parse({
+    ...learningVersion(102n),
+    kind: 'quiz',
+    content: { kind: 'quiz', questions: completed.questions }
+  });
+  const material = materialDetailSchema.parse({
+    id: 41n,
+    kind: 'quiz',
+    title: 'Number theory',
+    projectIds: [],
+    created_at: 1n,
+    updated_at: 1n,
+    archived_at: null,
+    version,
+    latestPublishedVersion: version,
+    latestDraftVersion: null
+  });
+
+  rpc['materials.get'].mockReturnValue(Promise.resolve(material));
+  const transport = {
+    ...rpc,
+    'settings.quizSettings': vi
+      .fn<StudyClient['settings.quizSettings']>()
+      .mockReturnValue(Promise.resolve(defaultQuizSettings)),
+    'learning.attempts': vi.fn<StudyClient['learning.attempts']>().mockReturnValue(
+      Promise.resolve({
+        items: empty ? [] : [summary(initial), summary(completed)],
+        nextCursor: null
+      })
+    ),
+    'learning.attempt': vi
+      .fn<StudyClient['learning.attempt']>()
+      .mockImplementation(({ attemptId }) =>
+        Promise.resolve(attemptId === completed.id ? completed : initial)
+      ),
+    'learning.startQuiz': vi.fn<StudyClient['learning.startQuiz']>(),
+    'learning.answerQuestion': vi.fn<StudyClient['learning.answerQuestion']>(),
+    'learning.finishQuiz': vi.fn<StudyClient['learning.finishQuiz']>()
+  };
+
+  return {
+    ...mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/practice/41', transport),
+    rpc: transport
+  };
+}
+
+async function openHistory(
+  { screen }: Pick<ClientTestContext, 'screen'>,
+  user: ReturnType<ClientTestContext['userEvent']['setup']>,
+  italian = false
+) {
+  const copy = italian ? catalogs.italian : en;
+
+  await user.click(await screen.findByRole('button', { name: copy.PracticeActions }));
+  await user.click(screen.getByRole('button', { name: copy.PracticeAttempts }));
+
+  return screen.findByRole('dialog', { name: copy.PracticeAttempts });
+}
+
+test('automatically previews saved answers and resumes the same attempt without creating or changing one', async ({
+  expect
+}) => {
+  const { rpc, router } = mount({ vi, render, rpcHandlersTransport });
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
+
+  expect(await within(dialog).findByText(en.PracticeResumeHelp)).toBeInTheDocument();
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeDisabled();
+  expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: en.NextQuestion }));
+  expect(within(dialog).getByRole('textbox', { name: en.YourAnswer })).toHaveAttribute('readonly');
+  expect(within(dialog).queryByRole('radio', { name: /Two/ })).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: en.QuizPrevious }));
+  expect(within(dialog).getByRole('radio', { name: /Two/ })).toBeChecked();
+  expect(within(dialog).getByRole('progressbar')).toHaveAttribute('value', '1');
+  expect(within(dialog).queryByText('A prime number has exactly two divisors.')).toBeNull();
+  const resume = within(dialog).getByRole('link', { name: en.PracticeResume });
+
+  expect(resume).toHaveAttribute('href', '/practice/41?attempt=70');
+  await user.click(resume);
+  await waitFor(() => expect(router.state.location.search.attempt).toBe('70'));
+  expect(rpc['learning.startQuiz']).not.toHaveBeenCalled();
+  expect(rpc['learning.answerQuestion']).not.toHaveBeenCalled();
+  expect(rpc['learning.finishQuiz']).not.toHaveBeenCalled();
+});
+
+test('searches statuses and automatically renders completed attempts with the existing results view', async ({
+  expect
+}) => {
+  const { rpc } = mount({ vi, render, rpcHandlersTransport });
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
+
+  await within(dialog).findByText(en.PracticeResumeHelp);
+  await user.type(
+    within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
+    en.PracticeAttemptCompleted
+  );
+  expect(
+    await within(dialog).findByRole('heading', { name: en.PracticeOverallResults })
+  ).toBeInTheDocument();
+  expect(within(within(dialog).getByRole('banner')).getByText('100%')).toBeInTheDocument();
+  expect(within(dialog).getByText('A prime number has exactly two divisors.')).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: en.PracticeNextQuestion }));
+  expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveTextContent('prime');
+  expect(within(dialog).queryByRole('group', { name: en.RightAnswer })).toBeNull();
+  expect(within(dialog).getByRole('group', { name: en.YourAnswer })).toHaveAttribute(
+    'data-tone',
+    'correct'
+  );
+  expect(within(dialog).queryByRole('textbox', { name: en.YourAnswer })).toBeNull();
+  expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
+  expect(rpc['learning.attempt']).toHaveBeenLastCalledWith({ attemptId: completed.id });
+  await user.clear(within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }));
+  await user.type(
+    within(dialog).getByRole('searchbox', { name: en.PracticeSearchAttempts }),
+    'no matching attempt'
+  );
+  expect(await within(dialog).findByRole('status')).toHaveTextContent(en.SearchNoResults);
+  expect(within(dialog).getByRole('status')).toHaveClass('ui-selection-empty');
+});
+
+test('shows the shared empty state when no attempts exist without requesting an attempt', async ({
+  expect
+}) => {
+  const { rpc } = mount({ vi, render, rpcHandlersTransport }, true);
+  const user = userEvent.setup();
+  const dialog = await openHistory({ screen }, user);
+
+  expect(await within(dialog).findByRole('status')).toHaveTextContent(en.PracticeNoAttempts);
+  expect(within(dialog).queryByRole('link', { name: en.PracticeResume })).toBeNull();
+  expect(rpc['learning.attempt']).not.toHaveBeenCalled();
+});
+
+test.for([
+  ['English', false, /True/, /False/],
+  ['Italian', true, /Vero/, /Falso/]
+] as const)(
+  'saved true or false history uses %s radio controls',
+  async ([, italian, truth, falsehood], { expect }) => {
+    const { rpc } = mount({ vi, render, rpcHandlersTransport }, false, italian);
+
+    rpc['learning.attempt'].mockReturnValue(
+      Promise.resolve(
+        quizAttemptInProgressSchema.parse({
+          ...initial,
+          questions: [
+            {
+              ...choice,
+              kind: 'true_false',
+              prompt: 'ATP carries energy.',
+              choices: [
+                { id: 5n, position: 0n, text: 'true' },
+                { id: 6n, position: 1n, text: 'false' }
+              ]
+            }
+          ]
+        })
+      )
+    );
+    const dialog = await openHistory({ screen }, userEvent.setup(), italian);
+
+    expect(await within(dialog).findByRole('radio', { name: truth })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: falsehood })).toBeDisabled();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+  }
+);

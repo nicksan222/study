@@ -1,0 +1,12 @@
+{
+  "name": "@study/localization",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun --bun vp test run --config ../../vite.config.ts --project localization packages/localization"
+  }
+}

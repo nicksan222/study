@@ -1,0 +1,108 @@
+.study-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+
+.study-loading > svg {
+  flex-shrink: 0;
+}
+
+.study-loading[data-layout='panel'] {
+  display: flex;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  min-height: 160px;
+  padding: 32px;
+}
+
+.study-loading[data-layout='trailing'] {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.study-loading[data-layout='sidebar'] {
+  display: flex;
+  padding: 10px 8px;
+  color: var(--contrast-sidebar-muted-foreground);
+  font-size: 12px;
+}
+
+.study-loading-skeleton {
+  padding: 32px;
+}
+
+.study-loading-placeholder {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+}
+
+.study-loading-placeholder > span {
+  display: block;
+  height: 12px;
+  border-radius: var(--control-radius);
+  background: var(--ui-neutral-fill-strong);
+  animation: study-loading-placeholder-pulse 1.6s ease-in-out infinite;
+}
+
+.study-loading-placeholder > span:first-child {
+  width: 60%;
+}
+
+.study-loading-placeholder > span:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.study-loading-placeholder > span:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.study-loading-placeholder > span:last-child {
+  width: 80%;
+}
+
+@keyframes study-loading-placeholder-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.study-shell[data-sidebar-collapsed='true'] .study-loading[data-layout='sidebar'] {
+  display: none;
+}
+
+/* A quiet activity marker while a reply is being prepared. */
+.study-thinking {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-loading-placeholder > span {
+    animation: none;
+  }
+}
+
+.study-loading-skeleton-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 1.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}

@@ -1,0 +1,56 @@
+name: Landing
+
+# Builds the website in apps/landing/ (Astro, static) and publishes it to GitHub Pages at
+# https://nicksan222.github.io/study/, so astro.config sets `base: '/study'`.
+#
+# It builds no Rust. The root workspace supplies the real app components used in previews.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits instead of cancelling one in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+      - name: Restore Turbo task cache
+        uses: ./.github/actions/turbo-cache
+      # The same pin as the setup action's, which this job does not otherwise need.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: apps/landing/package.json
+      - name: Install shared preview dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: bun run landing-build
+      - name: Upload
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/landing/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5

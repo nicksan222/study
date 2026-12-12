@@ -1,0 +1,58 @@
+---
+title: Lavoro in background
+headline: Segui il lavoro in corso.
+description: Segui generazione e lettura delle fonti e recupera il lavoro che richiede attenzione.
+section: reference
+order: 3
+stage:
+  example: activity
+---
+
+import DocStep from '../../../components/DocStep.astro';
+
+L’elaborazione dei file e la generazione possono proseguire mentre lavori. Controlla lo stato in **Materiali** o **Esercitazioni**.
+
+<DocStep number={1} example="activity">
+<header slot="intro">
+
+## Segui l'operazione
+
+Controlla lo stato prima di avviare di nuovo la stessa operazione.
+
+</header>
+
+In **Materiali**, controlla lo stato accanto al file. In **Esercitazioni**, segui la generazione di quiz e flashcard nella barra laterale e quella degli appunti di studio in **Attività di generazione**. Il pannello Assistente del quaderno mostra l’avanzamento delle proprie richieste.
+
+Una richiesta accettata può essere ancora in attesa o in esecuzione. Puoi continuare a usare il materiale salvato mentre Study prepara un nuovo risultato.
+
+</DocStep>
+
+<DocStep number={2} example="activity">
+<header slot="intro">
+
+## Interrompi o riprova
+
+Interrompi il lavoro che non ti serve o usa l’azione di recupero proposta dopo un errore.
+
+</header>
+
+Usa l'azione di interruzione o annullamento offerta dall'operazione. L'annullamento può richiedere tempo; aspetta l'esito indicato invece di dedurlo dal solo clic.
+
+Quando il lavoro fallisce, leggi la spiegazione e usa l'azione disponibile per riprovare. Controlla la connessione a ChatGPT per il lavoro dei modelli e lo stato della fonte per la conversione dei file. Puoi consultare il file originale anche se l’estrazione fallisce.
+
+</DocStep>
+
+<DocStep number={3} example="note">
+<header slot="intro">
+
+## Torna al lavoro salvato
+
+Torna al tuo materiale salvato quando il lavoro termina.
+
+</header>
+
+Study conserva il lavoro salvato e lo stato delle operazioni durature nel database. Dopo aver riaperto l'app, controlla lo stato corrente prima di riprovare. Quando selezioni una nota per la generazione, controlla che il quaderno abbia salvato le ultime modifiche.
+
+Per il percorso completo, vedi [note](../notes/), [appunti di studio](../pages/) ed [esercitazioni](../practice/).
+
+</DocStep>

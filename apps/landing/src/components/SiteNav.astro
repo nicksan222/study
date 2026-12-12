@@ -1,0 +1,69 @@
+---
+import Icon from './Icon.astro';
+import Logo from './Logo.astro';
+import { href, repo, t } from '../i18n/strings';
+import type { Lang } from '../i18n/strings';
+
+interface Props { lang: Lang; path?: string }
+
+const { lang, path = '' } = Astro.props;
+
+const s = t(lang);
+
+const c = s.home;
+
+const other: Lang = lang === 'en' ? 'it' : 'en';
+
+const home = path ? href(lang) : '';
+
+const links = [
+  { href: home + '#product', label: c.product },
+  { href: home + '#yours', label: c.privacy },
+  { href: href(lang, 'docs/'), label: s.nav.docs },
+  { href: repo, label: s.nav.github },
+  { href: href(other, path), label: s.otherLang, language: other }
+];
+---
+
+<header class="landing-nav frame">
+  <a class="landing-wordmark" href={href(lang)}><Logo size={28} /><span>Study</span></a>
+  <nav aria-label={c.navigation}>
+    <div class="nav-wide">
+      {links.map((link) => (
+        <a href={link.href} lang={link.language} hreflang={link.language}
+          aria-label={link.language ? link.label : undefined}
+          aria-current={path === 'docs/' && link.href === href(lang, 'docs/') ? 'page' : undefined}>
+          {link.language ? link.language.toUpperCase() : link.label}
+        </a>
+      ))}
+    </div>
+    <div class="nav-compact">
+      <button class="nav-trigger" type="button" popovertarget="site-links">
+        {c.menu}<Icon name="chevron-down" size={14} />
+      </button>
+      <div id="site-links" popover="auto" class="nav-panel">
+        {links.map((link) => (
+          <a href={link.href} lang={link.language} hreflang={link.language}
+            aria-current={path === 'docs/' && link.href === href(lang, 'docs/') ? 'page' : undefined}>
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </div>
+    <a class="nav-download" href={home + '#download'}>{c.download}</a>
+  </nav>
+</header>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#site-links');
+
+  panel?.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('a')) panel.hidePopover();
+  });
+
+  const compact = matchMedia('(max-width: 760px)');
+
+  compact.addEventListener('change', () => {
+    if (!compact.matches && panel?.matches(':popover-open')) panel.hidePopover();
+  });
+</script>

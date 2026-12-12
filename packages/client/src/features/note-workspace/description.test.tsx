@@ -1,0 +1,282 @@
+import {
+  StudyError,
+  chatMessageSchema,
+  summarySchema as materialSummarySchema
+} from '@study/server/api';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { vi } from 'vite-plus/test';
+
+import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
+import type { ClientTestContext } from '#client/test/scenarios.tsx';
+import { test } from '#client/test/scenarios.tsx';
+
+import type * as DescriptionModule from './description';
+import type * as HistoryModule from './history';
+
+let Description: typeof DescriptionModule.Description;
+
+let History: typeof HistoryModule.History;
+
+let rpc: ReturnType<typeof createRpc>;
+
+const message = chatMessageSchema.parse({
+  id: 71n,
+  noteId: 501n,
+  format: 'document',
+  description: 'Review before the exam',
+  role: 'user',
+  threadRoot: null,
+  replyTo: null,
+  activeVersionId: 81n,
+  recordingId: null,
+  recordingMs: null,
+  recordedIn: null,
+  createdAt: 1n,
+  versions: [
+    {
+      id: 81n,
+      number: 1n,
+      origin: 'typed',
+      status: 'complete',
+      text: '# Linear algebra\n\nThis body preview is secondary.',
+      basedOn: null,
+      instruction: null,
+      createdAt: 1n
+    }
+  ],
+  parts: [],
+  citations: []
+});
+
+function mount(
+  { rpcHandlersTransport, render }: Pick<ClientTestContext, 'rpcHandlersTransport' | 'render'>,
+  children: ReactNode
+) {
+  const fixture = rpcHandlersTransport({
+    'notes.updateMessageDescription': rpc.update,
+    'notes.thread': rpc.thread,
+    'notes.messageVersionCitations': rpc.citations,
+    'notes.noteSelection': rpc.selection,
+    'sources.get': rpc.source
+  });
+
+  return render(children, { wrapper: fixture.wrapper });
+}
+
+async function openDescription({
+  fireEvent,
+  screen,
+  within,
+  rpcHandlersTransport,
+  render
+}: Pick<ClientTestContext, 'fireEvent' | 'screen' | 'within' | 'rpcHandlersTransport' | 'render'>) {
+  mount({ rpcHandlersTransport, render }, <Description message={message} />);
+  fireEvent.click(screen.getByRole('button', { name: 'NoteDescriptionTitle' }));
+  const dialog = await screen.findByRole('dialog', { name: 'NoteDescriptionTitle' });
+
+  return {
+    dialog,
+    input: within(dialog).getByRole('textbox', { name: 'NoteDescriptionLabel' })
+  };
+}
+
+function createRpc() {
+  return {
+    update: vi.fn(),
+    thread: vi.fn(),
+    citations: vi.fn(),
+    selection: vi.fn(),
+    material: vi.fn(),
+    source: vi.fn()
+  };
+}
+
+test.beforeEach(async ({ moduleMocks }) => {
+  rpc = createRpc();
+
+  moduleMocks.use(
+    vi.doMock('#client/lib/i18n.tsx', () => ({
+      useI18n: () => ({ t: (key: string) => key, date: String, locale: 'english' })
+    }))
+  );
+  ({ Description } = await import('./description'));
+  ({ History } = await import('./history'));
+});
+
+test.beforeEach(() => {
+  vi.resetAllMocks();
+  rpc.update.mockResolvedValue(message);
+  rpc.thread.mockResolvedValue({ items: [message], next: null });
+  rpc.citations.mockResolvedValue({ citations: [] });
+  rpc.selection.mockResolvedValue({ revision: 1n, targets: [] });
+});
+
+test.afterEach(() => {
+  cleanup();
+});
+
+test('saves trimmed descriptions against their original value and closes after success', async ({
+  expect
+}) => {
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
+
+  expect(input).toHaveValue(message.description);
+  fireEvent.change(input, { target: { value: '  Focus on eigenvectors  ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
+      messageId: message.id,
+      description: 'Focus on eigenvectors',
+      expectedDescription: message.description
+    })
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('keeps the entered description and shows an error when a save fails', async ({ expect }) => {
+  rpc.update.mockRejectedValue(new StudyError('transient', 'Save unavailable'));
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
+
+  fireEvent.change(input, { target: { value: 'Keep this draft' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByRole('alert')).toBeVisible();
+  expect(input).toHaveValue('Keep this draft');
+  expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
+  expect(rpc.update).toHaveBeenCalledTimes(1);
+});
+
+test('clears a saved description when the field contains only whitespace', async ({ expect }) => {
+  const { dialog, input } = await openDescription({
+    fireEvent,
+    screen,
+    within,
+    rpcHandlersTransport,
+    render
+  });
+
+  fireEvent.change(input, { target: { value: '   ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(rpc.update).toHaveBeenCalledExactlyOnceWith({
+      messageId: message.id,
+      description: null,
+      expectedDescription: message.description
+    })
+  );
+});
+
+test('shows the stored description on the document card and opens the original message', async ({
+  expect
+}) => {
+  const onOpen = vi.fn();
+
+  const view = mount(
+    { rpcHandlersTransport, render },
+    <History id={message.noteId} onOpen={onOpen} />
+  );
+  const description = await screen.findByText('Review before the exam');
+
+  expect(description).toBeVisible();
+  expect(screen.queryByText('This body preview is secondary.')).toBeNull();
+  fireEvent.click(
+    within(view.container.querySelector('.note-index-target')!).getByRole('button', {
+      name: /Linear algebra/
+    })
+  );
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith(message);
+});
+
+test.for(['text', undefined] as const)(
+  'renders Markdown inline for %s quick captures',
+  async (format, { expect }) => {
+    const markdown = '# A quick thought **with emphasis** and [a link](https://example.com)';
+    const quick = chatMessageSchema.parse({
+      ...message,
+      format,
+      description: null,
+      versions: [{ ...message.versions[0], text: markdown }]
+    });
+    const onOpen = vi.fn();
+
+    rpc.thread.mockResolvedValue({ items: [quick], next: null });
+    const view = mount(
+      { rpcHandlersTransport, render },
+      <History id={message.noteId} onOpen={onOpen} />
+    );
+
+    const heading = await within(view.container.querySelector('.note-history')!).findByRole(
+      'heading',
+      { level: 1, name: 'A quick thought with emphasis and a link' }
+    );
+
+    expect(heading.querySelector('strong')).toHaveTextContent('with emphasis');
+    expect(within(heading).getByRole('link', { name: 'a link' })).toHaveAttribute(
+      'href',
+      'https://example.com'
+    );
+    expect(view.container.querySelector('.workspace-desk-page')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'NoteOpenPage' })).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  }
+);
+
+test('places real document attachments in time order alongside plain notes and opens their material', async ({
+  expect
+}) => {
+  const material = materialSummarySchema.parse({
+    id: 90n,
+    projectIds: [],
+    title: 'Working page',
+    description: 'A real editable attachment',
+    createdAt: 2n,
+    updatedAt: 2n,
+    archivedAt: null,
+    headVersionId: 100n,
+    sections: 0
+  });
+  const earlier = {
+    ...message,
+    format: 'text' as const,
+    versions: [{ ...message.versions[0]!, text: 'Before the document' }]
+  };
+  const later = {
+    ...earlier,
+    id: chatMessageSchema.parse({ ...message, id: 72n }).id,
+    createdAt: 3n,
+    versions: [{ ...message.versions[0]!, text: 'After the document' }]
+  };
+
+  rpc.thread.mockResolvedValue({ items: [later, earlier], next: null });
+  const open = vi.fn();
+  const view = mount(
+    { rpcHandlersTransport, render },
+    <History id={message.noteId} pages={[material]} onOpenPage={open} />
+  );
+
+  await within(view.container.querySelector('.note-history')!).findByText('Before the document');
+  const items = view.container.querySelectorAll('.note-entry, .workspace-desk-page');
+
+  expect(items).toHaveLength(3);
+  expect(items[0]).toHaveTextContent('Before the document');
+  expect(items[1]).toHaveTextContent('Working page');
+  expect(items[2]).toHaveTextContent('After the document');
+  fireEvent.click(
+    within(items[1]!.closest('.note-index-target')!).getByRole('button', {
+      name: /Working page/
+    })
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith(material);
+});

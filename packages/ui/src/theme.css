@@ -1,0 +1,197 @@
+:root {
+  --control-radius: 0.5rem;
+  --theme-black: black;
+  --theme-white: white;
+  --scrollbar-thumb-light: rgb(217 217 217);
+  --scrollbar-thumb-hover-light: rgb(191 191 191);
+  --scrollbar-thumb-dark: rgb(255 255 255 / 8%);
+  --scrollbar-thumb-hover-dark: rgb(255 255 255 / 12%);
+  --dialog-shadow: rgb(0 0 0 / 65%);
+  --dialog-highlight: rgb(255 255 255 / 4%);
+  --menu-shadow: rgb(0 0 0 / 20%);
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --media-overlay: var(--theme-black);
+  --media-foreground: var(--theme-white);
+  --control-on-destructive: var(--theme-white);
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+/* Share one tiled texture across chrome and raised workspace surfaces. */
+:root {
+  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  --surface-grain-size: 256px 256px;
+}
+
+/* Shared identity accents stay legible in compact badges and icon choices. */
+:root {
+  --identity-red: #b7334a;
+  --identity-orange: #a94d15;
+  --identity-amber: #886108;
+  --identity-green: #287044;
+  --identity-teal: #147378;
+  --identity-blue: #315ec0;
+  --identity-violet: #7242b6;
+  --identity-pink: #ac3679;
+}
+:root.dark {
+  --identity-red: #f28c9b;
+  --identity-orange: #f3aa78;
+  --identity-amber: #e0c270;
+  --identity-green: #80c99b;
+  --identity-teal: #76cbd0;
+  --identity-blue: #94b6f7;
+  --identity-violet: #b79bea;
+  --identity-pink: #e895c8;
+}
+
+/* Generated from the T3 Code database theme. */
+:root {
+  --search-match-background: #ffde8b;
+  --search-match-foreground: #21180a;
+  --search-match-active-background: #eea52b;
+  --search-match-active-foreground: #21180a;
+  --canvas: #f0eee6;
+  --app-chrome-background: #ffffff;
+  --toolbar-background: #ffffff;
+  --toolbar-foreground: #3d3d3a;
+  --toolbar-border: #e8e6dc;
+  --toolbar-control: #f0eee6;
+  --toolbar-control-foreground: #3d3d3a;
+  --toolbar-control-hover: #e8e6dc;
+  --background: #ffffff;
+  --card: #faf9f5;
+  --surface-raised: #faf9f5;
+  --popover: #ffffff;
+  --foreground: #141413;
+  --card-foreground: #141413;
+  --popover-foreground: #141413;
+  --text-muted: #73726c;
+  --border: #e8e6dc;
+  --input: #dad9d4;
+  --ring: #8a6f52;
+  --primary: #1f1e1d;
+  --primary-foreground: #faf9f5;
+  --secondary: #f0eee6;
+  --secondary-foreground: #141413;
+  --muted: #f0eee6;
+  --muted-foreground: #73726c;
+  --placeholder: #87867f;
+  --secondary-label: #73726c;
+  --icon-muted: #73726c;
+  --error: #b53333;
+  --destructive: #b53333;
+  --error-foreground: #b53333;
+  --destructive-foreground: #b53333;
+  --error-surface: #f9ebe8;
+  --warning: #b7791f;
+  --warning-foreground: #8a5a12;
+  --warning-surface: #f8f0dc;
+  --info: #3f76a8;
+  --info-foreground: #3f76a8;
+  --update-surface: #eaf1f8;
+  --accent: #f0eee6;
+  --accent-foreground: #141413;
+  --message-surface: #f0eee6;
+  --message-foreground: #141413;
+  --message-action: #1f1e1d;
+  --message-action-foreground: #faf9f5;
+  --message-action-hover: #3d3d3a;
+  --code-background: #f5f4ed;
+  --code-foreground: #141413;
+  --sidebar: #f5f4ed;
+  --sidebar-foreground: #141413;
+  --sidebar-muted-foreground: #73726c;
+  --sidebar-control-surface: #ffffff;
+  --sidebar-row-hover: #efede4;
+  --sidebar-row-active: #e8e6dc;
+  --sidebar-row-selected: #ebe9df;
+  --sidebar-border: #e8e6dc;
+  --terminal-background: #fcfcfc;
+  --terminal-foreground: #27272a;
+  --terminal-cursor: #26384e;
+  --terminal-selection: #d0d6dd;
+  --terminal-scrollbar: #d6d6d6;
+  --terminal-scrollbar-hover: #bdbdbd;
+  --success: #4f7a4a;
+  --success-foreground: #4f7a4a;
+  --sidebar-stage-fade: #faf9f5;
+}
+
+:root.dark {
+  --search-match-background: #8c6c1f;
+  --search-match-foreground: #f5f5f5;
+  --search-match-active-background: #eea52b;
+  --search-match-active-foreground: #21180a;
+  --canvas: #191817;
+  --app-chrome-background: #1f1e1d;
+  --toolbar-background: #1f1e1d;
+  --toolbar-foreground: #c2c0b6;
+  --toolbar-border: #3a3936;
+  --toolbar-control: #2b2a28;
+  --toolbar-control-foreground: #c2c0b6;
+  --toolbar-control-hover: #353431;
+  --background: #1f1e1d;
+  --card: #2b2a28;
+  --surface-raised: #2b2a28;
+  --popover: #2b2a28;
+  --foreground: #ece9e1;
+  --card-foreground: #ece9e1;
+  --popover-foreground: #ece9e1;
+  --text-muted: #a6a39a;
+  --border: #3a3936;
+  --input: #474641;
+  --ring: #c4a584;
+  --primary: #ece9e1;
+  --primary-foreground: #1f1e1d;
+  --secondary: #2b2a28;
+  --secondary-foreground: #ece9e1;
+  --muted: #2b2a28;
+  --muted-foreground: #a6a39a;
+  --placeholder: #8f8c84;
+  --secondary-label: #a6a39a;
+  --icon-muted: #a6a39a;
+  --error: #e8736b;
+  --destructive: #d9544d;
+  --error-foreground: #f0918a;
+  --destructive-foreground: #f0918a;
+  --error-surface: #3a2422;
+  --warning: #d9a441;
+  --warning-foreground: #e3b55c;
+  --warning-surface: #3a3019;
+  --info: #6a9bcc;
+  --info-foreground: #8fb8e0;
+  --update-surface: #232c36;
+  --accent: #353431;
+  --accent-foreground: #ece9e1;
+  --message-surface: #2b2a28;
+  --message-foreground: #ece9e1;
+  --message-action: #ece9e1;
+  --message-action-foreground: #1f1e1d;
+  --message-action-hover: #ffffff;
+  --code-background: #191817;
+  --code-foreground: #ece9e1;
+  --sidebar: #262624;
+  --sidebar-foreground: #ece9e1;
+  --sidebar-muted-foreground: #a6a39a;
+  --sidebar-control-surface: #1f1e1d;
+  --sidebar-row-hover: #2e2d2b;
+  --sidebar-row-active: #3a3936;
+  --sidebar-row-selected: #333230;
+  --sidebar-border: #3a3936;
+  --terminal-background: #191817;
+  --terminal-foreground: #ece9e1;
+  --terminal-cursor: #ece9e1;
+  --terminal-selection: #4a4945;
+  --terminal-scrollbar: #3a3936;
+  --terminal-scrollbar-hover: #4a4945;
+  --success: #8fb88a;
+  --success-foreground: #8fb88a;
+  --sidebar-stage-fade: #2b2a28;
+}

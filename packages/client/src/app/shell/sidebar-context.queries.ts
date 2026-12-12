@@ -1,0 +1,61 @@
+import type { ProjectId } from '@study/server/api';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { useMatches, useParams, useSearch } from '@tanstack/react-router';
+
+import { orpc } from '#client/lib/api/index.ts';
+import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
+import type { SidebarOwnerIdentity } from '#client/lib/sidebar-owner.queries.ts';
+
+/**
+ * Resolves route-owned subject membership without knowing any feature's entity types.
+ * An item that cannot be read has no known owner, so the requested subject stays in scope
+ * and only the page reports the failure.
+ */
+export function useSidebarContext(metadata: PageMetadata) {
+  const search = useSearch({ from: '__root__' });
+  const params = useParams({ strict: false });
+  const matched = useMatches({ select: (matches) => matches.at(-1)?.status === 'success' });
+  const resolve = metadata.sidebar?.owner;
+  const identity = matched ? resolve?.(params) : undefined;
+  const owner = useOwner(identity);
+  const unknownOwner = !resolve || owner.isError;
+  const ready = unknownOwner || (matched && owner.isSuccess);
+  const requestedProject = unknownOwner
+    ? (search.project ?? null)
+    : ownerProject(owner.data?.projectIds, search.project);
+
+  return {
+    requestedProject,
+    ready,
+    owned: resolve !== undefined
+  };
+}
+
+function ownerProject(ids: readonly ProjectId[] | undefined, preferred?: string) {
+  if (!ids?.length) return null;
+
+  return String(ids.find((id) => String(id) === preferred) ?? ids[0]);
+}
+
+/** Only the read for the owner's kind runs; without an identity nothing is read. */
+function useOwner(identity: SidebarOwnerIdentity | undefined) {
+  const reads = {
+    note: useQuery(
+      orpc.notes.get.queryOptions({
+        input: identity?.kind === 'note' ? { id: identity.id } : skipToken
+      })
+    ),
+    page: useQuery(
+      orpc.pages.get.queryOptions({
+        input: identity?.kind === 'page' ? { id: identity.id } : skipToken
+      })
+    ),
+    material: useQuery(
+      orpc.materials.get.queryOptions({
+        input: identity?.kind === 'material' ? { id: identity.id } : skipToken
+      })
+    )
+  };
+
+  return reads[identity?.kind ?? 'material'];
+}

@@ -1,0 +1,112 @@
+import type { ThemeColorKey } from './keys.ts';
+import type { ThemeFile } from './theme-file.ts';
+
+export { themeColorKeys } from './keys.ts';
+export { parseTheme, serializeTheme, themeFileSchema, themeFileShape } from './theme-file.ts';
+export type { ThemeFile } from './theme-file.ts';
+
+export type ThemeColors = NonNullable<ThemeFile['colors']>;
+
+export type ResolvedAppearance = 'light' | 'dark';
+
+export type Appearance = ResolvedAppearance | 'system';
+
+export type ThemeDefinition = Pick<ThemeFile, 'colors' | 'light' | 'dark'>;
+
+export interface ThemeSnapshot {
+  readonly appearance: ResolvedAppearance;
+  readonly colors: ThemeColors;
+}
+
+export function resolveTheme(
+  theme: ThemeDefinition,
+  appearance: Appearance,
+  systemAppearance: ResolvedAppearance = 'light'
+): ThemeSnapshot {
+  const resolved = appearance === 'system' ? systemAppearance : appearance;
+
+  return Object.freeze({
+    appearance: resolved,
+    colors: Object.freeze({ ...definedColors(theme.colors), ...definedColors(theme[resolved]) })
+  });
+}
+
+export interface ThemeStore {
+  getSnapshot(): ThemeSnapshot;
+  subscribe(listener: () => void): () => void;
+  setTheme(theme: ThemeDefinition): void;
+  setAppearance(appearance: Appearance): void;
+  setSystemAppearance(appearance: ResolvedAppearance): void;
+}
+
+export function createThemeStore(
+  options: {
+    theme?: ThemeDefinition;
+    appearance?: Appearance;
+    systemAppearance?: ResolvedAppearance;
+  } = {}
+): ThemeStore {
+  let theme = copyTheme(options.theme ?? {});
+  let appearance = options.appearance ?? 'system';
+  let systemAppearance = options.systemAppearance ?? 'light';
+  let snapshot = resolveTheme(theme, appearance, systemAppearance);
+  const listeners = new Set<() => void>();
+
+  function update() {
+    const next = resolveTheme(theme, appearance, systemAppearance);
+    const keys = Object.keys(next.colors) as ThemeColorKey[];
+
+    if (
+      snapshot.appearance === next.appearance &&
+      keys.length === Object.keys(snapshot.colors).length &&
+      keys.every((key) => snapshot.colors[key] === next.colors[key])
+    )
+      return;
+
+    snapshot = next;
+
+    for (const listener of Array.from(listeners)) listener();
+  }
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setTheme(value) {
+      theme = copyTheme(value);
+      update();
+    },
+    setAppearance(value) {
+      appearance = value;
+      update();
+    },
+    setSystemAppearance(value) {
+      systemAppearance = value;
+      update();
+    }
+  };
+}
+
+function definedColors(colors: ThemeColors = {}): ThemeColors {
+  return Object.fromEntries(Object.entries(colors).filter(([, value]) => value !== undefined));
+}
+
+function copyTheme(theme: ThemeDefinition): ThemeDefinition {
+  return { colors: { ...theme.colors }, light: { ...theme.light }, dark: { ...theme.dark } };
+}
+
+export const defaultThemeId = 't3-code';
+
+export function renderThemeCss(theme: ThemeFile): string {
+  const block = (selector: string, values: ThemeColors) =>
+    `${selector} {\n${Object.entries(values)
+      .map(([key, value]) => `  --${key}: ${value};`)
+      .join('\n')}\n}`;
+
+  return `/* Generated from the T3 Code database theme. */\n${block(':root', resolveTheme(theme, 'light').colors)}\n\n${block(':root.dark', resolveTheme(theme, 'dark').colors)}\n`;
+}

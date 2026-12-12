@@ -1,0 +1,14 @@
+{
+  "extends": "./frontend.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"]
+  },
+  "include": [
+    "../../packages/client/test/e2e/*.test.ts",
+    "../../packages/client/test/e2e/harness/desktop.ts",
+    "../../packages/client/test/e2e/harness/*.browser.test.ts",
+    "../../packages/client/test/e2e/harness/*.d.ts",
+    "../../packages/client/test/e2e/harness/*.types.ts"
+  ]
+}
