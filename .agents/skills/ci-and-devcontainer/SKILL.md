@@ -15,7 +15,11 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   Root `vite.config.ts` owns format/lint policy for server, frontend, tests and tooling.
   Run Vite+ and its Vitest workers with `bun --bun vp`; type checking stays with `tsc`.
   No browser/network install occurs during tests.
-- Keep `.github/actions/setup`'s apt dependencies and Bun pins aligned with Dockerfile.
+- Workflow steps longer than one command are Bun TypeScript scripts in `tooling/scripts/ci`
+  and `tooling/scripts/release`, each with an adjacent `*.test.ts`; never inline shell.
+  Pass `${{ }}` values through `env`, write outputs with `ci/actions.ts`, and list every
+  script in `tooling/fallow.jsonc` entries.
+- Keep `.github/actions/setup`'s apt dependencies (`tooling/scripts/ci/setup-runner.ts`) and Bun pins aligned with Dockerfile.
   Rust comes from `rust-toolchain.toml`. Preserve `--locked` and `target/devcontainer`.
 - `bun run check` includes Rust formatting, Clippy, dependencies, tests/doctests/docs, repository-wide Vite+ format/lint, frontend
   type/tests/build, generated database drift, tooling tests, server checks, and the
@@ -36,8 +40,7 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   uploads bundles under versionless `releaseAssetNamePattern` names and merges `latest.json`.
   `apps/desktop/src-tauri/tauri.conf.json` owns packaging, including ad-hoc macOS signing;
   `createUpdaterArtifacts` produces signed updater assets. The publisher checks the
-  four-platform feed before clearing the draft. Glue between steps lives in small Bun
-  TypeScript scripts (`tooling/scripts/release/tag.ts`, `publish.ts`), not inline shell. Secrets are `TAURI_SIGNING_PRIVATE_KEY` and its optional password;
+  four-platform feed before clearing the draft. Secrets are `TAURI_SIGNING_PRIVATE_KEY` and its optional password;
   `STUDY_UPDATE_PUBLIC_KEY` is public configuration. Never bake secrets into the image.
 - Preserve the mounted host Claude/Codex/GitHub credentials and Herdr setup.
   `tooling/scripts/devcontainer/post-create.py` configures those logins at runtime.

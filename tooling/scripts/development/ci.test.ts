@@ -1,6 +1,8 @@
 import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert } from '@study/tooling/testing/unit';
 
+import { lanes as requiredLanes } from '../ci/required-lanes';
+
 type Workflow = {
   jobs: Record<
     string,
@@ -136,37 +138,14 @@ test.for([
   }
 );
 
-test.for(['success', 'failure', 'cancelled', 'skipped', 'missing'])(
-  'the required gate handles a %s lane result without allowing an unsafe merge',
-  async (status, { temporaryDirectory, spawnTestProcess, assert: assertions }) => {
-    const assert: UnitAssert = assertions;
+test('the required merge gate runs the tested lane summary over exactly these lanes', ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    await using temporary = await temporaryDirectory();
-    const directory = temporary.path;
-
-    {
-      const results = Object.fromEntries(lanes.map((lane) => [lane, { result: 'success' }]));
-
-      if (status === 'missing') delete results.browser;
-      else results.browser!.result = status;
-
-      const script = workflow.jobs.check!.steps![0]!.run!;
-      const child = spawnTestProcess(['bash', '-c', script], {
-        env: {
-          ...process.env,
-          RESULTS: JSON.stringify(results),
-          GITHUB_STEP_SUMMARY: `${directory}/summary.md`
-        },
-        stdout: 'pipe',
-        stderr: 'pipe'
-      });
-      const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-
-      assert.equal(code, status === 'success' ? 0 : 1, stderr);
-      assert.include(await Bun.file(`${directory}/summary.md`).text(), 'Study CI');
-    }
-  }
-);
+  assert.sameMembers(Object.keys(requiredLanes), lanes);
+  assert.equal(workflow.jobs.check!.steps!.at(-1)!.run, 'bun tooling/scripts/ci/required-lanes.ts');
+});
 
 test('manual release builds every platform with tauri-action before publishing', async ({
   assert: assertions

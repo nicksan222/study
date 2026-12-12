@@ -23,12 +23,7 @@ runs:
           bun-${{ runner.os }}-${{ runner.arch }}-
     - name: 📦 Install frozen workspace dependencies
       shell: bash
-      env:
-        IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
-      run: |
-        args=(--frozen-lockfile)
-        if [ "$IGNORE_SCRIPTS" = true ]; then args+=(--ignore-scripts); fi
-        bun install "${args[@]}"
+      run: bun install --frozen-lockfile ${{ inputs.ignore-scripts == 'true' && '--ignore-scripts' || '' }}
     - name: ♻️ Restore Turbo task cache
       uses: ./.github/actions/turbo-cache
       with:

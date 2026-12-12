@@ -274,7 +274,7 @@ jobs:
       - name: 🔗 Link the gallery
         env:
           ARTIFACT_URL: ${{ steps.materials_artifact.outputs.artifact-url }}
-        run: printf '%s\n' "[Download the Materials gallery](${ARTIFACT_URL}). Unzip and open index.html." >> "$GITHUB_STEP_SUMMARY"
+        run: bun tooling/scripts/ci/gallery-link.ts
 
   native:
     name: 🦀 Desktop & runtime
@@ -349,36 +349,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - name: 🏁 Require every lane to pass
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          python3 - <<'PYTHON'
-          import json
-          import os
-          import sys
-
-          results = json.loads(os.environ['RESULTS'])
-          icons = {'success': '✅', 'failure': '❌', 'cancelled': '🚫', 'skipped': '⏭️'}
-          labels = {
-              'hygiene': '🧹 Code hygiene',
-              'types': '🧩 Typecheck',
-              'client_unit': '🧪 Client unit tests',
-              'tooling_unit': '🧪 Tooling unit tests',
-              'server_tests': '⚙️ Server tests',
-              'recognition': '🎙️ Speech recognition',
-              'shared_tests': '📦 Shared package tests',
-              'database': '🗄️ Database',
-              'browser': '🌐 Browser journeys',
-              'materials_gallery': '🖼️ Materials review gallery',
-              'native': '🦀 Desktop & runtime',
-              'integrations': '🔌 Provider integrations',
-              'landing': '🌍 Landing page',
-          }
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              summary.write('## 🏁 Study CI\n\n| Check | Result |\n| :--- | :--- |\n')
-              for name, job in results.items():
-                  result = job['result']
-                  summary.write(f"| {labels[name]} | {icons[result]} {result} |\n")
-          sys.exit(set(results) != set(labels) or any(job['result'] != 'success' for job in results.values()))
-          PYTHON
+        run: bun tooling/scripts/ci/required-lanes.ts
