@@ -137,6 +137,11 @@
         "name": "server-features",
         "patterns": ["packages/server/src/*/**"]
       },
+      // The server's browser build: its bundle entry, runtime stand-ins and the build script.
+      {
+        "name": "server-web",
+        "patterns": ["packages/server/web/**"]
+      },
       {
         "name": "client",
         "patterns": ["packages/client/src/**", "packages/client/index.html"]
@@ -192,6 +197,17 @@
         "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
+        "from": "server-web",
+        "allow": [
+          "server-core",
+          "server-features",
+          "server-app",
+          "contracts",
+          "localization",
+          "theme"
+        ]
+      },
+      {
         "from": "client",
         "allow": ["contracts", "ui", "icons", "localization", "theme"]
       },
@@ -211,6 +227,7 @@
           "server-core",
           "server-app",
           "server-features",
+          "server-web",
           "client",
           "landing",
           "tooling"
@@ -228,6 +245,7 @@
           "server-core",
           "server-app",
           "server-features",
+          "server-web",
           "client",
           "landing",
           "tooling"
@@ -266,6 +284,37 @@
           "pattern": "tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts",
           "exports": ["main"]
         }
+      ]
+    },
+    {
+      "name": "study-server-web",
+      "detection": { "type": "fileExists", "pattern": "packages/server/web/build.ts" },
+      // build.ts generates the worker entry, which loads globals.ts and worker.ts by path, and
+      // substitutes these stand-ins for module names (bun, bun:wrap, async_hooks,
+      // timers/promises), so none of these imports appear in source.
+      "entryPoints": [
+        "packages/server/web/worker.ts",
+        "packages/server/web/runtime/{async-hooks,decorators,globals,polyfills,timers-promises}.ts"
+      ],
+      "usedExports": [
+        {
+          "pattern": "packages/server/web/runtime/bun.ts",
+          "exports": ["CryptoHasher", "$", "listen"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/decorators.ts",
+          "exports": ["__legacyDecorateClassTS", "__legacyDecorateParamTS", "__legacyMetadataTS"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/async-hooks.ts",
+          "exports": ["AsyncLocalStorage", "AsyncResource"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/timers-promises.ts",
+          "exports": ["setTimeout", "setImmediate"]
+        },
+        { "pattern": "packages/server/web/runtime/polyfills.ts", "exports": ["complete"] },
+        { "pattern": "packages/server/web/runtime/globals.ts", "exports": ["install"] }
       ]
     },
     {
