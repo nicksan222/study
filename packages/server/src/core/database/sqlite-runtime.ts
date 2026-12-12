@@ -1,9 +1,10 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Configures the SQLite library used by Bun on macOS.                                │
+ * │ @file Opens SQLite connections on the host's SQLite driver.                              │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Selects the shipped extension-capable library before the application opens SQLite.     │
+ * │ - Opens every raw connection, so one module names the driver behind the database.        │
+ * │ - Selects the shipped extension-capable library on macOS before the first open.          │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Uses the bundled library in releases and Homebrew SQLite during local development.       │
@@ -14,8 +15,21 @@ import { Database } from 'bun:sqlite';
 
 let configured: Promise<void> | undefined;
 
+/** A synchronous connection in the shape of Bun's driver, which Drizzle's session is written against. */
+export type Sqlite = Database;
+
+/** Open a connection that reads integers as bigint, once the host's SQLite library is selected. */
+export async function openSqlite(path: string, access?: 'readonly'): Promise<Sqlite> {
+  await configureSqliteRuntime();
+
+  return new Database(
+    path,
+    access === 'readonly' ? { readonly: true, safeIntegers: true } : { safeIntegers: true }
+  );
+}
+
 /** Bun uses the restricted system SQLite on macOS unless a full library is selected. */
-export function configureSqliteRuntime(): Promise<void> {
+function configureSqliteRuntime(): Promise<void> {
   if (process.platform !== 'darwin') return Promise.resolve();
 
   return (configured ??= (async () => {
