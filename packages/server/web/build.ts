@@ -29,7 +29,12 @@ const replaced: Record<string, string> = {
 export { activateStagedLibrary as activatePendingRestore, stageWebLibrary as stageLibrary } from '${sources}core/database/files.web.ts';`,
   // Snapshots keep the host's file helper, which throws in a worker when called.
   'core/database/files.ts': `export { ensurePoolFile as ensurePrivateFile } from '${sources}core/database/files.web.ts';
-export { replaceFile } from '${sources}core/database/files.ts';`
+export { replaceFile } from '${sources}core/database/files.ts';`,
+  // The cheerio-based HTML, Office and spreadsheet decoders cannot run in a worker.
+  'sources/decoders/capability.decoder.ts': `import { decoderPath as hostDecoderPath } from '${sources}sources/decoders/capability.decoder.ts';
+import { bundledDecoderPath } from '${sources}sources/support/worker-decoders.ts';
+export { fetchedPageKind } from '${sources}sources/decoders/capability.decoder.ts';
+export const decoderPath = (input: Parameters<typeof hostDecoderPath>[0]) => bundledDecoderPath(hostDecoderPath(input));`
 };
 
 /** Runtime modules a worker lacks, served by a browser implementation. */

@@ -1305,6 +1305,8 @@ export const italian = Object.freeze({
     'Un’estrazione precedente è disponibile nella cronologia delle versioni.',
   MaterialExtractionLoading: 'Verifica dello stato dell’estrazione…',
   MaterialExtractionNoDecoder: 'L’estrazione non è disponibile per questo formato.',
+  MaterialExtractionWebUnsupported:
+    'Questo formato non può ancora essere letto in questa versione dell’app web. Il file originale resta disponibile.',
   MaterialExtractionIdle: 'Nessuna estrazione richiesta',
   MaterialExtractionQueued: 'Estrazione in coda',
   MaterialExtractionRunning: 'Estrazione in corso',

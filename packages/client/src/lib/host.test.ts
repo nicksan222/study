@@ -43,12 +43,13 @@ test('browser RPC uses its reachable origin and exposes no native capabilities',
     accountSignIn: true,
     speech: true,
     backups: true,
+    documentImports: true,
     storageChoice: false
   });
   expect(native.invoke).not.toHaveBeenCalled();
 });
 
-test('the server worker cannot receive sign-in callbacks, run speech models or keep backups', ({
+test('the server worker cannot receive sign-in callbacks, run speech models, keep backups or read documents', ({
   expect
 }) => {
   vi.stubEnv('MODE', 'worker');
@@ -58,6 +59,7 @@ test('the server worker cannot receive sign-in callbacks, run speech models or k
     accountSignIn: false,
     speech: false,
     backups: false,
+    documentImports: false,
     storageChoice: true
   });
 });
@@ -75,6 +77,7 @@ test('desktop RPC discovers the private server and exposes native capabilities',
     accountSignIn: true,
     speech: true,
     backups: true,
+    documentImports: true,
     storageChoice: false
   });
 });

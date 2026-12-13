@@ -1271,6 +1271,8 @@ export const english = Object.freeze({
   MaterialExtractionRetained: 'An earlier extraction is available in version history.',
   MaterialExtractionLoading: 'Checking extraction status…',
   MaterialExtractionNoDecoder: 'Extraction is unavailable for this file type.',
+  MaterialExtractionWebUnsupported:
+    'This file type can’t be read in this version of the web app yet. The original file is kept.',
   MaterialExtractionIdle: 'No extraction requested',
   MaterialExtractionQueued: 'Queued for extraction',
   MaterialExtractionRunning: 'Extracting',

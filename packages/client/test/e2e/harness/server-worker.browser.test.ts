@@ -8,6 +8,7 @@ import {
 import type { Page, Worker } from 'playwright';
 import { preview } from 'vite-plus';
 
+import { materialFormats } from '../fixtures/material-formats.ts';
 import { test } from './index.ts';
 import type { BrowserFixtures } from './index.ts';
 
@@ -715,4 +716,48 @@ self.postMessage({
     base64url: hasher().digest('base64url'),
     bytes: Array.from(hasher().digest())
   });
+});
+
+test('the worker build keeps HTML, Office and spreadsheet uploads it cannot read', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const files = [
+    { name: 'reading.html', mimeType: 'text/html', buffer: Buffer.from('<p>Mitosis</p>') },
+    ...(await Promise.all(
+      (['docx', 'xlsx'] as const).map(async (format) => {
+        const { name, mimeType, path } = materialFormats[format];
+
+        return { name, mimeType, buffer: Buffer.from(await Bun.file(path).arrayBuffer()) };
+      })
+    ))
+  ];
+
+  await page.goto(url);
+  await onboard(page, 'Cell biology');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: copy.SidebarNavigation })
+    .getByRole('link', { name: copy.UploadedMaterials, exact: true })
+    .click();
+  await page.getByRole('combobox', { name: copy.UploadedMaterialsAll }).click();
+  await page.getByRole('option', { name: 'Cell biology', exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles(files);
+  const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
+  const panel = page
+    .locator('[data-materials-reader]')
+    .getByRole('complementary', { name: copy.MaterialSidePanel, exact: true });
+
+  for (const { name } of files) {
+    await library.getByRole('link', { name, exact: true }).click();
+
+    const status = panel
+      .filter({ hasText: name.split('.').pop()!.toUpperCase() })
+      .locator('[data-material-extraction-status]');
+
+    await expect(status).toHaveAttribute('data-material-extraction-status', 'unsupported');
+    await expect(status).toHaveText(copy.MaterialExtractionWebUnsupported);
+  }
 });
