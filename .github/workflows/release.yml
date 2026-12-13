@@ -123,8 +123,9 @@ jobs:
           projectPath: apps/desktop
           tauriScript: bun --bun tauri
           tagName: ${{ needs.version.outputs.tag }}
+          releaseDraft: true
           # Versionless names keep releases/latest/download/<name> links stable for the website.
-          releaseAssetNamePattern: study-[platform]-[arch][ext]
+          assetNamePattern: study-[platform]-[arch][ext]
           updaterJsonPreferNsis: true
           retryAttempts: 2
           args: >-

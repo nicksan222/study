@@ -173,9 +173,19 @@ test('manual release builds every platform with tauri-action before publishing',
       'x86_64-pc-windows-msvc'
     ]
   );
-  assert.equal(
-    build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'))?.with
-      ?.releaseAssetNamePattern,
-    'study-[platform]-[arch][ext]'
-  );
+  const upload = build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+
+  assert.deepInclude(upload!.with!, {
+    releaseDraft: true,
+    assetNamePattern: 'study-[platform]-[arch][ext]'
+  });
+});
+
+test('releasing an older commit still increments from the latest repository tag', async ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const config = await Bun.file(new URL('.release-it.json', root)).json();
+
+  assert.isTrue(config.git.getLatestTagFromAllRefs);
 });
