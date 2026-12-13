@@ -6,6 +6,7 @@ import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
+import type { SqliteConnection } from './sqlite-connection.ts';
 import { deserializeSqlite, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
 
@@ -27,12 +28,20 @@ function schemaSqlText(value: string): string {
   );
 }
 
+function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'): number {
+  const value = sqlite.query(`PRAGMA ${name}`).get()?.[name];
+
+  if (typeof value !== 'bigint') throw new TypeError(`Invalid SQLite ${name}`);
+
+  return Number(value);
+}
+
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: Sqlite;
+  private readonly sqlite: SqliteConnection;
   private readonly database: StudyOrm;
   private transactionActive = false;
   private closed = false;
@@ -91,10 +100,10 @@ export class Db {
 
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
-    const sqlite = await openSqlite(path);
+    const sqlite: SqliteConnection = await openSqlite(path);
 
     try {
-      const result = sqlite.query<{ busy: bigint }, []>('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      const result = sqlite.query('PRAGMA wal_checkpoint(TRUNCATE)').get();
 
       if (result?.busy !== 0n) throw new Error('Database checkpoint is busy');
     } finally {
@@ -105,7 +114,7 @@ export class Db {
   /** Write a consistent image of the database to a file, returning its page count. */
   snapshot(path: string, maximumBytes?: number): Promise<number> {
     const bytes = this.serialize(maximumBytes);
-    const pages = bytes.byteLength / this.pageSize();
+    const pages = bytes.byteLength / pageMetric(this.sqlite, 'page_size');
 
     return replaceFile(path, bytes).then(() => pages);
   }
@@ -114,24 +123,20 @@ export class Db {
   serialize(maximumBytes?: number): Uint8Array {
     this.assertActive();
 
-    const pageSize = this.pageSize();
+    const pageSize = pageMetric(this.sqlite, 'page_size');
 
     const checkSize = (pages: number) => {
       if (maximumBytes !== undefined && pages * pageSize > maximumBytes)
         throw new RangeError('Snapshot exceeds size bound');
     };
 
-    checkSize(
-      Number(this.sqlite.query<{ page_count: bigint }, []>('PRAGMA page_count').get()!.page_count)
-    );
+    checkSize(pageMetric(this.sqlite, 'page_count'));
 
     // Reserve writers while checking size and serializing so the allocation cannot outgrow its bound.
     this.sqlite.exec('BEGIN IMMEDIATE');
 
     try {
-      checkSize(
-        Number(this.sqlite.query<{ page_count: bigint }, []>('PRAGMA page_count').get()!.page_count)
-      );
+      checkSize(pageMetric(this.sqlite, 'page_count'));
       const bytes = this.sqlite.serialize();
 
       checkSize(Math.ceil(bytes.byteLength / pageSize));
@@ -160,12 +165,6 @@ export class Db {
     return new Db(sqlite, ':memory:');
   }
 
-  private pageSize(): number {
-    return Number(
-      this.sqlite.query<{ page_size: bigint }, []>('PRAGMA page_size').get()!.page_size
-    );
-  }
-
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
   contentIdentity(): string {
     return this.transaction((tx) => tx.contentIdentity());
@@ -175,13 +174,15 @@ export class Db {
     const hash = new CryptoHasher('sha256').update(this.schemaIdentity());
 
     const tables = this.sqlite
-      .query<{ name: string }, []>(
+      .query(
         "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
       )
       .all();
 
     for (const table of tables) {
-      const name = String(table.name);
+      const name = table.name;
+
+      if (typeof name !== 'string') throw new TypeError('Invalid SQLite table name');
 
       hash.update(name);
       // Identifiers originate in the already-supported schema, never an operation input.
@@ -275,9 +276,7 @@ export class Db {
 
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
-      const integrity = sqlite
-        .query<{ integrity_check: string }, []>('PRAGMA integrity_check')
-        .all();
+      const integrity = candidate.sqlite.query('PRAGMA integrity_check').all();
 
       if (
         integrity.length !== 1 ||
@@ -424,7 +423,7 @@ function isAsyncFunction(work: Function): boolean {
 
 function runTransaction<T>(
   orm: StudyOrm,
-  sqlite: Sqlite,
+  sqlite: SqliteConnection,
   identity: () => string,
   work: (tx: DbTransaction) => T
 ): T {
