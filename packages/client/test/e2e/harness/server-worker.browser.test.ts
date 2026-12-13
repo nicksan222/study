@@ -14,6 +14,9 @@ import type { BrowserFixtures } from './index.ts';
 
 const copy = catalogs.english;
 
+/** The copy of one language, which the steps below read their controls in. */
+type Words = (typeof catalogs)[keyof typeof catalogs];
+
 const configFile = Bun.fileURLToPath(new URL('../../../vite.config.ts', import.meta.url));
 
 /** Builds the client in worker mode, which bundles the server worker beside it. */
@@ -52,52 +55,69 @@ async function serveWorkerClient(
   return `http://127.0.0.1:${address.port}/notes`;
 }
 
-/** Keeps the library on this device at the first-run storage step. */
-async function chooseThisDevice(page: Page): Promise<void> {
-  const step = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
+/** Keeps the library on this device at the first-run storage step, shown in `words`. */
+async function chooseThisDevice(page: Page, words: Words = copy): Promise<void> {
+  const step = page.getByRole('dialog', { name: words.StorageChoiceTitle, exact: true });
 
-  await step.getByRole('radio', { name: copy.StorageLocal, exact: true }).click();
-  await step.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
+  await step.getByRole('radio', { name: words.StorageLocal, exact: true }).click();
+  await step.getByRole('button', { name: words.OnboardingNext, exact: true }).click();
 }
 
-/** Chooses where the library lives (this device by default), then completes onboarding with one subject. */
-async function onboard(page: Page, subject: string, choose = chooseThisDevice): Promise<void> {
-  await choose(page);
-
-  for (const name of [copy.OnboardingWelcomeTitle, copy.GeneralSettingsLanguage, copy.ColorScheme])
-    await page
-      .getByRole('dialog', { name, exact: true })
-      .getByRole('button', { name: copy.OnboardingNext, exact: true })
-      .click();
-
-  await page
-    .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
-    .getByRole('textbox', { name: copy.OnboardingFirstSubject })
-    .fill(subject);
-  await page
-    .getByRole('dialog', { name: copy.OnboardingSubjectsTitle, exact: true })
-    .getByRole('button', { name: copy.OnboardingNext, exact: true })
-    .click();
+/**
+ * Chooses where the library lives (this device by default), then completes onboarding with one
+ * subject, reading its steps in `words`.
+ */
+async function onboard(
+  page: Page,
+  subject: string,
+  choose: (page: Page, words: Words) => Promise<void> = chooseThisDevice,
+  words: Words = copy
+): Promise<void> {
+  await choose(page, words);
 
   for (const name of [
-    copy.OnboardingNotesTitle,
-    copy.OnboardingPagesTitle,
-    copy.OnboardingWorkflowTitle
+    words.OnboardingWelcomeTitle,
+    words.GeneralSettingsLanguage,
+    words.ColorScheme
   ])
     await page
       .getByRole('dialog', { name, exact: true })
-      .getByRole('button', { name: copy.OnboardingNext, exact: true })
+      .getByRole('button', { name: words.OnboardingNext, exact: true })
       .click();
 
   await page
-    .getByRole('dialog', { name: copy.OnboardingConnectTitle, exact: true })
-    .getByRole('button', { name: copy.OnboardingFinish, exact: true })
+    .getByRole('dialog', { name: words.OnboardingSubjectsTitle, exact: true })
+    .getByRole('textbox', { name: words.OnboardingFirstSubject })
+    .fill(subject);
+  await page
+    .getByRole('dialog', { name: words.OnboardingSubjectsTitle, exact: true })
+    .getByRole('button', { name: words.OnboardingNext, exact: true })
+    .click();
+
+  for (const name of [
+    words.OnboardingNotesTitle,
+    words.OnboardingPagesTitle,
+    words.OnboardingWorkflowTitle
+  ])
+    await page
+      .getByRole('dialog', { name, exact: true })
+      .getByRole('button', { name: words.OnboardingNext, exact: true })
+      .click();
+
+  await page
+    .getByRole('dialog', { name: words.OnboardingConnectTitle, exact: true })
+    .getByRole('button', { name: words.OnboardingFinish, exact: true })
     .click();
 }
 
-/** Opens the subject picker and expects `subject` among its options. */
-async function expectSubject(page: Page, subject: string, expect: BrowserFixtures['expect']) {
-  await page.getByRole('combobox', { name: copy.ChooseProject }).click();
+/** Opens the subject picker, shown in `words`, and expects `subject` among its options. */
+async function expectSubject(
+  page: Page,
+  subject: string,
+  expect: BrowserFixtures['expect'],
+  words: Words = copy
+) {
+  await page.getByRole('combobox', { name: words.ChooseProject }).click();
   await expect(page.getByRole('option', { name: subject, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 }
@@ -233,13 +253,23 @@ test('a waiting tab uses the language saved here, else the browser one', async (
   const visiting = await visitor.newPage();
 
   await holder.goto(url);
-  await onboard(holder, 'English library');
+  await chooseThisDevice(holder, italian);
+  await holder
+    .getByRole('dialog', { name: italian.OnboardingWelcomeTitle, exact: true })
+    .getByRole('combobox', { name: italian.GeneralSettingsLanguage })
+    .click();
+  await holder.getByRole('option', { name: copy.EnglishOwnName, exact: true }).click();
+  await onboard(holder, 'English library', () => Promise.resolve());
   await expect(holder.getByRole('dialog')).toHaveCount(0);
   await visiting.goto(url);
   await expect(waiting(visiting, copy.ServerConnectionElsewhereTitle)).toBeVisible();
   await visiting.evaluate(() => localStorage.removeItem('study.locale'));
   await visiting.reload();
   await expect(waiting(visiting, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+
+  // Taking the library over, the Italian browser keeps the English chosen there.
+  await holder.close();
+  await expectSubject(visiting, 'English library', expect);
 
   // An English browser whose library saves Italian waits in Italian in a second tab.
   await page.goto(url);
@@ -263,6 +293,30 @@ test('a waiting tab uses the language saved here, else the browser one', async (
 
   await second.goto(url);
   await expect(waiting(second, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+});
+
+test("an Italian browser runs a new library's first run in Italian and the library keeps it", async ({
+  browser,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const italian = catalogs.italian;
+
+  await using visitor = await browser.newContext({ locale: 'it-IT' });
+  const page = await visitor.newPage();
+
+  await page.goto(url);
+  await expect(
+    page.getByRole('dialog', { name: italian.StorageChoiceTitle, exact: true })
+  ).toBeVisible();
+  await onboard(page, 'Biologia', chooseThisDevice, italian);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The library saved Italian, so a device that remembers English still opens it in Italian.
+  await page.evaluate(() => localStorage.setItem('study.locale', 'english'));
+  await page.reload();
+  await expectSubject(page, 'Biologia', expect, italian);
 });
 
 /** Opens Settings › Data in the settings dialog. */

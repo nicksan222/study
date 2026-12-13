@@ -1,8 +1,9 @@
 import { onError } from '@orpc/client';
 import type { ClientLink } from '@orpc/client';
 import { RPCLink } from '@orpc/client/message-port';
-import { StudyError, wireJsonSerializers } from '@study/server/api';
+import { Language, StudyError, wireJsonSerializers } from '@study/server/api';
 
+import type { Locale } from '../i18n.tsx';
 import { toStudyError } from './errors.ts';
 
 type WorkerStatus =
@@ -59,9 +60,9 @@ export function startNewLibrary(): Promise<void> {
 /**
  * Starts the Study server in a Web Worker and routes calls over the port it serves. Calls wait
  * for its boot, including while another tab holds the database, and reject as `internal` when
- * it fails.
+ * it fails. A library that has never saved a language saves `locale`, the one its screens start in.
  */
-export function createWorkerLink(): ClientLink<object> {
+export function createWorkerLink(locale: Locale): ClientLink<object> {
   const worker = new Worker(`${import.meta.env.BASE_URL}worker.js`, { type: 'module' });
   const channel = new MessageChannel();
   const booted = new Promise<void>((resolve, reject) => {
@@ -95,7 +96,9 @@ export function createWorkerLink(): ClientLink<object> {
 
   // The link listens with addEventListener, which leaves the port closed until started.
   channel.port1.start();
-  worker.postMessage(null, [channel.port2]);
+  worker.postMessage({ language: locale === 'italian' ? Language.ITALIAN : Language.ENGLISH }, [
+    channel.port2
+  ]);
 
   return {
     async call(path, input, options) {
