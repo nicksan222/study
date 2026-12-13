@@ -121,15 +121,16 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - uses: actions/download-artifact@v8
         with:
           name: bundle-macos-aarch64
           path: target/macos-release
       - name: Launch Study from the release disk image
         shell: bash
-        run: |
-          sw_vers
-          python3 tooling/scripts/release/smoke_macos_webview.py target/macos-release/study-macos-aarch64.dmg
+        run: bun tooling/scripts/release/smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg
 
   publish:
     name: 🚀 Verify & publish release

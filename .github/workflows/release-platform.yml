@@ -32,6 +32,7 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     env:
+      RUNTIME: target/devcontainer/${{ inputs.target }}/release
       MACOSX_DEPLOYMENT_TARGET: '12.0'
     steps:
       - uses: actions/checkout@v7
@@ -116,8 +117,13 @@ jobs:
           STUDY_ARTIFACT_PATHS: ${{ steps.build.outputs.artifactPaths }}
         run: bash tooling/scripts/release/release.sh verify-macos
       - name: Smoke-test Tauri's copied private server resources
+        if: hashFiles('tooling/scripts/release/smoke-runtime.ts') != ''
         shell: bash
-        run: python3 tooling/scripts/release/smoke_runtime.py target/devcontainer/${{ inputs.target }}/release
+        run: bun tooling/scripts/release/smoke-runtime.ts "$RUNTIME"
+      - name: Smoke-test a commit from before the Bun port
+        if: hashFiles('tooling/scripts/release/smoke-runtime.ts') == ''
+        shell: bash
+        run: python3 tooling/scripts/release/smoke_runtime.py "$RUNTIME"
       - name: Prepare stable platform downloads
         shell: bash
         env:

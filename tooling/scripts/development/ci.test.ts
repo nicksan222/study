@@ -166,6 +166,13 @@ test('release publication waits for every platform and the packaged macOS WebVie
 
   const webview = release.jobs.macos_webview!;
 
+  assert.isTrue(webview.steps!.some((step) => step.uses?.startsWith('oven-sh/setup-bun@')));
+  const platform = await Bun.file(new URL('.github/workflows/release-platform.yml', root)).text();
+
+  assert.include(platform, "hashFiles('tooling/scripts/release/smoke-runtime.ts') != ''");
+  assert.include(platform, "hashFiles('tooling/scripts/release/smoke-runtime.ts') == ''");
+  assert.include(platform, 'bun tooling/scripts/release/smoke-runtime.ts "$RUNTIME"');
+  assert.include(platform, 'python3 tooling/scripts/release/smoke_runtime.py "$RUNTIME"');
   assert.equal(webview.needs, 'macos');
   assert.equal(webview['runs-on'], 'xcode-27');
   assert.equal(
@@ -174,7 +181,7 @@ test('release publication waits for every platform and the packaged macOS WebVie
   );
   assert.isTrue(
     webview.steps!.some((step) =>
-      step.run?.includes('smoke_macos_webview.py target/macos-release/study-macos-aarch64.dmg')
+      step.run?.includes('smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg')
     )
   );
 
