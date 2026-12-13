@@ -1,4 +1,5 @@
 import type { ContentSnapshotId } from '../../api/ids.ts';
+import { generatedId, generatedIdDefault } from './replica-ids.ts';
 import { blob, integer, text } from './schema-builder.ts';
 import type { AnySQLiteColumn } from './schema-builder.ts';
 
@@ -29,4 +30,13 @@ export function agentObservationColumns() {
     tools: text().notNull().default('[]'),
     trace: text()
   };
+}
+
+/** Keep the SQLite sequence for legacy files and explicit imports, allocating new IDs in Drizzle. */
+export function entityId<Id extends bigint>() {
+  return integer()
+    .primaryKey({ autoIncrement: true })
+    .$type<bigint | typeof generatedId>()
+    .$defaultFn(generatedIdDefault)
+    .$type<Id>();
 }

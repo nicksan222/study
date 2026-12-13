@@ -234,7 +234,7 @@ for (const table of ['message_versions'] as const)
       const target = schema.message_versions;
 
       original.delete(schema.message_versions).run();
-      const highest = 9007199254740993n;
+      const highest = (1n << 62n) + 1n;
       const insert = (db: Db['orm'], ordinal: bigint, id?: bigint) => {
         return db
           .insert(schema.message_versions)
@@ -272,6 +272,6 @@ for (const table of ['message_versions'] as const)
         connection.orm.get(sql`SELECT seq FROM sqlite_sequence WHERE name = ${table}`)?.seq,
         highest
       );
-      assert.strictEqual(insert(connection.orm, 2n), highest + 1n);
+      expect(insert(connection.orm, 2n)).toBeGreaterThan(highest);
       expect(connection.orm.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
     });

@@ -299,6 +299,7 @@ test('Board subject loading', async ({
 });
 
 test('Board subject error', async ({
+  stabilizeReplicaId,
   page,
   rpc,
   failRowReads,
@@ -325,23 +326,24 @@ test('Board subject error', async ({
   await biology.click();
   const failed = page.getByRole('heading', { name: copy.SubjectOpenErrorTitle });
   const named = page.getByText(copy.SubjectOpenErrorBody.replace('{name}', 'Biology'));
+  const diagnostic = page.locator('.ui-state-message-detail');
+
+  async function captureError() {
+    await expect(diagnostic).toHaveText(copy.SubjectReadFailed.replace('{id}', String(project.id)));
+    await expect(diagnostic).toBeVisible();
+    await using _id = await stabilizeReplicaId(diagnostic, project.id, '257939893897804930');
+
+    await expectScreenshot('subject-error', { ready: () => expect(failed).toBeVisible() });
+  }
 
   await expect(named).toBeVisible();
   await expect(sidebar.getByRole('link', { name: /Cellular respiration/ })).toBeVisible();
-  await expectScreenshot('subject-error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setTheme('light');
-  await expectScreenshot('subject-error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setTheme('dark');
   await setDevice('tablet');
-  await expectScreenshot('subject-error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setDevice('phone');
-  await expectScreenshot('subject-error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
 });

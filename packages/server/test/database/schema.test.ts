@@ -96,7 +96,7 @@ test('Drizzle reads and writes identities beyond Number precision without losing
         .returning()
         .get();
 
-      assert.strictEqual(next.id, id + 1n);
+      assert.isTrue(next.id > id);
       const note = db
         .insert(schema.notes)
         .values({

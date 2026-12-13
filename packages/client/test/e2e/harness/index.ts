@@ -1,3 +1,4 @@
+import type { Locator } from 'playwright';
 import type { TestType } from 'playwright/test';
 
 import { creationResponse } from './creation-response.ts';
@@ -8,9 +9,33 @@ import type { ExpectScreenshot } from './screenshots.ts';
 import { test as harness } from './testing.ts';
 import type { Journey } from './testing.ts';
 
+/** Freeze just the clock and writer dependent digits after asserting the live diagnostic. */
+async function stabilizeReplicaId(
+  detail: Locator,
+  id: bigint,
+  sample: string
+): Promise<AsyncDisposable> {
+  const swap = (from: string, to: string) =>
+    detail.evaluate(
+      (element, values) => {
+        const node = element.firstChild;
+
+        if (!node?.nodeValue?.endsWith(values.from)) throw new Error('Missing diagnostic ID');
+
+        node.nodeValue = node.nodeValue.slice(0, -values.from.length) + values.to;
+      },
+      { from, to }
+    );
+
+  await swap(String(id), sample);
+
+  return { [Symbol.asyncDispose]: () => swap(sample, String(id)) };
+}
+
 /** Direct native registration preserves authored source locations, file filtering and worker scheduling. */
 export const test = harness.extend<{
   expectScreenshot: ExpectScreenshot;
+  stabilizeReplicaId: typeof stabilizeReplicaId;
   liveReads: Awaited<ReturnType<typeof routeLiveReads>>;
   /** Makes the real server fail reads of one note or subject until the returned owner is disposed. */
   failRowReads: (table: 'notes' | 'projects', id: bigint) => Promise<AsyncDisposable>;
@@ -25,6 +50,7 @@ export const test = harness.extend<{
   placeCaretAtEnd: typeof placeCaretAtEnd;
   selectEditorText: typeof selectEditorText;
 }>({
+  stabilizeReplicaId: async ({ browserName: _browserName }, provide) => provide(stabilizeReplicaId),
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
   liveReads: async ({ page }, provide) => provide(await routeLiveReads(page)),
   failRowReads: async ({ app }, provide) =>

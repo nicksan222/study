@@ -54,7 +54,10 @@ test('material counts and cursors use project and archive scope', async () => {
     const page = database.read((tx) => reads.list(tx, { ...scope, limit: 1 }));
 
     expect(database.read((tx) => reads.count(tx, scope))).toBe(2n);
-    expect(page).toMatchObject({ items: [{ id: ids.newer }], nextCursor: ids.newer });
+    expect(page).toMatchObject({
+      items: [{ id: ids.newer, version: { material_id: ids.newer } }],
+      nextCursor: ids.newer
+    });
     expect(
       database.read((tx) => reads.list(tx, { ...scope, limit: 1, cursor: page.nextCursor! }))
     ).toMatchObject({ items: [{ id: ids.earlier }], nextCursor: null });

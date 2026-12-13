@@ -275,15 +275,18 @@ export class MaterialReadsRepository {
   readMaterialSummaries(tx: Transaction, ids: MaterialId[]): MaterialSummaryDto[] {
     if (!ids.length) return [];
 
+    // Drizzle strips column qualifiers in a single-table projection. Keep the outer ID explicit.
+    const materialId = sql`${s.materials}.${sql.identifier(s.materials.id.name)}`;
+
     const rows = tx.orm
       .select({
         material: s.materials,
         publishedId: sql<
           bigint | null
-        >`(SELECT id FROM material_versions v WHERE v.material_id=${s.materials.id} AND v.status='published' ORDER BY v.number DESC LIMIT 1)`,
+        >`(SELECT id FROM material_versions v WHERE v.material_id=${materialId} AND v.status='published' ORDER BY v.number DESC LIMIT 1)`,
         draftId: sql<
           bigint | null
-        >`(SELECT id FROM material_versions v WHERE v.material_id=${s.materials.id} AND v.status='draft' ORDER BY v.number DESC LIMIT 1)`
+        >`(SELECT id FROM material_versions v WHERE v.material_id=${materialId} AND v.status='draft' ORDER BY v.number DESC LIMIT 1)`
       })
       .from(s.materials)
       .where(inArray(s.materials.id, ids))

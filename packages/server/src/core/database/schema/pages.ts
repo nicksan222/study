@@ -5,6 +5,7 @@ import type {
   NoteId,
   ProjectId
 } from '../../../api/ids.ts';
+import { entityId } from '../columns.ts';
 import {
   defineTable,
   sql,
@@ -32,7 +33,7 @@ export const pages = defineTable({
 })(
   'pages',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<PageId>(),
+    id: entityId<PageId>(),
     ...libraryContentColumns()
   },
   (t) => [
@@ -57,7 +58,7 @@ export const pages = defineTable({
 export const page_versions = defineTable({ role: 'contributes', entity: 'page' })(
   'page_versions',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<PageVersionId>(),
+    id: entityId<PageVersionId>(),
     page_id: integer()
       .$type<PageId>()
       .notNull()
