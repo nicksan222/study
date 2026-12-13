@@ -779,6 +779,21 @@ describe('uploading automatically after the library changes', () => {
     expect((await remoteSubjects(turso)).toSorted()).toEqual(['First', 'Second']);
   });
 
+  test('a failed download leaves the waiting upload scheduled', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await reaches(app, () => create(app, 'Kept waiting'), 'pending');
+    await expect(app.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'pending' });
+
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect(await remoteSubjects(turso)).toContain('Kept waiting');
+  });
+
   test('a library that is not connected never contacts a database', async () => {
     const turso = await createFakeTurso(token);
     await using library = await syncedLibrary(turso, false);

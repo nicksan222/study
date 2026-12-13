@@ -122,7 +122,7 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
       } finally {
         this.busy = false;
 
-        if (this.changedWhileBusy && !this.staged && this.status !== 'conflict') this.schedule();
+        if (this.unsent()) this.schedule();
 
         this.changedWhileBusy = false;
       }
@@ -131,6 +131,14 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
     this.tail = run.catch(() => undefined);
 
     return run;
+  }
+
+  /** Whether a change still waits: made during the work, or left pending by work that failed. */
+  private unsent(): boolean {
+    return (
+      !this.staged &&
+      (this.status === 'pending' || (this.changedWhileBusy && this.status !== 'conflict'))
+    );
   }
 
   private async send(overwrite?: boolean): Promise<TursoUpload> {
