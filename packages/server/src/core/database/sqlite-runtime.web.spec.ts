@@ -61,6 +61,37 @@ describe.each(engines)('SQLite connection on the %s', (_name, open) => {
     expect([...sqlite.prepare('SELECT s FROM t').iterate()]).toEqual([{ s: 'a' }]);
   });
 
+  it('stops at the first row and releases the cursor on early return', () => {
+    // Stepping past the first row raises integer overflow.
+    const statement = sqlite.prepare('SELECT ? AS n UNION ALL SELECT abs(-9223372036854775808)');
+
+    expect(statement.get(1)).toEqual({ n: 1n });
+
+    for (const row of statement.iterate(2)) {
+      expect(row).toEqual({ n: 2n });
+      break;
+    }
+
+    expect(() => statement.all(3)).toThrow('integer overflow');
+    expect(statement.get(4)).toEqual({ n: 4n });
+  });
+
+  it('streams a large recursive result and permits a second execution', () => {
+    const statement = sqlite.prepare(
+      'WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < ?) SELECT n FROM seq'
+    );
+    let count = 0;
+
+    for (const row of statement.iterate(10000)) {
+      count++;
+
+      if (row.n !== BigInt(count)) throw new Error('Rows out of order');
+    }
+
+    expect(count).toBe(10000);
+    expect(statement.values(2)).toEqual([[1n], [2n]]);
+  });
+
   it('commits a transaction that returns and rolls back one that throws', () => {
     insert(1n, 1, 'kept', null);
 
@@ -151,4 +182,44 @@ describe.each(engines)('SQLite connection on the %s', (_name, open) => {
     expect(new TextDecoder().decode(image.subarray(0, 15))).toBe('SQLite format 3');
     expect(BigInt(image.byteLength)).toBe(pragma('page_size') * pragma('page_count'));
   });
+});
+
+it('bounds idle WASM statements without invalidating retained queries or active cursors', async () => {
+  const sqlite = await openWebSqlite(':memory:');
+
+  try {
+    const retained = sqlite.query('SELECT ? AS n');
+    const active = sqlite.query('SELECT ? AS n UNION ALL SELECT ?');
+    const rows = active.iterate(1, 2);
+
+    expect(rows.next()).toEqual({ done: false, value: { n: 1n } });
+
+    for (let i = 0; i < 500; i++) sqlite.query(`SELECT ${i}`).get();
+
+    expect(sqlite.handle.openStatementCount()).toBeLessThanOrEqual(101);
+    expect(retained.get(3)).toEqual({ n: 3n });
+    expect(active.get(4, 5)).toEqual({ n: 4n });
+    expect([...rows]).toEqual([{ n: 2n }]);
+    expect(sqlite.handle.openStatementCount()).toBeLessThanOrEqual(100);
+  } finally {
+    sqlite.close();
+  }
+});
+
+it('releases WASM cursors on break, failure and connection close', async () => {
+  const sqlite = await openWebSqlite(':memory:');
+  const statement = sqlite.query('SELECT ? AS n UNION ALL SELECT abs(-9223372036854775808)');
+  const rows = statement.iterate(3);
+
+  try {
+    expect(statement.get(1)).toEqual({ n: 1n });
+    expect(() => statement.all(2)).toThrow('integer overflow');
+    expect(sqlite.handle.openStatementCount()).toBe(0);
+    expect(rows.next()).toEqual({ done: false, value: { n: 3n } });
+  } finally {
+    sqlite.close();
+  }
+
+  expect(rows.return()).toEqual({ done: true, value: undefined });
+  expect(() => statement.get(4)).toThrow();
 });
