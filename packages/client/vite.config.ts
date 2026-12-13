@@ -107,7 +107,9 @@ async function buildWorkerBundle(outDir: string): Promise<void> {
 /**
  * `--mode worker` runs the server in a browser Web Worker: pages are cross-origin isolated and a
  * build writes the server's worker bundle beside the client, with a web app manifest and a
- * service worker that keeps the build available offline.
+ * service worker that keeps the build available offline. The dev server builds the worker bundle
+ * once when it starts and serves it from memory, without a manifest or service worker, so server
+ * source changes need a restart.
  */
 function serverWorker(): Plugin {
   let outDir: string | undefined;
@@ -117,10 +119,6 @@ function serverWorker(): Plugin {
     name: 'study-server-worker',
     config: (_config, { mode }) =>
       mode === 'worker' ? { server: { headers: isolated }, preview: { headers: isolated } } : {},
-    configureServer(server) {
-      if (server.config.mode === 'worker')
-        throw new Error('Worker mode requires a build. Run the worker build and use Vite preview.');
-    },
     configResolved(config) {
       base = config.base;
 
@@ -145,6 +143,34 @@ function serverWorker(): Plugin {
 
       for (const { src, file } of icons)
         this.emitFile({ type: 'asset', fileName: src, source: await file.bytes() });
+    },
+    async configureServer(server) {
+      if (server.config.mode !== 'worker') return;
+
+      const files = new Map<string, { type: string; bytes: Uint8Array }>();
+      const directory = `${server.config.cacheDir}/server-worker-${crypto.randomUUID()}`;
+
+      try {
+        await buildWorkerBundle(directory);
+
+        for await (const name of new Bun.Glob('*').scan(directory)) {
+          const file = Bun.file(`${directory}/${name}`);
+
+          files.set(name, { type: file.type, bytes: await file.bytes() });
+        }
+      } finally {
+        await Bun.$`rm -rf ${directory}`.quiet();
+      }
+
+      server.middlewares.use((request, response, next) => {
+        const path = new URL(request.url ?? '/', 'http://localhost').pathname;
+        const file = path.startsWith(base) ? files.get(path.slice(base.length)) : undefined;
+
+        if (!file) return next();
+
+        response.writeHead(200, { ...isolated, 'content-type': file.type });
+        response.end(file.bytes);
+      });
     },
     async closeBundle() {
       if (!outDir) return;
