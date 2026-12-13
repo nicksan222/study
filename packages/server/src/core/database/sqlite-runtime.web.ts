@@ -8,10 +8,9 @@
  * │   session and the database module call.                                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Opens `:memory:` or a file in the origin private file system, through the pool of        │
- * │ sync access handles a dedicated worker can hold. A web bundle supplies `openWebSqlite`   │
- * │ as the runtime's `openSqlite`, so the specs beside it, not the type checker, hold both   │
- * │ engines to one behavior.                                                                 │
+ * │ Shares the connection contract with Bun. Opens `:memory:` or a file in the origin        │
+ * │ private file system, through the pool of sync access handles a dedicated worker can      │
+ * │ hold.                                                                                    │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -23,7 +22,11 @@ import type {
   Sqlite3Static
 } from '@sqlite.org/sqlite-wasm';
 
-type Row = unknown[];
+import type { SqliteBinding, SqliteConnection, SqliteRow } from './sqlite-connection.ts';
+
+type Row = SqliteBinding[];
+
+const maxIdleStatements = 100;
 
 type Begin = 'BEGIN' | 'BEGIN DEFERRED' | 'BEGIN IMMEDIATE' | 'BEGIN EXCLUSIVE';
 
@@ -48,8 +51,8 @@ export async function openWebSqlite(path: string): Promise<WebSqlite> {
   return new WebSqlite(sqlite3, new OpfsSAHPoolDb(path));
 }
 
-class WebSqlite {
-  private readonly statements = new Map<string, WebStatement>();
+class WebSqlite implements SqliteConnection {
+  private readonly idle = new Map<string, PreparedStatement>();
   private depth = 0;
 
   constructor(
@@ -61,34 +64,68 @@ class WebSqlite {
     this.attempt(() => this.handle.exec(sql));
   }
 
-  /** Statements stay prepared for the life of the connection, as Drizzle expects of `query`. */
+  /** Validate eagerly, but let Drizzle retain the SQL independently of its native handle. */
   query(sql: string): WebStatement {
-    let statement = this.statements.get(sql);
+    if (!this.idle.has(sql)) this.cache(sql, this.compile(sql));
 
-    if (!statement) {
-      statement = new WebStatement(
-        this,
-        this.attempt(() => this.handle.prepare(sql))
-      );
-      this.statements.set(sql, statement);
-    }
-
-    return statement;
+    return new WebStatement(this, sql);
   }
 
   prepare(sql: string): WebStatement {
     return this.query(sql);
   }
 
+  private compile(sql: string): PreparedStatement {
+    return this.attempt(() => this.handle.prepare(sql));
+  }
+
+  private cache(sql: string, statement: PreparedStatement): void {
+    this.idle.get(sql)?.finalize();
+    this.idle.set(sql, statement);
+
+    if (this.idle.size > maxIdleStatements) {
+      const oldest = this.idle.keys().next();
+
+      if (!oldest.done) {
+        this.idle.get(oldest.value)?.finalize();
+        this.idle.delete(oldest.value);
+      }
+    }
+  }
+
+  /** Only idle handles can be reused or evicted, even when two cursors share the same SQL. */
+  *steps(sql: string, values: SqliteBinding[]): Generator<PreparedStatement, void, unknown> {
+    const statement = this.idle.get(sql) ?? this.compile(sql);
+
+    this.idle.delete(sql);
+
+    try {
+      if (values.length) this.attempt(() => statement.bind(values));
+
+      while (this.attempt(() => statement.step())) yield statement;
+    } catch (error) {
+      statement.finalize();
+
+      throw error;
+    } finally {
+      if (statement.pointer) this.release(sql, statement);
+    }
+  }
+
+  private release(sql: string, statement: PreparedStatement): void {
+    try {
+      this.attempt(() => statement.reset(true));
+    } catch (error) {
+      statement.finalize();
+
+      throw error;
+    }
+
+    this.cache(sql, statement);
+  }
+
   /** Nested calls become savepoints, so an inner failure leaves the outer transaction open. */
-  transaction<A extends any[], T>(
-    work: (...values: A) => T
-  ): {
-    (...values: A): T;
-    deferred: (...values: A) => T;
-    immediate: (...values: A) => T;
-    exclusive: (...values: A) => T;
-  } {
+  transaction<A extends unknown[], T>(work: (...values: A) => T) {
     const runner =
       (begin: Begin) =>
       (...values: A): T => {
@@ -124,14 +161,13 @@ class WebSqlite {
   }
 
   close(): void {
-    for (const statement of this.statements.values()) statement.finalize();
-
-    this.statements.clear();
+    // The OO1 database finalizes all of its statements, including suspended cursors.
+    this.idle.clear();
     this.handle.close();
   }
 
   /** Rethrow an engine failure in the Bun driver's shape: SQLite's message, `code` and `errno`. */
-  attempt<Result>(work: () => Result): Result {
+  private attempt<Result>(work: () => Result): Result {
     try {
       return work();
     } catch (error) {
@@ -152,33 +188,41 @@ class WebSqlite {
 class WebStatement {
   constructor(
     private readonly connection: WebSqlite,
-    private readonly statement: PreparedStatement
+    private readonly sql: string
   ) {}
 
-  all(...values: unknown[]): Record<string, unknown>[] {
-    const names = this.statement.getColumnNames();
-
-    return this.rows(values).map((row) =>
-      Object.fromEntries(row.map((value, index) => [names[index], value]))
-    );
+  all(...values: SqliteBinding[]): SqliteRow[] {
+    return Array.from(this.iterate(...values));
   }
 
-  get(...values: unknown[]): Record<string, unknown> | null {
-    return this.all(...values)[0] ?? null;
+  get(...values: SqliteBinding[]): SqliteRow | null {
+    for (const row of this.iterate(...values)) return row;
+
+    return null;
   }
 
-  values(...values: unknown[]): Row[] {
-    return this.rows(values);
+  values(...values: SqliteBinding[]): Row[] {
+    return Array.from(this.connection.steps(this.sql, values), (statement) => this.row(statement));
   }
 
-  iterate(...values: unknown[]): IterableIterator<Record<string, unknown>> {
-    return this.all(...values).values();
+  *iterate(...values: SqliteBinding[]): Generator<SqliteRow, void, unknown> {
+    let names: string[] | undefined;
+
+    for (const statement of this.connection.steps(this.sql, values)) {
+      const columns = (names ??= statement.getColumnNames());
+
+      yield Object.fromEntries(
+        this.row(statement).map((value, index) => [columns[index], value] as const)
+      );
+    }
   }
 
-  run(...values: unknown[]): { changes: number; lastInsertRowid: bigint } {
+  run(...values: SqliteBinding[]): { changes: number; lastInsertRowid: bigint } {
     const { capi } = this.connection.sqlite3;
 
-    this.rows(values);
+    for (const _row of this.connection.steps(this.sql, values)) {
+      // Finish writes with RETURNING without decoding or retaining the rows.
+    }
 
     return {
       changes: capi.sqlite3_changes(this.connection.handle),
@@ -186,36 +230,18 @@ class WebStatement {
     };
   }
 
-  finalize(): void {
-    this.statement.finalize();
-  }
-
-  private rows(values: unknown[]): Row[] {
+  private row(statement: PreparedStatement): Row {
     const { capi } = this.connection.sqlite3;
-    const statement = this.statement;
 
-    return this.connection.attempt(() => {
-      const rows: Row[] = [];
+    return Array.from({ length: statement.columnCount }, (_unused, column) => {
+      if (capi.sqlite3_column_type(statement, column) === capi.SQLITE_INTEGER)
+        return capi.sqlite3_column_int64(statement, column);
 
-      try {
-        if (values.length > 0)
-          statement.bind(
-            values.map((value) => (typeof value === 'boolean' ? Number(value) : value)) as never
-          );
+      const value = statement.get(column);
 
-        while (statement.step())
-          rows.push(
-            Array.from({ length: statement.columnCount }, (_unused, column) =>
-              capi.sqlite3_column_type(statement, column) === capi.SQLITE_INTEGER
-                ? capi.sqlite3_column_int64(statement, column)
-                : statement.get(column)
-            )
-          );
-
-        return rows;
-      } finally {
-        statement.reset(true);
-      }
+      return value instanceof ArrayBuffer || value instanceof Int8Array
+        ? new Uint8Array(value)
+        : value;
     });
   }
 }
