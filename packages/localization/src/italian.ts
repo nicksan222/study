@@ -814,6 +814,10 @@ export const italian = Object.freeze({
     'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per continuare a caricare.',
   StorageTursoUploadFailed:
     'Il caricamento non è stato completato e quelli precedenti restano invariati. Controlla la connessione e riprova.',
+  StorageTursoConflictTitle: 'Sostituire il caricamento su Turso?',
+  StorageTursoConflictWarning:
+    'Il database Turso contiene un caricamento che questo browser non ha ancora scaricato, probabilmente fatto da un altro dispositivo. Caricando ora lo sostituisci con questa libreria. Per conservarlo, annulla e scaricalo prima.',
+  StorageTursoConflictReplace: 'Carica e sostituisci',
   StorageTursoDownloadTitle: 'Scarica da Turso',
   StorageTursoDownloadDescription:
     'Sostituisci questa libreria con l’ultimo caricamento sul database, ad esempio quello fatto da un altro dispositivo.',

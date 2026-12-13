@@ -8,6 +8,7 @@ const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** A statement argument in Hrana's JSON encoding; blobs travel as base64. */
 export type TursoValue =
+  | { type: 'null' }
   | { type: 'text' | 'integer'; value: string }
   | { type: 'blob'; base64: string };
 

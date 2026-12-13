@@ -12,6 +12,7 @@ import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
+import type { TursoUpload } from './entities/storage-settings.entity.ts';
 import { SettingsController } from './settings.controller.ts';
 import { downloadTursoSnapshot } from './support/turso-snapshot.ts';
 
@@ -191,10 +192,55 @@ describe('connecting a Turso database over oRPC', () => {
   });
 });
 
+const token = 'fixture-turso-token';
+
+const url = 'https://study-org.turso.io';
+
+/** Device A uploads a library with a sentinel subject to a fake Turso database. */
+async function uploadedRemote() {
+  const turso = await createFakeTurso(token);
+  await using first = await createTestApp({
+    fetch: (input, init) => turso.handle(new Request(input, init))
+  });
+
+  await first.client.settings.connectTurso({ url, token });
+  await first.client.projects.create({ name: 'Uploaded sentinel' });
+  first
+    .get(DatabaseService)
+    .transaction([], (tx) =>
+      tx.orm.run(
+        sql`INSERT INTO preferences (scope, key, value) VALUES ('padding', 'fill', json_quote(hex(randomblob(400000))))`
+      )
+    );
+
+  return { turso, upload: await first.client.settings.uploadToTurso({}) };
+}
+
+type FakeTurso = Awaited<ReturnType<typeof createFakeTurso>>;
+
+/** Device B, connected to the same database, with a library of its own. */
+async function secondDevice(turso: FakeTurso, fetch?: Fetch) {
+  const app = await createTestApp({
+    fetch: fetch ?? ((input, init) => turso.handle(new Request(input, init)))
+  });
+
+  await app.client.settings.connectTurso({ url, token });
+  await app.client.projects.create({ name: 'Replaced sentinel' });
+
+  return app;
+}
+
+const subjects = async (app: TestApp) =>
+  (await app.client.projects.list({ limit: 10 })).items.map((project) => project.name);
+
+/** This device still holds its own library and connection, with nothing staged. */
+async function unchanged(app: TestApp) {
+  expect(await subjects(app)).toEqual(['Replaced sentinel']);
+  expect(await app.client.settings.storageSettings({})).toStrictEqual({ mode: 'turso', url });
+}
+
 describe('uploading the library to a Turso database over oRPC', () => {
-  const token = 'fixture-turso-token';
   const apiKey = 'fixture-provider-key';
-  const url = 'https://study-org.turso.io';
   const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
   const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
 
@@ -255,7 +301,7 @@ describe('uploading the library to a Turso database over oRPC', () => {
     const before = library.turso.snapshot();
 
     // The tables and the first chunk arrive, then the connection drops.
-    library.turso.failFrom(library.turso.pipelines + 3);
+    library.turso.failFrom(library.turso.pipelines + 4);
     await expect(client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'transient' });
 
     const after = library.turso.snapshot();
@@ -297,50 +343,6 @@ describe('uploading the library to a Turso database over oRPC', () => {
 });
 
 describe('downloading the library from a Turso database over oRPC', () => {
-  const token = 'fixture-turso-token';
-  const url = 'https://study-org.turso.io';
-
-  /** Device A uploads a library with a sentinel subject to a fake Turso database. */
-  async function uploadedRemote() {
-    const turso = await createFakeTurso(token);
-    await using first = await createTestApp({
-      fetch: (input, init) => turso.handle(new Request(input, init))
-    });
-
-    await first.client.settings.connectTurso({ url, token });
-    await first.client.projects.create({ name: 'Uploaded sentinel' });
-    first
-      .get(DatabaseService)
-      .transaction([], (tx) =>
-        tx.orm.run(
-          sql`INSERT INTO preferences (scope, key, value) VALUES ('padding', 'fill', json_quote(hex(randomblob(400000))))`
-        )
-      );
-
-    return { turso, upload: await first.client.settings.uploadToTurso({}) };
-  }
-
-  /** Device B, connected to the same database, with a library of its own. */
-  async function secondDevice(turso: Awaited<ReturnType<typeof createFakeTurso>>, fetch?: Fetch) {
-    const app = await createTestApp({
-      fetch: fetch ?? ((input, init) => turso.handle(new Request(input, init)))
-    });
-
-    await app.client.settings.connectTurso({ url, token });
-    await app.client.projects.create({ name: 'Replaced sentinel' });
-
-    return app;
-  }
-
-  const subjects = async (app: TestApp) =>
-    (await app.client.projects.list({ limit: 10 })).items.map((project) => project.name);
-
-  /** This device still holds its own library and connection, with nothing staged. */
-  async function unchanged(app: TestApp) {
-    expect(await subjects(app)).toEqual(['Replaced sentinel']);
-    expect(await app.client.settings.storageSettings({})).toStrictEqual({ mode: 'turso', url });
-  }
-
   test('downloads the uploaded library intact, with the revision this device records', async () => {
     const { turso, upload } = await uploadedRemote();
     const fetch: Fetch = (input, init) => turso.handle(new Request(input, init));
@@ -455,4 +457,124 @@ describe('downloading the library from a Turso database over oRPC', () => {
       kind: 'config'
     });
   });
+});
+
+describe('uploading over a library this device has not downloaded', () => {
+  const chunkWrite = 'INSERT INTO study_snapshot_chunk';
+
+  /** Records the remote's upload as this device's own, as a downloaded library starts. */
+  function recordDownload(app: TestApp, upload: TursoUpload) {
+    app
+      .get(DatabaseService)
+      .transaction([], (tx) =>
+        tx.orm.run(
+          sql`INSERT OR REPLACE INTO preferences (scope, key, value) VALUES ('storage', 'lastUpload', ${JSON.stringify(upload)})`
+        )
+      );
+  }
+
+  /** Another device's upload completes: its library becomes current under a new revision. */
+  function anotherUpload(turso: FakeTurso) {
+    const revision = crypto.randomUUID();
+
+    turso.run(
+      `INSERT INTO study_snapshot_chunk SELECT '${revision}', position, data FROM study_snapshot_chunk WHERE revision = (SELECT revision FROM study_snapshot WHERE id = 1)`
+    );
+    turso.run(`UPDATE study_snapshot SET revision = '${revision}'`);
+
+    return revision;
+  }
+
+  const remoteSubjects = async (turso: FakeTurso) =>
+    (await readDatabaseImage(turso.snapshot()!.image)).projects;
+
+  test('fails as a conflict before sending any chunk, keeping the other upload', async () => {
+    const { turso, upload } = await uploadedRemote();
+    const bodies: string[] = [];
+    await using second = await secondDevice(turso, (input, init) => {
+      bodies.push(String(init?.body));
+
+      return turso.handle(new Request(input, init));
+    });
+    const before = turso.snapshot();
+
+    await expect(second.client.settings.uploadToTurso({})).rejects.toMatchObject({
+      kind: 'invalid_input',
+      reason: 'turso.upload_conflict'
+    });
+    expect(bodies.filter((body) => body.includes(chunkWrite))).toEqual([]);
+    expect(turso.snapshot()).toMatchObject({
+      revision: upload.revision,
+      sha256: before?.sha256,
+      storedChunks: before?.storedChunks
+    });
+    expect(await remoteSubjects(turso)).toEqual(['Uploaded sentinel']);
+    await unchanged(second);
+  });
+
+  test('replaces the other upload once overwriting is confirmed', async () => {
+    const { turso } = await uploadedRemote();
+    await using second = await secondDevice(turso);
+    const upload = await second.client.settings.uploadToTurso({ overwrite: true });
+
+    expect(turso.snapshot()).toMatchObject({ revision: upload.revision });
+    expect(await remoteSubjects(turso)).toEqual(['Replaced sentinel']);
+    expect(await second.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url,
+      lastUpload: upload
+    });
+  });
+
+  test('a device that downloaded the current upload replaces it without a conflict', async () => {
+    const { turso, upload } = await uploadedRemote();
+    await using second = await secondDevice(turso);
+
+    recordDownload(second, upload);
+    const next = await second.client.settings.uploadToTurso({});
+
+    expect(turso.snapshot()).toMatchObject({ revision: next.revision });
+    expect(await remoteSubjects(turso)).toEqual(['Replaced sentinel']);
+  });
+
+  test('tables left by an unfinished first upload hold no upload to conflict with', async () => {
+    const turso = await createFakeTurso(token);
+    await using second = await secondDevice(turso);
+
+    turso.run(
+      'CREATE TABLE study_snapshot (id INTEGER PRIMARY KEY, revision TEXT, bytes INTEGER, sha256 TEXT, chunks INTEGER, created_at_ms INTEGER)'
+    );
+    const upload = await second.client.settings.uploadToTurso({});
+
+    expect(turso.snapshot()).toMatchObject({ revision: upload.revision });
+  });
+
+  test.each([false, true])(
+    'another upload completing first fails the switch and stays current (overwrite: %s)',
+    async (overwrite) => {
+      const { turso, upload } = await uploadedRemote();
+      let other: string | undefined;
+      await using second = await secondDevice(turso, (input, init) => {
+        // The other device finishes after this upload read the revision and began sending chunks.
+        if (!other && String(init?.body).includes(chunkWrite)) other = anotherUpload(turso);
+
+        return turso.handle(new Request(input, init));
+      });
+
+      if (!overwrite) recordDownload(second, upload);
+
+      await expect(second.client.settings.uploadToTurso({ overwrite })).rejects.toMatchObject({
+        kind: 'transient'
+      });
+      expect(other).toBeDefined();
+      expect(turso.snapshot()).toMatchObject({ revision: other });
+      expect(turso.snapshot()?.storedChunks).toBe(Number(turso.snapshot()?.chunks));
+      expect(await remoteSubjects(turso)).toEqual(['Uploaded sentinel']);
+      expect(await second.client.settings.storageSettings({})).toStrictEqual({
+        mode: 'turso',
+        url,
+        ...(overwrite ? {} : { lastUpload: upload })
+      });
+    }
+  );
 });

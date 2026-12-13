@@ -45,6 +45,13 @@ export function credentialsRejected(message: string, options?: StudyErrorOptions
   return new StudyError('auth', message, options);
 }
 
+/** The remote holds an upload this device has not downloaded; only a confirmed overwrite replaces it. */
+export function tursoUploadConflict() {
+  return invalidInput('The Turso database holds an upload this device has not downloaded', {
+    reason: 'turso.upload_conflict'
+  });
+}
+
 export function notFound(message: string, options?: StudyErrorOptions) {
   return new StudyError('not_found', message, options);
 }

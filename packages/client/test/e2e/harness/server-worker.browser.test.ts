@@ -409,6 +409,58 @@ test('a second browser downloads the uploaded library and stays connected', asyn
   await uploadNow(second, turso, expect);
 });
 
+test('a second browser confirms before its upload replaces one it has not downloaded', async ({
+  browser,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
+
+  await page.goto(url);
+  await onboard(page, 'Uploaded subject', connectTurso(turso.origin));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openDataSettings(page);
+  await uploadNow(page, turso, expect);
+  const uploaded = turso.snapshot()?.revision;
+
+  await using other = await browser.newContext();
+  const second = await other.newPage();
+
+  await second.goto(url);
+  await connectTurso(turso.origin)(second);
+  await second
+    .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
+    .getByRole('button', { name: copy.OnboardingSkip, exact: true })
+    .click();
+  await openDataSettings(second);
+  const button = second
+    .getByRole('group', { name: copy.StorageTursoUploadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoUploadNow, exact: true });
+  const conflict = second.getByRole('dialog', { name: copy.StorageTursoConflictTitle });
+
+  await button.click();
+  await expect(conflict).toContainText(copy.StorageTursoConflictWarning);
+  await conflict.getByRole('button', { name: copy.Cancel, exact: true }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(second.getByText(copy.StorageTursoUploadFailed)).toHaveCount(0);
+  expect(turso.snapshot()?.revision).toBe(uploaded);
+
+  await second.keyboard.press('Enter');
+  await expect(conflict).toBeVisible();
+  await conflict
+    .getByRole('button', { name: copy.StorageTursoConflictReplace, exact: true })
+    .focus();
+  await second.keyboard.press('Enter');
+  await expect.poll(() => turso.snapshot()?.revision).not.toBe(uploaded);
+  await expect(conflict).toHaveCount(0);
+  await expect(
+    second.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
+  ).toBeVisible();
+});
+
 /** Expects `kept` among the subjects and `replaced` gone. */
 async function expectOnlySubject(
   page: Page,

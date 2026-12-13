@@ -11,3 +11,8 @@ export const connectTursoSchema = z.object({
 });
 
 export type ConnectTurso = z.infer<typeof connectTursoSchema>;
+
+/** `overwrite` confirms replacing an upload this device has not downloaded. */
+export const uploadToTursoSchema = z.object({ overwrite: z.boolean().optional() });
+
+export type UploadToTurso = z.infer<typeof uploadToTursoSchema>;

@@ -7,6 +7,11 @@ import {
   DangerDialog,
   DangerDialogContext,
   DataManagement,
+  Dialog,
+  DialogDismissButton,
+  DialogFooter,
+  DialogHeading,
+  DialogPopup,
   downloadFile,
   ErrorState,
   IconButton,
@@ -24,7 +29,7 @@ import {
   useTursoDownload,
   useTursoUpload
 } from '#client/lib/storage-mode.queries.ts';
-import type { TursoDownloadModel } from '#client/lib/storage-mode.queries.ts';
+import type { TursoDownloadModel, TursoUploadModel } from '#client/lib/storage-mode.queries.ts';
 
 import { useDataSettings } from './data-owner.queries';
 
@@ -118,6 +123,7 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
         </Settings.Row>
         <TursoDownloadRow download={download} />
       </Settings.Group>
+      <TursoConflictDialog turso={turso} />
       {last && (
         <Settings.Feedback role="status">
           {t('StorageTursoUploaded', { time: date(last.uploadedAtMs / 1000) })}
@@ -128,6 +134,33 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
         <ErrorState title={t('ErrorStateTitle')} description={t(download.failure)} />
       )}
     </>
+  );
+}
+
+/** The database holds an upload this browser has not downloaded; replacing it needs a confirmation. */
+function TursoConflictDialog({ turso }: { turso: TursoUploadModel }) {
+  const { t } = useI18n();
+
+  return (
+    <Dialog
+      open={turso.conflict}
+      onOpenChange={(open) => {
+        if (!open) turso.dismiss();
+      }}
+    >
+      <DialogPopup closeLabel={t('Close')}>
+        <DialogHeading
+          title={t('StorageTursoConflictTitle')}
+          description={t('StorageTursoConflictWarning')}
+        />
+        <DialogFooter>
+          <DialogDismissButton label={t('Cancel')} />
+          <Button variant="destructive" onClick={() => turso.upload(true)}>
+            {t('StorageTursoConflictReplace')}
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
   );
 }
 

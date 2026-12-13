@@ -791,6 +791,10 @@ export const english = Object.freeze({
     'Turso rejected the saved token. Create a new token for this database to keep uploading.',
   StorageTursoUploadFailed:
     'The upload didn’t finish, and any earlier upload is unchanged. Check your connection and try again.',
+  StorageTursoConflictTitle: 'Replace the upload in Turso?',
+  StorageTursoConflictWarning:
+    'Your Turso database holds an upload this browser hasn’t downloaded, probably made on another device. Uploading now replaces it with this library. To keep it, cancel and download it first.',
+  StorageTursoConflictReplace: 'Upload and replace',
   StorageTursoDownloadTitle: 'Download from Turso',
   StorageTursoDownloadDescription:
     'Replace this library with the last upload to your database, such as one made on another device.',

@@ -4,7 +4,11 @@ import type { ContractImplementation } from '#core/rpc/contract.decorator';
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
 import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
-import type { ConnectTurso, SaveStorageSettings } from './dto/save-storage-settings.dto.ts';
+import type {
+  ConnectTurso,
+  SaveStorageSettings,
+  UploadToTurso
+} from './dto/save-storage-settings.dto.ts';
 import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
 import type { AgentRules } from './entities/agent-rules.entity.ts';
 import type { AppSettings } from './entities/app-settings.entity.ts';
@@ -136,8 +140,8 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.connectTurso(input);
   }
 
-  uploadToTurso() {
-    return this.settings.uploadToTurso();
+  uploadToTurso(input: UploadToTurso) {
+    return this.settings.uploadToTurso(input);
   }
 
   downloadFromTurso() {

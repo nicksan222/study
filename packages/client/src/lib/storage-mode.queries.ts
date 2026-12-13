@@ -48,21 +48,32 @@ export function useStorageChoice() {
 
 export type StorageChoiceModel = ReturnType<typeof useStorageChoice>;
 
-/** Manual upload of the whole library to the connected Turso database. */
+function uploadFailure(error: unknown) {
+  const { kind, reason } = toStudyError(error);
+
+  if (reason === 'turso.upload_conflict') return 'conflict' as const;
+
+  return kind === 'auth'
+    ? ('StorageTursoUploadRejected' as const)
+    : ('StorageTursoUploadFailed' as const);
+}
+
+/** Manual upload of the whole library; replacing an unseen upload waits for confirmation. */
 export function useTursoUpload() {
   const upload = useMutation(orpc.settings.uploadToTurso.mutationOptions());
+  const failure = upload.isError ? uploadFailure(upload.error) : undefined;
 
   return {
     pending: upload.isPending,
     uploaded: upload.data,
-    failure: upload.isError
-      ? toStudyError(upload.error).kind === 'auth'
-        ? ('StorageTursoUploadRejected' as const)
-        : ('StorageTursoUploadFailed' as const)
-      : undefined,
-    upload: () => upload.mutate({})
+    conflict: failure === 'conflict',
+    failure: failure === 'conflict' ? undefined : failure,
+    upload: (overwrite = false) => upload.mutate(overwrite ? { overwrite } : {}),
+    dismiss: () => upload.reset()
   };
 }
+
+export type TursoUploadModel = ReturnType<typeof useTursoUpload>;
 
 function downloadFailure(error: unknown) {
   const { kind } = toStudyError(error);

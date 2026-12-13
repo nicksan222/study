@@ -192,6 +192,56 @@ test('uploads the library to the connected Turso database and reports each outco
   }
 });
 
+test('asks before replacing an upload this browser has not downloaded', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  const conflict = new StudyError('invalid_input', 'Unseen upload', {
+    reason: 'turso.upload_conflict'
+  });
+  const upload = vi
+    .fn()
+    .mockRejectedValueOnce(conflict)
+    .mockRejectedValueOnce(conflict)
+    .mockResolvedValue({
+      revision: '33333333-3333-4333-8333-333333333333',
+      uploadedAtMs: 2_000_000
+    });
+  const rpc = rpcTestTransport((tag, input) =>
+    tag === 'settings.uploadToTurso' ? upload(input) : Promise.reject(new Error(tag))
+  );
+  const press = async () => {
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'StorageTursoUploadTitle' })).getByRole('button', {
+        name: 'StorageTursoUploadNow'
+      })
+    );
+
+    return screen.findByRole('dialog', { name: 'StorageTursoConflictTitle' });
+  };
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    const dialog = await press();
+
+    expect(dialog).toHaveTextContent('StorageTursoConflictWarning');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText('ErrorStateTitle')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    fireEvent.click(
+      within(await press()).getByRole('button', { name: 'StorageTursoConflictReplace' })
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('StorageTursoUploaded date:2000')
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(upload.mock.calls).toEqual([[{}], [{}], [{ overwrite: true }]]);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
 test('replaces the library with the Turso snapshot once confirmed, then reloads on it', async ({
   expect
 }) => {
