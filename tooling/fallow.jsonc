@@ -308,12 +308,22 @@
       },
       "entryPoints": [
         "packages/server/web/runtime/bun.ts",
-        "packages/server/web/runtime/globals.ts"
+        "packages/server/web/runtime/globals.ts",
+        "packages/server/web/runtime/async-hooks.ts",
+        "packages/server/web/runtime/timers-promises.ts"
       ],
       "usedExports": [
         {
           "pattern": "packages/server/web/runtime/bun.ts",
           "exports": ["CryptoHasher", "$", "listen"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/async-hooks.ts",
+          "exports": ["AsyncLocalStorage", "AsyncResource"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/timers-promises.ts",
+          "exports": ["setTimeout", "setImmediate"]
         },
         {
           "pattern": "packages/server/web/runtime/globals.ts",
