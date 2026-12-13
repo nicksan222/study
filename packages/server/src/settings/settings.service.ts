@@ -40,7 +40,7 @@ import { defaultQuizSettings, quizSettingsSchema } from './entities/quiz-setting
 import type { QuizSettings } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
 import type { ReviewSettings } from './entities/review-settings.entity.ts';
-import { storageSettingsSchema } from './entities/storage-settings.entity.ts';
+import { storageSettingsSchema, tursoUploadSchema } from './entities/storage-settings.entity.ts';
 import type { StorageSettings, TursoUpload } from './entities/storage-settings.entity.ts';
 import type { UsageReport } from './entities/usage-report.entity.ts';
 import { defaultVoiceSettings, voiceSettingsSchema } from './entities/voice-settings.entity.ts';
@@ -64,6 +64,9 @@ const changes = ['settings'] as const;
 const saved: Saved = {};
 
 const tursoTokenSchema = z.object({ token: z.string().min(1) });
+
+/** The upload this device last began to publish, kept until it is recorded or replaced. */
+const pendingTursoUploadSchema = z.object({ pendingUpload: tursoUploadSchema });
 
 function appSettingsFrom(values: Record<string, unknown>): AppSettings {
   return {
@@ -244,7 +247,8 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
 
   /**
    * Saves a Turso database only after its credentials answered a query; the token stays private.
-   * Reconnecting to the same database keeps its last upload, which describes no other database.
+   * Reconnecting to the same database keeps its last upload and the one being published, which
+   * describe no other database.
    */
   async connectTurso(input: ConnectTurso): Promise<Saved> {
     const { url, token } = parseSetting(connectTursoSchema, input, 'Invalid Turso connection');
@@ -261,7 +265,9 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
         url: origin,
         lastUpload: same ? current.lastUpload : undefined
       });
-      this.repository.replace(tx, 'private.turso', { token });
+
+      if (same) this.repository.patch(tx, 'private.turso', { token });
+      else this.repository.replace(tx, 'private.turso', { token });
     });
   }
 
@@ -274,9 +280,30 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     );
   }
 
+  /**
+   * Records, privately, an upload about to become the connected database's snapshot, so this
+   * device still knows it as its own if the reply is lost. A previous such upload that is the
+   * snapshot it replaces is this device's last upload, and is recorded as one first.
+   */
+  beginTursoUpload(upload: TursoUpload, replaced: string | null): void {
+    this.write((tx) => {
+      const pending = this.pendingTursoUpload(tx);
+
+      if (pending && pending.revision === replaced)
+        this.repository.patch(tx, 'storage', { lastUpload: pending });
+
+      this.repository.patch(tx, 'private.turso', { pendingUpload: upload });
+    });
+  }
+
   /** Records the snapshot the connected Turso database received last. */
   recordTursoUpload(upload: TursoUpload): void {
-    this.write((tx) => this.repository.patch(tx, 'storage', { lastUpload: upload }));
+    this.write((tx) => {
+      const { token } = this.repository.preference(tx, 'private.turso');
+
+      this.repository.patch(tx, 'storage', { lastUpload: upload });
+      this.repository.replace(tx, 'private.turso', { token });
+    });
   }
 
   /**
@@ -299,11 +326,15 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     });
   }
 
-  /** The connected database and this device's last upload to it; fails as config without one. */
+  /**
+   * The connected database and the revisions this device knows as its own there: its last upload
+   * and one it began to publish without recording. Fails as config without a database.
+   */
   connectedTurso() {
-    const { storage, credentials } = this.database.read((tx) => ({
+    const { storage, credentials, pending } = this.database.read((tx) => ({
       storage: this.stored(tx, 'storage', storageSettingsSchema, { mode: null }),
-      credentials: tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso'))
+      credentials: tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso')),
+      pending: this.pendingTursoUpload(tx)
     }));
 
     if (storage.mode !== 'turso' || !credentials.success)
@@ -311,8 +342,13 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
 
     return {
       remote: { fetch: this.http.fetch, origin: storage.url, token: credentials.data.token },
-      lastUpload: storage.lastUpload
+      own: [storage.lastUpload?.revision, pending?.revision]
     };
+  }
+
+  private pendingTursoUpload(tx: Transaction): TursoUpload | undefined {
+    return pendingTursoUploadSchema.safeParse(this.repository.preference(tx, 'private.turso')).data
+      ?.pendingUpload;
   }
 
   validateBackup(tx: Transaction): boolean {

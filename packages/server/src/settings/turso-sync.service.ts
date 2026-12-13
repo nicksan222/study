@@ -172,21 +172,20 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
     this.setStatus('uploading');
 
     try {
-      const { remote, lastUpload } = this.settings.connectedTurso();
+      const { remote, own } = this.settings.connectedTurso();
       const upload = await uploadTursoSnapshot(
         remote,
         await this.backups.export(),
         this.clock.now(),
-        { seen: lastUpload?.revision, overwrite }
+        {
+          seen: own,
+          overwrite,
+          publishing: (next, replaced) =>
+            this.quietly(() => this.settings.beginTursoUpload(next, replaced))
+        }
       );
 
-      this.recording = true;
-
-      try {
-        this.settings.recordTursoUpload(upload);
-      } finally {
-        this.recording = false;
-      }
+      this.quietly(() => this.settings.recordTursoUpload(upload));
 
       this.setStatus('idle');
 
@@ -197,6 +196,17 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
       this.setStatus(conflict ? 'conflict' : 'failed');
 
       throw error;
+    }
+  }
+
+  /** Writes upload bookkeeping, whose change hint is not a library change to upload. */
+  private quietly(record: () => void): void {
+    this.recording = true;
+
+    try {
+      record();
+    } finally {
+      this.recording = false;
     }
   }
 

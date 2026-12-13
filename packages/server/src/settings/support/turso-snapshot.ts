@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
+import type { TursoUpload } from '../entities/storage-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { queryTurso, runTursoPipeline } from './turso-database.ts';
 import type { TursoRemote, TursoStatement } from './turso-database.ts';
@@ -85,22 +86,29 @@ async function currentRevision(remote: TursoRemote) {
   return revision;
 }
 
+type UploadOptions = {
+  seen: (string | undefined)[];
+  overwrite?: boolean;
+  publishing: (upload: TursoUpload, replaced: string | null) => void;
+};
+
 /**
  * Uploads a library image as a new revision of chunks, then points `study_snapshot` at it and
  * removes older chunks. Each step is one atomic statement on the remote, so an upload that
  * stops anywhere leaves the previous complete revision current.
  *
- * A current revision other than `seen`, the one this device last uploaded or downloaded, fails
- * as a conflict before any chunk is sent, unless `overwrite` confirms replacing it. Either way
- * the pointer moves only from the revision read here, so an upload that completes meanwhile
- * stays current.
+ * A current revision outside `seen`, the revisions this device knows as its own, fails as a
+ * conflict before any chunk is sent, unless `overwrite` confirms replacing it. Either way the
+ * pointer moves only from the revision read here, so an upload that completes meanwhile stays
+ * current. `publishing` runs just before the pointer moves, with the upload and the revision it
+ * replaces, so a reply lost after the move can still be recognised.
  */
 export async function uploadTursoSnapshot(
   remote: TursoRemote,
   image: Uint8Array<ArrayBuffer>,
   createdAtMs: number,
-  { seen, overwrite = false }: { seen?: string; overwrite?: boolean }
-) {
+  { seen, overwrite = false, publishing }: UploadOptions
+): Promise<TursoUpload> {
   const revision = crypto.randomUUID();
   const sha256 = await sha256Hex(image);
   const chunks = Math.max(1, Math.ceil(image.length / CHUNK_BYTES));
@@ -108,7 +116,7 @@ export async function uploadTursoSnapshot(
   await runTursoPipeline(remote, schema);
   const expected = await currentRevision(remote);
 
-  if (expected !== null && expected !== seen && !overwrite)
+  if (expected !== null && !seen.includes(expected) && !overwrite)
     throw featureErrors.tursoUploadConflict();
 
   for (let position = 0; position < chunks; position++) {
@@ -122,6 +130,9 @@ export async function uploadTursoSnapshot(
     ]);
   }
 
+  const upload = { revision, uploadedAtMs: createdAtMs };
+
+  publishing(upload, expected);
   const [switched] = await runTursoPipeline(remote, [
     {
       sql: switchCurrent,
@@ -142,7 +153,7 @@ export async function uploadTursoSnapshot(
   if (switched !== 1)
     throw featureErrors.temporarilyUnavailable('Turso snapshot changed during the upload');
 
-  return { revision, uploadedAtMs: createdAtMs };
+  return upload;
 }
 
 /** The current snapshot's row; `not_found` when no upload has completed. */

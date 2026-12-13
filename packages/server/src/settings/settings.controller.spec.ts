@@ -578,6 +578,106 @@ describe('uploading over a library this device has not downloaded', () => {
       });
     }
   );
+
+  describe('after this device published an upload it never recorded', () => {
+    const pointerSwitch = 'INSERT INTO study_snapshot (id';
+
+    /**
+     * A connected library whose pointer switches can fail: `lost` applies the switch and then
+     * drops the reply, as a closed app or a lost connection would; `unsent` drops the request.
+     */
+    async function faultyLibrary(turso: FakeTurso) {
+      const fault: { next?: 'lost' | 'unsent' } = {};
+      const app = await createTestApp({
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          const failing = fault.next && String(init?.body).includes(pointerSwitch);
+          const kind = fault.next;
+
+          if (failing) delete fault.next;
+
+          if (failing && kind === 'unsent') return new Response(null, { status: 503 });
+
+          const response = await turso.handle(request);
+
+          return failing ? new Response(null, { status: 503 }) : response;
+        }
+      });
+
+      await app.client.settings.connectTurso({ url, token });
+
+      /** Uploads with the next pointer switch failing as `kind`; resolves once it has failed. */
+      const failUpload = async (kind: 'lost' | 'unsent') => {
+        fault.next = kind;
+        await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({
+          kind: 'transient'
+        });
+      };
+
+      return { app, failUpload, [Symbol.asyncDispose]: () => app.close() };
+    }
+
+    test('the next upload replaces it without a conflict', async () => {
+      const turso = await createFakeTurso(token);
+      await using library = await faultyLibrary(turso);
+      const { app } = library;
+      const first = await app.client.settings.uploadToTurso({});
+
+      await app.client.projects.create({ name: 'Published unrecorded' });
+      await library.failUpload('lost');
+      expect(turso.snapshot()?.revision).not.toBe(first.revision);
+      expect(await remoteSubjects(turso)).toEqual(['Published unrecorded']);
+      expect(await app.client.settings.storageSettings({})).toMatchObject({ lastUpload: first });
+
+      const next = await app.client.settings.uploadToTurso({});
+
+      expect(turso.snapshot()?.revision).toBe(next.revision);
+      expect(await app.client.settings.storageSettings({})).toStrictEqual({
+        mode: 'turso',
+        url,
+        lastUpload: next
+      });
+    });
+
+    test('another device uploading over it still conflicts', async () => {
+      const turso = await createFakeTurso(token);
+      await using library = await faultyLibrary(turso);
+      const { app } = library;
+      const first = await app.client.settings.uploadToTurso({});
+
+      await library.failUpload('lost');
+      const other = anotherUpload(turso);
+
+      await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({
+        reason: 'turso.upload_conflict'
+      });
+      expect(turso.snapshot()?.revision).toBe(other);
+      expect(await app.client.settings.storageSettings({})).toMatchObject({ lastUpload: first });
+    });
+
+    test.each([false, true])(
+      'an upload whose switch never arrived leaves the current one recognised (after a lost reply: %s)',
+      async (lostBefore) => {
+        const turso = await createFakeTurso(token);
+        await using library = await faultyLibrary(turso);
+        const { app } = library;
+
+        await app.client.settings.uploadToTurso({});
+
+        if (lostBefore) await library.failUpload('lost');
+
+        const current = turso.snapshot()?.revision;
+
+        await library.failUpload('unsent');
+        expect(turso.snapshot()?.revision).toBe(current);
+
+        const next = await app.client.settings.uploadToTurso({});
+
+        expect(turso.snapshot()?.revision).toBe(next.revision);
+        expect(await app.client.settings.storageSettings({})).toMatchObject({ lastUpload: next });
+      }
+    );
+  });
 });
 
 describe('uploading automatically after the library changes', () => {
