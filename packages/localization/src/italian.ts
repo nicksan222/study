@@ -779,6 +779,31 @@ export const italian = Object.freeze({
   DataRestoreConfirmationWord: 'ripristina',
   DataRestoreConfirmationInstruction:
     'Digita {word} per sostituire tutto il materiale con questo backup.',
+  TursoSync: 'Sincronizzazione Turso',
+  TursoStatusError: 'Impossibile caricare le impostazioni di sincronizzazione.',
+  TursoUnavailable:
+    'Questa libreria non ha una cronologia di sincronizzazione. Puoi continuare a usarla in locale.',
+  TursoPlatformKey: 'Token API della piattaforma Turso',
+  TursoConnectDescription:
+    'Sincronizza {database} in automatico. Puoi continuare a lavorare offline. Study salva solo un token del database su questo dispositivo.',
+  TursoConfirmDescription:
+    'Questo database esiste già. La sincronizzazione unirà i suoi contenuti alla libreria locale.',
+  TursoConnect: 'Connetti',
+  TursoConfirm: 'Sincronizza librerie',
+  TursoConnecting: 'Connessione…',
+  TursoDisconnect: 'Disconnetti',
+  TursoDisconnectError: 'Impossibile disconnettersi. Riprova.',
+  TursoConnected:
+    'Sincronizzazione automatica attiva. La disconnessione conserva entrambe le copie.',
+  TursoSyncing: 'Sincronizzazione in corso…',
+  TursoPaused:
+    'Sincronizzazione sospesa. Study non ha potuto confermare un caricamento. Le modifiche restano su questo dispositivo. Crea un backup prima del recupero.',
+  TursoInvalidReplica:
+    'Study ha interrotto la sincronizzazione perché la libreria scaricata non ha superato i controlli.',
+  TursoRetrying:
+    'Sincronizzazione non riuscita. Le modifiche sono salvate in locale. Study riproverà in automatico.',
+  TursoConnectError:
+    'Connessione non riuscita. Controlla il token e la rete. Study richiede una sola organizzazione Turso con un gruppo predefinito.',
   DataSettingsTitle: 'Dati e backup',
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',

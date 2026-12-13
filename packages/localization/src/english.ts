@@ -756,6 +756,27 @@ export const english = Object.freeze({
   AiSettingsRecommendedModel: '{model} · Recommended',
   DataRestoreConfirmationWord: 'restore',
   DataRestoreConfirmationInstruction: 'Type {word} to replace all study material with this backup.',
+  TursoSync: 'Turso sync',
+  TursoStatusError: 'Couldn’t load sync settings.',
+  TursoUnavailable: 'This library has no sync history. You can keep using it locally.',
+  TursoPlatformKey: 'Turso platform API token',
+  TursoConnectDescription:
+    'Sync {database} automatically. You can keep editing offline. Study saves only a database token on this device.',
+  TursoConfirmDescription:
+    'This database already exists. Syncing will combine its contents with your local library.',
+  TursoConnect: 'Connect',
+  TursoConfirm: 'Sync libraries',
+  TursoConnecting: 'Connecting…',
+  TursoDisconnect: 'Disconnect',
+  TursoDisconnectError: 'Couldn’t disconnect. Try again.',
+  TursoConnected: 'Automatic sync is on. Disconnecting keeps both copies.',
+  TursoSyncing: 'Syncing changes…',
+  TursoPaused:
+    'Sync paused because Study couldn’t confirm an upload. Changes stay on this device. Make a backup before recovery.',
+  TursoInvalidReplica: 'Study stopped sync because the downloaded library failed validation.',
+  TursoRetrying: 'Sync failed. Your edits are saved locally. Study will try again automatically.',
+  TursoConnectError:
+    'Couldn’t connect. Check your token and network. Study needs one Turso organization with a default group.',
   DataSettingsTitle: 'Data & backups',
   DataSettingsDescription:
     'Keep a local backup of your study material. Download a copy to store it somewhere safe.',
