@@ -7,7 +7,6 @@ import {
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as StorageModeModule from '#client/lib/storage-mode.queries.ts';
 import type * as BackupQueriesModule from '#client/pages/settings/data/data-owner.queries.ts';
@@ -136,7 +135,7 @@ test.beforeEach(() => vi.clearAllMocks());
 
 test('explains unavailable backups without reading backup state', ({ expect }) => {
   vi.stubEnv('MODE', 'worker');
-  render(<DataSettings />);
+  render(<DataSettings />, { wrapper: rpcTestTransport(() => Promise.resolve()).wrapper });
   expect(screen.getByRole('heading', { name: 'DataSettingsTitle' })).toBeVisible();
   expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
   expect(screen.getByRole('group', { name: 'StorageModeTitle' })).toHaveTextContent('StorageLocal');
@@ -347,14 +346,135 @@ test('replaces the library with the Turso snapshot once confirmed, then reloads 
   }
 });
 
-test('reports a failed library export where backups are unavailable', async ({ expect }) => {
+/** Open a Turso connection form from its settings row, enter a token and save it. */
+async function saveConnection(row: string, button: string, token: string) {
+  fireEvent.click(
+    within(screen.getByRole('group', { name: row })).getByRole('button', { name: button })
+  );
+  const dialog = await screen.findByRole('dialog', { name: row });
+
+  fireEvent.change(within(dialog).getByLabelText('StorageTursoToken'), {
+    target: { value: token }
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+  return dialog;
+}
+
+test('connects a library kept on this device to Turso from Data settings', async ({ expect }) => {
   vi.stubEnv('MODE', 'worker');
-  const release = configureRpcTransport(
-    rpcTestTransport(() => Promise.reject(new Error('export failed'))).transport
+  const connect = vi
+    .fn()
+    .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
+    .mockResolvedValue({});
+  const rpc = rpcTestTransport((tag, input) =>
+    tag === 'settings.connectTurso' ? connect(input) : Promise.reject(new Error(tag))
   );
 
+  render(<DataSettings />, { wrapper: rpc.wrapper });
+  expect(screen.getByRole('group', { name: 'StorageTurso' })).toHaveTextContent('StorageTursoHelp');
+  fireEvent.click(screen.getByRole('button', { name: 'StorageTursoConnect' }));
+  const dialog = await screen.findByRole('dialog', { name: 'StorageTurso' });
+
+  fireEvent.change(within(dialog).getByLabelText('StorageTursoUrl'), {
+    target: { value: 'libsql://study-org.turso.io' }
+  });
+  fireEvent.change(within(dialog).getByLabelText('StorageTursoToken'), {
+    target: { value: 'bad' }
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByText('StorageTursoRejected')).toBeVisible();
+
+  fireEvent.change(within(dialog).getByLabelText('StorageTursoToken'), {
+    target: { value: 'good' }
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(connect.mock.calls).toEqual([
+    [{ url: 'libsql://study-org.turso.io', token: 'bad' }],
+    [{ url: 'libsql://study-org.turso.io', token: 'good' }]
+  ]);
+});
+
+test('replaces the token of the connected database, keeping its URL', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  const connect = vi.fn().mockResolvedValue({});
+  const rpc = rpcTestTransport((tag, input) => {
+    if (tag === 'settings.tursoSync')
+      return Promise.resolve({ status: 'failed', tokenMissing: true });
+
+    return tag === 'settings.connectTurso' ? connect(input) : Promise.reject(new Error(tag));
+  });
+
   try {
-    render(<DataSettings />);
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    expect(await screen.findByText('StorageTursoTokenMissing')).toBeVisible();
+    expect(screen.queryByText('StorageTursoUploadFailed')).toBeNull();
+
+    const dialog = await saveConnection(
+      'StorageTursoReplaceToken',
+      'StorageTursoReplaceToken',
+      'new'
+    );
+
+    expect(within(dialog).getByLabelText('StorageTursoUrl')).toHaveValue(
+      'https://study-org.turso.io'
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(connect.mock.calls).toEqual([[{ url: 'https://study-org.turso.io', token: 'new' }]]);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
+test('stops syncing with Turso only once confirmed', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  const save = vi
+    .fn()
+    .mockRejectedValueOnce(new StudyError('transient', 'Busy'))
+    .mockResolvedValue({});
+  const rpc = rpcTestTransport((tag, input) =>
+    tag === 'settings.saveStorageSettings' ? save(input) : Promise.reject(new Error(tag))
+  );
+  const open = () => {
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'StorageTursoStop' })).getByRole('button', {
+        name: 'StorageTursoStop'
+      })
+    );
+
+    return screen.findByRole('dialog', { name: 'StorageTursoStopConfirmTitle' });
+  };
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    let dialog = await open();
+
+    expect(dialog).toHaveTextContent('StorageTursoStopWarning');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(save).not.toHaveBeenCalled();
+
+    dialog = await open();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'StorageTursoStop' }));
+    expect(await within(dialog).findByText('StorageChoiceFailed')).toBeVisible();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'StorageTursoStop' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(save.mock.calls).toEqual([[{ mode: 'local' }], [{ mode: 'local' }]]);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
+test('reports a failed library export where backups are unavailable', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  const rpc = rpcTestTransport(() => Promise.reject(new Error('export failed')));
+  const release = rpc.configure();
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
     fireEvent.click(screen.getByRole('button', { name: 'DataExportLibrary' }));
     expect(await screen.findByText('DataExportFailed')).toBeVisible();
     expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
@@ -379,16 +499,15 @@ function chooseLibrary(file: File) {
 test('replaces the library with a confirmed file, then reloads on it', async ({ expect }) => {
   vi.stubEnv('MODE', 'worker');
   const calls: unknown[] = [];
-  const release = configureRpcTransport(
-    rpcTestTransport((tag, input) => {
-      calls.push([tag, input]);
+  const rpc = rpcTestTransport((tag, input) => {
+    calls.push([tag, input]);
 
-      return Promise.resolve();
-    }).transport
-  );
+    return Promise.resolve();
+  });
+  const release = rpc.configure();
 
   try {
-    render(<DataSettings />);
+    render(<DataSettings />, { wrapper: rpc.wrapper });
     chooseLibrary(new File([new Uint8Array([1, 2, 3])], 'library.sqlite'));
     await waitFor(() =>
       expect(navigate.mock.calls).toEqual([
@@ -406,13 +525,14 @@ test('reports an oversized or refused library file and stays on the current one'
 }) => {
   vi.stubEnv('MODE', 'worker');
   const read = vi.fn(() => Promise.reject(new Error('import failed')));
-  const release = configureRpcTransport(rpcTestTransport(read).transport);
+  const rpc = rpcTestTransport(read);
+  const release = rpc.configure();
   const large = new File([], 'large.sqlite');
 
   Object.defineProperty(large, 'size', { value: MAX_BACKUP_BYTES + 1 });
 
   try {
-    render(<DataSettings />);
+    render(<DataSettings />, { wrapper: rpc.wrapper });
     fireEvent.change(screen.getByLabelText('DataImportLibrary', { selector: 'input' }), {
       target: { files: [large] }
     });

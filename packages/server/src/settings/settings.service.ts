@@ -232,13 +232,20 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     );
   }
 
+  /** Keeps the library on this device only: a connected database's token is forgotten, its copy left as it is. */
   saveStorageSettings(input: SaveStorageSettings): Saved {
     const value = parseSetting(saveStorageSettingsSchema, input, 'Invalid settings');
 
-    return this.write((tx) => this.repository.replace(tx, 'storage', value));
+    return this.write((tx) => {
+      this.repository.replace(tx, 'storage', value);
+      this.repository.replace(tx, 'private.turso', {});
+    });
   }
 
-  /** Saves a Turso database only after its credentials answered a query; the token stays private. */
+  /**
+   * Saves a Turso database only after its credentials answered a query; the token stays private.
+   * Reconnecting to the same database keeps its last upload, which describes no other database.
+   */
   async connectTurso(input: ConnectTurso): Promise<Saved> {
     const { url, token } = parseSetting(connectTursoSchema, input, 'Invalid Turso connection');
     const origin = tursoOrigin(url);
@@ -246,9 +253,25 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     await verifyTursoDatabase({ fetch: this.http.fetch, origin, token });
 
     return this.write((tx) => {
-      this.repository.replace(tx, 'storage', { mode: 'turso', url: origin });
+      const current = this.stored(tx, 'storage', storageSettingsSchema, { mode: null });
+      const same = current.mode === 'turso' && current.url === origin;
+
+      this.repository.replace(tx, 'storage', {
+        mode: 'turso',
+        url: origin,
+        lastUpload: same ? current.lastUpload : undefined
+      });
       this.repository.replace(tx, 'private.turso', { token });
     });
+  }
+
+  /** A Turso connection without this device's token, as a connected library's export imports. */
+  tursoTokenMissing(): boolean {
+    return this.database.read(
+      (tx) =>
+        this.stored(tx, 'storage', storageSettingsSchema, { mode: null }).mode === 'turso' &&
+        !tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso')).success
+    );
   }
 
   /** Records the snapshot the connected Turso database received last. */

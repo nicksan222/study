@@ -135,11 +135,11 @@ export class SettingsController implements ContractImplementation<'settings'> {
   }
 
   saveStorageSettings(input: SaveStorageSettings) {
-    return this.settings.saveStorageSettings(input);
+    return this.turso.useLocal(input);
   }
 
   connectTurso(input: ConnectTurso) {
-    return this.settings.connectTurso(input);
+    return this.turso.connect(input);
   }
 
   uploadToTurso(input: UploadToTurso) {

@@ -816,7 +816,7 @@ export const italian = Object.freeze({
   StorageTursoUploadNow: 'Carica ora',
   StorageTursoUploaded: 'Ultimo caricamento: {time}',
   StorageTursoUploadRejected:
-    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per continuare a caricare.',
+    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database, poi usa Sostituisci il token.',
   StorageTursoUploadFailed:
     'Il caricamento non è stato completato e quelli precedenti restano invariati. Controlla la connessione e riprova.',
   StorageTursoConflictTitle: 'Sostituire il caricamento su Turso?',
@@ -832,9 +832,21 @@ export const italian = Object.freeze({
   StorageTursoDownloadEmpty:
     'Su questo database non è ancora stato caricato nulla. Carica prima la libreria dal dispositivo che la contiene.',
   StorageTursoDownloadRejected:
-    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per poter scaricare.',
+    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database, poi usa Sostituisci il token.',
   StorageTursoDownloadFailed:
     'Il download non è stato completato e questa libreria è invariata. Controlla la connessione e riprova.',
+  StorageTursoConnect: 'Collega',
+  StorageTursoReplaceToken: 'Sostituisci il token',
+  StorageTursoReplaceTokenDescription:
+    'Inserisci un nuovo token per questo database o collegane un altro.',
+  StorageTursoTokenMissing:
+    'Questo browser non ha un token per il database Turso, quindi non viene caricato nulla. Usa Sostituisci il token per inserirne uno.',
+  StorageTursoStop: 'Interrompi la sincronizzazione',
+  StorageTursoStopDescription:
+    'Tieni la libreria solo su questo dispositivo. Il database Turso conserva l’ultimo caricamento.',
+  StorageTursoStopConfirmTitle: 'Interrompere la sincronizzazione con Turso?',
+  StorageTursoStopWarning:
+    'Questo browser dimentica il token e smette di caricare. La libreria resta su questo dispositivo e la copia nel database Turso rimane com’è. Puoi ricollegarti da questa pagina.',
   StorageChoiceFailed: 'Non è stato possibile salvare la scelta. Riprova.',
   StorageModeTitle: 'Posizione della libreria',
   DataExportTitle: 'File della libreria',

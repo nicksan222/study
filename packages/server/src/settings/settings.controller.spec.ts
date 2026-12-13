@@ -836,4 +836,149 @@ describe('uploading automatically after the library changes', () => {
     expect(library.widest).toBe(1);
     expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
   });
+
+  /** The stored preference keys of one scope, as written, before any schema reads them. */
+  const storedKeys = (app: TestApp, scope: 'storage' | 'private.turso') =>
+    app
+      .get(DatabaseService)
+      .read((tx) =>
+        tx.orm.all<{ key: string }>(
+          sql`SELECT key FROM preferences WHERE scope = ${scope} ORDER BY key`
+        )
+      )
+      .map((row) => row.key);
+
+  test('stopping sync keeps the library local, forgets the token and cancels a waiting upload', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await app.client.settings.uploadToTurso({});
+    await reaches(app, () => create(app, 'Kept here'), 'pending');
+    const sent = library.bodies.length;
+
+    await reaches(app, () => app.client.settings.saveStorageSettings({ mode: 'local' }), 'idle');
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({ mode: 'local' });
+    expect(storedKeys(app, 'storage')).toEqual(['mode']);
+    expect(storedKeys(app, 'private.turso')).toEqual([]);
+
+    clock.adjust(quietMs * 10);
+    await create(app, 'Still local');
+    clock.adjust(quietMs * 10);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+    await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
+    expect(library.bodies).toHaveLength(sent);
+    expect((await subjects(app)).toSorted()).toEqual(['Kept here', 'Still local']);
+    expect(await remoteSubjects(turso)).toEqual([]);
+  });
+
+  test('stopping sync waits for an upload in flight, which records nothing after it', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'Sending');
+    const held = library.hold();
+
+    clock.adjust(quietMs);
+    await held.reached;
+    const stopped = app.client.settings.saveStorageSettings({ mode: 'local' });
+
+    expect(await app.client.settings.storageSettings({})).toMatchObject({ mode: 'turso' });
+    held.release();
+    await stopped;
+
+    expect(await remoteSubjects(turso)).toEqual(['Sending']);
+    expect(storedKeys(app, 'storage')).toEqual(['mode']);
+    expect(storedKeys(app, 'private.turso')).toEqual([]);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+  });
+
+  test('reconnecting keeps the last upload for the same database and drops it for another', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app } = library;
+    const upload = await app.client.settings.uploadToTurso({});
+
+    await app.client.settings.connectTurso({ url: 'libsql://study-org.turso.io', token });
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url,
+      lastUpload: upload
+    });
+
+    const other = 'https://other-org.turso.io';
+
+    await expect(
+      app.client.settings.connectTurso({ url: other, token: 'rejected' })
+    ).rejects.toMatchObject({ kind: 'auth' });
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url,
+      lastUpload: upload
+    });
+    expect(storedKeys(app, 'private.turso')).toEqual(['token']);
+
+    await app.client.settings.connectTurso({ url: other, token });
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url: other
+    });
+  });
+
+  test('reconnecting retries a failed upload but keeps a conflict paused', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'First');
+    turso.failFrom(turso.pipelines + 2);
+    await reaches(app, () => clock.adjust(quietMs), 'failed');
+    turso.failFrom(Infinity);
+    await app.client.settings.connectTurso({ url, token });
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'pending' });
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect(await remoteSubjects(turso)).toEqual(['First']);
+
+    const { turso: shared } = await uploadedRemote();
+    await using second = await syncedLibrary(shared);
+
+    await create(second.app, 'Replaced sentinel');
+    await reaches(second.app, () => second.clock.adjust(quietMs), 'conflict');
+    await second.app.client.settings.connectTurso({ url, token });
+    expect(await second.app.client.settings.tursoSync({})).toStrictEqual({ status: 'conflict' });
+  });
+
+  test('a connection without a token fails once, sends nothing and asks for a token', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    // An imported export of a connected library keeps the URL but never the token.
+    app
+      .get(DatabaseService)
+      .transaction([], (tx) =>
+        tx.orm.run(sql`DELETE FROM preferences WHERE scope = 'private.turso'`)
+      );
+    const sent = library.bodies.length;
+
+    await create(app, 'Unsent');
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({
+      status: 'pending',
+      tokenMissing: true
+    });
+    await reaches(app, () => clock.adjust(quietMs), 'failed');
+    clock.adjust(quietMs * 10);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({
+      status: 'failed',
+      tokenMissing: true
+    });
+    await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
+    expect(library.bodies).toHaveLength(sent);
+
+    await app.client.settings.connectTurso({ url, token });
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'pending' });
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect(await remoteSubjects(turso)).toEqual(['Unsent']);
+  });
 });

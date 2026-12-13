@@ -27,9 +27,11 @@ export type StorageSettings = z.infer<typeof storageSettingsSchema>;
 /**
  * Automatic uploading in this session: a change waits out a quiet period, then uploads. A
  * conflict pauses it until a confirmed upload or a download; a failure waits for the next change.
+ * `tokenMissing` marks a connection this device holds no token for, until one is entered.
  */
 export const tursoSyncSchema = z.object({
-  status: z.enum(['idle', 'pending', 'uploading', 'conflict', 'failed'])
+  status: z.enum(['idle', 'pending', 'uploading', 'conflict', 'failed']),
+  tokenMissing: z.literal(true).optional()
 });
 
 export type TursoSync = z.infer<typeof tursoSyncSchema>;

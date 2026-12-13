@@ -793,7 +793,7 @@ export const english = Object.freeze({
   StorageTursoUploadNow: 'Upload now',
   StorageTursoUploaded: 'Last uploaded {time}',
   StorageTursoUploadRejected:
-    'Turso rejected the saved token. Create a new token for this database to keep uploading.',
+    'Turso rejected the saved token. Create a new token for this database, then use Replace token.',
   StorageTursoUploadFailed:
     'The upload didn’t finish, and any earlier upload is unchanged. Check your connection and try again.',
   StorageTursoConflictTitle: 'Replace the upload in Turso?',
@@ -809,9 +809,21 @@ export const english = Object.freeze({
   StorageTursoDownloadEmpty:
     'Nothing has been uploaded to this database yet. Upload from the device that has your library first.',
   StorageTursoDownloadRejected:
-    'Turso rejected the saved token. Create a new token for this database to download from it.',
+    'Turso rejected the saved token. Create a new token for this database, then use Replace token.',
   StorageTursoDownloadFailed:
     'The download didn’t finish, and this library is unchanged. Check your connection and try again.',
+  StorageTursoConnect: 'Connect',
+  StorageTursoReplaceToken: 'Replace token',
+  StorageTursoReplaceTokenDescription:
+    'Enter a new token for this database, or connect a different one.',
+  StorageTursoTokenMissing:
+    'This browser has no token for your Turso database, so nothing uploads. Use Replace token to enter one.',
+  StorageTursoStop: 'Stop syncing',
+  StorageTursoStopDescription:
+    'Keep the library on this device only. Your Turso database keeps its last upload.',
+  StorageTursoStopConfirmTitle: 'Stop syncing with Turso?',
+  StorageTursoStopWarning:
+    'This browser forgets the token and stops uploading. Your library stays on this device, and the copy in your Turso database is left as it is. You can connect again from this page.',
   StorageChoiceFailed: 'Your choice could not be saved. Try again.',
   StorageModeTitle: 'Library location',
   DataExportTitle: 'Library file',

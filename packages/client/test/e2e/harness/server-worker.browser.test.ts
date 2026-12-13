@@ -543,6 +543,73 @@ test('the worker build uploads changes to Turso on its own once they settle', as
   expect(library.projects).toContain('Automatic subject');
 });
 
+test('the worker build stops syncing with Turso, then connects again from Data settings', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
+
+  // Held quiet periods keep automatic uploads out of this journey's manual ones.
+  holdQuietTimers(page);
+  await page.goto(url);
+  await onboard(page, 'Synced subject', connectTurso(turso.origin));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openDataSettings(page);
+  await uploadNow(page, turso, expect);
+  const uploaded = turso.snapshot()?.revision;
+
+  await page
+    .getByRole('group', { name: copy.StorageTursoStop, exact: true })
+    .getByRole('button', { name: copy.StorageTursoStop, exact: true })
+    .click();
+  const confirm = page.getByRole('dialog', { name: copy.StorageTursoStopConfirmTitle });
+
+  await expect(confirm).toContainText(copy.StorageTursoStopWarning);
+  await confirm.getByRole('button', { name: copy.StorageTursoStop, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await page.reload();
+  await expectSubject(page, 'Synced subject', expect);
+  const location = (await openDataSettings(page)).getByRole('group', {
+    name: copy.StorageModeTitle
+  });
+
+  await expect(location).toContainText(copy.StorageLocal);
+  await expect(page.getByRole('group', { name: copy.StorageTursoUploadTitle })).toHaveCount(0);
+  expect(turso.snapshot()?.revision).toBe(uploaded);
+
+  await page
+    .getByRole('group', { name: copy.StorageTurso, exact: true })
+    .getByRole('button', { name: copy.StorageTursoConnect, exact: true })
+    .click();
+  const form = page.getByRole('dialog', { name: copy.StorageTurso, exact: true });
+  const token = form.getByLabel(copy.StorageTursoToken);
+
+  await form.getByRole('textbox', { name: copy.StorageTursoUrl }).fill(turso.origin);
+  await token.fill('wrong-token');
+  await form.getByRole('button', { name: copy.Save, exact: true }).click();
+  await expect(form.getByRole('alert')).toContainText(copy.StorageTursoRejected);
+  await token.fill('fixture-turso-token');
+  await token.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
+
+  // Stopping forgot the last upload, so the database's copy reads as unseen.
+  await page
+    .getByRole('group', { name: copy.StorageTursoUploadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoUploadNow, exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: copy.StorageTursoConflictTitle })
+    .getByRole('button', { name: copy.StorageTursoConflictReplace, exact: true })
+    .click();
+  await expect.poll(() => turso.snapshot()?.revision).not.toBe(uploaded);
+  await expect(
+    page.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
+  ).toBeVisible();
+});
+
 /** Expects `kept` among the subjects and `replaced` gone. */
 async function expectOnlySubject(
   page: Page,

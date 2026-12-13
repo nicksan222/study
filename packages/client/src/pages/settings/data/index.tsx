@@ -33,6 +33,7 @@ import {
 import type { TursoDownloadModel, TursoUploadModel } from '#client/lib/storage-mode.queries.ts';
 
 import { useDataSettings } from './data-owner.queries';
+import { TursoConnectRow, TursoStopRow } from './turso-connection';
 
 type BackupDeletion = { id: BackupId } | 'recovery';
 
@@ -87,6 +88,7 @@ function LibraryLocation() {
       <Settings.Row title={t('StorageModeTitle')} description={t('StorageLocalHelp')}>
         {storage?.mode === 'local' && <span>{t('StorageLocal')}</span>}
       </Settings.Row>
+      {storage?.mode === 'local' && <TursoConnectRow />}
     </Settings.Group>
   );
 }
@@ -96,6 +98,7 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
   const { t } = useI18n();
   const turso = useTursoUpload();
   const download = useTursoDownload();
+  const tokenMissing = useTursoSync().data?.tokenMissing;
 
   return (
     <>
@@ -122,10 +125,12 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
           </Button>
         </Settings.Row>
         <TursoDownloadRow download={download} />
+        <TursoConnectRow url={url} />
+        <TursoStopRow />
       </Settings.Group>
       <TursoConflictDialog turso={turso} />
       <TursoUploadFeedback turso={turso} lastUpload={lastUpload} />
-      {download.failure && (
+      {download.failure && !tokenMissing && (
         <ErrorState title={t('ErrorStateTitle')} description={t(download.failure)} />
       )}
     </>
@@ -155,13 +160,16 @@ function TursoUploadFeedback({
   lastUpload?: TursoUpload;
 }) {
   const { t, date } = useI18n();
-  const sync = useTursoSync().data?.status;
+  const { status: sync, tokenMissing } = useTursoSync().data ?? {};
   const last = newestUpload(turso.uploaded, lastUpload);
   const progress = syncProgress(sync);
   const status = progress
     ? t(progress)
     : last && t('StorageTursoUploaded', { time: date(last.uploadedAtMs / 1000) });
-  const failure = turso.failure ?? (sync === 'failed' ? 'StorageTursoUploadFailed' : undefined);
+  // Without a token every upload fails the same way until one is entered.
+  const failure = tokenMissing
+    ? 'StorageTursoTokenMissing'
+    : (turso.failure ?? (sync === 'failed' ? 'StorageTursoUploadFailed' : undefined));
 
   return (
     <>

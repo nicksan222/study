@@ -9,9 +9,14 @@ import type { RevisionSnapshot } from '#core/database/database.service';
 
 import { StudyError } from '../api/errors.ts';
 import { uploadToTursoSchema } from './dto/save-storage-settings.dto.ts';
-import type { UploadToTurso } from './dto/save-storage-settings.dto.ts';
+import type {
+  ConnectTurso,
+  SaveStorageSettings,
+  UploadToTurso
+} from './dto/save-storage-settings.dto.ts';
 import type { TursoSync, TursoUpload } from './entities/storage-settings.entity.ts';
 import { SettingsService } from './settings.service.ts';
+import type { Saved } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
 import { uploadTursoSnapshot } from './support/turso-snapshot.ts';
 
@@ -57,7 +62,29 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
   }
 
   sync(): TursoSync {
-    return { status: this.status };
+    return {
+      status: this.status,
+      ...(this.settings.tursoTokenMissing() && { tokenMissing: true })
+    };
+  }
+
+  /** Connects a database, or replaces its token, once no upload or download is under way. */
+  connect(input: ConnectTurso): Promise<Saved> {
+    return this.exclusive(() => this.settings.connectTurso(input));
+  }
+
+  /**
+   * Stops syncing once no upload or download is under way: the library stays local, the token
+   * is forgotten and nothing waits to upload. The database keeps its copy.
+   */
+  useLocal(input: SaveStorageSettings): Promise<Saved> {
+    return this.exclusive(async () => {
+      const saved = this.settings.saveStorageSettings(input);
+
+      this.setStatus('idle');
+
+      return saved;
+    });
   }
 
   /** An upload the person asked for; `overwrite` confirms replacing one not downloaded here. */
