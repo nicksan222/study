@@ -30,9 +30,9 @@ export class SourcePublicationService {
     const published = decoded.ok
       ? await ctx
           .step('publish-source', ({ attempt }) =>
-            outcome(() =>
+            outcome(async () =>
               String(
-                this.sources.publishSourceDocument({
+                await this.sources.publishSourceDocument({
                   event,
                   document: documentSchema.parse(JSON.parse(decoded.value)),
                   owner: { instanceId: ctx.workflowId, step: 'publish-source', attempt }
@@ -46,9 +46,9 @@ export class SourcePublicationService {
     if (published.ok) return published.value;
 
     if (!silentFailures.includes(published.kind))
-      await ctx.step('notice-source-failure', ({ attempt }) => {
+      await ctx.step('notice-source-failure', async ({ attempt }) => {
         try {
-          this.sources.noticeSourceProcessingFailure(event, {
+          await this.sources.noticeSourceProcessingFailure(event, {
             instanceId: ctx.workflowId,
             step: 'notice-source-failure',
             attempt
@@ -63,8 +63,8 @@ export class SourcePublicationService {
   }
 
   /** Fails with `invalid_input` unless the event still names the source's current request. */
-  assertCurrent(event: SourcePublicationRequested, documentId?: string): void {
-    const state = this.sources.processingState(event.sourceId);
+  async assertCurrent(event: SourcePublicationRequested, documentId?: string): Promise<void> {
+    const state = await this.sources.processingState(event.sourceId);
 
     if (
       state.revision !== event.inputVersion ||

@@ -9,12 +9,14 @@ import { notes, recording_chunks } from '#core/database/index';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
 
-function seedNote(tx: Transaction, title: string) {
-  return tx.orm
-    .insert(notes)
-    .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n })
-    .returning({ id: notes.id })
-    .get().id;
+async function seedNote(tx: Transaction, title: string) {
+  return (
+    await tx.orm
+      .insert(notes)
+      .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n })
+      .returning({ id: notes.id })
+      .get()
+  ).id;
 }
 
 describe('RecordingsRepository', () => {
@@ -35,14 +37,14 @@ describe('RecordingsRepository', () => {
 
   afterEach(async () => module.close());
 
-  test('orders chunks by ordinal even when inserted out of order', () => {
+  test('orders chunks by ordinal even when inserted out of order', async () => {
     const first = Uint8Array.of(0, 128, 0, 0);
     const second = Uint8Array.of(255, 127);
-    const { noteId, id } = database.transaction(['notes', 'recordings'], (tx) => {
-      const noteId = seedNote(tx, 'Lecture');
-      const id = recordings.create(tx, noteId, 7n);
+    const { noteId, id } = await database.transaction(['notes', 'recordings'], async (tx) => {
+      const noteId = await seedNote(tx, 'Lecture');
+      const id = await recordings.create(tx, noteId, 7n);
 
-      tx.orm
+      await tx.orm
         .insert(recording_chunks)
         .values([
           { recording_id: id, ordinal: 1n, pcm: second },
@@ -53,8 +55,8 @@ describe('RecordingsRepository', () => {
       return { noteId, id };
     });
 
-    expect(database.read((tx) => recordings.chunks(tx, id))).toStrictEqual([first, second]);
-    expect(database.read((tx) => recordings.view(tx, id))).toMatchObject({
+    expect(await database.read((tx) => recordings.chunks(tx, id))).toStrictEqual([first, second]);
+    expect(await database.read((tx) => recordings.view(tx, id))).toMatchObject({
       id,
       noteId,
       startedAt: 7n,
@@ -62,29 +64,32 @@ describe('RecordingsRepository', () => {
     });
   });
 
-  test('copies audio to an independent sealed recording that survives removal of the original', () => {
+  test('copies audio to an independent sealed recording that survives removal of the original', async () => {
     const pcm = Uint8Array.of(0, 128);
-    const { original, copy, target } = database.transaction(['notes', 'recordings'], (tx) => {
-      const source = seedNote(tx, 'Lecture');
-      const target = seedNote(tx, 'Merged');
-      const original = recordings.create(tx, source, 7n);
+    const { original, copy, target } = await database.transaction(
+      ['notes', 'recordings'],
+      async (tx) => {
+        const source = await seedNote(tx, 'Lecture');
+        const target = await seedNote(tx, 'Merged');
+        const original = await recordings.create(tx, source, 7n);
 
-      recordings.appendChunk(tx, original, pcm, 10n);
-      const row = recordings.row(tx, original)!;
-      const copy = recordings.copy(tx, row, target);
+        await recordings.appendChunk(tx, original, pcm, 10n);
+        const row = (await recordings.row(tx, original))!;
+        const copy = await recordings.copy(tx, row, target);
 
-      recordings.delete(tx, original);
+        await recordings.delete(tx, original);
 
-      return { original, copy, target };
-    });
+        return { original, copy, target };
+      }
+    );
 
-    expect(database.read((tx) => recordings.view(tx, original))).toBeUndefined();
-    expect(database.read((tx) => recordings.row(tx, copy))).toMatchObject({
+    expect(await database.read((tx) => recordings.view(tx, original))).toBeUndefined();
+    expect(await database.read((tx) => recordings.row(tx, copy))).toMatchObject({
       note_id: target,
       sealed_at: 10n
     });
-    expect(database.read((tx) => recordings.chunks(tx, copy))).toStrictEqual([pcm]);
-    expect(database.read((tx) => recordings.listOpen(tx, { limit: 10 }))).toStrictEqual({
+    expect(await database.read((tx) => recordings.chunks(tx, copy))).toStrictEqual([pcm]);
+    expect(await database.read((tx) => recordings.listOpen(tx, { limit: 10 }))).toStrictEqual({
       items: [],
       next: null
     });

@@ -15,7 +15,7 @@ import {
 import type { ReplySnapshot, PendingReplyAttachment } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
 
-function attachmentSource(
+async function attachmentSource(
   tx: Transaction,
   part: {
     sourceId: typeof sources.$inferSelect.id;
@@ -39,7 +39,7 @@ function attachmentSource(
     .get();
 }
 
-export function attachmentDocument(
+export async function attachmentDocument(
   tx: Transaction,
   processing: typeof source_processing.$inferSelect | undefined,
   sourceId: typeof sources.$inferSelect.id
@@ -47,7 +47,7 @@ export function attachmentDocument(
   if (processing?.document_id == null) return undefined;
 
   if (
-    !tx.orm
+    !(await tx.orm
       .select()
       .from(source_extraction_revisions)
       .where(
@@ -57,7 +57,7 @@ export function attachmentDocument(
           eq(source_extraction_revisions.snapshot_id, processing.document_id)
         )
       )
-      .get()
+      .get())
   )
     return undefined;
 
@@ -73,14 +73,14 @@ export function attachmentDocument(
     .get();
 }
 
-export function assertSnapshotAttachments(
+export async function assertSnapshotAttachments(
   tx: Transaction,
   result: ReplySnapshot,
   immutable = false
 ) {
   for (const item of result.messages)
     for (const part of item.attachments) {
-      const document = tx.orm
+      const document = await tx.orm
         .select()
         .from(content_snapshots)
         .where(
@@ -91,30 +91,30 @@ export function assertSnapshotAttachments(
         )
         .get();
 
-      const source = attachmentSource(tx, part, immutable);
+      const source = await attachmentSource(tx, part, immutable);
 
       if (!document || !source)
         throw featureErrors.invalidInput('captured attachment is unavailable');
     }
 
-  assertPendingAttachments(tx, result.pendingAttachments ?? [], immutable);
+  await assertPendingAttachments(tx, result.pendingAttachments ?? [], immutable);
 }
 
-function assertPendingAttachments(
+async function assertPendingAttachments(
   tx: Transaction,
   parts: readonly PendingReplyAttachment[],
   immutable = false
 ) {
   for (const part of parts) {
-    const source = attachmentSource(tx, part, immutable);
+    const source = await attachmentSource(tx, part, immutable);
 
-    const processing = tx.orm
+    const processing = await tx.orm
       .select()
       .from(source_processing)
       .where(eq(source_processing.source_id, part.sourceId))
       .get();
 
-    const failed = tx.orm
+    const failed = await tx.orm
       .select()
       .from(workflowEvents)
       .where(
@@ -158,9 +158,9 @@ function expected(snapshot: ReplySnapshot) {
   ];
 }
 
-export function retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
+export async function retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
   for (const input of expected(snapshot)) {
-    const old = tx.orm
+    const old = await tx.orm
       .select()
       .from(note_reply_sources)
       .where(
@@ -179,7 +179,7 @@ export function retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
     )
       throw featureErrors.invalidInput('Captured reply source identity changed');
 
-    tx.orm
+    await tx.orm
       .insert(note_reply_sources)
       .values(input)
       .onConflictDoUpdate({
@@ -190,8 +190,8 @@ export function retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
   }
 }
 
-export function assertReplySources(tx: Transaction, snapshot: ReplySnapshot) {
-  const rows = tx.orm
+export async function assertReplySources(tx: Transaction, snapshot: ReplySnapshot) {
+  const rows = await tx.orm
     .select()
     .from(note_reply_sources)
     .where(eq(note_reply_sources.request_id, snapshot.requestId))

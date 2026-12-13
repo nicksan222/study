@@ -75,9 +75,9 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     const publication = parseStored(publishReplyInputSchema, generation.value);
     const published = await ctx
       .step(publishStep, ({ attempt }) =>
-        outcome(() =>
+        outcome(async () =>
           String(
-            this.notes.publishReply(publication, {
+            await this.notes.publishReply(publication, {
               eventId: event.eventId,
               instanceId: ctx.workflowId,
               step: publishStep,
@@ -105,26 +105,26 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
         async ({ signal, attempt }) => {
           const result = await outcome(async () => {
             const owner = { eventId: event.eventId, instanceId: ctx.workflowId, step, attempt };
-            const snapshot = this.notes.sealReplyAttachments(request, owner);
+            const snapshot = await this.notes.sealReplyAttachments(request, owner);
 
             verifyEvent(snapshot, event);
-            const verify = () => {
+            const verify = async () => {
               signal.throwIfAborted();
-              this.notes.requireReplySnapshot(request, event.eventId);
+              await this.notes.requireReplySnapshot(request, event.eventId);
             };
             const reply = await this.generation.generate(
               snapshot,
-              this.notes.noteMode(snapshot.noteId),
+              await this.notes.noteMode(snapshot.noteId),
               {
                 signal,
                 attempt,
                 phase: 'generating',
-                observe: (observation) => this.progress.observe(owner, observation)
+                observe: async (observation) => this.progress.observe(owner, observation)
               },
               verify
             );
 
-            verify();
+            await verify();
 
             return stringify(publishReplyInputSchema.parse(reply));
           });
@@ -142,7 +142,7 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     for (let change = 0; ; change++) {
       const status = await ctx
         .step(`attachment-readiness-${change}`, () =>
-          outcome(() => this.notes.replyAttachmentWaitKeys(input).map(String))
+          outcome(async () => (await this.notes.replyAttachmentWaitKeys(input)).map(String))
         )
         .catch(exhausted);
 
@@ -161,7 +161,7 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
     event: ReplyEvent,
     failure: { kind: ErrorKind; message: string }
   ): Promise<never> {
-    await ctx.step('settle-failed-reply', ({ attempt }) => {
+    await ctx.step('settle-failed-reply', async ({ attempt }) => {
       const owner = {
         eventId: event.eventId,
         instanceId: ctx.workflowId,
@@ -170,14 +170,14 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
       };
 
       try {
-        const snapshot = this.notes.replySnapshot({ requestId: event.requestId });
+        const snapshot = await this.notes.replySnapshot({ requestId: event.requestId });
 
-        if (snapshot.generation?.conversion) this.notes.failConversion(event, owner);
+        if (snapshot.generation?.conversion) await this.notes.failConversion(event, owner);
         else if (
-          this.notes.noteMode(event.noteId) !== NoteMode.Assistant &&
+          (await this.notes.noteMode(event.noteId)) !== NoteMode.Assistant &&
           ['invalid_input', 'not_found', 'unsupported'].includes(failure.kind)
         )
-          this.notes.abandonReply(event, owner);
+          await this.notes.abandonReply(event, owner);
       } catch (error) {
         if (!(error instanceof StudyError && error.kind === 'not_found')) throw error;
       }

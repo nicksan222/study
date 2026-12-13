@@ -48,11 +48,11 @@ function historyIsLimited(
 
 @Injectable()
 export class MaterialGenerationHistoryRepository {
-  history(
+  async history(
     tx: Transaction,
     request: z.output<typeof materialGenerationSnapshotSchema>,
     snapshot?: z.output<typeof materialGenerationHistoryReferencesSchema>
-  ): z.output<typeof generationHistorySchema> {
+  ): Promise<z.output<typeof generationHistorySchema>> {
     const evidence = s.material_evidence_inputs;
     const overlap = request.inputs.map((input) => {
       switch (input.kind) {
@@ -82,7 +82,7 @@ export class MaterialGenerationHistoryRepository {
     const selectedVersions = snapshot
       ? inArray(s.material_versions.id, snapshot.versions)
       : eq(s.material_versions.id, latestPublishedVersion(tx));
-    const versions = tx.orm
+    const versions = await tx.orm
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .innerJoin(
@@ -110,37 +110,39 @@ export class MaterialGenerationHistoryRepository {
     for (const version of versions.slice(0, 20)) {
       const entries =
         request.kind === 'flashcards'
-          ? tx.orm
-              .select({
-                prompt: sql<string>`substr(${s.material_flashcard_entries.front}, 1, 4001)`
-              })
-              .from(s.material_flashcard_entries)
-              .where(eq(s.material_flashcard_entries.version_id, version.id))
-              .orderBy(asc(s.material_flashcard_entries.position))
-              .limit(101)
-              .all()
-              .map(({ prompt }) => ({
-                prompt,
-                key: materialNoveltyItems({
-                  kind: 'flashcards',
-                  cards: [{ front: prompt, back: '' }]
-                })[0]!.key
-              }))
-          : tx.orm
-              .select({
-                id: s.material_quiz_questions.id,
-                kind: s.material_quiz_questions.kind,
-                prompt: sql<string>`substr(${s.material_quiz_questions.prompt}, 1, 4001)`,
-                pairs: sql<
-                  string | null
-                >`substr(${s.material_quiz_questions.matching_pairs}, 1, 8001)`
-              })
-              .from(s.material_quiz_questions)
-              .where(eq(s.material_quiz_questions.version_id, version.id))
-              .orderBy(asc(s.material_quiz_questions.position))
-              .limit(101)
-              .all()
-              .map((question) => {
+          ? (
+              await tx.orm
+                .select({
+                  prompt: sql<string>`substr(${s.material_flashcard_entries.front}, 1, 4001)`
+                })
+                .from(s.material_flashcard_entries)
+                .where(eq(s.material_flashcard_entries.version_id, version.id))
+                .orderBy(asc(s.material_flashcard_entries.position))
+                .limit(101)
+                .all()
+            ).map(({ prompt }) => ({
+              prompt,
+              key: materialNoveltyItems({
+                kind: 'flashcards',
+                cards: [{ front: prompt, back: '' }]
+              })[0]!.key
+            }))
+          : await Array.fromAsync(
+              await tx.orm
+                .select({
+                  id: s.material_quiz_questions.id,
+                  kind: s.material_quiz_questions.kind,
+                  prompt: sql<string>`substr(${s.material_quiz_questions.prompt}, 1, 4001)`,
+                  pairs: sql<
+                    string | null
+                  >`substr(${s.material_quiz_questions.matching_pairs}, 1, 8001)`
+                })
+                .from(s.material_quiz_questions)
+                .where(eq(s.material_quiz_questions.version_id, version.id))
+                .orderBy(asc(s.material_quiz_questions.position))
+                .limit(101)
+                .all(),
+              async (question) => {
                 if (question.pairs && question.pairs.length > 8000) {
                   limited = true;
 
@@ -149,7 +151,7 @@ export class MaterialGenerationHistoryRepository {
 
                 const items =
                   question.kind === 'ordering'
-                    ? tx.orm
+                    ? await tx.orm
                         .select({
                           text: sql<string>`substr(${s.material_quiz_ordering_items.text}, 1, 2001)`
                         })
@@ -186,7 +188,8 @@ export class MaterialGenerationHistoryRepository {
                   kind: 'quiz',
                   questions: [materialQuestionInputSchema.parse(value)]
                 })[0]!;
-              });
+              }
+            );
 
       for (const item of entries) {
         const size = encoder.encode(JSON.stringify(item)).length + 100;

@@ -21,7 +21,7 @@ export class MaterialDeletionWorkflow implements WorkflowRunner<OutboxInput, voi
     const { materialId, attempt } = eventOf(input) as OutboxEventOf<'MaterialDeletionRequested'>;
 
     try {
-      const executions = await ctx.step('retire', () =>
+      const executions = await ctx.step('retire', async () =>
         this.retirement.materialDeletionExecutions(materialId)
       );
 
@@ -33,14 +33,14 @@ export class MaterialDeletionWorkflow implements WorkflowRunner<OutboxInput, voi
           })
         );
       });
-      await ctx.step('finish', () => {
-        this.retirement.finishMaterialDeletion({ materialId, attempt });
+      await ctx.step('finish', async () => {
+        await this.retirement.finishMaterialDeletion({ materialId, attempt });
       });
     } catch (error) {
       const kind = error instanceof StudyError ? errorKindSchema.parse(error.kind) : 'internal';
 
-      await ctx.step('fail', () => {
-        this.retirement.failMaterialDeletion({ materialId, attempt, errorKind: kind });
+      await ctx.step('fail', async () => {
+        await this.retirement.failMaterialDeletion({ materialId, attempt, errorKind: kind });
       });
     }
   }

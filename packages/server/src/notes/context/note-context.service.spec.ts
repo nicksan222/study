@@ -69,7 +69,7 @@ describe('NoteContextService', () => {
         {
           provide: SourcesService,
           useValue: {
-            extractionInTransaction: () => extraction
+            extractionInTransaction: async () => extraction
           } satisfies Pick<SourcesService, 'extractionInTransaction'>
         }
       ]
@@ -82,8 +82,8 @@ describe('NoteContextService', () => {
 
   afterAll(async () => module.close());
 
-  test('captures an exact UTF-16 range and retains its source anchor and snapshot identity', () => {
-    const resolved = database.read((tx) => context.resolveSelection(tx, target));
+  test('captures an exact UTF-16 range and retains its source anchor and snapshot identity', async () => {
+    const resolved = await database.read((tx) => context.resolveSelection(tx, target));
 
     expect(resolved).toEqual({
       ...target,
@@ -108,19 +108,19 @@ describe('NoteContextService', () => {
   test.each([
     ['surrogate split', [{ blockId, start: 1, end: 2 }]],
     ['overlapping identity', [...target.scope.ranges, ...target.scope.ranges]]
-  ])('rejects a selected range with %s', (_description, ranges) => {
+  ])('rejects a selected range with %s', async (_description, ranges) => {
     const resolve = (tx: Transaction) =>
       context.resolveSelection(tx, { ...target, scope: { kind: 'ranges', ranges } });
 
-    expect(() => database.read(resolve)).toThrow(
+    await expect(database.read(resolve)).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
   });
 
-  test('rejects two selection targets for an identical exact version', () => {
+  test('rejects two selection targets for an identical exact version', async () => {
     const resolve = (tx: Transaction) => context.resolveTargets(tx, [target, target]);
 
-    expect(() => database.read(resolve)).toThrow(
+    await expect(database.read(resolve)).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
   });

@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
-import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
+import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
+import { temporaryDirectory } from '#core/database/files';
 import { preferences } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
@@ -15,50 +15,109 @@ const account = {
   sharing: false
 };
 
-describe('AuthRepository', () => {
-  let module: TestingModule;
-  let database: DatabaseService;
-  let repository: AuthRepository;
+async function open(path: string) {
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(path)],
+    providers: [AuthRepository]
+  }).compile();
 
-  beforeEach(async () => {
-    module = await Test.createTestingModule({
-      imports: [DatabaseTestingModule.forRoot()],
-      providers: [AuthRepository]
-    }).compile();
-    await module.init();
-    database = module.get(DatabaseService);
-    repository = module.get(AuthRepository);
-  });
+  await module.init();
 
-  afterEach(() => module?.close());
+  return {
+    database: module.get(DatabaseService),
+    repository: module.get(AuthRepository),
+    [Symbol.asyncDispose]: () => module.close()
+  };
+}
 
-  test('keeps the installation identity when the account is removed', () => {
-    const hostId = database.transaction([], (tx) => repository.ensureHostId(tx));
+test('moves legacy credentials once and keeps the installation identity after sign-out and restart', async () => {
+  await using directory = await temporaryDirectory('study-auth-');
+  const path = directory.path + '/library.db';
+  const preference = { scope: 'workspace', key: 'test-preference', value: 'true' };
+  const hostId = 'urn:uuid:' + crypto.randomUUID();
+  const legacy = { scope: 'private.chatgpt', key: 'account', value: JSON.stringify(account) };
+  const original = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot(path)]
+  }).compile();
 
-    expect(hostId).toMatch(/^urn:uuid:/);
-    database.transaction([], (tx) => repository.saveAccount(tx, account));
-
-    expect(database.read((tx) => repository.account(tx))).toStrictEqual(account);
-    database.transaction([], (tx) => repository.deleteAccount(tx));
-    expect(database.read((tx) => repository.account(tx))).toBeUndefined();
-    expect(database.transaction([], (tx) => repository.ensureHostId(tx))).toBe(hostId);
-  });
-
-  test('removes credentials without removing unrelated preferences', () => {
-    const preference = { scope: 'workspace', key: 'test-preference', value: 'true' };
-
-    database.transaction([], (tx) => {
-      tx.orm.insert(preferences).values(preference).run();
-      repository.saveAccount(tx, account);
-      repository.saveApiKey(tx, 'anthropic', 'secret');
-    });
-    expect(database.read((tx) => repository.hasCredentials(tx))).toBe(true);
-
-    database.transaction([], (tx) => repository.deleteCredentials(tx));
-
-    expect(database.read((tx) => repository.hasCredentials(tx))).toBe(false);
-    expect(database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
-      preference
+  try {
+    await original.init();
+    await original.get(DatabaseService).transaction([], (tx) =>
+      tx.orm
+        .insert(preferences)
+        .values([
+          preference,
+          legacy,
+          { scope: 'private.chatgpt', key: 'host-id', value: JSON.stringify(hostId) },
+          { scope: 'private.ai-providers', key: 'anthropic', value: '"secret"' }
+        ])
+        .run()
     );
-  });
+  } finally {
+    await original.close();
+  }
+
+  {
+    await using first = await open(path);
+    const { repository, database } = first;
+
+    expect(await repository.account()).toStrictEqual(account);
+    expect(await repository.apiKeys()).toEqual({ anthropic: 'secret' });
+    expect(await repository.ensureHostId()).toBe(hostId);
+    expect(await database.read((tx) => tx.orm.select().from(preferences).all())).toEqual([
+      preference
+    ]);
+    await repository.deleteAccount();
+    await database.transaction([], (tx) => tx.orm.insert(preferences).values(legacy).run());
+  }
+
+  await using reopened = await open(path);
+
+  expect(await reopened.repository.account()).toBeUndefined();
+  expect(await reopened.repository.apiKeys()).toEqual({ anthropic: 'secret' });
+  expect(await reopened.repository.ensureHostId()).toBe(hostId);
+  expect(await reopened.database.read((tx) => tx.orm.select().from(preferences).all())).toEqual([
+    preference
+  ]);
+});
+
+test('an applied restore signs out exactly once and preserves the installation identity', async () => {
+  await using directory = await temporaryDirectory('study-auth-restore-');
+  const path = directory.path + '/library.db';
+  let hostId: string;
+
+  {
+    await using original = await open(path);
+
+    hostId = await original.repository.ensureHostId();
+    await original.repository.saveAccount(account);
+    await original.repository.saveApiKey('anthropic', 'old');
+  }
+
+  const digest = '0'.repeat(64);
+
+  await Bun.write(
+    path + '.backups/restore.json',
+    JSON.stringify({
+      state: 'applied',
+      token: crypto.randomUUID(),
+      backupId: crypto.randomUUID(),
+      target: digest,
+      restored: digest,
+      sha256: digest
+    })
+  );
+
+  {
+    await using restored = await open(path);
+
+    expect(await restored.repository.account()).toBeUndefined();
+    expect(await restored.repository.apiKeys()).toEqual({});
+    expect(await restored.repository.ensureHostId()).toBe(hostId);
+    await restored.repository.saveApiKey('anthropic', 'new');
+  }
+
+  await using reopened = await open(path);
+
+  expect(await reopened.repository.apiKeys()).toEqual({ anthropic: 'new' });
 });

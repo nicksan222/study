@@ -31,7 +31,7 @@ describe('NoteQuestionsService', () => {
         {
           provide: SettingsService,
           useValue: {
-            workspacePreferencesInTransaction: () => ({
+            workspacePreferencesInTransaction: async () => ({
               ...defaultWorkspacePreferences,
               autoAnswerQuestions
             })
@@ -50,18 +50,18 @@ describe('NoteQuestionsService', () => {
 
   afterEach(async () => module.close());
 
-  test('deduplicates automatic requests and explicitly reclassifies the same version', () => {
-    const message = database.transaction(['notes'], (tx) => savedSection(tx));
+  test('deduplicates automatic requests and explicitly reclassifies the same version', async () => {
+    const message = await database.transaction(['notes'], (tx) => savedSection(tx));
     const versionId = versionIdSchema.parse(message.activeVersionId);
     const correlationId = `question/${message.id}/${versionId}`;
 
-    database.transaction(['notes'], (tx) => {
-      questions.scheduleQuestion(tx, message);
-      questions.scheduleQuestion(tx, message);
-      questions.scheduleQuestion(tx, message, true);
+    await database.transaction(['notes'], async (tx) => {
+      await questions.scheduleQuestion(tx, message);
+      await questions.scheduleQuestion(tx, message);
+      await questions.scheduleQuestion(tx, message, true);
     });
 
-    const events = database.read((tx) =>
+    const events = await database.read((tx) =>
       tx.orm
         .select({ id: workflowEvents.eventId, correlationId: workflowEvents.correlationId })
         .from(workflowEvents)
@@ -74,38 +74,44 @@ describe('NoteQuestionsService', () => {
     expect(events.every((event) => event.correlationId === correlationId)).toBe(true);
     expect(new Set(events.map((event) => event.id)).size).toBe(2);
     expect(
-      questions.questionSnapshot({ messageId: message.id, expectedActiveVersionId: versionId })
+      await questions.questionSnapshot({
+        messageId: message.id,
+        expectedActiveVersionId: versionId
+      })
     ).toMatchObject({ text: 'How do cells divide?', scheduled: true });
   });
 
-  test('uses the workspace policy for automatic answers and preserves manual classification', () => {
-    const message = database.transaction(['notes'], (tx) => savedSection(tx));
+  test('uses the workspace policy for automatic answers and preserves manual classification', async () => {
+    const message = await database.transaction(['notes'], (tx) => savedSection(tx));
     const versionId = versionIdSchema.parse(message.activeVersionId);
     const input = { messageId: message.id, expectedActiveVersionId: versionId };
 
     autoAnswerQuestions = false;
-    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
-    expect(questions.questionSnapshot(input)).toMatchObject({ kind: 'question', manual: false });
+    expect(await questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
+    expect(await questions.questionSnapshot(input)).toMatchObject({
+      kind: 'question',
+      manual: false
+    });
 
     autoAnswerQuestions = true;
-    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(true);
+    expect(await questions.publishQuestion({ ...input, kind: 'question' })).toBe(true);
 
-    database.transaction(['notes'], (tx) => {
-      tx.orm
+    await database.transaction(['notes'], async (tx) => {
+      await tx.orm
         .update(messages)
         .set({ question_kind: 'note', question_origin: 'manual' })
         .where(eq(messages.id, message.id))
         .run();
     });
 
-    expect(questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
-    expect(questions.questionSnapshot(input)).toMatchObject({ kind: 'note', manual: true });
-    expect(() =>
+    expect(await questions.publishQuestion({ ...input, kind: 'question' })).toBe(false);
+    expect(await questions.questionSnapshot(input)).toMatchObject({ kind: 'note', manual: true });
+    await expect(
       questions.publishQuestion({
         ...input,
         expectedActiveVersionId: versionIdSchema.parse(versionId + 1n),
         kind: 'question'
       })
-    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    ).rejects.toThrow(expect.objectContaining({ kind: 'invalid_input' }));
   });
 });

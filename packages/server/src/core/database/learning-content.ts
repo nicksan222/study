@@ -21,7 +21,7 @@ export function contentInputColumns(input: ContentInput) {
 }
 
 /** Reads the authored choices of a version in their order within each question. */
-export function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId) {
+export async function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId) {
   return tx.orm
     .select(getTableColumns(choices))
     .from(choices)
@@ -31,11 +31,11 @@ export function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId
     .all();
 }
 
-export function quizReferenceAnswers(
+export async function quizReferenceAnswers(
   store: Pick<Transaction, 'orm'>,
   versionId: MaterialVersionId
 ) {
-  const rows = store.orm
+  const rows = await store.orm
     .select({ questionId: answers.question_id, reference: answers.reference_answer })
     .from(answers)
     .innerJoin(questions, eq(questions.id, answers.question_id))

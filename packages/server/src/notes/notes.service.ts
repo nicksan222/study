@@ -196,30 +196,39 @@ export class NotesService {
   ) {}
 
   /** Copies the merged notes' history, body and links into the merged note. */
-  private fillMerge(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId): void {
-    const recordingCopies = this.recordings.copyNotes(tx, { noteIds, targetNoteId });
+  private async fillMerge(
+    tx: Transaction,
+    noteIds: readonly NoteId[],
+    targetNoteId: NoteId
+  ): Promise<void> {
+    const recordingCopies = await this.recordings.copyNotes(tx, { noteIds, targetNoteId });
 
-    this.merges.copyMessages(tx, { noteIds, targetNoteId, recordingCopies });
-    this.bodies.mergeInTransaction(tx, noteIds, targetNoteId);
-    this.attachMergedLinks(tx, this.merges.links(tx, noteIds), targetNoteId);
-    this.titles.requestTitleInTransaction(tx, targetNoteId);
+    await this.merges.copyMessages(tx, { noteIds, targetNoteId, recordingCopies });
+    await this.bodies.mergeInTransaction(tx, noteIds, targetNoteId);
+    await this.attachMergedLinks(tx, await this.merges.links(tx, noteIds), targetNoteId);
+    await this.titles.requestTitleInTransaction(tx, targetNoteId);
   }
 
-  private attachMergedLinks(tx: Transaction, links: MergedLinks, noteId: NoteId): void {
-    for (const link of links.pages) this.pages.attachInTransaction(tx, { noteId, pageId: link.id });
+  private async attachMergedLinks(
+    tx: Transaction,
+    links: MergedLinks,
+    noteId: NoteId
+  ): Promise<void> {
+    for (const link of links.pages)
+      await this.pages.attachInTransaction(tx, { noteId, pageId: link.id });
 
     for (const link of archivedLinks(links.pages))
-      this.pages.archiveNoteInTransaction(tx, {
+      await this.pages.archiveNoteInTransaction(tx, {
         noteId,
         pageId: link.id,
         archivedAt: link.archivedAt
       });
 
     for (const link of links.sources)
-      this.sources.attachInTransaction(tx, { noteId, sourceId: link.id });
+      await this.sources.attachInTransaction(tx, { noteId, sourceId: link.id });
 
     for (const link of archivedLinks(links.sources)) {
-      this.sources.archiveNoteInTransaction(tx, {
+      await this.sources.archiveNoteInTransaction(tx, {
         noteId,
         sourceId: link.id,
         archivedAt: link.archivedAt
@@ -241,70 +250,70 @@ export class NotesService {
     );
   }
 
-  private createNote(tx: Transaction, input: NewNote): Note {
-    if (input.project !== undefined && !this.repository.projectExists(tx, input.project))
+  private async createNote(tx: Transaction, input: NewNote): Promise<Note> {
+    if (input.project !== undefined && !(await this.repository.projectExists(tx, input.project)))
       throw featureErrors.notFound('Collection not found');
 
     const timestamp = this.clock.unixSeconds();
 
     if (input.titleSource === 'provisional') {
-      const draft = this.repository.reusableDraft(tx);
+      const draft = await this.repository.reusableDraft(tx);
 
       if (draft) {
-        this.repository.setProject(tx, draft.id, input.project);
+        await this.repository.setProject(tx, draft.id, input.project);
 
         return this.repository.retitle(tx, draft.id, input.title, timestamp);
       }
     }
 
-    const row = this.repository.insert(
+    const row = await this.repository.insert(
       tx,
       { title: input.title, titleSource: input.titleSource, mode: NoteModes.Notebook },
       timestamp
     );
 
-    if (input.project !== undefined) this.repository.setProject(tx, row.id, input.project);
+    if (input.project !== undefined) await this.repository.setProject(tx, row.id, input.project);
 
     return this.repository.presentRow(tx, row);
   }
 
-  private assertAvailable(tx: Transaction, id: NoteId): void {
-    if (!this.repository.find(tx, id) || noteDeleting(tx, id))
+  private async assertAvailable(tx: Transaction, id: NoteId): Promise<void> {
+    if (!(await this.repository.find(tx, id)) || (await noteDeleting(tx, id)))
       throw featureErrors.notFound('Note is unavailable');
   }
 
-  body(input: NoteBodyInput): NoteBody {
+  body(input: NoteBodyInput): Promise<NoteBody> {
     return this.bodies.body(input);
   }
 
-  saveBody(input: SaveNoteBodyInput): NoteBody {
+  saveBody(input: SaveNoteBodyInput): Promise<NoteBody> {
     return this.bodies.save(input);
   }
 
-  count(input: CountNotesInput): bigint {
+  count(input: CountNotesInput): Promise<bigint> {
     return this.database.read((tx) => this.repository.count(tx, input.project));
   }
 
   /** Merges notebooks into a new note once per intent, archiving the originals. */
   async mergeNotes(input: MergeNotesInput): Promise<Note> {
-    return this.database.transaction(mergeChanges, (tx) => {
-      const result = this.merges.merge(tx, input, this.clock.unixSeconds());
+    return this.database.transaction(mergeChanges, async (tx) => {
+      const result = await this.merges.merge(tx, input, this.clock.unixSeconds());
 
-      if (result.created) this.fillMerge(tx, input.noteIds, result.id);
+      if (result.created) await this.fillMerge(tx, input.noteIds, result.id);
 
-      return requireNote(this.repository.find(tx, result.id));
+      return requireNote(await this.repository.find(tx, result.id));
     });
   }
 
-  newAssistantNote(input: AssistantChatStart): Note {
+  newAssistantNote(input: AssistantChatStart): Promise<Note> {
     return this.assistant.newAssistantNote(input);
   }
 
-  assistantChats(input: AssistantChatsInput): AssistantChats {
+  assistantChats(input: AssistantChatsInput): Promise<AssistantChats> {
     return this.assistant.assistantChats(input);
   }
 
-  assistantContext(input: AssistantContextInput): AssistantContext {
+  assistantContext(input: AssistantContextInput): Promise<AssistantContext> {
     return this.assistant.assistantContext(input);
   }
 
@@ -312,209 +321,211 @@ export class NotesService {
     return this.notePages.suggestTransformField(input);
   }
 
-  setMessageKind(input: SetMessageKindInput): ChatMessage {
+  setMessageKind(input: SetMessageKindInput): Promise<ChatMessage> {
     return this.database.transaction(changes, (tx) => this.replies.setMessageKind(tx, input));
   }
 
-  answerQuestion(input: QuestionVersionInput): ReplyRequest {
+  answerQuestion(input: QuestionVersionInput): Promise<ReplyRequest> {
     return this.database.transaction(changes, (tx) => this.replies.answerQuestion(tx, input));
   }
 
-  noteWork(input: NoteWorkInput): NoteWorkPage {
+  noteWork(input: NoteWorkInput): Promise<NoteWorkPage> {
     return this.overview.noteWork(input);
   }
 
-  noteSummaries(): NoteSummaries {
+  noteSummaries(): Promise<NoteSummaries> {
     return this.overview.noteSummaries();
   }
 
-  ask(input: AskInput): AskResult {
+  ask(input: AskInput): Promise<AskResult> {
     return this.database.transaction(changes, (tx) =>
-      this.replies.ask(tx, input, () =>
+      this.replies.ask(tx, input, async () =>
         this.postMessageInTransaction(tx, { ...input, requestReply: false })
       )
     );
   }
 
-  replyVersion(input: ReplyVersionInput): ReplyVersion {
+  replyVersion(input: ReplyVersionInput): Promise<ReplyVersion> {
     return this.database.read((tx) => this.replies.replyVersion(tx, input));
   }
 
-  archivedItems(input: NoteArchiveInput): ArchivedNoteItem[] {
-    return this.database.read((tx) => {
-      this.assertAvailable(tx, input.noteId);
+  async archivedItems(input: NoteArchiveInput): Promise<ArchivedNoteItem[]> {
+    return this.database.read(async (tx) => {
+      await this.assertAvailable(tx, input.noteId);
 
       return this.repository.archivedItems(tx, input.noteId);
     });
   }
 
-  setItemArchived(input: SetNoteItemArchived): void {
-    this.database.transaction(changes, (tx) => {
-      this.assertAvailable(tx, input.noteId);
+  async setItemArchived(input: SetNoteItemArchived): Promise<void> {
+    await this.database.transaction(changes, async (tx) => {
+      await this.assertAvailable(tx, input.noteId);
       const timestamp = this.clock.unixSeconds();
 
       if (input.target.kind !== 'message')
         throw featureErrors.unsupported('Archiving pages and sources is unsupported');
 
       if (
-        !this.repository.setMessageArchived(
+        !(await this.repository.setMessageArchived(
           tx,
           input.noteId,
           input.target.id,
           input.archived ? timestamp : null
-        )
+        ))
       )
         throw featureErrors.notFound('Note item is unavailable');
 
-      this.repository.bumpArchiveRevisions(tx, input.noteId, timestamp);
+      await this.repository.bumpArchiveRevisions(tx, input.noteId, timestamp);
     });
   }
 
-  noteSelection(input: NoteSelectionInput): NoteSelection {
-    return this.database.read((tx) =>
-      requireSelection(this.repository.selection(tx, input.noteId))
+  async noteSelection(input: NoteSelectionInput): Promise<NoteSelection> {
+    return this.database.read(async (tx) =>
+      requireSelection(await this.repository.selection(tx, input.noteId))
     );
   }
 
-  updateNoteSelection(input: UpdateNoteSelection): NoteSelection {
-    return this.database.transaction(changes, (tx) => {
-      const current = requireSelection(this.repository.selection(tx, input.noteId));
+  async updateNoteSelection(input: UpdateNoteSelection): Promise<NoteSelection> {
+    return this.database.transaction(changes, async (tx) => {
+      const current = requireSelection(await this.repository.selection(tx, input.noteId));
 
       if (current.revision !== input.expectedRevision)
         throw featureErrors.invalidInput('Note selection changed');
 
       const next = { revision: current.revision + 1n, targets: input.targets };
 
-      this.repository.updateSelection(tx, input.noteId, next);
+      await this.repository.updateSelection(tx, input.noteId, next);
 
       return next;
     });
   }
 
-  captureStudyEvidence(input: CaptureStudyEvidenceInput): NoteStudyEvidence {
+  captureStudyEvidence(input: CaptureStudyEvidenceInput): Promise<NoteStudyEvidence> {
     return this.notePages.captureStudyEvidence(input);
   }
 
-  captureNoteContext(input: CaptureNoteContext): RunSelectionContext {
+  captureNoteContext(input: CaptureNoteContext): Promise<RunSelectionContext> {
     return this.context.captureNoteContext(input);
   }
 
-  inspectNoteContext(input: ReplySnapshotInput): RunSelectionContext {
+  inspectNoteContext(input: ReplySnapshotInput): Promise<RunSelectionContext> {
     return this.context.inspectNoteContext(input);
   }
 
-  noteContext(input: ReplySnapshotInput): RunSelectionContext {
+  noteContext(input: ReplySnapshotInput): Promise<RunSelectionContext> {
     return this.context.noteContext(input);
   }
 
-  replySnapshot(input: ReplySnapshotInput): ReplySnapshot {
-    return this.database.read((tx) => this.replyState.replyContext(tx, input.requestId).result);
+  async replySnapshot(input: ReplySnapshotInput): Promise<ReplySnapshot> {
+    return this.database.read(
+      async (tx) => (await this.replyState.replyContext(tx, input.requestId)).result
+    );
   }
 
-  createUntitledNote(input: CreateUntitledNoteInput): Note {
+  async createUntitledNote(input: CreateUntitledNoteInput): Promise<Note> {
     const initial = input.initialMessage;
 
     if (initial?.notebookBody && (!initial.text.trim() || (initial.sourceIds?.length ?? 0) > 0))
       throw featureErrors.invalidInput('An initial notebook body requires text only');
 
-    return this.database.transaction(changes, (tx) => {
-      const note = this.createNote(tx, {
+    return this.database.transaction(changes, async (tx) => {
+      const note = await this.createNote(tx, {
         project: input.project,
-        title: text(this.settings.appLanguage(tx), 'NewNote'),
+        title: text(await this.settings.appLanguage(tx), 'NewNote'),
         titleSource: 'provisional'
       });
 
       if (initial?.notebookBody)
-        this.bodies.saveInTransaction(tx, {
+        await this.bodies.saveInTransaction(tx, {
           noteId: note.id,
           text: initial.text,
           expectedVersionId: null
         });
       else if (initial) {
-        const message = this.postMessageInTransaction(tx, {
+        const message = await this.postMessageInTransaction(tx, {
           noteId: note.id,
           text: initial.text,
           ...(initial.sourceIds ? { sourceIds: initial.sourceIds } : {}),
           requestReply: false
         });
 
-        this.replies.automaticConversion(tx, message);
+        await this.replies.automaticConversion(tx, message);
       }
 
-      if (initial && this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
-        this.titles.scheduleAutomaticTitle(tx, note.id);
+      if (initial && (await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes)
+        await this.titles.scheduleAutomaticTitle(tx, note.id);
 
-      return requireNote(this.repository.find(tx, note.id));
+      return requireNote(await this.repository.find(tx, note.id));
     });
   }
 
-  requestTitle(input: ReplyRequestInput): TitleRequest {
+  requestTitle(input: ReplyRequestInput): Promise<TitleRequest> {
     return this.titles.requestTitle(input.noteId);
   }
 
-  requestReply(input: ReplyRequestInput): ReplyRequest {
+  requestReply(input: ReplyRequestInput): Promise<ReplyRequest> {
     return this.database.transaction(changes, (tx) => this.replies.requestReply(tx, input));
   }
 
-  reanswer(input: ReanswerInput): ReplyRequest {
+  reanswer(input: ReanswerInput): Promise<ReplyRequest> {
     return this.database.transaction(changes, (tx) =>
       this.replies.target(tx, { ...input, origin: 'answer' })
     );
   }
 
-  convertMessage(input: ConvertMessageInput): ReplyRequest {
+  convertMessage(input: ConvertMessageInput): Promise<ReplyRequest> {
     return this.database.transaction(changes, (tx) => this.replies.convert(tx, input));
   }
 
-  rewriteMessage(input: RewriteMessageInput): ReplyRequest {
+  rewriteMessage(input: RewriteMessageInput): Promise<ReplyRequest> {
     return this.database.transaction(changes, (tx) => this.replies.target(tx, input));
   }
 
-  message(input: MessageIdInput): ChatMessage {
+  message(input: MessageIdInput): Promise<ChatMessage> {
     return this.messages.message(input);
   }
 
-  thread(input: ThreadInput): ThreadPage {
+  thread(input: ThreadInput): Promise<ThreadPage> {
     return this.messages.thread(input);
   }
 
-  postMessage(input: PostMessageInput): ChatMessage {
+  postMessage(input: PostMessageInput): Promise<ChatMessage> {
     return this.messages.postMessage(input);
   }
 
-  updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
+  updateMessageDescription(input: UpdateMessageDescriptionInput): Promise<ChatMessage> {
     return this.messages.updateMessageDescription(input);
   }
 
-  editMessage(input: EditMessageInput): ChatMessage {
+  editMessage(input: EditMessageInput): Promise<ChatMessage> {
     return this.messages.editMessage(input);
   }
 
-  deleteMessage(input: MessageIdInput): boolean {
+  deleteMessage(input: MessageIdInput): Promise<boolean> {
     return this.messages.deleteMessage(input);
   }
 
-  deleteMessageVersion(input: SetActiveVersionInput): ChatMessage {
+  deleteMessageVersion(input: SetActiveVersionInput): Promise<ChatMessage> {
     return this.messages.deleteMessageVersion(input);
   }
 
-  setActiveVersion(input: SetActiveVersionInput): ChatMessage {
+  setActiveVersion(input: SetActiveVersionInput): Promise<ChatMessage> {
     return this.messages.setActiveVersion(input);
   }
 
-  rename(input: RenameNoteInput): Note {
+  async rename(input: RenameNoteInput): Promise<Note> {
     const title = noteTitle(input.title);
 
-    return this.database.transaction(changes, (tx) =>
-      requireNote(this.repository.rename(tx, input.id, title, this.clock.unixSeconds()))
+    return this.database.transaction(changes, async (tx) =>
+      requireNote(await this.repository.rename(tx, input.id, title, this.clock.unixSeconds()))
     );
   }
 
   async assistantAsk(input: AssistantAskInput): Promise<AskResult> {
-    const note = this.assistant.assistantNote(
+    const note = await this.assistant.assistantNote(
       input.noteId === undefined ? {} : { id: input.noteId }
     );
-    const result = this.ask({
+    const result = await this.ask({
       noteId: note.id,
       intentKey: input.intentKey,
       expectedSelectionRevision: 0n,
@@ -522,182 +533,195 @@ export class NotesService {
     });
 
     if (note.titleSource !== 'user')
-      this.rename({ id: note.id, title: [...input.text.trim()].slice(0, 80).join('') });
+      await this.rename({ id: note.id, title: [...input.text.trim()].slice(0, 80).join('') });
 
     return result;
   }
 
-  noteAssistant(input: NoteAssistantInput): Note {
+  noteAssistant(input: NoteAssistantInput): Promise<Note> {
     return this.assistant.noteAssistant(input);
   }
 
-  assistantNote(input: AssistantNoteInput): Note {
+  assistantNote(input: AssistantNoteInput): Promise<Note> {
     return this.assistant.assistantNote(input);
   }
 
-  get(input: NoteIdInput): Note {
-    return this.database.read((tx) => requireNote(this.repository.find(tx, input.id)));
+  async get(input: NoteIdInput): Promise<Note> {
+    return this.database.read(async (tx) => requireNote(await this.repository.find(tx, input.id)));
   }
 
-  messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
+  messageVersionCitations(input: ReplyVersionInput): Promise<MessageVersionCitations> {
     return this.messages.messageVersionCitations(input);
   }
 
-  list(input: NotePageInput): NotePage {
+  list(input: NotePageInput): Promise<NotePage> {
     return this.database.read((tx) => this.repository.list(tx, input));
   }
 
-  create(input: CreateNoteInput): Note {
+  create(input: CreateNoteInput): Promise<Note> {
     return this.database.transaction(changes, (tx) => this.createNoteInTransaction(tx, input));
   }
 
-  noteDeletion(input: NoteIdInput): NoteDeletion {
+  noteDeletion(input: NoteIdInput): Promise<NoteDeletion> {
     return this.deletions.noteDeletion(input);
   }
 
-  retryNoteDeletion(input: NoteIdInput): NoteDeletion {
+  retryNoteDeletion(input: NoteIdInput): Promise<NoteDeletion> {
     return this.deletions.retryNoteDeletion(input);
   }
 
-  delete(input: NoteIdInput): NoteDeletion {
+  delete(input: NoteIdInput): Promise<NoteDeletion> {
     return this.deletions.delete(input);
   }
 
-  ensureNote(input: CreateNoteInput): Note {
+  async ensureNote(input: CreateNoteInput): Promise<Note> {
     const title = noteTitle(input.title);
 
     return this.database.transaction(
       changes,
-      (tx) =>
-        this.repository.findNotebookByTitle(tx, title, input.project ?? null) ??
-        this.createNote(tx, { project: input.project, title, titleSource: 'user' })
+      async (tx) =>
+        (await this.repository.findNotebookByTitle(tx, title, input.project ?? null)) ??
+        (await this.createNote(tx, { project: input.project, title, titleSource: 'user' }))
     );
   }
 
-  notebookNote(id: NoteId): Note {
+  notebookNote(id: NoteId): Promise<Note> {
     return this.database.read((tx) => this.repository.requireNotebook(tx, id));
   }
 
-  noteMode(id: NoteId): NoteMode {
+  async noteMode(id: NoteId): Promise<NoteMode> {
     return this.database.read(
-      (tx) => this.repository.mode(tx, id) ?? failWith('not_found', 'note not found')
+      async (tx) => (await this.repository.mode(tx, id)) ?? failWith('not_found', 'note not found')
     );
   }
 
-  noteAssistantScope(id: NoteId): NoteId | null {
+  noteAssistantScope(id: NoteId): Promise<NoteId | null> {
     return this.database.read((tx) => this.repository.assistantScope(tx, id));
   }
 
-  editNoteNote(noteId: NoteId, input: EditMessageInput): ChatMessage {
+  editNoteNote(noteId: NoteId, input: EditMessageInput): Promise<ChatMessage> {
     return this.messages.editNoteNote(noteId, input);
   }
 
   /** Posts a recording's audio source as a note message once per request. */
-  postRecordingMessage(input: RecordingMessageInput): MessageId {
+  postRecordingMessage(input: RecordingMessageInput): Promise<MessageId> {
     return this.messages.postRecordingMessage(input);
   }
 
-  questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
+  questionSnapshot(input: QuestionVersionInput): Promise<QuestionSnapshot> {
     return this.questions.questionSnapshot(input);
   }
 
   /** Commits detection on its own, so a rejected automatic answer cannot erase the saved kind. */
-  publishQuestion(input: QuestionVersionInput & QuestionClassification): Promise<void> {
-    if (this.questions.publishQuestion(input)) this.answerQuestion(input);
+  async publishQuestion(input: QuestionVersionInput & QuestionClassification): Promise<void> {
+    if (await this.questions.publishQuestion(input)) await this.answerQuestion(input);
 
     return Promise.resolve();
   }
 
-  sectionTitleSnapshot(input: SectionTitleInput): SectionTitleSnapshot {
+  sectionTitleSnapshot(input: SectionTitleInput): Promise<SectionTitleSnapshot> {
     return this.sectionTitles.sectionTitleSnapshot(input);
   }
 
-  publishSectionTitle(input: PublishSectionTitleInput): void {
-    this.sectionTitles.publishSectionTitle(input);
+  async publishSectionTitle(input: PublishSectionTitleInput): Promise<void> {
+    await this.sectionTitles.publishSectionTitle(input);
   }
 
-  titleSnapshot(input: TitleSnapshotInput): TitleSnapshot {
+  titleSnapshot(input: TitleSnapshotInput): Promise<TitleSnapshot> {
     return this.titles.titleSnapshot(input);
   }
 
-  publishTitle(input: PublishTitleInput): TitleRequest {
+  publishTitle(input: PublishTitleInput): Promise<TitleRequest> {
     return this.titles.publishTitle(input);
   }
 
-  requireReplySnapshot(input: ReplySnapshotInput, eventId?: string): ReplySnapshot {
-    return this.database.read((tx) => {
-      if (eventId !== undefined) this.replyState.assertReplyEvent(tx, input.requestId, eventId);
+  async requireReplySnapshot(input: ReplySnapshotInput, eventId?: string): Promise<ReplySnapshot> {
+    return this.database.read(async (tx) => {
+      if (eventId !== undefined)
+        await this.replyState.assertReplyEvent(tx, input.requestId, eventId);
 
       return this.replies.snapshot(tx, input);
     });
   }
 
-  replyAttachmentWaitKeys(input: ReplySnapshotInput): SourceId[] {
+  replyAttachmentWaitKeys(input: ReplySnapshotInput): Promise<SourceId[]> {
     return this.database.read((tx) => this.replyState.replyAttachmentWaitKeys(tx, input));
   }
 
-  sealReplyAttachments(input: ReplySnapshotInput, owner: ReplyExecution): ReplySnapshot {
-    return this.database.transaction(changes, (tx) => {
-      this.assertReplyOwner(tx, input.requestId, owner);
+  sealReplyAttachments(input: ReplySnapshotInput, owner: ReplyExecution): Promise<ReplySnapshot> {
+    return this.withReplyOwner(input.requestId, owner, (tx) =>
+      this.replyState.sealReplyAttachments(tx, input)
+    );
+  }
 
-      return this.replyState.sealReplyAttachments(tx, input);
+  failConversion(input: ReplyRequest, owner: ReplyExecution): Promise<boolean> {
+    return this.withReplyOwner(input.requestId, owner, (tx) =>
+      this.replies.failConversion(tx, input)
+    );
+  }
+
+  abandonReply(input: ReplyRequest, owner: ReplyExecution): Promise<boolean> {
+    return this.withReplyOwner(input.requestId, owner, (tx) =>
+      this.replies.abandonReply(tx, input)
+    );
+  }
+
+  private withReplyOwner<T>(
+    requestId: string,
+    owner: ReplyExecution,
+    work: (tx: Transaction) => Promise<T>
+  ): Promise<T> {
+    return this.database.transaction(changes, async (tx) => {
+      await this.assertReplyOwner(tx, requestId, owner);
+
+      return work(tx);
     });
   }
 
-  failConversion(input: ReplyRequest, owner: ReplyExecution): boolean {
-    return this.database.transaction(changes, (tx) => {
-      this.assertReplyOwner(tx, input.requestId, owner);
-
-      return this.replies.failConversion(tx, input);
-    });
-  }
-
-  abandonReply(input: ReplyRequest, owner: ReplyExecution): boolean {
-    return this.database.transaction(changes, (tx) => {
-      this.assertReplyOwner(tx, input.requestId, owner);
-
-      return this.replies.abandonReply(tx, input);
-    });
-  }
-
-  publishReply(input: PublishReplyInput, owner?: ReplyExecution): VersionId {
-    return this.database.transaction(changes, (tx) => {
-      if (owner) this.assertReplyOwner(tx, input.requestId, owner);
+  async publishReply(input: PublishReplyInput, owner?: ReplyExecution): Promise<VersionId> {
+    return this.database.transaction(changes, async (tx) => {
+      if (owner) await this.assertReplyOwner(tx, input.requestId, owner);
 
       return this.replies.publish(tx, input);
     });
   }
 
-  private assertReplyOwner(tx: Transaction, requestId: string, owner: ReplyExecution): void {
-    this.retirement.assertActive(tx, owner);
-    this.replyState.assertReplyEvent(tx, requestId, owner.eventId);
+  private async assertReplyOwner(
+    tx: Transaction,
+    requestId: string,
+    owner: ReplyExecution
+  ): Promise<void> {
+    await this.retirement.assertActive(tx, owner);
+    await this.replyState.assertReplyEvent(tx, requestId, owner.eventId);
   }
 
-  retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
+  retainAssistantTool(input: AssistantToolIntent): Promise<AssistantToolReceipt> {
     return this.assistant.retainAssistantTool(input);
   }
 
-  completeAssistantTool(input: AssistantToolResult): JsonValue {
+  completeAssistantTool(input: AssistantToolResult): Promise<JsonValue> {
     return this.assistant.completeAssistantTool(input);
   }
 
-  assistantCompactionPlan(input: AssistantCompactionInput): AssistantCompactionPlan {
+  assistantCompactionPlan(input: AssistantCompactionInput): Promise<AssistantCompactionPlan> {
     return this.assistant.assistantCompactionPlan(input);
   }
 
-  assistantMemory(noteId: NoteId): AssistantMemory | null {
+  assistantMemory(noteId: NoteId): Promise<AssistantMemory | null> {
     return this.assistant.assistantMemory(noteId);
   }
 
-  saveAssistantMemory(input: AssistantMemory): AssistantMemory {
+  saveAssistantMemory(input: AssistantMemory): Promise<AssistantMemory> {
     return this.assistant.saveAssistantMemory(input);
   }
 
-  requestTransformSuggestion(input: TransformSuggestionInput): TransformSuggestionRequested {
+  requestTransformSuggestion(
+    input: TransformSuggestionInput
+  ): Promise<TransformSuggestionRequested> {
     return this.notePages.requestTransformSuggestion(input);
   }
 
-  createNoteInTransaction(tx: Transaction, input: CreateNoteInput): Note {
+  async createNoteInTransaction(tx: Transaction, input: CreateNoteInput): Promise<Note> {
     return this.createNote(tx, {
       project: input.project,
       title: noteTitle(input.title),
@@ -705,7 +729,7 @@ export class NotesService {
     });
   }
 
-  postMessageInTransaction(tx: Transaction, input: PostMessageInput): ChatMessage {
+  postMessageInTransaction(tx: Transaction, input: PostMessageInput): Promise<ChatMessage> {
     return this.messages.postMessageInTransaction(tx, input);
   }
 
@@ -713,7 +737,7 @@ export class NotesService {
     tx: Transaction,
     input: NoteStudyEvidence,
     project?: ProjectId
-  ): ResolvedContentInput {
+  ): Promise<ResolvedContentInput> {
     return this.notePages.studyEvidenceInTransaction(tx, input, project);
   }
 }

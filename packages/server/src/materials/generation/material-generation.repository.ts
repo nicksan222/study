@@ -1,11 +1,11 @@
-/** @file Reads, scopes and validates captured material generation requests. */
-
 import { Injectable } from '@nestjs/common';
+/** @file Reads, scopes and validates captured material generation requests. */
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
 import { and, desc, eq, isNull, sql } from '#core/database/index';
+import { filterAsync } from '#core/database/sequence.service';
 import { parseStored } from '#core/workflows/schema-json.service';
 
 import type { ErrorKind } from '../../api/errors.ts';
@@ -28,43 +28,46 @@ export class MaterialGenerationRepository {
     private readonly writes: MaterialWritesRepository
   ) {}
 
-  activeGenerations(tx: Transaction, value: { projectId?: ProjectId }) {
-    return tx.orm
-      .select({ id: s.material_generation_requests.id })
-      .from(s.material_generation_requests)
-      .where(
-        and(
-          eq(s.material_generation_requests.cancelled, false),
-          isNull(s.material_generation_requests.result_version_id),
-          sql`${s.material_generation_requests.payload} != '{}'`,
-          value.projectId
-            ? eq(s.material_generation_requests.project_id, value.projectId)
-            : undefined
-        )
+  async activeGenerations(tx: Transaction, value: { projectId?: ProjectId }) {
+    return (
+      await Array.fromAsync(
+        await filterAsync(
+          await tx.orm
+            .select({ id: s.material_generation_requests.id })
+            .from(s.material_generation_requests)
+            .where(
+              and(
+                eq(s.material_generation_requests.cancelled, false),
+                isNull(s.material_generation_requests.result_version_id),
+                sql`${s.material_generation_requests.payload} != '{}'`,
+                value.projectId
+                  ? eq(s.material_generation_requests.project_id, value.projectId)
+                  : undefined
+              )
+            )
+            .orderBy(
+              desc(s.material_generation_requests.created_at),
+              desc(s.material_generation_requests.id)
+            )
+            .all(),
+          async (row) =>
+            !(await tx.orm
+              .select({ id: s.material_history_requests.request_id })
+              .from(s.material_history_requests)
+              .where(eq(s.material_history_requests.request_id, row.id))
+              .get()) &&
+            !(await tx.orm
+              .select({ id: s.material_deletion_requests.request_id })
+              .from(s.material_deletion_requests)
+              .where(eq(s.material_deletion_requests.request_id, row.id))
+              .get())
+        ),
+        async (row) => required(await this.readGeneration(tx, row.id))
       )
-      .orderBy(
-        desc(s.material_generation_requests.created_at),
-        desc(s.material_generation_requests.id)
-      )
-      .all()
-      .filter(
-        (row) =>
-          !tx.orm
-            .select({ id: s.material_history_requests.request_id })
-            .from(s.material_history_requests)
-            .where(eq(s.material_history_requests.request_id, row.id))
-            .get() &&
-          !tx.orm
-            .select({ id: s.material_deletion_requests.request_id })
-            .from(s.material_deletion_requests)
-            .where(eq(s.material_deletion_requests.request_id, row.id))
-            .get()
-      )
-      .map((row) => required(this.readGeneration(tx, row.id)))
-      .filter((request) => request.kind === 'quiz' || request.kind === 'flashcards');
+    ).filter((request) => request.kind === 'quiz' || request.kind === 'flashcards');
   }
 
-  materialGeneration(
+  async materialGeneration(
     tx: Transaction,
     {
       requestId,
@@ -72,18 +75,18 @@ export class MaterialGenerationRepository {
       verifyOnly
     }: { requestId: string; eventId?: string; verifyOnly?: boolean }
   ) {
-    const request = required(this.readGeneration(tx, requestId));
+    const request = required(await this.readGeneration(tx, requestId));
 
-    if (eventId !== undefined) this.assertGenerationEvent(tx, request, eventId);
+    if (eventId !== undefined) await this.assertGenerationEvent(tx, request, eventId);
 
-    if (request.resultVersionId === null && !verifyOnly) this.assertReady(tx, request);
+    if (request.resultVersionId === null && !verifyOnly) await this.assertReady(tx, request);
 
     return request;
   }
 
-  readGeneration(tx: Transaction, requestId: string) {
+  async readGeneration(tx: Transaction, requestId: string) {
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_history_requests)
         .where(eq(s.material_history_requests.request_id, requestId))
@@ -92,7 +95,7 @@ export class MaterialGenerationRepository {
       throw featureErrors.missingGenerationInputHistory();
 
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_deletion_requests)
         .where(eq(s.material_deletion_requests.request_id, requestId))
@@ -100,7 +103,7 @@ export class MaterialGenerationRepository {
     )
       throw featureErrors.generationRetired();
 
-    const row = tx.orm
+    const row = await tx.orm
       .select()
       .from(s.material_generation_requests)
       .where(eq(s.material_generation_requests.id, requestId))
@@ -114,7 +117,7 @@ export class MaterialGenerationRepository {
     const inputs =
       row.cancelled && row.result_version_id === null
         ? payload.inputs
-        : this.exact.inputs(tx, { kind: 'request', id: requestId });
+        : await this.exact.inputs(tx, { kind: 'request', id: requestId });
 
     if (
       payload.inputs.length !== inputs.length ||
@@ -130,26 +133,32 @@ export class MaterialGenerationRepository {
       cancelled: row.cancelled,
       ...payload,
       inputs,
-      errorKind: this.generationError(tx, requestId, row.result_version_id !== null, row.cancelled),
+      errorKind: await this.generationError(
+        tx,
+        requestId,
+        row.result_version_id !== null,
+        row.cancelled
+      ),
       resultVersionId: row.result_version_id
     };
   }
 
-  private generationError(
+  private async generationError(
     tx: Transaction,
     requestId: string,
     published: boolean,
     cancelled: boolean
-  ): ErrorKind | null {
+  ): Promise<ErrorKind | null> {
     if (published || cancelled) return null;
 
-    const events = tx.orm
-      .select()
-      .from(s.workflowEvents)
-      .where(eq(s.workflowEvents.correlationId, requestId))
-      .orderBy(desc(s.workflowEvents.createdAt), desc(s.workflowEvents.eventId))
-      .all()
-      .map((event) => parseStored(workflowEventSchema, event.payload));
+    const events = (
+      await tx.orm
+        .select()
+        .from(s.workflowEvents)
+        .where(eq(s.workflowEvents.correlationId, requestId))
+        .orderBy(desc(s.workflowEvents.createdAt), desc(s.workflowEvents.eventId))
+        .all()
+    ).map((event) => parseStored(workflowEventSchema, event.payload));
     const failures = events.filter((event) => event.type === 'MaterialGenerationFailed');
     const failedAttempts = new Set(failures.map((failure) => failure.generationEventId));
     const pending = events.some(
@@ -159,25 +168,25 @@ export class MaterialGenerationRepository {
     return pending ? null : (failures[0]?.errorKind ?? null);
   }
 
-  cancelGeneration(tx: Transaction, value: { requestId: string }) {
-    const request = required(this.readGeneration(tx, value.requestId));
+  async cancelGeneration(tx: Transaction, value: { requestId: string }) {
+    const request = required(await this.readGeneration(tx, value.requestId));
 
     if (request.resultVersionId === null) {
-      tx.orm
+      await tx.orm
         .update(s.material_generation_requests)
         .set({ cancelled: true })
         .where(eq(s.material_generation_requests.id, value.requestId))
         .run();
-      this.exact.releaseInputs(tx, { kind: 'request', id: value.requestId });
+      await this.exact.releaseInputs(tx, { kind: 'request', id: value.requestId });
     }
 
-    return required(this.readGeneration(tx, value.requestId));
+    return required(await this.readGeneration(tx, value.requestId));
   }
 
-  setGenerationScope(tx: Transaction, value: GenerationScope, enabled: boolean) {
-    this.writes.assertProject(tx, value.projectId);
+  async setGenerationScope(tx: Transaction, value: GenerationScope, enabled: boolean) {
+    await this.writes.assertProject(tx, value.projectId);
 
-    const existing = tx.orm
+    const existing = await tx.orm
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, value.scopeId))
@@ -188,7 +197,7 @@ export class MaterialGenerationRepository {
 
     if (existing) {
       if (!enabled && existing.enabled)
-        tx.orm
+        await tx.orm
           .update(s.material_generation_scopes)
           .set({ enabled: false, updated_at: this.clock.unixSeconds() })
           .where(eq(s.material_generation_scopes.id, value.scopeId))
@@ -197,7 +206,7 @@ export class MaterialGenerationRepository {
       return;
     }
 
-    tx.orm
+    await tx.orm
       .insert(s.material_generation_scopes)
       .values({
         id: value.scopeId,
@@ -209,7 +218,7 @@ export class MaterialGenerationRepository {
       .run();
   }
 
-  assertActiveScope(
+  async assertActiveScope(
     tx: Transaction,
     request: {
       scopeId?: string | undefined;
@@ -222,11 +231,11 @@ export class MaterialGenerationRepository {
     if (request.projectId === undefined)
       throw featureErrors.invalidInput('Collection generation requires a project');
 
-    this.writes.assertProject(tx, request.projectId);
+    await this.writes.assertProject(tx, request.projectId);
 
     if (request.scopeId === undefined) return;
 
-    const scope = tx.orm
+    const scope = await tx.orm
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, request.scopeId))
@@ -236,8 +245,8 @@ export class MaterialGenerationRepository {
       throw featureErrors.invalidInput('Generation scope is not active for this project');
   }
 
-  private generationEventRow(tx: Transaction, eventId: string) {
-    const row = tx.orm
+  private async generationEventRow(tx: Transaction, eventId: string) {
+    const row = await tx.orm
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, eventId))
@@ -248,8 +257,12 @@ export class MaterialGenerationRepository {
     return row;
   }
 
-  assertGenerationEvent(tx: Transaction, request: MaterialGenerationSnapshot, eventId: string) {
-    const row = this.generationEventRow(tx, eventId);
+  async assertGenerationEvent(
+    tx: Transaction,
+    request: MaterialGenerationSnapshot,
+    eventId: string
+  ) {
+    const row = await this.generationEventRow(tx, eventId);
 
     const event = parseStored(workflowEventSchema, row.payload);
 
@@ -269,9 +282,9 @@ export class MaterialGenerationRepository {
     return event;
   }
 
-  assertReady(tx: Transaction, request: MaterialGenerationSnapshot) {
+  async assertReady(tx: Transaction, request: MaterialGenerationSnapshot) {
     this.assertNotCancelled(request);
-    this.assertActiveScope(tx, request);
+    await this.assertActiveScope(tx, request);
 
     if (!request.inputs.length)
       throw featureErrors.invalidInput('Generation input capture is unavailable');

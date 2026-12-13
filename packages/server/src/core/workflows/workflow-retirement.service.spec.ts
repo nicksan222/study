@@ -104,7 +104,7 @@ async function publishing(event: WorkflowEvent) {
 
   const database = app.get(DatabaseService);
 
-  database.transaction([], (tx) => app.get(OutboxService).emit(tx, event));
+  await database.transaction([], (tx) => app.get(OutboxService).emit(tx, event));
 
   const attempt = await publication.entered.promise;
   const owner: AgentRunOwner = {
@@ -112,11 +112,11 @@ async function publishing(event: WorkflowEvent) {
     step: 'publish',
     attempt
   };
-  const assertActive = (candidate: AgentRunOwner) =>
+  const assertActive = async (candidate: AgentRunOwner) =>
     database.transaction([], (tx) =>
       app.get(WorkflowRetirementService).assertActive(tx, candidate)
     );
-  const emit = (next: WorkflowEvent) =>
+  const emit = async (next: WorkflowEvent) =>
     database.transaction([], (tx) => app.get(OutboxService).emit(tx, next));
 
   return { app, database, publication, owner, assertActive, emit };
@@ -128,10 +128,10 @@ describe('WorkflowRetirementService', () => {
   test('only the live attempt of the step may publish', async () => {
     const { owner, assertActive } = await publishing(deleted('live', 'correlation-live'));
 
-    expect(() => assertActive(owner)).not.toThrow();
-    expect(() => assertActive({ ...owner, attempt: owner.attempt + 1 })).toThrow(fenced);
-    expect(() => assertActive({ ...owner, step: 'review' })).toThrow(fenced);
-    expect(() => assertActive({ ...owner, instanceId: 'missing' })).toThrow(fenced);
+    expect(async () => assertActive(owner)).not.toThrow();
+    await expect(assertActive({ ...owner, attempt: owner.attempt + 1 })).rejects.toThrow(fenced);
+    await expect(assertActive({ ...owner, step: 'review' })).rejects.toThrow(fenced);
+    await expect(assertActive({ ...owner, instanceId: 'missing' })).rejects.toThrow(fenced);
   });
 
   test('cancellation prevents publication', async () => {
@@ -139,7 +139,7 @@ describe('WorkflowRetirementService', () => {
 
     await app.get(WorkflowControlService).cancel(owner.instanceId);
 
-    expect(() => assertActive(owner)).toThrow(fenced);
+    await expect(assertActive(owner)).rejects.toThrow(fenced);
   });
 
   test('a retired correlation fences its runs, refuses its events and loses its content', async () => {
@@ -162,17 +162,19 @@ describe('WorkflowRetirementService', () => {
       updated_at: 0
     }));
 
-    database.transaction([], (tx) => tx.orm.insert(workflow_instances).values(completedRuns).run());
+    await database.transaction([], (tx) =>
+      tx.orm.insert(workflow_instances).values(completedRuns).run()
+    );
 
-    const retired = database.transaction(['workflows'], (tx) =>
+    const retired = await database.transaction(['workflows'], (tx) =>
       retirement.retire(tx, [event.correlationId], ['SourceDeleted'])
     );
 
     expect(retired.toSorted()).toEqual(['completed-match', owner.instanceId].toSorted());
-    expect(() => assertActive(owner)).toThrow(fenced);
-    expect(() => emit(deleted('again', event.correlationId))).toThrow(fenced);
+    await expect(assertActive(owner)).rejects.toThrow(fenced);
+    await expect(emit(deleted('again', event.correlationId))).rejects.toThrow(fenced);
 
-    const retried = database.transaction(['workflows'], (tx) =>
+    const retried = await database.transaction(['workflows'], (tx) =>
       retirement.retire(tx, [event.correlationId], ['SourceDeleted'])
     );
 
@@ -184,15 +186,15 @@ describe('WorkflowRetirementService', () => {
     publication.released.resolve();
     await expect(control.result(owner.instanceId)).rejects.toThrow();
 
-    database.transaction(['workflows'], (tx) => retirement.scrub(tx, [event.correlationId]));
+    await database.transaction(['workflows'], (tx) => retirement.scrub(tx, [event.correlationId]));
 
-    const [stored, run] = database.transaction([], (tx) => [
-      tx.orm
+    const [stored, run] = await database.transaction([], async (tx) => [
+      await tx.orm
         .select({ payload: workflowEvents.payload })
         .from(workflowEvents)
         .where(eq(workflowEvents.eventId, event.eventId))
         .get(),
-      tx.orm
+      await tx.orm
         .select({ input: workflow_instances.input })
         .from(workflow_instances)
         .where(eq(workflow_instances.id, owner.instanceId))

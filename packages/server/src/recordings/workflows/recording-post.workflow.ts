@@ -32,7 +32,7 @@ export class RecordingPostWorkflow implements WorkflowRunner<OutboxInput, unknow
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<unknown> {
     const event = eventOf(input) as OutboxEventOf<'RecordingPostRequested'>;
     const { requestId } = event;
-    const snapshot = this.recordings.recordingPostSnapshot({ requestId });
+    const snapshot = await this.recordings.recordingPostSnapshot({ requestId });
 
     if (
       snapshot.recordingId !== event.recordingId ||
@@ -42,24 +42,27 @@ export class RecordingPostWorkflow implements WorkflowRunner<OutboxInput, unknow
     )
       throw featureErrors.invalidInput('Recording event does not match captured intent');
 
-    if (snapshot.messageId !== null) return jsonSafe(this.recordings.recordingPost({ requestId }));
+    if (snapshot.messageId !== null)
+      return jsonSafe(await this.recordings.recordingPost({ requestId }));
 
-    const source = await ctx.step('import-recording', () =>
+    const source = await ctx.step('import-recording', async () =>
       String(
-        this.sources.importRecording({
-          requestId,
-          projectId: snapshot.projectId,
-          noteId: snapshot.noteId,
-          name: snapshot.name,
-          bytes: snapshot.bytes,
-          durationMs: snapshot.durationMs
-        }).id
+        (
+          await this.sources.importRecording({
+            requestId,
+            projectId: snapshot.projectId,
+            noteId: snapshot.noteId,
+            name: snapshot.name,
+            bytes: snapshot.bytes,
+            durationMs: snapshot.durationMs
+          })
+        ).id
       )
     );
     const sourceId = sourceIdSchema.parse(BigInt(source));
-    const message = await ctx.step('attach-recording', () =>
+    const message = await ctx.step('attach-recording', async () =>
       String(
-        this.notes.postRecordingMessage({
+        await this.notes.postRecordingMessage({
           requestId,
           projectId: snapshot.projectId,
           noteId: snapshot.noteId,
@@ -70,6 +73,6 @@ export class RecordingPostWorkflow implements WorkflowRunner<OutboxInput, unknow
     );
     const messageId = messageIdSchema.parse(BigInt(message));
 
-    return jsonSafe(this.recordings.finishRecordingPost({ requestId, sourceId, messageId }));
+    return jsonSafe(await this.recordings.finishRecordingPost({ requestId, sourceId, messageId }));
   }
 }

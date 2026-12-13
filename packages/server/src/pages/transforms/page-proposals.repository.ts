@@ -25,26 +25,30 @@ export function pageProposals(ctx: StoreContext) {
 
   const orm = ctx.orm;
 
-  function proposal(v: z.infer<typeof e.proposalKeySchema>) {
+  async function proposal(v: z.infer<typeof e.proposalKeySchema>) {
     const row = required(
-      orm.select().from(s.page_proposals).where(eq(s.page_proposals.request_id, v.requestId)).get()
+      await orm
+        .select()
+        .from(s.page_proposals)
+        .where(eq(s.page_proposals.request_id, v.requestId))
+        .get()
     );
-    const base = reads.liveVersion(row.base_version_id);
+    const base = await reads.liveVersion(row.base_version_id);
 
-    reads.liveVersion(row.proposed_version_id);
+    await reads.liveVersion(row.proposed_version_id);
 
     return {
       requestId: row.request_id,
       pageId: base.page_id,
       baseVersionId: row.base_version_id,
       proposedVersionId: row.proposed_version_id,
-      currentVersionId: required(reads.head(base.page_id)).id
+      currentVersionId: required(await reads.head(base.page_id)).id
     };
   }
 
-  function proposeGenerated(v: z.infer<typeof e.publishSchema>) {
+  async function proposeGenerated(v: z.infer<typeof e.publishSchema>) {
     const hash = intentHash(e.publishSchema, v);
-    const existing = reads.generationRequest(v.requestId);
+    const existing = await reads.generationRequest(v.requestId);
 
     if (existing) {
       if (existing.intent_hash !== hash) invalid('Generation request already has another intent');
@@ -52,15 +56,16 @@ export function pageProposals(ctx: StoreContext) {
       return proposal(v);
     }
 
-    const base = reads.version(v.expectedVersionId);
+    const base = await reads.version(v.expectedVersionId);
 
     if (base.pageId !== v.pageId || base.status !== 'published')
       invalid('Proposal requires the exact published target');
 
-    v.inputs.forEach((i) => evidence.assertInput(i));
-    evidence.assertCitations(v.citations);
-    evidence.assertBlockOwnership(v.document, v.pageId);
-    const proposed = revisions.insertVersion(
+    for (const input of v.inputs) await evidence.assertInput(input);
+
+    await evidence.assertCitations(v.citations);
+    await evidence.assertBlockOwnership(v.document, v.pageId);
+    const proposed = await revisions.insertVersion(
       v.pageId,
       v.document,
       [base.id],
@@ -72,7 +77,7 @@ export function pageProposals(ctx: StoreContext) {
       v.language
     );
 
-    orm
+    await orm
       .insert(s.page_generation_requests)
       .values({
         id: v.requestId,
@@ -82,7 +87,7 @@ export function pageProposals(ctx: StoreContext) {
         created_at: ctx.now()
       })
       .run();
-    orm
+    await orm
       .insert(s.page_proposals)
       .values({
         request_id: v.requestId,
@@ -90,7 +95,7 @@ export function pageProposals(ctx: StoreContext) {
         proposed_version_id: proposed.id
       })
       .run();
-    orm
+    await orm
       .update(s.page_generation_requests)
       .set({ result_version_id: proposed.id })
       .where(eq(s.page_generation_requests.id, v.requestId))
@@ -101,13 +106,13 @@ export function pageProposals(ctx: StoreContext) {
 
   type Application = z.infer<typeof e.applyProposalSchema> | z.infer<typeof e.keepProposalSchema>;
 
-  function receipt(v: Application, operation: 'apply' | 'keep') {
+  async function receipt(v: Application, operation: 'apply' | 'keep') {
     const intent = JSON.stringify(
       operation === 'apply'
         ? intentHash(e.applyProposalSchema, e.applyProposalSchema.parse(v))
         : intentHash(e.keepProposalSchema, e.keepProposalSchema.parse(v))
     );
-    const existing = orm
+    const existing = await orm
       .select()
       .from(s.page_proposal_receipts)
       .where(eq(s.page_proposal_receipts.key, v.key))
@@ -122,7 +127,11 @@ export function pageProposals(ctx: StoreContext) {
       invalid('Proposal key already has another intent');
 
     const p = required(
-      orm.select().from(s.page_proposals).where(eq(s.page_proposals.request_id, v.requestId)).get()
+      await orm
+        .select()
+        .from(s.page_proposals)
+        .where(eq(s.page_proposals.request_id, v.requestId))
+        .get()
     );
 
     return { intent, p, existing };
@@ -144,14 +153,16 @@ export function pageProposals(ctx: StoreContext) {
     };
   }
 
-  function applyProposal(v: z.infer<typeof e.applyProposalSchema> & { relevantValid?: boolean }) {
-    const { intent, p, existing } = receipt(v, 'apply');
+  async function applyProposal(
+    v: z.infer<typeof e.applyProposalSchema> & { relevantValid?: boolean }
+  ) {
+    const { intent, p, existing } = await receipt(v, 'apply');
 
     if (existing) return outcome(p, existing, true);
 
-    const captured = proposal(v);
-    const proposed = reads.version(p.proposed_version_id);
-    const expected = reads.version(v.expectedVersionId);
+    const captured = await proposal(v);
+    const proposed = await reads.version(p.proposed_version_id);
+    const expected = await reads.version(v.expectedVersionId);
 
     if (
       expected.pageId !== captured.pageId ||
@@ -160,12 +171,14 @@ export function pageProposals(ctx: StoreContext) {
     )
       invalid('Application requires a published version of the exact target');
 
-    assertIncomplete(v.requestId, 'apply');
-    proposed.inputs.forEach((i) => evidence.assertInput(i));
+    await assertIncomplete(v.requestId, 'apply');
+
+    for (const input of proposed.inputs) await evidence.assertInput(input);
+
     let result = null;
 
     if (v.relevantValid !== false && captured.currentVersionId === expected.id) {
-      const row = revisions.insertVersion(
+      const row = await revisions.insertVersion(
         captured.pageId,
         proposed.document,
         [expected.id, p.base_version_id],
@@ -177,11 +190,11 @@ export function pageProposals(ctx: StoreContext) {
         proposed.language
       );
 
-      revisions.publish(row.id);
+      await revisions.publish(row.id);
       result = row.id;
     }
 
-    const row = orm
+    const row = await orm
       .insert(s.page_proposal_receipts)
       .values({
         key: v.key,
@@ -198,31 +211,32 @@ export function pageProposals(ctx: StoreContext) {
     return outcome(p, row, false);
   }
 
-  function assertIncomplete(requestId: string, operation: 'apply' | 'keep') {
-    const completed = orm
-      .select()
-      .from(s.page_proposal_receipts)
-      .where(
-        and(
-          eq(s.page_proposal_receipts.request_id, requestId),
-          eq(s.page_proposal_receipts.operation, operation)
+  async function assertIncomplete(requestId: string, operation: 'apply' | 'keep') {
+    const completed = (
+      await orm
+        .select()
+        .from(s.page_proposal_receipts)
+        .where(
+          and(
+            eq(s.page_proposal_receipts.request_id, requestId),
+            eq(s.page_proposal_receipts.operation, operation)
+          )
         )
-      )
-      .all()
-      .some((r) => r.result_version_id !== null);
+        .all()
+    ).some((r) => r.result_version_id !== null);
 
     if (completed) invalid('Proposal operation already completed with another key');
   }
 
-  function keepProposal(v: z.infer<typeof e.keepProposalSchema>) {
-    const { intent, p, existing } = receipt(v, 'keep');
+  async function keepProposal(v: z.infer<typeof e.keepProposalSchema>) {
+    const { intent, p, existing } = await receipt(v, 'keep');
 
     if (existing) return outcome(p, existing, true);
 
-    assertIncomplete(v.requestId, 'keep');
-    const captured = proposal(v);
-    const proposed = reads.version(p.proposed_version_id);
-    const independent = editing.create(
+    await assertIncomplete(v.requestId, 'keep');
+    const captured = await proposal(v);
+    const proposed = await reads.version(p.proposed_version_id);
+    const independent = await editing.create(
       {
         createKey: 'proposal:' + intentHash(e.keepProposalSchema, v),
         title: v.title,
@@ -236,7 +250,7 @@ export function pageProposals(ctx: StoreContext) {
         language: proposed.language
       }
     );
-    const row = orm
+    const row = await orm
       .insert(s.page_proposal_receipts)
       .values({
         key: v.key,
@@ -253,8 +267,8 @@ export function pageProposals(ctx: StoreContext) {
     return outcome(p, row, false);
   }
 
-  function findProposalReceipt(v: Application & { operation: 'apply' | 'keep' }) {
-    const { p, existing } = receipt(v, v.operation);
+  async function findProposalReceipt(v: Application & { operation: 'apply' | 'keep' }) {
+    const { p, existing } = await receipt(v, v.operation);
 
     return existing ? outcome(p, existing, true) : null;
   }

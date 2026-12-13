@@ -30,8 +30,8 @@ const correlationOf = executionEventCorrelationId(workflow_instances.input);
 /** Retired correlations, the runs they fenced and the content they captured. */
 @Injectable()
 export class WorkflowRetirementRepository {
-  step(tx: Transaction, instanceId: string, step: string): StepState | undefined {
-    const row = tx.orm
+  async step(tx: Transaction, instanceId: string, step: string): Promise<StepState | undefined> {
+    const row = await tx.orm
       .select({
         status: workflow_instances.status,
         cancelRequested: workflow_instances.cancel_requested,
@@ -66,16 +66,20 @@ export class WorkflowRetirementRepository {
   }
 
   /** Records the retirement and fences each run started by one of the retired event types. */
-  retire(tx: Transaction, correlationId: string, eventTypes: readonly WorkflowEventType[]): void {
+  async retire(
+    tx: Transaction,
+    correlationId: string,
+    eventTypes: readonly WorkflowEventType[]
+  ): Promise<void> {
     if (!eventTypes.length) return;
 
-    tx.orm
+    await tx.orm
       .insert(workflow_retired_correlations)
       .values(eventTypes.map((type) => ({ correlation_id: correlationId, event_type: type })))
       .onConflictDoNothing()
       .run();
 
-    tx.orm
+    await tx.orm
       .insert(workflow_retired_executions)
       .select(
         tx.orm
@@ -90,13 +94,14 @@ export class WorkflowRetirementRepository {
       .run();
   }
 
-  retiredRuns(tx: Transaction, correlationIds: readonly string[]): string[] {
-    return tx.orm
-      .select({ id: workflow_retired_executions.execution_id })
-      .from(workflow_retired_executions)
-      .where(inArray(workflow_retired_executions.correlation_id, [...correlationIds]))
-      .all()
-      .map((row) => row.id);
+  async retiredRuns(tx: Transaction, correlationIds: readonly string[]): Promise<string[]> {
+    return (
+      await tx.orm
+        .select({ id: workflow_retired_executions.execution_id })
+        .from(workflow_retired_executions)
+        .where(inArray(workflow_retired_executions.correlation_id, [...correlationIds]))
+        .all()
+    ).map((row) => row.id);
   }
 
   /**
@@ -104,41 +109,45 @@ export class WorkflowRetirementRepository {
    * inputs, outputs and errors and the payloads of their retired events, optionally limited to
    * `eventTypes`.
    */
-  erase(
+  async erase(
     tx: Transaction,
     correlationIds: readonly string[],
     eventTypes?: readonly WorkflowEventType[]
-  ): void {
-    const runs = tx.orm
-      .select({ id: workflow_retired_executions.execution_id })
-      .from(workflow_retired_executions)
-      .innerJoin(
-        workflow_instances,
-        eq(workflow_instances.id, workflow_retired_executions.execution_id)
-      )
-      .where(
-        and(
-          inArray(workflow_retired_executions.correlation_id, [...correlationIds]),
-          eventTypes === undefined ? undefined : inArray(eventTypeOf, [...eventTypes])
+  ): Promise<void> {
+    const runs = (
+      await tx.orm
+        .select({ id: workflow_retired_executions.execution_id })
+        .from(workflow_retired_executions)
+        .innerJoin(
+          workflow_instances,
+          eq(workflow_instances.id, workflow_retired_executions.execution_id)
         )
-      )
-      .all()
-      .map((row) => row.id);
+        .where(
+          and(
+            inArray(workflow_retired_executions.correlation_id, [...correlationIds]),
+            eventTypes === undefined ? undefined : inArray(eventTypeOf, [...eventTypes])
+          )
+        )
+        .all()
+    ).map((row) => row.id);
 
     if (runs.length) {
-      tx.orm
+      await tx.orm
         .delete(workflow_agent_runs)
         .where(inArray(workflow_agent_runs.instance_id, runs))
         .run();
-      tx.orm.delete(workflow_journal).where(inArray(workflow_journal.instance_id, runs)).run();
-      tx.orm
+      await tx.orm
+        .delete(workflow_journal)
+        .where(inArray(workflow_journal.instance_id, runs))
+        .run();
+      await tx.orm
         .update(workflow_instances)
         .set({ input: null, output: null, error: null })
         .where(inArray(workflow_instances.id, runs))
         .run();
     }
 
-    tx.orm
+    await tx.orm
       .update(workflowEvents)
       .set({ payload: '{}' })
       .where(

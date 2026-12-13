@@ -41,7 +41,7 @@ export class AssistantNotesTools {
     limits:
       'At most 100 per page. Pass next as before until null. Omit project for all notebooks; project=null finds unassigned notebooks. Assistant chats are separate.'
   })
-  listNotes(input: z.infer<typeof notePageInputSchema>): NotePage {
+  async listNotes(input: z.infer<typeof notePageInputSchema>): Promise<NotePage> {
     return this.notes.list(input);
   }
 
@@ -55,7 +55,7 @@ export class AssistantNotesTools {
     limits:
       'Requires an exact listed note ID. Use read_note_history for messages and list_pages for linked pages.'
   })
-  readNote({ id }: z.infer<typeof noteIdInputSchema>): Note {
+  async readNote({ id }: z.infer<typeof noteIdInputSchema>): Promise<Note> {
     return this.notes.notebookNote(id);
   }
 
@@ -69,7 +69,7 @@ export class AssistantNotesTools {
     limits:
       'Title must contain 1–200 characters after trimming. Reuses the earliest notebook with the same exact name and requested subject (or no subject), so retries do not duplicate it. Does not start model work or create messages.'
   })
-  createNote(input: z.infer<typeof createNoteInputSchema>): Note {
+  async createNote(input: z.infer<typeof createNoteInputSchema>): Promise<Note> {
     return this.notes.ensureNote(input);
   }
 
@@ -83,8 +83,8 @@ export class AssistantNotesTools {
     limits:
       'Resolve the exact note ID first. Title must contain 1–200 characters. Preserves history and linked content.'
   })
-  renameNote(input: z.infer<typeof renameNoteInputSchema>): Note {
-    this.notes.notebookNote(input.id);
+  async renameNote(input: z.infer<typeof renameNoteInputSchema>): Promise<Note> {
+    await this.notes.notebookNote(input.id);
 
     return this.notes.rename(input);
   }
@@ -99,8 +99,8 @@ export class AssistantNotesTools {
     limits:
       'At most 100 messages per page. Pass next as before for older messages until null. Read each message’s activeVersionId to identify its current text; message versions are historical variants. Optional threadRoot restricts a thread. Does not include linked page bodies.'
   })
-  readNoteHistory(input: z.infer<typeof threadInputSchema>): ThreadPage {
-    this.notes.notebookNote(input.noteId);
+  async readNoteHistory(input: z.infer<typeof threadInputSchema>): Promise<ThreadPage> {
+    await this.notes.notebookNote(input.noteId);
 
     return this.notes.thread(input);
   }
@@ -113,9 +113,9 @@ export class AssistantNotesTools {
     examples: ['Link this note to Biology.'],
     ...membership
   })
-  linkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): boolean {
-    this.notes.notebookNote(input.noteId);
-    this.projects.addNote(input);
+  async linkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): Promise<boolean> {
+    await this.notes.notebookNote(input.noteId);
+    await this.projects.addNote(input);
 
     return true;
   }
@@ -128,9 +128,9 @@ export class AssistantNotesTools {
     examples: ['Unlink this note from Biology.'],
     ...membership
   })
-  unlinkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): boolean {
-    this.notes.notebookNote(input.noteId);
-    this.projects.removeNote(input);
+  async unlinkNoteSubject(input: z.infer<typeof projectNoteInputSchema>): Promise<boolean> {
+    await this.notes.notebookNote(input.noteId);
+    await this.projects.removeNote(input);
 
     return true;
   }

@@ -25,7 +25,7 @@ export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
     const generated = await ctx
       .step('generate-section-title', ({ signal }) =>
         outcome(async () => {
-          const snapshot = this.sections.sectionTitleSnapshot(version);
+          const snapshot = await this.sections.sectionTitleSnapshot(version);
 
           if (snapshot.noteId !== event.noteId)
             throw featureErrors.invalidInput('Section title event identity mismatch');
@@ -38,7 +38,7 @@ export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
             { maxRetries: 0, signal }
           );
 
-          this.sections.sectionTitleSnapshot(version);
+          await this.sections.sectionTitleSnapshot(version);
 
           const title = output.trim();
 
@@ -55,7 +55,7 @@ export class SectionTitleWorkflow implements WorkflowRunner<OutboxInput, void> {
     const title = settled<string>(generated);
     const published = await ctx
       .step('publish-section-title', () =>
-        outcome(() => this.sections.publishSectionTitle({ ...version, title }))
+        outcome(async () => this.sections.publishSectionTitle({ ...version, title }))
       )
       .catch(exhausted);
 

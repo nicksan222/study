@@ -51,7 +51,10 @@ export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
     const title = settled<string>(generated);
     const published = await ctx
       .step('publish-title', () =>
-        outcome(() => this.titles.publishTitle({ requestId: event.requestId, title }).requestId)
+        outcome(
+          async () =>
+            (await this.titles.publishTitle({ requestId: event.requestId, title })).requestId
+        )
       )
       .catch(exhausted);
 
@@ -60,7 +63,7 @@ export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
 
   private async generate(event: TitleEvent, signal: AbortSignal): Promise<string> {
     const request = { requestId: event.requestId, eventId: event.eventId };
-    const snapshot = this.titles.titleSnapshot(request);
+    const snapshot = await this.titles.titleSnapshot(request);
 
     if (!sameRequest(snapshot, event))
       throw featureErrors.invalidInput('Title event identity mismatch');
@@ -76,7 +79,7 @@ export class NoteTitleWorkflow implements WorkflowRunner<OutboxInput, string> {
       { maxRetries: 0, signal }
     );
 
-    this.titles.titleSnapshot(request);
+    await this.titles.titleSnapshot(request);
 
     return generatedTitle(output);
   }

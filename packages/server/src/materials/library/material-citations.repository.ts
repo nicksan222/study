@@ -18,16 +18,16 @@ export class MaterialCitationsRepository {
     private readonly reads: MaterialReadsRepository
   ) {}
 
-  setCitations(tx: Transaction, value: SetMaterialCitationsInput) {
-    this.reads.versionRow(tx, value.id, true);
+  async setCitations(tx: Transaction, value: SetMaterialCitationsInput) {
+    await this.reads.versionRow(tx, value.id, true);
 
     return this.exact.replaceCitations(tx, value.id, value.citations);
   }
 
-  citations(tx: Transaction, value: MaterialCitationsInput) {
-    this.reads.versionRow(tx, value.id);
+  async citations(tx: Transaction, value: MaterialCitationsInput) {
+    await this.reads.versionRow(tx, value.id);
 
-    const rows = tx.orm
+    const rows = await tx.orm
       .select()
       .from(tables.material_evidence_citations)
       .where(
@@ -42,7 +42,9 @@ export class MaterialCitationsRepository {
       .limit(value.limit + 1)
       .all();
 
-    const items = rows.slice(0, value.limit).map((row) => this.exact.citationValue(tx, row));
+    const items = await Array.fromAsync(rows.slice(0, value.limit), async (row) =>
+      this.exact.citationValue(tx, row)
+    );
 
     return { items, nextCursor: rows.length > value.limit ? items.at(-1)!.marker : null };
   }

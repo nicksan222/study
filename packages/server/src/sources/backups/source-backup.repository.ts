@@ -23,15 +23,15 @@ import { decodeBlockContent } from '../support/document.shared.ts';
 export class SourceBackupRepository implements BackupHooks {
   constructor(private readonly sources: SourcesRepository) {}
 
-  validateBackup(tx: Transaction): void {
-    this.validateOriginals(tx);
-    this.validateImages(tx);
-    this.validateCurrentRevisions(tx);
+  async validateBackup(tx: Transaction): Promise<void> {
+    await this.validateOriginals(tx);
+    await this.validateImages(tx);
+    await this.validateCurrentRevisions(tx);
   }
 
-  private validateOriginals(tx: Transaction): void {
-    for (const source of tx.orm.select().from(sources).all()) {
-      const bytes = this.sources.original(tx, source.id) ?? invalidBackupAssets();
+  private async validateOriginals(tx: Transaction): Promise<void> {
+    for (const source of await tx.orm.select().from(sources).all()) {
+      const bytes = (await this.sources.original(tx, source.id)) ?? invalidBackupAssets();
 
       if (
         BigInt(bytes.byteLength) !== source.size_bytes ||
@@ -41,8 +41,8 @@ export class SourceBackupRepository implements BackupHooks {
     }
   }
 
-  private validateImages(tx: Transaction): void {
-    const rows = tx.orm
+  private async validateImages(tx: Transaction): Promise<void> {
+    const rows = await tx.orm
       .select({
         content: blocks.content,
         sourceId: document_assets.source_id,
@@ -82,11 +82,11 @@ export class SourceBackupRepository implements BackupHooks {
     }
   }
 
-  private validateCurrentRevisions(tx: Transaction): void {
-    for (const blob of tx.orm.select().from(source_snapshots).all()) {
+  private async validateCurrentRevisions(tx: Transaction): Promise<void> {
+    for (const blob of await tx.orm.select().from(source_snapshots).all()) {
       if (!blob.bytes.length) invalidBackupAssets();
 
-      const current = tx.orm
+      const current = await tx.orm
         .select({ revision: source_processing.revision })
         .from(source_processing)
         .where(eq(source_processing.source_id, blob.source_id))
@@ -94,7 +94,7 @@ export class SourceBackupRepository implements BackupHooks {
 
       if (current?.revision !== blob.revision) continue;
 
-      const bytes = this.sources.original(tx, blob.source_id);
+      const bytes = await this.sources.original(tx, blob.source_id);
 
       if (bytes && !sameBytes(bytes, blob.bytes)) invalidBackupAssets();
     }

@@ -34,9 +34,10 @@ export interface AgentRunOptions {
   readonly searchSources?: AgentEnvironment['searchSources'];
   /**
    * Durable progress of the run, such as `AgentProgressService.observe` bound to its step. Text is
-   * batched: the first delta at once, then every 100 ms or 4096 characters. A throw stops the run.
+   * batched: the first delta at once, then every 100 ms or 4096 characters. A failed write stops
+   * the run.
    */
-  readonly observe?: (observation: AgentObservation) => void;
+  readonly observe?: (observation: AgentObservation) => void | Promise<void>;
   readonly phase?: AgentPhase;
   readonly purpose?: ProcedurePurpose;
   /** The workflow step attempt the run belongs to, from 1. */

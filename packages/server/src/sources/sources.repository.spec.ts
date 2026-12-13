@@ -38,8 +38,10 @@ describe('SourcesRepository', () => {
     await module.close();
   });
 
-  test('keeps processing publication idempotent and fences a superseded request', () => {
-    const { id } = database.transaction(['sources'], (tx) => repository.create(tx, source, 1n));
+  test('keeps processing publication idempotent and fences a superseded request', async () => {
+    const { id } = await database.transaction(['sources'], (tx) =>
+      repository.create(tx, source, 1n)
+    );
     const document = decodeText(source);
     const input = {
       id,
@@ -47,30 +49,40 @@ describe('SourcesRepository', () => {
       requestId: source.requestId,
       document
     };
-    const first = database.transaction(['sources'], (tx) => repository.publish(tx, input, 2n));
-    const retry = database.transaction(['sources'], (tx) => repository.publish(tx, input, 3n));
+    const first = await database.transaction(['sources'], (tx) =>
+      repository.publish(tx, input, 2n)
+    );
+    const retry = await database.transaction(['sources'], (tx) =>
+      repository.publish(tx, input, 3n)
+    );
 
     expect(first.published).toBe(true);
     expect(retry).toStrictEqual({ documentId: first.documentId, published: false });
-    expect(database.read((tx) => repository.currentDocument(tx, id))).toStrictEqual({
+    expect(await database.read((tx) => repository.currentDocument(tx, id))).toStrictEqual({
       id: first.documentId,
       document
     });
 
-    database.transaction(['sources'], (tx) => repository.setRequest(tx, id, 'next-request'));
+    await database.transaction(['sources'], (tx) => repository.setRequest(tx, id, 'next-request'));
 
-    const publishStale = () =>
+    const publishStale = async () =>
       database.transaction(['sources'], (tx) => repository.publish(tx, input, 4n));
 
-    expect(publishStale).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
-    expect(database.read((tx) => repository.currentDocument(tx, id)?.id)).toBe(first.documentId);
+    await expect(publishStale()).rejects.toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
+    expect(await database.read(async (tx) => (await repository.currentDocument(tx, id))?.id)).toBe(
+      first.documentId
+    );
   });
 
-  test('retrieves exact original bytes before and after a replacement', () => {
-    const { id } = database.transaction(['sources'], (tx) => repository.create(tx, source, 1n));
+  test('retrieves exact original bytes before and after a replacement', async () => {
+    const { id } = await database.transaction(['sources'], (tx) =>
+      repository.create(tx, source, 1n)
+    );
     const replacement = new TextEncoder().encode('Revised text');
 
-    database.transaction(['sources'], (tx) =>
+    await database.transaction(['sources'], (tx) =>
       repository.replace(tx, {
         ...source,
         id,
@@ -81,11 +93,13 @@ describe('SourcesRepository', () => {
       })
     );
 
-    expect(database.read((tx) => repository.original(tx, id))).toStrictEqual(replacement);
-    expect(database.read((tx) => repository.snapshot(tx, id, 1)?.bytes)).toStrictEqual(
-      source.bytes
-    );
-    expect(database.read((tx) => repository.snapshot(tx, id, 2)?.bytes)).toStrictEqual(replacement);
-    expect(database.read((tx) => repository.snapshot(tx, id, 3))).toBeNull();
+    expect(await database.read((tx) => repository.original(tx, id))).toStrictEqual(replacement);
+    expect(
+      await database.read(async (tx) => (await repository.snapshot(tx, id, 1))?.bytes)
+    ).toStrictEqual(source.bytes);
+    expect(
+      await database.read(async (tx) => (await repository.snapshot(tx, id, 2))?.bytes)
+    ).toStrictEqual(replacement);
+    expect(await database.read((tx) => repository.snapshot(tx, id, 3))).toBeNull();
   });
 });

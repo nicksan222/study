@@ -19,47 +19,49 @@ export class ThemesService {
     private readonly repository: ThemesRepository
   ) {}
 
-  list(input: ThemePageInput): ThemePage {
+  list(input: ThemePageInput): Promise<ThemePage> {
     return this.database.read((tx) => this.repository.page(tx, input));
   }
 
-  theme(id: string): ThemeFile {
+  theme(id: string): Promise<ThemeFile> {
     return this.database.read((tx) => this.repository.theme(tx, id));
   }
 
-  selectedTheme(): string | null {
+  selectedTheme(): Promise<string | null> {
     return this.database.read((tx) => this.repository.selected(tx));
   }
 
-  importTheme({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parseThemeInput(json);
-
-    return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, false));
+  importTheme(input: ThemeJsonInput): Promise<ThemeFile> {
+    return this.saveTheme(input, false);
   }
 
-  save({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parseThemeInput(json);
-
-    return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, true));
+  save(input: ThemeJsonInput): Promise<ThemeFile> {
+    return this.saveTheme(input, true);
   }
 
-  delete({ id }: ThemeIdInput): void {
-    this.database.transaction(['themes'], (tx) => {
-      this.repository.delete(tx, id);
+  private async saveTheme({ json }: ThemeJsonInput, replace: boolean): Promise<ThemeFile> {
+    const theme = parseThemeInput(json);
 
-      if (this.repository.selected(tx) === id) this.repository.select(tx, null);
+    return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, replace));
+  }
+
+  async delete({ id }: ThemeIdInput): Promise<void> {
+    await this.database.transaction(['themes'], async (tx) => {
+      await this.repository.delete(tx, id);
+
+      if ((await this.repository.selected(tx)) === id) await this.repository.select(tx, null);
     });
   }
 
-  select({ id }: SelectThemeInput): void {
-    this.database.transaction(['themes'], (tx) => {
-      if (id !== null) this.repository.theme(tx, id);
+  async select({ id }: SelectThemeInput): Promise<void> {
+    await this.database.transaction(['themes'], async (tx) => {
+      if (id !== null) await this.repository.theme(tx, id);
 
-      this.repository.select(tx, id);
+      await this.repository.select(tx, id);
     });
   }
 
-  validateBackup(tx: Transaction): boolean {
+  validateBackup(tx: Transaction): Promise<boolean> {
     return this.repository.valid(tx);
   }
 }

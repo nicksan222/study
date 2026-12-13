@@ -11,7 +11,9 @@ import type { BackupScope } from '../../system/entities/backup.entity.ts';
 import { Clock } from '../clock/clock.service.ts';
 import { DatabaseConnection } from '../database/database-connection.service.ts';
 import type { Transaction } from '../database/database.service.ts';
-import { Db, projects } from '../database/index.ts';
+import { eq, projects, sql } from '../database/index.ts';
+import { LiveDatabase } from '../database/live-database.ts';
+import { Turso } from '../database/turso.ts';
 import { decodeArtifact, encodeArtifact } from './backup-artifact.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
@@ -54,7 +56,7 @@ class Content {
 }
 
 async function open(path: string) {
-  const db = await Db.open(path);
+  const db = await LiveDatabase.open(path, new Turso());
   const module = await Test.createTestingModule({
     imports: [DiscoveryModule],
     providers: [
@@ -70,7 +72,13 @@ async function open(path: string) {
   module.useLogger(false);
   await module.init();
 
-  return { db, module, backups: module.get(BackupsService), content: module.get(Content) };
+  return {
+    db,
+    module,
+    snapshots: module.get(BackupSnapshotsRepository),
+    backups: module.get(BackupsService),
+    content: module.get(Content)
+  };
 }
 
 describe('BackupsService', () => {
@@ -84,7 +92,7 @@ describe('BackupsService', () => {
 
   afterEach(async () => {
     await app.module.close();
-    app.db.close();
+    await app.db.close();
     await removeDatabase(path);
   });
 
@@ -102,6 +110,28 @@ describe('BackupsService', () => {
 
     await app.backups.delete(imported.id);
     expect(await app.backups.list()).toHaveLength(1);
+  });
+
+  it('keeps deleted IDs reserved without exporting the replication log or deleted text', async () => {
+    const name = 'private-' + crypto.randomUUID();
+    const row = await app.db.transaction((tx) =>
+      tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).returning().get()
+    );
+
+    await app.db.transaction((tx) => tx.orm.delete(projects).where(eq(projects.id, row.id)).run());
+    const manifest = await app.backups.create();
+    const artifact = decodeArtifact(Uint8Array.fromBase64(await app.backups.read(manifest.id)));
+
+    expect(new TextDecoder().decode(artifact.sqlite)).not.toContain(name);
+    const snapshot = path + '.backups/check.sqlite';
+
+    await Bun.write(snapshot, artifact.sqlite);
+    await withSnapshot(snapshot, (db) => {
+      expect(db.orm.all(sql`SELECT name FROM sqlite_schema WHERE name LIKE '%turso%'`)).toEqual([]);
+      expect(db.orm.get(sql`SELECT seq FROM sqlite_sequence WHERE name='projects'`)).toEqual({
+        seq: row.id
+      });
+    });
   });
 
   it('exports the original artifact bytes if the file changes during validation', async () => {
@@ -167,7 +197,7 @@ describe('BackupsService', () => {
   });
 
   it('refuses staged bytes changed after acceptance and preserves the current database', async () => {
-    const current = app.db.contentIdentity();
+    const current = await app.snapshots.contentIdentity();
     const manifest = await app.backups.create();
     const preview = await app.backups.previewRestore(manifest.id);
 
@@ -179,9 +209,9 @@ describe('BackupsService', () => {
       acknowledgeReplacement: true
     });
     await app.module.close();
-    app.db.close();
+    await app.db.close();
     await Bun.write(path + '.backups/restore.sqlite', 'damaged snapshot');
-    await activatePendingRestore(path);
+    await activatePendingRestore(path, new Turso());
     app = await open(path);
 
     expect(await app.backups.status()).toMatchObject({
@@ -189,18 +219,22 @@ describe('BackupsService', () => {
       backupId: manifest.id,
       recoveryCopy: false
     });
-    expect(app.db.contentIdentity()).toBe(current);
+    expect(await app.snapshots.contentIdentity()).toBe(current);
   });
 
   it('accepts a previewed restore and applies it before the next open', async () => {
-    app.db.orm.insert(projects).values({ name: 'Backed up', created_at: 1n, updated_at: 1n }).run();
+    await app.db.transaction((tx) =>
+      tx.orm.insert(projects).values({ name: 'Backed up', created_at: 1n, updated_at: 1n }).run()
+    );
     const manifest = await app.backups.create();
 
-    app.db.orm
-      .insert(projects)
-      .values({ name: 'Created after backup', created_at: 2n, updated_at: 2n })
-      .run();
-    const preRestoreIdentity = app.db.contentIdentity();
+    await app.db.transaction((tx) =>
+      tx.orm
+        .insert(projects)
+        .values({ name: 'Created after backup', created_at: 2n, updated_at: 2n })
+        .run()
+    );
+    const preRestoreIdentity = await app.snapshots.contentIdentity();
     const preview = await app.backups.previewRestore(manifest.id);
     const input = {
       token: preview.token,
@@ -216,8 +250,12 @@ describe('BackupsService', () => {
     await expect(app.backups.create()).rejects.toMatchObject({ kind: 'invalid_input' });
 
     await app.module.close();
-    app.db.close();
-    await activatePendingRestore(path);
+    await app.db.close();
+    await activatePendingRestore(path, new Turso());
+
+    for (const suffix of ['-info', '-changes', '-wal', '-wal-revert'])
+      expect(await Bun.file(path + suffix).exists()).toBe(false);
+
     app = await open(path);
 
     expect(await app.backups.status()).toEqual({
@@ -225,9 +263,9 @@ describe('BackupsService', () => {
       backupId: manifest.id,
       recoveryCopy: true
     });
-    expect(app.db.orm.select({ name: projects.name }).from(projects).all()).toEqual([
-      { name: 'Backed up' }
-    ]);
+    expect(
+      await app.db.transaction((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
+    ).toEqual([{ name: 'Backed up' }]);
     await withSnapshot(path + '.backups/recovery.sqlite', (recovery) => {
       expect(recovery.contentIdentity()).toBe(preRestoreIdentity);
     });

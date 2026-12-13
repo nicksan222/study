@@ -6,132 +6,135 @@ import type { DependencyScope } from '../../api/protocol.ts';
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import { DatabaseConnection } from './database-connection.service.ts';
-import type { Tracking, Transaction } from './database.types.ts';
-import type { Db, DbTransaction } from './db.ts';
+import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
+import { LiveDatabase } from './live-database.ts';
+import type { LiveTransaction } from './live-database.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
+import type { Destination } from './sqlite-strategy.service.ts';
 
 export type { Transaction } from './database.types.ts';
-export type { RevisionSnapshot } from './revision.repository.ts';
 
-/**
- * The one SQLite connection. Every successful transaction that writes advances the revision of
- * each scope it names in the same commit; hints are published only after the outer commit.
- */
+/** Domain writes and revisions commit together. Listeners only see committed changes. */
 @Injectable()
 export class DatabaseService implements OnModuleInit {
-  private readonly tracking: Tracking = { rolledBackChanges: 0n };
-
   constructor(
     private readonly connection: DatabaseConnection,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
 
-  private get db(): Db {
-    return this.connection.db;
-  }
-
-  /** A restored file carries counters a client may already have seen; its token fences them. */
   async onModuleInit(): Promise<void> {
     const db = await this.connection.open();
 
-    db.transaction((tx) => this.revisionRepository.seed(tx));
-    const restored = await appliedRestoreGeneration(db.path);
+    await db.transaction((tx) => this.revisionRepository.seed(tx));
+    const restored = await this.appliedRestoreGeneration();
 
-    if (restored !== undefined) this.rotateRevisionGeneration(restored);
+    if (restored !== undefined) await this.rotateRevisionGeneration(restored);
   }
 
-  transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T {
-    const before = this.revisions();
-    const result = this.db.transaction((db) =>
-      runTracked(db, changes, work, this.tracking, this.revisionRepository)
-    );
-    const after = this.revisions();
-    const changed = changedRevisionScopes(before, after);
+  async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
+    const { result, changed } = await this.connection.db.transaction(async (db) => {
+      const before = await this.revisionRepository.read(db);
+      const result = await runTracked(
+        db,
+        changes,
+        work,
+        { rolledBackChanges: 0n },
+        this.revisionRepository
+      );
+      const after = await this.revisionRepository.read(db);
+
+      return { result, changed: changedRevisionScopes(before, after) };
+    });
 
     if (changed.length > 0) this.feed.publish(changed);
 
     return result;
   }
 
-  /** A read-only transaction. */
-  read<T>(work: (tx: Transaction) => T): T {
+  read<T>(work: TransactionWork<T>): Promise<T> {
     return this.transaction([], work);
   }
 
-  /** A synchronous consistent read and its revisions share one SQLite snapshot. */
-  snapshot<T>(work: (tx: Transaction) => T): {
+  /** A consistent read and its revisions share one SQLite snapshot. */
+  snapshot<T>(work: TransactionWork<T>): Promise<{
     readonly value: T;
     readonly revisions: RevisionSnapshot;
-  } {
-    return this.db.transaction((db) => {
-      const value = assertSynchronous(work(capability(db, this.tracking, this.revisionRepository)));
+  }> {
+    return this.connection.db.transaction(async (db) => {
+      const value = await work(capability(db, { rolledBackChanges: 0n }, this.revisionRepository));
 
-      return { value, revisions: this.revisionRepository.read(db) };
+      return { value, revisions: await this.revisionRepository.read(db) };
     });
   }
 
-  revisions(): RevisionSnapshot {
-    return this.db.transaction((tx) => this.revisionRepository.read(tx));
+  revisions(): Promise<RevisionSnapshot> {
+    return this.connection.db.transaction((tx) => this.revisionRepository.read(tx));
+  }
+
+  appliedRestoreGeneration(): Promise<string | undefined> {
+    return appliedRestoreGeneration(this.connection.db.path);
+  }
+
+  openDevice(): Promise<LiveDatabase> {
+    return LiveDatabase.openDevice(this.connection.db.path, this.connection.driver);
+  }
+
+  async sync(remote: Destination): Promise<void> {
+    await this.connection.db.sync(remote);
+    // Peer writes can arrive with the same revision numbers as our own.
+    await this.rotateRevisionGeneration();
+  }
+
+  /** Notify clients after a change to device-only state outside the library. */
+  async invalidate(changes: readonly DependencyScope[]): Promise<void> {
+    await this.connection.db.transaction((tx) => this.revisionRepository.advance(tx, changes));
+    this.feed.publish(changes);
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */
-  rotateRevisionGeneration(generation: string = crypto.randomUUID()): void {
-    if (this.revisions().generation === generation) return;
+  async rotateRevisionGeneration(generation: string = crypto.randomUUID()): Promise<void> {
+    const changed = await this.connection.db.transaction(async (tx) => {
+      if ((await this.revisionRepository.read(tx)).generation === generation) return false;
 
-    this.db.transaction((tx) => this.revisionRepository.rotate(tx, generation));
-    this.feed.publish(allDependencies);
+      await this.revisionRepository.rotate(tx, generation);
+
+      return true;
+    });
+
+    if (changed) this.feed.publish(allDependencies);
   }
 }
 
-function assertSynchronous<T>(value: T): T {
-  if (
-    value !== null &&
-    (typeof value === 'object' || typeof value === 'function') &&
-    'then' in value &&
-    typeof value.then === 'function'
-  ) {
-    if (value instanceof Promise) value.catch(() => {});
-
-    throw new TypeError('transaction callback must be synchronous');
-  }
-
-  return value;
-}
-
-function runTracked<T>(
-  db: DbTransaction,
+async function runTracked<T>(
+  db: LiveTransaction,
   changes: readonly DependencyScope[],
-  work: (tx: Transaction) => T,
+  work: TransactionWork<T>,
   tracking: Tracking,
   revisions: RevisionRepository
-): T {
-  if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
-    throw new TypeError('transaction callback must be synchronous');
-
-  const before = revisions.totalChanges(db);
+): Promise<T> {
+  const before = await revisions.totalChanges(db);
   const ignoredBefore = tracking.rolledBackChanges;
 
   try {
-    const result = assertSynchronous(work(capability(db, tracking, revisions)));
+    const result = await work(capability(db, tracking, revisions));
 
-    // total_changes includes rolled-back savepoints; exclude them before deciding whether this
-    // transaction changed persistent state.
-    if (revisions.totalChanges(db) - before > tracking.rolledBackChanges - ignoredBefore)
-      revisions.advance(db, changes);
+    // total_changes includes rolled-back savepoints. Exclude them before deciding whether
+    // this transaction changed persistent state.
+    if ((await revisions.totalChanges(db)) - before > tracking.rolledBackChanges - ignoredBefore)
+      await revisions.advance(db, changes);
 
     return result;
   } catch (error) {
-    tracking.rolledBackChanges +=
-      revisions.totalChanges(db) - before - (tracking.rolledBackChanges - ignoredBefore);
+    tracking.rolledBackChanges = ignoredBefore + (await revisions.totalChanges(db)) - before;
 
     throw error;
   }
 }
 
 function capability(
-  db: DbTransaction,
+  db: LiveTransaction,
   tracking: Tracking,
   revisions: RevisionRepository
 ): Transaction {

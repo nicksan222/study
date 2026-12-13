@@ -27,9 +27,9 @@ test('reads and updates saved review preferences through the native tool registr
       newCardsPerDay: 12
     }
   );
-  expect(settings.reviewSettings()).toEqual({ newCardsPerDay: 12 });
+  expect(await settings.reviewSettings()).toEqual({ newCardsPerDay: 12 });
   await expect(
     callTool(module, 'update_review_settings', { newCardsPerDay: -1 })
   ).rejects.toThrow();
-  expect(settings.reviewSettings()).toEqual({ newCardsPerDay: 12 });
+  expect(await settings.reviewSettings()).toEqual({ newCardsPerDay: 12 });
 });

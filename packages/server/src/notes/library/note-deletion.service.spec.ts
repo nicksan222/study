@@ -23,12 +23,12 @@ test('deletion removes the note at once, retains its correlations and settles by
   await using app = await createTestApp({ clock: new TestClock(1_000_000) });
   const notes = app.get(NotesService);
   const database = app.get(DatabaseService);
-  const note = notes.create({ title: 'Doomed' });
-  const kept = notes.create({ title: 'Kept' });
+  const note = await notes.create({ title: 'Doomed' });
+  const kept = await notes.create({ title: 'Kept' });
 
-  const message = notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
+  const message = await notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
 
-  database.transaction([], (tx) =>
+  await database.transaction([], (tx) =>
     tx.orm
       .insert(note_run_contexts)
       .values({
@@ -41,15 +41,15 @@ test('deletion removes the note at once, retains its correlations and settles by
       .run()
   );
 
-  const receipt = notes.delete({ id: note.id });
+  const receipt = await notes.delete({ id: note.id });
 
   expect(receipt).toMatchObject({ noteId: note.id, status: 'pending', attempt: 1 });
-  expect(notes.delete({ id: note.id })).toStrictEqual(receipt);
-  expect(() => notes.get({ id: note.id })).toThrow(missing);
-  expect(notes.get({ id: kept.id }).id).toBe(kept.id);
-  expect(() => notes.delete({ id: noteIdSchema.parse(999n) })).toThrow(missing);
+  expect(await notes.delete({ id: note.id })).toStrictEqual(receipt);
+  await expect(notes.get({ id: note.id })).rejects.toThrow(missing);
+  expect((await notes.get({ id: kept.id })).id).toBe(kept.id);
+  await expect(notes.delete({ id: noteIdSchema.parse(999n) })).rejects.toThrow(missing);
   expect(
-    database.read((tx) =>
+    await database.read((tx) =>
       tx.orm
         .select({ id: note_deletion_correlations.correlation_id })
         .from(note_deletion_correlations)
@@ -63,9 +63,11 @@ test('deletion removes the note at once, retains its correlations and settles by
       { id: `section-title/${message.id}/${message.activeVersionId}` }
     ])
   );
-  expect(database.read((tx) => tx.orm.all(sql`SELECT * FROM note_run_contexts`))).toStrictEqual([]);
   expect(
-    database.read((tx) =>
+    await database.read(async (tx) => tx.orm.all(sql`SELECT * FROM note_run_contexts`))
+  ).toStrictEqual([]);
+  expect(
+    await database.read((tx) =>
       tx.orm
         .select()
         .from(note_retired_intents)
@@ -79,19 +81,21 @@ test('deletion removes the note at once, retains its correlations and settles by
     reason: 'note_deleted'
   });
   expect(
-    database.read((tx) => tx.orm.select().from(noteRows).where(eq(noteRows.id, note.id)).all())
+    await database.read((tx) =>
+      tx.orm.select().from(noteRows).where(eq(noteRows.id, note.id)).all()
+    )
   ).toStrictEqual([]);
 
-  const failed = app
+  const failed = await app
     .get(NoteDeletionService)
     .failNoteDeletion({ noteId: note.id, attempt: 1, errorKind: 'transient' });
 
   expect(failed).toMatchObject({ status: 'failed', errorKind: 'transient' });
-  const retried = notes.retryNoteDeletion({ id: note.id });
+  const retried = await notes.retryNoteDeletion({ id: note.id });
 
   expect(retried).toMatchObject({ status: 'pending', attempt: 2, errorKind: null });
   expect(
-    app.get(NoteDeletionService).finishNoteDeletion({ noteId: note.id, attempt: 1 })
+    await app.get(NoteDeletionService).finishNoteDeletion({ noteId: note.id, attempt: 1 })
   ).toStrictEqual(retried);
 
   await app.get(OutboxDispatcher).dispatch();
@@ -100,11 +104,11 @@ test('deletion removes the note at once, retains its correlations and settles by
 
   expect(runs).toHaveLength(2);
   await Promise.all(runs.map((run) => control.result(run.id)));
-  expect(notes.noteDeletion({ id: note.id })).toMatchObject({
+  expect(await notes.noteDeletion({ id: note.id })).toMatchObject({
     status: 'completed',
     attempt: 2,
     completedAt: expect.any(BigInt)
   });
-  expect(notes.retryNoteDeletion({ id: note.id }).attempt).toBe(2);
-  expect(() => notes.noteDeletion({ id: kept.id })).toThrow(missing);
+  expect((await notes.retryNoteDeletion({ id: note.id })).attempt).toBe(2);
+  await expect(notes.noteDeletion({ id: kept.id })).rejects.toThrow(missing);
 });

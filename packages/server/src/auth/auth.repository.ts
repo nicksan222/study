@@ -1,9 +1,12 @@
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import type { ChatGptAccount } from '#core/ai';
+import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, eq, inArray, preferences } from '#core/database/index';
+import { and, eq, inArray, or, preferences } from '#core/database/index';
+import type { LiveDatabase, LiveTransaction } from '#core/database/live-database';
 
 const accountScope = 'private.chatgpt';
 
@@ -29,80 +32,163 @@ const accountSchema = z.object({
   email: z.string().optional()
 });
 
-/** Private credential rows; they never leave the process and never enter a backup. */
+const credentialRows = inArray(preferences.scope, [accountScope, providerScope]);
+
+const transferScope = 'private.installation';
+
+const transferKey = 'credentials-transferred';
+
+/** The device file is never offered to sync or to the library backup service. */
 @Injectable()
-export class AuthRepository {
-  account(tx: Transaction): ChatGptAccount | undefined {
-    const value = this.value(tx, accountScope, accountKey);
+export class AuthRepository implements OnModuleInit, OnApplicationShutdown {
+  private device!: LiveDatabase;
+
+  constructor(private readonly database: DatabaseService) {}
+
+  async onModuleInit(): Promise<void> {
+    this.device = await this.database.openDevice();
+
+    try {
+      const restore = await this.database.appliedRestoreGeneration();
+
+      await this.database.transaction(['auth'], async (tx) => {
+        const legacy = await tx.orm.select().from(preferences).where(credentialRows).all();
+
+        // Commit locally before deleting the originals. If startup stops between commits,
+        // never re-import a stale account or overwrite a token rotated on this device.
+        await this.device.transaction(async (device) => {
+          const transferred = await this.value(device, transferScope, transferKey);
+
+          if (restore) {
+            if (transferred === restore) return;
+
+            // Restore requires fresh authorization. Keep the installation's host ID.
+            await device.orm
+              .delete(preferences)
+              .where(
+                or(
+                  eq(preferences.scope, providerScope),
+                  and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey))
+                )
+              )
+              .run();
+          } else {
+            if (transferred) return;
+
+            if (legacy.length) await device.orm.insert(preferences).values(legacy).run();
+          }
+
+          await this.put(device, transferScope, transferKey, restore ?? true);
+        });
+
+        if (legacy.length) await this.deleteCredentials(tx);
+      });
+    } catch (error) {
+      await this.device.close();
+
+      throw error;
+    }
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.device?.close();
+  }
+
+  account(): Promise<ChatGptAccount | undefined> {
+    return this.device.transaction((tx) => this.readAccount(tx));
+  }
+
+  private async readAccount(tx: LiveTransaction) {
+    const value = await this.value(tx, accountScope, accountKey);
 
     return value === undefined ? undefined : accountSchema.parse(value);
   }
 
-  saveAccount(tx: Transaction, account: ChatGptAccount): void {
-    this.put(tx, accountScope, accountKey, accountSchema.parse(account));
+  async saveAccount(
+    account: ChatGptAccount,
+    shouldSave?: (saved: ChatGptAccount | undefined) => boolean
+  ): Promise<void> {
+    const changed = await this.device.transaction(async (tx) => {
+      if (shouldSave && !shouldSave(await this.readAccount(tx))) return false;
+
+      await this.put(tx, accountScope, accountKey, accountSchema.parse(account));
+
+      return true;
+    });
+
+    if (changed) await this.database.invalidate(['auth']);
   }
 
-  deleteAccount(tx: Transaction): void {
-    tx.orm
-      .delete(preferences)
-      .where(and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey)))
-      .run();
+  async deleteAccount(): Promise<void> {
+    await this.remove(accountScope, accountKey);
   }
 
   /** The stable identity OpenAI sees for this installation, created on first use. */
-  ensureHostId(tx: Transaction): string {
-    const saved = this.value(tx, accountScope, hostIdKey);
+  ensureHostId(): Promise<string> {
+    return this.device.transaction(async (tx) => {
+      const saved = await this.value(tx, accountScope, hostIdKey);
 
-    if (saved !== undefined) return z.string().parse(saved);
+      if (saved !== undefined) return z.string().parse(saved);
 
-    const hostId = `urn:uuid:${crypto.randomUUID()}`;
+      const hostId = `urn:uuid:${crypto.randomUUID()}`;
 
-    this.put(tx, accountScope, hostIdKey, hostId);
+      await this.put(tx, accountScope, hostIdKey, hostId);
 
-    return hostId;
+      return hostId;
+    });
   }
 
-  apiKeys(tx: Transaction): Record<string, string> {
-    return Object.fromEntries(
-      tx.orm
+  apiKeys(): Promise<Record<string, string>> {
+    return this.device.transaction(async (tx) => {
+      const keys = await tx.orm
         .select()
         .from(preferences)
         .where(eq(preferences.scope, providerScope))
-        .all()
-        .map((row) => [row.key, z.string().parse(JSON.parse(row.value))])
-    );
+        .all();
+
+      return Object.fromEntries(
+        keys.map((row) => [row.key, z.string().parse(JSON.parse(row.value))])
+      );
+    });
   }
 
   /** A null key removes the provider's key. */
-  saveApiKey(tx: Transaction, provider: string, apiKey: string | null): void {
-    if (apiKey === null)
+  async saveApiKey(provider: string, apiKey: string | null): Promise<void> {
+    if (apiKey === null) return this.remove(providerScope, provider);
+
+    await this.device.transaction((tx) => this.put(tx, providerScope, provider, apiKey));
+    await this.database.invalidate(['auth']);
+  }
+
+  async hasCredentials(tx: Transaction): Promise<boolean> {
+    const row = await tx.orm
+      .select({ key: preferences.key })
+      .from(preferences)
+      .where(credentialRows)
+      .limit(1)
+      .get();
+
+    return row !== undefined;
+  }
+
+  async deleteCredentials(tx: Transaction): Promise<void> {
+    await tx.orm.delete(preferences).where(credentialRows).run();
+  }
+
+  private async remove(scope: string, key: string): Promise<void> {
+    const removed = await this.device.transaction((tx) =>
       tx.orm
         .delete(preferences)
-        .where(and(eq(preferences.scope, providerScope), eq(preferences.key, provider)))
-        .run();
-    else this.put(tx, providerScope, provider, apiKey);
-  }
-
-  hasCredentials(tx: Transaction): boolean {
-    return (
-      tx.orm
-        .select({ key: preferences.key })
-        .from(preferences)
-        .where(inArray(preferences.scope, [accountScope, providerScope]))
-        .limit(1)
-        .get() !== undefined
+        .where(and(eq(preferences.scope, scope), eq(preferences.key, key)))
+        .returning({ key: preferences.key })
+        .get()
     );
+
+    if (removed) await this.database.invalidate(['auth']);
   }
 
-  deleteCredentials(tx: Transaction): void {
-    tx.orm
-      .delete(preferences)
-      .where(inArray(preferences.scope, [accountScope, providerScope]))
-      .run();
-  }
-
-  private value(tx: Transaction, scope: string, key: string): unknown {
-    const row = tx.orm
+  private async value(tx: LiveTransaction, scope: string, key: string): Promise<unknown> {
+    const row = await tx.orm
       .select({ value: preferences.value })
       .from(preferences)
       .where(and(eq(preferences.scope, scope), eq(preferences.key, key)))
@@ -111,10 +197,15 @@ export class AuthRepository {
     return row === undefined ? undefined : JSON.parse(row.value);
   }
 
-  private put(tx: Transaction, scope: string, key: string, value: unknown): void {
+  private async put(
+    tx: LiveTransaction,
+    scope: string,
+    key: string,
+    value: unknown
+  ): Promise<void> {
     const encoded = JSON.stringify(value);
 
-    tx.orm
+    await tx.orm
       .insert(preferences)
       .values({ scope, key, value: encoded })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value: encoded } })

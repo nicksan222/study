@@ -140,15 +140,15 @@ async function open(
   return app;
 }
 
-function emit(app: TestingModule, event: WorkflowEvent, fail = false): void {
-  app.get(DatabaseService).transaction([], (tx) => {
-    app.get(OutboxService).emit(tx, event);
+async function emit(app: TestingModule, event: WorkflowEvent, fail = false): Promise<void> {
+  await app.get(DatabaseService).transaction([], async (tx) => {
+    await app.get(OutboxService).emit(tx, event);
 
     if (fail) throw new Error('Rolled back');
   });
 }
 
-function receipts(app: TestingModule, eventId: string) {
+async function receipts(app: TestingModule, eventId: string) {
   return app
     .get(DatabaseService)
     .read((tx) =>
@@ -156,7 +156,7 @@ function receipts(app: TestingModule, eventId: string) {
     );
 }
 
-function storedEvents(app: TestingModule) {
+async function storedEvents(app: TestingModule) {
   return app
     .get(DatabaseService)
     .read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
@@ -191,15 +191,15 @@ describe('OutboxDispatcher', () => {
     const control = app.get(WorkflowControlService);
     const id = triggeredExecutionId(deleted('committed'), trigger);
 
-    expect(() => emit(app, deleted('rolled-back'), true)).toThrow('Rolled back');
-    emit(app, deleted('committed'));
+    await expect(emit(app, deleted('rolled-back'), true)).rejects.toThrow('Rolled back');
+    await emit(app, deleted('committed'));
     await app.get(OutboxDispatcher).dispatch();
 
     await expect(control.result(id)).resolves.toBe('forgot 9007199254740993');
-    expect(receipts(app, 'committed')).toEqual([
+    expect(await receipts(app, 'committed')).toEqual([
       expect.objectContaining({ executionId: id, subscription: trigger.subscription })
     ]);
-    expect(receipts(app, 'rolled-back')).toEqual([]);
+    expect(await receipts(app, 'rolled-back')).toEqual([]);
     expect(
       (await control.list({ workflow: 'testing.source-cleanup' })).map((run) => run.id)
     ).toEqual([id]);
@@ -209,8 +209,8 @@ describe('OutboxDispatcher', () => {
     const path = temporaryDatabase();
     const writer = await open([], path);
 
-    emit(writer, deleted('waiting'));
-    expect(receipts(writer, 'waiting')).toEqual([]);
+    await emit(writer, deleted('waiting'));
+    expect(await receipts(writer, 'waiting')).toEqual([]);
     await writer.close();
     apps.splice(apps.indexOf(writer), 1);
 
@@ -220,7 +220,7 @@ describe('OutboxDispatcher', () => {
     await expect(reader.get(WorkflowControlService).result(id)).resolves.toBe(
       'forgot 9007199254740993'
     );
-    expect(receipts(reader, 'waiting')).toHaveLength(1);
+    expect(await receipts(reader, 'waiting')).toHaveLength(1);
   });
 
   test('a commit while an empty dispatch is settling still starts its workflow', async () => {
@@ -229,10 +229,10 @@ describe('OutboxDispatcher', () => {
     const dispatcher = app.get(OutboxDispatcher);
     const empty = dispatcher.dispatch();
 
-    queueMicrotask(() => emit(app, event));
+    queueMicrotask(async () => emit(app, event));
     await empty;
 
-    await expect.poll(() => receipts(app, event.eventId)).toHaveLength(1);
+    await expect.poll(async () => receipts(app, event.eventId)).toHaveLength(1);
     const id = triggeredExecutionId(event, trigger);
 
     await expect(app.get(WorkflowControlService).result(id)).resolves.toBe(
@@ -243,19 +243,19 @@ describe('OutboxDispatcher', () => {
   test('an appended event commits and rolls back with the caller transaction', async () => {
     const app = await open([]);
 
-    expect(() => emit(app, deleted('rolled-back'), true)).toThrow('Rolled back');
-    expect(storedEvents(app)).toEqual([]);
-    emit(app, deleted('kept'));
-    expect(storedEvents(app)).toEqual([{ id: 'kept' }]);
+    await expect(emit(app, deleted('rolled-back'), true)).rejects.toThrow('Rolled back');
+    expect(await storedEvents(app)).toEqual([]);
+    await emit(app, deleted('kept'));
+    expect(await storedEvents(app)).toEqual([{ id: 'kept' }]);
 
-    const [stored] = app
+    const [stored] = await app
       .get(DatabaseService)
       .read((tx) => tx.orm.select({ payload: workflowEvents.payload }).from(workflowEvents).all());
     const outbox = app.get(OutboxService);
 
     expect(outbox.decode(stored!.payload)).toStrictEqual(deleted('kept'));
     expect(() => outbox.decode('{')).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
-    expect(() => emit(app, { ...deleted('invalid'), inputVersion: 0 })).toThrow(
+    await expect(emit(app, { ...deleted('invalid'), inputVersion: 0 })).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
   });
@@ -267,10 +267,10 @@ describe('OutboxDispatcher', () => {
     const path = temporaryDatabase();
     const first = await open([indexModule(ledger)], path);
 
-    emit(first, deleted('flaky'));
+    await emit(first, deleted('flaky'));
     await first.get(OutboxDispatcher).dispatch();
     expect(ledger.calls).toEqual(['flaky:9007199254740993']);
-    expect(receipts(first, 'flaky')).toEqual([]);
+    expect(await receipts(first, 'flaky')).toEqual([]);
     const scheduler = first.get(SchedulerRegistry);
 
     expect(scheduler.getTimeouts()).toHaveLength(1);
@@ -282,7 +282,7 @@ describe('OutboxDispatcher', () => {
     const second = await open([indexModule(ledger)], path);
 
     expect(ledger.calls).toEqual(['flaky:9007199254740993', 'flaky:9007199254740993']);
-    expect(receipts(second, 'flaky')).toEqual([
+    expect(await receipts(second, 'flaky')).toEqual([
       expect.objectContaining({
         subscription: handler.subscription,
         executionId: triggeredExecutionId(deleted('flaky'), handler)
@@ -309,22 +309,22 @@ describe('OutboxDispatcher', () => {
     const corrupt = [deleted('a-corrupt'), deleted('c-corrupt')];
     const valid = deleted('b-valid');
 
-    app.get(DatabaseService).transaction([], (tx) => {
-      for (const event of corrupt) events.append(tx, event, '{}', 0);
+    await app.get(DatabaseService).transaction([], async (tx) => {
+      for (const event of corrupt) await events.append(tx, event, '{}', 0);
 
-      events.append(tx, valid, JSON.stringify(encodeEvent(valid)), 0);
+      await events.append(tx, valid, JSON.stringify(encodeEvent(valid)), 0);
     });
-    emit(app, { ...deleted('moved'), type: 'SourceProjectChanged' });
+    await emit(app, { ...deleted('moved'), type: 'SourceProjectChanged' });
 
     await app.get(OutboxDispatcher).dispatch();
 
     expect(ledger.calls).toEqual(['b-valid:9007199254740993', 'moved']);
-    expect(receipts(app, valid.eventId)).toHaveLength(1);
-    expect(receipts(app, 'moved')).toHaveLength(1);
+    expect(await receipts(app, valid.eventId)).toHaveLength(1);
+    expect(await receipts(app, 'moved')).toHaveLength(1);
 
-    for (const event of corrupt) expect(receipts(app, event.eventId)).toEqual([]);
+    for (const event of corrupt) expect(await receipts(app, event.eventId)).toEqual([]);
 
-    expect(storedEvents(app)).toEqual(
+    expect(await storedEvents(app)).toEqual(
       expect.arrayContaining(corrupt.map((event) => ({ id: event.eventId })))
     );
     expect(app.get(SchedulerRegistry).getTimeouts()).toEqual([]);
@@ -344,17 +344,17 @@ describe('OutboxDispatcher', () => {
         if (ledger.calls.length === 2) throw new Error('The handler reread the same stored event');
       };
 
-      database.transaction([], (tx) => {
+      await database.transaction([], async (tx) => {
         // The alternate ID must exist so the old dispatcher can write its mismatched receipt.
-        events.append(tx, { ...deleted('other'), depth: 8 }, '{}', 0);
-        events.append(tx, stored, JSON.stringify(encodeEvent(payload)), 0);
+        await events.append(tx, { ...deleted('other'), depth: 8 }, '{}', 0);
+        await events.append(tx, stored, JSON.stringify(encodeEvent(payload)), 0);
       });
       await app.get(OutboxDispatcher).dispatch();
 
       expect(ledger.calls).toEqual([]);
-      expect(receipts(app, stored.eventId)).toEqual([]);
-      expect(receipts(app, 'other')).toEqual([]);
-      expect(database.read((tx) => events.pending(tx, stored.type, handler, 8, 1))).toEqual([
+      expect(await receipts(app, stored.eventId)).toEqual([]);
+      expect(await receipts(app, 'other')).toEqual([]);
+      expect(await database.read((tx) => events.pending(tx, stored.type, handler, 8, 1))).toEqual([
         expect.objectContaining({ eventId: stored.eventId })
       ]);
     }
@@ -374,15 +374,15 @@ describe('OutboxDispatcher', () => {
       if (eventId === 'second') delivered.resolve();
     };
     ledger.failing = true;
-    emit(app, deleted('first'));
-    emit(app, deleted('second'));
+    await emit(app, deleted('first'));
+    await emit(app, deleted('second'));
     await dispatcher.dispatch();
     expect(scheduler.getTimeouts()).toHaveLength(1);
     expect(ledger.calls).toEqual(['first:9007199254740993']);
 
     await retried.promise;
-    expect(receipts(app, 'first')).toEqual([]);
-    expect(receipts(app, 'second')).toEqual([]);
+    expect(await receipts(app, 'first')).toEqual([]);
+    expect(await receipts(app, 'second')).toEqual([]);
     ledger.failing = false;
 
     await delivered.promise;
@@ -393,8 +393,8 @@ describe('OutboxDispatcher', () => {
       'first:9007199254740993',
       'second:9007199254740993'
     ]);
-    expect(receipts(app, 'first')).toHaveLength(1);
-    expect(receipts(app, 'second')).toHaveLength(1);
+    expect(await receipts(app, 'first')).toHaveLength(1);
+    expect(await receipts(app, 'second')).toHaveLength(1);
     expect(scheduler.getTimeouts()).toEqual([]);
   });
 
@@ -402,7 +402,7 @@ describe('OutboxDispatcher', () => {
     const ledger = new Ledger();
     const app = await open([CleanupModule, indexModule(ledger)]);
 
-    emit(app, deleted('shared'));
+    await emit(app, deleted('shared'));
     await app.get(OutboxDispatcher).dispatch();
     await app.get(OutboxDispatcher).dispatch();
 
@@ -410,11 +410,10 @@ describe('OutboxDispatcher', () => {
       app.get(WorkflowControlService).result(triggeredExecutionId(deleted('shared'), trigger))
     ).resolves.toBe('forgot 9007199254740993');
     expect(ledger.calls).toEqual(['shared:9007199254740993']);
-    expect(
-      receipts(app, 'shared')
-        .map((row) => row.subscription)
-        .sort()
-    ).toEqual([trigger.subscription, handler.subscription]);
+    expect((await receipts(app, 'shared')).map((row) => row.subscription).sort()).toEqual([
+      trigger.subscription,
+      handler.subscription
+    ]);
   });
 
   test('trigger graphs reject cycles', () => {

@@ -16,15 +16,15 @@ export async function settleSourceIngestion(app: TestApp) {
   return Promise.allSettled(runs.map((run) => control.result(run.id)));
 }
 
-export function sourceEventCount(
+export async function sourceEventCount(
   app: TestApp,
   type: WorkflowEventType,
   sourceId: SourceId
-): number {
-  return app.get(DatabaseService).read((tx) =>
+): Promise<number> {
+  return app.get(DatabaseService).read(async (tx) =>
     Number(
-      tx.orm.get<{ count: bigint }>(sql`SELECT count(*) AS count FROM workflow_events
-        WHERE type = ${type} AND CAST(json_extract(payload, '$.sourceId') AS TEXT) = ${String(sourceId)}`)!
+      (await tx.orm.get<{ count: bigint }>(sql`SELECT count(*) AS count FROM workflow_events
+        WHERE type = ${type} AND CAST(json_extract(payload, '$.sourceId') AS TEXT) = ${String(sourceId)}`))!
         .count
     )
   );

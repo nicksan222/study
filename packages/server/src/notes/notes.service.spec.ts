@@ -16,118 +16,127 @@ test('creates, renames, filters by collection and pages by recency', async () =>
   await using app = await createTestApp({ clock });
   const notes = app.get(NotesService);
   const projects = app.get(ProjectsService);
-  const physics = projects.create({ name: 'Physics' });
-  const first = notes.create({ title: ' First ' });
+  const physics = await projects.create({ name: 'Physics' });
+  const first = await notes.create({ title: ' First ' });
 
   clock.adjust(1000);
-  const second = notes.create({ title: 'Second', project: physics.id });
+  const second = await notes.create({ title: 'Second', project: physics.id });
 
   expect(first.title).toBe('First');
   expect(second.projectIds).toStrictEqual([physics.id]);
-  expect(() => notes.create({ title: ' ' })).toThrow(invalid);
-  expect(() => notes.create({ title: 'x'.repeat(201) })).toThrow(invalid);
-  expect(() => notes.create({ title: 'x', project: projectIdSchema.parse(999n) })).toThrow(missing);
-  expect(notes.count({})).toBe(2n);
-  expect(notes.count({ project: null })).toBe(1n);
-  expect(notes.count({ project: physics.id })).toBe(1n);
+  await expect(notes.create({ title: ' ' })).rejects.toThrow(invalid);
+  await expect(notes.create({ title: 'x'.repeat(201) })).rejects.toThrow(invalid);
+  await expect(notes.create({ title: 'x', project: projectIdSchema.parse(999n) })).rejects.toThrow(
+    missing
+  );
+  expect(await notes.count({})).toBe(2n);
+  expect(await notes.count({ project: null })).toBe(1n);
+  expect(await notes.count({ project: physics.id })).toBe(1n);
 
-  const page = notes.list({ limit: 1 });
+  const page = await notes.list({ limit: 1 });
 
   expect(page.items).toStrictEqual([second]);
   expect(page.next).toStrictEqual({ updatedAt: second.updatedAt, id: second.id });
-  expect(notes.list({ limit: 1, before: page.next! })).toStrictEqual({
+  expect(await notes.list({ limit: 1, before: page.next! })).toStrictEqual({
     items: [first],
     next: null
   });
-  expect(notes.ensureNote({ title: 'First' }).id).toBe(first.id);
-  expect(notes.ensureNote({ title: 'First', project: physics.id }).id).not.toBe(first.id);
+  expect((await notes.ensureNote({ title: 'First' })).id).toBe(first.id);
+  expect((await notes.ensureNote({ title: 'First', project: physics.id })).id).not.toBe(first.id);
 
-  const renamed = notes.rename({ id: first.id, title: 'Renamed' });
+  const renamed = await notes.rename({ id: first.id, title: 'Renamed' });
 
   expect(renamed).toMatchObject({ title: 'Renamed', titleSource: 'user' });
-  expect(() => notes.rename({ id: noteIdSchema.parse(999n), title: 'x' })).toThrow(missing);
-  expect(() => notes.get({ id: noteIdSchema.parse(999n) })).toThrow(missing);
-  expect(notes.notebookNote(first.id).id).toBe(first.id);
-  expect(notes.noteMode(first.id)).toBe('notebook');
+  await expect(notes.rename({ id: noteIdSchema.parse(999n), title: 'x' })).rejects.toThrow(missing);
+  await expect(notes.get({ id: noteIdSchema.parse(999n) })).rejects.toThrow(missing);
+  expect((await notes.notebookNote(first.id)).id).toBe(first.id);
+  expect(await notes.noteMode(first.id)).toBe('notebook');
 });
 
 test('untitled notes reuse an untouched draft and validate their initial body', async () => {
   await using app = await createTestApp({ clock: new TestClock(1_000_000) });
   const notes = app.get(NotesService);
-  const draft = notes.createUntitledNote({});
+  const draft = await notes.createUntitledNote({});
 
   expect(draft).toMatchObject({ title: 'New note', titleSource: 'provisional' });
-  expect(notes.createUntitledNote({}).id).toBe(draft.id);
-  expect(() =>
+  expect((await notes.createUntitledNote({})).id).toBe(draft.id);
+  await expect(
     notes.createUntitledNote({ initialMessage: { text: ' ', notebookBody: true } })
-  ).toThrow(invalid);
+  ).rejects.toThrow(invalid);
 
-  const written = notes.createUntitledNote({
+  const written = await notes.createUntitledNote({
     initialMessage: { text: 'Body', notebookBody: true }
   });
 
   expect(written.id).toBe(draft.id);
-  expect(notes.body({ noteId: written.id }).text).toBe('Body');
-  expect(notes.createUntitledNote({}).id).not.toBe(draft.id);
+  expect((await notes.body({ noteId: written.id })).text).toBe('Body');
+  expect((await notes.createUntitledNote({})).id).not.toBe(draft.id);
 });
 
 test('the notebook body falls back to typed text and saves with optimistic versions', async () => {
   await using app = await createTestApp({ clock: new TestClock(1_000_000) });
   const notes = app.get(NotesService);
-  const note = notes.create({ title: 'Body' });
+  const note = await notes.create({ title: 'Body' });
 
-  notes.postMessage({ noteId: note.id, text: 'First', requestReply: false });
-  notes.postMessage({ noteId: note.id, text: 'Second', requestReply: false });
-  expect(notes.body({ noteId: note.id })).toStrictEqual({
+  await notes.postMessage({ noteId: note.id, text: 'First', requestReply: false });
+  await notes.postMessage({ noteId: note.id, text: 'Second', requestReply: false });
+  expect(await notes.body({ noteId: note.id })).toStrictEqual({
     text: 'First\n\nSecond',
     versionId: null
   });
 
-  const saved = notes.saveBody({ noteId: note.id, text: 'Rewritten', expectedVersionId: null });
+  const saved = await notes.saveBody({
+    noteId: note.id,
+    text: 'Rewritten',
+    expectedVersionId: null
+  });
 
   expect(saved.versionId).not.toBeNull();
-  expect(notes.saveBody({ noteId: note.id, text: 'Rewritten', expectedVersionId: null })).toEqual(
-    saved
-  );
-  expect(() => notes.saveBody({ noteId: note.id, text: 'Stale', expectedVersionId: null })).toThrow(
-    invalid
-  );
+  expect(
+    await notes.saveBody({ noteId: note.id, text: 'Rewritten', expectedVersionId: null })
+  ).toEqual(saved);
+  await expect(
+    notes.saveBody({ noteId: note.id, text: 'Stale', expectedVersionId: null })
+  ).rejects.toThrow(invalid);
 
-  const next = notes.saveBody({
+  const next = await notes.saveBody({
     noteId: note.id,
     text: 'Again',
     expectedVersionId: saved.versionId
   });
 
-  expect(notes.body({ noteId: note.id })).toStrictEqual(next);
+  expect(await notes.body({ noteId: note.id })).toStrictEqual(next);
 });
 
 test('selection updates require the current revision', async () => {
   await using app = await createTestApp({ clock: new TestClock(1_000_000) });
   const notes = app.get(NotesService);
-  const note = notes.create({ title: 'Selection' });
+  const note = await notes.create({ title: 'Selection' });
 
-  expect(notes.noteSelection({ noteId: note.id })).toStrictEqual({ revision: 0n, targets: [] });
+  expect(await notes.noteSelection({ noteId: note.id })).toStrictEqual({
+    revision: 0n,
+    targets: []
+  });
   expect(
-    notes.updateNoteSelection({ noteId: note.id, expectedRevision: 0n, targets: [] })
+    await notes.updateNoteSelection({ noteId: note.id, expectedRevision: 0n, targets: [] })
   ).toStrictEqual({ revision: 1n, targets: [] });
-  expect(() =>
+  await expect(
     notes.updateNoteSelection({ noteId: note.id, expectedRevision: 0n, targets: [] })
-  ).toThrow(invalid);
-  expect(() => notes.noteSelection({ noteId: noteIdSchema.parse(999n) })).toThrow(missing);
+  ).rejects.toThrow(invalid);
+  await expect(notes.noteSelection({ noteId: noteIdSchema.parse(999n) })).rejects.toThrow(missing);
 });
 
 test('merges notebooks once per intent and archives the originals', async () => {
   await using app = await createTestApp({ clock: new TestClock(1_000_000) });
   const notes = app.get(NotesService);
   const pages = app.get(PagesService);
-  const first = notes.create({ title: 'First' });
-  const second = notes.create({ title: 'Second' });
+  const first = await notes.create({ title: 'First' });
+  const second = await notes.create({ title: 'Second' });
 
-  notes.saveBody({ noteId: first.id, text: 'Alpha body', expectedVersionId: null });
-  notes.saveBody({ noteId: second.id, text: 'Beta body', expectedVersionId: null });
-  notes.postMessage({ noteId: second.id, text: 'A question about beta' });
-  const page = pages.create({
+  await notes.saveBody({ noteId: first.id, text: 'Alpha body', expectedVersionId: null });
+  await notes.saveBody({ noteId: second.id, text: 'Beta body', expectedVersionId: null });
+  await notes.postMessage({ noteId: second.id, text: 'A question about beta' });
+  const page = await pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
     citations: [],
@@ -153,17 +162,20 @@ test('merges notebooks once per intent and archives the originals', async () => 
   const input = { noteIds: [first.id, second.id], intentKey: crypto.randomUUID() };
   const merged = await notes.mergeNotes(input);
 
-  expect(notes.body({ noteId: merged.id }).text).toBe('Alpha body\n\nBeta body');
-  const versions = notes
-    .thread({ noteId: merged.id, limit: 100 })
-    .items.flatMap((message) => message.versions);
+  expect((await notes.body({ noteId: merged.id })).text).toBe('Alpha body\n\nBeta body');
+  const versions = (await notes.thread({ noteId: merged.id, limit: 100 })).items.flatMap(
+    (message) => message.versions
+  );
 
   expect(versions.map((version) => version.text)).toContain('A question about beta');
   expect(
-    pages.list({ noteId: merged.id, limit: 10, archived: false }).items.map((item) => item.id)
+    (await pages.list({ noteId: merged.id, limit: 10, archived: false })).items.map(
+      (item) => item.id
+    )
   ).toStrictEqual([page.id]);
 
-  for (const note of [first, second]) expect(notes.get({ id: note.id }).archivedAt).not.toBeNull();
+  for (const note of [first, second])
+    expect((await notes.get({ id: note.id })).archivedAt).not.toBeNull();
 
   expect((await notes.mergeNotes(input)).id).toBe(merged.id);
   await expect(

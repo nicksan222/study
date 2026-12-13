@@ -21,6 +21,7 @@ import type {
   RestoreStatus
 } from '../../system/entities/backup.entity.ts';
 import { Clock } from '../clock/clock.service.ts';
+import type { Transaction } from '../database/database.service.ts';
 import { orStudyError } from '../errors/classify-error.ts';
 import {
   decodeArtifact,
@@ -47,8 +48,13 @@ import {
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import type { BackupHooks } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
-import { supportedSnapshotIdentity, withSnapshot } from './backup-snapshots.store.ts';
-import type { Snapshot, SnapshotTransaction } from './backup-snapshots.store.ts';
+import {
+  compactSnapshot,
+  inspectSnapshot,
+  snapshotIdentity,
+  supportedSnapshotIdentity,
+  withSnapshot
+} from './backup-snapshots.store.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
@@ -108,11 +114,9 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         if ((await fileSize(path)) > MAX_BACKUP_BYTES) throw invalidBackup();
 
         await restrict(path, 0o600);
-        await withSnapshot(path, (snapshot) => {
-          this.prepare(snapshot);
-          // Rebuild the pages after sanitizing so no removed credential survives in free pages.
-          snapshot.compact();
-        });
+        await this.prepare(path);
+        // Rebuild the pages after sanitizing so no removed credential survives in free pages.
+        await compactSnapshot(path);
 
         const { schema, scope } = await this.validateSnapshot(path);
         const bytes = await boundedRead(path, MAX_BACKUP_BYTES);
@@ -192,7 +196,7 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         await writeExclusive(path, artifact.sqlite);
         await this.validateSnapshot(path, artifact.manifest);
         // Unused imported pages are untrusted too: keep only the compact live pages.
-        await withSnapshot(path, (snapshot) => snapshot.compact());
+        await compactSnapshot(path);
 
         const compact = await boundedRead(path, MAX_BACKUP_BYTES);
         const manifest: BackupManifest = {
@@ -224,10 +228,7 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         await this.assertMutable();
 
         const { manifest } = await this.validatedArtifact(id, path);
-        const { current, target } = this.db.read((tx) => ({
-          current: this.scope(tx),
-          target: tx.contentIdentity()
-        }));
+        const { current, target } = await this.currentState();
         const preview: RestorePreview = {
           token: restoreTokenSchema.parse(crypto.randomUUID()),
           backup: manifest,
@@ -268,7 +269,10 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
 
         const artifact = await this.validatedArtifact(input.backupId, path);
 
-        if (artifact.manifest.sha256 !== input.sha256 || this.db.contentIdentity() !== input.target)
+        if (
+          artifact.manifest.sha256 !== input.sha256 ||
+          (await this.db.contentIdentity()) !== input.target
+        )
           throw conflict();
 
         if (await exists(join(this.root, 'recovery.sqlite'))) throw conflict();
@@ -394,14 +398,15 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
 
   /** Exact schema, then every participant; a manifest must describe the snapshot exactly. */
   private async validateSnapshot(path: string, manifest?: BackupManifest) {
+    const scope = await inspectSnapshot(path, async (tx) => {
+      for (const participant of this.participants)
+        if ((await participant.validateBackup?.(tx)) === false) throw invalidBackup();
+
+      return this.scope(tx);
+    });
+
     return withSnapshot(path, (snapshot) => {
       const schema = snapshot.schemaIdentity();
-      const { scope, identity } = snapshot.transaction((tx) => {
-        for (const participant of this.participants)
-          if (participant.validateBackup?.(tx) === false) throw invalidBackup();
-
-        return { scope: this.scope(tx), identity: tx.contentIdentity() };
-      });
 
       if (
         manifest &&
@@ -409,22 +414,29 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
       )
         throw invalidBackup();
 
-      return { schema, scope, identity };
+      return { schema, scope, identity: snapshot.contentIdentity() };
     });
   }
 
-  /** Content is validated as it is; participants that sanitize do so instead. */
-  private prepare(snapshot: Snapshot): void {
-    snapshot.transaction((tx) => {
+  /** Content is validated as it is. Participants that sanitize do so instead. */
+  private prepare(path: string): Promise<void> {
+    return inspectSnapshot(path, async (tx) => {
       for (const participant of this.participants)
-        if (!participant.sanitizeBackup && participant.validateBackup?.(tx) === false)
+        if (!participant.sanitizeBackup && (await participant.validateBackup?.(tx)) === false)
           throw invalidBackup();
 
-      for (const participant of this.participants) participant.sanitizeBackup?.(tx);
+      for (const participant of this.participants) await participant.sanitizeBackup?.(tx);
     });
   }
 
-  private scope(tx: SnapshotTransaction): BackupScope {
+  private currentState() {
+    return this.db.current(async (file) => ({
+      current: await inspectSnapshot(file, (tx) => this.scope(tx)),
+      target: await snapshotIdentity(file)
+    }));
+  }
+
+  private async scope(tx: Transaction): Promise<BackupScope> {
     if (!this.scopeOwner) throw new StudyError('unsupported', 'Backups are unavailable');
 
     return this.scopeOwner.backupScope(tx);

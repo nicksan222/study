@@ -26,24 +26,28 @@ export class NoteBackupService implements BackupHooks {
    * Accepts a snapshot whose note deletions have finished and whose stored note records decode.
    * With `requireRetired`, captured note context must also belong to retired generation work.
    */
-  validateBackup(tx: Transaction, requireRetired = false): boolean {
-    if (this.repository.deletionPending(tx))
+  async validateBackup(tx: Transaction, requireRetired = false): Promise<boolean> {
+    if (await this.repository.deletionPending(tx))
       throw featureErrors.invalidInput('Backup requires completed note cleanup');
 
-    for (const selection of this.repository.selections(tx))
+    for (const selection of await this.repository.selections(tx))
       parseStored(selectionTargetsSchema, selection);
 
-    for (const row of this.repository.runContexts(tx))
-      this.validateCapture(tx, row, requireRetired);
+    for (const row of await this.repository.runContexts(tx))
+      await this.validateCapture(tx, row, requireRetired);
 
-    for (const row of this.repository.replyRequests(tx)) this.validateReply(tx, row);
+    for (const row of await this.repository.replyRequests(tx)) await this.validateReply(tx, row);
 
-    for (const anchor of this.repository.anchors(tx)) anchorSchema.parse(JSON.parse(anchor));
+    for (const anchor of await this.repository.anchors(tx)) anchorSchema.parse(JSON.parse(anchor));
 
     return true;
   }
 
-  private validateCapture(tx: Transaction, row: RunContextRow, requireRetired: boolean): void {
+  private async validateCapture(
+    tx: Transaction,
+    row: RunContextRow,
+    requireRetired: boolean
+  ): Promise<void> {
     const captured = parseStored(runSelectionContextSchema, row.snapshot);
     const requested = parseStored(noteContextIntentSchema, row.intent);
 
@@ -57,13 +61,13 @@ export class NoteBackupService implements BackupHooks {
     )
       throw featureErrors.invalidInput('Backup capture identity is invalid');
 
-    if (requireRetired && !generationRetired(tx, row.request_id))
+    if (requireRetired && !(await generationRetired(tx, row.request_id)))
       throw featureErrors.invalidInput('Backup contains actionable note capture');
   }
 
-  private validateReply(tx: Transaction, row: ReplyRequestRow): void {
+  private async validateReply(tx: Transaction, row: ReplyRequestRow): Promise<void> {
     const captured = parseStored(replySnapshotSchema, row.snapshot);
-    const version = this.repository.messageVersion(tx, row.version_id);
+    const version = await this.repository.messageVersion(tx, row.version_id);
 
     if (
       captured.requestId !== row.request_id ||

@@ -5,6 +5,10 @@ export type { Destination, LocalDatabase, SqliteHandle } from './sqlite-strategy
 
 /** Nest selects one driver. Each open owns its own transactions and credentials. */
 export abstract class SqliteStrategy {
+  /** Files that must be discarded with a replaced library, including the remote cursor. */
+  readonly sidecars: readonly string[] = [];
+  hasSyncHistory?(path: string): Promise<boolean>;
+
   abstract open(path: string, purpose: 'library' | 'device'): Promise<SqliteHandle>;
 }
 

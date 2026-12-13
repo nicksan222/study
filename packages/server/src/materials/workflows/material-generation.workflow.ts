@@ -104,7 +104,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<string> {
     const event = eventOf(input) as GenerationRequested;
-    const request = this.materials.materialGeneration({
+    const request = await this.materials.materialGeneration({
       requestId: event.requestId,
       eventId: event.eventId,
       verifyOnly: true
@@ -135,8 +135,8 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
 
     if (result.ok) return result.value;
 
-    await ctx.step('record-failure', ({ attempt }) => {
-      this.materials.notifyMaterialGenerationFailed(
+    await ctx.step('record-failure', async ({ attempt }) => {
+      await this.materials.notifyMaterialGenerationFailed(
         {
           requestId: request.id,
           generationEventId: eventId,
@@ -159,7 +159,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     eventId: string
   ): Promise<StepOutcome<string>> {
     const preflight = async () => {
-      const current = this.materials.materialGeneration({ requestId: request.id, eventId });
+      const current = await this.materials.materialGeneration({ requestId: request.id, eventId });
 
       if (current.resultVersionId !== null)
         throw featureErrors.invalidInput('Generation already completed');
@@ -253,9 +253,9 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
                     purpose: 'publish',
                     outputSummary: (versionId: string) => ({ versionId })
                   },
-                  () =>
+                  async () =>
                     String(
-                      this.materials.publishMaterialGeneration(publication, {
+                      await this.materials.publishMaterialGeneration(publication, {
                         instanceId: ctx.workflowId,
                         step: 'publish',
                         attempt: step.attempt
@@ -296,7 +296,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       },
       async () => {
         await preflight();
-        const { items, limited } = this.materials.materialGenerationHistory({ requestId });
+        const { items, limited } = await this.materials.materialGenerationHistory({ requestId });
 
         return { versions: [...new Set(items.map(({ versionId }) => versionId))], limited };
       }
@@ -324,7 +324,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
           signal,
           attempt,
           purpose,
-          observe: (event) =>
+          observe: async (event) =>
             this.progress.observe(owner, {
               ...event,
               ...(event.trace && !event.trace.parentRunId
@@ -365,7 +365,10 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     run: RunProgress
   ): Promise<MaterialGenerationPlan> {
     await preflight();
-    const history = this.materials.materialGenerationHistory({ requestId: request.id, snapshot });
+    const history = await this.materials.materialGenerationHistory({
+      requestId: request.id,
+      snapshot
+    });
     const agent = this.agents.agent(GenerationPlanAgent);
     const input = { kind: request.kind, request: task, history };
     const prepared = await this.prepare(
@@ -405,7 +408,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     const { request } = value;
 
     await preflight();
-    const history = this.materials.materialGenerationHistory({
+    const history = await this.materials.materialGenerationHistory({
       requestId: request.id,
       snapshot: value.snapshot
     });
@@ -510,7 +513,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     run: RunProgress
   ): Promise<string | null> {
     await preflight();
-    const history = this.materials.materialGenerationHistory({ requestId, snapshot });
+    const history = await this.materials.materialGenerationHistory({ requestId, snapshot });
     const exact = duplicateMaterialItems(candidate, history.items);
     const review = await this.agents.run(
       NoveltyReviewAgent,

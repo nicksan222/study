@@ -71,15 +71,30 @@ export class ReplyCaptureRepository {
     private readonly clock: Clock
   ) {}
 
-  capture(tx: Transaction, input: CaptureInput, target?: ReplyTarget): ReplySnapshot {
+  async capture(
+    tx: Transaction,
+    input: CaptureInput,
+    target?: ReplyTarget
+  ): Promise<ReplySnapshot> {
     const timestamp = this.clock.unixSeconds();
-    const destination = this.destination(tx, input.noteId, input.threadRoot, target);
+    const destination = await this.destination(tx, input.noteId, input.threadRoot, target);
     const { note, existing, threadRoot } = destination;
-    const captured = input.context?.messages ?? this.captureConversion(tx, existing);
-    const { history, pendingAttachments } = this.captureHistory(tx, captured, threadRoot, target);
+    const captured = input.context?.messages ?? (await this.captureConversion(tx, existing));
+    const { history, pendingAttachments } = await this.captureHistory(
+      tx,
+      captured,
+      threadRoot,
+      target
+    );
 
-    const messageId = this.targetMessage(tx, destination, history.at(-1), timestamp);
-    const versionId = this.pendingVersion(tx, messageId, destination, input.requestId, timestamp);
+    const messageId = await this.targetMessage(tx, destination, history.at(-1), timestamp);
+    const versionId = await this.pendingVersion(
+      tx,
+      messageId,
+      destination,
+      input.requestId,
+      timestamp
+    );
 
     const result = {
       requestId: input.requestId,
@@ -94,7 +109,7 @@ export class ReplyCaptureRepository {
       ...(pendingAttachments.length ? { pendingAttachments } : {})
     };
 
-    tx.orm
+    await tx.orm
       .insert(note_reply_requests)
       .values({
         request_id: input.requestId,
@@ -104,28 +119,29 @@ export class ReplyCaptureRepository {
       })
       .run();
 
-    retainReplySources(tx, result);
-    tx.orm.update(notes).set({ updated_at: timestamp }).where(eq(notes.id, note.id)).run();
+    await retainReplySources(tx, result);
+    await tx.orm.update(notes).set({ updated_at: timestamp }).where(eq(notes.id, note.id)).run();
 
     return result;
   }
 
-  private destination(
+  private async destination(
     tx: Transaction,
     noteId: NoteId,
     requestedThread: PartId | undefined,
     target?: ReplyTarget
-  ): Destination {
-    const note = tx.orm.select().from(notes).where(eq(notes.id, noteId)).get();
+  ): Promise<Destination> {
+    const note = await tx.orm.select().from(notes).where(eq(notes.id, noteId)).get();
 
     if (!note) throw featureErrors.notFound('Note is unavailable');
 
     const existing =
-      target && tx.orm.select().from(messages).where(eq(messages.id, target.messageId)).get();
+      target &&
+      (await tx.orm.select().from(messages).where(eq(messages.id, target.messageId)).get());
 
     const threadRoot = existing?.thread_root ?? requestedThread;
 
-    if (threadRoot != null && !this.repository.isThreadRoot(tx, note.id, threadRoot))
+    if (threadRoot != null && !(await this.repository.isThreadRoot(tx, note.id, threadRoot)))
       throw featureErrors.invalidInput('invalid thread root');
 
     assertSnapshotTarget(note.id, target, existing);
@@ -133,7 +149,7 @@ export class ReplyCaptureRepository {
     return { note, existing, threadRoot, target };
   }
 
-  private targetMessage(
+  private async targetMessage(
     tx: Transaction,
     { existing, note, threadRoot }: Destination,
     last: RunSelectionContext['messages'][number] | undefined,
@@ -141,17 +157,17 @@ export class ReplyCaptureRepository {
   ) {
     return (
       existing?.id ??
-      this.repository.insertMessage(tx, {
+      (await this.repository.insertMessage(tx, {
         note_id: note.id,
         role: 'assistant',
         thread_root: threadRoot ?? null,
         reply_to: last?.role === 'user' ? last.messageId : null,
         created_at: timestamp
-      })
+      }))
     );
   }
 
-  private pendingVersion(
+  private async pendingVersion(
     tx: Transaction,
     messageId: MessageId,
     { existing, target }: Destination,
@@ -160,7 +176,7 @@ export class ReplyCaptureRepository {
   ) {
     const values = {
       message_id: messageId,
-      number: this.repository.latestVersionNumber(tx, messageId) + 1n,
+      number: (await this.repository.latestVersionNumber(tx, messageId)) + 1n,
       origin: target?.origin ?? 'answer',
       instruction: target?.origin === 'instruction' ? target.instruction : null,
       based_on: existing?.active_version_id ?? null,
@@ -171,16 +187,16 @@ export class ReplyCaptureRepository {
     };
 
     return keepsOriginalSelection(target)
-      ? this.repository.insertVersion(tx, values)
-      : this.repository.insertSelectedVersion(tx, values);
+      ? await this.repository.insertVersion(tx, values)
+      : await this.repository.insertSelectedVersion(tx, values);
   }
 
   /** Reads the original complete version without changing its active selection. */
-  private captureConversion(tx: Transaction, existing: MessageRow | undefined) {
+  private async captureConversion(tx: Transaction, existing: MessageRow | undefined) {
     const version =
       existing?.active_version_id == null
         ? undefined
-        : tx.orm
+        : await tx.orm
             .select()
             .from(message_versions)
             .where(
@@ -199,7 +215,7 @@ export class ReplyCaptureRepository {
     ];
   }
 
-  private captureHistory(
+  private async captureHistory(
     tx: Transaction,
     captured: RunSelectionContext['messages'],
     threadRoot: PartId | null | undefined,
@@ -208,24 +224,28 @@ export class ReplyCaptureRepository {
     let totalAttachments = 0;
     const pendingAttachments: PendingReplyAttachment[] = [];
 
-    function resolveAttachment(
+    async function resolveAttachment(
       part: typeof message_parts.$inferSelect,
       messageId: typeof messages.$inferSelect.id
     ) {
       if (part.source_id === null) throw featureErrors.invalidInput('attachment is unavailable');
 
-      const source = tx.orm.select().from(sources).where(eq(sources.id, part.source_id)).get();
+      const source = await tx.orm
+        .select()
+        .from(sources)
+        .where(eq(sources.id, part.source_id))
+        .get();
 
       if (!source)
         throw featureErrors.invalidInput('attachment belongs to another project or is unavailable');
 
-      const processing = tx.orm
+      const processing = await tx.orm
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, source.id))
         .get();
 
-      const document = attachmentDocument(tx, processing, source.id);
+      const document = await attachmentDocument(tx, processing, source.id);
 
       if (!processing || !document || processing.published_request_id !== processing.request_id) {
         if (!processing) throw featureErrors.invalidInput('attachment processing is unavailable');
@@ -255,8 +275,8 @@ export class ReplyCaptureRepository {
       ];
     }
 
-    const history = captured.map((message) => {
-      const parts = tx.orm
+    const history = await Array.fromAsync(captured, async (message) => {
+      const parts = await tx.orm
         .select()
         .from(message_parts)
         .where(
@@ -283,9 +303,11 @@ export class ReplyCaptureRepository {
           ? parts.filter((part) => part.id === threadRoot)
           : parts;
 
-      const attachments = selectedParts.flatMap((part) => {
-        return resolveAttachment(part, message.messageId);
-      });
+      const attachments = (
+        await Array.fromAsync(selectedParts, async (part) => {
+          return resolveAttachment(part, message.messageId);
+        })
+      ).flat();
 
       return { ...message, attachments };
     });

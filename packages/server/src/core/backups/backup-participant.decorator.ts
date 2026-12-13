@@ -15,8 +15,8 @@ export const BackupParticipant = DiscoveryService.createDecorator();
  * sanitized a snapshot. Exactly one participant owns the backup scope.
  */
 export interface BackupHooks {
-  validateBackup?(tx: Transaction): boolean | void;
-  sanitizeBackup?(tx: Transaction): void;
-  backupScope?(tx: Transaction): BackupScope;
+  validateBackup?(tx: Transaction): boolean | void | Promise<boolean | void>;
+  sanitizeBackup?(tx: Transaction): void | Promise<void>;
+  backupScope?(tx: Transaction): BackupScope | Promise<BackupScope>;
   backupRestoreBlocked?(scope: BackupScope): boolean;
 }

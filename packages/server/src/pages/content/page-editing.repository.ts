@@ -52,16 +52,16 @@ export function pageEditing(ctx: StoreContext) {
   const { insertVersion, publish } = revisions;
   const { assertInput, assertCitations, assertBlockOwnership } = evidence;
 
-  function attach(v: z.infer<typeof r.linkSchema>) {
-    aggregate(v.pageId);
-    const last = orm
+  async function attach(v: z.infer<typeof r.linkSchema>) {
+    await aggregate(v.pageId);
+    const last = await orm
       .select()
       .from(s.note_pages)
       .where(eq(s.note_pages.note_id, v.noteId))
       .orderBy(desc(s.note_pages.position))
       .get();
 
-    orm
+    await orm
       .insert(s.note_pages)
       .values({
         note_id: v.noteId,
@@ -71,21 +71,28 @@ export function pageEditing(ctx: StoreContext) {
       .onConflictDoNothing()
       .run();
 
-    for (const project of orm
+    for (const project of await orm
       .select()
       .from(s.project_notes)
       .where(eq(s.project_notes.note_id, v.noteId))
       .all())
-      orm
+      await orm
         .insert(s.project_pages)
         .values({ project_id: project.project_id, page_id: v.pageId })
         .onConflictDoNothing()
         .run();
   }
 
-  function create(v: z.infer<typeof e.createSchema>, generated?: GeneratedMetadata): Page {
+  async function create(
+    v: z.infer<typeof e.createSchema>,
+    generated?: GeneratedMetadata
+  ): Promise<Page> {
     const hash = JSON.stringify(intentHash(e.createSchema, v));
-    const replay = orm.select().from(s.pages).where(eq(s.pages.create_key, v.createKey)).get();
+    const replay = await orm
+      .select()
+      .from(s.pages)
+      .where(eq(s.pages.create_key, v.createKey))
+      .get();
 
     if (replay) {
       if (generated) invalid('Generated creation key already belongs to an existing page');
@@ -95,11 +102,12 @@ export function pageEditing(ctx: StoreContext) {
       return page(replay.id);
     }
 
-    v.inputs.forEach((i) => assertInput(i));
-    assertCitations(v.citations);
-    assertBlockOwnership(v.document);
+    for (const input of v.inputs) await assertInput(input);
+
+    await assertCitations(v.citations);
+    await assertBlockOwnership(v.document);
     const time = now();
-    const a = orm
+    const a = await orm
       .insert(s.pages)
       .values({
         title: v.title,
@@ -111,7 +119,7 @@ export function pageEditing(ctx: StoreContext) {
       .returning()
       .get();
     const metadata = creationMetadata(generated);
-    const row = insertVersion(
+    const row = await insertVersion(
       a.id,
       v.document,
       [],
@@ -123,30 +131,35 @@ export function pageEditing(ctx: StoreContext) {
       metadata.language
     );
 
-    publish(row.id);
+    await publish(row.id);
 
     if (v.projectId !== undefined)
-      orm.insert(s.project_pages).values({ project_id: v.projectId, page_id: a.id }).run();
+      await orm.insert(s.project_pages).values({ project_id: v.projectId, page_id: a.id }).run();
 
-    if (v.noteId !== undefined) attach({ pageId: a.id, noteId: v.noteId });
+    if (v.noteId !== undefined) await attach({ pageId: a.id, noteId: v.noteId });
 
     return page(a.id);
   }
 
-  function createResult(v: z.infer<typeof e.createSchema>) {
+  async function createResult(v: z.infer<typeof e.createSchema>) {
     const replayed =
-      orm
+      (await orm
         .select({ id: s.pages.id })
         .from(s.pages)
         .where(eq(s.pages.create_key, v.createKey))
-        .get() !== undefined;
+        .get()) !== undefined;
 
-    return { page: create(v), replayed };
+    return { page: await create(v), replayed };
   }
 
-  function replayEdit(pageId: PageId, key: string, operation: 'save' | 'restore', intent: string) {
-    aggregate(pageId);
-    const receipt = orm
+  async function replayEdit(
+    pageId: PageId,
+    key: string,
+    operation: 'save' | 'restore',
+    intent: string
+  ) {
+    await aggregate(pageId);
+    const receipt = await orm
       .select()
       .from(s.page_edit_receipts)
       .where(and(eq(s.page_edit_receipts.page_id, pageId), eq(s.page_edit_receipts.key, key)))
@@ -166,19 +179,19 @@ export function pageEditing(ctx: StoreContext) {
     };
   }
 
-  function edit(
+  async function edit(
     v: z.infer<typeof e.saveSchema>,
     operation: 'save' | 'restore',
     intent: string,
     sourceId = v.expectedVersionId
   ) {
-    const replay = replayEdit(v.pageId, v.key, operation, intent);
+    const replay = await replayEdit(v.pageId, v.key, operation, intent);
 
     if (replay) return replay;
 
-    const expected = version(v.expectedVersionId),
-      source = version(sourceId),
-      current = required(head(v.pageId));
+    const expected = await version(v.expectedVersionId),
+      source = await version(sourceId),
+      current = required(await head(v.pageId));
 
     if (
       expected.pageId !== v.pageId ||
@@ -188,8 +201,8 @@ export function pageEditing(ctx: StoreContext) {
     )
       invalid('Edit requires published history of the target page');
 
-    assertBlockOwnership(v.document, v.pageId);
-    const row = insertVersion(
+    await assertBlockOwnership(v.document, v.pageId);
+    const row = await insertVersion(
       v.pageId,
       v.document,
       [expected.id, source.id],
@@ -202,9 +215,9 @@ export function pageEditing(ctx: StoreContext) {
     );
     const outcome = current.id === expected.id ? ('saved' as const) : ('conflict' as const);
 
-    if (outcome === 'saved') publish(row.id);
+    if (outcome === 'saved') await publish(row.id);
 
-    orm
+    await orm
       .insert(s.page_edit_receipts)
       .values({
         page_id: v.pageId,
@@ -227,27 +240,27 @@ export function pageEditing(ctx: StoreContext) {
     };
   }
 
-  function save(v: z.infer<typeof e.saveSchema>) {
+  async function save(v: z.infer<typeof e.saveSchema>) {
     return edit(v, 'save', JSON.stringify(intentHash(e.saveSchema, v)));
   }
 
-  function restore(v: z.infer<typeof e.restoreSchema>) {
+  async function restore(v: z.infer<typeof e.restoreSchema>) {
     const hash = JSON.stringify(intentHash(e.restoreSchema, v));
-    const replay = replayEdit(v.pageId, v.key, 'restore', hash);
+    const replay = await replayEdit(v.pageId, v.key, 'restore', hash);
 
     if (replay) return replay;
 
     return edit(
-      { ...v, document: version(v.restoreVersionId).document },
+      { ...v, document: (await version(v.restoreVersionId)).document },
       'restore',
       hash,
       v.restoreVersionId
     );
   }
 
-  function copySource(v: z.infer<typeof r.sourceCopySchema>) {
+  async function copySource(v: z.infer<typeof r.sourceCopySchema>) {
     required(
-      orm
+      await orm
         .select()
         .from(s.source_extraction_revisions)
         .where(
@@ -263,7 +276,7 @@ export function pageEditing(ctx: StoreContext) {
     return createResult({
       createKey: v.createKey,
       title: v.title,
-      document: rekeyBlocks(content(v.snapshotId), v.createKey),
+      document: rekeyBlocks(await content(v.snapshotId), v.createKey),
       inputs: [
         { kind: 'source', sourceId: v.sourceId, revision: v.revision, snapshotId: v.snapshotId }
       ],
@@ -273,9 +286,9 @@ export function pageEditing(ctx: StoreContext) {
     });
   }
 
-  function archive(v: z.infer<typeof r.archiveSchema>) {
-    aggregate(v.id);
-    orm
+  async function archive(v: z.infer<typeof r.archiveSchema>) {
+    await aggregate(v.id);
+    await orm
       .update(s.pages)
       .set({ archived_at: v.archived ? now() : null, updated_at: now() })
       .where(eq(s.pages.id, v.id))
@@ -284,24 +297,24 @@ export function pageEditing(ctx: StoreContext) {
     return page(v.id);
   }
 
-  function projectMembership(v: z.infer<typeof r.projectLinkSchema>) {
-    aggregate(v.pageId);
-    required(orm.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get());
+  async function projectMembership(v: z.infer<typeof r.projectLinkSchema>) {
+    await aggregate(v.pageId);
+    required(await orm.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get());
 
     return { project_id: v.projectId, page_id: v.pageId };
   }
 
   return {
     attach,
-    attachProject: (v: z.infer<typeof r.projectLinkSchema>) => {
-      const membership = projectMembership(v);
+    attachProject: async (v: z.infer<typeof r.projectLinkSchema>) => {
+      const membership = await projectMembership(v);
 
-      orm.insert(s.project_pages).values(membership).onConflictDoNothing().run();
+      await orm.insert(s.project_pages).values(membership).onConflictDoNothing().run();
     },
-    detachProject: (v: z.infer<typeof r.projectLinkSchema>) => {
-      const membership = projectMembership(v);
+    detachProject: async (v: z.infer<typeof r.projectLinkSchema>) => {
+      const membership = await projectMembership(v);
 
-      orm
+      await orm
         .delete(s.project_pages)
         .where(
           and(
@@ -318,13 +331,13 @@ export function pageEditing(ctx: StoreContext) {
     restore,
     copySource,
     archive,
-    updateMetadata: (v: z.infer<typeof r.metadataSchema>) => {
-      const current = aggregate(v.id);
+    updateMetadata: async (v: z.infer<typeof r.metadataSchema>) => {
+      const current = await aggregate(v.id);
 
       if (current.title !== v.expectedTitle || current.description !== v.expectedDescription)
         invalid('Page metadata changed before save');
 
-      orm
+      await orm
         .update(s.pages)
         .set({
           title: v.title,
@@ -336,9 +349,9 @@ export function pageEditing(ctx: StoreContext) {
 
       return page(v.id);
     },
-    detach: (v: z.infer<typeof r.linkSchema>) => {
-      aggregate(v.pageId);
-      orm
+    detach: async (v: z.infer<typeof r.linkSchema>) => {
+      await aggregate(v.pageId);
+      await orm
         .delete(s.note_pages)
         .where(and(eq(s.note_pages.note_id, v.noteId), eq(s.note_pages.page_id, v.pageId)))
         .run();
@@ -361,17 +374,18 @@ export function pageGeneration(ctx: StoreContext) {
   const { assertInput, assertCitations, assertBlockOwnership } = evidence;
   const { replayEdit, create } = editing;
 
-  function publishGenerated(v: z.infer<typeof e.publishSchema>) {
+  async function publishGenerated(v: z.infer<typeof e.publishSchema>) {
     const hash = intentHash(e.publishSchema, v);
-    const existing = reads.generationRequest(v.requestId);
+    const existing = await reads.generationRequest(v.requestId);
 
     if (existing && existing.intent_hash !== hash)
       invalid('Generation request already has another intent');
 
     if (!existing) {
-      v.inputs.forEach((i) => assertInput(i));
-      assertCitations(v.citations);
-      orm
+      for (const input of v.inputs) await assertInput(input);
+
+      await assertCitations(v.citations);
+      await orm
         .insert(s.page_generation_requests)
         .values({
           id: v.requestId,
@@ -383,18 +397,18 @@ export function pageGeneration(ctx: StoreContext) {
         .run();
     }
 
-    const replay = replayEdit(v.pageId, v.key, 'save', JSON.stringify(hash));
+    const replay = await replayEdit(v.pageId, v.key, 'save', JSON.stringify(hash));
 
     if (replay) return replay;
 
-    const base = version(v.expectedVersionId),
-      current = required(head(v.pageId));
+    const base = await version(v.expectedVersionId),
+      current = required(await head(v.pageId));
 
     if (base.pageId !== v.pageId || base.status !== 'published')
       invalid('Generation target requires published exact base');
 
-    assertBlockOwnership(v.document, v.pageId);
-    const row = insertVersion(
+    await assertBlockOwnership(v.document, v.pageId);
+    const row = await insertVersion(
       v.pageId,
       v.document,
       [base.id],
@@ -407,19 +421,19 @@ export function pageGeneration(ctx: StoreContext) {
     );
     const outcome = current.id === base.id ? ('saved' as const) : ('conflict' as const);
 
-    if (outcome === 'saved') publish(row.id);
+    if (outcome === 'saved') await publish(row.id);
     else
-      orm
+      await orm
         .insert(s.page_proposals)
         .values({ request_id: v.requestId, base_version_id: base.id, proposed_version_id: row.id })
         .run();
 
-    orm
+    await orm
       .update(s.page_generation_requests)
       .set({ result_version_id: row.id })
       .where(eq(s.page_generation_requests.id, v.requestId))
       .run();
-    orm
+    await orm
       .insert(s.page_edit_receipts)
       .values({
         page_id: v.pageId,
@@ -442,9 +456,9 @@ export function pageGeneration(ctx: StoreContext) {
     };
   }
 
-  function createGenerated(v: z.infer<typeof e.createGeneratedSchema>) {
+  async function createGenerated(v: z.infer<typeof e.createGeneratedSchema>) {
     const hash = intentHash(e.createGeneratedSchema, v);
-    const existing = reads.generationRequest(v.requestId);
+    const existing = await reads.generationRequest(v.requestId);
 
     if (existing) {
       if (existing.intent_hash !== hash || existing.expected_version_id !== null)
@@ -452,12 +466,12 @@ export function pageGeneration(ctx: StoreContext) {
 
       return {
         pageId: existing.page_id,
-        version: reads.version(required(existing.result_version_id)),
+        version: await reads.version(required(existing.result_version_id)),
         replayed: true
       };
     }
 
-    const result = create(
+    const result = await create(
       {
         createKey: 'generated:' + hash,
         title: v.title,
@@ -471,7 +485,7 @@ export function pageGeneration(ctx: StoreContext) {
     );
     const published = required(result.version);
 
-    orm
+    await orm
       .insert(s.page_generation_requests)
       .values({
         id: v.requestId,

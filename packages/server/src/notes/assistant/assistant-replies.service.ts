@@ -40,20 +40,20 @@ export class AssistantRepliesService {
   ): Promise<AssistantMemory | null> {
     const { noteId } = snapshot;
     const throughMessageId = snapshot.messages.at(-1)?.messageId;
-    const { mode, memory } = this.assistant.replyState(noteId);
+    const { mode, memory } = await this.assistant.replyState(noteId);
 
     if (mode !== NoteMode.Assistant || throughMessageId === undefined) return null;
 
     if (memory !== null && memory.throughMessageId >= throughMessageId) return null;
 
-    let plan = this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
+    let plan = await this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
 
     if (plan.characters + (plan.memory?.summary.length ?? 0) < assistantContextBudget.compactAt)
       return plan.memory;
 
     while (plan.characters > assistantContextBudget.keepRecent && plan.messages.length) {
       await this.compact(noteId, plan, signal);
-      plan = this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
+      plan = await this.assistant.assistantCompactionPlan({ noteId, throughMessageId });
     }
 
     return plan.memory;
@@ -76,7 +76,7 @@ export class AssistantRepliesService {
         cause: summary.error
       });
 
-    this.assistant.saveAssistantMemory({
+    await this.assistant.saveAssistantMemory({
       noteId,
       throughMessageId: boundary.messageId,
       summary: summary.data,
@@ -90,7 +90,7 @@ export class AssistantRepliesService {
     memory: AssistantMemory | null,
     options: AssistantReplyOptions = {}
   ): Promise<string> {
-    const { mode, scope } = this.assistant.replyState(snapshot.noteId);
+    const { mode, scope } = await this.assistant.replyState(snapshot.noteId);
 
     if (mode !== NoteMode.Assistant) throw featureErrors.invalidInput('Assistant chat required');
 

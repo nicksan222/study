@@ -3,6 +3,7 @@ import { validBlockTextRange } from '@study/server/api';
 
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
+import { everyAsync } from '#core/database/sequence.service';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
 import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
@@ -58,38 +59,38 @@ export class NoteContextService {
     private readonly sources: SourcesService
   ) {}
 
-  captureNoteContext(input: CaptureNoteContext): RunSelectionContext {
+  captureNoteContext(input: CaptureNoteContext): Promise<RunSelectionContext> {
     return this.database.transaction(['notes'], (tx) =>
       this.captureContext(tx, input, crypto.randomUUID())
     );
   }
 
   /** Retained context, readable after its inputs retire. */
-  inspectNoteContext({ requestId }: ReplySnapshotInput): RunSelectionContext {
+  inspectNoteContext({ requestId }: ReplySnapshotInput): Promise<RunSelectionContext> {
     return this.database.read((tx) => this.requiredContext(tx, requestId, false));
   }
 
-  noteContext({ requestId }: ReplySnapshotInput): RunSelectionContext {
-    return this.database.read((tx) => {
-      const snapshot = this.requiredContext(tx, requestId, true);
+  async noteContext({ requestId }: ReplySnapshotInput): Promise<RunSelectionContext> {
+    return this.database.read(async (tx) => {
+      const snapshot = await this.requiredContext(tx, requestId, true);
 
-      for (const target of snapshot.inputs) this.assertCapturedTarget(tx, target);
+      for (const target of snapshot.inputs) await this.assertCapturedTarget(tx, target);
 
       return snapshot;
     });
   }
 
   /** Replays the context captured for an intent, or captures the note's active material once. */
-  captureContext(
+  async captureContext(
     tx: Transaction,
     input: NoteContextIntent,
     requestId: string,
     deferPendingAttachments = false
-  ): RunSelectionContext {
-    const existing = this.findIntent(tx, input);
+  ): Promise<RunSelectionContext> {
+    const existing = await this.findIntent(tx, input);
 
     if (existing) {
-      for (const target of existing.inputs) this.assertCapturedTarget(tx, target);
+      for (const target of existing.inputs) await this.assertCapturedTarget(tx, target);
 
       return existing;
     }
@@ -102,29 +103,36 @@ export class NoteContextService {
     )
       throw featureErrors.invalidInput('Combined capture requires distinct whole notes');
 
-    const targets = ids.flatMap((noteId) =>
-      this.activeNoteTargets(tx, noteId, { ...input, deferPendingAttachments })
-    );
+    const targets = (
+      await Array.fromAsync(ids, async (noteId) =>
+        this.activeNoteTargets(tx, noteId, { ...input, deferPendingAttachments })
+      )
+    ).flat();
     const inputs = input.additionalNoteIds
-      ? this.resolveCombinedTargets(tx, targets)
-      : this.resolveTargets(tx, targets);
+      ? await this.resolveCombinedTargets(tx, targets)
+      : await this.resolveTargets(tx, targets);
 
     return this.capture(tx, { ...input, requestId, inputs });
   }
 
   /** Persists the history and resolved inputs a request reads, pinning every exact input. */
-  capture(tx: Transaction, input: CaptureInput): RunSelectionContext {
-    const row = this.repository.note(tx, input.noteId);
-    const captured = this.captureHistory(tx, input);
+  async capture(tx: Transaction, input: CaptureInput): Promise<RunSelectionContext> {
+    const row = await this.repository.note(tx, input.noteId);
+    const captured = await this.captureHistory(tx, input);
     let history = input.authoredOnly ? captured.filter((item) => item.text.trim()) : captured;
 
-    const includedNotes = input.additionalNoteIds?.map((noteId) => {
-      const included = this.repository.note(tx, noteId);
+    const includedNotes =
+      input.additionalNoteIds &&
+      (await Array.fromAsync(input.additionalNoteIds, async (noteId) => {
+        const included = await this.repository.note(tx, noteId);
 
-      history = [...history, ...this.repository.history(tx, noteId, undefined, undefined, true)];
+        history = [
+          ...history,
+          ...(await this.repository.history(tx, noteId, undefined, undefined, true))
+        ];
 
-      return { noteId, title: included.title, selectionRevision: included.selection_revision };
-    });
+        return { noteId, title: included.title, selectionRevision: included.selection_revision };
+      }));
 
     if (history.reduce((size, item) => size + item.text.length, 0) > historyLimit)
       throw featureErrors.notEnough('Combined note context exceeds limit');
@@ -142,10 +150,11 @@ export class NoteContextService {
       throughMessageId: input.throughMessageId,
       askDigest: input.askDigest
     };
-    const total = [input.noteId, ...(input.additionalNoteIds ?? [])].reduce(
-      (count, id) => count + this.repository.messageCount(tx, id),
-      0
-    );
+    let total = 0;
+
+    for (const id of [input.noteId, ...(input.additionalNoteIds ?? [])])
+      total += await this.repository.messageCount(tx, id);
+
     const snapshot: RunSelectionContext = {
       ...intent,
       requestId: input.requestId,
@@ -156,7 +165,7 @@ export class NoteContextService {
       excludedMessages: total - history.length
     };
 
-    this.repository.insert(tx, {
+    await this.repository.insert(tx, {
       requestId: input.requestId,
       noteId: row.id,
       intentKey: input.intentKey,
@@ -166,23 +175,23 @@ export class NoteContextService {
 
     for (const { input: reference } of input.inputs) {
       if (reference.kind === 'page')
-        this.repository.pinPage(tx, input.requestId, reference.versionId);
-      else this.repository.pinSource(tx, input.requestId, reference);
+        await this.repository.pinPage(tx, input.requestId, reference.versionId);
+      else await this.repository.pinSource(tx, input.requestId, reference);
     }
 
     return snapshot;
   }
 
   /** The context already captured for this intent key; a different intent under the key is rejected. */
-  findIntent(tx: Transaction, input: NoteContextIntent): RunSelectionContext | null {
-    if (this.repository.intentRetired(tx, input.noteId, input.intentKey))
+  async findIntent(tx: Transaction, input: NoteContextIntent): Promise<RunSelectionContext | null> {
+    if (await this.repository.intentRetired(tx, input.noteId, input.intentKey))
       throw featureErrors.notFound('Captured input history is unavailable');
 
-    const row = this.repository.byIntent(tx, input.noteId, input.intentKey);
+    const row = await this.repository.byIntent(tx, input.noteId, input.intentKey);
 
     if (!row) return null;
 
-    this.assertAvailable(tx, row.request_id, true);
+    await this.assertAvailable(tx, row.request_id, true);
 
     if (
       canonicalIntent(parseStored(noteContextIntentSchema, row.intent)) !== canonicalIntent(input)
@@ -193,68 +202,79 @@ export class NoteContextService {
   }
 
   /** Captured context whose note and exact inputs remain available. */
-  readCapturedContext(tx: Transaction, requestId: string): RunSelectionContext {
-    const snapshot = this.requiredContext(tx, requestId, true);
+  async readCapturedContext(tx: Transaction, requestId: string): Promise<RunSelectionContext> {
+    const snapshot = await this.requiredContext(tx, requestId, true);
 
-    this.repository.note(tx, snapshot.noteId);
+    await this.repository.note(tx, snapshot.noteId);
 
-    for (const target of snapshot.inputs) this.assertCapturedTarget(tx, target);
+    for (const target of snapshot.inputs) await this.assertCapturedTarget(tx, target);
 
     return snapshot;
   }
 
-  findContext(tx: Transaction, requestId: string): RunSelectionContext | null {
-    this.assertAvailable(tx, requestId, true);
+  async findContext(tx: Transaction, requestId: string): Promise<RunSelectionContext | null> {
+    await this.assertAvailable(tx, requestId, true);
 
-    const row = this.repository.byRequest(tx, requestId);
+    const row = await this.repository.byRequest(tx, requestId);
 
-    return row ? this.decodeContext(tx, row.snapshot) : null;
+    return row ? await this.decodeContext(tx, row.snapshot) : null;
   }
 
-  requiredContext(tx: Transaction, requestId: string, available: boolean): RunSelectionContext {
-    this.assertAvailable(tx, requestId, available);
+  async requiredContext(
+    tx: Transaction,
+    requestId: string,
+    available: boolean
+  ): Promise<RunSelectionContext> {
+    await this.assertAvailable(tx, requestId, available);
 
-    const row = this.repository.byRequest(tx, requestId);
+    const row = await this.repository.byRequest(tx, requestId);
 
     if (!row) throw featureErrors.notFound('Captured context is unavailable');
 
     return available
-      ? this.decodeContext(tx, row.snapshot)
+      ? await this.decodeContext(tx, row.snapshot)
       : parseStored(runSelectionContextSchema, row.snapshot);
   }
 
   /** Whether the note selections and messages a context read are still the selected ones. */
-  contextValidity(tx: Transaction, requestId: string): boolean {
-    const captured = this.requiredContext(tx, requestId, true);
+  async contextValidity(tx: Transaction, requestId: string): Promise<boolean> {
+    const captured = await this.requiredContext(tx, requestId, true);
 
     return (
-      this.repository.note(tx, captured.noteId).selection_revision === captured.selectionRevision &&
-      (captured.includedNotes ?? []).every(
-        (item) =>
-          this.repository.note(tx, item.noteId).selection_revision === item.selectionRevision
-      ) &&
-      captured.messages.every(
-        (item) => this.repository.activeVersion(tx, item.messageId) === item.versionId
-      )
+      (await this.repository.note(tx, captured.noteId)).selection_revision ===
+        captured.selectionRevision &&
+      (await everyAsync(
+        captured.includedNotes ?? [],
+        async (item) =>
+          (await this.repository.note(tx, item.noteId)).selection_revision ===
+          item.selectionRevision
+      )) &&
+      (await everyAsync(
+        captured.messages,
+        async (item) => (await this.repository.activeVersion(tx, item.messageId)) === item.versionId
+      ))
     );
   }
 
-  assertCapturedTarget(tx: Transaction, target: ResolvedSelection): void {
-    const resolved = this.resolveSelection(tx, target);
+  async assertCapturedTarget(tx: Transaction, target: ResolvedSelection): Promise<void> {
+    const resolved = await this.resolveSelection(tx, target);
 
     if (canonicalTarget({ ...resolved, name: target.name }) !== canonicalTarget(target))
       throw featureErrors.notFound('Captured exact content is unavailable');
   }
 
   /** Whether an exact input is still its owner's current content. */
-  inputIsCurrent(tx: Transaction, input: SelectionReference): boolean {
+  async inputIsCurrent(tx: Transaction, input: SelectionReference): Promise<boolean> {
     if (input.kind === 'page') {
-      const version = this.pages.versionInTransaction(tx, input.versionId);
+      const version = await this.pages.versionInTransaction(tx, input.versionId);
 
-      return this.pages.pageInTransaction(tx, { id: version.pageId }).headVersionId === version.id;
+      return (
+        (await this.pages.pageInTransaction(tx, { id: version.pageId })).headVersionId ===
+        version.id
+      );
     }
 
-    const current = this.sources.currentExtractionInTransaction(tx, input.sourceId);
+    const current = await this.sources.currentExtractionInTransaction(tx, input.sourceId);
 
     return (
       current !== null &&
@@ -263,13 +283,18 @@ export class NoteContextService {
     );
   }
 
-  resolveTargets(tx: Transaction, targets: readonly NoteSelectionTarget[]): ResolvedSelection[] {
+  async resolveTargets(
+    tx: Transaction,
+    targets: readonly NoteSelectionTarget[]
+  ): Promise<ResolvedSelection[]> {
     if (
       new Set(targets.map((target) => selectionReferenceKey(target.input))).size !== targets.length
     )
       throw featureErrors.invalidInput('Duplicate selected version');
 
-    const resolved = targets.map((target) => this.resolveSelection(tx, target));
+    const resolved = await Array.fromAsync(targets, async (target) =>
+      this.resolveSelection(tx, target)
+    );
 
     if (resolved.reduce((sum, item) => sum + item.excerpts.length, 0) > 200)
       throw featureErrors.notEnough('Active note context has too many passages');
@@ -286,8 +311,8 @@ export class NoteContextService {
   }
 
   /** Exact public content of a selection target. */
-  resolveSelection(tx: Transaction, target: NoteSelectionTarget): ResolvedSelection {
-    const content = this.exactContent(tx, target);
+  async resolveSelection(tx: Transaction, target: NoteSelectionTarget): Promise<ResolvedSelection> {
+    const content = await this.exactContent(tx, target);
     const { document } = content;
     const scope = target.scope;
     const spans =
@@ -341,16 +366,16 @@ export class NoteContextService {
   }
 
   /** Every active note membership supplies its current complete body. */
-  activeNoteTargets(
+  async activeNoteTargets(
     tx: Transaction,
     noteId: NoteId,
     scope: ActiveScope = {}
-  ): NoteSelectionTarget[] {
-    const ids = this.repository.membership(tx, noteId, scope);
+  ): Promise<NoteSelectionTarget[]> {
+    const ids = await this.repository.membership(tx, noteId, scope);
     const targets: NoteSelectionTarget[] = [];
 
     for (const id of ids.pages) {
-      const version = this.pages.pageInTransaction(tx, { id }).version;
+      const version = (await this.pages.pageInTransaction(tx, { id })).version;
 
       if (
         version?.status === 'published' &&
@@ -363,7 +388,7 @@ export class NoteContextService {
     }
 
     for (const id of ids.sources) {
-      const extraction = this.sources.currentExtractionInTransaction(tx, id);
+      const extraction = await this.sources.currentExtractionInTransaction(tx, id);
 
       if (!extraction) {
         if (scope.deferPendingAttachments && ids.deferredSourceIds.includes(id)) continue;
@@ -394,21 +419,21 @@ export class NoteContextService {
     threadRoot?: PartId,
     allowEmpty = false,
     policy: HistoryPolicy = {}
-  ): NoteMessageSnapshot[] {
+  ): Promise<NoteMessageSnapshot[]> {
     return this.repository.history(tx, noteId, through, threadRoot, allowEmpty, policy);
   }
 
-  notebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
+  async notebookBody(tx: Transaction, noteId: NoteId): Promise<NoteMessageSnapshot | undefined> {
     return readNotebookBody(tx, noteId);
   }
 
   /** Complete title context while an assistant reply may still be generating. */
-  titleHistory(tx: Transaction, noteId: NoteId): NoteMessageSnapshot[] {
-    const body = readNotebookBody(tx, noteId);
+  async titleHistory(tx: Transaction, noteId: NoteId): Promise<NoteMessageSnapshot[]> {
+    const body = await readNotebookBody(tx, noteId);
 
     if (body) return body.text.length <= historyLimit ? [body] : [];
 
-    const merged = this.repository.isMerged(tx, noteId);
+    const merged = await this.repository.isMerged(tx, noteId);
 
     return this.repository.history(tx, noteId, undefined, undefined, merged, {
       pendingAssistant: 'omit',
@@ -416,14 +441,17 @@ export class NoteContextService {
     });
   }
 
-  private captureHistory(tx: Transaction, input: CaptureInput): NoteMessageSnapshot[] {
+  private async captureHistory(
+    tx: Transaction,
+    input: CaptureInput
+  ): Promise<NoteMessageSnapshot[]> {
     if (input.authoredOnly) {
-      const body = readNotebookBody(tx, input.noteId);
+      const body = await readNotebookBody(tx, input.noteId);
 
       if (body) return [body];
     }
 
-    let history = this.repository.history(
+    let history = await this.repository.history(
       tx,
       input.noteId,
       input.throughMessageId,
@@ -436,11 +464,11 @@ export class NoteContextService {
     );
 
     if (input.threadRoot !== undefined) {
-      const messageId = this.repository.threadRootMessage(tx, input.threadRoot);
+      const messageId = await this.repository.threadRootMessage(tx, input.threadRoot);
 
       if (messageId === null) throw featureErrors.notFound('Thread root is unavailable');
 
-      const root = this.repository.root(tx, input.noteId, messageId);
+      const root = await this.repository.root(tx, input.noteId, messageId);
       const size = root.text.length + history.reduce((n, item) => n + item.text.length, 0);
 
       if (size > historyLimit) throw featureErrors.notEnough('Thread context exceeds limit');
@@ -458,16 +486,16 @@ export class NoteContextService {
   }
 
   /** Union exact selected passages without duplicating shared source versions. */
-  private resolveCombinedTargets(
+  private async resolveCombinedTargets(
     tx: Transaction,
     targets: readonly NoteSelectionTarget[]
-  ): ResolvedSelection[] {
+  ): Promise<ResolvedSelection[]> {
     const grouped = new Map<string, ResolvedSelection[]>();
 
     for (const target of targets) {
       const key = selectionReferenceKey(target.input);
 
-      grouped.set(key, [...(grouped.get(key) ?? []), this.resolveSelection(tx, target)]);
+      grouped.set(key, [...(grouped.get(key) ?? []), await this.resolveSelection(tx, target)]);
     }
 
     return this.resolveTargets(
@@ -506,39 +534,43 @@ export class NoteContextService {
     );
   }
 
-  private exactContent(tx: Transaction, target: NoteSelectionTarget) {
+  private async exactContent(tx: Transaction, target: NoteSelectionTarget) {
     const input = target.input;
 
     if (input.kind === 'source')
-      return { ...this.sources.extractionInTransaction(tx, input), pageId: null };
+      return { ...(await this.sources.extractionInTransaction(tx, input)), pageId: null };
 
-    const version = this.pages.versionInTransaction(tx, input.versionId);
+    const version = await this.pages.versionInTransaction(tx, input.versionId);
 
     if (version.status !== 'published')
       throw featureErrors.invalidInput('Selected authored version is unpublished');
 
-    const page = this.pages.pageInTransaction(tx, { id: version.pageId });
+    const page = await this.pages.pageInTransaction(tx, { id: version.pageId });
 
     return { ...version, pageId: page.id, name: page.title };
   }
 
   /** Retired intents and retired generation correlations make a capture unavailable. */
-  private assertAvailable(tx: Transaction, requestId: string, actionable: boolean): void {
-    if (this.repository.requestRetired(tx, requestId))
+  private async assertAvailable(
+    tx: Transaction,
+    requestId: string,
+    actionable: boolean
+  ): Promise<void> {
+    if (await this.repository.requestRetired(tx, requestId))
       throw featureErrors.notFound('Captured input history is unavailable');
 
-    if (actionable && generationRetired(tx, requestId))
+    if (actionable && (await generationRetired(tx, requestId)))
       throw featureErrors.notFound('Captured reply has been retired');
   }
 
-  private decodeContext(tx: Transaction, value: string): RunSelectionContext {
+  private async decodeContext(tx: Transaction, value: string): Promise<RunSelectionContext> {
     const snapshot = parseStored(runSelectionContextSchema, value);
 
     for (const id of [snapshot.noteId, ...(snapshot.additionalNoteIds ?? [])])
-      if (noteDeleting(tx, id)) throw featureErrors.notFound('Captured note is unavailable');
+      if (await noteDeleting(tx, id)) throw featureErrors.notFound('Captured note is unavailable');
 
     for (const item of snapshot.messages)
-      if (!this.repository.versionMatches(tx, item))
+      if (!(await this.repository.versionMatches(tx, item)))
         throw featureErrors.notFound('Captured note version is unavailable');
 
     return snapshot;

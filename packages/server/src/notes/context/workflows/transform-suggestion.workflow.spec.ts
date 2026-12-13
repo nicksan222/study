@@ -13,13 +13,13 @@ test('suggests fields from saved notebooks, reuses the result and refuses change
 
   try {
     const notes = app.get(NotesService);
-    const cells = notes.create({ title: 'Cells' });
-    const plants = notes.create({ title: 'Plants' });
+    const cells = await notes.create({ title: 'Cells' });
+    const plants = await notes.create({ title: 'Plants' });
     const mitosis = 'Mitosis produces two daughter cells.';
     const chloroplasts = 'Chloroplasts capture light.';
-    const body = notes.saveBody({ noteId: cells.id, text: mitosis, expectedVersionId: null });
+    const body = await notes.saveBody({ noteId: cells.id, text: mitosis, expectedVersionId: null });
 
-    notes.saveBody({ noteId: plants.id, text: chloroplasts, expectedVersionId: null });
+    await notes.saveBody({ noteId: plants.id, text: chloroplasts, expectedVersionId: null });
 
     const request = {
       noteId: cells.id,
@@ -49,7 +49,7 @@ test('suggests fields from saved notebooks, reuses the result and refuses change
     expect(model.calls).toHaveLength(1);
     expect(model.lastCall?.lastUserMessage).toBe(prompt);
     expect(model.lastCall?.instructions).toContain('Page title in Italian');
-    expect(notes.get({ id: cells.id }).title).toBe('Cells');
+    expect((await notes.get({ id: cells.id })).title).toBe('Cells');
 
     const instruction = 'Confronta le funzioni cellulari.';
 
@@ -70,7 +70,7 @@ test('suggests fields from saved notebooks, reuses the result and refuses change
 
     try {
       await called.promise;
-      notes.saveBody({
+      await notes.saveBody({
         noteId: cells.id,
         expectedVersionId: body.versionId,
         text: 'Updated evidence.'

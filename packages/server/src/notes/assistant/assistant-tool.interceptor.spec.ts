@@ -49,7 +49,7 @@ describe('AssistantToolInterceptor', () => {
   beforeEach(async ({ onTestFinished }) => {
     const receipts = new Map<string, AssistantToolReceipt>();
     const storage: Pick<NoteAssistantService, 'retainAssistantTool' | 'completeAssistantTool'> = {
-      retainAssistantTool(input) {
+      async retainAssistantTool(input) {
         const id = key(input);
         const receipt = receipts.get(id) ?? { input: input.input };
 
@@ -57,7 +57,7 @@ describe('AssistantToolInterceptor', () => {
 
         return receipt;
       },
-      completeAssistantTool(input) {
+      async completeAssistantTool(input) {
         const id = key(input);
         const receipt = receipts.get(id);
 

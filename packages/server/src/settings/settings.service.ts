@@ -85,24 +85,24 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     private readonly models: ModelSettingsService
   ) {}
 
-  onApplicationBootstrap(): void {
-    this.admission.configure(this.concurrencySettings());
+  async onApplicationBootstrap(): Promise<void> {
+    this.admission.configure(await this.concurrencySettings());
   }
 
-  voiceSettings(): VoiceSettings {
+  voiceSettings(): Promise<VoiceSettings> {
     return this.database.read((tx) =>
       this.stored(tx, 'voice', voiceSettingsSchema, defaultVoiceSettings)
     );
   }
 
-  saveVoiceSettings(input: VoiceSettingsPatch): Saved {
+  async saveVoiceSettings(input: VoiceSettingsPatch): Promise<Saved> {
     const value = parseSetting(voiceSettingsPatchSchema, input, 'Invalid voice settings');
 
     return this.write((tx) => this.repository.patch(tx, 'voice', value));
   }
 
-  usage(input: UsageQuery): UsageReport {
-    const report = this.usageReports.report(input);
+  async usage(input: UsageQuery): Promise<UsageReport> {
+    const report = await this.usageReports.report(input);
 
     return {
       ...report,
@@ -113,70 +113,72 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     };
   }
 
-  agentRules(): AgentRules {
+  agentRules(): Promise<AgentRules> {
     return this.database.read((tx) =>
       this.stored(tx, 'agent-rules', agentRulesSchema, defaultAgentRules)
     );
   }
 
-  saveAgentRules(input: AgentRules): Saved {
+  async saveAgentRules(input: AgentRules): Promise<Saved> {
     const value = parseSetting(agentRulesSchema, input, 'Invalid agent rules');
 
     return this.write((tx) => this.repository.replace(tx, 'agent-rules', value));
   }
 
-  quizSettings(): QuizSettings {
+  quizSettings(): Promise<QuizSettings> {
     return this.database.read((tx) => this.quizSettingsInTransaction(tx));
   }
 
-  saveQuizSettings(input: QuizSettings): Saved {
+  async saveQuizSettings(input: QuizSettings): Promise<Saved> {
     const value = parseSetting(quizSettingsSchema, input, 'Invalid quiz settings');
 
     return this.write((tx) => this.repository.replace(tx, 'quiz', value));
   }
 
-  workspacePreferences(): WorkspacePreferences {
+  workspacePreferences(): Promise<WorkspacePreferences> {
     return this.database.read((tx) => this.workspacePreferencesInTransaction(tx));
   }
 
-  saveWorkspacePreferences(input: WorkspacePreferences): Saved {
+  async saveWorkspacePreferences(input: WorkspacePreferences): Promise<Saved> {
     const value = parseSetting(workspacePreferencesSchema, input, 'Invalid workspace preferences');
 
     return this.write((tx) => this.repository.replace(tx, 'workspace', value));
   }
 
   /** The conversion strategy the user prefers for turning sources into text. */
-  textConversionStrategy(tx?: Transaction): WorkspacePreferences['textConversionStrategy'] {
+  async textConversionStrategy(
+    tx?: Transaction
+  ): Promise<WorkspacePreferences['textConversionStrategy']> {
     const preferences = tx
-      ? this.workspacePreferencesInTransaction(tx)
-      : this.workspacePreferences();
+      ? await this.workspacePreferencesInTransaction(tx)
+      : await this.workspacePreferences();
 
     return preferences.textConversionStrategy;
   }
 
-  concurrencySettings(): ConcurrencySettings {
+  concurrencySettings(): Promise<ConcurrencySettings> {
     return this.database.read((tx) =>
       this.stored(tx, 'concurrency', concurrencySettingsSchema, defaultConcurrencySettings)
     );
   }
 
   /** The shared model capacity changes only after the new limits are committed. */
-  saveConcurrencySettings(input: ConcurrencySettings): Promise<Saved> {
+  async saveConcurrencySettings(input: ConcurrencySettings): Promise<Saved> {
     const value = parseSetting(concurrencySettingsSchema, input, 'Invalid concurrency settings');
 
-    this.write((tx) => this.repository.replace(tx, 'concurrency', value));
+    await this.write((tx) => this.repository.replace(tx, 'concurrency', value));
     this.admission.configure(value);
 
     return Promise.resolve(saved);
   }
 
-  appearancePreferences(): AppearancePreferences {
+  appearancePreferences(): Promise<AppearancePreferences> {
     return this.database.read((tx) =>
       this.stored(tx, 'appearance', appearancePreferencesSchema, defaultAppearancePreferences)
     );
   }
 
-  saveAppearancePreferences(input: AppearancePreferencesPatch): Saved {
+  async saveAppearancePreferences(input: AppearancePreferencesPatch): Promise<Saved> {
     const value = parseSetting(
       appearancePreferencesPatchSchema,
       input,
@@ -186,43 +188,45 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     return this.write((tx) => this.repository.patch(tx, 'appearance', value));
   }
 
-  appSettings(): AppSettings {
-    return this.database.read((tx) => appSettingsFrom(this.repository.preference(tx, 'app')));
+  async appSettings(): Promise<AppSettings> {
+    return this.database.read(async (tx) =>
+      appSettingsFrom(await this.repository.preference(tx, 'app'))
+    );
   }
 
-  reviewSettings(): ReviewSettings {
+  reviewSettings(): Promise<ReviewSettings> {
     return this.database.read((tx) => this.reviewSettingsInTransaction(tx));
   }
 
-  saveAppSettings(input: AppSettings): Saved {
+  async saveAppSettings(input: AppSettings): Promise<Saved> {
     const value = parseSetting(appSettingsSchema, input, 'Invalid settings');
 
     return this.write((tx) => this.repository.patch(tx, 'app', value));
   }
 
-  saveReviewSettings(input: ReviewSettings): Saved {
+  async saveReviewSettings(input: ReviewSettings): Promise<Saved> {
     const value = parseSetting(reviewSettingsSchema, input, 'Invalid settings');
 
     return this.write((tx) => this.repository.replace(tx, 'review', value));
   }
 
-  materialSettings(): MaterialSettings {
-    return this.database.read((tx) => ({
-      sift: this.repository.preference(tx, 'material').sift !== false
+  async materialSettings(): Promise<MaterialSettings> {
+    return this.database.read(async (tx) => ({
+      sift: (await this.repository.preference(tx, 'material')).sift !== false
     }));
   }
 
-  saveMaterialSettings(input: MaterialSettings): Saved {
+  async saveMaterialSettings(input: MaterialSettings): Promise<Saved> {
     const value = parseSetting(materialSettingsSchema, input, 'Invalid settings');
 
     return this.write((tx) => this.repository.replace(tx, 'material', value));
   }
 
-  language(): Promise<Language> {
-    return Promise.resolve(this.appSettings().language);
+  async language(): Promise<Language> {
+    return Promise.resolve((await this.appSettings()).language);
   }
 
-  selectedKey(tier: ModelTier) {
+  async selectedKey(tier: ModelTier) {
     return this.models.selectedKey(tier);
   }
 
@@ -230,45 +234,49 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     return this.models.modelFor(tier);
   }
 
-  agentRule(key: AgentRuleKey): Promise<string> {
-    return Promise.resolve(this.agentRules()[key]);
+  async agentRule(key: AgentRuleKey): Promise<string> {
+    return Promise.resolve((await this.agentRules())[key]);
   }
 
-  appLanguage(tx: Transaction): AppLanguage {
-    return appSettingsFrom(this.repository.preference(tx, 'app')).language === Language.ITALIAN
+  async appLanguage(tx: Transaction): Promise<AppLanguage> {
+    return appSettingsFrom(await this.repository.preference(tx, 'app')).language ===
+      Language.ITALIAN
       ? 'italian'
       : 'english';
   }
 
-  quizSettingsInTransaction(tx: Transaction): QuizSettings {
+  async quizSettingsInTransaction(tx: Transaction): Promise<QuizSettings> {
     return this.stored(tx, 'quiz', quizSettingsSchema, defaultQuizSettings);
   }
 
-  reviewSettingsInTransaction(tx: Transaction): ReviewSettings {
-    const values = this.repository.preference(tx, 'review');
+  async reviewSettingsInTransaction(tx: Transaction): Promise<ReviewSettings> {
+    const values = await this.repository.preference(tx, 'review');
 
     return {
       newCardsPerDay: typeof values.newCardsPerDay === 'number' ? values.newCardsPerDay : 20
     };
   }
 
-  workspacePreferencesInTransaction(tx: Transaction): WorkspacePreferences {
+  async workspacePreferencesInTransaction(tx: Transaction): Promise<WorkspacePreferences> {
     return this.stored(tx, 'workspace', workspacePreferencesSchema, defaultWorkspacePreferences);
   }
 
-  private stored<S extends z.ZodType>(
+  private async stored<S extends z.ZodType>(
     tx: Transaction,
     scope: PreferenceScope,
     schema: S,
     defaults: z.output<S> & object
-  ): z.output<S> {
-    const parsed = schema.safeParse({ ...defaults, ...this.repository.preference(tx, scope) });
+  ): Promise<z.output<S>> {
+    const parsed = schema.safeParse({
+      ...defaults,
+      ...(await this.repository.preference(tx, scope))
+    });
 
     return parsed.success ? parsed.data : defaults;
   }
 
-  private write(run: (tx: Transaction) => void): Saved {
-    this.database.transaction(changes, run);
+  private async write(run: (tx: Transaction) => void): Promise<Saved> {
+    await this.database.transaction(changes, run);
 
     return saved;
   }

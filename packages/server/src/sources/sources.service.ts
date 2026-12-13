@@ -94,41 +94,44 @@ export class SourcesService {
     private readonly retirement: WorkflowRetirementService
   ) {}
 
-  get({ id }: SourceIdInput): Source {
+  get({ id }: SourceIdInput): Promise<Source> {
     return this.database.read((tx) => this.repository.require(tx, id));
   }
 
-  find({ id }: SourceIdInput): Source | null {
+  find({ id }: SourceIdInput): Promise<Source | null> {
     return this.database.read((tx) => this.repository.find(tx, id));
   }
 
   /** `next` is the cursor for the following page, or null on the last page. */
-  list(input: SourcePageInput): SourcePage {
+  list(input: SourcePageInput): Promise<SourcePage> {
     return this.database.read((tx) => this.repository.list(tx, input));
   }
 
-  count(input: CountSourcesInput): bigint {
+  count(input: CountSourcesInput): Promise<bigint> {
     return this.database.read((tx) => this.repository.count(tx, input));
   }
 
   /** A bounded table preview of a delimited upload. */
-  preview({ id }: SourcePreviewInput): SourcePreview {
-    return this.database.read((tx) => {
-      const source = this.repository.require(tx, id);
+  async preview({ id }: SourcePreviewInput): Promise<SourcePreview> {
+    return this.database.read(async (tx) => {
+      const source = await this.repository.require(tx, id);
 
       if (!isDelimitedSource(source)) return { kind: 'unavailable', reason: 'unsupported' };
 
       if (source.sizeBytes > MAX_PREVIEW_BYTES) return { kind: 'unavailable', reason: 'size' };
 
-      return delimitedPreview(this.repository.original(tx, id) ?? new Uint8Array(), source.mime);
+      return delimitedPreview(
+        (await this.repository.original(tx, id)) ?? new Uint8Array(),
+        source.mime
+      );
     });
   }
 
   /** The current original bytes, for download. */
-  sourceExport({ id }: SourceIdInput): SourceExport {
-    return this.database.read((tx) => {
-      const source = this.repository.require(tx, id);
-      const bytes = this.repository.original(tx, id);
+  async sourceExport({ id }: SourceIdInput): Promise<SourceExport> {
+    return this.database.read(async (tx) => {
+      const source = await this.repository.require(tx, id);
+      const bytes = await this.repository.original(tx, id);
 
       if (!bytes) throw featureErrors.sourceRowNotFound();
 
@@ -136,88 +139,96 @@ export class SourcesService {
     });
   }
 
-  exportRevision(input: RevisionExportInput): RevisionExport {
-    return this.database.read((tx) => {
-      this.repository.require(tx, input.sourceId);
+  async exportRevision(input: RevisionExportInput): Promise<RevisionExport> {
+    return this.database.read(async (tx) => {
+      await this.repository.require(tx, input.sourceId);
 
       return this.repository.revisionExport(tx, input);
     });
   }
 
-  sourceProcessing({ id }: SourceIdInput): SourceProcessingJob {
+  sourceProcessing({ id }: SourceIdInput): Promise<SourceProcessingJob> {
     return this.database.read((tx) => this.repository.processingJob(tx, id));
   }
 
-  processingState(id: SourceId): SourceProcessing {
+  processingState(id: SourceId): Promise<SourceProcessing> {
     return this.database.read((tx) => this.repository.requireProcessing(tx, id));
   }
 
-  extraction(input: ExactExtractionInput): ExactExtraction {
+  extraction(input: ExactExtractionInput): Promise<ExactExtraction> {
     return this.database.read((tx) => this.extractionInTransaction(tx, input));
   }
 
-  extractionInTransaction(tx: Transaction, input: ExactExtractionInput): ExactExtraction {
-    this.repository.require(tx, input.sourceId);
+  async extractionInTransaction(
+    tx: Transaction,
+    input: ExactExtractionInput
+  ): Promise<ExactExtraction> {
+    await this.repository.require(tx, input.sourceId);
 
     return this.repository.extraction(tx, input);
   }
 
-  currentExtraction({ id }: CurrentExtractionInput): ExactExtraction | null {
+  currentExtraction({ id }: CurrentExtractionInput): Promise<ExactExtraction | null> {
     return this.database.read((tx) => this.currentExtractionInTransaction(tx, id));
   }
 
-  currentExtractionInTransaction(tx: Transaction, id: SourceId): ExactExtraction | null {
-    this.repository.require(tx, id);
+  async currentExtractionInTransaction(
+    tx: Transaction,
+    id: SourceId
+  ): Promise<ExactExtraction | null> {
+    await this.repository.require(tx, id);
 
     return this.repository.currentExtraction(tx, id);
   }
 
-  extractions(input: ExtractionHistoryInput): ExtractionPage {
-    return this.database.read((tx) => {
-      this.repository.require(tx, input.sourceId);
+  async extractions(input: ExtractionHistoryInput): Promise<ExtractionPage> {
+    return this.database.read(async (tx) => {
+      await this.repository.require(tx, input.sourceId);
 
       return this.repository.extractions(tx, input);
     });
   }
 
-  sourceSnapshot({ id, revision }: SourceSnapshotKey): SourceSnapshot {
-    const snapshot = this.database.read((tx) => this.repository.snapshot(tx, id, revision));
+  async sourceSnapshot({ id, revision }: SourceSnapshotKey): Promise<SourceSnapshot> {
+    const snapshot = await this.database.read((tx) => this.repository.snapshot(tx, id, revision));
 
     if (!snapshot) throw featureErrors.sourceRevisionNotFound();
 
     return snapshot;
   }
 
-  sourceDocument(id: SourceId): SourceDocument {
-    const document = this.database.read((tx) => this.repository.currentDocument(tx, id));
+  async sourceDocument(id: SourceId): Promise<SourceDocument> {
+    const document = await this.database.read((tx) => this.repository.currentDocument(tx, id));
 
     if (!document) throw featureErrors.sourceDocumentNotFound();
 
     return document;
   }
 
-  document(input: HistoricalDocumentKey): SourceDocument {
-    const document = this.database.read((tx) => this.repository.historicalDocument(tx, input));
+  async document(input: HistoricalDocumentKey): Promise<SourceDocument> {
+    const document = await this.database.read((tx) =>
+      this.repository.historicalDocument(tx, input)
+    );
 
     if (!document) throw featureErrors.sourceDocumentNotFound();
 
     return document;
   }
 
-  create(input: CreateSourceInput): Source {
+  create(input: CreateSourceInput): Promise<Source> {
     return this.database.transaction(changes, (tx) => this.upload(tx, input, 'attachment'));
   }
 
-  createImportedInTransaction(tx: Transaction, input: ImportedSource): Source {
+  async createImportedInTransaction(tx: Transaction, input: ImportedSource): Promise<Source> {
     return this.upload(tx, input, 'import');
   }
 
-  addLink(input: AddLinkInput): Source {
+  async addLink(input: AddLinkInput): Promise<Source> {
     const uri = validateLink(input.url);
 
-    return this.database.transaction(changes, (tx) => {
+    return this.database.transaction(changes, async (tx) => {
       const requestId = crypto.randomUUID();
-      const source = this.repository.create(
+      const source = await this.repository.create(
         tx,
         {
           name: input.name ?? uri,
@@ -232,20 +243,20 @@ export class SourcesService {
         this.clock.unixSeconds()
       );
 
-      this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
+      await this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
 
       return source;
     });
   }
 
   /** Stores a new revision of the original and requests its extraction. */
-  replaceSource(input: ReplaceSourceInput): SourceProcessing {
+  async replaceSource(input: ReplaceSourceInput): Promise<SourceProcessing> {
     const name = input.name.trim();
     const detected = sniff(name, input.bytes);
 
-    return this.database.transaction(changes, (tx) => {
+    return this.database.transaction(changes, async (tx) => {
       const requestId = crypto.randomUUID();
-      const state = this.repository.replace(tx, {
+      const state = await this.repository.replace(tx, {
         id: input.id,
         expectedRevision: input.expectedRevision,
         requestId,
@@ -255,43 +266,43 @@ export class SourcesService {
         mime: detected.mime
       });
 
-      this.outbox.emit(tx, requestedEvent(input.id, state.revision, requestId));
+      await this.outbox.emit(tx, requestedEvent(input.id, state.revision, requestId));
 
       return state;
     });
   }
 
   /** Extracts the current revision again. */
-  requestProcessing(input: RequestProcessingInput): SourceProcessing {
-    return this.database.transaction(changes, (tx) => {
-      this.repository.checkProcessing(tx, input.id, input.expectedRevision);
+  async requestProcessing(input: RequestProcessingInput): Promise<SourceProcessing> {
+    return this.database.transaction(changes, async (tx) => {
+      await this.repository.checkProcessing(tx, input.id, input.expectedRevision);
       const requestId = crypto.randomUUID();
 
-      this.repository.setRequest(tx, input.id, requestId);
-      this.outbox.emit(tx, requestedEvent(input.id, input.expectedRevision, requestId));
+      await this.repository.setRequest(tx, input.id, requestId);
+      await this.outbox.emit(tx, requestedEvent(input.id, input.expectedRevision, requestId));
 
       return this.repository.requireProcessing(tx, input.id);
     });
   }
 
   /** Requests a learner correction of one block of the published extraction. */
-  correctBlock(input: CorrectBlockInput): SourceProcessing {
-    return this.database.transaction(changes, (tx) => {
-      const state = this.repository.requireProcessing(tx, input.id);
+  async correctBlock(input: CorrectBlockInput): Promise<SourceProcessing> {
+    return this.database.transaction(changes, async (tx) => {
+      const state = await this.repository.requireProcessing(tx, input.id);
 
       if (state.documentId !== input.documentId)
         throw featureErrors.invalidInput('source document is stale');
 
-      if (this.repository.publishedRequest(tx, input.id) !== state.requestId)
+      if ((await this.repository.publishedRequest(tx, input.id)) !== state.requestId)
         throw featureErrors.invalidInput('source processing is pending');
 
-      if (this.repository.blockText(tx, input.documentId, input.ordinal) !== input.before)
+      if ((await this.repository.blockText(tx, input.documentId, input.ordinal)) !== input.before)
         throw featureErrors.invalidInput('source block is stale');
 
       const requestId = crypto.randomUUID();
 
-      this.repository.setRequest(tx, input.id, requestId);
-      this.outbox.emit(tx, {
+      await this.repository.setRequest(tx, input.id, requestId);
+      await this.outbox.emit(tx, {
         type: 'SourceCorrectionRequested',
         eventId: crypto.randomUUID(),
         causationId: null,
@@ -311,22 +322,22 @@ export class SourcesService {
   }
 
   /** Moves the source to another project, or out of every project. */
-  setSourceProject(input: SetSourceProjectInput): Source {
-    return this.database.transaction(['sources', 'projects'], (tx) => {
-      const source = this.repository.find(tx, input.id);
+  async setSourceProject(input: SetSourceProjectInput): Promise<Source> {
+    return this.database.transaction(['sources', 'projects'], async (tx) => {
+      const source = await this.repository.find(tx, input.id);
 
       if (!source) throw featureErrors.sourceRowNotFound();
 
       if (source.projectId === input.projectId) return source;
 
-      if (input.projectId !== null && !this.repository.projectExists(tx, input.projectId))
+      if (input.projectId !== null && !(await this.repository.projectExists(tx, input.projectId)))
         throw featureErrors.projectNotFound();
 
-      this.repository.setProject(tx, input.id, input.projectId);
-      const state = this.repository.requireProcessing(tx, input.id);
+      await this.repository.setProject(tx, input.id, input.projectId);
+      const state = await this.repository.requireProcessing(tx, input.id);
       const eventId = crypto.randomUUID();
 
-      this.outbox.emit(tx, {
+      await this.outbox.emit(tx, {
         type: 'SourceProjectChanged',
         eventId,
         causationId: null,
@@ -339,7 +350,7 @@ export class SourcesService {
       if (state.documentId !== null) {
         const indexed = crypto.randomUUID();
 
-        this.outbox.emit(tx, {
+        await this.outbox.emit(tx, {
           type: 'SourceIndexed',
           eventId: indexed,
           causationId: null,
@@ -357,12 +368,16 @@ export class SourcesService {
   }
 
   /** Commits an extraction for the event's request; a repeated publication returns the stored one. */
-  publishSourceDocument({ event, document, owner }: SourceDocumentPublication): ContentSnapshotId {
-    return this.database.transaction(changes, (tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
+  async publishSourceDocument({
+    event,
+    document,
+    owner
+  }: SourceDocumentPublication): Promise<ContentSnapshotId> {
+    return this.database.transaction(changes, async (tx) => {
+      if (owner) await this.retirement.assertActive(tx, owner);
 
-      const source = this.repository.require(tx, event.sourceId);
-      const result = this.repository.publish(
+      const source = await this.repository.require(tx, event.sourceId);
+      const result = await this.repository.publish(
         tx,
         {
           id: event.sourceId,
@@ -374,7 +389,7 @@ export class SourcesService {
       );
 
       if (result.published)
-        this.outbox.emit(tx, {
+        await this.outbox.emit(tx, {
           type: 'SourceIndexed',
           eventId: crypto.randomUUID(),
           causationId: event.eventId,
@@ -391,19 +406,22 @@ export class SourcesService {
   }
 
   /** Records once that the event's request failed, unless a newer request replaced it. */
-  noticeSourceProcessingFailure(event: SourcePublicationRequested, owner?: AgentRunOwner): void {
-    this.database.transaction(changes, (tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
+  async noticeSourceProcessingFailure(
+    event: SourcePublicationRequested,
+    owner?: AgentRunOwner
+  ): Promise<void> {
+    await this.database.transaction(changes, async (tx) => {
+      if (owner) await this.retirement.assertActive(tx, owner);
 
-      const state = this.repository.processing(tx, event.sourceId);
+      const state = await this.repository.processing(tx, event.sourceId);
 
       if (state?.revision !== event.inputVersion || state.requestId !== event.requestId) return;
 
       const eventId = `source-failed/${event.eventId}`;
 
-      if (this.repository.eventExists(tx, eventId)) return;
+      if (await this.repository.eventExists(tx, eventId)) return;
 
-      this.outbox.emit(tx, {
+      await this.outbox.emit(tx, {
         type: 'SourceProcessingFailed',
         eventId,
         causationId: event.eventId,
@@ -417,7 +435,7 @@ export class SourcesService {
   }
 
   /** Imports a recorded WAV for a note once per request id. */
-  importRecording(input: RecordingImport): Source {
+  async importRecording(input: RecordingImport): Promise<Source> {
     validateRecordingImport(input);
     const hash = new Bun.CryptoHasher('sha256')
       .update(
@@ -432,24 +450,24 @@ export class SourcesService {
       .update(input.bytes)
       .digest() as Uint8Array;
 
-    return this.database.transaction(['sources', 'notes'], (tx) => {
-      if (!this.repository.noteExists(tx, input.noteId))
+    return this.database.transaction(['sources', 'notes'], async (tx) => {
+      if (!(await this.repository.noteExists(tx, input.noteId)))
         throw featureErrors.invalidInput('recording note does not belong to project');
 
-      const receipt = this.repository.recordingReceipt(tx, input.requestId);
+      const receipt = await this.repository.recordingReceipt(tx, input.requestId);
 
       if (receipt) {
         if (!sameBytes(receipt.hash, hash))
           throw featureErrors.invalidInput('recording request differs from its receipt');
 
-        const source = this.repository.find(tx, receipt.sourceId);
+        const source = await this.repository.find(tx, receipt.sourceId);
 
         if (!source) throw featureErrors.invalidInput('recording source was deleted');
 
         return source;
       }
 
-      const source = this.repository.create(
+      const source = await this.repository.create(
         tx,
         {
           name: input.name,
@@ -464,7 +482,7 @@ export class SourcesService {
         this.clock.unixSeconds()
       );
 
-      this.repository.saveRecordingReceipt(tx, {
+      await this.repository.saveRecordingReceipt(tx, {
         requestId: input.requestId,
         projectId: input.projectId,
         noteId: input.noteId,
@@ -472,41 +490,46 @@ export class SourcesService {
         hash,
         durationMs: input.durationMs
       });
-      this.outbox.emit(tx, requestedEvent(source.id, 1, input.requestId, input.requestId));
+      await this.outbox.emit(tx, requestedEvent(source.id, 1, input.requestId, input.requestId));
 
       return source;
     });
   }
 
-  noteSources(input: NoteSourcesInput): NoteSource[] {
+  noteSources(input: NoteSourcesInput): Promise<NoteSource[]> {
     return this.database.read((tx) => this.repository.noteSources(tx, input));
   }
 
-  noteSourceExtraction(input: SourceLink): ExactExtraction | null {
-    return this.database.read((tx) => {
-      if (!this.repository.noteHasSource(tx, input)) throw featureErrors.noteItemUnavailable();
+  async noteSourceExtraction(input: SourceLink): Promise<ExactExtraction | null> {
+    return this.database.read(async (tx) => {
+      if (!(await this.repository.noteHasSource(tx, input)))
+        throw featureErrors.noteItemUnavailable();
 
       return this.repository.currentExtraction(tx, input.sourceId);
     });
   }
 
-  attachInTransaction(tx: Transaction, input: SourceLink): void {
-    this.repository.require(tx, input.sourceId);
-    this.repository.attach(tx, input);
+  async attachInTransaction(tx: Transaction, input: SourceLink): Promise<void> {
+    await this.repository.require(tx, input.sourceId);
+    await this.repository.attach(tx, input);
   }
 
-  archiveNoteInTransaction(
+  async archiveNoteInTransaction(
     tx: Transaction,
     input: SourceLink & { archivedAt: bigint | null }
-  ): void {
-    this.repository.archiveNoteSource(tx, input);
+  ): Promise<void> {
+    await this.repository.archiveNoteSource(tx, input);
   }
 
-  belongsToProjectInTransaction(tx: Transaction, id: SourceId, projectId: ProjectId): boolean {
+  belongsToProjectInTransaction(
+    tx: Transaction,
+    id: SourceId,
+    projectId: ProjectId
+  ): Promise<boolean> {
     return this.repository.belongsToProject(tx, id, projectId);
   }
 
-  sourceInTransaction(tx: Transaction, id: SourceId): Source {
+  sourceInTransaction(tx: Transaction, id: SourceId): Promise<Source> {
     return this.repository.require(tx, id);
   }
 
@@ -514,18 +537,18 @@ export class SourcesService {
   citationEvidenceInTransaction(
     tx: Transaction,
     input: CitationEvidenceInput
-  ): CitationEvidence | null {
+  ): Promise<CitationEvidence | null> {
     return this.repository.citationEvidence(tx, input);
   }
 
-  private upload(
+  private async upload(
     tx: Transaction,
     input: { name: string; bytes: Uint8Array; projectId: ProjectId | null },
     origin: 'attachment' | 'import'
-  ): Source {
+  ): Promise<Source> {
     const detected = sniff(input.name, input.bytes);
     const requestId = crypto.randomUUID();
-    const source = this.repository.create(
+    const source = await this.repository.create(
       tx,
       {
         name: input.name,
@@ -540,7 +563,7 @@ export class SourcesService {
       this.clock.unixSeconds()
     );
 
-    this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
+    await this.outbox.emit(tx, requestedEvent(source.id, 1, requestId));
 
     return source;
   }

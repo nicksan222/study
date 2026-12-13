@@ -31,7 +31,7 @@ test('filters by workflow and event before applying the cursor and limit', async
     input: input('job/1')
   } as const;
 
-  database.transaction([], (tx) =>
+  await database.transaction([], (tx) =>
     tx.orm
       .insert(workflow_instances)
       .values([
@@ -48,11 +48,11 @@ test('filters by workflow and event before applying the cursor and limit', async
     eventId: 'job/1',
     limit: 1
   };
-  const recent = database.read((tx) => repository.executions(tx, filters));
+  const recent = await database.read((tx) => repository.executions(tx, filters));
 
   expect(recent).toMatchObject([{ id: 'target-new', correlationId: 'job', createdAtMs: 5n }]);
   const { id, createdAtMs } = recent[0]!;
-  const previous = database.read((tx) =>
+  const previous = await database.read((tx) =>
     repository.executions(tx, { ...filters, before: { id, createdAtMs } })
   );
 

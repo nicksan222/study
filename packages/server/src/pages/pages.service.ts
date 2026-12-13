@@ -110,17 +110,17 @@ export class PagesService {
     return notes;
   }
 
-  count(input: CountPagesInput): bigint {
+  async count(input: CountPagesInput): Promise<bigint> {
     return this.read((store) => store.count(input));
   }
 
-  merges(input: ListMergesInput): TransformSnapshot[] {
-    return this.database.read((tx) => {
+  async merges(input: ListMergesInput): Promise<TransformSnapshot[]> {
+    return this.database.read(async (tx) => {
       const pending: TransformSnapshot[] = [];
       let page: TransformSnapshot[];
 
       do {
-        page = this.transforms.merges(tx, {
+        page = await this.transforms.merges(tx, {
           ...input,
           pending: true,
           offset: pending.length,
@@ -131,20 +131,20 @@ export class PagesService {
 
       return [
         ...pending,
-        ...this.transforms.merges(tx, { ...input, pending: false, offset: 0, limit: 3 })
+        ...(await this.transforms.merges(tx, { ...input, pending: false, offset: 0, limit: 3 }))
       ];
     });
   }
 
-  merge(input: MergeRequest): TransformSnapshot {
-    return this.write((tx) => {
+  async merge(input: MergeRequest): Promise<TransformSnapshot> {
+    return this.write(async (tx) => {
       const value = mergeRequestSchema.parse(input);
       const store = this.repository.on(tx);
       const contextRequestId = `merge/${value.key}`;
-      const existing = this.transforms.findTransform(tx, {
+      const existing = await this.transforms.findTransform(tx, {
         requestId: `document/${contextRequestId}`
       });
-      const result = this.transforms.requestTransform(tx, {
+      const result = await this.transforms.requestTransform(tx, {
         contextRequestId,
         title: value.title,
         operations: ['combine', 'deduplicate', 'structure'],
@@ -155,10 +155,10 @@ export class PagesService {
 
       if (existing) return result.request;
 
-      const context = this.mergeContextIn(tx, { requestId: result.request.id });
+      const context = await this.mergeContextIn(tx, { requestId: result.request.id });
 
       for (const item of context.inputs) {
-        const page = store.page(item.pageId!);
+        const page = await store.page(item.pageId!);
 
         if (
           page.headVersionId !== (item.input.kind === 'page' ? item.input.versionId : null) ||
@@ -167,26 +167,26 @@ export class PagesService {
           throw featureErrors.invalidInput('Select current, active page versions');
       }
 
-      this.emitRequested(tx, result.request);
+      await this.emitRequested(tx, result.request);
 
       return result.request;
     });
   }
 
-  async generateStudyNotes(input: StudyNotesRequest): Promise<TransformSnapshot> {
+  generateStudyNotes(input: StudyNotesRequest): Promise<TransformSnapshot> {
     return this.notes().generateStudyNotes(input);
   }
 
-  async requestTransform(input: TransformRequest): Promise<TransformSnapshot> {
+  requestTransform(input: TransformRequest): Promise<TransformSnapshot> {
     return this.notes().requestPageTransform(input);
   }
 
-  transform(input: TransformKey): TransformSnapshot {
+  transform(input: TransformKey): Promise<TransformSnapshot> {
     return this.database.read((tx) => this.transforms.transform(tx, input));
   }
 
   async cancelTransform(input: TransformKey): Promise<TransformSnapshot> {
-    const request = this.write((tx) =>
+    const request = await this.write((tx) =>
       this.transforms.changeTransform(tx, { ...input, cancel: true, errorKind: null })
     );
 
@@ -197,18 +197,18 @@ export class PagesService {
   }
 
   async retryTransform(input: RetryTransformInput): Promise<TransformSnapshot> {
-    const request = this.transform(input);
+    const request = await this.transform(input);
 
     if (request.merge || request.studyNotes) return this.retryMerge(input);
 
     return this.notes().retryPageTransform(input);
   }
 
-  updateMetadata(input: PageMetadataInput): Page {
+  async updateMetadata(input: PageMetadataInput): Promise<Page> {
     return this.write((tx) => this.repository.on(tx).updateMetadata(input));
   }
 
-  proposal(input: ProposalKey): PageProposal {
+  async proposal(input: ProposalKey): Promise<PageProposal> {
     return this.read((store) => store.proposal(input));
   }
 
@@ -217,10 +217,10 @@ export class PagesService {
 
     if (notes) return notes.applyPageProposal(input);
 
-    return this.write((tx) => {
-      this.assertStandalone(tx, input, 'application');
+    return this.write(async (tx) => {
+      await this.assertStandalone(tx, input, 'application');
 
-      return this.proposalCommitted(tx, this.repository.on(tx).applyProposal(input));
+      return this.proposalCommitted(tx, await this.repository.on(tx).applyProposal(input));
     });
   }
 
@@ -229,104 +229,104 @@ export class PagesService {
 
     if (notes) return notes.keepPageProposal(input);
 
-    return this.write((tx) => {
-      this.assertStandalone(tx, input, 'retention');
+    return this.write(async (tx) => {
+      await this.assertStandalone(tx, input, 'retention');
 
-      return this.proposalCommitted(tx, this.repository.on(tx).keepProposal(input));
+      return this.proposalCommitted(tx, await this.repository.on(tx).keepProposal(input));
     });
   }
 
-  create(input: CreatePageInput): Page {
+  async create(input: CreatePageInput): Promise<Page> {
     return this.write((tx) => this.createInTransaction(tx, input));
   }
 
-  get(input: PageKey): Page {
+  get(input: PageKey): Promise<Page> {
     return this.database.read((tx) => this.pageInTransaction(tx, input));
   }
 
-  list(input: ListPagesInput): PageList {
+  async list(input: ListPagesInput): Promise<PageList> {
     return this.read((store) => store.pages(input));
   }
 
-  version(input: VersionKey): PageVersion {
+  async version(input: VersionKey): Promise<PageVersion> {
     return this.read((store) => store.version(input.id));
   }
 
-  versions(input: ListVersionsInput): PageVersionPage {
+  async versions(input: ListVersionsInput): Promise<PageVersionPage> {
     return this.read((store) => store.versions(input));
   }
 
-  save(input: SavePageInput): EditOutcome {
-    return this.write((tx) => this.edited(tx, this.repository.on(tx).save(input)));
+  async save(input: SavePageInput): Promise<EditOutcome> {
+    return this.write(async (tx) => this.edited(tx, await this.repository.on(tx).save(input)));
   }
 
-  restore(input: RestorePageInput): EditOutcome {
-    return this.write((tx) => this.edited(tx, this.repository.on(tx).restore(input)));
+  async restore(input: RestorePageInput): Promise<EditOutcome> {
+    return this.write(async (tx) => this.edited(tx, await this.repository.on(tx).restore(input)));
   }
 
-  copySource(input: SourceCopyInput): Page {
-    return this.write((tx) => {
-      this.sources.extractionInTransaction(tx, input);
+  async copySource(input: SourceCopyInput): Promise<Page> {
+    return this.write(async (tx) => {
+      await this.sources.extractionInTransaction(tx, input);
 
-      return this.created(tx, this.repository.on(tx).copySource(input));
+      return this.created(tx, await this.repository.on(tx).copySource(input));
     });
   }
 
-  archive(input: ArchivePageInput): Page {
+  async archive(input: ArchivePageInput): Promise<Page> {
     return this.write((tx) => this.repository.on(tx).archive(input));
   }
 
-  attach(input: PageLink): void {
-    this.write((tx) => this.attachInTransaction(tx, input));
+  async attach(input: PageLink): Promise<void> {
+    await this.write((tx) => this.attachInTransaction(tx, input));
   }
 
-  saveInNote(noteId: NoteId, input: SavePageInput): EditOutcome {
-    return this.write((tx) => {
+  async saveInNote(noteId: NoteId, input: SavePageInput): Promise<EditOutcome> {
+    return this.write(async (tx) => {
       const store = this.repository.on(tx);
 
-      store.assertInNote({ noteId, id: input.pageId });
-      store.page(input.pageId);
+      await store.assertInNote({ noteId, id: input.pageId });
+      await store.page(input.pageId);
 
-      return this.edited(tx, store.save(input));
+      return this.edited(tx, await store.save(input));
     });
   }
 
-  attachProject(input: PageProjectLink): void {
-    this.write((tx) => this.repository.on(tx).attachProject(input));
+  async attachProject(input: PageProjectLink): Promise<void> {
+    await this.write((tx) => this.repository.on(tx).attachProject(input));
   }
 
-  detachProject(input: PageProjectLink): void {
-    this.write((tx) => this.repository.on(tx).detachProject(input));
+  async detachProject(input: PageProjectLink): Promise<void> {
+    await this.write((tx) => this.repository.on(tx).detachProject(input));
   }
 
-  detach(input: PageLink): void {
-    this.write((tx) => this.repository.on(tx).detach(input));
+  async detach(input: PageLink): Promise<void> {
+    await this.write((tx) => this.repository.on(tx).detach(input));
   }
 
-  mergeContext(input: TransformKey): PageTransformContext {
+  mergeContext(input: TransformKey): Promise<PageTransformContext> {
     return this.database.read((tx) => this.mergeContextIn(tx, input));
   }
 
   /** With `owner`, publishes only while that workflow step still owns its run. */
-  publishMerge(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
-    return this.write((tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
+  async publishMerge(input: TransformPublication, owner?: AgentRunOwner): Promise<PageVersionId> {
+    return this.write(async (tx) => {
+      if (owner) await this.retirement.assertActive(tx, owner);
 
-      const request = this.transforms.transform(tx, input);
+      const request = await this.transforms.transform(tx, input);
 
       if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
       return this.publishTransformInTransaction(
         tx,
-        request.resultVersionId === null ? this.mergeContextIn(tx, input) : undefined,
+        request.resultVersionId === null ? await this.mergeContextIn(tx, input) : undefined,
         input
       );
     });
   }
 
-  retryMerge(input: TransformRetry): TransformSnapshot {
-    return this.write((tx) => {
-      const request = this.transforms.transform(tx, input);
+  async retryMerge(input: TransformRetry): Promise<TransformSnapshot> {
+    return this.write(async (tx) => {
+      const request = await this.transforms.transform(tx, input);
 
       if (!request.merge && !request.studyNotes)
         throw featureErrors.invalidInput('Not a standalone generation');
@@ -335,12 +335,12 @@ export class PagesService {
     });
   }
 
-  failTransform(input: TransformFailure): void {
-    this.write((tx) => {
-      if (transformInactive(this.transforms.transform(tx, input), input.eventId)) return;
+  async failTransform(input: TransformFailure): Promise<void> {
+    await this.write(async (tx) => {
+      if (transformInactive(await this.transforms.transform(tx, input), input.eventId)) return;
 
-      this.transforms.changeTransform(tx, { ...input, cancel: false });
-      this.outbox.emit(tx, {
+      await this.transforms.changeTransform(tx, { ...input, cancel: false });
+      await this.outbox.emit(tx, {
         type: 'PageGenerationFailed',
         eventId: `document-failed/${input.eventId}`,
         causationId: input.eventId,
@@ -354,44 +354,50 @@ export class PagesService {
     });
   }
 
-  createGenerated(input: CreateGeneratedPageInput): CreateGeneratedOutcome {
+  async createGenerated(input: CreateGeneratedPageInput): Promise<CreateGeneratedOutcome> {
     return this.write((tx) => this.repository.on(tx).createGenerated(input));
   }
 
   prepareNoteRetirement(
     tx: Transaction,
     input: { noteId: NoteId; contextIds: readonly string[] }
-  ): string[] {
+  ): Promise<string[]> {
     return this.transforms.retireNoteRequests(tx, input);
   }
 
-  validateBackup(tx: Transaction): boolean {
+  validateBackup(tx: Transaction): Promise<boolean> {
     return this.repository.on(tx).validateBackup();
   }
 
-  findProposalReceiptInTransaction(
+  async findProposalReceiptInTransaction(
     tx: Transaction,
     input: ProposalReceiptQuery
-  ): ProposalOutcome | null {
-    return this.repository.on(tx).findProposalReceipt(input) ?? null;
+  ): Promise<ProposalOutcome | null> {
+    return (await this.repository.on(tx).findProposalReceipt(input)) ?? null;
   }
 
-  applyProposalInTransaction(
+  async applyProposalInTransaction(
     tx: Transaction,
     input: ApplyProposalInput,
     relevantValid: boolean
-  ): ProposalOutcome {
+  ): Promise<ProposalOutcome> {
     return this.proposalCommitted(
       tx,
-      this.repository.on(tx).applyProposal({ ...input, relevantValid })
+      await this.repository.on(tx).applyProposal({ ...input, relevantValid })
     );
   }
 
-  keepProposalInTransaction(tx: Transaction, input: KeepProposalInput): ProposalOutcome {
-    return this.proposalCommitted(tx, this.repository.on(tx).keepProposal(input));
+  async keepProposalInTransaction(
+    tx: Transaction,
+    input: KeepProposalInput
+  ): Promise<ProposalOutcome> {
+    return this.proposalCommitted(tx, await this.repository.on(tx).keepProposal(input));
   }
 
-  findTransformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot | null {
+  findTransformInTransaction(
+    tx: Transaction,
+    input: TransformKey
+  ): Promise<TransformSnapshot | null> {
     return this.transforms.findTransform(tx, input);
   }
 
@@ -413,11 +419,11 @@ export class PagesService {
     );
   }
 
-  requestStudyNotesInTransaction(
+  async requestStudyNotesInTransaction(
     tx: Transaction,
     input: StudyNotesRequest
-  ): { created: boolean; request: TransformSnapshot } {
-    const result = this.transforms.requestTransform(tx, {
+  ): Promise<{ created: boolean; request: TransformSnapshot }> {
+    const result = await this.transforms.requestTransform(tx, {
       contextRequestId: `study-notes/${input.key}`,
       noteId: null,
       title: input.title,
@@ -426,16 +432,16 @@ export class PagesService {
       studyNotes: input
     });
 
-    if (result.created) this.emitRequested(tx, result.request);
+    if (result.created) await this.emitRequested(tx, result.request);
 
     return result;
   }
 
-  requestTransformInTransaction(
+  async requestTransformInTransaction(
     tx: Transaction,
     context: PageTransformContext,
     input: TransformRequest
-  ): TransformSnapshot {
+  ): Promise<TransformSnapshot> {
     if (context.requestId !== input.contextRequestId)
       throw featureErrors.invalidInput('Captured context mismatch');
 
@@ -450,30 +456,30 @@ export class PagesService {
     )
       throw featureErrors.invalidInput('Proposals require a captured whole authored version');
 
-    const result = this.transforms.requestTransform(tx, {
+    const result = await this.transforms.requestTransform(tx, {
       ...input,
       noteId: context.noteId,
       instruction: context.instruction
     });
 
-    if (result.created) this.emitRequested(tx, result.request);
+    if (result.created) await this.emitRequested(tx, result.request);
 
     return result.request;
   }
 
-  publishTransformInTransaction(
+  async publishTransformInTransaction(
     tx: Transaction,
     context: PageTransformContext | undefined,
     input: TransformPublication
-  ): PageVersionId {
+  ): Promise<PageVersionId> {
     const store = this.repository.on(tx);
-    const request = this.transforms.transform(tx, input);
+    const request = await this.transforms.transform(tx, input);
 
     if (request.cancelled || request.eventId !== input.generationEventId)
       throw featureErrors.cancelled('Page generation request is inactive');
 
     if (request.resultVersionId !== null) {
-      this.transforms.finishTransform(tx, { ...input, versionId: request.resultVersionId });
+      await this.transforms.finishTransform(tx, { ...input, versionId: request.resultVersionId });
 
       return request.resultVersionId;
     }
@@ -485,17 +491,17 @@ export class PagesService {
     )
       throw featureErrors.capturedPageInputsUnavailable();
 
-    this.validateMergeInputs(store, request);
+    await this.validateMergeInputs(store, request);
     validatePageTransform(context, input, request.editTargetVersionId);
 
-    const versionId = this.writeTransformVersion(store, request, context, input);
+    const versionId = await this.writeTransformVersion(store, request, context, input);
 
     if (request.merge)
       for (const id of request.merge.versions)
-        store.archive({ id: store.version(id).pageId, archived: true });
+        await store.archive({ id: (await store.version(id)).pageId, archived: true });
 
-    this.transforms.finishTransform(tx, { ...input, versionId });
-    this.outbox.emit(tx, {
+    await this.transforms.finishTransform(tx, { ...input, versionId });
+    await this.outbox.emit(tx, {
       type: 'PagePublished',
       eventId: `published/${request.id}`,
       causationId: input.generationEventId,
@@ -508,101 +514,114 @@ export class PagesService {
     return versionId;
   }
 
-  private writeTransformVersion(
+  private async writeTransformVersion(
     store: PageStore,
     request: TransformSnapshot,
     context: PageTransformContext,
     input: TransformPublication
-  ): PageVersionId {
+  ): Promise<PageVersionId> {
     const common = publicationContent(request, context, input);
 
     if (request.editTargetVersionId !== undefined) {
-      const base = store.version(request.editTargetVersionId);
+      const base = await store.version(request.editTargetVersionId);
 
-      return store.proposeGenerated({
-        ...common,
-        pageId: base.pageId,
-        expectedVersionId: base.id,
-        key: `transform:${intentHash(transformKeySchema, input)}`
-      }).proposedVersionId;
+      return (
+        await store.proposeGenerated({
+          ...common,
+          pageId: base.pageId,
+          expectedVersionId: base.id,
+          key: `transform:${intentHash(transformKeySchema, input)}`
+        })
+      ).proposedVersionId;
     }
 
-    return store.createGenerated({
-      ...common,
-      title: request.title,
-      noteId: context.noteId ?? undefined,
-      projectId: request.studyNotes?.projectId ?? request.merge?.projectId
-    }).version.id;
+    return (
+      await store.createGenerated({
+        ...common,
+        title: request.title,
+        noteId: context.noteId ?? undefined,
+        projectId: request.studyNotes?.projectId ?? request.merge?.projectId
+      })
+    ).version.id;
   }
 
-  retryTransformInTransaction(tx: Transaction, input: TransformRetry): TransformSnapshot {
-    const existing = this.transforms.transform(tx, input);
+  async retryTransformInTransaction(
+    tx: Transaction,
+    input: TransformRetry
+  ): Promise<TransformSnapshot> {
+    const existing = await this.transforms.transform(tx, input);
 
     if (existing.cancelled) throw featureErrors.cancelled('Page generation is cancelled');
 
     if (existing.resultVersionId !== null || existing.eventId === input.retryId) return existing;
 
-    const request = this.transforms.changeTransform(tx, {
+    const request = await this.transforms.changeTransform(tx, {
       ...input,
       eventId: input.retryId,
       cancel: false,
       errorKind: null
     });
 
-    this.emitRequested(tx, request);
+    await this.emitRequested(tx, request);
 
     return request;
   }
 
-  transformInTransaction(tx: Transaction, input: TransformKey): TransformSnapshot {
+  transformInTransaction(tx: Transaction, input: TransformKey): Promise<TransformSnapshot> {
     return this.transforms.transform(tx, input);
   }
 
-  createInTransaction(tx: Transaction, input: CreatePageInput): Page {
-    return this.created(tx, this.repository.on(tx).createResult(input));
+  async createInTransaction(tx: Transaction, input: CreatePageInput): Promise<Page> {
+    return this.created(tx, await this.repository.on(tx).createResult(input));
   }
 
-  pageInTransaction(tx: Transaction, input: PageKey): Page {
+  async pageInTransaction(tx: Transaction, input: PageKey): Promise<Page> {
     const store = this.repository.on(tx);
 
-    store.assertInNote(input);
+    await store.assertInNote(input);
 
     return store.page(input.id);
   }
 
-  versionInTransaction(tx: Transaction, id: PageVersionId): PageVersion {
+  versionInTransaction(tx: Transaction, id: PageVersionId): Promise<PageVersion> {
     return this.repository.on(tx).version(id);
   }
 
-  archiveNoteInTransaction(tx: Transaction, input: PageLink & { archivedAt: bigint | null }): void {
-    this.repository.on(tx).archiveNote(input);
+  async archiveNoteInTransaction(
+    tx: Transaction,
+    input: PageLink & { archivedAt: bigint | null }
+  ): Promise<void> {
+    await this.repository.on(tx).archiveNote(input);
   }
 
-  attachInTransaction(tx: Transaction, input: PageLink): void {
-    this.repository.on(tx).attach(input);
+  async attachInTransaction(tx: Transaction, input: PageLink): Promise<void> {
+    await this.repository.on(tx).attach(input);
   }
 
   private optionalNotes(): NotePageWork | undefined {
     return optionalProvider<NotePageWork>(this.modules, PAGE_NOTE_WORK);
   }
 
-  private read<T>(work: (store: PageStore) => T): T {
+  private read<T>(work: (store: PageStore) => T | Promise<T>): Promise<T> {
     return this.database.read((tx) => work(this.repository.on(tx)));
   }
 
-  private write<T>(work: (tx: Transaction) => T): T {
+  private write<T>(work: (tx: Transaction) => T | Promise<T>): Promise<T> {
     return this.database.transaction(['pages'] as const, work);
   }
 
-  private mergeContextIn(tx: Transaction, input: TransformKey): PageTransformContext {
+  private async mergeContextIn(
+    tx: Transaction,
+    input: TransformKey
+  ): Promise<PageTransformContext> {
     const store = this.repository.on(tx);
-    const request = this.transforms.transform(tx, input);
+    const request = await this.transforms.transform(tx, input);
 
     if (!request.merge) throw featureErrors.invalidInput('Not a page merge');
 
-    const inputs = request.merge.versions.map((id) => {
-      const version = store.version(id);
-      const page = store.page(version.pageId);
+    const inputs = await Array.fromAsync(request.merge.versions, async (id) => {
+      const version = await store.version(id);
+      const page = await store.page(version.pageId);
 
       if (version.status !== 'published')
         throw featureErrors.invalidInput('Merge requires published pages');
@@ -649,11 +668,11 @@ export class PagesService {
     };
   }
 
-  private validateMergeInputs(store: PageStore, request: TransformSnapshot) {
+  private async validateMergeInputs(store: PageStore, request: TransformSnapshot) {
     if (!request.merge) return;
 
     for (const id of request.merge.versions) {
-      const page = store.page(store.version(id).pageId);
+      const page = await store.page((await store.version(id)).pageId);
 
       if (page.headVersionId !== id || page.archivedAt !== null)
         throw featureErrors.invalidInput('A selected page changed during the merge');
@@ -661,19 +680,19 @@ export class PagesService {
   }
 
   /** Note-owned proposals go through notes, which coordinate their captured context. */
-  private assertStandalone(
+  private async assertStandalone(
     tx: Transaction,
     input: ProposalKey,
     action: 'application' | 'retention'
   ) {
-    if (this.transforms.findTransform(tx, input))
+    if (await this.transforms.findTransform(tx, input))
       throw featureErrors.unsupported(
         `Note proposal ${action} requires captured context coordination`
       );
   }
 
-  private emitRequested(tx: Transaction, request: TransformSnapshot) {
-    this.outbox.emit(tx, {
+  private async emitRequested(tx: Transaction, request: TransformSnapshot) {
+    await this.outbox.emit(tx, {
       type: 'PageGenerationRequested',
       eventId: request.eventId,
       causationId: null,
@@ -684,10 +703,10 @@ export class PagesService {
     });
   }
 
-  private pagePublished(tx: Transaction, versionId: PageVersionId) {
+  private async pagePublished(tx: Transaction, versionId: PageVersionId) {
     const eventId = crypto.randomUUID();
 
-    this.outbox.emit(tx, {
+    await this.outbox.emit(tx, {
       type: 'PagePublished',
       eventId,
       causationId: null,
@@ -698,22 +717,26 @@ export class PagesService {
     });
   }
 
-  private created(tx: Transaction, result: PageResult): Page {
-    if (!result.replayed && result.page.version) this.pagePublished(tx, result.page.version.id);
+  private async created(tx: Transaction, result: PageResult): Promise<Page> {
+    if (!result.replayed && result.page.version)
+      await this.pagePublished(tx, result.page.version.id);
 
     return result.page;
   }
 
-  private edited(tx: Transaction, result: EditOutcome): EditOutcome {
+  private async edited(tx: Transaction, result: EditOutcome): Promise<EditOutcome> {
     if (!result.replayed && result.outcome === 'saved')
-      this.pagePublished(tx, result.submittedVersionId);
+      await this.pagePublished(tx, result.submittedVersionId);
 
     return result;
   }
 
-  private proposalCommitted(tx: Transaction, result: ProposalOutcome): ProposalOutcome {
+  private async proposalCommitted(
+    tx: Transaction,
+    result: ProposalOutcome
+  ): Promise<ProposalOutcome> {
     if (!result.replayed && result.resultVersionId !== null)
-      this.pagePublished(tx, result.resultVersionId);
+      await this.pagePublished(tx, result.resultVersionId);
 
     return result;
   }

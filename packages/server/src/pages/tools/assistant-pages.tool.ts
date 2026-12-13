@@ -38,7 +38,7 @@ export class AssistantPagesTools {
     limits:
       'At most 100 per page. Pass nextCursor as cursor until null. Sources and chat messages are separate content.'
   })
-  listPages(input: z.infer<typeof listSchema>): PageList {
+  async listPages(input: z.infer<typeof listSchema>): Promise<PageList> {
     return this.pages.list(input);
   }
 
@@ -52,7 +52,7 @@ export class AssistantPagesTools {
     limits:
       'Use a listed page ID. Head version may be null; preserve anchors and citations when editing.'
   })
-  readPage(input: z.infer<typeof pageKeySchema>): Page {
+  async readPage(input: z.infer<typeof pageKeySchema>): Promise<Page> {
     return this.pages.get(input);
   }
 
@@ -66,8 +66,8 @@ export class AssistantPagesTools {
     limits:
       'Use a stable createKey for retries of one intent, and a new key for a different intent. Supply canonical anchored blocks and truthful exact inputs/citations, using empty evidence arrays for original prose. Optional projectId and noteId link existing entities.'
   })
-  createPage(input: z.infer<typeof createSchema>): Page {
-    if (input.noteId !== undefined) this.pages.notes().notebookNote(input.noteId);
+  async createPage(input: z.infer<typeof createSchema>): Promise<Page> {
+    if (input.noteId !== undefined) await this.pages.notes().notebookNote(input.noteId);
 
     return this.pages.create(input);
   }
@@ -82,7 +82,7 @@ export class AssistantPagesTools {
     limits:
       'Read the page first and send its head version as expectedVersionId. Preserve block IDs for retained content. Reuse key only for retries of this exact edit. A conflict retains the submitted version but does not replace the current head; inspect both versions before reconciling.'
   })
-  savePage(input: z.infer<typeof saveSchema>): EditOutcome {
+  async savePage(input: z.infer<typeof saveSchema>): Promise<EditOutcome> {
     return this.pages.save(input);
   }
 
@@ -96,7 +96,7 @@ export class AssistantPagesTools {
     limits:
       'Read current title/description first and supply expectedTitle/expectedDescription. Preserve any field the user did not request changing. A conflict requires rereading.'
   })
-  updatePageMetadata(input: z.infer<typeof metadataSchema>): Page {
+  async updatePageMetadata(input: z.infer<typeof metadataSchema>): Promise<Page> {
     return this.pages.updateMetadata(input);
   }
 
@@ -110,7 +110,7 @@ export class AssistantPagesTools {
     limits:
       'Resolve the exact page first. Archiving preserves body and history; archived pages can be listed with archived=true.'
   })
-  archivePage(input: z.infer<typeof archiveSchema>): Page {
+  async archivePage(input: z.infer<typeof archiveSchema>): Promise<Page> {
     return this.pages.archive(input);
   }
 
@@ -123,7 +123,7 @@ export class AssistantPagesTools {
     examples: ['Show earlier versions of my notes.'],
     limits: 'At most 100 per page; pass nextCursor as cursor. Retired bodies may be unavailable.'
   })
-  listPageVersions(input: z.infer<typeof versionsSchema>): PageVersionPage {
+  async listPageVersions(input: z.infer<typeof versionsSchema>): Promise<PageVersionPage> {
     return this.pages.versions(input);
   }
 
@@ -136,7 +136,7 @@ export class AssistantPagesTools {
     examples: ['Read the version before my last edit.'],
     limits: 'Use exact version IDs from page history. Does not change the current version.'
   })
-  readPageVersion(input: z.infer<typeof versionKeySchema>): PageVersion {
+  async readPageVersion(input: z.infer<typeof versionKeySchema>): Promise<PageVersion> {
     return this.pages.version(input);
   }
 
@@ -150,7 +150,7 @@ export class AssistantPagesTools {
     limits:
       'Read the current head and version history first. Requires expectedVersionId and a stable key. Handle conflicts explicitly; restoration retains history.'
   })
-  restorePageVersion(input: z.infer<typeof restoreSchema>): EditOutcome {
+  async restorePageVersion(input: z.infer<typeof restoreSchema>): Promise<EditOutcome> {
     return this.pages.restore(input);
   }
 
@@ -163,8 +163,8 @@ export class AssistantPagesTools {
     examples: ['Link my biology notes to this subject.'],
     ...membership
   })
-  linkPageSubject(input: z.infer<typeof projectLinkSchema>): boolean {
-    this.pages.attachProject(input);
+  async linkPageSubject(input: z.infer<typeof projectLinkSchema>): Promise<boolean> {
+    await this.pages.attachProject(input);
 
     return true;
   }
@@ -178,8 +178,8 @@ export class AssistantPagesTools {
     examples: ['Unlink my biology notes from this subject.'],
     ...membership
   })
-  unlinkPageSubject(input: z.infer<typeof projectLinkSchema>): boolean {
-    this.pages.detachProject(input);
+  async unlinkPageSubject(input: z.infer<typeof projectLinkSchema>): Promise<boolean> {
+    await this.pages.detachProject(input);
 
     return true;
   }
@@ -193,9 +193,9 @@ export class AssistantPagesTools {
     examples: ['Link my biology notes to this note.'],
     ...membership
   })
-  linkPageNote(input: z.infer<typeof linkSchema>): boolean {
-    this.pages.notes().notebookNote(input.noteId);
-    this.pages.attach(input);
+  async linkPageNote(input: z.infer<typeof linkSchema>): Promise<boolean> {
+    await this.pages.notes().notebookNote(input.noteId);
+    await this.pages.attach(input);
 
     return true;
   }
@@ -209,9 +209,9 @@ export class AssistantPagesTools {
     examples: ['Unlink my biology notes from this note.'],
     ...membership
   })
-  unlinkPageNote(input: z.infer<typeof linkSchema>): boolean {
-    this.pages.notes().notebookNote(input.noteId);
-    this.pages.detach(input);
+  async unlinkPageNote(input: z.infer<typeof linkSchema>): Promise<boolean> {
+    await this.pages.notes().notebookNote(input.noteId);
+    await this.pages.detach(input);
 
     return true;
   }

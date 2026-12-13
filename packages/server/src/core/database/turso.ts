@@ -38,6 +38,12 @@ class ReplicaValidationError extends Error {}
 /** One schema cache per Nest application. Remote credentials belong to individual handles. */
 @Injectable()
 export class Turso implements SqliteStrategy {
+  readonly sidecars = ['-wal-revert', '-info', '-changes'];
+
+  hasSyncHistory(path: string) {
+    return Bun.file(path + '-info').exists();
+  }
+
   private fresh?: Schema;
   private rebuilt?: Schema;
 

@@ -18,10 +18,10 @@ test('adding or removing a note affects only the matching project membership', a
 
   const database = module.get(DatabaseService);
   const repository = module.get(ProjectsRepository);
-  const [target, ...unrelated] = database.transaction([], (tx) => {
-    const first = repository.create(tx, 'Physics', 1n);
-    const second = repository.create(tx, 'Chemistry', 1n);
-    const [measurement, elements] = tx.orm
+  const [target, ...unrelated] = await database.transaction([], async (tx) => {
+    const first = await repository.create(tx, 'Physics', 1n);
+    const second = await repository.create(tx, 'Chemistry', 1n);
+    const [measurement, elements] = await tx.orm
       .insert(notes)
       .values([
         { title: 'Measurement', title_source: 'user', created_at: 1n, updated_at: 1n },
@@ -37,13 +37,14 @@ test('adding or removing a note affects only the matching project membership', a
     ] as const;
   });
 
-  database.transaction([], (tx) => {
-    for (const membership of [target, target, ...unrelated]) repository.addNote(tx, membership);
+  await database.transaction([], async (tx) => {
+    for (const membership of [target, target, ...unrelated])
+      await repository.addNote(tx, membership);
   });
-  expect(database.read((tx) => tx.orm.select().from(project_notes).all())).toHaveLength(3);
+  expect(await database.read((tx) => tx.orm.select().from(project_notes).all())).toHaveLength(3);
 
-  database.transaction([], (tx) => repository.removeNote(tx, target));
-  const remaining = database.read((tx) => tx.orm.select().from(project_notes).all());
+  await database.transaction([], (tx) => repository.removeNote(tx, target));
+  const remaining = await database.read((tx) => tx.orm.select().from(project_notes).all());
 
   expect(remaining).toHaveLength(2);
   expect(remaining).toEqual(
@@ -51,5 +52,5 @@ test('adding or removing a note affects only the matching project membership', a
       unrelated.map(({ projectId, noteId }) => ({ project_id: projectId, note_id: noteId }))
     )
   );
-  expect(database.read((tx) => repository.noteExists(tx, target.noteId))).toBe(true);
+  expect(await database.read((tx) => repository.noteExists(tx, target.noteId))).toBe(true);
 });

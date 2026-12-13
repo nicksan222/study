@@ -25,25 +25,27 @@ test('attempt answers stay bound to the selected snapshot through publication an
     await module.init();
     const database = module.get(DatabaseService);
     const learning = module.get(LearningRepository);
-    const writeQuiz = (prompt: string) =>
-      database.transaction(['materials'], (tx) =>
-        publishedMaterial(module, tx, {
-          title: prompt,
-          content: {
-            kind: 'quiz',
-            questions: [{ kind: 'open', prompt, referenceAnswer: 'ATP', explanation: 'Energy' }]
-          }
-        })
+    const writeQuiz = async (prompt: string) =>
+      (
+        await database.transaction(['materials'], async (tx) =>
+          publishedMaterial(module, tx, {
+            title: prompt,
+            content: {
+              kind: 'quiz',
+              questions: [{ kind: 'open', prompt, referenceAnswer: 'ATP', explanation: 'Energy' }]
+            }
+          })
+        )
       ).version;
-    const original = writeQuiz('What carries energy?');
-    const other = writeQuiz('What stores DNA?');
+    const original = await writeQuiz('What carries energy?');
+    const other = await writeQuiz('What stores DNA?');
 
     assert(original.kind === 'quiz' && other.kind === 'quiz');
-    const attempt = database.transaction(['learning'], (tx) =>
+    const attempt = await database.transaction(['learning'], async (tx) =>
       learning.startQuiz(tx, { versionId: original.id })
     );
-    const submit = (questionId: (typeof attempt.questions)[number]['id']) =>
-      database.transaction(['learning'], (tx) =>
+    const submit = async (questionId: (typeof attempt.questions)[number]['id']) =>
+      database.transaction(['learning'], async (tx) =>
         learning.answerQuestion(tx, {
           attemptId: attempt.id,
           questionId,
@@ -51,18 +53,20 @@ test('attempt answers stay bound to the selected snapshot through publication an
         })
       );
 
-    expect(() => submit(other.content.questions[0]!.id)).toThrow(
+    await expect(submit(other.content.questions[0]!.id)).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
     const questionId = original.content.questions[0]!.id;
 
-    expect(submit(questionId).questions).toMatchObject([
+    expect((await submit(questionId)).questions).toMatchObject([
       { id: questionId, answer: { type: 'open', answer: 'ATP' } }
     ]);
     expect(
-      database.transaction(['learning'], (tx) => learning.finishQuiz(tx, attempt.id))
+      await database.transaction(['learning'], async (tx) => learning.finishQuiz(tx, attempt.id))
     ).toMatchObject({ status: 'completed', versionId: original.id });
-    expect(() => submit(questionId)).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    await expect(submit(questionId)).rejects.toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
   } finally {
     await module.close();
   }

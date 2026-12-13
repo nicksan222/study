@@ -59,7 +59,7 @@ export class PracticeRepository {
 
   // Practice
 
-  private slot(tx: Transaction, slotId: string) {
+  private async slot(tx: Transaction, slotId: string) {
     return tx.orm
       .select()
       .from(s.learning_practice_slots)
@@ -67,7 +67,7 @@ export class PracticeRepository {
       .get();
   }
 
-  control(tx: Transaction, projectId: ProjectId) {
+  async control(tx: Transaction, projectId: ProjectId) {
     return tx.orm
       .select()
       .from(s.learning_practice_controls)
@@ -103,13 +103,13 @@ export class PracticeRepository {
    * terminal generation run, or a terminal preparation run when no generation was queued.
    * Stored run errors do not keep their kind, so a failed run reads as `internal`.
    */
-  private failureKind(tx: Transaction, row: SlotRow): ErrorKind | null {
+  private async failureKind(tx: Transaction, row: SlotRow): Promise<ErrorKind | null> {
     if (row.status !== 'pending') return null;
 
     if (row.failure_kind) return row.failure_kind;
 
     const eventId = generationEventId(row);
-    const execution = this.executionStatus(tx)
+    const execution = await this.executionStatus(tx)
       .where(
         and(
           eq(s.workflowReceipts.eventId, eventId),
@@ -121,7 +121,7 @@ export class PracticeRepository {
     if (execution) return terminalFailure(execution.status);
 
     // A committed generation event is durable work even before it is delivered.
-    const queued = tx.orm
+    const queued = await tx.orm
       .select({ id: s.workflowEvents.eventId })
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, eventId))
@@ -129,7 +129,7 @@ export class PracticeRepository {
 
     if (queued) return null;
 
-    const preparation = this.executionStatus(tx)
+    const preparation = await this.executionStatus(tx)
       .innerJoin(s.workflowEvents, eq(s.workflowEvents.eventId, s.workflowReceipts.eventId))
       .where(
         and(
@@ -145,10 +145,10 @@ export class PracticeRepository {
     return preparation ? terminalFailure(preparation.status) : null;
   }
 
-  practice(tx: Transaction, projectId: ProjectId): Practice {
-    const current = this.control(tx, projectId);
+  async practice(tx: Transaction, projectId: ProjectId): Promise<Practice> {
+    const current = await this.control(tx, projectId);
     const rows = current
-      ? tx.orm
+      ? await tx.orm
           .select()
           .from(s.learning_practice_slots)
           .where(
@@ -167,35 +167,39 @@ export class PracticeRepository {
       projectId,
       enabled: current?.enabled ?? false,
       epoch: current?.epoch ?? null,
-      slots: rows.map((row) => this.view(row, this.failureKind(tx, row)))
+      slots: await Array.fromAsync(rows, async (row) =>
+        this.view(row, await this.failureKind(tx, row))
+      )
     };
   }
 
   /** A pending slot of the running practice session, or null. */
-  activeSlot(tx: Transaction, slotId: string): PracticeSlot | null {
-    const row = this.slot(tx, slotId);
+  async activeSlot(tx: Transaction, slotId: string): Promise<PracticeSlot | null> {
+    const row = await this.slot(tx, slotId);
 
     if (!row) return null;
 
-    return this.pendingInSession(tx, row) ? this.view(row, this.failureKind(tx, row)) : null;
+    return (await this.pendingInSession(tx, row))
+      ? this.view(row, await this.failureKind(tx, row))
+      : null;
   }
 
-  private pendingInSession(tx: Transaction, row: SlotRow): boolean {
-    const current = this.control(tx, row.project_id);
+  private async pendingInSession(tx: Transaction, row: SlotRow): Promise<boolean> {
+    const current = await this.control(tx, row.project_id);
 
     return Boolean(current?.enabled && current.epoch === row.epoch && row.status === 'pending');
   }
 
-  private reserve(
+  private async reserve(
     tx: Transaction,
     projectId: ProjectId,
     epoch: string,
     ordinal: bigint,
     inputs: readonly ContentInput[]
-  ): string {
+  ): Promise<string> {
     const id = crypto.randomUUID();
 
-    tx.orm
+    await tx.orm
       .insert(s.learning_practice_slots)
       .values({
         id,
@@ -209,7 +213,7 @@ export class PracticeRepository {
       .run();
 
     for (const [position, input] of inputs.entries())
-      tx.orm
+      await tx.orm
         .insert(s.learning_practice_inputs)
         .values({ slot_id: id, position: BigInt(position), ...contentInputColumns(input) })
         .run();
@@ -218,8 +222,12 @@ export class PracticeRepository {
   }
 
   /** Opens a practice session with two reserved slots; a running session is left unchanged. */
-  startPractice(tx: Transaction, projectId: ProjectId, inputs: readonly ContentInput[]): string[] {
-    if (this.control(tx, projectId)?.enabled) return [];
+  async startPractice(
+    tx: Transaction,
+    projectId: ProjectId,
+    inputs: readonly ContentInput[]
+  ): Promise<string[]> {
+    if ((await this.control(tx, projectId))?.enabled) return [];
 
     if (
       !inputs.length ||
@@ -230,7 +238,7 @@ export class PracticeRepository {
 
     const epoch = crypto.randomUUID();
 
-    tx.orm
+    await tx.orm
       .insert(s.learning_practice_controls)
       .values({ project_id: projectId, epoch, enabled: true })
       .onConflictDoUpdate({
@@ -240,19 +248,19 @@ export class PracticeRepository {
       .run();
 
     return [
-      this.reserve(tx, projectId, epoch, 0n, inputs),
-      this.reserve(tx, projectId, epoch, 1n, inputs)
+      await this.reserve(tx, projectId, epoch, 0n, inputs),
+      await this.reserve(tx, projectId, epoch, 1n, inputs)
     ];
   }
 
   /** Closes a practice session and cancels its open slots. */
-  stopPractice(tx: Transaction, projectId: ProjectId, epoch: string): void {
+  async stopPractice(tx: Transaction, projectId: ProjectId, epoch: string): Promise<void> {
     const session = and(
       eq(s.learning_practice_slots.project_id, projectId),
       eq(s.learning_practice_slots.epoch, epoch)
     );
 
-    tx.orm
+    await tx.orm
       .update(s.learning_practice_controls)
       .set({ enabled: false })
       .where(
@@ -262,12 +270,12 @@ export class PracticeRepository {
         )
       )
       .run();
-    tx.orm
+    await tx.orm
       .update(s.learning_practice_slots)
       .set({ status: 'cancelled' })
       .where(and(session, inArray(s.learning_practice_slots.status, ['pending', 'ready'])))
       .run();
-    tx.orm
+    await tx.orm
       .delete(s.learning_practice_inputs)
       .where(
         inArray(
@@ -282,19 +290,19 @@ export class PracticeRepository {
   }
 
   /** Marks a slot answered and reserves the next one with the same inputs. */
-  private refill(tx: Transaction, row: SlotRow): string {
-    tx.orm
+  private async refill(tx: Transaction, row: SlotRow): Promise<string> {
+    await tx.orm
       .update(s.learning_practice_slots)
       .set({ status: 'answered' })
       .where(eq(s.learning_practice_slots.id, row.id))
       .run();
-    tx.orm
+    await tx.orm
       .delete(s.learning_practice_inputs)
       .where(eq(s.learning_practice_inputs.slot_id, row.id))
       .run();
 
     const last = required(
-      tx.orm
+      await tx.orm
         .select()
         .from(s.learning_practice_slots)
         .where(
@@ -311,13 +319,13 @@ export class PracticeRepository {
     return this.reserve(tx, row.project_id, row.epoch, last.ordinal + 1n, this.view(row).inputs);
   }
 
-  private answerSlot(tx: Transaction, slotId: string) {
-    const row = this.slot(tx, slotId);
+  private async answerSlot(tx: Transaction, slotId: string) {
+    const row = await this.slot(tx, slotId);
 
     if (!row || row.attempt_id === null || row.version_id === null)
       return invalid('practice slot is not ready');
 
-    const current = this.control(tx, row.project_id);
+    const current = await this.control(tx, row.project_id);
 
     if (
       row.status !== 'answered' &&
@@ -329,13 +337,13 @@ export class PracticeRepository {
   }
 
   /** Commits a practice answer once; repeating the same answer returns the committed attempt. */
-  answerPractice(
+  async answerPractice(
     tx: Transaction,
     slotId: string,
     answer: AnswerQuestionInput['answer']
-  ): PracticeAnswer {
-    const row = this.answerSlot(tx, slotId);
-    const attempt = this.quizzes.attemptView(tx, row.attempt_id);
+  ): Promise<PracticeAnswer> {
+    const row = await this.answerSlot(tx, slotId);
+    const attempt = await this.quizzes.attemptView(tx, row.attempt_id);
     const question = attempt.questions[0];
 
     if (!question) return invalid('invalid practice attempt');
@@ -351,22 +359,26 @@ export class PracticeRepository {
 
     if (attempt.status !== 'in_progress') invalid('invalid practice attempt');
 
-    const result = this.quizzes.answerQuestion(
+    const result = await this.quizzes.answerQuestion(
       tx,
       { attemptId: row.attempt_id, questionId: question.id, answer },
       row.id
     );
 
-    return { attempt: result, slotId: this.refill(tx, row), ...session };
+    return { attempt: result, slotId: await this.refill(tx, row), ...session };
   }
 
   /** Requests another generation for a failed pending slot. */
-  retryPractice(tx: Transaction, slotId: string): { slot: PracticeSlot; requested: boolean } {
-    const row = this.slot(tx, slotId);
+  async retryPractice(
+    tx: Transaction,
+    slotId: string
+  ): Promise<{ slot: PracticeSlot; requested: boolean }> {
+    const row = await this.slot(tx, slotId);
 
-    if (!row || !this.pendingInSession(tx, row)) return invalid('practice slot is inactive');
+    if (!row || !(await this.pendingInSession(tx, row)))
+      return invalid('practice slot is inactive');
 
-    const scope = tx.orm
+    const scope = await tx.orm
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, row.epoch))
@@ -375,7 +387,7 @@ export class PracticeRepository {
     if (scope && (!scope.enabled || scope.project_id !== row.project_id))
       invalid('practice generation scope is closed');
 
-    const failure = this.failureKind(tx, row);
+    const failure = await this.failureKind(tx, row);
 
     if (!failure) {
       if (row.generation_attempt > 0n) return { slot: this.view(row, null), requested: false };
@@ -384,14 +396,14 @@ export class PracticeRepository {
     }
 
     if (!row.failure_kind)
-      tx.orm
+      await tx.orm
         .update(s.learning_practice_slots)
         .set({ failure_kind: failure })
         .where(eq(s.learning_practice_slots.id, row.id))
         .run();
 
     const updated = required(
-      tx.orm
+      await tx.orm
         .update(s.learning_practice_slots)
         .set({ generation_attempt: row.generation_attempt + 1n, failure_kind: null })
         .where(eq(s.learning_practice_slots.id, row.id))
@@ -403,11 +415,11 @@ export class PracticeRepository {
   }
 
   /** Records the failure of a slot's current generation attempt while its session runs. */
-  failPractice(
+  async failPractice(
     tx: Transaction,
     input: { slotId: string; projectId: ProjectId; generationEventId: string; errorKind: ErrorKind }
-  ): boolean {
-    const row = this.slot(tx, input.slotId);
+  ): Promise<boolean> {
+    const row = await this.slot(tx, input.slotId);
 
     if (
       !row ||
@@ -417,11 +429,11 @@ export class PracticeRepository {
     )
       return false;
 
-    const current = this.control(tx, row.project_id);
+    const current = await this.control(tx, row.project_id);
 
     if (!current?.enabled || current.epoch !== row.epoch) return false;
 
-    tx.orm
+    await tx.orm
       .update(s.learning_practice_slots)
       .set({ failure_kind: input.errorKind })
       .where(eq(s.learning_practice_slots.id, row.id))
@@ -430,8 +442,8 @@ export class PracticeRepository {
     return true;
   }
 
-  private assertPublicationIntent(tx: Transaction, row: SlotRow) {
-    const request = tx.orm
+  private async assertPublicationIntent(tx: Transaction, row: SlotRow) {
+    const request = await tx.orm
       .select()
       .from(s.material_generation_requests)
       .where(eq(s.material_generation_requests.id, row.id))
@@ -457,13 +469,13 @@ export class PracticeRepository {
   }
 
   /** Starts the attempt of a slot's published question; only the exact requested kind is accepted. */
-  publishPractice(
+  async publishPractice(
     tx: Transaction,
     slotId: string,
     versionId: MaterialVersionId,
     feedbackTiming: QuizSettings['feedbackTiming']
-  ): QuizAttempt | null {
-    const row = this.slot(tx, slotId);
+  ): Promise<QuizAttempt | null> {
+    const row = await this.slot(tx, slotId);
 
     if (!row) return null;
 
@@ -474,9 +486,9 @@ export class PracticeRepository {
       return this.quizzes.attemptView(tx, row.attempt_id);
     }
 
-    if (!this.activeSlot(tx, slotId)) return null;
+    if (!(await this.activeSlot(tx, slotId))) return null;
 
-    const version = tx.orm
+    const version = await tx.orm
       .select()
       .from(s.material_versions)
       .where(
@@ -496,9 +508,9 @@ export class PracticeRepository {
       )
       .get();
 
-    this.assertPublicationIntent(tx, row);
+    await this.assertPublicationIntent(tx, row);
 
-    const questions = tx.orm
+    const questions = await tx.orm
       .select()
       .from(s.material_quiz_questions)
       .where(eq(s.material_quiz_questions.version_id, versionId))
@@ -507,12 +519,12 @@ export class PracticeRepository {
     if (!version || !validPracticeQuestion(row.kind, questions))
       invalid('invalid practice quiz publication');
 
-    const attempt = this.quizzes.startQuiz(tx, {
+    const attempt = await this.quizzes.startQuiz(tx, {
       versionId,
       configuration: { ...defaultQuizSettings, feedbackTiming }
     });
 
-    tx.orm
+    await tx.orm
       .update(s.learning_practice_slots)
       .set({ status: 'ready', version_id: versionId, attempt_id: attempt.id })
       .where(eq(s.learning_practice_slots.id, slotId))
@@ -522,8 +534,8 @@ export class PracticeRepository {
   }
 
   /** Decodes every slot's captured inputs. */
-  validateSlots(tx: Transaction): void {
-    for (const row of tx.orm.select().from(s.learning_practice_slots).all())
+  async validateSlots(tx: Transaction): Promise<void> {
+    for (const row of await tx.orm.select().from(s.learning_practice_slots).all())
       parseStored(storedInputsSchema, row.inputs);
   }
 }

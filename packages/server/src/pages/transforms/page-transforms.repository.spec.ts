@@ -27,25 +27,30 @@ test('keeps generation attempts and cancellation within the caller’s transacti
   };
   const key = { requestId: 'document/generation-context' };
 
-  expect(() =>
-    database.transaction(['pages'], (tx) => {
-      expect(transforms.requestTransform(tx, input).request).toMatchObject({
+  await expect(
+    database.transaction(['pages'], async (tx) => {
+      expect((await transforms.requestTransform(tx, input)).request).toMatchObject({
         id: key.requestId,
         cancelled: false
       });
 
       throw new Error('Cancel the database write');
     })
-  ).toThrow('Cancel the database write');
-  expect(database.read((tx) => transforms.findTransform(tx, key))).toBeNull();
+  ).rejects.toThrow('Cancel the database write');
+  expect(await database.read((tx) => transforms.findTransform(tx, key))).toBeNull();
 
-  database.transaction(['pages'], (tx) => {
-    transforms.requestTransform(tx, input);
-    transforms.changeTransform(tx, { ...key, eventId: 'retry', cancel: false, errorKind: null });
-    transforms.changeTransform(tx, { ...key, cancel: true, errorKind: 'cancelled' });
+  await database.transaction(['pages'], async (tx) => {
+    await transforms.requestTransform(tx, input);
+    await transforms.changeTransform(tx, {
+      ...key,
+      eventId: 'retry',
+      cancel: false,
+      errorKind: null
+    });
+    await transforms.changeTransform(tx, { ...key, cancel: true, errorKind: 'cancelled' });
   });
 
-  expect(database.read((tx) => transforms.transform(tx, key))).toMatchObject({
+  expect(await database.read((tx) => transforms.transform(tx, key))).toMatchObject({
     eventId: 'retry',
     cancelled: true,
     errorKind: 'cancelled'

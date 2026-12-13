@@ -45,15 +45,16 @@ function services(app: TestApp) {
     control,
     learning: app.get(LearningService),
     /** The latest committed event of `type`. */
-    latest(type: WorkflowEvent['type']): WorkflowEvent {
-      const row = database
-        .read((tx) =>
+    async latest(type: WorkflowEvent['type']): Promise<WorkflowEvent> {
+      const row = (
+        await database.read(async (tx) =>
           tx.orm
             .select()
             .from(s.workflowEvents)
             .orderBy(sql`rowid`)
             .all()
         )
+      )
         .filter((event) => event.type === type)
         .at(-1);
 
@@ -75,11 +76,11 @@ function services(app: TestApp) {
       return run.id;
     },
     /** Writes `change` straight onto the attempt's stored response. */
-    update(
+    async update(
       attemptId: QuizAttemptId,
       change: Partial<typeof s.material_quiz_responses.$inferInsert>
     ) {
-      database.transaction(['learning'], (tx) =>
+      await database.transaction(['learning'], async (tx) =>
         tx.orm
           .update(s.material_quiz_responses)
           .set(change)
@@ -87,11 +88,11 @@ function services(app: TestApp) {
           .run()
       );
     },
-    exec(statement: string) {
-      database.transaction(['learning'], (tx) => tx.orm.run(sql.raw(statement)));
+    async exec(statement: string) {
+      await database.transaction(['learning'], async (tx) => tx.orm.run(sql.raw(statement)));
     },
-    response() {
-      return database.read((tx) => tx.orm.select().from(s.material_quiz_responses).get());
+    async response() {
+      return database.read(async (tx) => tx.orm.select().from(s.material_quiz_responses).get());
     }
   };
 }
@@ -109,9 +110,9 @@ describe('GradingWorkflow', () => {
     });
 
     apps.push(app);
-    const material = app.get(MaterialsService).create({
+    const material = await app.get(MaterialsService).create({
       title: 'Q',
-      projectId: app.get(ProjectsService).create({ name: 'P' }).id,
+      projectId: (await app.get(ProjectsService).create({ name: 'P' })).id,
       publish: true,
       content: {
         kind: 'quiz',
@@ -125,10 +126,10 @@ describe('GradingWorkflow', () => {
     assert(version.kind === 'quiz', 'expected a quiz');
 
     let host = services(app);
-    const attempt = host.learning.startQuiz({ versionId: version.id });
+    const attempt = await host.learning.startQuiz({ versionId: version.id });
     const ids = { attemptId: attempt.id, questionId: version.content.questions[0]!.id };
-    const submit = (answer: string) => {
-      host.learning.answerQuestion({ ...ids, answer: { type: 'open', answer } });
+    const submit = async (answer: string) => {
+      await host.learning.answerQuestion({ ...ids, answer: { type: 'open', answer } });
 
       return host.latest('QuizAnswerSubmitted');
     };
@@ -154,13 +155,13 @@ describe('GradingWorkflow', () => {
     };
 
     // Only the latest of two identical answers reaches the model; its publication fails once.
-    host.exec(
+    await host.exec(
       `CREATE TRIGGER fail_grade BEFORE UPDATE OF score ON material_quiz_responses WHEN NEW.score IS NOT NULL BEGIN SELECT RAISE(ABORT, 'publication unavailable'); END`
     );
     expectGrade('same', 'partly');
     clock.stride = 2_000;
-    const stale = submit('same');
-    const current = submit('same');
+    const stale = await submit('same');
+    const current = await submit('same');
     const staleRun = await host.run(stale);
     const currentRun = await host.run(current);
 
@@ -168,11 +169,11 @@ describe('GradingWorkflow', () => {
     await expect(host.control.result(currentRun)).rejects.toBeDefined();
     clock.stride = 0;
     expectModelPrompts();
-    expect(host.response()?.score).toBeNull();
-    host.exec('DROP TRIGGER fail_grade');
+    expect((await host.response())?.score).toBeNull();
+    await host.exec('DROP TRIGGER fail_grade');
     await host.control.retry(currentRun);
     await host.control.result(currentRun);
-    expect(host.response()?.score).toBe(0.5);
+    expect((await host.response())?.score).toBe(0.5);
 
     const reopened = await app.reopen();
 
@@ -180,27 +181,27 @@ describe('GradingWorkflow', () => {
     host = services(reopened);
     await host.control.result(currentRun);
     expectModelPrompts();
-    expect(host.response()).toMatchObject({ score: 0.5, feedback: 'Good' });
+    expect(await host.response()).toMatchObject({ score: 0.5, feedback: 'Good' });
 
     // A grade computed for an answer that was replaced meanwhile is never published.
     const racingGrade = expectGrade('racing', 'partly', true);
-    const racing = submit('racing');
+    const racing = await submit('racing');
     const racingRun = await host.run(racing);
 
     await racingGrade.called;
     expectGrade('newer', 'correct');
-    const newerRun = await host.run(submit('newer'));
+    const newerRun = await host.run(await submit('newer'));
 
     await host.control.result(newerRun);
     racingGrade.release();
     await expect(host.control.result(racingRun)).rejects.toBeDefined();
-    expect(host.response()).toMatchObject({ answer: 'newer', score: 1 });
+    expect(await host.response()).toMatchObject({ answer: 'newer', score: 1 });
 
     // A quiz finished before grading settles still receives the grade.
     expectGrade('finished', 'partly');
-    const finished = submit('finished');
+    const finished = await submit('finished');
 
-    host.learning.finishQuiz({ attemptId: attempt.id });
+    await host.learning.finishQuiz({ attemptId: attempt.id });
     expect(await host.control.result(await host.run(finished))).toMatchObject({
       status: 'completed',
       scoring: { score: 0.5 }
@@ -208,10 +209,10 @@ describe('GradingWorkflow', () => {
     expectModelPrompts();
 
     for (const change of [{ score: 1 }, { answer: 'changed' }])
-      expect(() => host.update(attempt.id, change)).toThrow();
+      await expect(host.update(attempt.id, change)).rejects.toThrow();
 
-    expect(() =>
+    await expect(
       host.learning.answerQuestion({ ...ids, answer: { type: 'open', answer: 'edited' } })
-    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    ).rejects.toThrow(expect.objectContaining({ kind: 'invalid_input' }));
   });
 });

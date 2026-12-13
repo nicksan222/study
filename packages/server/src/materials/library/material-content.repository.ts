@@ -15,23 +15,23 @@ import * as featureErrors from '../errors.ts';
 /** Persist version-owned content bodies inside the caller transaction. */
 @Injectable()
 export class MaterialContentRepository {
-  insertContent(
+  async insertContent(
     tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     content: MaterialContentInput
   ) {
     switch (content.kind) {
       case 'quiz':
-        this.insertQuiz(tx, version, content);
+        await this.insertQuiz(tx, version, content);
         break;
       case 'flashcards':
-        this.insertFlashcards(tx, version, content);
+        await this.insertFlashcards(tx, version, content);
         break;
     }
   }
 
   /** Allocate independent matching identities when persisting canonical question definitions. */
-  private insertQuiz(
+  private async insertQuiz(
     tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'quiz' }>
@@ -39,13 +39,15 @@ export class MaterialContentRepository {
     const db = tx.orm,
       id = version.id;
 
-    db.insert(s.material_quiz_versions)
+    await db
+      .insert(s.material_quiz_versions)
       .values({
         version_id: id
       })
       .run();
-    c.questions.forEach((q, i) => {
-      const row = db
+
+    for (const [i, q] of c.questions.entries()) {
+      const row = await db
         .insert(s.material_quiz_questions)
         .values({
           version_id: id,
@@ -59,7 +61,8 @@ export class MaterialContentRepository {
         .get();
 
       if (q.kind === 'ordering')
-        db.insert(s.material_quiz_ordering_items)
+        await db
+          .insert(s.material_quiz_ordering_items)
           .values(
             q.items.map((item, position) => ({
               id: quizOrderingItemIdSchema.parse(
@@ -72,36 +75,40 @@ export class MaterialContentRepository {
           )
           .run();
       else if ('referenceAnswer' in q)
-        db.insert(s.material_quiz_open_answers)
+        await db
+          .insert(s.material_quiz_open_answers)
           .values({
             question_id: row.id,
             kind: q.kind,
             reference_answer: q.referenceAnswer
           })
           .run();
-      else if (q.kind === 'true_false' || 'choices' in q)
-        (q.kind === 'true_false'
-          ? [
-              { text: 'true', isCorrect: q.isTrue },
-              { text: 'false', isCorrect: !q.isTrue }
-            ]
-          : q.choices
-        ).forEach((choice, j) =>
-          db
-            .insert(s.material_quiz_choices)
-            .values({
+      else if (q.kind === 'true_false' || 'choices' in q) {
+        const choices =
+          q.kind === 'true_false'
+            ? [
+                { text: 'true', isCorrect: q.isTrue },
+                { text: 'false', isCorrect: !q.isTrue }
+              ]
+            : q.choices;
+
+        await db
+          .insert(s.material_quiz_choices)
+          .values(
+            choices.map((choice, position) => ({
               question_id: row.id,
               question_kind: q.kind,
-              position: BigInt(j),
+              position: BigInt(position),
               text: choice.text,
               is_correct: choice.isCorrect
-            })
-            .run()
-        );
-    });
+            }))
+          )
+          .run();
+      }
+    }
   }
 
-  private insertFlashcards(
+  private async insertFlashcards(
     tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'flashcards' }>
@@ -109,18 +116,20 @@ export class MaterialContentRepository {
     const db = tx.orm,
       id = version.id;
 
-    db.insert(s.material_flashcard_versions)
+    await db
+      .insert(s.material_flashcard_versions)
       .values({
         version_id: id,
         material_id: version.material_id
       })
       .run();
-    c.cards.forEach((card, i) => {
+
+    for (const [i, card] of c.cards.entries()) {
       let cardId = card.cardId;
 
       if (cardId !== undefined) {
         if (
-          !db
+          !(await db
             .select()
             .from(s.material_card_identities)
             .where(
@@ -129,19 +138,22 @@ export class MaterialContentRepository {
                 eq(s.material_card_identities.material_id, version.material_id)
               )
             )
-            .get()
+            .get())
         )
           throw featureErrors.invalidInput('Card identity belongs to another material');
       } else
-        cardId = db
-          .insert(s.material_card_identities)
-          .values({
-            material_id: version.material_id
-          })
-          .returning()
-          .get().id;
+        cardId = (
+          await db
+            .insert(s.material_card_identities)
+            .values({
+              material_id: version.material_id
+            })
+            .returning()
+            .get()
+        ).id;
 
-      db.insert(s.material_flashcard_entries)
+      await db
+        .insert(s.material_flashcard_entries)
         .values({
           version_id: id,
           material_id: version.material_id,
@@ -151,40 +163,51 @@ export class MaterialContentRepository {
           back: card.back
         })
         .run();
-    });
+    }
   }
 
   /** Removes dependent content while retaining the version identity and its ownership guards. */
-  removeContent(tx: Transaction, id: MaterialVersionId) {
+  async removeContent(tx: Transaction, id: MaterialVersionId) {
     const db = tx.orm;
 
-    db.delete(s.material_evidence_citations)
+    await db
+      .delete(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, id))
       .run();
-    db.delete(s.material_evidence_inputs)
+    await db
+      .delete(s.material_evidence_inputs)
       .where(eq(s.material_evidence_inputs.version_id, id))
       .run();
 
-    for (const q of db
+    for (const q of await db
       .select()
       .from(s.material_quiz_questions)
       .where(eq(s.material_quiz_questions.version_id, id))
       .all()) {
-      db.delete(s.material_quiz_ordering_items)
+      await db
+        .delete(s.material_quiz_ordering_items)
         .where(eq(s.material_quiz_ordering_items.question_id, q.id))
         .run();
-      db.delete(s.material_quiz_choices).where(eq(s.material_quiz_choices.question_id, q.id)).run();
-      db.delete(s.material_quiz_open_answers)
+      await db
+        .delete(s.material_quiz_choices)
+        .where(eq(s.material_quiz_choices.question_id, q.id))
+        .run();
+      await db
+        .delete(s.material_quiz_open_answers)
         .where(eq(s.material_quiz_open_answers.question_id, q.id))
         .run();
     }
 
-    db.delete(s.material_quiz_questions).where(eq(s.material_quiz_questions.version_id, id)).run();
-    db.delete(s.material_flashcard_entries)
+    await db
+      .delete(s.material_quiz_questions)
+      .where(eq(s.material_quiz_questions.version_id, id))
+      .run();
+    await db
+      .delete(s.material_flashcard_entries)
       .where(eq(s.material_flashcard_entries.version_id, id))
       .run();
 
     for (const table of [s.material_quiz_versions, s.material_flashcard_versions])
-      db.delete(table).where(eq(table.version_id, id)).run();
+      await db.delete(table).where(eq(table.version_id, id)).run();
   }
 }

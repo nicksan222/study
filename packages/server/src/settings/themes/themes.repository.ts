@@ -13,16 +13,16 @@ const selectedTheme = and(eq(preferences.scope, 'theme'), eq(preferences.key, 's
 /** Persists the theme catalog and the selected theme preference. */
 @Injectable()
 export class ThemesRepository {
-  theme(tx: Transaction, id: string): ThemeFile {
-    const row = this.find(tx, id);
+  async theme(tx: Transaction, id: string): Promise<ThemeFile> {
+    const row = await this.find(tx, id);
 
     if (!row) throw themeNotFound();
 
     return row.definition;
   }
 
-  page(tx: Transaction, { limit, before }: ThemePageInput): ThemePage {
-    const rows = tx.orm
+  async page(tx: Transaction, { limit, before }: ThemePageInput): Promise<ThemePage> {
+    const rows = await tx.orm
       .select()
       .from(themes)
       .where(before === undefined ? undefined : gt(themes.id, before))
@@ -34,8 +34,8 @@ export class ThemesRepository {
     return { items, next: rows.length > limit ? (items.at(-1)?.id ?? null) : null };
   }
 
-  selected(tx: Transaction): string | null {
-    const row = tx.orm.select().from(preferences).where(selectedTheme).get();
+  async selected(tx: Transaction): Promise<string | null> {
+    const row = await tx.orm.select().from(preferences).where(selectedTheme).get();
 
     if (!row) return null;
 
@@ -45,10 +45,10 @@ export class ThemesRepository {
   }
 
   /** Inserts a theme, or replaces a user theme when `replace` is set; built-in themes stay. */
-  save(tx: Transaction, theme: ThemeFile, replace: boolean): ThemeFile {
+  async save(tx: Transaction, theme: ThemeFile, replace: boolean): Promise<ThemeFile> {
     const insert = tx.orm.insert(themes).values({ id: theme.id, definition: theme });
     const row = replace
-      ? insert
+      ? await insert
           .onConflictDoUpdate({
             target: themes.id,
             set: { definition: theme },
@@ -56,27 +56,27 @@ export class ThemesRepository {
           })
           .returning()
           .get()
-      : insert.onConflictDoNothing().returning().get();
+      : await insert.onConflictDoNothing().returning().get();
 
     if (!row) throw themeWriteConflict();
 
     return row.definition;
   }
 
-  delete(tx: Transaction, id: string): void {
-    const row = this.find(tx, id);
+  async delete(tx: Transaction, id: string): Promise<void> {
+    const row = await this.find(tx, id);
 
     if (!row) throw themeNotFound();
 
     if (row.builtin) throw readOnlyTheme();
 
-    tx.orm.delete(themes).where(eq(themes.id, id)).run();
+    await tx.orm.delete(themes).where(eq(themes.id, id)).run();
   }
 
-  select(tx: Transaction, id: string | null): void {
+  async select(tx: Transaction, id: string | null): Promise<void> {
     const value = JSON.stringify(id);
 
-    tx.orm
+    await tx.orm
       .insert(preferences)
       .values({ scope: 'theme', key: 'selected', value })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })
@@ -84,15 +84,13 @@ export class ThemesRepository {
   }
 
   /** Every stored theme must decode and carry the identity it is stored under. */
-  valid(tx: Transaction): boolean {
-    return tx.orm
-      .select()
-      .from(themes)
-      .all()
-      .every((row) => themeFileSchema.safeParse(row.definition).data?.id === row.id);
+  async valid(tx: Transaction): Promise<boolean> {
+    return (await tx.orm.select().from(themes).all()).every(
+      (row) => themeFileSchema.safeParse(row.definition).data?.id === row.id
+    );
   }
 
-  private find(tx: Transaction, id: string) {
+  private async find(tx: Transaction, id: string) {
     return tx.orm.select().from(themes).where(eq(themes.id, id)).get();
   }
 }

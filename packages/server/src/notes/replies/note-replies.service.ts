@@ -106,21 +106,21 @@ export class NoteRepliesService {
     private readonly settings: SettingsService
   ) {}
 
-  private message(tx: Transaction, id: MessageId) {
-    const message = this.repository.message(tx, id);
+  private async message(tx: Transaction, id: MessageId) {
+    const message = await this.repository.message(tx, id);
 
-    if (!message || noteDeleting(tx, message.noteId))
+    if (!message || (await noteDeleting(tx, message.noteId)))
       throw featureErrors.notFound('Message is unavailable');
 
     return message;
   }
 
-  private prepare(tx: Transaction, noteId: NoteId) {
-    for (const { message, version } of this.state.pendingVersions(tx, noteId)) {
+  private async prepare(tx: Transaction, noteId: NoteId) {
+    for (const { message, version } of await this.state.pendingVersions(tx, noteId)) {
       const requestId = version.generation_request_id;
 
-      if (requestId && this.canRetire(tx, requestId, message.role)) {
-        this.retire(tx, message, version);
+      if (requestId && (await this.canRetire(tx, requestId, message.role))) {
+        await this.retire(tx, message, version);
         continue;
       }
 
@@ -128,11 +128,11 @@ export class NoteRepliesService {
     }
   }
 
-  private canRetire(tx: Transaction, requestId: string, role: ChatMessage['role']) {
+  private async canRetire(tx: Transaction, requestId: string, role: ChatMessage['role']) {
     try {
-      this.snapshot(tx, { requestId });
+      await this.snapshot(tx, { requestId });
 
-      return role === 'assistant' && this.retryable(tx, requestId);
+      return role === 'assistant' && (await this.retryable(tx, requestId));
     } catch (error) {
       if (error instanceof StudyError && ['invalid_input', 'not_found'].includes(error.kind))
         return true;
@@ -141,8 +141,8 @@ export class NoteRepliesService {
     }
   }
 
-  private retryable(tx: Transaction, requestId: string): boolean {
-    const runs = this.workflows.correlatedExecutions(tx, requestId);
+  private async retryable(tx: Transaction, requestId: string): Promise<boolean> {
+    const runs = await this.workflows.correlatedExecutions(tx, requestId);
 
     return (
       runs.length > 0 &&
@@ -153,20 +153,24 @@ export class NoteRepliesService {
     );
   }
 
-  private retire(
+  private async retire(
     tx: Transaction,
     message: Parameters<ReplyStateRepository['discardPending']>[1],
     version: Parameters<ReplyStateRepository['discardPending']>[2],
     preserveShell = false
   ) {
     if (version.generation_request_id)
-      this.retirement.retire(tx, [version.generation_request_id], ['NoteGenerationRequested']);
+      await this.retirement.retire(
+        tx,
+        [version.generation_request_id],
+        ['NoteGenerationRequested']
+      );
 
-    this.state.discardPending(tx, message, version, preserveShell);
+    await this.state.discardPending(tx, message, version, preserveShell);
   }
 
-  private emit(tx: Transaction, receipt: ReplyRequest, operation: 'reply' | 'rewrite') {
-    this.outbox.emit(tx, {
+  private async emit(tx: Transaction, receipt: ReplyRequest, operation: 'reply' | 'rewrite') {
+    await this.outbox.emit(tx, {
       ...receipt,
       type: 'NoteGenerationRequested',
       eventId: crypto.randomUUID(),
@@ -178,40 +182,40 @@ export class NoteRepliesService {
     });
   }
 
-  private create(
+  private async create(
     tx: Transaction,
     input: ReplyRequestInput & { requestId: string; context?: RunSelectionContext },
     target?: ReplyGeneration & { messageId: MessageId }
   ) {
-    const snapshot = this.captures.capture(tx, input, target);
+    const snapshot = await this.captures.capture(tx, input, target);
     const receipt = replyRequestSchema.parse(snapshot);
 
-    this.emit(tx, receipt, target && target.origin !== 'answer' ? 'rewrite' : 'reply');
+    await this.emit(tx, receipt, target && target.origin !== 'answer' ? 'rewrite' : 'reply');
 
     return receipt;
   }
 
-  private replay(tx: Transaction, requestId: string) {
-    this.context.readCapturedContext(tx, requestId);
-    const { result } = this.state.replyContext(tx, requestId);
+  private async replay(tx: Transaction, requestId: string) {
+    await this.context.readCapturedContext(tx, requestId);
+    const { result } = await this.state.replyContext(tx, requestId);
 
-    assertSnapshotAttachments(tx, result, true);
+    await assertSnapshotAttachments(tx, result, true);
 
     return replyRequestSchema.parse(result);
   }
 
-  private explicit(tx: Transaction, input: ReplyRequestInput, intent: NoteContextIntent) {
-    const context = this.context.captureContext(tx, intent, crypto.randomUUID(), true);
-    const receipt = this.create(tx, { ...input, requestId: context.requestId, context });
+  private async explicit(tx: Transaction, input: ReplyRequestInput, intent: NoteContextIntent) {
+    const context = await this.context.captureContext(tx, intent, crypto.randomUUID(), true);
+    const receipt = await this.create(tx, { ...input, requestId: context.requestId, context });
     const last = context.messages.at(-1);
 
-    if (last?.role === 'user' && this.message(tx, last.messageId).format === 'text')
-      this.state.retainQuestionAnswer(tx, last.versionId, receipt, false);
+    if (last?.role === 'user' && (await this.message(tx, last.messageId)).format === 'text')
+      await this.state.retainQuestionAnswer(tx, last.versionId, receipt, false);
 
     return receipt;
   }
 
-  requestReply(tx: Transaction, input: ReplyRequestInput) {
+  async requestReply(tx: Transaction, input: ReplyRequestInput) {
     const intent = {
       noteId: input.noteId,
       threadRoot: input.threadRoot,
@@ -219,18 +223,22 @@ export class NoteRepliesService {
       instruction: input.instruction ?? '',
       preferences: input.preferences ?? {}
     };
-    const previous = this.context.findIntent(tx, intent);
+    const previous = await this.context.findIntent(tx, intent);
 
     if (previous) return this.replay(tx, previous.requestId);
 
-    this.prepare(tx, input.noteId);
+    await this.prepare(tx, input.noteId);
 
     return this.explicit(tx, input, intent);
   }
 
-  ask(tx: Transaction, input: AskInput, post: () => ChatMessage): AskResult {
+  async ask(
+    tx: Transaction,
+    input: AskInput,
+    post: () => Promise<ChatMessage>
+  ): Promise<AskResult> {
     const intent = askIntent(input);
-    const previous = this.context.findIntent(tx, intent);
+    const previous = await this.context.findIntent(tx, intent);
 
     if (previous) {
       const question = previous.messages.find((m) => m.messageId === previous.throughMessageId);
@@ -238,41 +246,41 @@ export class NoteRepliesService {
       if (question?.role !== 'user') throw featureErrors.notFound('Captured Ask is unavailable');
 
       return {
-        ...this.replay(tx, previous.requestId),
+        ...(await this.replay(tx, previous.requestId)),
         userMessageId: question.messageId,
         userVersionId: question.versionId
       };
     }
 
-    const selection = this.repository.selection(tx, input.noteId);
+    const selection = await this.repository.selection(tx, input.noteId);
 
     if (!selection) throw featureErrors.notFound('Note is unavailable');
 
     if (selection.revision !== input.expectedSelectionRevision)
       throw featureErrors.invalidInput('Note selection changed');
 
-    this.prepare(tx, input.noteId);
-    const question = post();
-    const receipt = this.explicit(tx, input, { ...intent, throughMessageId: question.id });
+    await this.prepare(tx, input.noteId);
+    const question = await post();
+    const receipt = await this.explicit(tx, input, { ...intent, throughMessageId: question.id });
 
-    this.automaticConversion(tx, question);
+    await this.automaticConversion(tx, question);
 
     return { ...receipt, userMessageId: question.id, userVersionId: question.activeVersionId! };
   }
 
-  setMessageKind(tx: Transaction, input: SetMessageKindInput) {
-    if (!this.authoring.questionVersion(tx, input))
+  async setMessageKind(tx: Transaction, input: SetMessageKindInput) {
+    if (!(await this.authoring.questionVersion(tx, input)))
       throw featureErrors.invalidInput('Question version is unavailable');
 
-    this.authoring.classifyQuestion(tx, input, 'manual');
+    await this.authoring.classifyQuestion(tx, input, 'manual');
 
-    if (input.kind === 'question') this.answerQuestion(tx, input);
+    if (input.kind === 'question') await this.answerQuestion(tx, input);
 
     return this.message(tx, input.messageId);
   }
 
-  answerQuestion(tx: Transaction, input: QuestionVersionInput) {
-    const current = this.authoring.questionVersion(tx, input);
+  async answerQuestion(tx: Transaction, input: QuestionVersionInput) {
+    const current = await this.authoring.questionVersion(tx, input);
 
     if (
       current?.row.question_kind !== 'question' ||
@@ -280,19 +288,19 @@ export class NoteRepliesService {
     )
       throw featureErrors.invalidInput('Message is not a question');
 
-    const retained = this.state.answerForVersion(tx, input.expectedActiveVersionId);
+    const retained = await this.state.answerForVersion(tx, input.expectedActiveVersionId);
 
     if (retained) {
-      const answer = this.state.replyContext(tx, retained.request_id);
+      const answer = await this.state.replyContext(tx, retained.request_id);
 
-      if (answer.version?.status === 'complete' || !this.retryable(tx, retained.request_id))
+      if (answer.version?.status === 'complete' || !(await this.retryable(tx, retained.request_id)))
         return replyRequestSchema.parse(answer.result);
 
-      if (answer.version && answer.target) this.retire(tx, answer.target, answer.version);
+      if (answer.version && answer.target) await this.retire(tx, answer.target, answer.version);
     }
 
     const requestId = crypto.randomUUID();
-    const context = this.context.captureContext(
+    const context = await this.context.captureContext(
       tx,
       {
         noteId: current.row.note_id,
@@ -305,14 +313,14 @@ export class NoteRepliesService {
       requestId,
       true
     );
-    const receipt = this.requestQuestionReply(tx, context, input);
+    const receipt = await this.requestQuestionReply(tx, context, input);
 
-    this.state.retainQuestionAnswer(tx, input.expectedActiveVersionId, receipt, true);
+    await this.state.retainQuestionAnswer(tx, input.expectedActiveVersionId, receipt, true);
 
     return receipt;
   }
 
-  private requestQuestionReply(
+  private async requestQuestionReply(
     tx: Transaction,
     context: RunSelectionContext,
     input: QuestionVersionInput
@@ -338,22 +346,25 @@ export class NoteRepliesService {
     );
   }
 
-  private retireTarget(tx: Transaction, message: ChatMessage) {
-    for (const pending of this.state.pendingVersions(tx, message.noteId, message.id))
-      this.retire(tx, pending.message, pending.version, true);
+  private async retireTarget(tx: Transaction, message: ChatMessage) {
+    for (const pending of await this.state.pendingVersions(tx, message.noteId, message.id))
+      await this.retire(tx, pending.message, pending.version, true);
   }
 
-  target(tx: Transaction, input: RewriteMessageInput | { origin: 'answer'; messageId: MessageId }) {
-    const message = this.message(tx, input.messageId);
+  async target(
+    tx: Transaction,
+    input: RewriteMessageInput | { origin: 'answer'; messageId: MessageId }
+  ) {
+    const message = await this.message(tx, input.messageId);
 
-    this.retireTarget(tx, message);
+    await this.retireTarget(tx, message);
     const requestId = crypto.randomUUID();
     const instruction = input.origin === 'answer' ? null : input.instruction?.trim() || null;
 
     if (input.origin === 'instruction' && !instruction)
       throw featureErrors.invalidInput('Invalid instruction');
 
-    const context = this.context.captureContext(
+    const context = await this.context.captureContext(
       tx,
       {
         noteId: message.noteId,
@@ -374,14 +385,14 @@ export class NoteRepliesService {
     );
   }
 
-  convert(tx: Transaction, input: ConvertMessageInput) {
-    const message = this.message(tx, input.messageId);
+  async convert(tx: Transaction, input: ConvertMessageInput) {
+    const message = await this.message(tx, input.messageId);
     const strategy = this.conversion.conversionStrategy(input.strategyId);
 
     if (!canConvertMessage(message, input.expectedActiveVersionId, strategy.supportedInputs))
       throw featureErrors.invalidInput('No convertible content');
 
-    const saved = this.state.retainedConversion(tx, input);
+    const saved = await this.state.retainedConversion(tx, input);
 
     if (saved && saved.status !== 'failed') return saved.receipt;
 
@@ -392,8 +403,8 @@ export class NoteRepliesService {
       throw featureErrors.invalidInput('Conversion target changed');
 
     if (saved) {
-      this.state.setConversionStatus(tx, saved.receipt.versionId, 'pending');
-      this.emit(tx, saved.receipt, 'rewrite');
+      await this.state.setConversionStatus(tx, saved.receipt.versionId, 'pending');
+      await this.emit(tx, saved.receipt, 'rewrite');
 
       return saved.receipt;
     }
@@ -410,12 +421,12 @@ export class NoteRepliesService {
     );
   }
 
-  automaticConversion(tx: Transaction, message: ChatMessage) {
-    const prefs = this.settings.workspacePreferencesInTransaction(tx);
+  async automaticConversion(tx: Transaction, message: ChatMessage) {
+    const prefs = await this.settings.workspacePreferencesInTransaction(tx);
 
     if (
       prefs.textConversionMode !== 'automatic' ||
-      this.repository.mode(tx, message.noteId) === NoteMode.Assistant
+      (await this.repository.mode(tx, message.noteId)) === NoteMode.Assistant
     )
       return;
 
@@ -431,7 +442,7 @@ export class NoteRepliesService {
           this.conversion.conversionStrategy(prefs.textConversionStrategy).supportedInputs
         )
       )
-        this.convert(tx, {
+        await this.convert(tx, {
           messageId: message.id,
           expectedActiveVersionId: version.id,
           strategyId: prefs.textConversionStrategy
@@ -441,8 +452,8 @@ export class NoteRepliesService {
     }
   }
 
-  replyVersion(tx: Transaction, input: ReplyVersionInput): ReplyVersion {
-    const version = this.state.versionForTarget(tx, input);
+  async replyVersion(tx: Transaction, input: ReplyVersionInput): Promise<ReplyVersion> {
+    const version = await this.state.versionForTarget(tx, input);
 
     if (!version) throw featureErrors.notFound('Message version is unavailable');
 
@@ -452,27 +463,27 @@ export class NoteRepliesService {
 
     if (!requestId) return { state: 'unavailable', requestId };
 
-    if (generationRetired(tx, requestId)) return { state: 'retired', requestId };
+    if (await generationRetired(tx, requestId)) return { state: 'retired', requestId };
 
     return this.provenance(
       tx,
       requestId,
-      this.state.requestForVersion(tx, input.versionId),
+      await this.state.requestForVersion(tx, input.versionId),
       input.noteId
     );
   }
 
-  private provenance(
+  private async provenance(
     tx: Transaction,
     requestId: string,
-    receipt: ReturnType<ReplyStateRepository['requestForVersion']>,
+    receipt: Awaited<ReturnType<ReplyStateRepository['requestForVersion']>>,
     noteId: NoteId
-  ): ReplyVersion {
+  ): Promise<ReplyVersion> {
     if (receipt?.request_id !== requestId || receipt.note_id !== noteId)
       return { state: 'unavailable', requestId };
 
     try {
-      this.replay(tx, requestId);
+      await this.replay(tx, requestId);
 
       return { state: 'available', requestId };
     } catch (error) {
@@ -483,8 +494,8 @@ export class NoteRepliesService {
     }
   }
 
-  failConversion(tx: Transaction, input: ReplyRequest): boolean {
-    const version = this.state.versionForTarget(tx, input);
+  async failConversion(tx: Transaction, input: ReplyRequest): Promise<boolean> {
+    const version = await this.state.versionForTarget(tx, input);
 
     if (
       !version ||
@@ -494,17 +505,17 @@ export class NoteRepliesService {
     )
       return false;
 
-    this.state.setConversionStatus(tx, input.versionId, 'failed');
+    await this.state.setConversionStatus(tx, input.versionId, 'failed');
 
     return true;
   }
 
-  abandonReply(tx: Transaction, input: ReplyRequest): boolean {
-    const receipt = this.state.requestById(tx, input.requestId);
+  async abandonReply(tx: Transaction, input: ReplyRequest): Promise<boolean> {
+    const receipt = await this.state.requestById(tx, input.requestId);
 
     if (receipt?.note_id !== input.noteId || receipt.version_id !== input.versionId) return false;
 
-    const { target, version, result } = this.state.replyContext(tx, input.requestId);
+    const { target, version, result } = await this.state.replyContext(tx, input.requestId);
 
     if (!version || version.status === 'complete') return false;
 
@@ -515,20 +526,20 @@ export class NoteRepliesService {
     )
       throw featureErrors.invalidInput('Invalid reply target');
 
-    this.state.discardPending(tx, target, version);
+    await this.state.discardPending(tx, target, version);
 
     return true;
   }
 
-  private assertInputs(tx: Transaction, requestId: string) {
-    const captured = this.context.findContext(tx, requestId);
+  private async assertInputs(tx: Transaction, requestId: string) {
+    const captured = await this.context.findContext(tx, requestId);
 
-    if (captured) this.context.readCapturedContext(tx, requestId);
+    if (captured) await this.context.readCapturedContext(tx, requestId);
 
-    const guard = this.state.answerForRequest(tx, requestId);
+    const guard = await this.state.answerForRequest(tx, requestId);
 
     if (guard?.question_guard) {
-      const current = this.authoring.questionVersion(tx, {
+      const current = await this.authoring.questionVersion(tx, {
         messageId: guard.answer_message_id,
         expectedActiveVersionId: guard.version_id
       });
@@ -538,23 +549,23 @@ export class NoteRepliesService {
     }
   }
 
-  snapshot(tx: Transaction, input: ReplySnapshotInput): ReplySnapshot {
-    this.assertInputs(tx, input.requestId);
+  async snapshot(tx: Transaction, input: ReplySnapshotInput): Promise<ReplySnapshot> {
+    await this.assertInputs(tx, input.requestId);
 
     return this.state.readReplySnapshot(tx, input);
   }
 
-  publish(tx: Transaction, input: PublishReplyInput) {
-    this.assertInputs(tx, input.requestId);
-    const versionId = this.publication.publish(tx, this.clock.unixSeconds(), {
+  async publish(tx: Transaction, input: PublishReplyInput) {
+    await this.assertInputs(tx, input.requestId);
+    const versionId = await this.publication.publish(tx, this.clock.unixSeconds(), {
       ...input,
-      language: this.settings.appLanguage(tx)
+      language: await this.settings.appLanguage(tx)
     });
 
-    if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
-      this.titles.scheduleAutomaticTitle(
+    if ((await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes)
+      await this.titles.scheduleAutomaticTitle(
         tx,
-        this.state.replyContext(tx, input.requestId).row.note_id
+        (await this.state.replyContext(tx, input.requestId)).row.note_id
       );
 
     return versionId;

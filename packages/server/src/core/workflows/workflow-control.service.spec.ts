@@ -84,9 +84,9 @@ class ReportingWorkflow {
   constructor(private readonly progress: AgentProgressService) {}
 
   async run(ctx: WorkflowContext): Promise<void> {
-    await ctx.step('answer', ({ attempt }) => {
+    await ctx.step('answer', async ({ attempt }) => {
       const owner = { instanceId: ctx.workflowId, step: 'answer', attempt };
-      const report = (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
+      const report = async (event: Parameters<AgentProgressService['observe']>[1]['event']) =>
         this.progress.observe(owner, {
           runId: agentRunIdSchema.parse(`${ctx.workflowId}:answer`),
           agentId: 'tutor',
@@ -94,10 +94,10 @@ class ReportingWorkflow {
           event
         });
 
-      report({ type: 'start' });
-      report({ type: 'text-delta', text: 'Hello' });
-      report({ type: 'text-delta', text: ' there' });
-      report({ type: 'complete' });
+      await report({ type: 'start' });
+      await report({ type: 'text-delta', text: 'Hello' });
+      await report({ type: 'text-delta', text: ' there' });
+      await report({ type: 'complete' });
     });
   }
 }
@@ -265,7 +265,7 @@ describe('WorkflowControlService', () => {
 
     await control.result(id);
 
-    const [run] = progress.snapshot({ executionId: executionIdSchema.parse(id) });
+    const [run] = await progress.snapshot({ executionId: executionIdSchema.parse(id) });
 
     expect(run).toMatchObject({
       runId: `${id}:answer`,
@@ -276,7 +276,7 @@ describe('WorkflowControlService', () => {
       revision: 3n,
       usage: { input: 0, output: 0, requests: 0 }
     });
-    expect(() =>
+    await expect(
       progress.observe(
         { instanceId: id, step: 'answer', attempt: 1 },
         {
@@ -286,6 +286,6 @@ describe('WorkflowControlService', () => {
           event: { type: 'text-delta', text: '!' }
         }
       )
-    ).toThrow(expect.objectContaining({ kind: 'cancelled' }));
+    ).rejects.toThrow(expect.objectContaining({ kind: 'cancelled' }));
   });
 });

@@ -13,7 +13,9 @@ import { webSite } from '../../../../test/testing/web-site.stub.ts';
 import { StudyError } from '../../../api/errors.ts';
 import { ProjectsService } from '../../../projects/projects.service.ts';
 import { SourcesService } from '../../../sources/sources.service.ts';
+import { NoteMode } from '../../entities/note-mode.entity.ts';
 import { NotesService } from '../../notes.service.ts';
+import { NoteReplyGenerationService } from '../note-reply-generation.service.ts';
 
 test('an assistant question publishes one reply and leaves readable progress', async () => {
   const model = new FakeModel();
@@ -25,7 +27,7 @@ test('an assistant question publishes one reply and leaves readable progress', a
   const notes = app.get(NotesService);
   const control = app.get(WorkflowControlService);
   const progress = app.get(AgentProgressService);
-  const chat = notes.newAssistantNote({ key: 'biology' });
+  const chat = await notes.newAssistantNote({ key: 'biology' });
   const question = 'What does mitosis produce?';
   const answer = 'Two genetically identical daughter cells.';
 
@@ -40,7 +42,7 @@ test('an assistant question publishes one reply and leaves readable progress', a
   const run = runs[0]!;
 
   await expect(control.result(run.id)).resolves.toBe(String(request.versionId));
-  expect(notes.thread({ noteId: chat.id, limit: 10 }).items).toEqual(
+  expect((await notes.thread({ noteId: chat.id, limit: 10 })).items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         id: request.messageId,
@@ -48,7 +50,7 @@ test('an assistant question publishes one reply and leaves readable progress', a
       })
     ])
   );
-  expect(progress.snapshot({ executionId: executionIdSchema.parse(run.id) })).toMatchObject([
+  expect(await progress.snapshot({ executionId: executionIdSchema.parse(run.id) })).toMatchObject([
     { status: 'completed', text: answer }
   ]);
 
@@ -68,7 +70,7 @@ test('a suspended reply retries after a committed configuration change', async (
   onTestFinished(() => app.close());
   const notes = app.get(NotesService);
   const control = app.get(WorkflowControlService);
-  const chat = notes.newAssistantNote({ key: 'configure' });
+  const chat = await notes.newAssistantNote({ key: 'configure' });
   const question = 'What stores DNA?';
   const suspended = firstValueFrom(
     app
@@ -82,13 +84,13 @@ test('a suspended reply retries after a committed configuration change', async (
   await app.get(OutboxDispatcher).dispatch();
   const { id } = await suspended;
 
-  expect(notes.message({ id: request.messageId }).versions[0]?.status).toBe('pending');
+  expect((await notes.message({ id: request.messageId })).versions[0]?.status).toBe('pending');
   model.reply('The nucleus.');
   const preferences = await app.client.settings.appSettings({});
 
   await app.client.settings.saveAppSettings({ ...preferences, zoomPercent: 110 });
   await expect(control.result(id)).resolves.toBe(String(request.versionId));
-  expect(notes.message({ id: request.messageId }).versions).toMatchObject([
+  expect((await notes.message({ id: request.messageId })).versions).toMatchObject([
     { id: request.versionId, status: 'complete', text: 'The nucleus.' }
   ]);
   const prompt = expect.stringContaining(`[User]\n${question}`);
@@ -96,24 +98,71 @@ test('a suspended reply retries after a committed configuration change', async (
   expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt, prompt]);
 });
 
+test.each(['assistant', 'conversion', 'notebook'] as const)(
+  'an asynchronously rejected %s snapshot does not start generation',
+  async (kind) => {
+    const model = new FakeModel(['Generation should not start.']);
+    await using app = await createTestApp({
+      configure: (builder) => overrideModels(builder, { smart: model, medium: model, tiny: model })
+    });
+    const notes = app.get(NotesService);
+    const mode = kind === 'assistant' ? NoteMode.Assistant : NoteMode.Notebook;
+    const note =
+      kind === 'assistant'
+        ? await notes.newAssistantNote({ key: 'verification' })
+        : await notes.create({ title: 'Cell cycle' });
+    const text = 'What does mitosis produce?';
+    let request;
+
+    if (kind === 'conversion') {
+      const posted = await notes.postMessage({ noteId: note.id, text, requestReply: false });
+
+      request = await notes.convertMessage({
+        messageId: posted.id,
+        expectedActiveVersionId: posted.activeVersionId!,
+        strategyId: 'chatgpt'
+      });
+    } else
+      request = await notes.ask({
+        noteId: note.id,
+        text,
+        expectedSelectionRevision: 0n,
+        intentKey: 'verification'
+      });
+
+    const snapshot = await notes.requireReplySnapshot(request);
+    const failure = new StudyError('cancelled', 'Reply snapshot retired');
+    const verification = Promise.reject(failure);
+
+    void verification.catch(() => {});
+    const result = await app
+      .get(NoteReplyGenerationService)
+      .generate(snapshot, mode, {}, () => verification)
+      .catch((error: unknown) => error);
+
+    expect(model.calls).toHaveLength(0);
+    expect(result).toBe(failure);
+  }
+);
+
 test('a stale settlement cannot discard a pending reply or mark a conversion failed', async () => {
   const app = await createTestApp();
 
   onTestFinished(() => app.close());
   const notes = app.get(NotesService);
-  const note = notes.create({ title: 'Cell cycle' });
-  const reply = notes.ask({
+  const note = await notes.create({ title: 'Cell cycle' });
+  const reply = await notes.ask({
     noteId: note.id,
     expectedSelectionRevision: 0n,
     text: 'What divides during mitosis?',
     intentKey: 'mitosis'
   });
-  const posted = notes.postMessage({
+  const posted = await notes.postMessage({
     noteId: note.id,
     text: 'Cell cycle\nMitosis',
     requestReply: false
   });
-  const conversion = notes.convertMessage({
+  const conversion = await notes.convertMessage({
     messageId: posted.id,
     expectedActiveVersionId: posted.activeVersionId!,
     strategyId: 'chatgpt'
@@ -126,13 +175,13 @@ test('a stale settlement cannot discard a pending reply or mark a conversion fai
   };
   const cancelled = expect.objectContaining({ kind: 'cancelled' });
 
-  expect(() => notes.abandonReply(reply, owner)).toThrow(cancelled);
-  expect(() => notes.failConversion(conversion, owner)).toThrow(cancelled);
+  await expect(notes.abandonReply(reply, owner)).rejects.toThrow(cancelled);
+  await expect(notes.failConversion(conversion, owner)).rejects.toThrow(cancelled);
 
   for (const receipt of [reply, conversion]) {
-    const version = notes
-      .message({ id: receipt.messageId })
-      .versions.find(({ id }) => id === receipt.versionId);
+    const version = (await notes.message({ id: receipt.messageId })).versions.find(
+      ({ id }) => id === receipt.versionId
+    );
 
     expect(version?.status).toBe('pending');
   }
@@ -144,14 +193,14 @@ test('a moved source wakes a reply while a different attachment is still process
   onTestFinished(() => app.close());
   const notes = app.get(NotesService);
   const sources = app.get(SourcesService);
-  const note = notes.create({ title: 'Cell cycle' });
-  const create = (name: string) =>
+  const note = await notes.create({ title: 'Cell cycle' });
+  const create = async (name: string) =>
     sources.create({
       name,
       projectId: null,
       bytes: new TextEncoder().encode(name)
     });
-  const ready = create('ready.txt');
+  const ready = await create('ready.txt');
 
   await app.get(OutboxDispatcher).dispatch();
   const control = app.get(WorkflowControlService);
@@ -166,7 +215,7 @@ test('a moved source wakes a reply while a different attachment is still process
 
     return { body: '<p>Second document</p>' };
   });
-  const pending = sources.addLink({ url: site.url.href, projectId: null });
+  const pending = await sources.addLink({ url: site.url.href, projectId: null });
   const suspended = firstValueFrom(
     app
       .get(WorkflowEvents)
@@ -176,7 +225,7 @@ test('a moved source wakes a reply while a different attachment is still process
   );
 
   try {
-    const request = notes.ask({
+    const request = await notes.ask({
       noteId: note.id,
       expectedSelectionRevision: 0n,
       text: 'Compare the two documents.',
@@ -184,16 +233,16 @@ test('a moved source wakes a reply while a different attachment is still process
       sourceIds: [ready.id, pending.id]
     });
     const pause = await suspended;
-    const project = app.get(ProjectsService).create({ name: 'Other project' });
+    const project = await app.get(ProjectsService).create({ name: 'Other project' });
 
-    sources.setSourceProject({ id: ready.id, projectId: project.id });
+    await sources.setSourceProject({ id: ready.id, projectId: project.id });
     await expect(control.result(pause.id)).rejects.toMatchObject({
       cause: { name: 'invalid_input' }
     });
-    expect(() => notes.message({ id: request.messageId })).toThrow(
+    await expect(notes.message({ id: request.messageId })).rejects.toThrow(
       expect.objectContaining({ kind: 'not_found' })
     );
-    expect(sources.currentExtraction({ id: pending.id })).toBeNull();
+    expect(await sources.currentExtraction({ id: pending.id })).toBeNull();
   } finally {
     release.resolve();
   }

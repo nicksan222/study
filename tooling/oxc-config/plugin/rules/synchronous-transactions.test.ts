@@ -10,7 +10,7 @@ import { DatabaseService } from '../core/database/database.service.ts';
 
 test.for([
   [
-    'injected database services keep transaction work synchronous',
+    'live transactions allow async callbacks and reject detached Promise chains',
     {
       'packages/server/src/notes/notes.service.ts': `${service}
 @Injectable()
@@ -27,7 +27,7 @@ class Fixture { constructor(private readonly database: DatabaseService) {}
   late() { return this.database.transaction([], async (tx) => tx.orm); } }
 `
     },
-    3
+    2
   ],
   [
     'typed parameters, aliases and named callbacks are recognized',
@@ -43,7 +43,7 @@ const opened = Database.open(':memory:');
 opened.transaction(() => new Promise((resolve) => resolve(1)));
 `
     },
-    4
+    3
   ],
   [
     'Core aliases retain injected, typed and opened database owners',
@@ -59,7 +59,7 @@ class NotesRepository {
 const opened = Database.open(':memory:');
 opened.transaction(async () => 1);`
     },
-    3
+    1
   ],
   [
     'unrelated owners and shadowed promises are ignored',
