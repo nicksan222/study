@@ -2,7 +2,7 @@ import { projectIdSchema } from '@study/server/api';
 import { sql, eq, getTableName } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 
-import { migrations } from '../../src/core/database/generated/migrations.ts';
+import migrations from '../../src/core/database/generated/migrations.json' with { type: 'json' };
 import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
 import { spawnScopedProcess } from '../testing/support/process.ts';
@@ -150,6 +150,25 @@ test('Drizzle generation bundles the migration folder exactly as the migrator re
   expect
 }) => {
   expect(migrations).toEqual(readMigrationFiles({ migrationsFolder }));
+});
+
+test('Drizzle generation preserves the migration receipts used for snapshot identity', ({
+  db,
+  expect
+}) => {
+  const files = readMigrationFiles({ migrationsFolder });
+  const receipts = db.orm.all(
+    sql`SELECT id, name, hash, created_at FROM __drizzle_migrations ORDER BY id`
+  );
+
+  expect(receipts).toEqual(
+    files.map(({ name, hash, folderMillis }, index) => ({
+      id: BigInt(index + 1),
+      name,
+      hash,
+      created_at: BigInt(folderMillis)
+    }))
+  );
 });
 
 test('Drizzle generation is stable and leaves SQL-managed FTS outside schema diffs', async ({
