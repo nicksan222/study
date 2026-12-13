@@ -40,6 +40,7 @@ import { AgentRulesSettings } from './ai/agent-rules';
 import { AnalyticsSettings } from './analytics';
 import { AppearanceStatus } from './appearance-status';
 import { DataSettings } from './data';
+import { TursoSettings } from './data/turso';
 import { GeneralSettings } from './general';
 import { IntegrationsSettings } from './integrations';
 import { InterfaceSettings, NoteAppearanceSettings } from './interface-settings';
@@ -257,7 +258,7 @@ const sections = [
     id: 'data',
     label: 'DataSettingsTitle',
     Icon: DataStorageIcon,
-    keywords: ['DataCreate', 'DataImport', 'DataPreview']
+    keywords: ['TursoSync', 'DataCreate', 'DataImport', 'DataPreview']
   },
   {
     id: 'integrations',
@@ -444,7 +445,12 @@ function SectionContent({
 }) {
   const content = {
     projects: <ProjectSettings initialProject={initialProject} onDeleted={onProjectDeleted} />,
-    data: <DataSettings />,
+    data: (
+      <>
+        <TursoSettings />
+        <DataSettings />
+      </>
+    ),
     integrations: <IntegrationsSettings />,
     appearance: <AppearanceContent model={model} search={search} />,
     general: <GeneralSettings />,
