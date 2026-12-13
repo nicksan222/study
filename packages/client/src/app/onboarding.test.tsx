@@ -1,4 +1,4 @@
-import { automaticProjectIcon } from '@study/server/api';
+import { automaticProjectIcon, StudyError } from '@study/server/api';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
@@ -17,6 +17,7 @@ function createApi() {
     signIn: vi.fn(),
     storage: vi.fn(),
     saveStorage: vi.fn(),
+    connect: vi.fn(),
     persist: vi.fn()
   };
 }
@@ -99,9 +100,11 @@ function mount(
         ? api.storage()
         : tag === 'settings.saveStorageSettings'
           ? api.saveStorage(input)
-          : tag === 'projects.create'
-            ? api.create(input)
-            : api.save(input)
+          : tag === 'settings.connectTurso'
+            ? api.connect(input)
+            : tag === 'projects.create'
+              ? api.create(input)
+              : api.save(input)
   );
 
   render(
@@ -182,7 +185,7 @@ test('the browser build asks where the library lives before the welcome and stor
   const choice = await screen.findByRole('dialog', { name: 'StorageChoiceTitle' });
 
   expect(within(choice).getByRole('radio', { name: 'StorageLocal' })).toBeChecked();
-  expect(within(choice).getByRole('radio', { name: 'StorageTurso' })).toBeDisabled();
+  expect(within(choice).queryByRole('textbox', { name: 'StorageTursoUrl' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'OnboardingWelcomeTitle' })).toBeNull();
   fireEvent.click(within(choice).getByRole('button', { name: /OnboardingNext/ }));
   expect(await within(choice).findByRole('alert')).toHaveTextContent('StorageChoiceFailed');
@@ -191,6 +194,46 @@ test('the browser build asks where the library lives before the welcome and stor
   expect(screen.queryByRole('dialog', { name: 'StorageChoiceTitle' })).toBeNull();
   expect(api.saveStorage).toHaveBeenLastCalledWith({ mode: 'local' });
   expect(api.persist).toHaveBeenCalled();
+});
+test('the browser build connects a Turso database and explains each failure', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  api.storage.mockResolvedValue({ mode: null });
+  api.connect
+    .mockRejectedValueOnce(new StudyError('invalid_input', 'Invalid Turso database URL'))
+    .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
+    .mockRejectedValueOnce(new StudyError('transient', 'Unreachable'))
+    .mockResolvedValue({});
+  mount({ rpcTestTransport, render });
+  const choice = await screen.findByRole('dialog', { name: 'StorageChoiceTitle' });
+
+  fireEvent.click(within(choice).getByRole('radio', { name: 'StorageTurso' }));
+  expect(within(choice).getByRole('radio', { name: 'StorageTurso' })).toBeChecked();
+  fireEvent.change(within(choice).getByRole('textbox', { name: 'StorageTursoUrl' }), {
+    target: { value: 'libsql://study-org.turso.io' }
+  });
+  const token = within(choice).getByLabelText('StorageTursoToken');
+
+  expect(token).toHaveAttribute('type', 'password');
+  fireEvent.change(token, { target: { value: 'secret' } });
+
+  for (const message of [
+    'StorageTursoInvalid',
+    'StorageTursoRejected',
+    'StorageTursoUnreachable'
+  ]) {
+    fireEvent.keyDown(token, { key: 'Enter' });
+    await waitFor(() => expect(within(choice).getByRole('alert')).toHaveTextContent(message));
+  }
+
+  fireEvent.click(within(choice).getByRole('button', { name: /OnboardingNext/ }));
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  expect(api.connect).toHaveBeenLastCalledWith({
+    url: 'libsql://study-org.turso.io',
+    token: 'secret'
+  });
+  expect(api.saveStorage).not.toHaveBeenCalled();
 });
 test('a chosen library location goes straight to the welcome', async ({ expect }) => {
   vi.stubEnv('MODE', 'worker');

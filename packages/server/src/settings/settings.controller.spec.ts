@@ -100,3 +100,90 @@ describe('SettingsController over oRPC', () => {
     expect((await client.settings.appSettings({})).zoomPercent).toBe(100);
   });
 });
+
+describe('connecting a Turso database over oRPC', () => {
+  const token = 'fixture-turso-token';
+  const pipeline = {
+    requests: [{ type: 'execute', stmt: { sql: 'SELECT 1' } }, { type: 'close' }]
+  };
+
+  test('verifies the credentials before saving and keeps the token out of reads and exports', async () => {
+    const requests: unknown[] = [];
+    await using turso = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (request) => {
+        const authorization = request.headers.get('authorization');
+
+        requests.push({
+          path: new URL(request.url).pathname,
+          authorization,
+          body: await request.json()
+        });
+
+        if (authorization === 'Bearer unavailable') return new Response(null, { status: 503 });
+
+        return authorization === `Bearer ${token}`
+          ? Response.json({ baton: null, results: [{ type: 'ok' }, { type: 'ok' }] })
+          : new Response(null, { status: 401 });
+      }
+    });
+    await using app = await createTestApp();
+    const { client } = app;
+    const url = turso.url.href;
+    const tokenRows = () =>
+      app
+        .get(DatabaseService)
+        .read((tx) => tx.orm.all(sql`SELECT 1 FROM preferences WHERE value LIKE ${`%${token}%`}`))
+        .length;
+
+    for (const [input, kind] of [
+      [{ url, token: 'rejected' }, 'auth'],
+      [{ url, token: 'unavailable' }, 'transient'],
+      [{ url: 'http://127.0.0.1:1', token }, 'transient'],
+      [{ url: 'http://db.example.com', token }, 'invalid_input'],
+      [{ url: 'ftp://db.example.com', token }, 'invalid_input'],
+      [{ url, token: ' ' }, 'invalid_input']
+    ] as const)
+      await expect(client.settings.connectTurso(input)).rejects.toMatchObject({ kind });
+
+    expect(await client.settings.storageSettings({})).toStrictEqual({ mode: null });
+    expect(tokenRows()).toBe(0);
+
+    await client.settings.connectTurso({ url, token });
+
+    expect(requests.at(-1)).toStrictEqual({
+      path: '/v2/pipeline',
+      authorization: `Bearer ${token}`,
+      body: pipeline
+    });
+    expect(await client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url: turso.url.origin
+    });
+    expect(tokenRows()).toBe(1);
+    const library = await client.system.exportLibrary({});
+
+    expect(new TextDecoder().decode(library)).not.toContain(token);
+    expect(tokenRows()).toBe(1);
+  });
+
+  test('a libsql URL is verified over HTTPS on its host', async () => {
+    const requests: string[] = [];
+    await using app = await createTestApp({
+      fetch: async (input, init) => {
+        requests.push(`${init?.method} ${String(input)}`);
+
+        return Response.json({ results: [{ type: 'ok' }] });
+      }
+    });
+
+    await app.client.settings.connectTurso({ url: 'libsql://study-org.turso.io', token });
+
+    expect(requests).toStrictEqual(['POST https://study-org.turso.io/v2/pipeline']);
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url: 'https://study-org.turso.io'
+    });
+  });
+});

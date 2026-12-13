@@ -50,6 +50,7 @@
   display: grid;
   align-items: start;
   align-content: start;
+  gap: 1rem;
   min-height: 0;
   padding: 0.875rem 0 0;
 }

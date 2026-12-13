@@ -770,7 +770,18 @@ export const english = Object.freeze({
   StorageLocalHelp:
     'Stored in this browser only and works offline. Clearing this site’s data deletes it, so export a library file to keep a copy.',
   StorageTurso: 'Sync with Turso',
-  StorageTursoUnavailable: 'Not available yet.',
+  StorageTursoHelp:
+    'Connect your own Turso database. Your library stays on this device until syncing arrives in an update.',
+  StorageTursoUrl: 'Database URL',
+  StorageTursoToken: 'Auth token',
+  StorageTursoInvalid:
+    'Check the database URL and token. The URL starts with libsql:// or https://.',
+  StorageTursoRejected:
+    'Turso rejected this token. Create a new token for this database and try again.',
+  StorageTursoUnreachable:
+    'Could not reach the database. Check the URL and your connection, then try again.',
+  StorageTursoSyncPending:
+    'Syncing isn’t available yet, so your library stays on this device only.',
   StorageChoiceFailed: 'Your choice could not be saved. Try again.',
   StorageModeTitle: 'Library location',
   DataExportTitle: 'Library file',

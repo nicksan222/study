@@ -112,7 +112,7 @@ test('the web client runs on the server worker and keeps its data across a reloa
   await page.goto(url);
   const storage = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
 
-  await expect(storage.getByRole('radio', { name: copy.StorageTurso })).toBeDisabled();
+  await expect(storage.getByRole('radio', { name: copy.StorageTurso })).toBeEnabled();
   await onboard(page, 'Worker sentinel');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -256,6 +256,68 @@ test('the worker build exports the library as a SQLite file holding its data', a
 
   expect(library.integrity).toEqual(['ok']);
   expect(library.projects).toContain('Exported sentinel');
+});
+
+/** A Turso endpoint on another origin that accepts one token and answers the CORS preflight. */
+function serveFakeTurso(resources: BrowserFixtures['resources'], token: string) {
+  const cors = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-methods': 'POST'
+  };
+  const requests: string[] = [];
+  const fake = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request) {
+      requests.push(`${request.method} ${new URL(request.url).pathname}`);
+
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+
+      if (request.headers.get('authorization') !== `Bearer ${token}`)
+        return new Response(null, { status: 401, headers: cors });
+
+      return Response.json({ baton: null, results: [{ type: 'ok' }] }, { headers: cors });
+    }
+  });
+
+  resources.defer(() => fake.stop(true));
+
+  return { origin: fake.url.origin, requests };
+}
+
+test('the worker build connects a Turso database from its cross-origin isolated page', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = serveFakeTurso(resources, 'fixture-turso-token');
+
+  await page.goto(url);
+  const step = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
+
+  await step.getByRole('radio', { name: copy.StorageTurso, exact: true }).click();
+  await step.getByRole('textbox', { name: copy.StorageTursoUrl }).fill(turso.origin);
+  const token = step.getByLabel(copy.StorageTursoToken);
+
+  await token.fill('wrong-token');
+  await token.press('Enter');
+  await expect(step.getByRole('alert')).toHaveText(copy.StorageTursoRejected);
+  await token.fill('fixture-turso-token');
+  await step.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
+  await page
+    .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
+    .getByRole('button', { name: copy.OnboardingSkip, exact: true })
+    .click();
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+  expect(turso.requests).toContain('POST /v2/pipeline');
+  const location = (await openDataSettings(page)).getByRole('group', {
+    name: copy.StorageModeTitle
+  });
+
+  await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
+  await expect(location).toContainText(copy.StorageTursoSyncPending);
 });
 
 /** Expects `kept` among the subjects and `replaced` gone. */

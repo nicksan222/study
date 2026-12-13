@@ -40,3 +40,7 @@ export function readOnlyTheme() {
     description: 'themes.read_only' satisfies ThemeFailure['reason']
   });
 }
+
+export function credentialsRejected(message: string, options?: StudyErrorOptions) {
+  return new StudyError('auth', message, options);
+}

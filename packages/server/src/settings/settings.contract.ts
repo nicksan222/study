@@ -4,7 +4,7 @@ import { allDependencies, mutation, query } from '../api/protocol.ts';
 import { usageQuerySchema } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
-import { saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
+import { connectTursoSchema, saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
 import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema } from './entities/agent-rules.entity.ts';
 import { appSettingsSchema } from './entities/app-settings.entity.ts';
@@ -60,5 +60,6 @@ export const settingsContract = {
   saveLlmSettings: mutation(llmSettingsSchema, saved, writes),
   saveReviewSettings: mutation(reviewSettingsSchema, saved, writes),
   storageSettings: query(empty, storageSettingsSchema, reads),
-  saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes)
+  saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes),
+  connectTurso: mutation(connectTursoSchema, saved, writes)
 };

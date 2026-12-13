@@ -4,15 +4,18 @@ import type { z } from 'zod';
 
 import { AdmissionService } from '#core/ai';
 import type { AiPreferences } from '#core/ai';
+import { BackupParticipant } from '#core/backups/backup-participant.decorator';
+import type { BackupHooks } from '#core/backups/backup-participant.decorator';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
+import { HttpFetch } from '#core/http/http-fetch.service';
 import { UsageService } from '#core/observability/usage.service';
 
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
-import { saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
-import type { SaveStorageSettings } from './dto/save-storage-settings.dto.ts';
+import { connectTursoSchema, saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
+import type { ConnectTurso, SaveStorageSettings } from './dto/save-storage-settings.dto.ts';
 import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema, defaultAgentRules } from './entities/agent-rules.entity.ts';
@@ -51,6 +54,7 @@ import { SettingsRepository } from './settings.repository.ts';
 import type { PreferenceScope } from './settings.repository.types.ts';
 import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
+import { tursoOrigin, verifyTursoDatabase } from './support/turso-database.ts';
 
 const changes = ['settings'] as const;
 
@@ -72,13 +76,15 @@ function appSettingsFrom(values: Record<string, unknown>): AppSettings {
 
 /** Reads and applies workspace and application preferences. */
 @Injectable()
-export class SettingsService implements AiPreferences, OnApplicationBootstrap {
+@BackupParticipant()
+export class SettingsService implements AiPreferences, BackupHooks, OnApplicationBootstrap {
   constructor(
     private readonly database: DatabaseService,
     private readonly repository: SettingsRepository,
     private readonly admission: AdmissionService,
     private readonly usageReports: UsageService,
-    private readonly models: ModelSettingsService
+    private readonly models: ModelSettingsService,
+    private readonly http: HttpFetch
   ) {}
 
   onApplicationBootstrap(): void {
@@ -224,6 +230,28 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     const value = parseSetting(saveStorageSettingsSchema, input, 'Invalid settings');
 
     return this.write((tx) => this.repository.replace(tx, 'storage', value));
+  }
+
+  /** Saves a Turso database only after its credentials answered a query; the token stays private. */
+  async connectTurso(input: ConnectTurso): Promise<Saved> {
+    const { url, token } = parseSetting(connectTursoSchema, input, 'Invalid Turso connection');
+    const origin = tursoOrigin(url);
+
+    await verifyTursoDatabase(this.http.fetch, origin, token);
+
+    return this.write((tx) => {
+      this.repository.replace(tx, 'storage', { mode: 'turso', url: origin });
+      this.repository.replace(tx, 'private.turso', { token });
+    });
+  }
+
+  validateBackup(tx: Transaction): boolean {
+    return Object.keys(this.repository.preference(tx, 'private.turso')).length === 0;
+  }
+
+  /** A library file never carries the Turso token; the database URL is not a secret. */
+  sanitizeBackup(tx: Transaction): void {
+    this.repository.replace(tx, 'private.turso', {});
   }
 
   language(): Promise<Language> {

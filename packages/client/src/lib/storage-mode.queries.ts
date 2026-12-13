@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { hostCapabilities, requestPersistentStorage } from '#client/lib/host.ts';
 
 /** The saved library location; only builds that keep the library in the browser read it. */
@@ -13,21 +13,35 @@ export function useStorageMode() {
   );
 }
 
+function tursoFailure(error: unknown) {
+  const { kind } = toStudyError(error);
+
+  if (kind === 'invalid_input') return 'StorageTursoInvalid' as const;
+
+  return kind === 'auth' ? ('StorageTursoRejected' as const) : ('StorageTursoUnreachable' as const);
+}
+
 /** First-run library location: asked once in the browser build, settled everywhere else. */
 export function useStorageChoice() {
   const enabled = hostCapabilities().storageChoice;
   const storage = useStorageMode();
   const save = useMutation(orpc.settings.saveStorageSettings.mutationOptions());
-  const mode = save.isSuccess ? 'local' : storage.data?.mode;
+  const connect = useMutation(orpc.settings.connectTurso.mutationOptions());
+  const mode = save.isSuccess ? 'local' : connect.isSuccess ? 'turso' : storage.data?.mode;
 
   return {
     ask: enabled && mode === null,
     chosen: !enabled || Boolean(mode),
-    pending: save.isPending,
-    failed: save.isError,
+    pending: save.isPending || connect.isPending,
+    localFailed: save.isError,
+    tursoFailure: connect.isError ? tursoFailure(connect.error) : undefined,
     chooseLocal: () => {
       requestPersistentStorage();
       save.mutate({ mode: 'local' });
+    },
+    connectTurso: (input: { url: string; token: string }) => {
+      requestPersistentStorage();
+      connect.mutate(input);
     }
   };
 }

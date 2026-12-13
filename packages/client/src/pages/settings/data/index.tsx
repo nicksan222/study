@@ -67,12 +67,23 @@ export function DataSettings() {
 /** Where the browser build keeps the library, as chosen on first run. */
 function LibraryLocation() {
   const { t } = useI18n();
-  const storage = useStorageMode();
+  const storage = useStorageMode().data;
+
+  if (storage?.mode === 'turso')
+    return (
+      <Settings.Group>
+        <Settings.Row title={t('StorageModeTitle')} description={t('StorageTursoSyncPending')}>
+          <span>
+            {t('StorageTurso')} · {new URL(storage.url).host}
+          </span>
+        </Settings.Row>
+      </Settings.Group>
+    );
 
   return (
     <Settings.Group>
       <Settings.Row title={t('StorageModeTitle')} description={t('StorageLocalHelp')}>
-        {storage.data?.mode === 'local' && <span>{t('StorageLocal')}</span>}
+        {storage?.mode === 'local' && <span>{t('StorageLocal')}</span>}
       </Settings.Row>
     </Settings.Group>
   );

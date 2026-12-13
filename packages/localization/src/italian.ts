@@ -793,7 +793,18 @@ export const italian = Object.freeze({
   StorageLocalHelp:
     'Salvata solo in questo browser e disponibile anche offline. Cancellare i dati di questo sito la elimina: esporta un file della libreria per conservarne una copia.',
   StorageTurso: 'Sincronizza con Turso',
-  StorageTursoUnavailable: 'Non ancora disponibile.',
+  StorageTursoHelp:
+    'Collega il tuo database Turso. La libreria resta su questo dispositivo finché la sincronizzazione non arriverà con un aggiornamento.',
+  StorageTursoUrl: 'URL del database',
+  StorageTursoToken: 'Token di autenticazione',
+  StorageTursoInvalid:
+    'Controlla l’URL del database e il token. L’URL inizia con libsql:// o https://.',
+  StorageTursoRejected:
+    'Turso ha rifiutato questo token. Crea un nuovo token per questo database e riprova.',
+  StorageTursoUnreachable:
+    'Impossibile raggiungere il database. Controlla l’URL e la connessione, poi riprova.',
+  StorageTursoSyncPending:
+    'La sincronizzazione non è ancora disponibile, quindi la libreria resta solo su questo dispositivo.',
   StorageChoiceFailed: 'Non è stato possibile salvare la scelta. Riprova.',
   StorageModeTitle: 'Posizione della libreria',
   DataExportTitle: 'File della libreria',

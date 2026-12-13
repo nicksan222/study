@@ -25,4 +25,5 @@ export type PreferenceScope =
   | 'llm'
   | 'material'
   | 'review'
-  | 'storage';
+  | 'storage'
+  | 'private.turso';

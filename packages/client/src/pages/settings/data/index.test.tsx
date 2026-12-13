@@ -15,6 +15,8 @@ let backupQueries: typeof BackupQueriesModule;
 
 const navigate = vi.fn((_options: object) => Promise.resolve());
 
+let storageMode: object = { mode: 'local' };
+
 test.beforeEach(async ({ moduleMocks }) => {
   navigate.mockClear();
   moduleMocks.use(
@@ -40,7 +42,7 @@ test.beforeEach(async ({ moduleMocks }) => {
   );
   moduleMocks.use(
     vi.doMock('#client/lib/storage-mode.queries.ts', () => ({
-      useStorageMode: () => ({ data: { mode: 'local' } })
+      useStorageMode: () => ({ data: storageMode })
     }))
   );
   ({ DataSettings } = await import('./index'));
@@ -131,6 +133,18 @@ test('explains unavailable backups without reading backup state', ({ expect }) =
   expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
   expect(screen.getByRole('group', { name: 'StorageModeTitle' })).toHaveTextContent('StorageLocal');
   expect(backupQueries.useDataSettings).not.toHaveBeenCalled();
+});
+
+test('names the connected Turso host and says syncing has not started', ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  render(<DataSettings />);
+  const row = screen.getByRole('group', { name: 'StorageModeTitle' });
+
+  expect(row).toHaveTextContent('StorageTurso');
+  expect(row).toHaveTextContent('study-org.turso.io');
+  expect(row).toHaveTextContent('StorageTursoSyncPending');
+  storageMode = { mode: 'local' };
 });
 
 test('reports a failed library export where backups are unavailable', async ({ expect }) => {
