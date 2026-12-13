@@ -6,7 +6,7 @@ import {
   testPolicy
 } from '@study/server/testing/support';
 import type { Page, Worker } from 'playwright';
-import { preview } from 'vite-plus';
+import { createServer, preview } from 'vite-plus';
 
 import { materialFormats } from '../fixtures/material-formats.ts';
 import { test } from './index.ts';
@@ -49,6 +49,33 @@ async function serveWorkerClient(
 
   resources.manage(web);
   const address = web.httpServer.address();
+
+  if (!address || typeof address === 'string') throw new Error('Vite did not open a TCP port');
+
+  return `http://127.0.0.1:${address.port}/notes`;
+}
+
+/** Serves the client from the Vite dev server in worker mode, without a Study HTTP server. */
+async function serveWorkerDevClient(resources: BrowserFixtures['resources']): Promise<string> {
+  // Playwright workers here run with NODE_ENV=production, which a dev server would also apply to
+  // its dependencies; `vp dev` resolves its development default when NODE_ENV is unset.
+  const nodeEnv = process.env.NODE_ENV;
+
+  resources.defer(() => {
+    if (nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = nodeEnv;
+  });
+  delete process.env.NODE_ENV;
+  const web = resources.manage(
+    await createServer({
+      configFile,
+      mode: 'worker',
+      server: { host: '127.0.0.1', port: 0, strictPort: false }
+    })
+  );
+
+  await web.listen();
+  const address = web.httpServer?.address();
 
   if (!address || typeof address === 'string') throw new Error('Vite did not open a TCP port');
 
@@ -192,6 +219,19 @@ test('the web client runs on the server worker and keeps its data across a reloa
   await expectSubject(page, 'Worker sentinel', expect);
   await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
   await expect(storage).toHaveCount(0);
+  expect(httpCalls).toEqual([]);
+});
+
+test('the dev server runs the client on the server worker', async ({ page, resources, expect }) => {
+  const url = await serveWorkerDevClient(resources);
+  const httpCalls: string[] = [];
+
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/rpc')) httpCalls.push(request.url());
+  });
+  await page.goto(url);
+  await onboard(page, 'Dev worker sentinel');
+  await expectSubject(page, 'Dev worker sentinel', expect);
   expect(httpCalls).toEqual([]);
 });
 
