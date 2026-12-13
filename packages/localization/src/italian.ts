@@ -803,8 +803,8 @@ export const italian = Object.freeze({
     'Turso ha rifiutato questo token. Crea un nuovo token per questo database e riprova.',
   StorageTursoUnreachable:
     'Impossibile raggiungere il database. Controlla l’URL e la connessione, poi riprova.',
-  StorageTursoUploadHelp:
-    'La libreria si trova su questo dispositivo. Per ora i caricamenti sono manuali; l’apertura su un altro dispositivo arriverà con un aggiornamento.',
+  StorageTursoSyncHelp:
+    'La libreria si trova su questo dispositivo. Per ora caricamenti e download sono manuali; la sincronizzazione automatica arriverà con un aggiornamento.',
   StorageTursoUploadTitle: 'Carica su Turso',
   StorageTursoUploadDescription:
     'Invia una copia di questa libreria al database, sostituendo il caricamento precedente. Le credenziali dell’account sono escluse.',
@@ -814,6 +814,18 @@ export const italian = Object.freeze({
     'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per continuare a caricare.',
   StorageTursoUploadFailed:
     'Il caricamento non è stato completato e quelli precedenti restano invariati. Controlla la connessione e riprova.',
+  StorageTursoDownloadTitle: 'Scarica da Turso',
+  StorageTursoDownloadDescription:
+    'Sostituisci questa libreria con l’ultimo caricamento sul database, ad esempio quello fatto da un altro dispositivo.',
+  StorageTursoDownloadNow: 'Scarica ora',
+  StorageTursoDownloadWarning:
+    'Tutto ciò che si trova in questo browser verrà sostituito dalla libreria caricata per ultima sul database Turso. La libreria attuale non potrà essere recuperata, quindi caricala o esportala prima se vuoi conservarla. Questo browser resta collegato al database, ma dovrai inserire di nuovo le credenziali degli account e accedere di nuovo.',
+  StorageTursoDownloadEmpty:
+    'Su questo database non è ancora stato caricato nulla. Carica prima la libreria dal dispositivo che la contiene.',
+  StorageTursoDownloadRejected:
+    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per poter scaricare.',
+  StorageTursoDownloadFailed:
+    'Il download non è stato completato e questa libreria è invariata. Controlla la connessione e riprova.',
   StorageChoiceFailed: 'Non è stato possibile salvare la scelta. Riprova.',
   StorageModeTitle: 'Posizione della libreria',
   DataExportTitle: 'File della libreria',

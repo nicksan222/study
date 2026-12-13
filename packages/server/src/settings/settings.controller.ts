@@ -139,4 +139,8 @@ export class SettingsController implements ContractImplementation<'settings'> {
   uploadToTurso() {
     return this.settings.uploadToTurso();
   }
+
+  downloadFromTurso() {
+    return this.settings.downloadFromTurso();
+  }
 }

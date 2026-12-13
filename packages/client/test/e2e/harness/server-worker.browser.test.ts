@@ -59,9 +59,9 @@ async function chooseThisDevice(page: Page): Promise<void> {
   await step.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
 }
 
-/** Keeps the library on this device, then completes onboarding with one subject. */
-async function onboard(page: Page, subject: string): Promise<void> {
-  await chooseThisDevice(page);
+/** Chooses where the library lives (this device by default), then completes onboarding with one subject. */
+async function onboard(page: Page, subject: string, choose = chooseThisDevice): Promise<void> {
+  await choose(page);
 
   for (const name of [copy.OnboardingWelcomeTitle, copy.GeneralSettingsLanguage, copy.ColorScheme])
     await page
@@ -311,7 +311,7 @@ test('the worker build connects a Turso database from its cross-origin isolated 
   });
 
   await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
-  await expect(location).toContainText(copy.StorageTursoUploadHelp);
+  await expect(location).toContainText(copy.StorageTursoSyncHelp);
   await page
     .getByRole('group', { name: copy.StorageTursoUploadTitle, exact: true })
     .getByRole('button', { name: copy.StorageTursoUploadNow, exact: true })
@@ -328,6 +328,85 @@ test('the worker build connects a Turso database from its cross-origin isolated 
   const library = await readDatabaseImage(bytes);
 
   expect(library.integrity).toEqual(['ok']);
+});
+
+/** Connects the fake Turso database at the first-run storage step. */
+function connectTurso(origin: string) {
+  return async (page: Page) => {
+    const step = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
+
+    await step.getByRole('radio', { name: copy.StorageTurso, exact: true }).click();
+    await step.getByRole('textbox', { name: copy.StorageTursoUrl }).fill(origin);
+    await step.getByLabel(copy.StorageTursoToken).fill('fixture-turso-token');
+    await step.getByRole('button', { name: copy.OnboardingNext, exact: true }).click();
+  };
+}
+
+/** Uploads from Settings › Data and waits for the new snapshot to become current. */
+async function uploadNow(
+  page: Page,
+  turso: Awaited<ReturnType<typeof serveFakeTurso>>,
+  expect: BrowserFixtures['expect']
+) {
+  const before = turso.snapshot()?.revision;
+
+  await page
+    .getByRole('group', { name: copy.StorageTursoUploadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoUploadNow, exact: true })
+    .click();
+  await expect.poll(() => turso.snapshot()?.revision).not.toBe(before);
+  await expect(page.getByText(copy.StorageTursoUploadFailed)).toHaveCount(0);
+}
+
+test('a second browser downloads the uploaded library and stays connected', async ({
+  browser,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
+
+  await page.goto(url);
+  await onboard(page, 'Uploaded subject', connectTurso(turso.origin));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openDataSettings(page);
+  await uploadNow(page, turso, expect);
+  const uploaded = turso.snapshot()?.revision;
+
+  // A separate context has its own origin storage, like another device.
+  await using other = await browser.newContext();
+  const second = await other.newPage();
+
+  await second.goto(url);
+  await connectTurso(turso.origin)(second);
+  await second
+    .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
+    .getByRole('button', { name: copy.OnboardingSkip, exact: true })
+    .click();
+  await openDataSettings(second);
+  await second
+    .getByRole('group', { name: copy.StorageTursoDownloadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoDownloadNow, exact: true })
+    .click();
+  const confirm = second.getByRole('alertdialog', { name: copy.DataImportLibraryTitle });
+  const reloaded = second.waitForEvent('load');
+
+  await confirm.getByRole('textbox').fill(copy.DataImportLibraryConfirmationWord);
+  await confirm.getByRole('button', { name: copy.StorageTursoDownloadNow, exact: true }).click();
+  await reloaded;
+  await expectSubject(second, 'Uploaded subject', expect);
+  expect(turso.snapshot()?.revision).toBe(uploaded);
+
+  const location = (await openDataSettings(second)).getByRole('group', {
+    name: copy.StorageModeTitle
+  });
+
+  await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
+  await expect(
+    second.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
+  ).toBeVisible();
+  await uploadNow(second, turso, expect);
 });
 
 /** Expects `kept` among the subjects and `replaced` gone. */

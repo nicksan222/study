@@ -62,5 +62,7 @@ export const settingsContract = {
   storageSettings: query(empty, storageSettingsSchema, reads),
   saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes),
   connectTurso: mutation(connectTursoSchema, saved, writes),
-  uploadToTurso: mutation(empty, tursoUploadSchema, writes)
+  uploadToTurso: mutation(empty, tursoUploadSchema, writes),
+  /** Stages the uploaded library for the next start; the caller reloads to run on it. */
+  downloadFromTurso: mutation(empty, z.void(), { changes: 'external' })
 };

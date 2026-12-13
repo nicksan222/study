@@ -6,12 +6,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { DatabaseService } from '#core/database/database.service';
 import { sql } from '#core/database/index';
+import type { Fetch } from '#core/http/http-fetch.service';
 import { UsageService } from '#core/observability/usage.service';
 import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { SettingsController } from './settings.controller.ts';
+import { downloadTursoSnapshot } from './support/turso-snapshot.ts';
 
 describe('SettingsController', () => {
   let module: TestingModule;
@@ -291,5 +293,166 @@ describe('uploading the library to a Turso database over oRPC', () => {
     await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
     await app.client.settings.saveStorageSettings({ mode: 'local' });
     await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
+  });
+});
+
+describe('downloading the library from a Turso database over oRPC', () => {
+  const token = 'fixture-turso-token';
+  const url = 'https://study-org.turso.io';
+
+  /** Device A uploads a library with a sentinel subject to a fake Turso database. */
+  async function uploadedRemote() {
+    const turso = await createFakeTurso(token);
+    await using first = await createTestApp({
+      fetch: (input, init) => turso.handle(new Request(input, init))
+    });
+
+    await first.client.settings.connectTurso({ url, token });
+    await first.client.projects.create({ name: 'Uploaded sentinel' });
+    first
+      .get(DatabaseService)
+      .transaction([], (tx) =>
+        tx.orm.run(
+          sql`INSERT INTO preferences (scope, key, value) VALUES ('padding', 'fill', json_quote(hex(randomblob(400000))))`
+        )
+      );
+
+    return { turso, upload: await first.client.settings.uploadToTurso({}) };
+  }
+
+  /** Device B, connected to the same database, with a library of its own. */
+  async function secondDevice(turso: Awaited<ReturnType<typeof createFakeTurso>>, fetch?: Fetch) {
+    const app = await createTestApp({
+      fetch: fetch ?? ((input, init) => turso.handle(new Request(input, init)))
+    });
+
+    await app.client.settings.connectTurso({ url, token });
+    await app.client.projects.create({ name: 'Replaced sentinel' });
+
+    return app;
+  }
+
+  const subjects = async (app: TestApp) =>
+    (await app.client.projects.list({ limit: 10 })).items.map((project) => project.name);
+
+  /** This device still holds its own library and connection, with nothing staged. */
+  async function unchanged(app: TestApp) {
+    expect(await subjects(app)).toEqual(['Replaced sentinel']);
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({ mode: 'turso', url });
+  }
+
+  test('downloads the uploaded library intact, with the revision this device records', async () => {
+    const { turso, upload } = await uploadedRemote();
+    const fetch: Fetch = (input, init) => turso.handle(new Request(input, init));
+    const downloaded = await downloadTursoSnapshot({ fetch, origin: url, token });
+
+    expect(downloaded.upload).toStrictEqual(upload);
+    expect(downloaded.image).toStrictEqual(turso.snapshot()?.image);
+    expect(await readDatabaseImage(downloaded.image)).toStrictEqual({
+      integrity: ['ok'],
+      projects: ['Uploaded sentinel']
+    });
+  });
+
+  test('a host that cannot stage a library fails as unsupported and keeps its own', async () => {
+    const { turso } = await uploadedRemote();
+    await using second = await secondDevice(turso);
+
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'unsupported'
+    });
+    await unchanged(second);
+  });
+
+  test('a database without an uploaded library fails as not found', async () => {
+    const turso = await createFakeTurso(token);
+    await using second = await secondDevice(turso);
+
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    // The tables of an upload that stopped before its snapshot was recorded.
+    turso.run(
+      'CREATE TABLE study_snapshot (id INTEGER PRIMARY KEY, revision TEXT, bytes INTEGER, sha256 TEXT, chunks INTEGER, created_at_ms INTEGER)'
+    );
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'not_found'
+    });
+    await unchanged(second);
+  });
+
+  test.each([
+    ['a different checksum', `UPDATE study_snapshot SET sha256 = '${'0'.repeat(64)}'`],
+    ['a different size', 'UPDATE study_snapshot SET bytes = bytes + 1']
+  ])('a snapshot with %s fails as invalid and stages nothing', async (_case, change) => {
+    const { turso } = await uploadedRemote();
+    await using second = await secondDevice(turso);
+
+    turso.run(change);
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    await unchanged(second);
+  });
+
+  test('a snapshot larger than a library may be is refused before any chunk is read', async () => {
+    const { turso } = await uploadedRemote();
+    await using second = await secondDevice(turso);
+
+    turso.run(`UPDATE study_snapshot SET bytes = ${64 * 1024 * 1024 + 1}`);
+    const before = turso.pipelines;
+
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+    // The existence check and the snapshot row, but no chunk.
+    expect(turso.pipelines - before).toBe(2);
+    await unchanged(second);
+  });
+
+  test('a new upload that replaces the chunks mid-download fails as transient', async () => {
+    const { turso } = await uploadedRemote();
+    let chunkReads = 0;
+    await using second = await secondDevice(turso, async (input, init) => {
+      const response = await turso.handle(new Request(input, init));
+
+      // Another device's upload completes and removes this revision after the first chunk.
+      if (String(init?.body).includes('FROM study_snapshot_chunk') && ++chunkReads === 1) {
+        turso.run(`UPDATE study_snapshot SET revision = '${crypto.randomUUID()}'`);
+        turso.run('DELETE FROM study_snapshot_chunk');
+      }
+
+      return response;
+    });
+
+    await expect(second.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'transient'
+    });
+    expect(chunkReads).toBe(2);
+    await unchanged(second);
+  });
+
+  test('a rejected token fails as auth without naming the token', async () => {
+    const { turso } = await uploadedRemote();
+    let remote = turso;
+    await using second = await secondDevice(turso, (input, init) =>
+      remote.handle(new Request(input, init))
+    );
+
+    remote = await createFakeTurso('rotated-token');
+    const failure = await second.client.settings.downloadFromTurso({}).catch((error) => error);
+
+    expect(failure).toMatchObject({ kind: 'auth' });
+    expect(JSON.stringify(failure)).not.toContain(token);
+  });
+
+  test('a library without a connected database cannot download', async () => {
+    await using app = await createTestApp({
+      fetch: () => Promise.reject(new Error('no request expected'))
+    });
+
+    await expect(app.client.settings.downloadFromTurso({})).rejects.toMatchObject({
+      kind: 'config'
+    });
   });
 });

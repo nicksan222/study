@@ -1,5 +1,8 @@
+import { z } from 'zod';
+
+import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
 import * as featureErrors from '../errors.ts';
-import { runTursoPipeline } from './turso-database.ts';
+import { queryTurso, runTursoPipeline } from './turso-database.ts';
 import type { TursoRemote, TursoStatement } from './turso-database.ts';
 
 /**
@@ -37,6 +40,27 @@ const text = (value: string) => ({ type: 'text', value }) as const;
 
 const integer = (value: number) => ({ type: 'integer', value: String(value) }) as const;
 
+const sha256Hex = async (image: Uint8Array<ArrayBuffer>) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', image)).toHex();
+
+// Hrana encodes integers as decimal strings and blobs as base64.
+const textValue = z
+  .object({ type: z.literal('text'), value: z.string() })
+  .transform((v) => v.value);
+
+const integerValue = z
+  .object({ type: z.literal('integer'), value: z.string() })
+  .transform((v) => Number(v.value))
+  .pipe(z.int().nonnegative());
+
+const blobValue = z
+  .object({ type: z.literal('blob'), base64: z.base64() })
+  .transform((v) => Uint8Array.fromBase64(v.base64));
+
+const snapshotRow = z.tuple([textValue, integerValue, textValue, integerValue, integerValue]);
+
+const damaged = () => featureErrors.invalidInput('The uploaded library is damaged');
+
 /**
  * Uploads a library image as a new revision of chunks, then points `study_snapshot` at it and
  * removes older chunks. Each step is one atomic statement on the remote, so an upload that
@@ -48,7 +72,7 @@ export async function uploadTursoSnapshot(
   createdAtMs: number
 ) {
   const revision = crypto.randomUUID();
-  const sha256 = new Uint8Array(await crypto.subtle.digest('SHA-256', image)).toHex();
+  const sha256 = await sha256Hex(image);
   const chunks = Math.max(1, Math.ceil(image.length / CHUNK_BYTES));
 
   await runTursoPipeline(remote, schema);
@@ -83,4 +107,62 @@ export async function uploadTursoSnapshot(
     throw featureErrors.temporarilyUnavailable('Turso snapshot changed during the upload');
 
   return { revision, uploadedAtMs: createdAtMs };
+}
+
+/** The current snapshot's row; `not_found` when no upload has completed. */
+async function currentSnapshot(remote: TursoRemote) {
+  const [[tables] = []] = await queryTurso(remote, {
+    sql: "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'study_snapshot'"
+  });
+  const [row] =
+    integerValue.safeParse(tables).data === 1
+      ? await queryTurso(remote, {
+          sql: 'SELECT revision, bytes, sha256, chunks, created_at_ms FROM study_snapshot WHERE id = 1'
+        })
+      : [];
+
+  if (!row) throw featureErrors.notFound('No library has been uploaded to this Turso database');
+
+  const parsed = snapshotRow.safeParse(row);
+
+  if (!parsed.success) throw damaged();
+
+  const [revision, bytes, sha256, chunks, createdAtMs] = parsed.data;
+
+  if (bytes > MAX_BACKUP_BYTES)
+    throw featureErrors.invalidInput('The uploaded library is too large');
+
+  return { revision, bytes, sha256, chunks, createdAtMs };
+}
+
+/**
+ * Downloads the current revision chunk by chunk and verifies its length, chunk count and
+ * checksum. A revision's chunks never change, so a mismatch is damage (`invalid_input`), while
+ * a missing chunk means a newer upload replaced the revision mid-download (`transient`).
+ */
+export async function downloadTursoSnapshot(remote: TursoRemote) {
+  const snapshot = await currentSnapshot(remote);
+  const image = new Uint8Array(snapshot.bytes);
+  let length = 0;
+
+  for (let position = 0; position < snapshot.chunks; position++) {
+    const [row] = await queryTurso(remote, {
+      sql: 'SELECT data FROM study_snapshot_chunk WHERE revision = ? AND position = ?',
+      args: [text(snapshot.revision), integer(position)]
+    });
+
+    if (!row)
+      throw featureErrors.temporarilyUnavailable('Turso snapshot changed during the download');
+
+    const data = blobValue.safeParse(row[0]).data;
+
+    if (!data || length + data.length > image.length) throw damaged();
+
+    image.set(data, length);
+    length += data.length;
+  }
+
+  if (length !== image.length || (await sha256Hex(image)) !== snapshot.sha256) throw damaged();
+
+  return { image, upload: { revision: snapshot.revision, uploadedAtMs: snapshot.createdAtMs } };
 }

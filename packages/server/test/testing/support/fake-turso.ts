@@ -78,6 +78,10 @@ export async function createFakeTurso(token: string) {
     failFrom(pipeline: number) {
       failing = pipeline;
     },
+    /** Changes the remote directly, as another device or a damaged database would. */
+    run(sql: string) {
+      db.run(sql);
+    },
     async handle(request: Request): Promise<Response> {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 

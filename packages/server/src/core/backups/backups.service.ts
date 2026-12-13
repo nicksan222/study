@@ -161,14 +161,18 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
 
   /**
    * Validate an exported library file and stage it to replace the live library at the next
-   * boot. Nothing changes unless the file passes every check a restore applies.
+   * boot. Nothing changes unless the file passes every check a restore applies. `adopt` runs
+   * on the validated copy before it is staged, for state this device keeps across the swap.
    */
-  importLibrary(image: Uint8Array): Promise<void> {
+  importLibrary(image: Uint8Array, adopt?: (tx: SnapshotTransaction) => void): Promise<void> {
     return this.exclusive(async () => {
       const copy = await openSnapshotImage(image).catch(() => Promise.reject(invalidBackup()));
 
       try {
         this.validate(copy);
+
+        if (adopt) copy.transaction(adopt);
+
         await stageLibrary(this.db.path, copy.serialize(MAX_BACKUP_BYTES));
       } finally {
         copy.close();

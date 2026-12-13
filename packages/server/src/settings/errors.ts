@@ -44,3 +44,7 @@ export function readOnlyTheme() {
 export function credentialsRejected(message: string, options?: StudyErrorOptions) {
   return new StudyError('auth', message, options);
 }
+
+export function notFound(message: string, options?: StudyErrorOptions) {
+  return new StudyError('not_found', message, options);
+}

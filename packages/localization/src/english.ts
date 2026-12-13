@@ -780,8 +780,8 @@ export const english = Object.freeze({
     'Turso rejected this token. Create a new token for this database and try again.',
   StorageTursoUnreachable:
     'Could not reach the database. Check the URL and your connection, then try again.',
-  StorageTursoUploadHelp:
-    'Your library lives on this device. Uploads are manual for now; opening it on another device comes in a later update.',
+  StorageTursoSyncHelp:
+    'Your library lives on this device. Uploads and downloads are manual for now; automatic syncing comes in a later update.',
   StorageTursoUploadTitle: 'Upload to Turso',
   StorageTursoUploadDescription:
     'Send a copy of this library to your database, replacing the previous upload. Account credentials are excluded.',
@@ -791,6 +791,18 @@ export const english = Object.freeze({
     'Turso rejected the saved token. Create a new token for this database to keep uploading.',
   StorageTursoUploadFailed:
     'The upload didn’t finish, and any earlier upload is unchanged. Check your connection and try again.',
+  StorageTursoDownloadTitle: 'Download from Turso',
+  StorageTursoDownloadDescription:
+    'Replace this library with the last upload to your database, such as one made on another device.',
+  StorageTursoDownloadNow: 'Download now',
+  StorageTursoDownloadWarning:
+    'Everything in this browser will be replaced by the library last uploaded to your Turso database. The current library can’t be recovered afterwards, so upload or export it first if you want to keep it. This browser stays connected to the database, but you’ll need to enter account credentials and sign in again.',
+  StorageTursoDownloadEmpty:
+    'Nothing has been uploaded to this database yet. Upload from the device that has your library first.',
+  StorageTursoDownloadRejected:
+    'Turso rejected the saved token. Create a new token for this database to download from it.',
+  StorageTursoDownloadFailed:
+    'The download didn’t finish, and this library is unchanged. Check your connection and try again.',
   StorageChoiceFailed: 'Your choice could not be saved. Try again.',
   StorageModeTitle: 'Library location',
   DataExportTitle: 'Library file',

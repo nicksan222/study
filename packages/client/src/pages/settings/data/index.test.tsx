@@ -173,7 +173,7 @@ test('uploads the library to the connected Turso database and reports each outco
     );
 
     expect(location).toHaveTextContent('StorageTurso · study-org.turso.io');
-    expect(location).toHaveTextContent('StorageTursoUploadHelp');
+    expect(location).toHaveTextContent('StorageTursoSyncHelp');
     expect(screen.getByRole('status')).toHaveTextContent('StorageTursoUploaded date:1000');
 
     for (const message of ['StorageTursoUploadRejected', 'StorageTursoUploadFailed']) {
@@ -187,6 +187,64 @@ test('uploads the library to the connected Turso database and reports each outco
     );
     expect(screen.queryByText('StorageTursoUploadFailed')).toBeNull();
     expect(upload).toHaveBeenCalledTimes(3);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
+test('replaces the library with the Turso snapshot once confirmed, then reloads on it', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  const download = vi
+    .fn()
+    .mockRejectedValueOnce(new StudyError('not_found', 'No snapshot'))
+    .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
+    .mockRejectedValueOnce(new StudyError('transient', 'Unreachable'))
+    .mockResolvedValue(undefined);
+  const rpc = rpcTestTransport((tag) =>
+    tag === 'settings.downloadFromTurso' ? download() : Promise.reject(new Error(tag))
+  );
+  const confirm = () => {
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'StorageTursoDownloadTitle' })).getByRole('button', {
+        name: 'StorageTursoDownloadNow'
+      })
+    );
+    const dialog = screen.getByRole('alertdialog', { name: 'DataImportLibraryTitle' });
+
+    expect(dialog).toHaveTextContent('StorageTursoDownloadWarning');
+    fireEvent.change(within(dialog).getByLabelText('DataImportLibraryConfirmationInstruction'), {
+      target: { value: 'DataImportLibraryConfirmationWord' }
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'StorageTursoDownloadNow' }));
+  };
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    expect(screen.getByRole('group', { name: 'StorageModeTitle' })).toHaveTextContent(
+      'StorageTursoSyncHelp'
+    );
+
+    for (const message of [
+      'StorageTursoDownloadEmpty',
+      'StorageTursoDownloadRejected',
+      'StorageTursoDownloadFailed'
+    ]) {
+      confirm();
+      expect(await screen.findByText(message)).toBeVisible();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    }
+
+    expect(navigate).not.toHaveBeenCalled();
+    confirm();
+    await waitFor(() =>
+      expect(navigate.mock.calls).toEqual([
+        [{ href: '/settings?page=data', reloadDocument: true, replace: true }]
+      ])
+    );
+    expect(download).toHaveBeenCalledTimes(4);
   } finally {
     storageMode = { mode: 'local' };
   }

@@ -63,3 +63,27 @@ export function useTursoUpload() {
     upload: () => upload.mutate({})
   };
 }
+
+function downloadFailure(error: unknown) {
+  const { kind } = toStudyError(error);
+
+  if (kind === 'not_found') return 'StorageTursoDownloadEmpty' as const;
+
+  return kind === 'auth'
+    ? ('StorageTursoDownloadRejected' as const)
+    : ('StorageTursoDownloadFailed' as const);
+}
+
+/** Manual download that stages the connected database's library to replace this one. */
+export function useTursoDownload() {
+  const download = useMutation(orpc.settings.downloadFromTurso.mutationOptions());
+
+  return {
+    // A staged library stays pending until the reload that swaps it in.
+    pending: download.isPending || download.isSuccess,
+    failure: download.isError ? downloadFailure(download.error) : undefined,
+    download: () => download.mutateAsync({})
+  };
+}
+
+export type TursoDownloadModel = ReturnType<typeof useTursoDownload>;

@@ -22,7 +22,12 @@ const pipelineSchema = z.object({
       z.object({
         type: z.string(),
         response: z
-          .object({ result: z.object({ affected_row_count: z.number() }).partial().optional() })
+          .object({
+            result: z
+              .object({ affected_row_count: z.number(), rows: z.array(z.array(z.unknown())) })
+              .partial()
+              .optional()
+          })
           .optional()
       })
     )
@@ -47,15 +52,15 @@ export function tursoOrigin(value: string): string {
 }
 
 /**
- * Runs statements in order through one HTTP pipeline request and returns each one's affected
- * row count. Rejected credentials fail as `auth`; anything else, including a failed statement,
- * as `transient`. The token never appears in errors.
+ * Runs statements in order through one HTTP pipeline request and returns each one's result.
+ * Rejected credentials fail as `auth`; anything else, including a failed statement, as
+ * `transient`. The token never appears in errors.
  */
-export async function runTursoPipeline(
+async function pipeline(
   { fetch, origin, token }: TursoRemote,
   statements: readonly TursoStatement[],
-  timeoutMs = 30_000
-): Promise<number[]> {
+  timeoutMs: number
+) {
   const response = await fetch(`${origin}/v2/pipeline`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -81,7 +86,25 @@ export async function runTursoPipeline(
   if (results?.length !== statements.length || results.some((result) => result.type !== 'ok'))
     throw unreachable();
 
-  return results.map((result) => result.response?.result?.affected_row_count ?? 0);
+  return results.map((result) => result.response?.result);
+}
+
+/** Runs statements in order through one pipeline request and returns each affected row count. */
+export async function runTursoPipeline(
+  remote: TursoRemote,
+  statements: readonly TursoStatement[],
+  timeoutMs = 30_000
+): Promise<number[]> {
+  const results = await pipeline(remote, statements, timeoutMs);
+
+  return results.map((result) => result?.affected_row_count ?? 0);
+}
+
+/** Runs one query and returns its rows, each value still in Hrana's JSON encoding. */
+export async function queryTurso(remote: TursoRemote, statement: TursoStatement) {
+  const [result] = await pipeline(remote, [statement], 30_000);
+
+  return result?.rows ?? [];
 }
 
 /** Runs `SELECT 1` through the database's HTTP pipeline. */

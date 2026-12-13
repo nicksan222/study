@@ -58,7 +58,7 @@ import type { PreferenceScope } from './settings.repository.types.ts';
 import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
 import { tursoOrigin, verifyTursoDatabase } from './support/turso-database.ts';
-import { uploadTursoSnapshot } from './support/turso-snapshot.ts';
+import { downloadTursoSnapshot, uploadTursoSnapshot } from './support/turso-snapshot.ts';
 
 const changes = ['settings'] as const;
 
@@ -258,6 +258,35 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
    * then records the revision. A failed upload leaves the previous snapshot and record in place.
    */
   async uploadToTurso(): Promise<TursoUpload> {
+    const remote = this.connectedTurso();
+    const upload = await uploadTursoSnapshot(remote, await this.backups.export(), this.clock.now());
+
+    this.write((tx) => this.repository.patch(tx, 'storage', { lastUpload: upload }));
+
+    return upload;
+  }
+
+  /**
+   * Downloads the connected database's snapshot and stages it to replace this library at the
+   * next start. The image passes the same validation as a manual import; only then does the
+   * staged copy receive this device's connection, so it starts connected, with the downloaded
+   * revision as its last upload. The token is written to that local file and nowhere else.
+   */
+  async downloadFromTurso(): Promise<void> {
+    const remote = this.connectedTurso();
+    const { image, upload } = await downloadTursoSnapshot(remote);
+
+    await this.backups.importLibrary(image, (tx) => {
+      this.repository.replace(tx, 'storage', {
+        mode: 'turso',
+        url: remote.origin,
+        lastUpload: upload
+      });
+      this.repository.replace(tx, 'private.turso', { token: remote.token });
+    });
+  }
+
+  private connectedTurso() {
     const { storage, credentials } = this.database.read((tx) => ({
       storage: this.stored(tx, 'storage', storageSettingsSchema, { mode: null }),
       credentials: tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso'))
@@ -266,12 +295,7 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     if (storage.mode !== 'turso' || !credentials.success)
       throw featureErrors.invalidConfiguration('No Turso database is connected');
 
-    const remote = { fetch: this.http.fetch, origin: storage.url, token: credentials.data.token };
-    const upload = await uploadTursoSnapshot(remote, await this.backups.export(), this.clock.now());
-
-    this.write((tx) => this.repository.patch(tx, 'storage', { lastUpload: upload }));
-
-    return upload;
+    return { fetch: this.http.fetch, origin: storage.url, token: credentials.data.token };
   }
 
   validateBackup(tx: Transaction): boolean {

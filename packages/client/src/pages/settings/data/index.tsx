@@ -19,7 +19,12 @@ import { useRef, useState } from 'react';
 import { client } from '#client/lib/api/index.ts';
 import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useStorageMode, useTursoUpload } from '#client/lib/storage-mode.queries.ts';
+import {
+  useStorageMode,
+  useTursoDownload,
+  useTursoUpload
+} from '#client/lib/storage-mode.queries.ts';
+import type { TursoDownloadModel } from '#client/lib/storage-mode.queries.ts';
 
 import { useDataSettings } from './data-owner.queries';
 
@@ -84,12 +89,13 @@ function LibraryLocation() {
 function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpload }) {
   const { t, date } = useI18n();
   const turso = useTursoUpload();
+  const download = useTursoDownload();
   const last = turso.uploaded ?? lastUpload;
 
   return (
     <>
       <Settings.Group>
-        <Settings.Row title={t('StorageModeTitle')} description={t('StorageTursoUploadHelp')}>
+        <Settings.Row title={t('StorageModeTitle')} description={t('StorageTursoSyncHelp')}>
           <span>
             {t('StorageTurso')} · {new URL(url).host}
           </span>
@@ -110,6 +116,7 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
             {t('StorageTursoUploadNow')}
           </Button>
         </Settings.Row>
+        <TursoDownloadRow download={download} />
       </Settings.Group>
       {last && (
         <Settings.Feedback role="status">
@@ -117,7 +124,64 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
         </Settings.Feedback>
       )}
       {turso.failure && <ErrorState title={t('ErrorStateTitle')} description={t(turso.failure)} />}
+      {download.failure && (
+        <ErrorState title={t('ErrorStateTitle')} description={t(download.failure)} />
+      )}
     </>
+  );
+}
+
+/** Replace this library with the connected database's snapshot, confirmed like a file import. */
+function TursoDownloadRow({ download }: { download: TursoDownloadModel }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const word = t('DataImportLibraryConfirmationWord');
+
+  return (
+    <Settings.Row
+      title={t('StorageTursoDownloadTitle')}
+      description={t('StorageTursoDownloadDescription')}
+    >
+      <Button
+        variant="outline"
+        aria-disabled={download.pending}
+        aria-busy={download.pending}
+        onClick={() => {
+          if (!download.pending) setConfirming(true);
+        }}
+      >
+        <DownloadIcon size={14} aria-hidden="true" />
+        {t('StorageTursoDownloadNow')}
+      </Button>
+      <DangerDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('DataImportLibraryTitle')}
+        description={t('StorageTursoDownloadWarning')}
+        confirmLabel={t('StorageTursoDownloadNow')}
+        cancelLabel={t('Cancel')}
+        pending={download.pending}
+        confirmation={{
+          identity: 'turso-download',
+          value: word,
+          label: t('DataImportLibraryConfirmationInstruction', { word })
+        }}
+        onConfirm={async () => {
+          try {
+            await download.download();
+            // The worker swaps the staged library in as it boots again.
+            await router.navigate({
+              href: router.history.location.href,
+              reloadDocument: true,
+              replace: true
+            });
+          } catch {
+            setConfirming(false);
+          }
+        }}
+      />
+    </Settings.Row>
   );
 }
 
