@@ -21,7 +21,7 @@
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 
 import { StudyError } from '../../api/errors.ts';
-import { migrations } from './generated/migrations.ts';
+import migrations from './generated/migrations.json' with { type: 'json' };
 import { openWebSqlite, webStoragePool } from './sqlite-runtime.web.ts';
 
 /** The part of the pool a swap uses, which writes only whole images. */
