@@ -22,6 +22,13 @@ export function App({ transport }: { transport?: ServerLink } = {}) {
               onReconnect={() => {
                 void router.invalidate();
               }}
+              onReload={() =>
+                router.navigate({
+                  href: router.history.location.href,
+                  reloadDocument: true,
+                  replace: true
+                })
+              }
             >
               {children}
             </ServerConnection>

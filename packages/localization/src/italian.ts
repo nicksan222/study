@@ -94,6 +94,9 @@ export const italian = Object.freeze({
   ServerConnectionDescription:
     'Study si riconnetterà automaticamente. Le tue bozze sono conservate.',
   ServerConnectionRetry: 'Riprova',
+  ServerConnectionElsewhereTitle: "Study è aperto in un'altra scheda",
+  ServerConnectionElsewhereDescription:
+    "Study funziona in una scheda alla volta. Chiudi l'altra scheda e Study continuerà qui.",
   IntegrationResume: 'Riprendi importazione',
 
   IntegrationsTitle: 'Integrazioni',
