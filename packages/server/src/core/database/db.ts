@@ -134,6 +134,60 @@ export class Db {
     }
   }
 
+  /** Export only migrated Study tables from a checkpointed Turso file, excluding its change log. */
+  static async exportReplica(source: string, path: string, maximumBytes: number): Promise<void> {
+    const target = await Db.open(':memory:');
+
+    try {
+      const sqlite = target.sqlite;
+      const pages = Math.floor(maximumBytes / pageMetric(sqlite, 'page_size'));
+
+      if (!Number.isSafeInteger(pages) || pages < pageMetric(sqlite, 'page_count'))
+        throw new RangeError('Database exceeds the backup size limit');
+
+      sqlite.exec(`PRAGMA max_page_count = ${pages}; PRAGMA foreign_keys = OFF;`);
+      sqlite.prepare('ATTACH DATABASE ? AS replica').run(source);
+      target.copyReplicaTables();
+      sqlite.exec('DETACH DATABASE replica;');
+      await target.snapshot(path, maximumBytes);
+    } finally {
+      target.close();
+    }
+  }
+
+  private copyReplicaTables(): void {
+    // All identifiers and executable DDL come from the pristine local migrations.
+    const triggers = this.sqlite
+      .query("SELECT name, sql FROM main.sqlite_schema WHERE type = 'trigger' ORDER BY rowid")
+      .all();
+    const tables = this.sqlite
+      .query(
+        "SELECT name FROM main.sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+      )
+      .all();
+
+    for (const { name } of triggers) this.sqlite.exec(`DROP TRIGGER main."${name}"`);
+
+    for (const { name } of tables) {
+      // A paused upload belongs to this replica's change log, never to a restored library.
+      const filter = name === 'preferences' ? " WHERE scope <> 'private.sync'" : '';
+
+      this.sqlite.exec(`DELETE FROM main."${name}";
+        INSERT INTO main."${name}" SELECT * FROM replica."${name}"${filter};`);
+    }
+
+    this.sqlite.exec(`DELETE FROM main.sqlite_sequence;
+      INSERT INTO main.sqlite_sequence
+      SELECT name, seq FROM replica.sqlite_sequence WHERE name IN
+        (SELECT name FROM main.sqlite_schema WHERE type = 'table');`);
+
+    for (const trigger of triggers) {
+      if (typeof trigger.sql !== 'string') throw new TypeError('Invalid trigger definition');
+
+      this.sqlite.exec(trigger.sql);
+    }
+  }
+
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
     const sqlite: SqliteConnection = await openSqlite(path);
