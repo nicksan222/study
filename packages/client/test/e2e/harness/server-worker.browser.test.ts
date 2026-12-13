@@ -672,6 +672,115 @@ test('the worker build replaces its library with an exported one, across a reloa
   await expectOnlySubject(page, 'Library A', 'Library B', expect);
 });
 
+/**
+ * Lets `recordOtherBaseline` end this page's server worker, which the page keeps private.
+ * Call before the first navigation.
+ */
+async function trackServerWorkers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const Base = globalThis.Worker;
+    const workers: InstanceType<typeof Base>[] = [];
+
+    Object.assign(globalThis, {
+      studyWorkers: workers,
+      Worker: class extends Base {
+        constructor(...args: ConstructorParameters<typeof Base>) {
+          super(...args);
+          workers.push(this);
+        }
+      }
+    });
+  });
+}
+
+/**
+ * Ends the page's server worker, then renames the migrator's receipts in the stored library,
+ * as a library made by a build with another schema baseline would record them. Edits the bytes
+ * of the storage pool's file in place: same-length text keeps every SQLite page valid.
+ */
+async function recordOtherBaseline(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const worker of (
+      globalThis as unknown as { studyWorkers: InstanceType<typeof globalThis.Worker>[] }
+    ).studyWorkers)
+      worker.terminate();
+
+    // The browser releases the worker's lock, and its storage handles, once the worker has ended.
+    await navigator.locks.request('study.database', async () => {
+      const root = await navigator.storage.getDirectory();
+      const pool = await root.getDirectoryHandle('.opfs-sahpool');
+      const opaque = await pool.getDirectoryHandle('.opaque');
+      let renamed = 0;
+
+      for await (const entry of opaque as unknown as AsyncIterable<[string, FileSystemHandle]>)
+        if (entry[1].kind === 'file') {
+          const handle = entry[1] as FileSystemFileHandle;
+          const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+          // The pool's header names the file in its first bytes; the database follows at 4096.
+          const name = new TextDecoder().decode(bytes.subarray(0, 512)).replace(/\0.*$/s, '');
+
+          if (name !== '/study.sqlite') continue;
+
+          const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+
+          for (const match of text.slice(4096).matchAll(/\d{14}_[a-z_-]+/g)) {
+            bytes[4096 + match.index] = '1'.charCodeAt(0);
+            renamed++;
+          }
+
+          const writable = await handle.createWritable();
+
+          await writable.write(bytes);
+          await writable.close();
+        }
+
+      if (!renamed) throw new Error('The stored library records no migration');
+    });
+  });
+}
+
+test('the worker build starts a new library when the stored one has another schema baseline', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+
+  await trackServerWorkers(page);
+  await page.goto(url);
+  await onboard(page, 'Older library');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await recordOtherBaseline(page);
+  await page.reload();
+  const outdated = page.getByRole('alert').filter({
+    has: page.getByRole('heading', { name: copy.ServerLibraryOutdatedTitle, exact: true })
+  });
+
+  await expect(outdated).toBeVisible();
+  await expect(page.getByText(copy.ServerConnectionTitle, { exact: true })).toHaveCount(0);
+
+  // Nothing is deleted until the person confirms; a reload shows the same library again.
+  await outdated.getByRole('button', { name: copy.ServerLibraryStartNew, exact: true }).click();
+  const confirm = page.getByRole('alertdialog', { name: copy.ServerLibraryStartNewTitle });
+
+  await confirm.getByRole('button', { name: copy.Cancel, exact: true }).click();
+  await page.reload();
+  await expect(outdated).toBeVisible();
+
+  await outdated.getByRole('button', { name: copy.ServerLibraryStartNew, exact: true }).click();
+  const reloaded = page.waitForEvent('load');
+
+  await confirm.getByRole('textbox').fill(copy.DeleteConfirmationWord);
+  await confirm.getByRole('button', { name: copy.ServerLibraryStartNew, exact: true }).click();
+  await reloaded;
+  await onboard(page, 'New library');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.reload();
+  await expectOnlySubject(page, 'New library', 'Older library', expect);
+});
+
 test('server code hashes inside the server worker as it does on Bun', async ({
   page,
   resources,

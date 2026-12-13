@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
 
-import { activateStagedLibrary, stageWebLibrary } from './files.web.ts';
+import { Db } from './db.ts';
+import { activateStagedLibrary, ensurePoolFile, stageWebLibrary } from './files.web.ts';
+import { deserializeWebSqlite, openWebSqlite } from './sqlite-runtime.web.ts';
 
 /** The pool's naming contract: a name appears only once its bytes are fully written. */
 function poolFiles() {
@@ -51,5 +53,52 @@ describe('Library import in a Web Worker', () => {
 
     await activateStagedLibrary('/study.sqlite', pool);
     expect(Object.fromEntries(pool.files)).toEqual({ '/study.sqlite': 'imported' });
+  });
+});
+
+describe('A stored library in a Web Worker', () => {
+  /** This build's library, after `change` alters it as another build might have left it. */
+  async function library(change = '') {
+    const db = await Db.open(':memory:');
+
+    try {
+      if (change) db.exec(change);
+
+      // Bun hands back a Buffer, which the WebAssembly heap does not accept as a plain array.
+      return new Uint8Array(db.serialize());
+    } finally {
+      db.close();
+    }
+  }
+
+  /** Stands in for the pool, which opens the stored file as a connection. */
+  const stored = (image?: Uint8Array) => () =>
+    image ? deserializeWebSqlite(image) : openWebSqlite(':memory:');
+
+  it('opens an empty file, and a library made with this build', async () => {
+    await expect(ensurePoolFile('/study.sqlite', null, stored())).resolves.toBeUndefined();
+    await expect(
+      ensurePoolFile('/study.sqlite', null, stored(await library()))
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a library whose schema baseline this build does not record', async () => {
+    const otherBaseline = await library(
+      "UPDATE __drizzle_migrations SET name = '1' || substr(name, 2)"
+    );
+
+    await expect(
+      ensurePoolFile('/study.sqlite', null, stored(otherBaseline))
+    ).rejects.toMatchObject({
+      kind: 'unsupported',
+      reason: 'database.unsupported_baseline'
+    });
+    await expect(
+      ensurePoolFile(
+        '/study.sqlite',
+        null,
+        stored(await library('DROP TABLE __drizzle_migrations'))
+      )
+    ).rejects.toMatchObject({ reason: 'database.unsupported_baseline' });
   });
 });

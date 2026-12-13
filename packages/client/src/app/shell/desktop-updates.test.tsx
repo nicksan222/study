@@ -120,7 +120,11 @@ test('checks from the outage screen and the native menu without querying the loc
     <fixture.wrapper>
       <DesktopUpdates
         renderRecovery={(action) => (
-          <ServerConnection updateAction={action} onReconnect={() => {}}>
+          <ServerConnection
+            updateAction={action}
+            onReconnect={() => {}}
+            onReload={() => Promise.resolve()}
+          >
             <p>Workspace</p>
           </ServerConnection>
         )}

@@ -3,7 +3,9 @@
  * │ @file Prepares database files in a Web Worker's origin private file system.              │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Stands in for `ensurePrivateFile`, which seeds and restricts a host file.              │
+ * │ - Stands in for `ensurePrivateFile`, which seeds and restricts a host file, and refuses  │
+ * │   a stored library made with another schema baseline before the migrator replays it.     │
+ * │ - Deletes the stored library once the person chooses to start a new one.                 │
  * │ - Stages an imported library file beside the live one, and swaps it in before the next   │
  * │   connection opens, in place of a host's restore journal.                                │
  * │                                                                                          │
@@ -18,7 +20,9 @@
 
 import type { SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
 
-import { webStoragePool } from './sqlite-runtime.web.ts';
+import { StudyError } from '../../api/errors.ts';
+import { migrations } from './generated/migrations.ts';
+import { openWebSqlite, webStoragePool } from './sqlite-runtime.web.ts';
 
 /** The part of the pool a swap uses, which writes only whole images. */
 type PoolFiles = Pick<SAHPoolUtil, 'exportFile' | 'getFileNames' | 'unlink'> & {
@@ -27,8 +31,41 @@ type PoolFiles = Pick<SAHPoolUtil, 'exportFile' | 'getFileNames' | 'unlink'> & {
 
 const staged = (path: string) => `${path}.import`;
 
-export function ensurePoolFile(_path: string, _initial: unknown): Promise<void> {
-  return Promise.resolve();
+/**
+ * There are no migrations from another baseline: the migrator would replay this build's over
+ * the stored tables and fail. Opening creates a missing file, which the migrator then builds.
+ */
+export async function ensurePoolFile(
+  path: string,
+  _initial: unknown,
+  open: (path: string) => ReturnType<typeof openWebSqlite> = openWebSqlite
+): Promise<void> {
+  const sqlite = await open(path);
+
+  try {
+    const tables = sqlite.query("SELECT name FROM sqlite_schema WHERE type = 'table'").all();
+
+    if (!tables.length) return;
+
+    const baseline =
+      tables.some(({ name }) => name === '__drizzle_migrations') &&
+      sqlite.query('SELECT 1 FROM __drizzle_migrations WHERE name = ?').get(migrations[0]?.name);
+
+    if (!baseline)
+      throw new StudyError('unsupported', 'The stored library has another schema baseline', {
+        reason: 'database.unsupported_baseline'
+      });
+  } finally {
+    sqlite.close();
+  }
+}
+
+/** Runs while no connection is open, after the person has chosen to start a new library. */
+export async function deleteWebLibrary(path: string, files?: PoolFiles): Promise<void> {
+  const pool = files ?? (await webStoragePool());
+
+  // A staged import would otherwise replace the new library at the next boot.
+  for (const name of [path, `${path}-journal`, `${path}-wal`, staged(path)]) pool.unlink(name);
 }
 
 /** Replace any earlier staged file with a validated library image, for the next boot. */

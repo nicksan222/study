@@ -93,6 +93,14 @@ export const english = Object.freeze({
   ServerConnectionElsewhereTitle: 'Study is open in another tab',
   ServerConnectionElsewhereDescription:
     'Study runs in one tab at a time. Close the other tab and Study continues here.',
+  ServerLibraryOutdatedTitle: 'This library can’t be opened',
+  ServerLibraryOutdatedDescription:
+    'The library in this browser was made by an older version of the Study web app, and this version can’t open it. Start a new library to keep using Study here.',
+  ServerLibraryStartNew: 'Start a new library',
+  ServerLibraryStartNewTitle: 'Start a new library?',
+  ServerLibraryStartNewWarning:
+    'The library stored in this browser will be deleted and can’t be recovered. Study then starts again with an empty library.',
+  ServerLibraryStartNewFailed: 'Could not delete the library in this browser. Try again.',
   IntegrationResume: 'Resume import',
 
   IntegrationsTitle: 'Integrations',

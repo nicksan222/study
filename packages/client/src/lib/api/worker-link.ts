@@ -5,22 +5,55 @@ import { StudyError, wireJsonSerializers } from '@study/server/api';
 
 import { toStudyError } from './errors.ts';
 
-type WorkerStatus = { type: 'waiting' } | { type: 'ready' } | { type: 'failed'; error: string };
+type WorkerStatus =
+  | { type: 'waiting' }
+  | { type: 'ready' }
+  | { type: 'failed'; error: string; reason?: string }
+  | { type: 'reset'; error?: string };
 
-const ownership = new EventTarget();
+const status = new EventTarget();
 
 let openElsewhere = false;
+
+/** The worker that refused the stored library and can delete it, once it reports so. */
+let outdatedWorker: Worker | undefined;
 
 /** Whether this tab's server worker waits for another tab of the origin to close the database. */
 export function isOpenElsewhere(): boolean {
   return openElsewhere;
 }
 
-/** Calls `listener` when `isOpenElsewhere` changes; returns the unsubscribe function. */
-export function onOpenElsewhereChange(listener: () => void): () => void {
-  ownership.addEventListener('change', listener);
+/** Whether the stored in-browser library has a schema baseline this build cannot open. */
+export function isLibraryOutdated(): boolean {
+  return outdatedWorker !== undefined;
+}
 
-  return () => ownership.removeEventListener('change', listener);
+/** Calls `listener` when `isOpenElsewhere` or `isLibraryOutdated` changes; returns the unsubscribe. */
+export function onWorkerStatusChange(listener: () => void): () => void {
+  status.addEventListener('change', listener);
+
+  return () => status.removeEventListener('change', listener);
+}
+
+/** Deletes the outdated library in this browser; the next page load starts with an empty one. */
+export function startNewLibrary(): Promise<void> {
+  const worker = outdatedWorker;
+
+  if (!worker) return Promise.reject(new StudyError('internal', 'No outdated library to delete'));
+
+  return new Promise((resolve, reject) => {
+    const settle = ({ data }: MessageEvent<WorkerStatus>) => {
+      if (data.type !== 'reset') return;
+
+      worker.removeEventListener('message', settle);
+
+      if (data.error) reject(new StudyError('internal', `Library reset failed: ${data.error}`));
+      else resolve();
+    };
+
+    worker.addEventListener('message', settle);
+    worker.postMessage({ type: 'reset' });
+  });
 }
 
 /**
@@ -37,8 +70,14 @@ export function createWorkerLink(): ClientLink<object> {
 
     worker.addEventListener('error', (event) => fail(event.message), { once: true });
     worker.addEventListener('message', ({ data }: MessageEvent<WorkerStatus>) => {
+      if (data.type === 'reset') return;
+
       openElsewhere = data.type === 'waiting';
-      ownership.dispatchEvent(new Event('change'));
+
+      if (data.type === 'failed' && data.reason === 'database.unsupported_baseline')
+        outdatedWorker = worker;
+
+      status.dispatchEvent(new Event('change'));
 
       if (data.type === 'ready') resolve();
       else if (data.type === 'failed') fail(data.error);

@@ -9,7 +9,9 @@
  * │   server's serializers and failure translation.                                          │
  * │ - Holds the origin's database lock for its life before opening the database; reports     │
  * │   `waiting` while another worker holds it and boots once the browser releases it.        │
- * │ - Reports `ready` or `failed` to its owner once boot settles.                            │
+ * │ - Reports `ready` or `failed` to its owner once boot settles, with the failure's reason. │
+ * │ - Deletes the stored library when its owner asks after a `database.unsupported_baseline` │
+ * │   failure; it still holds the lock and no connection is open, then reports `reset`.      │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
  * │ Loaded by `build.ts` after the browser runtime installs. One worker per origin holds     │
@@ -22,13 +24,19 @@ import { NestFactory } from '@nestjs/core';
 import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/message-port';
 
+import { StudyError } from '../src/api/errors.ts';
 import { wireJsonSerializers } from '../src/api/wire.ts';
 import { AppModule } from '../src/app.module.ts';
+import { deleteWebLibrary } from '../src/core/database/files.web.ts';
 import { throwRpcFailure } from '../src/core/rpc/failures.ts';
 import { RpcRouterService } from '../src/core/rpc/rpc-router.service.ts';
 
 /** What the worker posts to its owner: `waiting` while another holds the database, then the boot. */
-type WorkerStatus = { type: 'waiting' } | { type: 'ready' } | { type: 'failed'; error: string };
+type WorkerStatus =
+  | { type: 'waiting' }
+  | { type: 'ready' }
+  | { type: 'failed'; error: string; reason?: string }
+  | { type: 'reset'; error?: string };
 
 /** The database's name in the origin's storage pool, which only this worker reads. */
 const databasePath = '/study.sqlite';
@@ -58,6 +66,22 @@ function ownDatabase(onWaiting: () => void): Promise<void> {
   return owned.promise;
 }
 
+function describe(error: unknown): string {
+  return error instanceof Error ? (error.stack ?? '') : `${error}`;
+}
+
+/** After the person chooses a new library, deletes the stored one so the next boot starts empty. */
+function offerReset(report: (status: WorkerStatus) => void): void {
+  self.addEventListener('message', ({ data }: MessageEvent<{ type?: string }>) => {
+    if (data?.type !== 'reset') return;
+
+    deleteWebLibrary(databasePath).then(
+      () => report({ type: 'reset' }),
+      (error: unknown) => report({ type: 'reset', error: describe(error) })
+    );
+  });
+}
+
 async function serve(port: MessagePort): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule.forRoot({ databasePath }), {
     logger: false,
@@ -84,11 +108,13 @@ self.addEventListener(
       .then(() => serve(port))
       .then(
         () => report({ type: 'ready' }),
-        (error: unknown) =>
-          report({
-            type: 'failed',
-            error: error instanceof Error ? (error.stack ?? '') : `${error}`
-          })
+        (error: unknown) => {
+          const reason = error instanceof StudyError ? error.reason : undefined;
+
+          if (reason === 'database.unsupported_baseline') offerReset(report);
+
+          report({ type: 'failed', error: describe(error), ...(reason ? { reason } : {}) });
+        }
       );
   },
   { once: true }

@@ -98,6 +98,14 @@ export const italian = Object.freeze({
   ServerConnectionElsewhereTitle: "Study è aperto in un'altra scheda",
   ServerConnectionElsewhereDescription:
     "Study funziona in una scheda alla volta. Chiudi l'altra scheda e Study continuerà qui.",
+  ServerLibraryOutdatedTitle: 'Impossibile aprire questa libreria',
+  ServerLibraryOutdatedDescription:
+    'La libreria in questo browser è stata creata da una versione precedente della web app di Study e questa versione non può aprirla. Crea una nuova libreria per continuare a usare Study qui.',
+  ServerLibraryStartNew: 'Crea una nuova libreria',
+  ServerLibraryStartNewTitle: 'Creare una nuova libreria?',
+  ServerLibraryStartNewWarning:
+    'La libreria salvata in questo browser verrà eliminata e non potrà essere recuperata. Study ripartirà poi con una libreria vuota.',
+  ServerLibraryStartNewFailed: 'Impossibile eliminare la libreria in questo browser. Riprova.',
   IntegrationResume: 'Riprendi importazione',
 
   IntegrationsTitle: 'Integrazioni',

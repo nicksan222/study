@@ -43,7 +43,7 @@ test.for(['english', 'italian'] as const)(
     render(
       <LanguageProvider locale={locale}>
         <fixture.wrapper>
-          <ServerConnection onReconnect={reconnect}>
+          <ServerConnection onReconnect={reconnect} onReload={() => Promise.resolve()}>
             <Draft save={save} />
           </ServerConnection>
         </fixture.wrapper>
