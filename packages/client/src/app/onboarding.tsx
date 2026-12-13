@@ -12,7 +12,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { StorageChoice } from '#client/app/storage-choice.tsx';
+import { LibraryOffer, StorageChoice } from '#client/app/storage-choice.tsx';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
@@ -49,11 +49,20 @@ const slides = [
   { id: 'ai', title: 'OnboardingConnectTitle', description: 'OnboardingConnectDescription' }
 ] as const;
 
-/** Persists first-run dismissal and keeps settings replay independent of the saved flag. */
-export function OnboardingProvider({ children }: { children: ReactNode }) {
+/**
+ * Persists first-run dismissal and keeps settings replay independent of the saved flag.
+ * `reload` restarts the app on a library downloaded at the first-run storage step.
+ */
+export function OnboardingProvider({
+  children,
+  reload
+}: {
+  children: ReactNode;
+  reload?: () => Promise<void>;
+}) {
   const { t } = useI18n();
   const settings = useQuery(appSettingsQueryOptions());
-  const storage = useStorageChoice();
+  const storage = useStorageChoice(reload);
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [step, setStep] = useState(0);
@@ -88,6 +97,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     >
       {children}
       <StorageChoice model={storage} />
+      <LibraryOffer offer={storage.offer} />
       <Onboarding
         open={open}
         appName={t('AppName')}

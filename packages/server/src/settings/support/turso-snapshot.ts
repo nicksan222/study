@@ -156,17 +156,34 @@ export async function uploadTursoSnapshot(
   return upload;
 }
 
-/** The current snapshot's row; `not_found` when no upload has completed. */
-async function currentSnapshot(remote: TursoRemote) {
-  const [[tables] = []] = await queryTurso(remote, {
-    sql: "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'study_snapshot'"
-  });
+/** The current snapshot's row still in Hrana's encoding, or none when no upload has completed. */
+async function storedSnapshot(remote: TursoRemote, timeoutMs?: number) {
+  const [[tables] = []] = await queryTurso(
+    remote,
+    { sql: "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'study_snapshot'" },
+    timeoutMs
+  );
   const [row] =
     integerValue.safeParse(tables).data === 1
       ? await queryTurso(remote, {
           sql: 'SELECT revision, bytes, sha256, chunks, created_at_ms FROM study_snapshot WHERE id = 1'
         })
       : [];
+
+  return row;
+}
+
+/**
+ * Whether the database holds a completed upload. Its first query also proves the credentials,
+ * failing as `auth` or `transient` like any other request.
+ */
+export async function holdsTursoSnapshot(remote: TursoRemote): Promise<boolean> {
+  return (await storedSnapshot(remote, 10_000)) !== undefined;
+}
+
+/** The current snapshot's row; `not_found` when no upload has completed. */
+async function currentSnapshot(remote: TursoRemote) {
+  const row = await storedSnapshot(remote);
 
   if (!row) throw featureErrors.notFound('No library has been uploaded to this Turso database');
 

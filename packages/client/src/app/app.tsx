@@ -21,11 +21,15 @@ export function App({ transport }: { transport?: ServerLink } = {}) {
     import.meta.env.MODE === 'worker' ? startingLocale(localeHint, navigator.languages) : undefined
   );
 
+  const reload = () =>
+    router.navigate({ href: router.history.location.href, reloadDocument: true, replace: true });
+
   return (
     <Providers
       transport={transport}
       locale={locale}
       localeHint={localeHint}
+      reload={reload}
       renderApp={(children) => (
         <DesktopUpdates
           renderRecovery={(updateAction) => (
@@ -34,13 +38,7 @@ export function App({ transport }: { transport?: ServerLink } = {}) {
               onReconnect={() => {
                 void router.invalidate();
               }}
-              onReload={() =>
-                router.navigate({
-                  href: router.history.location.href,
-                  reloadDocument: true,
-                  replace: true
-                })
-              }
+              onReload={reload}
             >
               {children}
             </ServerConnection>

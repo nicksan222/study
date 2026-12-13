@@ -18,6 +18,8 @@ function createApi() {
     storage: vi.fn(),
     saveStorage: vi.fn(),
     connect: vi.fn(),
+    download: vi.fn(),
+    reload: vi.fn(),
     persist: vi.fn()
   };
 }
@@ -93,23 +95,19 @@ function mount(
     createdAt: 1n,
     updatedAt: 1n
   });
-  const cache = rpcTestTransport(async (tag, input) =>
-    tag === 'settings.appSettings'
-      ? api.read()
-      : tag === 'settings.storageSettings'
-        ? api.storage()
-        : tag === 'settings.saveStorageSettings'
-          ? api.saveStorage(input)
-          : tag === 'settings.connectTurso'
-            ? api.connect(input)
-            : tag === 'projects.create'
-              ? api.create(input)
-              : api.save(input)
-  );
+  const routes: Record<string, (input: unknown) => unknown> = {
+    'settings.appSettings': api.read,
+    'settings.storageSettings': api.storage,
+    'settings.saveStorageSettings': api.saveStorage,
+    'settings.connectTurso': api.connect,
+    'settings.downloadFromTurso': api.download,
+    'projects.create': api.create
+  };
+  const cache = rpcTestTransport(async (tag, input) => (routes[tag] ?? api.save)(input));
 
   render(
     <cache.wrapper>
-      <OnboardingProvider>
+      <OnboardingProvider reload={api.reload}>
         <ReplayOnboarding />
       </OnboardingProvider>
     </cache.wrapper>
@@ -204,7 +202,7 @@ test('the browser build connects a Turso database and explains each failure', as
     .mockRejectedValueOnce(new StudyError('invalid_input', 'Invalid Turso database URL'))
     .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
     .mockRejectedValueOnce(new StudyError('transient', 'Unreachable'))
-    .mockResolvedValue({});
+    .mockResolvedValue({ hasLibrary: false });
   mount({ rpcTestTransport, render });
   const choice = await screen.findByRole('dialog', { name: 'StorageChoiceTitle' });
 
@@ -234,6 +232,55 @@ test('the browser build connects a Turso database and explains each failure', as
     token: 'secret'
   });
   expect(api.saveStorage).not.toHaveBeenCalled();
+});
+
+/** Connects a Turso database at the first-run step and returns the offer of its library. */
+async function connectToLibrary() {
+  const choice = await screen.findByRole('dialog', { name: 'StorageChoiceTitle' });
+
+  fireEvent.click(within(choice).getByRole('radio', { name: 'StorageTurso' }));
+  fireEvent.change(within(choice).getByRole('textbox', { name: 'StorageTursoUrl' }), {
+    target: { value: 'libsql://study-org.turso.io' }
+  });
+  fireEvent.change(within(choice).getByLabelText('StorageTursoToken'), {
+    target: { value: 'secret' }
+  });
+  fireEvent.click(within(choice).getByRole('button', { name: /OnboardingNext/ }));
+
+  return screen.findByRole('dialog', { name: 'StorageTursoLibraryFoundTitle' });
+}
+
+test('a database that already holds a library offers it, and a failed download can be retried', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  api.storage.mockResolvedValue({ mode: null });
+  api.connect.mockResolvedValue({ hasLibrary: true });
+  api.download
+    .mockRejectedValueOnce(new StudyError('transient', 'Unreachable'))
+    .mockResolvedValue(undefined);
+  mount({ rpcTestTransport, render });
+  const offer = await connectToLibrary();
+
+  expect(screen.queryByRole('heading', { name: 'OnboardingWelcomeTitle' })).toBeNull();
+  fireEvent.click(within(offer).getByRole('button', { name: /StorageTursoLibraryUse/ }));
+  expect(await within(offer).findByRole('alert')).toHaveTextContent('StorageTursoDownloadFailed');
+  fireEvent.click(within(offer).getByRole('button', { name: /StorageTursoLibraryUse/ }));
+  await waitFor(() => expect(api.reload).toHaveBeenCalledOnce());
+  expect(api.download).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('heading', { name: 'OnboardingWelcomeTitle' })).toBeNull();
+});
+test('declining the database library continues with an empty one', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  api.storage.mockResolvedValue({ mode: null });
+  api.connect.mockResolvedValue({ hasLibrary: true });
+  mount({ rpcTestTransport, render });
+  const offer = await connectToLibrary();
+
+  fireEvent.click(within(offer).getByRole('button', { name: 'StorageTursoLibraryStartEmpty' }));
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  expect(screen.queryByRole('dialog', { name: 'StorageTursoLibraryFoundTitle' })).toBeNull();
+  expect(api.download).not.toHaveBeenCalled();
 });
 test('a chosen library location goes straight to the welcome', async ({ expect }) => {
   vi.stubEnv('MODE', 'worker');

@@ -3,7 +3,7 @@ import { Onboarding, Settings } from '@study/ui';
 import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
-import type { StorageChoiceModel } from '#client/lib/storage-mode.queries.ts';
+import type { LibraryOfferModel, StorageChoiceModel } from '#client/lib/storage-mode.queries.ts';
 import { TursoFields } from '#client/lib/turso-fields.tsx';
 import type { TursoConnection } from '#client/lib/turso-fields.tsx';
 
@@ -60,6 +60,32 @@ export function StorageChoice({ model }: { model: StorageChoiceModel }) {
       onBack={() => {}}
       onNext={next}
       onClose={() => {}}
+    />
+  );
+}
+
+/** After the first-run connect: use the library the database already holds, or start empty. */
+export function LibraryOffer({ offer }: { offer: LibraryOfferModel }) {
+  const { t } = useI18n();
+
+  return (
+    <Onboarding
+      open={offer.offered}
+      appName={t('AppName')}
+      title={t('StorageTursoLibraryFoundTitle')}
+      description={t('StorageTursoLibraryFoundDescription')}
+      visual={null}
+      steps={[]}
+      step={0}
+      backLabel={t('Back')}
+      nextLabel={t(offer.downloading ? 'StorageTursoLibraryDownloading' : 'StorageTursoLibraryUse')}
+      skipLabel={t('StorageTursoLibraryStartEmpty')}
+      closeLabel={t('Close')}
+      pending={offer.downloading}
+      error={offer.downloadFailure ? t(offer.downloadFailure) : undefined}
+      onBack={() => {}}
+      onNext={() => void offer.useLibrary()}
+      onClose={offer.startEmpty}
     />
   );
 }

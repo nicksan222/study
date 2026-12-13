@@ -41,7 +41,11 @@ import type { QuizSettings } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
 import type { ReviewSettings } from './entities/review-settings.entity.ts';
 import { storageSettingsSchema, tursoUploadSchema } from './entities/storage-settings.entity.ts';
-import type { StorageSettings, TursoUpload } from './entities/storage-settings.entity.ts';
+import type {
+  StorageSettings,
+  TursoConnection,
+  TursoUpload
+} from './entities/storage-settings.entity.ts';
 import type { UsageReport } from './entities/usage-report.entity.ts';
 import { defaultVoiceSettings, voiceSettingsSchema } from './entities/voice-settings.entity.ts';
 import type { VoiceSettings } from './entities/voice-settings.entity.ts';
@@ -56,8 +60,8 @@ import { SettingsRepository } from './settings.repository.ts';
 import type { PreferenceScope } from './settings.repository.types.ts';
 import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
-import { tursoOrigin, verifyTursoDatabase } from './support/turso-database.ts';
-import { downloadTursoSnapshot } from './support/turso-snapshot.ts';
+import { tursoOrigin } from './support/turso-database.ts';
+import { downloadTursoSnapshot, holdsTursoSnapshot } from './support/turso-snapshot.ts';
 
 const changes = ['settings'] as const;
 
@@ -261,15 +265,14 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
   /**
    * Saves a Turso database only after its credentials answered a query; the token stays private.
    * Reconnecting to the same database keeps its last upload and the one being published, which
-   * describe no other database.
+   * describe no other database. Reports whether the database already holds an uploaded library.
    */
-  async connectTurso(input: ConnectTurso): Promise<Saved> {
+  async connectTurso(input: ConnectTurso): Promise<TursoConnection> {
     const { url, token } = parseSetting(connectTursoSchema, input, 'Invalid Turso connection');
     const origin = tursoOrigin(url);
+    const hasLibrary = await holdsTursoSnapshot({ fetch: this.http.fetch, origin, token });
 
-    await verifyTursoDatabase({ fetch: this.http.fetch, origin, token });
-
-    return this.write((tx) => {
+    this.write((tx) => {
       const current = this.stored(tx, 'storage', storageSettingsSchema, { mode: null });
       const same = current.mode === 'turso' && current.url === origin;
 
@@ -282,6 +285,8 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
       if (same) this.repository.patch(tx, 'private.turso', { token });
       else this.repository.replace(tx, 'private.turso', { token });
     });
+
+    return { hasLibrary };
   }
 
   /** A Turso connection without this device's token, as a connected library's export imports. */

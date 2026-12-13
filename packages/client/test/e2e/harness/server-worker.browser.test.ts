@@ -607,6 +607,56 @@ async function uploadNow(
   await expect(page.getByText(copy.StorageTursoUploadFailed)).toHaveCount(0);
 }
 
+/** Declines the library the connected database already holds, as today's empty start. */
+async function startEmpty(page: Page) {
+  await page
+    .getByRole('dialog', { name: copy.StorageTursoLibraryFoundTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoLibraryStartEmpty, exact: true })
+    .click();
+}
+
+test('a second browser uses the library its database already holds from the first run', async ({
+  browser,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
+
+  await page.goto(url);
+  await onboard(page, 'Uploaded subject', connectTurso(turso.origin));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openDataSettings(page);
+  await uploadNow(page, turso, expect);
+  const uploaded = turso.snapshot()?.revision;
+
+  await using other = await browser.newContext();
+  const second = await other.newPage();
+
+  await second.goto(url);
+  await connectTurso(turso.origin)(second);
+  const offer = second.getByRole('dialog', {
+    name: copy.StorageTursoLibraryFoundTitle,
+    exact: true
+  });
+
+  await expect(offer).toContainText(copy.StorageTursoLibraryFoundDescription);
+  const reloaded = second.waitForEvent('load');
+
+  await offer.getByRole('button', { name: copy.StorageTursoLibraryUse, exact: true }).click();
+  await reloaded;
+  // The downloaded library already finished onboarding, so it opens straight on its subjects.
+  await expectSubject(second, 'Uploaded subject', expect);
+  await expect(second.getByRole('dialog')).toHaveCount(0);
+  expect(turso.snapshot()?.revision).toBe(uploaded);
+  const location = (await openDataSettings(second)).getByRole('group', {
+    name: copy.StorageModeTitle
+  });
+
+  await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
+});
+
 test('a second browser downloads the uploaded library and stays connected', async ({
   browser,
   page,
@@ -629,6 +679,7 @@ test('a second browser downloads the uploaded library and stays connected', asyn
 
   await second.goto(url);
   await connectTurso(turso.origin)(second);
+  await startEmpty(second);
   await second
     .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
     .getByRole('button', { name: copy.OnboardingSkip, exact: true })
@@ -679,6 +730,7 @@ test('a second browser confirms before its upload replaces one it has not downlo
 
   await second.goto(url);
   await connectTurso(turso.origin)(second);
+  await startEmpty(second);
   await second
     .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
     .getByRole('button', { name: copy.OnboardingSkip, exact: true })

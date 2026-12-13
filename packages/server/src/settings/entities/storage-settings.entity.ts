@@ -8,6 +8,11 @@ export const tursoUploadSchema = z.object({
 
 export type TursoUpload = z.infer<typeof tursoUploadSchema>;
 
+/** A verified connection, and whether its database already holds an uploaded library. */
+export const tursoConnectionSchema = z.object({ hasLibrary: z.boolean() });
+
+export type TursoConnection = z.infer<typeof tursoConnectionSchema>;
+
 /**
  * Where the library's database lives. A null mode means the person has not chosen yet; Turso
  * keeps the verified database origin, never its token.

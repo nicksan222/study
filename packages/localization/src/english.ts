@@ -820,6 +820,12 @@ export const english = Object.freeze({
     'Turso rejected the saved token. Create a new token for this database, then use Replace token.',
   StorageTursoDownloadFailed:
     'The download didn’t finish, and this library is unchanged. Check your connection and try again.',
+  StorageTursoLibraryFoundTitle: 'This database already has a library',
+  StorageTursoLibraryFoundDescription:
+    'A library was uploaded here from another device. Use it on this device to carry on where you left off, or start with an empty library.',
+  StorageTursoLibraryUse: 'Use this library',
+  StorageTursoLibraryStartEmpty: 'Start empty',
+  StorageTursoLibraryDownloading: 'Downloading…',
   StorageTursoConnect: 'Connect',
   StorageTursoReplaceToken: 'Replace token',
   StorageTursoReplaceTokenDescription:

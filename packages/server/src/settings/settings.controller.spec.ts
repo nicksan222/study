@@ -109,7 +109,15 @@ describe('SettingsController over oRPC', () => {
 describe('connecting a Turso database over oRPC', () => {
   const token = 'fixture-turso-token';
   const pipeline = {
-    requests: [{ type: 'execute', stmt: { sql: 'SELECT 1' } }, { type: 'close' }]
+    requests: [
+      {
+        type: 'execute',
+        stmt: {
+          sql: "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'study_snapshot'"
+        }
+      },
+      { type: 'close' }
+    ]
   };
 
   test('verifies the credentials before saving and keeps the token out of reads and exports', async () => {
@@ -344,6 +352,34 @@ describe('uploading the library to a Turso database over oRPC', () => {
 });
 
 describe('downloading the library from a Turso database over oRPC', () => {
+  test('connecting reports whether the database already holds a library', async () => {
+    const empty = await createFakeTurso(token);
+    await using fresh = await createTestApp({
+      fetch: (input, init) => empty.handle(new Request(input, init))
+    });
+
+    expect(await fresh.client.settings.connectTurso({ url, token })).toStrictEqual({
+      hasLibrary: false
+    });
+    expect(empty.pipelines).toBe(1);
+    // The tables of an upload that stopped before its snapshot was recorded hold no library.
+    empty.run(
+      'CREATE TABLE study_snapshot (id INTEGER PRIMARY KEY, revision TEXT, bytes INTEGER, sha256 TEXT, chunks INTEGER, created_at_ms INTEGER)'
+    );
+    expect(await fresh.client.settings.connectTurso({ url, token })).toStrictEqual({
+      hasLibrary: false
+    });
+
+    const { turso } = await uploadedRemote();
+    await using second = await createTestApp({
+      fetch: (input, init) => turso.handle(new Request(input, init))
+    });
+
+    expect(await second.client.settings.connectTurso({ url, token })).toStrictEqual({
+      hasLibrary: true
+    });
+  });
+
   test('downloads the uploaded library intact, with the revision this device records', async () => {
     const { turso, upload } = await uploadedRemote();
     const fetch: Fetch = (input, init) => turso.handle(new Request(input, init));

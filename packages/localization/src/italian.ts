@@ -843,6 +843,12 @@ export const italian = Object.freeze({
     'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database, poi usa Sostituisci il token.',
   StorageTursoDownloadFailed:
     'Il download non è stato completato e questa libreria è invariata. Controlla la connessione e riprova.',
+  StorageTursoLibraryFoundTitle: 'Questo database contiene già una libreria',
+  StorageTursoLibraryFoundDescription:
+    'Su questo database è stata caricata una libreria da un altro dispositivo. Usala su questo dispositivo per riprendere da dove eri rimasto, oppure inizia con una libreria vuota.',
+  StorageTursoLibraryUse: 'Usa questa libreria',
+  StorageTursoLibraryStartEmpty: 'Inizia da zero',
+  StorageTursoLibraryDownloading: 'Download in corso…',
   StorageTursoConnect: 'Collega',
   StorageTursoReplaceToken: 'Sostituisci il token',
   StorageTursoReplaceTokenDescription:

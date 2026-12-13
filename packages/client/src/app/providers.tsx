@@ -20,6 +20,7 @@ export function Providers({
   transport,
   locale = 'english',
   localeHint,
+  reload,
   renderApp = (content) => content
 }: {
   children: ReactNode;
@@ -28,6 +29,8 @@ export function Providers({
   locale?: Locale;
   /** Remembers the saved language for screens shown before the database is readable. */
   localeHint?: LocaleHint;
+  /** Starts the app again, as on a library staged to replace this one. */
+  reload?: () => Promise<void>;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {
   return (
@@ -41,7 +44,7 @@ export function Providers({
                 <BackupNotifications />
                 <ModelUpdateNotifications transport={transport ?? currentTransport()} />
                 <AssistantProvider>
-                  <OnboardingProvider>{children}</OnboardingProvider>
+                  <OnboardingProvider reload={reload}>{children}</OnboardingProvider>
                 </AssistantProvider>
               </>
             )}

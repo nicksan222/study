@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { hostCapabilities, requestPersistentStorage } from '#client/lib/host.ts';
@@ -28,17 +29,42 @@ function tursoFailure(error: unknown) {
   return kind === 'auth' ? ('StorageTursoRejected' as const) : ('StorageTursoUnreachable' as const);
 }
 
+/**
+ * The library a newly connected database already holds, offered until it is declined. Using it
+ * stages the download, then `reload` starts the app on it.
+ */
+function useLibraryOffer(hasLibrary: boolean, reload?: () => Promise<void>) {
+  const download = useTursoDownload();
+  const [declined, setDeclined] = useState(false);
+
+  return {
+    offered: hasLibrary && !declined,
+    downloading: download.pending,
+    downloadFailure: download.failure,
+    useLibrary: () =>
+      download
+        .download()
+        .then(reload)
+        .catch(() => {
+          /* The failure shows beside the offer, which stays open to retry or decline. */
+        }),
+    startEmpty: () => setDeclined(true)
+  };
+}
+
 /** First-run library location: asked once in the browser build, settled everywhere else. */
-export function useStorageChoice() {
+export function useStorageChoice(reload?: () => Promise<void>) {
   const enabled = hostCapabilities().storageChoice;
   const storage = useStorageMode();
   const save = useMutation(orpc.settings.saveStorageSettings.mutationOptions());
   const connect = useMutation(orpc.settings.connectTurso.mutationOptions());
+  const offer = useLibraryOffer(connect.data?.hasLibrary === true, reload);
   const mode = save.isSuccess ? 'local' : connect.isSuccess ? 'turso' : storage.data?.mode;
 
   return {
     ask: enabled && mode === null,
-    chosen: !enabled || Boolean(mode),
+    chosen: !enabled || (Boolean(mode) && !offer.offered),
+    offer,
     pending: save.isPending || connect.isPending,
     localFailed: save.isError,
     tursoFailure: connect.isError ? tursoFailure(connect.error) : undefined,
@@ -54,6 +80,8 @@ export function useStorageChoice() {
 }
 
 export type StorageChoiceModel = ReturnType<typeof useStorageChoice>;
+
+export type LibraryOfferModel = StorageChoiceModel['offer'];
 
 /** Connects a database from Data settings, or replaces the token of the connected one. */
 export function useTursoConnect() {

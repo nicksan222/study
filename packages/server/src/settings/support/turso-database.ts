@@ -102,13 +102,12 @@ export async function runTursoPipeline(
 }
 
 /** Runs one query and returns its rows, each value still in Hrana's JSON encoding. */
-export async function queryTurso(remote: TursoRemote, statement: TursoStatement) {
-  const [result] = await pipeline(remote, [statement], 30_000);
+export async function queryTurso(
+  remote: TursoRemote,
+  statement: TursoStatement,
+  timeoutMs = 30_000
+) {
+  const [result] = await pipeline(remote, [statement], timeoutMs);
 
   return result?.rows ?? [];
-}
-
-/** Runs `SELECT 1` through the database's HTTP pipeline. */
-export async function verifyTursoDatabase(remote: TursoRemote): Promise<void> {
-  await runTursoPipeline(remote, [{ sql: 'SELECT 1' }], 10_000);
 }

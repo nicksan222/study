@@ -24,6 +24,7 @@ import { quizSettingsSchema } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
 import {
   storageSettingsSchema,
+  tursoConnectionSchema,
   tursoSyncSchema,
   tursoUploadSchema
 } from './entities/storage-settings.entity.ts';
@@ -69,7 +70,7 @@ export const settingsContract = {
   saveReviewSettings: mutation(reviewSettingsSchema, saved, writes),
   storageSettings: query(empty, storageSettingsSchema, reads),
   saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes),
-  connectTurso: mutation(connectTursoSchema, saved, writes),
+  connectTurso: mutation(connectTursoSchema, tursoConnectionSchema, writes),
   uploadToTurso: mutation(uploadToTursoSchema, tursoUploadSchema, writes),
   tursoSync: query(empty, tursoSyncSchema, reads),
   /** Stages the uploaded library for the next start; the caller reloads to run on it. */

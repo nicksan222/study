@@ -366,7 +366,7 @@ test('connects a library kept on this device to Turso from Data settings', async
   const connect = vi
     .fn()
     .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
-    .mockResolvedValue({});
+    .mockResolvedValue({ hasLibrary: false });
   const rpc = rpcTestTransport((tag, input) =>
     tag === 'settings.connectTurso' ? connect(input) : Promise.reject(new Error(tag))
   );
@@ -399,7 +399,7 @@ test('connects a library kept on this device to Turso from Data settings', async
 test('replaces the token of the connected database, keeping its URL', async ({ expect }) => {
   vi.stubEnv('MODE', 'worker');
   storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
-  const connect = vi.fn().mockResolvedValue({});
+  const connect = vi.fn().mockResolvedValue({ hasLibrary: false });
   const rpc = rpcTestTransport((tag, input) => {
     if (tag === 'settings.tursoSync')
       return Promise.resolve({ status: 'failed', tokenMissing: true });

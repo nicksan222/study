@@ -14,7 +14,11 @@ import type {
   SaveStorageSettings,
   UploadToTurso
 } from './dto/save-storage-settings.dto.ts';
-import type { TursoSync, TursoUpload } from './entities/storage-settings.entity.ts';
+import type {
+  TursoConnection,
+  TursoSync,
+  TursoUpload
+} from './entities/storage-settings.entity.ts';
 import { SettingsService } from './settings.service.ts';
 import type { Saved } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
@@ -72,14 +76,14 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
    * Connects a database, or replaces its token, once no upload or download is under way. A
    * conflict belongs to the database it was met on: connecting another one schedules an upload.
    */
-  connect(input: ConnectTurso): Promise<Saved> {
+  connect(input: ConnectTurso): Promise<TursoConnection> {
     return this.exclusive(async () => {
       const before = this.connectedUrl();
-      const saved = await this.settings.connectTurso(input);
+      const connection = await this.settings.connectTurso(input);
 
       if (this.status === 'conflict' && this.connectedUrl() !== before) this.setStatus('pending');
 
-      return saved;
+      return connection;
     });
   }
 
