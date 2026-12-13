@@ -26,7 +26,8 @@ export default defineConfig({
           include: [
             'packages/server/src/**/*.spec.ts',
             'packages/server/test/app.spec.ts',
-            'packages/server/test/testing/support/*.spec.ts'
+            'packages/server/test/testing/support/*.spec.ts',
+            'packages/server/web/**/*.spec.ts'
           ],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,

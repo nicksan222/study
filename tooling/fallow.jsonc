@@ -138,6 +138,11 @@
         "name": "server-features",
         "patterns": ["packages/server/src/*/**"]
       },
+      // The server's browser build: its bundle entry, runtime stand-ins and the build script.
+      {
+        "name": "server-web",
+        "patterns": ["packages/server/web/**"]
+      },
       {
         "name": "client",
         "patterns": ["packages/client/src/**", "packages/client/index.html"]
@@ -193,6 +198,17 @@
         "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
+        "from": "server-web",
+        "allow": [
+          "server-core",
+          "server-features",
+          "server-app",
+          "contracts",
+          "localization",
+          "theme"
+        ]
+      },
+      {
         "from": "client",
         "allow": ["contracts", "ui", "icons", "localization", "theme"]
       },
@@ -212,6 +228,7 @@
           "server-core",
           "server-app",
           "server-features",
+          "server-web",
           "client",
           "landing",
           "tooling"
@@ -229,6 +246,7 @@
           "server-core",
           "server-app",
           "server-features",
+          "server-web",
           "client",
           "landing",
           "tooling"
@@ -278,6 +296,28 @@
         {
           "pattern": "tooling/nest-schematics/{agent,repository,resource,tool,workflow}/index.ts",
           "exports": ["main"]
+        }
+      ]
+    },
+    // Browser runtime modules exposed to the server through the worker bundle.
+    {
+      "name": "study-server-web",
+      "detection": {
+        "type": "fileExists",
+        "pattern": "packages/server/web/runtime/bun.ts"
+      },
+      "entryPoints": [
+        "packages/server/web/runtime/bun.ts",
+        "packages/server/web/runtime/globals.ts"
+      ],
+      "usedExports": [
+        {
+          "pattern": "packages/server/web/runtime/bun.ts",
+          "exports": ["CryptoHasher", "$", "listen"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/globals.ts",
+          "exports": ["install"]
         }
       ]
     },
