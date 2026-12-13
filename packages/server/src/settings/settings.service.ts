@@ -211,6 +211,19 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     return this.write((tx) => this.repository.replace(tx, 'app', value));
   }
 
+  /**
+   * Saves `language` for a library that has never saved one, such as a new library, so the
+   * language its first run speaks is the one it keeps; a saved language, English included, stays.
+   */
+  adoptLanguage(input: Language): Saved {
+    const language = parseSetting(appSettingsSchema.shape.language, input, 'Invalid language');
+
+    return this.write((tx) => {
+      if (this.repository.preference(tx, 'app').language === undefined)
+        this.repository.patch(tx, 'app', { language });
+    });
+  }
+
   saveReviewSettings(input: ReviewSettings): Saved {
     const value = parseSetting(reviewSettingsSchema, input, 'Invalid settings');
 

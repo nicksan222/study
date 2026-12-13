@@ -298,4 +298,21 @@ describe('SettingsService', () => {
 
     expect(reopened.settings.storageSettings()).toStrictEqual({ mode: 'local' });
   });
+
+  test('a library without a saved language saves the preferred one and keeps a saved choice', async () => {
+    databasePath = temporaryDatabase();
+    const { settings } = await open();
+    const defaults = settings.appSettings();
+
+    settings.adoptLanguage(Language.ITALIAN);
+    expect(settings.appSettings()).toStrictEqual({ ...defaults, language: Language.ITALIAN });
+    settings.adoptLanguage(Language.ENGLISH);
+    expect(settings.appSettings().language).toBe(Language.ITALIAN);
+    expect(() => settings.adoptLanguage(3 as never)).toThrow(expect.objectContaining(invalid));
+    settings.saveAppSettings({ ...defaults, language: Language.ENGLISH });
+    const reopened = await reopen();
+
+    reopened.settings.adoptLanguage(Language.ITALIAN);
+    expect(reopened.settings.appSettings()).toStrictEqual(defaults);
+  });
 });
