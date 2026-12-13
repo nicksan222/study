@@ -1,5 +1,5 @@
 import type { TestingModule } from '@nestjs/testing';
-import { createTestApp } from '@study/server/testing';
+import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { createFakeTurso, readDatabaseImage } from '@study/server/testing/support';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vite-plus/test';
@@ -12,9 +12,10 @@ import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
-import type { TursoUpload } from './entities/storage-settings.entity.ts';
+import type { TursoSync, TursoUpload } from './entities/storage-settings.entity.ts';
 import { SettingsController } from './settings.controller.ts';
 import { downloadTursoSnapshot } from './support/turso-snapshot.ts';
+import { TursoSyncService } from './turso-sync.service.ts';
 
 describe('SettingsController', () => {
   let module: TestingModule;
@@ -577,4 +578,247 @@ describe('uploading over a library this device has not downloaded', () => {
       });
     }
   );
+});
+
+describe('uploading automatically after the library changes', () => {
+  const quietMs = 30_000;
+  const chunkWrite = 'INSERT INTO study_snapshot_chunk';
+  const pointerSwitch = 'INSERT INTO study_snapshot (id';
+
+  /**
+   * A library on a test clock whose requests to the fake database are recorded; `hold` keeps
+   * them waiting until released and reports when one arrives. `widest` is the most requests
+   * that were ever in flight at once.
+   */
+  async function syncedLibrary(turso: FakeTurso, connect = true) {
+    const clock = new TestClock(1_000_000);
+    const bodies: string[] = [];
+    let gate = Promise.resolve();
+    let arrived: (() => void) | undefined;
+    let inFlight = 0;
+    let widest = 0;
+    const app = await createTestApp({
+      clock,
+      fetch: async (input, init) => {
+        bodies.push(String(init?.body));
+        widest = Math.max(widest, ++inFlight);
+
+        try {
+          arrived?.();
+          await gate;
+
+          return await turso.handle(new Request(input, init));
+        } finally {
+          inFlight -= 1;
+        }
+      }
+    });
+
+    if (connect) await app.client.settings.connectTurso({ url, token });
+
+    return {
+      app,
+      clock,
+      bodies,
+      get widest() {
+        return widest;
+      },
+      uploads: () => bodies.filter((body) => body.includes(pointerSwitch)).length,
+      hold() {
+        const opened = Promise.withResolvers<void>();
+        const reached = Promise.withResolvers<void>();
+
+        gate = opened.promise;
+        arrived = reached.resolve;
+
+        return { reached: reached.promise, release: opened.resolve };
+      },
+      [Symbol.asyncDispose]: () => app.close()
+    };
+  }
+
+  /** Runs `act` with the change stream open, then waits until the sync status satisfies `done`. */
+  async function settles(
+    app: TestApp,
+    act: () => unknown,
+    done: (status: TursoSync['status']) => boolean
+  ) {
+    const controller = new AbortController();
+    const status = async () => (await app.client.settings.tursoSync({})).status;
+
+    try {
+      const changes = await app.client.system.changes({}, { signal: controller.signal });
+
+      await act();
+
+      if (done(await status())) return status();
+
+      for await (const change of changes)
+        if (change !== 'external' && change.includes('settings') && done(await status()))
+          return status();
+
+      throw new Error('change stream ended before the upload settled');
+    } finally {
+      controller.abort();
+    }
+  }
+
+  const reaches = (app: TestApp, act: () => unknown, status: TursoSync['status']) =>
+    settles(app, act, (current) => current === status);
+
+  const create = (app: TestApp, name: string) => app.client.projects.create({ name });
+
+  const remoteSubjects = async (turso: FakeTurso) =>
+    (await readDatabaseImage(turso.snapshot()!.image)).projects;
+
+  test('a change uploads once the library has been quiet for the delay, not before', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'Automatic sentinel');
+    clock.adjust(quietMs - 1);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'pending' });
+    expect(library.uploads()).toBe(0);
+
+    await reaches(app, () => clock.adjust(1), 'idle');
+    expect(library.uploads()).toBe(1);
+    expect(await remoteSubjects(turso)).toEqual(['Automatic sentinel']);
+    expect(await app.client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url,
+      lastUpload: { revision: turso.snapshot()?.revision, uploadedAtMs: 1_000_000 + quietMs }
+    });
+  });
+
+  test('changes within the delay push it back and upload together once', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'First');
+    clock.adjust(quietMs - 10_000);
+    await create(app, 'Second');
+    clock.adjust(quietMs - 10_000);
+    expect(library.uploads()).toBe(0);
+
+    await reaches(app, () => clock.adjust(10_000), 'idle');
+    expect(library.uploads()).toBe(1);
+    expect((await remoteSubjects(turso)).toSorted()).toEqual(['First', 'Second']);
+  });
+
+  test('recording the upload schedules nothing, while a change made during it uploads next', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'First');
+    const held = library.hold();
+
+    clock.adjust(quietMs);
+    await held.reached;
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'uploading' });
+    await create(app, 'During the upload');
+    expect(await settles(app, held.release, (status) => status !== 'uploading')).toBe('pending');
+    expect(await remoteSubjects(turso)).toEqual(['First']);
+
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    clock.adjust(quietMs * 10);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+    expect(library.uploads()).toBe(2);
+    expect((await remoteSubjects(turso)).toSorted()).toEqual(['During the upload', 'First']);
+  });
+
+  test('an upload from another device pauses automatic uploads until one is confirmed', async () => {
+    const { turso, upload } = await uploadedRemote();
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'Replaced sentinel');
+    await reaches(app, () => clock.adjust(quietMs), 'conflict');
+    expect(library.bodies.filter((body) => body.includes(chunkWrite))).toEqual([]);
+    expect(turso.snapshot()?.revision).toBe(upload.revision);
+
+    const sent = library.bodies.length;
+
+    await create(app, 'Later change');
+    clock.adjust(quietMs * 10);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'conflict' });
+    expect(library.bodies).toHaveLength(sent);
+    expect(await remoteSubjects(turso)).toEqual(['Uploaded sentinel']);
+
+    const replaced = await app.client.settings.uploadToTurso({ overwrite: true });
+
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+    expect(turso.snapshot()?.revision).toBe(replaced.revision);
+
+    await create(app, 'After confirming');
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect(library.uploads()).toBe(2);
+    expect(await remoteSubjects(turso)).toContain('After confirming');
+  });
+
+  test('a failed upload waits for the next change instead of retrying', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    await create(app, 'First');
+    turso.failFrom(turso.pipelines + 2);
+    await reaches(app, () => clock.adjust(quietMs), 'failed');
+
+    const sent = library.bodies.length;
+
+    clock.adjust(quietMs * 10);
+    expect(library.bodies).toHaveLength(sent);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'failed' });
+
+    turso.failFrom(Infinity);
+    await reaches(app, () => create(app, 'Second'), 'pending');
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect((await remoteSubjects(turso)).toSorted()).toEqual(['First', 'Second']);
+  });
+
+  test('a library that is not connected never contacts a database', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso, false);
+    const { app, clock } = library;
+
+    await create(app, 'Unchosen');
+    clock.adjust(quietMs * 10);
+    await app.client.settings.saveStorageSettings({ mode: 'local' });
+    await create(app, 'Local only');
+    clock.adjust(quietMs * 10);
+
+    expect(library.bodies).toEqual([]);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+  });
+
+  test('a manual upload never runs alongside an automatic one', async () => {
+    const turso = await createFakeTurso(token);
+    await using library = await syncedLibrary(turso);
+    const { app, clock } = library;
+
+    // Pressed while an upload is waiting: the manual upload replaces the scheduled one.
+    await create(app, 'First');
+    await app.client.settings.uploadToTurso({});
+    clock.adjust(quietMs * 10);
+    expect(library.uploads()).toBe(1);
+
+    // Pressed while an automatic upload is sending: the manual upload waits for it.
+    await create(app, 'Second');
+    const held = library.hold();
+
+    clock.adjust(quietMs);
+    await held.reached;
+    const manual = app.get(TursoSyncService).upload({});
+
+    held.release();
+    const { revision } = await manual;
+
+    expect(turso.snapshot()?.revision).toBe(revision);
+    expect(library.uploads()).toBe(3);
+    expect(library.widest).toBe(1);
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'idle' });
+  });
 });

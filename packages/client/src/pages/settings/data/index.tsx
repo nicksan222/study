@@ -27,6 +27,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import {
   useStorageMode,
   useTursoDownload,
+  useTursoSync,
   useTursoUpload
 } from '#client/lib/storage-mode.queries.ts';
 import type { TursoDownloadModel, TursoUploadModel } from '#client/lib/storage-mode.queries.ts';
@@ -92,10 +93,9 @@ function LibraryLocation() {
 
 /** The connected Turso database and the manual upload that replaces its copy of the library. */
 function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpload }) {
-  const { t, date } = useI18n();
+  const { t } = useI18n();
   const turso = useTursoUpload();
   const download = useTursoDownload();
-  const last = turso.uploaded ?? lastUpload;
 
   return (
     <>
@@ -124,15 +124,55 @@ function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpl
         <TursoDownloadRow download={download} />
       </Settings.Group>
       <TursoConflictDialog turso={turso} />
-      {last && (
-        <Settings.Feedback role="status">
-          {t('StorageTursoUploaded', { time: date(last.uploadedAtMs / 1000) })}
-        </Settings.Feedback>
-      )}
-      {turso.failure && <ErrorState title={t('ErrorStateTitle')} description={t(turso.failure)} />}
+      <TursoUploadFeedback turso={turso} lastUpload={lastUpload} />
       {download.failure && (
         <ErrorState title={t('ErrorStateTitle')} description={t(download.failure)} />
       )}
+    </>
+  );
+}
+
+type SyncStatus = NonNullable<ReturnType<typeof useTursoSync>['data']>['status'];
+
+/** What the status line says while an automatic upload waits or sends. */
+function syncProgress(sync?: SyncStatus) {
+  if (sync === 'pending') return 'StorageTursoSyncPending';
+
+  return sync === 'uploading' ? 'StorageTursoSyncUploading' : undefined;
+}
+
+/** The newer of the upload this page sent and the one the library recorded last. */
+function newestUpload(sent?: TursoUpload, recorded?: TursoUpload) {
+  return (sent?.uploadedAtMs ?? -1) > (recorded?.uploadedAtMs ?? -1) ? sent : recorded;
+}
+
+/** The latest upload or the automatic one under way, and why uploads paused or failed. */
+function TursoUploadFeedback({
+  turso,
+  lastUpload
+}: {
+  turso: TursoUploadModel;
+  lastUpload?: TursoUpload;
+}) {
+  const { t, date } = useI18n();
+  const sync = useTursoSync().data?.status;
+  const last = newestUpload(turso.uploaded, lastUpload);
+  const progress = syncProgress(sync);
+  const status = progress
+    ? t(progress)
+    : last && t('StorageTursoUploaded', { time: date(last.uploadedAtMs / 1000) });
+  const failure = turso.failure ?? (sync === 'failed' ? 'StorageTursoUploadFailed' : undefined);
+
+  return (
+    <>
+      {status && <Settings.Feedback role="status">{status}</Settings.Feedback>}
+      {sync === 'conflict' && (
+        <ErrorState
+          title={t('StorageTursoSyncPausedTitle')}
+          description={t('StorageTursoSyncPausedDescription')}
+        />
+      )}
+      {failure && <ErrorState title={t('ErrorStateTitle')} description={t(failure)} />}
     </>
   );
 }

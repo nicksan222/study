@@ -7,7 +7,6 @@ import type { AiPreferences } from '#core/ai';
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import type { BackupHooks } from '#core/backups/backup-participant.decorator';
 import { BackupsService } from '#core/backups/backups.service';
-import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 import { HttpFetch } from '#core/http/http-fetch.service';
@@ -16,16 +15,8 @@ import { UsageService } from '#core/observability/usage.service';
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
-import {
-  connectTursoSchema,
-  saveStorageSettingsSchema,
-  uploadToTursoSchema
-} from './dto/save-storage-settings.dto.ts';
-import type {
-  ConnectTurso,
-  SaveStorageSettings,
-  UploadToTurso
-} from './dto/save-storage-settings.dto.ts';
+import { connectTursoSchema, saveStorageSettingsSchema } from './dto/save-storage-settings.dto.ts';
+import type { ConnectTurso, SaveStorageSettings } from './dto/save-storage-settings.dto.ts';
 import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema, defaultAgentRules } from './entities/agent-rules.entity.ts';
@@ -66,7 +57,7 @@ import type { PreferenceScope } from './settings.repository.types.ts';
 import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
 import { tursoOrigin, verifyTursoDatabase } from './support/turso-database.ts';
-import { downloadTursoSnapshot, uploadTursoSnapshot } from './support/turso-snapshot.ts';
+import { downloadTursoSnapshot } from './support/turso-snapshot.ts';
 
 const changes = ['settings'] as const;
 
@@ -99,8 +90,7 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     private readonly usageReports: UsageService,
     private readonly models: ModelSettingsService,
     private readonly http: HttpFetch,
-    private readonly backups: BackupsService,
-    private readonly clock: Clock
+    private readonly backups: BackupsService
   ) {}
 
   onApplicationBootstrap(): void {
@@ -261,27 +251,9 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     });
   }
 
-  /**
-   * Uploads a sanitized copy of the library to the connected Turso database as a new snapshot,
-   * then records the revision. A failed upload leaves the previous snapshot and record in place.
-   * An upload this device has not downloaded is replaced only when `overwrite` confirms it.
-   */
-  async uploadToTurso(input: UploadToTurso): Promise<TursoUpload> {
-    const { overwrite } = parseSetting(uploadToTursoSchema, input, 'Invalid Turso upload');
-    const { remote, lastUpload } = this.connectedTurso();
-    const upload = await uploadTursoSnapshot(
-      remote,
-      await this.backups.export(),
-      this.clock.now(),
-      {
-        seen: lastUpload?.revision,
-        overwrite
-      }
-    );
-
+  /** Records the snapshot the connected Turso database received last. */
+  recordTursoUpload(upload: TursoUpload): void {
     this.write((tx) => this.repository.patch(tx, 'storage', { lastUpload: upload }));
-
-    return upload;
   }
 
   /**
@@ -304,7 +276,8 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     });
   }
 
-  private connectedTurso() {
+  /** The connected database and this device's last upload to it; fails as config without one. */
+  connectedTurso() {
     const { storage, credentials } = this.database.read((tx) => ({
       storage: this.stored(tx, 'storage', storageSettingsSchema, { mode: null }),
       credentials: tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso'))

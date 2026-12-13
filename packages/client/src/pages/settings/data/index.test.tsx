@@ -242,6 +242,53 @@ test('asks before replacing an upload this browser has not downloaded', async ({
   }
 });
 
+test('reports automatic uploads, and pauses them on an upload this browser has not downloaded', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = {
+    mode: 'turso',
+    url: 'https://study-org.turso.io',
+    lastUpload: { revision: '22222222-2222-4222-8222-222222222222', uploadedAtMs: 1_000_000 }
+  };
+  let status = 'pending';
+  const rpc = rpcTestTransport((tag) =>
+    tag === 'settings.tursoSync' ? Promise.resolve({ status }) : Promise.reject(new Error(tag))
+  );
+  const shows = async (next: string) => {
+    status = next;
+    await act(() => rpc.notify());
+  };
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    expect(screen.getByRole('group', { name: 'StorageModeTitle' })).toHaveTextContent(
+      'StorageTursoSyncHelp'
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('StorageTursoSyncPending')
+    );
+
+    await shows('uploading');
+    expect(screen.getByRole('status')).toHaveTextContent('StorageTursoSyncUploading');
+
+    await shows('idle');
+    expect(screen.getByRole('status')).toHaveTextContent('StorageTursoUploaded date:1000');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await shows('conflict');
+    expect(screen.getByRole('alert', { name: 'StorageTursoSyncPausedTitle' })).toHaveTextContent(
+      'StorageTursoSyncPausedDescription'
+    );
+
+    await shows('failed');
+    expect(screen.queryByText('StorageTursoSyncPausedTitle')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('StorageTursoUploadFailed');
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
 test('replaces the library with the Turso snapshot once confirmed, then reloads on it', async ({
   expect
 }) => {

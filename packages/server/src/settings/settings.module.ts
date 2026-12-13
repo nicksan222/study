@@ -14,6 +14,7 @@ import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts'
 import { ThemesModule } from './themes/themes.module.ts';
 import { AssistantThemesTools } from './themes/tools/assistant-themes.tool.ts';
 import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
+import { TursoSyncService } from './turso-sync.service.ts';
 
 /** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
 @Global()
@@ -22,6 +23,7 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
   controllers: [SettingsController],
   providers: [
     SettingsService,
+    TursoSyncService,
     ModelSettingsService,
     ModelSelectionService,
     SettingsRepository,

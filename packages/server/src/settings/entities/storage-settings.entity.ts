@@ -23,3 +23,13 @@ export const storageSettingsSchema = z.discriminatedUnion('mode', [
 ]);
 
 export type StorageSettings = z.infer<typeof storageSettingsSchema>;
+
+/**
+ * Automatic uploading in this session: a change waits out a quiet period, then uploads. A
+ * conflict pauses it until a confirmed upload or a download; a failure waits for the next change.
+ */
+export const tursoSyncSchema = z.object({
+  status: z.enum(['idle', 'pending', 'uploading', 'conflict', 'failed'])
+});
+
+export type TursoSync = z.infer<typeof tursoSyncSchema>;

@@ -20,12 +20,14 @@ import type { ReviewSettings } from './entities/review-settings.entity.ts';
 import type { WorkspacePreferences } from './entities/workspace-preferences.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
+import { TursoSyncService } from './turso-sync.service.ts';
 
 @Contract('settings')
 export class SettingsController implements ContractImplementation<'settings'> {
   constructor(
     private readonly settings: SettingsService,
-    private readonly models: ModelSettingsService
+    private readonly models: ModelSettingsService,
+    private readonly turso: TursoSyncService
   ) {}
 
   voiceSettings() {
@@ -141,10 +143,14 @@ export class SettingsController implements ContractImplementation<'settings'> {
   }
 
   uploadToTurso(input: UploadToTurso) {
-    return this.settings.uploadToTurso(input);
+    return this.turso.upload(input);
+  }
+
+  tursoSync() {
+    return this.turso.sync();
   }
 
   downloadFromTurso() {
-    return this.settings.downloadFromTurso();
+    return this.turso.download();
   }
 }

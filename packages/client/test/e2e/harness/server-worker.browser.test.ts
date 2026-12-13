@@ -5,7 +5,7 @@ import {
   spawnScopedProcess,
   testPolicy
 } from '@study/server/testing/support';
-import type { Page } from 'playwright';
+import type { Page, Worker } from 'playwright';
 import { preview } from 'vite-plus';
 
 import { test } from './index.ts';
@@ -459,6 +459,88 @@ test('a second browser confirms before its upload replaces one it has not downlo
   await expect(
     second.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
   ).toBeVisible();
+});
+
+/**
+ * Holds the server worker's quiet-period timers (30 s) until `elapse` runs them, so a journey
+ * can pass the delay without waiting for it. Other timers keep running.
+ */
+function holdQuietTimers(page: Page) {
+  const workers = new Set<Worker>();
+
+  page.on('worker', (worker) => {
+    worker.on('close', () => workers.delete(worker));
+    worker
+      .evaluate(() => {
+        const held = new Map<number, () => void>();
+        const { setTimeout: start, clearTimeout: stop } = globalThis;
+        let next = -1;
+
+        Object.assign(globalThis, {
+          setTimeout: (task: () => void, delay?: number, ...rest: unknown[]) => {
+            if (delay !== 30_000) return start(task, delay, ...rest);
+
+            held.set(next, task);
+
+            return next--;
+          },
+          clearTimeout: (id?: number) => (held.delete(id ?? 0) ? undefined : stop(id)),
+          elapseQuietTimers: () => {
+            const due = [...held.values()];
+
+            held.clear();
+
+            for (const task of due) task();
+
+            return due.length;
+          }
+        });
+      })
+      .then(
+        () => workers.add(worker),
+        () => undefined // A worker that ended before it was patched holds no timers.
+      );
+  });
+
+  return {
+    /** Runs the held timers of every live worker and returns how many ran. */
+    elapse: async () => {
+      let ran = 0;
+
+      for (const worker of workers)
+        ran += await worker.evaluate(() =>
+          (globalThis as unknown as { elapseQuietTimers: () => number }).elapseQuietTimers()
+        );
+
+      return ran;
+    }
+  };
+}
+
+test('the worker build uploads changes to Turso on its own once they settle', async ({
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
+  const quiet = holdQuietTimers(page);
+
+  await page.goto(url);
+  await onboard(page, 'Automatic subject', connectTurso(turso.origin));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openDataSettings(page);
+  await expect(page.getByRole('status').getByText(copy.StorageTursoSyncPending)).toBeVisible();
+  expect(turso.snapshot()).toBeUndefined();
+
+  expect(await quiet.elapse()).toBe(1);
+  await expect.poll(() => turso.snapshot()?.revision).toBeDefined();
+  await expect(
+    page.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
+  ).toBeVisible();
+  const library = await readDatabaseImage(turso.snapshot()?.image ?? new Uint8Array());
+
+  expect(library.projects).toContain('Automatic subject');
 });
 
 /** Expects `kept` among the subjects and `replaced` gone. */

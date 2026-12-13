@@ -781,7 +781,12 @@ export const english = Object.freeze({
   StorageTursoUnreachable:
     'Could not reach the database. Check the URL and your connection, then try again.',
   StorageTursoSyncHelp:
-    'Your library lives on this device. Uploads and downloads are manual for now; automatic syncing comes in a later update.',
+    'Your library lives on this device. Changes upload to your database automatically shortly after you make them; downloads stay manual.',
+  StorageTursoSyncPending: 'Recent changes will upload shortly.',
+  StorageTursoSyncUploading: 'Uploading changes…',
+  StorageTursoSyncPausedTitle: 'Automatic uploads paused',
+  StorageTursoSyncPausedDescription:
+    'Your Turso database holds an upload this browser hasn’t downloaded. Use Download now to continue from it, or Upload now to replace it with this library.',
   StorageTursoUploadTitle: 'Upload to Turso',
   StorageTursoUploadDescription:
     'Send a copy of this library to your database, replacing the previous upload. Account credentials are excluded.',

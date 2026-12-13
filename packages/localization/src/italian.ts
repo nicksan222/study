@@ -804,7 +804,12 @@ export const italian = Object.freeze({
   StorageTursoUnreachable:
     'Impossibile raggiungere il database. Controlla l’URL e la connessione, poi riprova.',
   StorageTursoSyncHelp:
-    'La libreria si trova su questo dispositivo. Per ora caricamenti e download sono manuali; la sincronizzazione automatica arriverà con un aggiornamento.',
+    'La libreria si trova su questo dispositivo. Le modifiche vengono caricate automaticamente sul database poco dopo averle fatte; i download restano manuali.',
+  StorageTursoSyncPending: 'Le modifiche recenti verranno caricate a breve.',
+  StorageTursoSyncUploading: 'Caricamento delle modifiche…',
+  StorageTursoSyncPausedTitle: 'Caricamenti automatici in pausa',
+  StorageTursoSyncPausedDescription:
+    'Il database Turso contiene un caricamento che questo browser non ha ancora scaricato. Usa Scarica ora per continuare da quello, oppure Carica ora per sostituirlo con questa libreria.',
   StorageTursoUploadTitle: 'Carica su Turso',
   StorageTursoUploadDescription:
     'Invia una copia di questa libreria al database, sostituendo il caricamento precedente. Le credenziali dell’account sono escluse.',

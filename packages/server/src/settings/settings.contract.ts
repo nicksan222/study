@@ -22,7 +22,11 @@ import {
 } from './entities/model-update.entity.ts';
 import { quizSettingsSchema } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
-import { storageSettingsSchema, tursoUploadSchema } from './entities/storage-settings.entity.ts';
+import {
+  storageSettingsSchema,
+  tursoSyncSchema,
+  tursoUploadSchema
+} from './entities/storage-settings.entity.ts';
 import { usageReportSchema } from './entities/usage-report.entity.ts';
 import { voiceSettingsSchema } from './entities/voice-settings.entity.ts';
 import { workspacePreferencesSchema } from './entities/workspace-preferences.entity.ts';
@@ -67,6 +71,7 @@ export const settingsContract = {
   saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes),
   connectTurso: mutation(connectTursoSchema, saved, writes),
   uploadToTurso: mutation(uploadToTursoSchema, tursoUploadSchema, writes),
+  tursoSync: query(empty, tursoSyncSchema, reads),
   /** Stages the uploaded library for the next start; the caller reloads to run on it. */
   downloadFromTurso: mutation(empty, z.void(), { changes: 'external' })
 };

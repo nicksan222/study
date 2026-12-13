@@ -1,11 +1,10 @@
 import { expect, test } from 'vite-plus/test';
 
-import type { Clock } from '../../clock/clock.service.ts';
+import { TestClock } from '../../../../test/testing/test-clock.ts';
 import { AgentToolSequence } from './agent-tool-sequence.ts';
 
 test('records a failed execution and prevents later calls from running', async () => {
-  let time = 10;
-  const clock: Clock = { now: () => time, unixSeconds: () => 0n };
+  const clock = new TestClock(10);
   const tools = new AgentToolSequence(clock);
   const signal = new AbortController().signal;
   const cause = new Error('Tool storage failure');
@@ -13,7 +12,7 @@ test('records a failed execution and prevents later calls from running', async (
   const failed = tools.run(
     'one',
     async () => {
-      time = 40;
+      clock.set(40);
 
       throw cause;
     },

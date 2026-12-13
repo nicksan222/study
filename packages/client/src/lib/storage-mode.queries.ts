@@ -13,6 +13,13 @@ export function useStorageMode() {
   );
 }
 
+/** Automatic uploading in the running library: waiting, sending, paused or failed. */
+export function useTursoSync() {
+  return useQuery(
+    orpc.settings.tursoSync.queryOptions({ input: {}, enabled: hostCapabilities().storageChoice })
+  );
+}
+
 function tursoFailure(error: unknown) {
   const { kind } = toStudyError(error);
 
