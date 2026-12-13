@@ -19,18 +19,21 @@ export function Providers({
   children,
   transport,
   locale = 'english',
+  localeHint,
   renderApp = (content) => content
 }: {
   children: ReactNode;
   /** Routes every call through this link instead of the Study server. */
   transport?: ServerLink;
   locale?: Locale;
+  /** Remembers the saved language for screens shown before the database is readable. */
+  localeHint?: Storage;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {
   return (
     <ApiProvider transport={transport}>
       <TooltipProvider>
-        <LanguageProvider locale={locale}>
+        <LanguageProvider locale={locale} hint={localeHint}>
           <Notifications>
             {renderApp(
               <>

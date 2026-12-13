@@ -10,7 +10,37 @@ const LanguageActionsContext = createContext<{ setLocale: (locale: Locale) => vo
   setLocale: () => {}
 });
 
-export function LanguageProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+/** Where this device remembers the saved language for screens shown before the database opens. */
+type LocaleHint = Pick<Storage, 'getItem' | 'setItem'>;
+
+const hintKey = 'study.locale';
+
+/**
+ * The language before the saved setting is readable: the one last saved on this device, else
+ * the first browser language Study speaks, else English.
+ */
+export function startingLocale(hint: LocaleHint | undefined, languages: readonly string[]): Locale {
+  const remembered = hint?.getItem(hintKey);
+
+  if (remembered === 'english' || remembered === 'italian') return remembered;
+
+  const spoken = languages
+    .map((tag) => tag.split('-')[0]?.toLowerCase())
+    .find((language) => language === 'en' || language === 'it');
+
+  return spoken === 'it' ? 'italian' : 'english';
+}
+
+/** With a `hint`, the saved language is remembered there; the database stays its source of truth. */
+export function LanguageProvider({
+  locale,
+  hint,
+  children
+}: {
+  locale: Locale;
+  hint?: LocaleHint;
+  children: ReactNode;
+}) {
   const [savedLocale, setLocale] = useState<Locale>();
   const selected = savedLocale ?? locale;
   const localization = useMemo(() => createLocalization(selected), [selected]);
@@ -19,6 +49,10 @@ export function LanguageProvider({ locale, children }: { locale: Locale; childre
   useEffect(() => {
     document.documentElement.lang = selected === 'italian' ? 'it' : 'en';
   }, [selected]);
+
+  useEffect(() => {
+    if (savedLocale) hint?.setItem(hintKey, savedLocale);
+  }, [hint, savedLocale]);
 
   return (
     <LanguageActionsContext.Provider value={actions}>

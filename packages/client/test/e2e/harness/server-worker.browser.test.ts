@@ -215,6 +215,56 @@ test('a second tab waits while another tab holds the database, then takes it ove
   await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
 });
 
+test('a waiting tab uses the language saved here, else the browser one', async ({
+  browser,
+  context,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const italian = catalogs.italian;
+  const waiting = (tab: Page, title: string) =>
+    tab.getByRole('alert').filter({ has: tab.getByRole('heading', { name: title, exact: true }) });
+
+  // An Italian browser waits in the English its library saved, and in Italian before any is saved.
+  await using visitor = await browser.newContext({ locale: 'it-IT' });
+  const holder = await visitor.newPage();
+  const visiting = await visitor.newPage();
+
+  await holder.goto(url);
+  await onboard(holder, 'English library');
+  await expect(holder.getByRole('dialog')).toHaveCount(0);
+  await visiting.goto(url);
+  await expect(waiting(visiting, copy.ServerConnectionElsewhereTitle)).toBeVisible();
+  await visiting.evaluate(() => localStorage.removeItem('study.locale'));
+  await visiting.reload();
+  await expect(waiting(visiting, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+
+  // An English browser whose library saves Italian waits in Italian in a second tab.
+  await page.goto(url);
+  await onboard(page, 'Italian library');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+  const settings = page.getByRole('dialog', { name: copy.Settings });
+
+  await settings
+    .getByRole('navigation')
+    .getByRole('button', { name: copy.GeneralSettingsTitle, exact: true })
+    .click();
+  await settings.getByRole('combobox', { name: copy.GeneralSettingsLanguage }).click();
+  await page.getByRole('option', { name: copy.ItalianOwnName, exact: true }).click();
+  await page
+    .getByRole('dialog', { name: italian.Settings })
+    .getByRole('button', { name: italian.Close })
+    .click();
+
+  const second = await context.newPage();
+
+  await second.goto(url);
+  await expect(waiting(second, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+});
+
 /** Opens Settings › Data in the settings dialog. */
 async function openDataSettings(page: Page) {
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();
