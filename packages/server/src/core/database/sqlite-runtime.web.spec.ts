@@ -1,7 +1,6 @@
+import type { SqliteConnection } from './sqlite-connection.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import { openWebSqlite } from './sqlite-runtime.web.ts';
-
-type Engine = Awaited<ReturnType<typeof openSqlite | typeof openWebSqlite>>;
 
 const engines = [
   ['Bun driver', openSqlite],
@@ -9,7 +8,7 @@ const engines = [
 ] as const;
 
 describe.each(engines)('SQLite connection on the %s', (_name, open) => {
-  let sqlite: Engine;
+  let sqlite: SqliteConnection;
 
   beforeEach(async () => {
     sqlite = await open(':memory:');
@@ -41,7 +40,7 @@ describe.each(engines)('SQLite connection on the %s', (_name, open) => {
       { id: 1n, n: 9007199254740993n, r: 1.5, s: 'a', b: new Uint8Array([1, 2]) },
       { id: 2n, n: 2n, r: 2, s: null, b: null }
     ]);
-    expect(sqlite.query('SELECT 1.0 AS f, 2 AS i, ? AS flag').get(true as never)).toEqual({
+    expect(sqlite.query('SELECT 1.0 AS f, 2 AS i, ? AS flag').get(true)).toEqual({
       f: 1,
       i: 2n,
       flag: 1n
@@ -137,7 +136,13 @@ describe.each(engines)('SQLite connection on the %s', (_name, open) => {
   });
 
   it('serializes the database as a SQLite file image', () => {
-    const pragma = (name: string) => (sqlite.query(`PRAGMA ${name}`).values() as [[bigint]])[0][0];
+    const pragma = (name: 'page_size' | 'page_count') => {
+      const value = sqlite.query(`PRAGMA ${name}`).get()?.[name];
+
+      if (typeof value !== 'bigint') throw new TypeError(name);
+
+      return value;
+    };
 
     insert(1n, 1, 'a', null);
 

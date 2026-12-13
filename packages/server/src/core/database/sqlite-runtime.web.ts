@@ -8,16 +8,16 @@
  * │   session and the database module call.                                                  │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Opens in-memory databases only. A web bundle supplies `openWebSqlite` as the runtime's   │
- * │ `openSqlite`, so the specs beside it, not the type checker, hold both engines to one     │
- * │ behavior.                                                                                │
+ * │ Shares the connection contract with Bun. Only in-memory databases are available here.   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { Database, PreparedStatement, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 
-type Row = unknown[];
+import type { SqliteBinding, SqliteConnection, SqliteRow } from './sqlite-connection.ts';
+
+type Row = SqliteBinding[];
 
 type Begin = 'BEGIN' | 'BEGIN DEFERRED' | 'BEGIN IMMEDIATE' | 'BEGIN EXCLUSIVE';
 
@@ -32,7 +32,7 @@ export async function openWebSqlite(path: string): Promise<WebSqlite> {
   return new WebSqlite(sqlite3, new sqlite3.oo1.DB(':memory:'));
 }
 
-class WebSqlite {
+class WebSqlite implements SqliteConnection {
   private readonly statements = new Map<string, WebStatement>();
   private depth = 0;
 
@@ -65,14 +65,7 @@ class WebSqlite {
   }
 
   /** Nested calls become savepoints, so an inner failure leaves the outer transaction open. */
-  transaction<A extends any[], T>(
-    work: (...values: A) => T
-  ): {
-    (...values: A): T;
-    deferred: (...values: A) => T;
-    immediate: (...values: A) => T;
-    exclusive: (...values: A) => T;
-  } {
+  transaction<A extends unknown[], T>(work: (...values: A) => T) {
     const runner =
       (begin: Begin) =>
       (...values: A): T => {
@@ -139,27 +132,27 @@ class WebStatement {
     private readonly statement: PreparedStatement
   ) {}
 
-  all(...values: unknown[]): Record<string, unknown>[] {
+  all(...values: SqliteBinding[]): SqliteRow[] {
     const names = this.statement.getColumnNames();
 
     return this.rows(values).map((row) =>
-      Object.fromEntries(row.map((value, index) => [names[index], value]))
+      Object.fromEntries(row.map((value, index) => [names[index], value] as const))
     );
   }
 
-  get(...values: unknown[]): Record<string, unknown> | null {
+  get(...values: SqliteBinding[]): SqliteRow | null {
     return this.all(...values)[0] ?? null;
   }
 
-  values(...values: unknown[]): Row[] {
+  values(...values: SqliteBinding[]): Row[] {
     return this.rows(values);
   }
 
-  iterate(...values: unknown[]): IterableIterator<Record<string, unknown>> {
+  iterate(...values: SqliteBinding[]): IterableIterator<SqliteRow> {
     return this.all(...values).values();
   }
 
-  run(...values: unknown[]): { changes: number; lastInsertRowid: bigint } {
+  run(...values: SqliteBinding[]): { changes: number; lastInsertRowid: bigint } {
     const { capi } = this.connection.sqlite3;
 
     this.rows(values);
@@ -174,7 +167,7 @@ class WebStatement {
     this.statement.finalize();
   }
 
-  private rows(values: unknown[]): Row[] {
+  private rows(values: SqliteBinding[]): Row[] {
     const { capi } = this.connection.sqlite3;
     const statement = this.statement;
 
@@ -182,18 +175,20 @@ class WebStatement {
       const rows: Row[] = [];
 
       try {
-        if (values.length > 0)
-          statement.bind(
-            values.map((value) => (typeof value === 'boolean' ? Number(value) : value)) as never
-          );
+        if (values.length > 0) statement.bind(values);
 
         while (statement.step())
           rows.push(
-            Array.from({ length: statement.columnCount }, (_unused, column) =>
-              capi.sqlite3_column_type(statement, column) === capi.SQLITE_INTEGER
-                ? capi.sqlite3_column_int64(statement, column)
-                : statement.get(column)
-            )
+            Array.from({ length: statement.columnCount }, (_unused, column) => {
+              if (capi.sqlite3_column_type(statement, column) === capi.SQLITE_INTEGER)
+                return capi.sqlite3_column_int64(statement, column);
+
+              const value = statement.get(column);
+
+              return value instanceof ArrayBuffer || value instanceof Int8Array
+                ? new Uint8Array(value)
+                : value;
+            })
           );
 
         return rows;
