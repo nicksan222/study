@@ -308,14 +308,20 @@
       },
       "entryPoints": [
         "packages/server/web/runtime/bun.ts",
-        "packages/server/web/runtime/globals.ts",
         "packages/server/web/runtime/async-hooks.ts",
-        "packages/server/web/runtime/timers-promises.ts"
+        "packages/server/web/runtime/timers-promises.ts",
+        "packages/server/web/runtime/globals.ts",
+        "packages/server/web/runtime/polyfills.ts",
+        "packages/server/web/runtime/decorators.ts"
       ],
       "usedExports": [
         {
           "pattern": "packages/server/web/runtime/bun.ts",
           "exports": ["CryptoHasher", "$", "listen"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/decorators.ts",
+          "exports": ["__legacyDecorateClassTS", "__legacyDecorateParamTS", "__legacyMetadataTS"]
         },
         {
           "pattern": "packages/server/web/runtime/async-hooks.ts",
@@ -324,6 +330,10 @@
         {
           "pattern": "packages/server/web/runtime/timers-promises.ts",
           "exports": ["setTimeout", "setImmediate"]
+        },
+        {
+          "pattern": "packages/server/web/runtime/polyfills.ts",
+          "exports": ["complete"]
         },
         {
           "pattern": "packages/server/web/runtime/globals.ts",
