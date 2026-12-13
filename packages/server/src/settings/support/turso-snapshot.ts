@@ -43,7 +43,7 @@ const integer = (value: number) => ({ type: 'integer', value: String(value) }) a
 const sha256Hex = async (image: Uint8Array<ArrayBuffer>) =>
   new Uint8Array(await crypto.subtle.digest('SHA-256', image)).toHex();
 
-// Hrana encodes integers as decimal strings and blobs as base64.
+// Hrana encodes integers as decimal strings.
 const textValue = z
   .object({ type: z.literal('text'), value: z.string() })
   .transform((v) => v.value);
@@ -53,9 +53,16 @@ const integerValue = z
   .transform((v) => Number(v.value))
   .pipe(z.int().nonnegative());
 
-const blobValue = z
-  .object({ type: z.literal('blob'), base64: z.base64() })
-  .transform((v) => Uint8Array.fromBase64(v.base64));
+// Servers send base64 without padding; the decoder accepts it with or without.
+const blobValue = z.object({ type: z.literal('blob'), base64: z.string() }).transform((v, ctx) => {
+  try {
+    return Uint8Array.fromBase64(v.base64);
+  } catch {
+    ctx.addIssue({ code: 'custom', message: 'Invalid base64' });
+
+    return z.NEVER;
+  }
+});
 
 const snapshotRow = z.tuple([textValue, integerValue, textValue, integerValue, integerValue]);
 

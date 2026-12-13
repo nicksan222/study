@@ -23,7 +23,8 @@ const argument = (value: HranaValue) => {
 };
 
 const encoded = (value: unknown): HranaValue => {
-  if (value instanceof Uint8Array) return { type: 'blob', base64: value.toBase64() };
+  if (value instanceof Uint8Array)
+    return { type: 'blob', base64: value.toBase64({ omitPadding: true }) };
 
   if (typeof value === 'bigint') return { type: 'integer', value: String(value) };
 
