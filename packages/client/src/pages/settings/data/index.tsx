@@ -212,9 +212,13 @@ function TursoConflictDialog({ turso }: { turso: TursoUploadModel }) {
   );
 }
 
-/** Statuses that leave changes on this device the database does not hold yet. */
+/**
+ * Statuses that leave changes on this device the database does not hold yet. An upload in
+ * flight has not reached it, and a change committed meanwhile keeps the status `uploading`.
+ */
 const unsentStatuses: ReadonlySet<SyncStatus | undefined> = new Set([
   'pending',
+  'uploading',
   'conflict',
   'failed'
 ]);

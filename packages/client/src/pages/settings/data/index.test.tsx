@@ -375,7 +375,7 @@ test('warns before a download replaces changes this device has not uploaded', as
 
     for (const [next, warning] of [
       ['idle', 'StorageTursoDownloadWarning'],
-      ['uploading', 'StorageTursoDownloadWarning'],
+      ['uploading', 'StorageTursoDownloadUnsentWarning'],
       ['pending', 'StorageTursoDownloadUnsentWarning'],
       ['conflict', 'StorageTursoDownloadUnsentWarning'],
       ['failed', 'StorageTursoDownloadUnsentWarning']
