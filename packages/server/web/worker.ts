@@ -26,6 +26,8 @@ import { wireJsonSerializers } from '../src/api/wire.ts';
 import { AppModule } from '../src/app.module.ts';
 import { throwRpcFailure } from '../src/core/rpc/failures.ts';
 import { RpcRouterService } from '../src/core/rpc/rpc-router.service.ts';
+import type { Language } from '../src/settings/entities/app-settings.entity.ts';
+import { SettingsService } from '../src/settings/settings.service.ts';
 import { openSyncMetadata } from './runtime/sync-metadata.ts';
 
 /** The database's name in the origin's storage pool, which only this worker reads. */
@@ -56,11 +58,13 @@ function ownDatabase(onWaiting: () => void): Promise<void> {
   return owned.promise;
 }
 
-async function serve(port: MessagePort): Promise<void> {
+async function serve(port: MessagePort, language?: Language): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule.forRoot({ databasePath }), {
     logger: false,
     abortOnError: false
   });
+
+  if (language !== undefined) await app.get(SettingsService).adoptLanguage(language);
 
   const handler = new RPCHandler(app.get(RpcRouterService).build(), {
     customJsonSerializers: wireJsonSerializers,
@@ -71,7 +75,7 @@ async function serve(port: MessagePort): Promise<void> {
   port.start();
 }
 
-export async function start(event: MessageEvent): Promise<void> {
+export async function start(event: MessageEvent<{ language?: Language } | null>): Promise<void> {
   const [port] = event.ports;
 
   if (!port) throw new Error('Expected a MessagePort');
@@ -80,6 +84,6 @@ export async function start(event: MessageEvent): Promise<void> {
   const storage = await openSyncMetadata(databasePath, await navigator.storage.getDirectory());
 
   Object.defineProperty(globalThis, 'localStorage', { value: storage });
-  await serve(port);
+  await serve(port, event.data?.language);
   self.postMessage({ type: 'ready' });
 }

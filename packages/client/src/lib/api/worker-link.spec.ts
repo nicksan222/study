@@ -7,7 +7,7 @@ class TestWorker extends EventTarget {
   readonly port = Promise.withResolvers<MessagePort>();
   readonly terminate = vi.fn();
 
-  postMessage(_message: null, [port]: [MessagePort]) {
+  postMessage(_message: unknown, [port]: [MessagePort]) {
     this.port.resolve(port);
   }
 
@@ -32,7 +32,7 @@ function openWorker() {
     }
   );
 
-  return { worker, link: createWorkerLink() };
+  return { worker, link: createWorkerLink('english') };
 }
 
 test.afterEach(() => {

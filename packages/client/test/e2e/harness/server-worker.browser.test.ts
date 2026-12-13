@@ -184,6 +184,138 @@ test('a second tab waits while another tab holds the database, then takes it ove
   await expect(second.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
 });
 
+test('a waiting tab uses the language saved here, else the browser one', async ({
+  browser,
+  context,
+  page,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+  const italian = catalogs.italian;
+  const waiting = (tab: Page, title: string) =>
+    tab.getByRole('alert').filter({ has: tab.getByRole('heading', { name: title, exact: true }) });
+
+  // An Italian browser waits in the English its library saved, and in Italian before any is saved.
+  await using visitor = await browser.newContext({ locale: 'it-IT' });
+  const holder = await visitor.newPage();
+  const visiting = await visitor.newPage();
+
+  await holder.goto(url);
+  await holder
+    .getByRole('dialog', { name: italian.OnboardingWelcomeTitle, exact: true })
+    .getByRole('combobox', { name: italian.GeneralSettingsLanguage })
+    .click();
+  await holder.getByRole('option', { name: copy.EnglishOwnName, exact: true }).click();
+  await onboard(holder, 'English library');
+  await expect(holder.getByRole('dialog')).toHaveCount(0);
+  await visiting.goto(url);
+  await expect(waiting(visiting, copy.ServerConnectionElsewhereTitle)).toBeVisible();
+  await visiting.evaluate(() => localStorage.removeItem('study.locale'));
+  await visiting.reload();
+  await expect(waiting(visiting, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+
+  // Taking the library over, the Italian browser keeps the English chosen there.
+  await holder.close();
+  await expectSubject(visiting, 'English library', expect);
+
+  // An English browser whose library saves Italian waits in Italian in a second tab.
+  await page.goto(url);
+  await onboard(page, 'Italian library');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+  const settings = page.getByRole('dialog', { name: copy.Settings });
+
+  await settings
+    .getByRole('navigation')
+    .getByRole('button', { name: copy.GeneralSettingsTitle, exact: true })
+    .click();
+  await settings.getByRole('combobox', { name: copy.GeneralSettingsLanguage }).click();
+  await page.getByRole('option', { name: copy.ItalianOwnName, exact: true }).click();
+  await page
+    .getByRole('dialog', { name: italian.Settings })
+    .getByRole('button', { name: italian.Close })
+    .click();
+
+  const second = await context.newPage();
+
+  await second.goto(url);
+  await expect(waiting(second, italian.ServerConnectionElsewhereTitle)).toBeVisible();
+});
+
+test("an Italian browser runs a new library's first run in Italian and the library keeps it", async ({
+  browser,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+  const italian = catalogs.italian;
+
+  await using visitor = await browser.newContext({ locale: 'it-IT' });
+  const page = await visitor.newPage();
+
+  await page.goto(url);
+  await onboard(page, 'Biologia', italian);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // The library saved Italian, so a device that remembers English still opens it in Italian.
+  await page.evaluate(() => localStorage.setItem('study.locale', 'english'));
+  await page.reload();
+  await expectSubject(page, 'Biologia', expect, italian);
+});
+
+test('the worker build runs when this browser denies or fills its local storage', async ({
+  browser,
+  page,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+  const italian = catalogs.italian;
+
+  // Storage denied outright: the first run still opens, in the browser's language.
+  await using denied = await browser.newContext({ locale: 'it-IT' });
+  const visitor = await denied.newPage();
+
+  await denied.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      }
+    });
+  });
+  await visitor.goto(url);
+  await onboard(visitor, 'Denied storage', italian);
+  await expect(visitor.getByRole('dialog')).toHaveCount(0);
+
+  // With nothing remembered here, a second tab waits in the browser's language too.
+  const waiting = await denied.newPage();
+
+  await waiting.goto(url);
+  await expect(
+    waiting.getByRole('alert').filter({
+      has: waiting.getByRole('heading', {
+        name: italian.ServerConnectionElsewhereTitle,
+        exact: true
+      })
+    })
+  ).toBeVisible();
+
+  // Storage full: remembering the saved language fails, and the library still opens.
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+  });
+  await page.goto(url);
+  await onboard(page, 'Full storage');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectSubject(page, 'Full storage', expect);
+});
+
 test('server code hashes inside the server worker as it does on Bun', async ({
   page,
   resources,

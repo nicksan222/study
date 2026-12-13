@@ -316,4 +316,23 @@ describe('SettingsService', () => {
 
     expect(await reopened.settings.voiceSettings()).toEqual(configured);
   });
+
+  test('adopts a first-run language only before the library saves a choice', async () => {
+    databasePath = temporaryDatabase();
+    const { settings } = await open();
+    const defaults = await settings.appSettings();
+
+    await settings.adoptLanguage(Language.ITALIAN);
+    expect(await settings.appSettings()).toStrictEqual({ ...defaults, language: Language.ITALIAN });
+    await settings.adoptLanguage(Language.ENGLISH);
+    expect(await settings.language()).toBe(Language.ITALIAN);
+    await expect(settings.adoptLanguage(3 as never)).rejects.toThrow(
+      expect.objectContaining(invalid)
+    );
+    await settings.saveAppSettings({ ...defaults, language: Language.ENGLISH });
+    const reopened = await reopen();
+
+    await reopened.settings.adoptLanguage(Language.ITALIAN);
+    expect(await reopened.settings.appSettings()).toStrictEqual(defaults);
+  });
 });

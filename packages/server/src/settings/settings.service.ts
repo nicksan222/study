@@ -204,6 +204,16 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
     return this.write((tx) => this.repository.patch(tx, 'app', value));
   }
 
+  /** The browser's initial language never replaces a saved choice. */
+  async adoptLanguage(input: Language): Promise<Saved> {
+    const language = parseSetting(appSettingsSchema.shape.language, input, 'Invalid language');
+
+    return this.write(async (tx) => {
+      if ((await this.repository.preference(tx, 'app')).language === undefined)
+        await this.repository.patch(tx, 'app', { language });
+    });
+  }
+
   async saveReviewSettings(input: ReviewSettings): Promise<Saved> {
     const value = parseSetting(reviewSettingsSchema, input, 'Invalid settings');
 
