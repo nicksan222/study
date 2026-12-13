@@ -45,6 +45,9 @@ if (import.meta.main) {
   const [baseSha, headRef, prUrl, token] = ['BASE_SHA', 'HEAD_REF', 'PR_URL', 'GH_TOKEN'].map(
     required
   ) as [string, string, string, string];
+
+  // Start Bun in the trusted checkout so it loads that project's configuration.
+  process.chdir('../pr');
   let headSha = (await $`git rev-parse HEAD`.text()).trim();
   const changed = (await $`git diff --name-only ${baseSha} HEAD`.text()).split('\n');
   const rootChanged = changesRootWorkspace(changed);

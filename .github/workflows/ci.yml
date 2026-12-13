@@ -167,6 +167,8 @@ jobs:
         uses: actions/checkout@v7
       - name: 🥟 Prepare Bun, dependencies and task cache
         uses: ./.github/actions/setup-javascript
+      - name: 🔏 Install release test dependency
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
       - name: 🧪 Run shared package and Python tests
         run: bun run ci:shared
       - name: 📎 Retain test reports

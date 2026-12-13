@@ -267,7 +267,7 @@
       "cache": false,
       "envMode": "loose",
       "inputs": [
-        "tooling/scripts/release/smoke-runtime.ts",
+        "tooling/scripts/release/smoke_runtime.py",
         "tooling/scripts/release/probe-runtime.ts"
       ]
     },

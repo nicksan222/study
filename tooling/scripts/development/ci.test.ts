@@ -148,38 +148,49 @@ test('the required merge gate runs the tested lane summary over exactly these la
   assert.equal(workflow.jobs.check!.steps!.at(-1)!.run, 'bun tooling/scripts/ci/required-lanes.ts');
 });
 
-test('manual release builds every platform with tauri-action before publishing', async ({
+test('release publication waits for every platform and the packaged macOS WebView', async ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
 
   const release = Bun.YAML.parse(
     await Bun.file(new URL('.github/workflows/release.yml', root)).text()
-  ) as Workflow & { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+  ) as Workflow;
+  const platforms = ['linux_x64', 'linux_arm64', 'macos', 'windows'];
 
-  assert.sameMembers(Object.keys(release.on), ['workflow_dispatch']);
-  assert.sameMembers(Object.keys(release.on.workflow_dispatch.inputs), ['commit', 'version']);
-  assert.notProperty(workflow.jobs, 'release');
-  assert.sameMembers(release.jobs.publish!.needs as string[], ['version', 'build']);
+  assert.sameMembers(release.jobs.publish!.needs as string[], [
+    'version',
+    ...platforms,
+    'macos_webview'
+  ]);
 
-  const build = release.jobs.build!;
+  const webview = release.jobs.macos_webview!;
 
-  assert.equal(build.needs, 'version');
-  assert.sameMembers(
-    build.strategy!.matrix.include!.map((platform) => platform.target),
-    [
-      'x86_64-unknown-linux-gnu',
-      'aarch64-unknown-linux-gnu',
-      'aarch64-apple-darwin',
-      'x86_64-pc-windows-msvc'
-    ]
+  assert.isTrue(webview.steps!.some((step) => step.uses?.startsWith('oven-sh/setup-bun@')));
+  const platform = await Bun.file(new URL('.github/workflows/release-platform.yml', root)).text();
+
+  assert.include(platform, 'bun tooling/scripts/release/smoke-runtime.ts target/devcontainer/');
+  assert.equal(webview.needs, 'macos');
+  assert.equal(webview['runs-on'], 'xcode-27');
+  assert.equal(
+    webview.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name,
+    'bundle-macos-aarch64'
   );
-  const upload = build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+  assert.isTrue(
+    webview.steps!.some((step) =>
+      step.run?.includes('smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg')
+    )
+  );
 
-  assert.deepInclude(upload!.with!, {
-    releaseDraft: true,
-    assetNamePattern: 'study-[platform]-[arch][ext]'
-  });
+  for (const name of platforms) {
+    const job = release.jobs[name]!;
+
+    assert.equal(job.needs, 'version');
+    assert.equal(job.uses, './.github/workflows/release-platform.yml');
+    assert.isUndefined(job.if);
+
+    assert.isUndefined(job.strategy);
+  }
 });
 
 test('releasing an older commit still increments from the latest repository tag', async ({
@@ -202,12 +213,29 @@ test('Dependabot runs base tooling against the pull request checkout', async ({
   const checkout = (ref: string) =>
     steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.ref === ref);
   const base = checkout('${{ github.event.pull_request.base.sha }}')!;
-  const head = checkout('${{ github.event.pull_request.head.ref }}')!;
+  const head = checkout('${{ github.event.pull_request.head.sha }}')!;
   const sync = steps.find((step) => step.run?.includes('dependabot-merge.ts'))!;
 
   assert.isString(base.with!.path);
-  assert.isString(head.with!.path);
+  assert.equal(head.with!.path, 'pr');
   assert.notEqual(base.with!.path, head.with!.path);
-  assert.equal(sync['working-directory'], head.with!.path);
-  assert.equal(sync.run, `bun ../${base.with!.path}/tooling/scripts/ci/dependabot-merge.ts`);
+  assert.equal(sync['working-directory'], base.with!.path);
+  assert.equal(sync.run, 'bun tooling/scripts/ci/dependabot-merge.ts');
+});
+
+test('manual release checks ancestry before executing any selected code', async ({ expect }) => {
+  const { jobs, on } = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/release.yml', root)).text()
+  ) as Workflow & { on: Record<string, unknown> };
+  const [checkout, resolve, gate, setup] = jobs.version!.steps!;
+
+  expect(workflow.jobs).not.toHaveProperty('release');
+  expect(Object.keys(on)).toEqual(['workflow_dispatch']);
+  expect(jobs.version!.if).toBe("github.ref == 'refs/heads/main'");
+  expect(checkout!.with!.ref).toBeUndefined();
+  expect(resolve!.run).toContain('git merge-base --is-ancestor "$commit" HEAD');
+  expect(gate!.with!.ref).toBe('${{ steps.target.outputs.commit }}');
+  expect(setup!.uses).toBe('./.github/actions/setup-javascript');
+  expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
+  expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });

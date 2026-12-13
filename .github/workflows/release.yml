@@ -21,25 +21,33 @@ concurrency:
 
 jobs:
   version:
+    if: github.ref == 'refs/heads/main'
     name: 🔖 Tag & draft release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       checks: read
     outputs:
-      commit: ${{ steps.checkout.outputs.commit }}
+      commit: ${{ steps.target.outputs.commit }}
       version: ${{ steps.tag.outputs.version }}
       tag: ${{ steps.tag.outputs.tag }}
+      draft: ${{ steps.tag.outputs.draft }}
     steps:
-      - id: checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.commit || 'main' }}
           fetch-depth: 0
+      - name: Resolve the selected commit without running its code
+        id: target
+        env:
+          REQUEST: ${{ inputs.commit }}
+        run: |
+          commit=$(git rev-parse --verify --end-of-options "${REQUEST:-HEAD}^{commit}")
+          git merge-base --is-ancestor "$commit" HEAD
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - name: Require Test and build to have passed
         uses: lewagon/wait-on-check-action@v1.9.1
         with:
-          ref: ${{ steps.checkout.outputs.commit }}
+          ref: ${{ steps.target.outputs.commit }}
           check-name: Test and build
           allowed-conclusions: success
           repo-token: ${{ secrets.GITHUB_TOKEN }}
@@ -53,102 +61,103 @@ jobs:
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
+          STUDY_RELEASE_COMMIT: ${{ steps.target.outputs.commit }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY != '' }}
           VERSION: ${{ inputs.version }}
         run: bun tooling/scripts/release/tag.ts "$VERSION"
 
-  build:
-    name: 📦 ${{ matrix.name }}
+  linux_x64:
+    name: 🐧 Linux x64
     needs: version
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux x64
-            runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - name: Linux ARM64
-            runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-          - name: macOS ARM64
-            runner: macos-15
-            target: aarch64-apple-darwin
-          - name: Windows x64
-            runner: windows-2022
-            target: x86_64-pc-windows-msvc
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '12.0'
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: linux-x86_64
+      runner: ubuntu-24.04
+      target: x86_64-unknown-linux-gnu
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
+    secrets: inherit
+
+  linux_arm64:
+    name: 🐧 Linux ARM64
+    needs: version
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: linux-aarch64
+      runner: ubuntu-24.04-arm
+      target: aarch64-unknown-linux-gnu
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
+    secrets: inherit
+
+  macos:
+    name: 🍎 macOS ARM64
+    needs: version
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: macos-aarch64
+      runner: macos-15
+      target: aarch64-apple-darwin
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
+    secrets: inherit
+
+  windows:
+    name: 🪟 Windows x64
+    needs: version
+    uses: ./.github/workflows/release-platform.yml
+    with:
+      platform: windows-x86_64
+      runner: windows-2022
+      target: x86_64-pc-windows-msvc
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
+    secrets: inherit
+
+  macos_webview:
+    name: Verify the macOS release WebView on macOS 27
+    needs: macos
+    runs-on: xcode-27
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.version.outputs.commit }}
-      - name: Set up Linux
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/setup
-        with:
-          packages: patchelf file
-          optimize-dependencies: 'true'
-      - name: Set up Bun
-        if: runner.os != 'Linux'
-        uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - name: Install Rust
-        if: runner.os != 'Linux'
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
         with:
-          targets: ${{ matrix.target }}
-      - name: Restore native build cache
-        if: runner.os != 'Linux'
-        uses: Swatinem/rust-cache@v2
-      - name: Native build tools
-        if: runner.os == 'macOS'
-        run: brew install cmake pkg-config sqlite
-      - name: Install frontend dependencies
-        if: runner.os != 'Linux'
-        run: bun install --frozen-lockfile
-      - name: Build and upload the signed bundles
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: >-
-            ${{ case(secrets.TAURI_SIGNING_PRIVATE_KEY != '',
-                     secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD,
-                     secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD) }}
-        with:
-          projectPath: apps/desktop
-          tauriScript: bun --bun tauri
-          tagName: ${{ needs.version.outputs.tag }}
-          releaseDraft: true
-          # Versionless names keep releases/latest/download/<name> links stable for the website.
-          assetNamePattern: study-[platform]-[arch][ext]
-          updaterJsonPreferNsis: true
-          retryAttempts: 2
-          args: >-
-            --target ${{ matrix.target }}
-            --config src-tauri/tauri.bundle.conf.json
-            --config '{"version":"${{ needs.version.outputs.version }}","plugins":{"updater":{"pubkey":"${{ vars.STUDY_UPDATE_PUBLIC_KEY }}"}}}'
-            -- --locked
+          name: bundle-macos-aarch64
+          path: target/macos-release
+      - name: Launch Study from the release disk image
+        shell: bash
+        run: bun tooling/scripts/release/smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg
 
   publish:
-    name: 🚀 Publish release
-    needs: [version, build]
+    name: 🚀 Verify & publish release
+    needs: [version, linux_x64, linux_arm64, macos, windows, macos_webview]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
         with:
-          ref: ${{ needs.version.outputs.commit }}
-      - uses: oven-sh/setup-bun@v2
+          packages: minisign
+      - name: Download all platform build artifacts
+        uses: actions/download-artifact@v8
         with:
-          bun-version-file: package.json
-      - name: Check the updater feed and publish
+          pattern: bundle-*
+          path: target/release-input
+      - name: Assemble one complete cryptographically verified update feed
+        env:
+          STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
+          STUDY_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          STUDY_RELEASE_TAG: ${{ needs.version.outputs.tag }}
+        run: bash tooling/scripts/release/release.sh assemble target/release-input target/release-output "$STUDY_RELEASE_VERSION" "$GITHUB_REPOSITORY" "$STUDY_RELEASE_TAG"
+      - name: Publish the verified artifacts to the original draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: bun tooling/scripts/release/publish.ts ${{ needs.version.outputs.tag }}
+          STUDY_RELEASE_TAG: ${{ needs.version.outputs.tag }}
+          STUDY_RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
+          STUDY_RELEASE_DRAFT: ${{ needs.version.outputs.draft }}
+        run: bun tooling/scripts/release/publish.ts

@@ -1,5 +1,5 @@
 /**
- * Tags the checked-out commit and opens its draft GitHub release with release-it, then hands
+ * Tags the selected commit and opens its draft GitHub release with release-it, then hands
  * the new version to the rest of the release workflow. It refuses a commit that is not on
  * `main` and a repository without the updater's public key, before anything is tagged.
  *
@@ -31,7 +31,13 @@ export function preflightProblems(checks: { publicKey?: string; onMain: boolean 
 
 if (import.meta.main) {
   const increment = parseIncrement(Bun.argv[2]);
-  const onMain = (await $`git merge-base --is-ancestor HEAD origin/main`.nothrow()).exitCode === 0;
+  const commit = Bun.env.STUDY_RELEASE_COMMIT;
+
+  if (!commit || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Expected the checked commit SHA');
+
+  if (Bun.env.HAS_SIGNING_KEY !== 'true') throw new Error('Set TAURI_SIGNING_PRIVATE_KEY');
+
+  const onMain = (await $`git merge-base --is-ancestor ${commit} HEAD`.nothrow()).exitCode === 0;
   const problems = preflightProblems({ publicKey: Bun.env.STUDY_UPDATE_PUBLIC_KEY, onMain });
 
   if (problems.length) throw new Error(problems.join('\n'));
@@ -40,5 +46,12 @@ if (import.meta.main) {
 
   if (!version) throw new Error('release-it did not choose a version');
 
-  await appendCommandFile(Bun.env.GITHUB_OUTPUT, keyValueLines({ version, tag: `v${version}` }));
+  const tag = `v${version}`;
+  const draft = (
+    await $`gh release view ${tag} --json databaseId,isDraft --jq 'select(.isDraft) | .databaseId'`.text()
+  ).trim();
+
+  if (!/^\d+$/.test(draft)) throw new Error('Expected a draft release');
+
+  await appendCommandFile(Bun.env.GITHUB_OUTPUT, keyValueLines({ version, tag, draft }));
 }
