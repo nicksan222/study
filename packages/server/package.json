@@ -24,7 +24,8 @@
     "integrations": "bun ../../tooling/testing/integrations/run.ts",
     "gen": "bun --bun drizzle-kit generate && bun ../../tooling/scripts/development/generate-migrations.ts",
     "gen:check": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database/schema.test.ts -t \"Drizzle generation\"",
-    "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database"
+    "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database",
+    "build:web": "bun web/build.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.129",
