@@ -10,15 +10,6 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 fail() { echo "$*" >&2; exit 1; }
 versioned() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || fail 'invalid release version'; }
-ci_version() {
-  local sequence=$1 major minor patch
-  [[ $sequence =~ ^[1-9][0-9]{0,4}$ ]] || fail 'CI run number must be a positive integer below 65536'
-  IFS=. read -r major minor patch < <(jq -r .version "$repo_root/apps/desktop/src-tauri/tauri.conf.json")
-  [[ $patch =~ ^[0-9]+$ ]] || fail 'CI release base must be a numeric version'
-  patch=$((patch + sequence))
-  [ "$patch" -le 65535 ] || fail 'CI release patch exceeds the Windows version limit'
-  printf '%s.%s.%s\n' "$major" "$minor" "$patch"
-}
 formats() {
   case "$1" in
     linux-x86_64|linux-aarch64) INSTALL=.AppImage; UPDATE=.AppImage; UPDATER=$1; TARGET=${1/linux-/}-unknown-linux-gnu ;;
@@ -146,13 +137,6 @@ assemble() {
   cp "$release_temp/stage/"* "$output/"
 }
 case "${1:-}" in
-  ci-version) ci_version "$2" ;;
-  ensure-tag)
-    repository=$2 tag=$3 commit=$4
-    if ! gh api "repos/$repository/git/ref/tags/$tag" >/dev/null 2>&1; then
-      gh api --method POST "repos/$repository/git/refs" -f "ref=refs/tags/$tag" -f "sha=$commit" >/dev/null
-    fi
-    [ "$(gh api "repos/$repository/commits/$tag" --jq .sha)" = "$commit" ] || fail 'release tag points to another commit' ;;
   configure) shift; configure "$@" ;;
   check-config) validate_config "$2" "$repo_root/apps/desktop/src-tauri/tauri.conf.json" ;;
   prepare) shift; prepare "$@" ;;
@@ -184,5 +168,5 @@ case "${1:-}" in
     set -- bun --bun "$repo_root/node_modules/.bin/tauri" build --config "$config" --target "$TARGET"
     if [ "$unsigned" = --unsigned ]; then set -- "$@" --no-sign; fi
     "$@" -- --locked ;;
-  *) fail 'usage: release.sh ci-version|ensure-tag|configure|check-config|prepare|assemble|apple-environment|verify-macos|build' ;;
+  *) fail 'usage: release.sh configure|check-config|prepare|assemble|apple-environment|verify-macos|build' ;;
 esac

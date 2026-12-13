@@ -9,14 +9,18 @@ type Workflow = {
       needs?: string | string[];
       if?: string;
       'runs-on'?: string;
-      strategy?: { 'fail-fast': boolean; 'max-parallel': number; matrix: { shard: number[] } };
+      strategy?: {
+        'fail-fast': boolean;
+        'max-parallel'?: number;
+        matrix: { shard?: number[]; include?: { target: string }[] };
+      };
       uses?: string;
       steps?: {
         id?: string;
         run?: string;
         if?: string;
         uses?: string;
-        with?: Record<string, string>;
+        with?: Record<string, unknown>;
       }[];
     }
   >;
@@ -203,4 +207,30 @@ test('release publication waits for every platform and the packaged macOS WebVie
 
     assert.isUndefined(job.strategy);
   }
+});
+
+test('releasing an older commit still increments from the latest repository tag', async ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const config = await Bun.file(new URL('.release-it.json', root)).json();
+
+  assert.isTrue(config.git.getLatestTagFromAllRefs);
+});
+
+test('manual release checks ancestry before executing any selected code', async ({ expect }) => {
+  const { jobs, on } = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/release.yml', root)).text()
+  ) as Workflow & { on: Record<string, unknown> };
+  const [checkout, resolve, gate, setup] = jobs.version!.steps!;
+
+  expect(workflow.jobs).not.toHaveProperty('release');
+  expect(Object.keys(on)).toEqual(['workflow_dispatch']);
+  expect(jobs.version!.if).toBe("github.ref == 'refs/heads/main'");
+  expect(checkout!.with!.ref).toBeUndefined();
+  expect(resolve!.run).toContain('git merge-base --is-ancestor "$commit" HEAD');
+  expect(gate!.with!.ref).toBe('${{ steps.target.outputs.commit }}');
+  expect(setup!.uses).toBe('./.github/actions/setup-javascript');
+  expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
+  expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });

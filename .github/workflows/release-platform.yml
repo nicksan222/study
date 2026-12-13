@@ -3,6 +3,9 @@ name: 📦 Build release platform
 on:
   workflow_call:
     inputs:
+      commit:
+        required: true
+        type: string
       platform:
         required: true
         type: string
@@ -32,6 +35,9 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
       - name: Set up Linux
         if: runner.os == 'Linux'
         uses: ./.github/actions/setup

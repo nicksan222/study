@@ -61,18 +61,12 @@ class ReleaseTests(unittest.TestCase):
         self.fixtures(encoded=True)
         self.assemble()
 
-    def test_ci_version_and_effective_bundle_version(self):
-        base = json.loads((ROOT / "apps/desktop/src-tauri/tauri.conf.json").read_text())["version"]
-        major, minor, patch = map(int, base.split("."))
-        for sequence in [1, 42, 1000]:
-            version = self.cli("ci-version", sequence).stdout.strip()
-            self.assertEqual(version, f"{major}.{minor}.{patch + sequence}")
-            output = self.root / "ci-config.json"
-            self.cli("configure", version, output)
-            self.assertEqual(json.loads(output.read_text())["version"], version)
-            self.assertEqual(json.loads(output.read_text())["bundle"]["resources"], {"../../../target/desktop-runtime/": ""})
-        for sequence in ["0", "-1", "1.2", "abc", "99999999999999999999", "65535"]:
-            self.cli("ci-version", sequence, ok=False)
+    def test_effective_bundle_version(self):
+        output = self.root / "release-config.json"
+        self.cli("configure", "1.2.3", output)
+        config = json.loads(output.read_text())
+        self.assertEqual(config["version"], "1.2.3")
+        self.assertEqual(config["bundle"]["resources"], {"../../../target/desktop-runtime/": ""})
 
     def test_tauri_signer_accepts_existing_minisign_key_format(self):
         artifact = self.root / "installer"
@@ -89,28 +83,6 @@ class ReleaseTests(unittest.TestCase):
         signature.write_bytes(base64.b64decode(signature.read_bytes()))
         subprocess.run(["minisign", "-V", "-m", str(artifact), "-p", str(self.root / "encrypted-public"), "-x", str(signature)],
                        check=True, capture_output=True)
-
-    def test_release_tag_must_resolve_to_the_checked_commit(self):
-        binary = self.root / "bin"
-        binary.mkdir()
-        gh = binary / "gh"
-        gh.write_text('''#!/usr/bin/env bash
-case "$*" in
-  *"/git/ref/tags/"*) exit "${TEST_TAG_MISSING:-0}" ;;
-  *"/commits/"*) printf '%s\\n' "$TEST_TAG_SHA" ;;
-  *POST*) printf 'created\\n' >> "$TEST_CREATIONS" ;;
-  *) exit 1 ;;
-esac
-''')
-        gh.chmod(0o755)
-        created = self.root / "created"
-        environment = dict(PATH=str(binary) + os.pathsep + os.environ["PATH"],
-                           TEST_TAG_SHA="checked-sha", TEST_CREATIONS=str(created))
-        self.cli("ensure-tag", "nicksan222/study", "v0.1.42", "checked-sha", **environment)
-        self.assertFalse(created.exists())
-        self.cli("ensure-tag", "nicksan222/study", "v0.1.42", "different-sha", ok=False, **environment)
-        self.cli("ensure-tag", "nicksan222/study", "v0.1.42", "checked-sha", TEST_TAG_MISSING="1", **environment)
-        self.assertEqual(created.read_text(), "created\n")
 
     def test_incomplete_duplicate_versions_and_unknown_platforms(self):
         self.fixtures()

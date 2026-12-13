@@ -220,12 +220,23 @@ the image.
 
 ## Releases
 
-Every push to `main` releases after the required `Test and build` CI job passes. PRs and
-manual CI runs do not publish. The version is the numeric Tauri base plus the CI run
-number in its patch component: base `0.1.1`, run 42 becomes `0.1.43`. This version is
-embedded through the effective Tauri config without a version-bump commit. The workflow
-creates `v0.1.43` on the exact checked commit. Failed runs keep their version on retry.
-Keep workspace and base Tauri versions aligned when changing the release series.
+Releases are manual. Run the **🚀 Release** workflow from the Actions tab (or
+`gh workflow run release.yml -f commit=<sha> -f version=<version>`). It takes two inputs:
+
+- **commit**: a commit on `main`. Leave it blank to release the latest `main` commit.
+  The release waits for the commit's `Test and build` check and requires it to pass.
+- **version**: an exact version such as `1.2.3`, or `patch`, `minor` or `major`. Leave it
+  blank for the next patch after the latest `v*` tag.
+
+The version lives only in the Git tag. [release-it](https://github.com/release-it/release-it)
+(configured in `.release-it.json`) works out the next version, creates the annotated
+`v<version>` tag on the chosen commit, pushes it and opens a draft GitHub release with
+generated notes. No version-bump commit is made. Preview locally with
+`bun run release --dry-run`. The workflow calls release-it through
+`tooling/scripts/release/tag.ts`, and `tooling/scripts/release/publish.ts` publishes the draft.
+
+Use **Re-run failed jobs** on the same run to reuse a draft after a build failure.
+The publisher checks the draft identity and tag before uploading the complete set.
 
 The release builds Tauri packages on Linux x64/ARM64, macOS Apple
 Silicon and Windows x64. Each build retains its signed bundles as an isolated Actions
