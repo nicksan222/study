@@ -13,15 +13,21 @@ import type { MaterialsService } from '../../materials/materials.service.ts';
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
 /** How many questions and choices an attempt has selected. */
-function selectedRows(database: DatabaseService, attemptId: QuizAttemptId): number[] {
-  return database.read((tx) =>
-    [s.material_quiz_attempt_questions, s.material_quiz_attempt_choices].map(
-      (table) => tx.orm.select().from(table).where(eq(table.attempt_id, attemptId)).all().length
-    )
+async function selectedRows(
+  database: DatabaseService,
+  attemptId: QuizAttemptId
+): Promise<number[]> {
+  return database.read(
+    async (tx) =>
+      await Array.fromAsync(
+        [s.material_quiz_attempt_questions, s.material_quiz_attempt_choices],
+        async (table) =>
+          (await tx.orm.select().from(table).where(eq(table.attempt_id, attemptId)).all()).length
+      )
   );
 }
 
-function createMixedQuiz(materials: MaterialsService, projectId: ProjectId) {
+async function createMixedQuiz(materials: MaterialsService, projectId: ProjectId) {
   return materials.create({
     title: 'Q',
     projectId,
@@ -55,19 +61,19 @@ test('missing attempts and collections are typed failures', async () => {
   const notFound = expect.objectContaining({ kind: 'not_found' });
 
   for (const missing of [
-    () => learning.attempt({ attemptId: 999n as QuizAttemptId }),
-    () => learning.dueCards({ projectId, limit: 10 }),
-    () => learning.attempts({ projectId, limit: 10 }),
-    () => learning.studySummary({ projectId })
+    async () => learning.attempt({ attemptId: 999n as QuizAttemptId }),
+    async () => learning.dueCards({ projectId, limit: 10 }),
+    async () => learning.attempts({ projectId, limit: 10 }),
+    async () => learning.studySummary({ projectId })
   ])
-    expect(missing).toThrow(notFound);
+    await expect(missing()).rejects.toThrow(notFound);
 });
 
 test('quiz submissions preserve snapshots, validate ownership and emit a durable event', async () => {
   const { learning, materials, projects, database, outbox, submitted, exec } =
     await openLearningApp();
-  const project = projects.create({ name: 'P' });
-  const material = createMixedQuiz(materials, project.id);
+  const project = await projects.create({ name: 'P' });
+  const material = await createMixedQuiz(materials, project.id);
   const version = material.version;
   const [q, choiceQuestion] = questions(version);
 
@@ -85,51 +91,55 @@ test('quiz submissions preserve snapshots, validate ownership and emit a durable
       }
     ]
   });
-  const other = materials.create({ title: 'Other', publish: true, content: openQuiz('Other') });
+  const other = await materials.create({
+    title: 'Other',
+    publish: true,
+    content: openQuiz('Other')
+  });
   const otherQuestion = questions(other.version)[0]!;
-  const next = materials.createVersion({
+  const next = await materials.createVersion({
     materialId: material.id,
     content: openQuiz('Next'),
     publish: true
   });
   const nextQuestion = questions(next)[0]!;
-  const a = learning.startQuiz({ versionId: version.id });
+  const a = await learning.startQuiz({ versionId: version.id });
   const input = {
     attemptId: a.id,
     questionId: q.id,
     answer: { type: 'open' as const, answer: 'answer' }
   };
 
-  learning.answerQuestion(input);
-  learning.answerQuestion({
+  await learning.answerQuestion(input);
+  await learning.answerQuestion({
     attemptId: a.id,
     questionId: choiceQuestion.id,
     answer: { type: 'choice', choiceIds: [choice.id] }
   });
-  const [event] = submitted();
+  const [event] = await submitted();
 
   expect(event?.attemptId).toBe(a.id);
 
   assert(event, 'missing event');
 
-  const otherAttempt = learning.startQuiz({ versionId: other.version.id });
+  const otherAttempt = await learning.startQuiz({ versionId: other.version.id });
 
   for (const rejected of [
-    () =>
+    async () =>
       learning.answerQuestion({
         ...input,
         answer: { type: 'choice', choiceIds: [1n as QuizChoiceId] }
       }),
-    () => learning.answerQuestion({ ...input, questionId: otherQuestion.id }),
-    () => learning.answerQuestion({ ...input, questionId: nextQuestion.id }),
-    () => learning.gradingSnapshot({ ...event, attemptId: otherAttempt.id }),
-    () => learning.gradingSnapshot({ ...event, questionId: otherQuestion.id }),
-    () => learning.gradingSnapshot({ ...event, questionId: nextQuestion.id }),
-    () => learning.gradingSnapshot({ ...event, answerHash: 'forged' })
+    async () => learning.answerQuestion({ ...input, questionId: otherQuestion.id }),
+    async () => learning.answerQuestion({ ...input, questionId: nextQuestion.id }),
+    async () => learning.gradingSnapshot({ ...event, attemptId: otherAttempt.id }),
+    async () => learning.gradingSnapshot({ ...event, questionId: otherQuestion.id }),
+    async () => learning.gradingSnapshot({ ...event, questionId: nextQuestion.id }),
+    async () => learning.gradingSnapshot({ ...event, answerHash: 'forged' })
   ])
-    expect(rejected).toThrow(invalid);
+    await expect(rejected()).rejects.toThrow(invalid);
 
-  expect(learning.gradingSnapshot(event)).toMatchObject({
+  expect(await learning.gradingSnapshot(event)).toMatchObject({
     prompt: 'Question',
     referenceAnswer: 'Question reference',
     learnerAnswer: 'answer',
@@ -143,8 +153,8 @@ test('quiz submissions preserve snapshots, validate ownership and emit a durable
     score: 0.5,
     feedback: 'Good'
   };
-  const response = () =>
-    database.read((tx) =>
+  const response = async () =>
+    database.read(async (tx) =>
       tx.orm
         .select()
         .from(s.material_quiz_responses)
@@ -152,31 +162,31 @@ test('quiz submissions preserve snapshots, validate ownership and emit a durable
         .get()
     );
 
-  learning.publishGrade(grade);
-  learning.publishGrade({ ...grade, score: 1 });
-  expect(response()?.score).toBe(0.5);
-  learning.answerQuestion({ ...input, answer: { type: 'open', answer: 'new answer' } });
-  expect(() => learning.publishGrade(grade)).toThrow(invalid);
-  exec(
+  await learning.publishGrade(grade);
+  await learning.publishGrade({ ...grade, score: 1 });
+  expect((await response())?.score).toBe(0.5);
+  await learning.answerQuestion({ ...input, answer: { type: 'open', answer: 'new answer' } });
+  await expect(learning.publishGrade(grade)).rejects.toThrow(invalid);
+  await exec(
     `CREATE TRIGGER reject_quiz_event BEFORE INSERT ON workflow_events BEGIN SELECT RAISE(ABORT, 'rejected'); END`
   );
-  expect(() =>
+  await expect(
     learning.answerQuestion({ ...input, answer: { type: 'open', answer: 'rolled back' } })
-  ).toThrow();
-  expect(response()?.answer).toBe('new answer');
-  exec('DROP TRIGGER reject_quiz_event');
-  const resubmitted = submitted().findLast((submitted) => submitted.questionId === q.id);
+  ).rejects.toThrow();
+  expect((await response())?.answer).toBe('new answer');
+  await exec('DROP TRIGGER reject_quiz_event');
+  const resubmitted = (await submitted()).findLast((submitted) => submitted.questionId === q.id);
 
-  learning.publishGrade({ ...grade, expectedAnswerHash: resubmitted!.answerHash });
-  const done = learning.finishQuiz({ attemptId: a.id });
+  await learning.publishGrade({ ...grade, expectedAnswerHash: resubmitted!.answerHash });
+  const done = await learning.finishQuiz({ attemptId: a.id });
 
   expect(done.questions.map((question) => question.score)).toStrictEqual([0.5, 1]);
-  expect(learning.studySummary({ projectId: project.id })).toMatchObject({
+  expect(await learning.studySummary({ projectId: project.id })).toMatchObject({
     retry: { materialId: material.id, title: 'Q' },
     lastStudiedAt: done.finishedAt
   });
-  expect(() => learning.answerQuestion(input)).toThrow(invalid);
-  expect(submitted()).toHaveLength(2);
+  await expect(learning.answerQuestion(input)).rejects.toThrow(invalid);
+  expect(await submitted()).toHaveLength(2);
 
   for (const [index, questionId] of [q.id, nextQuestion.id].entries()) {
     const foreign: QuizAnswerSubmitted = {
@@ -186,15 +196,15 @@ test('quiz submissions preserve snapshots, validate ownership and emit a durable
       questionId
     };
 
-    database.transaction(['learning'], (tx) => outbox.emit(tx, foreign));
-    expect(() => learning.gradingSnapshot(foreign)).toThrow(invalid);
+    await database.transaction(['learning'], async (tx) => outbox.emit(tx, foreign));
+    await expect(learning.gradingSnapshot(foreign)).rejects.toThrow(invalid);
   }
 });
 
 test('rolls back failed attempt selection and keeps selected questions through grading', async () => {
   const { learning, materials, projects, database, exec } = await openLearningApp();
-  const project = projects.create({ name: 'P' });
-  const material = createMixedQuiz(materials, project.id);
+  const project = await projects.create({ name: 'P' });
+  const material = await createMixedQuiz(materials, project.id);
   const version = material.version;
   const [q, choiceQuestion] = questions(version);
 
@@ -206,31 +216,31 @@ test('rolls back failed attempt selection and keeps selected questions through g
     questionCount: 1,
     questionKind: 'choice'
   } as const;
-  const earlier = learning.startQuiz({ versionId: version.id, configuration: choiceConfig });
+  const earlier = await learning.startQuiz({ versionId: version.id, configuration: choiceConfig });
 
-  learning.answerQuestion({
+  await learning.answerQuestion({
     attemptId: earlier.id,
     questionId: choiceQuestion.id,
     answer: { type: 'choice', choiceIds: [incorrect!.id] }
   });
-  learning.finishQuiz({ attemptId: earlier.id });
-  expect(learning.studySummary({ projectId: project.id }).retry).toMatchObject({
+  await learning.finishQuiz({ attemptId: earlier.id });
+  expect((await learning.studySummary({ projectId: project.id })).retry).toMatchObject({
     materialId: material.id
   });
-  const counts = () =>
-    database.read((tx) => [
-      tx.orm.select().from(s.material_quiz_attempts).all().length,
-      tx.orm.select().from(s.material_quiz_attempt_questions).all().length
+  const counts = async () =>
+    database.read(async (tx) => [
+      (await tx.orm.select().from(s.material_quiz_attempts).all()).length,
+      (await tx.orm.select().from(s.material_quiz_attempt_questions).all()).length
     ]);
-  const countsBeforeFailure = counts();
+  const countsBeforeFailure = await counts();
 
-  exec(
+  await exec(
     `CREATE TRIGGER reject_attempt_choice BEFORE INSERT ON material_quiz_attempt_choices BEGIN SELECT RAISE(ABORT, 'rejected'); END`
   );
-  expect(() => learning.startQuiz({ versionId: version.id })).toThrow();
-  exec('DROP TRIGGER reject_attempt_choice');
-  expect(counts()).toStrictEqual(countsBeforeFailure);
-  const selected = learning.startQuiz({
+  await expect(learning.startQuiz({ versionId: version.id })).rejects.toThrow();
+  await exec('DROP TRIGGER reject_attempt_choice');
+  expect(await counts()).toStrictEqual(countsBeforeFailure);
+  const selected = await learning.startQuiz({
     versionId: version.id,
     configuration: {
       ...choiceConfig,
@@ -240,39 +250,41 @@ test('rolls back failed attempt selection and keeps selected questions through g
   });
 
   expect(selected.questions.map((question) => question.id)).toStrictEqual([choiceQuestion.id]);
-  expect(learning.attempt({ attemptId: selected.id }).questions).toStrictEqual(selected.questions);
-  expect(() =>
+  expect((await learning.attempt({ attemptId: selected.id })).questions).toStrictEqual(
+    selected.questions
+  );
+  await expect(
     learning.answerQuestion({
       attemptId: selected.id,
       questionId: q.id,
       answer: { type: 'open', answer: 'excluded' }
     })
-  ).toThrow(invalid);
-  learning.answerQuestion({
+  ).rejects.toThrow(invalid);
+  await learning.answerQuestion({
     attemptId: selected.id,
     questionId: choiceQuestion.id,
     answer: { type: 'choice', choiceIds: [correct!.id] }
   });
-  const selectedResult = learning.finishQuiz({ attemptId: selected.id });
+  const selectedResult = await learning.finishQuiz({ attemptId: selected.id });
 
   expect(selectedResult).toMatchObject({
     status: 'completed',
     scoring: { questionCount: 1, score: 1 }
   });
-  expect(learning.studySummary({ projectId: project.id }).retry).toBeNull();
-  expect(learning.attempt({ attemptId: selected.id })).toStrictEqual(selectedResult);
-  const disposable = learning.startQuiz({ versionId: version.id });
-  const selections = () => selectedRows(database, disposable.id);
+  expect((await learning.studySummary({ projectId: project.id })).retry).toBeNull();
+  expect(await learning.attempt({ attemptId: selected.id })).toStrictEqual(selectedResult);
+  const disposable = await learning.startQuiz({ versionId: version.id });
+  const selections = async () => selectedRows(database, disposable.id);
 
-  expect(selections()[1]).toBeGreaterThan(0);
-  database.transaction(['learning'], (tx) =>
+  expect((await selections())[1]).toBeGreaterThan(0);
+  await database.transaction(['learning'], async (tx) =>
     tx.orm
       .delete(s.material_quiz_attempts)
       .where(eq(s.material_quiz_attempts.id, disposable.id))
       .run()
   );
-  expect(selections()).toStrictEqual([0, 0]);
-  const sourceSelection = learning.startQuiz({
+  expect(await selections()).toStrictEqual([0, 0]);
+  const sourceSelection = await learning.startQuiz({
     versionId: version.id,
     configuration: {
       ...defaultQuizSettings,

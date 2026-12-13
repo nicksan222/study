@@ -33,14 +33,18 @@ test('version pages are stable and cannot resume from a different material', asy
     const database = module.get(DatabaseService);
     const writes = module.get(MaterialWritesRepository);
     const versions = module.get(MaterialVersionsRepository);
-    const { material, next, unrelated } = database.transaction(['materials'], (tx) => {
-      const material = writes.createMaterial(tx, { title: 'Gases', content: cards, publish: true });
-      const unrelated = writes.createMaterial(tx, {
+    const { material, next, unrelated } = await database.transaction(['materials'], async (tx) => {
+      const material = await writes.createMaterial(tx, {
+        title: 'Gases',
+        content: cards,
+        publish: true
+      });
+      const unrelated = await writes.createMaterial(tx, {
         title: 'Unrelated',
         content: cards,
         publish: true
       });
-      const next = writes.createVersion(tx, {
+      const next = await writes.createVersion(tx, {
         materialId: material.id,
         content: cards,
         publish: false
@@ -49,23 +53,25 @@ test('version pages are stable and cannot resume from a different material', asy
       return { material, next, unrelated };
     });
     const scope = { materialId: material.id, limit: 1 };
-    const latest = database.read((tx) => versions.materialVersions(tx, scope));
+    const latest = await database.read(async (tx) => versions.materialVersions(tx, scope));
 
     expect(latest).toMatchObject({
       items: [{ id: next.id, status: 'draft' }],
       nextCursor: next.id
     });
     expect(
-      database.read((tx) => versions.materialVersions(tx, { ...scope, cursor: latest.nextCursor! }))
+      await database.read(async (tx) =>
+        versions.materialVersions(tx, { ...scope, cursor: latest.nextCursor! })
+      )
     ).toMatchObject({
       items: [{ id: material.version.id, status: 'published' }],
       nextCursor: null
     });
-    expect(() =>
-      database.read((tx) =>
+    await expect(
+      database.read(async (tx) =>
         versions.materialVersions(tx, { ...scope, cursor: unrelated.version.id })
       )
-    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    ).rejects.toThrow(expect.objectContaining({ kind: 'invalid_input' }));
   } finally {
     await module.close();
   }

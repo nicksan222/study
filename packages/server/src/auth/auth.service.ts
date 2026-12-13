@@ -6,7 +6,6 @@ import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import type { BackupHooks } from '#core/backups/backup-participant.decorator';
 import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 
 import { StudyError } from '../api/errors.ts';
@@ -18,8 +17,6 @@ import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './d
 import type { AiProvider } from './entities/ai-provider.entity.ts';
 import type { SignInAttempt, SignInStatus } from './entities/sign-in.entity.ts';
 import * as featureErrors from './errors.ts';
-
-const changes = ['auth'] as const;
 
 /** OpenAI asks for the browser step to finish within five minutes. */
 const signInTimeoutMs = 300_000;
@@ -69,17 +66,17 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
   readonly issuer = 'https://auth.openai.com';
   private readonly logger = new Logger(AuthService.name);
   private active: Attempt | undefined;
+  private starting?: string;
   private closing = false;
 
   constructor(
-    private readonly database: DatabaseService,
     private readonly repository: AuthRepository,
     private readonly clock: Clock,
     private readonly chatGpt: ChatGptSignInService
   ) {}
 
-  providers(): AiProvider[] {
-    const keys = this.database.read((tx) => this.repository.apiKeys(tx));
+  async providers(): Promise<AiProvider[]> {
+    const keys = await this.repository.apiKeys();
 
     return aiProviders.map(({ id, name }) => ({ id, name, configured: !!keys[id] }));
   }
@@ -93,22 +90,22 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     return aiProviders.map(({ id }) => id);
   }
 
-  saveApiKey({ provider, apiKey }: ApiKeyInput): void {
+  async saveApiKey({ provider, apiKey }: ApiKeyInput): Promise<void> {
     requireAiProvider(provider);
-    this.database.transaction(changes, (tx) => this.repository.saveApiKey(tx, provider, apiKey));
+    await this.repository.saveApiKey(provider, apiKey);
   }
 
-  apiKey(provider: string): string {
+  async apiKey(provider: string): Promise<string> {
     requireAiProvider(provider);
-    const key = this.database.read((tx) => this.repository.apiKeys(tx))[provider];
+    const key = (await this.repository.apiKeys())[provider];
 
     if (!key) throw featureErrors.authenticationFailed('AI provider API key is missing');
 
     return key;
   }
 
-  status(): SignInStatus {
-    const account = this.database.read((tx) => this.repository.account(tx));
+  async status(): Promise<SignInStatus> {
+    const account = await this.repository.account();
 
     if (account?.modelGrant) {
       const { username, expiresAt } = account.modelGrant;
@@ -130,12 +127,23 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
   }
 
   /** Replaces any attempt in progress; the caller opens the returned URL in a browser. */
-  startSignIn({ reconsent, callbackUrl, provider }: StartSignInInput): SignInAttempt {
+  async startSignIn({
+    reconsent,
+    callbackUrl,
+    provider
+  }: StartSignInInput): Promise<SignInAttempt> {
     if (this.closing) throw cancelled();
 
     this.cancel();
 
-    const hostId = this.database.transaction(changes, (tx) => this.repository.ensureHostId(tx));
+    const id = crypto.randomUUID();
+
+    this.starting = id;
+    const hostId = await this.repository.ensureHostId();
+
+    if (this.starting !== id) throw cancelled();
+
+    this.starting = undefined;
     const signin = this.chatGpt.start({
       issuer: this.issuer,
       hostId,
@@ -144,7 +152,6 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
       reconsent,
       now: () => this.clock.now()
     });
-    const id = crypto.randomUUID();
 
     this.active = { id, signin, finishing: false };
 
@@ -187,7 +194,11 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
 
       if (this.replaced(attempt) || signal?.aborted) throw cancelled();
 
-      this.database.transaction(changes, (tx) => this.repository.saveAccount(tx, result.account));
+      await this.repository.saveAccount(result.account, () => {
+        if (this.replaced(attempt) || signal?.aborted) throw cancelled();
+
+        return true;
+      });
 
       return this.status();
     } finally {
@@ -202,15 +213,15 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     return this.cancel(attemptId);
   }
 
-  signOut(): void {
+  async signOut(): Promise<void> {
     if (this.closing) throw featureErrors.invalidInput('Auth transition in progress');
 
     this.cancel();
-    this.database.transaction(changes, (tx) => this.repository.deleteAccount(tx));
+    await this.repository.deleteAccount();
   }
 
-  account(): Promise<ChatGptAccount | null> {
-    return Promise.resolve(this.database.read((tx) => this.repository.account(tx)) ?? null);
+  async account(): Promise<ChatGptAccount | null> {
+    return (await this.repository.account()) ?? null;
   }
 
   /**
@@ -218,26 +229,25 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
    * meanwhile is never overwritten.
    */
   async saveRefresh(previous: ChatGptAccount, token: string): Promise<void> {
-    this.database.transaction(changes, (tx) => {
-      const saved = this.repository.account(tx);
-      const next = { ...previous, refreshToken: token };
+    const next = { ...previous, refreshToken: token };
 
-      if (saved && same(saved, next)) return;
+    await this.repository.saveAccount(next, (saved) => {
+      if (saved && same(saved, next)) return false;
 
       if (!saved || !same(saved, previous))
         throw featureErrors.invalidInput('Sign-in changed during refresh');
 
-      this.repository.saveAccount(tx, next);
+      return true;
     });
   }
 
-  validateBackup(tx: Transaction): boolean {
-    return !this.repository.hasCredentials(tx);
+  async validateBackup(tx: Transaction): Promise<boolean> {
+    return !(await this.repository.hasCredentials(tx));
   }
 
   /** Credentials stay on this device: snapshots carry neither the account nor API keys. */
-  sanitizeBackup(tx: Transaction): void {
-    this.repository.deleteCredentials(tx);
+  sanitizeBackup(tx: Transaction): Promise<void> {
+    return this.repository.deleteCredentials(tx);
   }
 
   beforeApplicationShutdown(): void {
@@ -254,6 +264,7 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
 
     const attempt = this.active;
 
+    this.starting = undefined;
     this.active = undefined;
     attempt?.signin.dispose(cancelled());
 

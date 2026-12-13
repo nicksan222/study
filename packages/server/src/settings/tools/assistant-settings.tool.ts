@@ -69,17 +69,17 @@ export class AssistantSettingsTools {
     limits:
       'Returns local preferences only. Language 1=English/2=Italian; appearance 1=light/2=dark/3=system; ChatGPT model 1=Luna/2=Sol/3=Astra, provider=1. Preserve onboarding state unless explicitly asked.'
   })
-  readSettings() {
+  async readSettings() {
     return {
-      general: this.settings.appSettings(),
-      appearance: this.settings.appearancePreferences(),
-      models: this.models.llmSettings(),
-      workspace: this.settings.workspacePreferences(),
-      quiz: this.settings.quizSettings(),
-      review: this.settings.reviewSettings(),
-      materials: this.settings.materialSettings(),
-      concurrency: this.settings.concurrencySettings(),
-      instructions: this.settings.agentRules()
+      general: await this.settings.appSettings(),
+      appearance: await this.settings.appearancePreferences(),
+      models: await this.models.llmSettings(),
+      workspace: await this.settings.workspacePreferences(),
+      quiz: await this.settings.quizSettings(),
+      review: await this.settings.reviewSettings(),
+      materials: await this.settings.materialSettings(),
+      concurrency: await this.settings.concurrencySettings(),
+      instructions: await this.settings.agentRules()
     };
   }
 
@@ -93,8 +93,8 @@ export class AssistantSettingsTools {
     limits:
       'Language 1=English, 2=Italian. Appearance 1=light, 2=dark, 3=system. Preserve onboarded unless explicitly requested.'
   })
-  updateGeneral(patch: z.infer<typeof general>) {
-    return patched(appSettingsSchema, this.settings.appSettings(), patch, (value) =>
+  async updateGeneral(patch: z.infer<typeof general>) {
+    return patched(appSettingsSchema, await this.settings.appSettings(), patch, async (value) =>
       this.settings.saveAppSettings(value)
     );
   }
@@ -108,12 +108,12 @@ export class AssistantSettingsTools {
     examples: ['Increase contrast and reduce animations.'],
     limits: 'Percentages and milliseconds must stay within the schema bounds.'
   })
-  updateAppearance(patch: z.infer<typeof appearance>) {
+  async updateAppearance(patch: z.infer<typeof appearance>) {
     return patched(
       appearancePreferencesSchema,
-      this.settings.appearancePreferences(),
+      await this.settings.appearancePreferences(),
       patch,
-      (value) => this.settings.saveAppearancePreferences(value)
+      async (value) => this.settings.saveAppearancePreferences(value)
     );
   }
 
@@ -127,8 +127,8 @@ export class AssistantSettingsTools {
     limits:
       'ChatGPT uses provider 1 and models 1=Luna, 2=Sol, 3=Astra. API providers use their registered provider ID and one of their registered model IDs. Each supplied tier is a complete replacement; omit model inside that tier to restore automatic selection. Never changes sign-in credentials.'
   })
-  updateModels(patch: z.infer<typeof models>) {
-    return patched(llmSettingsSchema, this.models.llmSettings(), patch, (value) =>
+  async updateModels(patch: z.infer<typeof models>) {
+    return patched(llmSettingsSchema, await this.models.llmSettings(), patch, (value) =>
       this.models.saveLlmSettings(value)
     );
   }
@@ -144,12 +144,12 @@ export class AssistantSettingsTools {
     limits:
       'Changes affect future actions; they do not rewrite existing content. Export formats are aid_json and csv.'
   })
-  updateWorkspace(patch: z.infer<typeof workspace>) {
+  async updateWorkspace(patch: z.infer<typeof workspace>) {
     return patched(
       workspacePreferencesSchema,
-      this.settings.workspacePreferences(),
+      await this.settings.workspacePreferences(),
       patch,
-      (value) => this.settings.saveWorkspacePreferences(value)
+      async (value) => this.settings.saveWorkspacePreferences(value)
     );
   }
 
@@ -163,8 +163,8 @@ export class AssistantSettingsTools {
     limits:
       'Existing questions retain their content. Difficulty is easy, balanced or challenging; questionKind is all, choice or open.'
   })
-  updateQuiz(patch: z.infer<typeof quiz>) {
-    return patched(quizSettingsSchema, this.settings.quizSettings(), patch, (value) =>
+  async updateQuiz(patch: z.infer<typeof quiz>) {
+    return patched(quizSettingsSchema, await this.settings.quizSettings(), patch, async (value) =>
       this.settings.saveQuizSettings(value)
     );
   }
@@ -178,9 +178,12 @@ export class AssistantSettingsTools {
     examples: ['Show ten new cards per day.'],
     limits: 'Does not reset existing review history or due dates.'
   })
-  updateReview(patch: z.infer<typeof review>) {
-    return patched(reviewSettingsSchema, this.settings.reviewSettings(), patch, (value) =>
-      this.settings.saveReviewSettings(value)
+  async updateReview(patch: z.infer<typeof review>) {
+    return patched(
+      reviewSettingsSchema,
+      await this.settings.reviewSettings(),
+      patch,
+      async (value) => this.settings.saveReviewSettings(value)
     );
   }
 
@@ -193,9 +196,12 @@ export class AssistantSettingsTools {
     examples: ['Disable material sifting.'],
     limits: 'No model downloads, deletion or regeneration are triggered.'
   })
-  updateMaterials(patch: z.infer<typeof materials>) {
-    return patched(materialSettingsSchema, this.settings.materialSettings(), patch, (value) =>
-      this.settings.saveMaterialSettings(value)
+  async updateMaterials(patch: z.infer<typeof materials>) {
+    return patched(
+      materialSettingsSchema,
+      await this.settings.materialSettings(),
+      patch,
+      async (value) => this.settings.saveMaterialSettings(value)
     );
   }
 
@@ -209,9 +215,12 @@ export class AssistantSettingsTools {
     limits:
       'Active work is preserved; limits apply to admission. Do not bypass provider usage limits.'
   })
-  updateConcurrency(patch: z.infer<typeof concurrency>) {
-    return patched(concurrencySettingsSchema, this.settings.concurrencySettings(), patch, (value) =>
-      this.settings.saveConcurrencySettings(value)
+  async updateConcurrency(patch: z.infer<typeof concurrency>) {
+    return patched(
+      concurrencySettingsSchema,
+      await this.settings.concurrencySettings(),
+      patch,
+      async (value) => this.settings.saveConcurrencySettings(value)
     );
   }
 
@@ -225,8 +234,8 @@ export class AssistantSettingsTools {
     limits:
       'Each field allows at most 8000 characters. Empty restores built-in behavior. New instructions apply to future runs and cannot grant unavailable tools.'
   })
-  updateInstructions(patch: z.infer<typeof instructions>) {
-    return patched(agentRulesSchema, this.settings.agentRules(), patch, (value) =>
+  async updateInstructions(patch: z.infer<typeof instructions>) {
+    return patched(agentRulesSchema, await this.settings.agentRules(), patch, async (value) =>
       this.settings.saveAgentRules(value)
     );
   }

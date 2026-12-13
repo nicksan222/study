@@ -22,17 +22,17 @@ export class MaterialExportRepository {
     private readonly evidence: MaterialExactInputsRepository
   ) {}
 
-  exportCitationSnapshot(
+  async exportCitationSnapshot(
     tx: Transaction,
     { id, budget }: { id: MaterialVersionId; budget: number }
   ) {
-    this.reads.versionRow(tx, id);
+    await this.reads.versionRow(tx, id);
     const bytes = exportBudget(budget);
     const result: z.output<typeof materialCitationSchema>[] = [];
     let cursor: bigint | undefined;
 
     for (;;) {
-      const row = tx.orm
+      const row = await tx.orm
         .select()
         .from(s.material_evidence_citations)
         .where(
@@ -50,7 +50,7 @@ export class MaterialExportRepository {
       if (result.length >= 10000)
         throw featureErrors.invalidInput('Export citation limit exceeded');
 
-      const citation = this.evidence.citationValue(tx, row);
+      const citation = await this.evidence.citationValue(tx, row);
 
       bytes.consume(citation);
       bytes.consume(null); // Reserve at least the array separator overhead.

@@ -61,23 +61,23 @@ class TestLearningParticipant implements MaterialLearningParticipant {
   readonly failure = new Error('Learning preparation is unavailable');
   blocked = true;
 
-  inspectMaterialHistory() {
+  async inspectMaterialHistory() {
     return { token: 'learning-revision', requestIds: [] };
   }
 
-  prepareMaterialHistory() {
+  async prepareMaterialHistory() {
     return [];
   }
 
-  scrubMaterialHistory() {}
+  async scrubMaterialHistory() {}
 
-  prepareMaterialDeletion() {
+  async prepareMaterialDeletion() {
     if (this.blocked) throw this.failure;
 
     return [];
   }
 
-  scrubMaterialDeletion() {}
+  async scrubMaterialDeletion() {}
 }
 
 test('a participant that fails preparation rolls back the deletion fence and outbox intent', async () => {
@@ -86,15 +86,15 @@ test('a participant that fails preparation rolls back the deletion fence and out
   const writes = module.get(MaterialWritesRepository);
   const reads = module.get(MaterialReadsRepository);
   const retirement = module.get(MaterialRetirementService);
-  const material = database.transaction(['materials'], (tx) =>
+  const material = await database.transaction(['materials'], async (tx) =>
     writes.createMaterial(tx, { title: 'Cell energy', content: cards, publish: true })
   );
   const participant = module.get(TestLearningParticipant);
   const scope = { materialId: material.id };
   const preview = await retirement.previewDeletion(scope);
   const request = { ...scope, token: preview.token };
-  const intents = () =>
-    database.read((tx) =>
+  const intents = async () =>
+    database.read(async (tx) =>
       tx.orm
         .select()
         .from(workflowEvents)
@@ -103,14 +103,16 @@ test('a participant that fails preparation rolls back the deletion fence and out
     );
 
   await expect(retirement.requestDeletion(request)).rejects.toBe(participant.failure);
-  expect(database.read((tx) => reads.readMaterial(tx, material.id))?.id).toBe(material.id);
-  expect(intents()).toEqual([]);
+  expect((await database.read(async (tx) => reads.readMaterial(tx, material.id)))?.id).toBe(
+    material.id
+  );
+  expect(await intents()).toEqual([]);
 
   participant.blocked = false;
   const accepted = await retirement.requestDeletion(request);
 
   expect(accepted).toMatchObject({ status: 'pending', materialId: material.id, attempt: 1 });
-  expect(intents()).toMatchObject([{ correlationId: accepted.operationId }]);
+  expect(await intents()).toMatchObject([{ correlationId: accepted.operationId }]);
 });
 
 test('rejects multiple learning participants during module initialization', async () => {
@@ -127,14 +129,14 @@ test('retrying a failed history prune fences its former attempt and commits one 
   const database = module.get(DatabaseService);
   const writes = module.get(MaterialWritesRepository);
   const retirement = module.get(MaterialRetirementService);
-  const material = database.transaction(['materials'], (tx) => {
-    const first = writes.createMaterial(tx, {
+  const material = await database.transaction(['materials'], async (tx) => {
+    const first = await writes.createMaterial(tx, {
       title: 'Card history',
       content: cards,
       publish: true
     });
 
-    writes.createVersion(tx, { materialId: first.id, content: cards, publish: true });
+    await writes.createVersion(tx, { materialId: first.id, content: cards, publish: true });
 
     return first;
   });
@@ -150,22 +152,25 @@ test('retrying a failed history prune fences its former attempt and commits one 
 
   expect(first).toMatchObject({ status: 'pending', attempt: 1 });
   expect(
-    retirement.failMaterialHistory({
+    await retirement.failMaterialHistory({
       operationId: request.operationId,
       attempt: first.attempt,
       errorKind: 'transient'
     })
   ).toMatchObject({ status: 'failed', attempt: 1 });
 
-  const retry = retirement.retryHistoryPrune({ operationId: request.operationId });
+  const retry = await retirement.retryHistoryPrune({ operationId: request.operationId });
 
   expect(retry).toMatchObject({ status: 'pending', attempt: 2 });
   expect(
-    retirement.finishMaterialHistory({ operationId: request.operationId, attempt: first.attempt })
+    await retirement.finishMaterialHistory({
+      operationId: request.operationId,
+      attempt: first.attempt
+    })
   ).toStrictEqual(retry);
   expect(await retirement.requestHistoryPrune(request)).toStrictEqual(retry);
 
-  const events = database.read((tx) =>
+  const events = await database.read(async (tx) =>
     tx.orm
       .select({ id: workflowEvents.eventId })
       .from(workflowEvents)

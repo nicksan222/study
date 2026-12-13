@@ -32,7 +32,7 @@ interface VoiceTestingOptions {
 }
 
 const defaultPreferences: Pick<SettingsService, 'voiceSettings'> = {
-  voiceSettings: () => defaultVoiceSettings
+  voiceSettings: async () => defaultVoiceSettings
 };
 
 export async function openVoiceModule({

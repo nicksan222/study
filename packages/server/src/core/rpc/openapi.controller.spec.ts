@@ -187,7 +187,7 @@ test('accepts and returns full-width decimal IDs and publishes typed failures', 
   const id = projectIdSchema.parse(9007199254740993n);
   const db = server.get(DatabaseService);
 
-  db.transaction(['projects'], (tx) =>
+  await db.transaction(['projects'], (tx) =>
     tx.orm.insert(projects).values({ id, name: 'Large ID', created_at: 1n, updated_at: 1n }).run()
   );
 

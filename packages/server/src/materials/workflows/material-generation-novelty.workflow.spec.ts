@@ -27,9 +27,9 @@ test('repairs a candidate the novelty review rejects', async () => {
   expectReview(opened, fresh);
 
   await settle(app);
-  const settled = generation(materials, request);
+  const settled = await generation(materials, request);
 
-  expect(materials.version({ id: settled.resultVersionId! }).content).toMatchObject(fresh);
+  expect((await materials.version({ id: settled.resultVersionId! })).content).toMatchObject(fresh);
   expectModelPrompts(opened);
 });
 
@@ -48,7 +48,7 @@ test('fails as not enough when every candidate repeats prior exercises', async (
   expectReview(opened, repeated, duplicates);
 
   expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
-  expect(generation(materials, request)).toMatchObject({
+  expect(await generation(materials, request)).toMatchObject({
     errorKind: 'not_enough',
     resultVersionId: null
   });

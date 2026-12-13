@@ -27,7 +27,7 @@ export class RequiresAccountGuard implements CanActivate {
       context.getClass()
     ]);
 
-    if (!tier || this.preferences.selectedKey(tier)) return true;
+    if (!tier || (await this.preferences.selectedKey(tier))) return true;
 
     const account = await this.credentials.account();
 

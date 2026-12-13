@@ -7,9 +7,11 @@ import type {
   SqliteStrategy
 } from './sqlite-strategy.service.ts';
 
+export type { LocalDatabase } from './sqlite-strategy.service.ts';
+
 type Work<T> = (tx: LiveTransaction) => T | Promise<T>;
 
-interface LiveTransaction {
+export interface LiveTransaction {
   readonly orm: Omit<LocalDatabase, 'transaction'>;
   transaction<T>(work: Work<T>): Promise<T>;
 }
@@ -80,7 +82,7 @@ export class LiveDatabase {
 
 // The SQLite driver owns the outer transaction. A nested savepoint shares its
 // parent's handle, so its capability must also expire on release or rollback.
-async function inTransaction<T>(orm: LocalDatabase, work: Work<T>): Promise<T> {
+export async function inTransaction<T>(orm: LocalDatabase, work: Work<T>): Promise<T> {
   let active = true;
   let childActive = false;
   const pending = new Set<Promise<unknown>>();

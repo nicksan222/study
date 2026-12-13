@@ -1,6 +1,7 @@
 /** Applies an accepted restore before the database is opened; never replaces an open connection. */
 
 import { backupIdSchema, MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
+import type { SqliteStrategy } from '../database/sqlite-strategy.service.ts';
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import type { Journal } from './backup-artifact.ts';
 import {
@@ -16,8 +17,7 @@ import {
   rename,
   restrict
 } from './backup-files.ts';
-import { openSnapshot, withSnapshot } from './backup-snapshots.store.ts';
-import type { Snapshot } from './backup-snapshots.store.ts';
+import { captureCurrent, snapshotIdentity } from './backup-snapshots.store.ts';
 
 const partial =
   /^(scratch|recovery)\.sqlite\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/i;
@@ -58,7 +58,7 @@ export async function appliedRestoreGeneration(path: string): Promise<string | u
  * Replaces the database at `path` with an accepted restore, keeping one private rollback copy.
  * The staged bytes must still match the digest validated when the restore was accepted.
  */
-export async function activatePendingRestore(path: string): Promise<void> {
+export async function activatePendingRestore(path: string, driver: SqliteStrategy): Promise<void> {
   const root = path + '.backups';
 
   if (path === ':memory:' || !(await isDirectory(root))) return;
@@ -75,47 +75,45 @@ export async function activatePendingRestore(path: string): Promise<void> {
     await removeDatabase(staged);
   };
 
-  let current: Snapshot | undefined;
+  // Replacement and sidecar cleanup can be interrupted separately. Never let a restored
+  // library inherit the previous device's WAL, remote cursor or pending change log.
+  const finish = async () => {
+    for (const suffix of ['-wal', '-shm', '-journal', ...driver.sidecars])
+      await remove(path + suffix);
 
-  try {
-    current = await openSnapshot(path);
-  } catch {
-    return abandon('activation-failed');
+    await record('applied');
+  };
+
+  if (!(await exists(staged)) && (await exists(recovery))) {
+    if (digest(await boundedRead(path, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalidBackup();
+
+    return finish();
   }
 
-  try {
-    const identity = current.contentIdentity();
+  const scratch = join(root, 'scratch.sqlite');
 
-    // A crash after the atomic replacement and before the journal recorded it.
-    if (identity === journal.restored && (await exists(recovery))) return await record('applied');
+  try {
+    await captureCurrent(path, scratch, MAX_BACKUP_BYTES, driver);
+    const identity = await snapshotIdentity(scratch);
 
     if (identity !== journal.target) return await abandon('target-changed');
 
     await verifyStaged(staged, journal);
     await removeDatabase(recovery);
-    await current.copy(recovery, MAX_BACKUP_BYTES);
-    await restrict(recovery, 0o600);
-    current.detach();
-    current.close();
-    current = undefined;
-    await remove(path + '-wal');
-    await remove(path + '-shm');
-    await rename(staged, path);
-    await record('applied');
-  } catch (cause) {
-    if (!current) throw cause;
-
-    // Before the replacement the current database stays usable and the restore can be retried.
-    await abandon('activation-failed');
+    await restrict(scratch, 0o600);
+    await rename(scratch, recovery);
+  } catch {
+    return await abandon('activation-failed');
   } finally {
-    current?.close();
+    await removeDatabase(scratch);
   }
+
+  await rename(staged, path);
+  await finish();
 }
 
 async function verifyStaged(staged: string, journal: Journal): Promise<void> {
   if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalidBackup();
 
-  await withSnapshot(staged, (snapshot) => {
-    if (snapshot.contentIdentity() !== journal.restored) throw invalidBackup();
-  });
+  if ((await snapshotIdentity(staged)) !== journal.restored) throw invalidBackup();
 }

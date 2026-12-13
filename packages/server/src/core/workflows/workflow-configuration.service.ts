@@ -37,8 +37,8 @@ export class WorkflowConfigurationService implements OnApplicationBootstrap, OnM
     private readonly feed: ChangeFeedService
   ) {}
 
-  private revision(): ConfigurationRevision {
-    const { generation, scopes } = this.database.revisions();
+  private async revision(): Promise<ConfigurationRevision> {
+    const { generation, scopes } = await this.database.revisions();
 
     return {
       generation,
@@ -53,7 +53,7 @@ export class WorkflowConfigurationService implements OnApplicationBootstrap, OnM
     execute: (round: number) => Promise<StepOutcome<T>>
   ): Promise<StepOutcome<T>> {
     for (let round = 1; ; round++) {
-      const revision = await context.step(`configuration/${round}`, () => this.revision());
+      const revision = await context.step(`configuration/${round}`, async () => this.revision());
       const result = await execute(round);
 
       if (result.ok) return result;
@@ -107,7 +107,7 @@ export class WorkflowConfigurationService implements OnApplicationBootstrap, OnM
   }
 
   private async publishRevision() {
-    const revision = this.revision();
+    const revision = await this.revision();
     const id = `${revision.generation}/${revision.auth}/${revision.settings}`;
 
     if (id === this.signaled) return;

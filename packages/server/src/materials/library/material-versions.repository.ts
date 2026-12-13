@@ -16,24 +16,26 @@ import { MaterialReadsRepository, required } from './material-reads.repository.t
 export class MaterialVersionsRepository {
   constructor(private readonly reads: MaterialReadsRepository) {}
 
-  materialVersion(tx: Transaction, value: { id: MaterialVersionId }) {
-    return required(this.reads.readVersion(tx, value.id));
+  async materialVersion(tx: Transaction, value: { id: MaterialVersionId }) {
+    return required(await this.reads.readVersion(tx, value.id));
   }
 
-  materialVersions(tx: Transaction, value: MaterialVersionsInput) {
-    this.reads.materialRow(tx, value.materialId);
+  async materialVersions(tx: Transaction, value: MaterialVersionsInput) {
+    await this.reads.materialRow(tx, value.materialId);
 
     if (
       value.cursor !== undefined &&
-      tx.orm
-        .select()
-        .from(s.material_versions)
-        .where(eq(s.material_versions.id, value.cursor))
-        .get()?.material_id !== value.materialId
+      (
+        await tx.orm
+          .select()
+          .from(s.material_versions)
+          .where(eq(s.material_versions.id, value.cursor))
+          .get()
+      )?.material_id !== value.materialId
     )
       throw featureErrors.invalidInput('Invalid version cursor');
 
-    const rows = tx.orm
+    const rows = await tx.orm
       .select({
         ...getTableColumns(s.material_versions),
         retiredVersionId: s.material_history_members.version_id

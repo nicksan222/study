@@ -110,14 +110,14 @@ export class AgentRunner {
       tools
     };
     let published = false;
-    const publish = (update: AgentUpdate) => {
+    const publish = async (update: AgentUpdate) => {
       published = true;
-      progress.write(update);
+      await progress.write(update);
       options.onProgress?.(update);
     };
 
     try {
-      progress.write({ type: 'start' });
+      await progress.write({ type: 'start' });
 
       const call = await this.callOptions(
         agent,
@@ -146,20 +146,18 @@ export class AgentRunner {
 
       if (tools.failure) throw tools.failure;
 
-      progress.write({ type: 'complete', output: traceDetail(output) });
-      progress.close();
+      await progress.write({ type: 'complete', output: traceDetail(output) });
+      await progress.close();
 
       return output;
     } catch (error) {
-      if (isWorkflowInterrupt(signal.reason)) {
-        progress.close();
+      await progress.close();
 
-        throw signal.reason;
-      }
+      if (isWorkflowInterrupt(signal.reason)) throw signal.reason;
 
       const failure = progress.failure ?? agentFailure(error, signal);
 
-      progress.fail(failure.kind);
+      await progress.fail(failure.kind);
 
       throw failure;
     }
@@ -208,7 +206,7 @@ export class AgentRunner {
       fallback: false,
       abortSignal: signal,
       providerOptions: externalModel ? undefined : { chatgpt: { ...chatgpt } },
-      onUsage: (event) => this.recordUsage(environment.runId, agent.name, chatgpt, event)
+      onUsage: async (event) => this.recordUsage(environment.runId, agent.name, chatgpt, event)
     };
   }
 
@@ -219,15 +217,15 @@ export class AgentRunner {
     return values.map((value) => value.trim()).filter(Boolean);
   }
 
-  private recordUsage(
+  private async recordUsage(
     runId: string,
     agent: string,
     chatgpt: ChatGptCallOptions,
     event: AiUsageEvent
-  ): void {
+  ): Promise<void> {
     const provider = event.model.provider;
 
-    this.usage.record({
+    await this.usage.record({
       runId,
       agent,
       provider,
@@ -260,7 +258,7 @@ export class AgentRunner {
 
   private async streamText(
     call: AiCallOptions,
-    publish: (update: AgentUpdate) => void,
+    publish: (update: AgentUpdate) => Promise<void>,
     tools: AgentToolSequence,
     onToolProgress?: (progress: ToolProgress) => void
   ): Promise<string> {
@@ -271,7 +269,7 @@ export class AgentRunner {
     for await (const chunk of chunks.values()) {
       const update = agentUpdate(chunk, names, tools);
 
-      if (update) publish(update);
+      if (update) await publish(update);
 
       if (chunk.type === 'tool-output-error') {
         const failure =
@@ -541,10 +539,11 @@ class ProgressBatch {
   private pending = '';
   private first = true;
   private timer?: ReturnType<typeof setInterval>;
+  private persisted = Promise.resolve();
 
   constructor(
     private readonly run: Omit<AgentObservation, 'event'>,
-    private readonly observe: ((observation: AgentObservation) => void) | undefined,
+    private readonly observe: AgentRunOptions['observe'],
     private readonly abort: (error: StudyError) => void
   ) {
     if (observe) {
@@ -553,7 +552,14 @@ class ProgressBatch {
     }
   }
 
-  write(event: ObservedEvent): void {
+  async write(event: ObservedEvent): Promise<void> {
+    this.enqueue(event);
+    await this.persisted;
+
+    if (this.failure) throw this.failure;
+  }
+
+  private enqueue(event: ObservedEvent): void {
     if (!this.observe || this.failure) return;
 
     if (event.type === 'text-delta') {
@@ -569,23 +575,25 @@ class ProgressBatch {
     this.emit(event);
   }
 
-  fail(kind: ErrorKind): void {
+  async fail(kind: ErrorKind): Promise<void> {
     if (this.observe && !this.failure) {
       this.flush();
+      await this.persisted;
+
+      if (this.failure) return;
 
       try {
-        this.observe({ ...this.run, event: { type: 'failed', kind } });
+        await this.observe({ ...this.run, event: { type: 'failed', kind } });
       } catch {
         // The run already failed; its owner may reject the final progress update.
       }
     }
-
-    this.close();
   }
 
-  close(): void {
+  close(): Promise<void> {
     clearInterval(this.timer);
-    this.timer = undefined;
+
+    return this.persisted;
   }
 
   private flush(): void {
@@ -599,17 +607,20 @@ class ProgressBatch {
   }
 
   private emit(event: ObservedEvent): void {
-    if (this.failure) return;
+    // Timer flushes and streamed events share the same ordered persistence queue.
+    this.persisted = this.persisted.then(async () => {
+      if (this.failure) return;
 
-    try {
-      this.observe?.({ ...this.run, event });
-    } catch (error) {
-      this.failure =
-        error instanceof StudyError
-          ? error
-          : new StudyError('internal', 'Agent progress failed', { cause: error });
-      this.close();
-      this.abort(this.failure);
-    }
+      try {
+        await this.observe?.({ ...this.run, event });
+      } catch (error) {
+        this.failure =
+          error instanceof StudyError
+            ? error
+            : new StudyError('internal', 'Agent progress failed', { cause: error });
+        clearInterval(this.timer);
+        this.abort(this.failure);
+      }
+    });
   }
 }

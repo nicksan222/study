@@ -20,7 +20,7 @@ export class RecordingsController implements ContractImplementation<'recordings'
   }
 
   append(input: AppendRecordingInput) {
-    this.recordings.append(input);
+    return this.recordings.append(input);
   }
 
   get({ id }: RecordingIdInput) {

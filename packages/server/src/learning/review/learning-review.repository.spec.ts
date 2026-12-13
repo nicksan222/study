@@ -27,7 +27,7 @@ test('persists reviews in order and leaves the schedule intact after a backdated
     await module.init();
     const database = module.get(DatabaseService);
     const reviews = module.get(LearningReviewRepository);
-    const { version } = database.transaction(['materials'], (tx) =>
+    const { version } = await database.transaction(['materials'], async (tx) =>
       publishedMaterial(module, tx, {
         title: 'Cell energy',
         content: { kind: 'flashcards', cards: [{ front: 'What carries energy?', back: 'ATP' }] }
@@ -37,29 +37,31 @@ test('persists reviews in order and leaves the schedule intact after a backdated
     assert(version.kind === 'flashcards');
     const cardId = version.content.cards[0]!.cardId;
     const at = 1_000_000_000n;
-    const first = database.transaction(['learning'], (tx) =>
+    const first = await database.transaction(['learning'], async (tx) =>
       reviews.reviewCard(tx, version.id, cardId, 'again', at)
     );
-    const next = database.transaction(['learning'], (tx) =>
+    const next = await database.transaction(['learning'], async (tx) =>
       reviews.reviewCard(tx, version.id, cardId, 'good', first.schedule.due)
     );
 
     expect(next.schedule).toMatchObject({ reps: 2n, last_review: first.schedule.due });
-    expect(() =>
-      database.transaction(['learning'], (tx) =>
+    await expect(
+      database.transaction(['learning'], async (tx) =>
         reviews.reviewCard(tx, version.id, cardId, 'easy', at)
       )
-    ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    ).rejects.toThrow(expect.objectContaining({ kind: 'invalid_input' }));
 
     const scope = { versionId: version.id, cardId, limit: 1 };
-    const latest = database.read((tx) => reviews.reviewHistory(tx, scope));
+    const latest = await database.read(async (tx) => reviews.reviewHistory(tx, scope));
 
     expect(latest).toMatchObject({
       items: [{ review: { id: next.review.id, rating: 'good' } }],
       nextCursor: next.review.id
     });
     expect(
-      database.read((tx) => reviews.reviewHistory(tx, { ...scope, cursor: latest.nextCursor! }))
+      await database.read(async (tx) =>
+        reviews.reviewHistory(tx, { ...scope, cursor: latest.nextCursor! })
+      )
     ).toMatchObject({
       items: [{ review: { id: first.review.id, rating: 'again' } }],
       nextCursor: null

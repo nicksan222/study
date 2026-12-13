@@ -49,27 +49,30 @@ export interface TestApp extends AsyncDisposable {
   readonly client: StudyClient;
   get<T>(token: Type<T>): T;
   /** Reading the row of `table` whose `id` matches fails until disposed. */
-  failRowReads(table: 'notes' | 'projects', id: bigint): Disposable;
+  failRowReads(table: 'notes' | 'projects', id: bigint): Promise<AsyncDisposable>;
   /** Saving workspace preferences fails until disposed. */
-  rejectWorkspacePreferenceWrites(): Disposable;
+  rejectWorkspacePreferenceWrites(): Promise<AsyncDisposable>;
   /** Restart on the same database file, as a relaunched process would. */
   reopen(): Promise<TestApp>;
   close(): Promise<void>;
 }
 
 /** Installs temporary SQL objects on the application's connection; disposing drops them. */
-function fault(database: DatabaseService, statements: readonly string[]): Disposable {
-  database.transaction([], (tx) => {
-    for (const statement of statements) tx.orm.run(sql.raw(statement));
+async function fault(
+  database: DatabaseService,
+  statements: readonly string[]
+): Promise<AsyncDisposable> {
+  await database.transaction([], async (tx) => {
+    for (const statement of statements) await tx.orm.run(sql.raw(statement));
   });
 
   return {
-    [Symbol.dispose]: () =>
-      database.transaction([], (tx) => {
+    [Symbol.asyncDispose]: async () =>
+      database.transaction([], async (tx) => {
         for (const statement of statements) {
           const [, kind, object] = /CREATE TEMP (VIEW|TRIGGER) (\S+)/.exec(statement) ?? [];
 
-          if (kind && object) tx.orm.run(sql.raw(`DROP ${kind} IF EXISTS temp.${object}`));
+          if (kind && object) await tx.orm.run(sql.raw(`DROP ${kind} IF EXISTS temp.${object}`));
         }
       })
   };
@@ -139,12 +142,12 @@ async function start(options: ResolvedOptions, owned: boolean): Promise<TestApp>
     databasePath: options.databasePath,
     client: createStudyClient({ url: server.url }),
     get: (token) => app.get(token),
-    failRowReads: (table, id) =>
+    failRowReads: async (table, id) =>
       fault(app.get(DatabaseService), [
         `CREATE TEMP VIEW "${table}" AS SELECT * FROM main."${table}"
           WHERE CASE WHEN id = ${id} THEN json('unreadable') ELSE 1 END`
       ]),
-    rejectWorkspacePreferenceWrites: () =>
+    rejectWorkspacePreferenceWrites: async () =>
       fault(
         app.get(DatabaseService),
         (['INSERT', 'UPDATE', 'DELETE'] as const).map(

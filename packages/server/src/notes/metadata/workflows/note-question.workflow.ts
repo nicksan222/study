@@ -34,7 +34,7 @@ export class NoteQuestionWorkflow implements WorkflowRunner<OutboxInput, void> {
     const classified = await ctx
       .step('classify-question', ({ signal }) =>
         outcome(async (): Promise<QuestionClassification> => {
-          const snapshot = this.questions.questionSnapshot(version);
+          const snapshot = await this.questions.questionSnapshot(version);
 
           if (snapshot.manual) return { kind: snapshot.kind ?? 'undetermined' };
 
@@ -44,7 +44,7 @@ export class NoteQuestionWorkflow implements WorkflowRunner<OutboxInput, void> {
             { maxRetries: 0, signal }
           );
 
-          if (this.questions.questionSnapshot(version).manual)
+          if ((await this.questions.questionSnapshot(version)).manual)
             throw featureErrors.invalidInput('Question classification is manual');
 
           return result;
@@ -57,7 +57,7 @@ export class NoteQuestionWorkflow implements WorkflowRunner<OutboxInput, void> {
     const classification = settled<QuestionClassification>(classified);
     const published = await ctx
       .step('publish-question', () =>
-        outcome(() => this.notes.publishQuestion({ ...version, ...classification }))
+        outcome(async () => this.notes.publishQuestion({ ...version, ...classification }))
       )
       .catch(exhausted);
 

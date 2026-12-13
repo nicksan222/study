@@ -31,14 +31,14 @@ test('creates a subject once when the model repeats the same tool call', async (
 
   expect(created).toStrictEqual(first);
   expect(created).toMatchObject({ name: 'Biology' });
-  expect(module.get(ProjectsService).list({ limit: 10 }).items).toHaveLength(1);
+  expect((await module.get(ProjectsService).list({ limit: 10 })).items).toHaveLength(1);
 });
 
 test('schedules a subject through a full-width decimal tool identifier', async () => {
   const module = await openProjectsTools();
   const id = projectIdSchema.parse(9007199254740993n);
 
-  module
+  await module
     .get(DatabaseService)
     .transaction(['projects'], (tx) =>
       tx.orm.insert(projects).values({ id, name: 'Biology', created_at: 1n, updated_at: 1n }).run()
@@ -47,5 +47,5 @@ test('schedules a subject through a full-width decimal tool identifier', async (
   await expect(
     callTool(module, 'set_subject_exam', { id: id.toString(), examOn: '2027-01-20' })
   ).resolves.toMatchObject({ id: id.toString(), name: 'Biology', examOn: '2027-01-20' });
-  expect(module.get(ProjectsService).get(id).examOn).toBe('2027-01-20');
+  expect((await module.get(ProjectsService).get(id)).examOn).toBe('2027-01-20');
 });

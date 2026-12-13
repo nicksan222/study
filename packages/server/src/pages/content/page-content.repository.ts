@@ -59,35 +59,40 @@ function sameInput(left: ExactPageInput, right: ExactPageInput) {
 export function pageReads(ctx: StoreContext) {
   const orm = ctx.orm;
 
-  function aggregate(id: PageId) {
-    if (orm.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
+  async function aggregate(id: PageId) {
+    if (await orm.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
       throw featureErrors.pageDeleted();
 
-    return required(orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
+    return required(await orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
   }
 
-  function liveVersion(id: PageVersionId) {
-    if (orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get())
+  async function liveVersion(id: PageVersionId) {
+    if (
+      await orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get()
+    )
       throw featureErrors.pageVersionBodyRetired();
 
-    const v = required(orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get());
+    const v = required(
+      await orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get()
+    );
 
-    aggregate(v.page_id);
+    await aggregate(v.page_id);
 
     return v;
   }
 
-  function content(id: ContentSnapshotId) {
+  async function content(id: ContentSnapshotId) {
     const snapshot = required(
-      orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, id)).get()
+      await orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, id)).get()
     );
-    const blocks = orm
-      .select()
-      .from(s.blocks)
-      .where(eq(s.blocks.document_id, id))
-      .orderBy(asc(s.blocks.ordinal))
-      .all()
-      .map(storedBlock);
+    const blocks = (
+      await orm
+        .select()
+        .from(s.blocks)
+        .where(eq(s.blocks.document_id, id))
+        .orderBy(asc(s.blocks.ordinal))
+        .all()
+    ).map(storedBlock);
 
     return documentSchema.parse({ blocks, meta: JSON.parse(snapshot.meta) });
   }
@@ -109,29 +114,30 @@ export function pageReads(ctx: StoreContext) {
     throw featureErrors.invalidInput('Exact authored input identity is missing');
   }
 
-  function version(id: PageVersionId): PageVersion {
-    const v = liveVersion(id);
-    const inputs = orm
+  async function version(id: PageVersionId): Promise<PageVersion> {
+    const v = await liveVersion(id);
+    const inputs = await orm
       .select()
       .from(s.page_inputs)
       .where(eq(s.page_inputs.version_id, id))
       .orderBy(asc(s.page_inputs.position))
       .all();
-    const citations = orm
-      .select()
-      .from(s.page_citations)
-      .where(eq(s.page_citations.version_id, id))
-      .orderBy(asc(s.page_citations.marker))
-      .all()
-      .map((x) =>
-        c.pageCitationSchema.parse({
-          marker: Number(x.marker),
-          input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
-          anchor: JSON.parse(x.anchor),
-          target: x.target === null ? null : JSON.parse(x.target),
-          quote: x.quote
-        })
-      );
+    const citations = (
+      await orm
+        .select()
+        .from(s.page_citations)
+        .where(eq(s.page_citations.version_id, id))
+        .orderBy(asc(s.page_citations.marker))
+        .all()
+    ).map((x) =>
+      c.pageCitationSchema.parse({
+        marker: Number(x.marker),
+        input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
+        anchor: JSON.parse(x.anchor),
+        target: x.target === null ? null : JSON.parse(x.target),
+        quote: x.quote
+      })
+    );
 
     return {
       id: v.id,
@@ -145,12 +151,13 @@ export function pageReads(ctx: StoreContext) {
       language: v.language,
       createdAt: v.created_at,
       publishedAt: v.published_at,
-      parents: orm
-        .select()
-        .from(s.page_version_parents)
-        .where(eq(s.page_version_parents.version_id, id))
-        .all()
-        .map((p) => p.parent_version_id),
+      parents: (
+        await orm
+          .select()
+          .from(s.page_version_parents)
+          .where(eq(s.page_version_parents.version_id, id))
+          .all()
+      ).map((p) => p.parent_version_id),
       inputs: inputs.map(inputValue),
       unavailableInputs: inputs
         .filter(
@@ -158,24 +165,22 @@ export function pageReads(ctx: StoreContext) {
         )
         .map(inputValue),
       citations,
-      document: content(v.content_snapshot_id)
+      document: await content(v.content_snapshot_id)
     };
   }
 
-  function head(id: PageId) {
-    return orm.query.page_versions
-      .findFirst({
-        columns: { id: true, content_snapshot_id: true },
-        where: { page_id: id, status: 'published', retirement: false },
-        orderBy: { number: 'desc' }
-      })
-      .sync();
+  async function head(id: PageId) {
+    return await orm.query.page_versions.findFirst({
+      columns: { id: true, content_snapshot_id: true },
+      where: { page_id: id, status: 'published', retirement: false },
+      orderBy: { number: 'desc' }
+    });
   }
 
-  function sections(snapshotId: ContentSnapshotId | undefined) {
+  async function sections(snapshotId: ContentSnapshotId | undefined) {
     if (snapshotId === undefined) return 0;
 
-    const row = orm
+    const row = await orm
       .select({ n: countRows() })
       .from(s.blocks)
       .where(and(eq(s.blocks.document_id, snapshotId), eq(s.blocks.kind, 'heading')))
@@ -184,33 +189,34 @@ export function pageReads(ctx: StoreContext) {
     return row?.n ?? 0;
   }
 
-  function summary(id: PageId) {
-    const a = aggregate(id);
-    const published = head(id);
+  async function summary(id: PageId) {
+    const a = await aggregate(id);
+    const published = await head(id);
 
     return {
       id: a.id,
-      projectIds: orm
-        .select()
-        .from(s.project_pages)
-        .where(eq(s.project_pages.page_id, a.id))
-        .orderBy(asc(s.project_pages.project_id))
-        .all()
-        .map((x) => x.project_id),
+      projectIds: (
+        await orm
+          .select()
+          .from(s.project_pages)
+          .where(eq(s.project_pages.page_id, a.id))
+          .orderBy(asc(s.project_pages.project_id))
+          .all()
+      ).map((x) => x.project_id),
       title: a.title,
       description: a.description,
       createdAt: a.created_at,
       updatedAt: a.updated_at,
       archivedAt: a.archived_at,
       headVersionId: published?.id ?? null,
-      sections: sections(published?.content_snapshot_id)
+      sections: await sections(published?.content_snapshot_id)
     };
   }
 
-  function page(id: PageId) {
-    const a = summary(id);
+  async function page(id: PageId) {
+    const a = await summary(id);
 
-    return { ...a, version: a.headVersionId === null ? null : version(a.headVersionId) };
+    return { ...a, version: a.headVersionId === null ? null : await version(a.headVersionId) };
   }
 
   const pageFilters = (v: CountPagesInput) =>
@@ -251,7 +257,7 @@ export function pageReads(ctx: StoreContext) {
           )
     );
 
-  function count(v: CountPagesInput) {
+  async function count(v: CountPagesInput) {
     const retiredVersion = orm
       .select({ id: s.page_retirements.version_id })
       .from(s.page_retirements)
@@ -268,7 +274,7 @@ export function pageReads(ctx: StoreContext) {
       );
 
     return required(
-      orm
+      await orm
         .select({ count: countRows().mapWith(BigInt) })
         .from(s.pages)
         .where(and(pageFilters(v), exists(publishedVersion)))
@@ -276,8 +282,8 @@ export function pageReads(ctx: StoreContext) {
     ).count;
   }
 
-  function pages(v: ListPagesInput) {
-    const rows = orm
+  async function pages(v: ListPagesInput) {
+    const rows = await orm
       .select()
       .from(s.pages)
       .where(and(pageFilters(v), v.cursor === undefined ? undefined : lt(s.pages.id, v.cursor)))
@@ -286,13 +292,13 @@ export function pageReads(ctx: StoreContext) {
       .all();
 
     return {
-      items: rows.slice(0, v.limit).map((x) => summary(x.id)),
+      items: await Array.fromAsync(rows.slice(0, v.limit), async (x) => summary(x.id)),
       nextCursor: rows.length > v.limit ? required(rows[v.limit - 1]).id : null
     };
   }
 
-  function versions(v: ListVersionsInput) {
-    aggregate(v.pageId);
+  async function versions(v: ListVersionsInput) {
+    await aggregate(v.pageId);
     const cursorNumber =
       v.cursor === undefined
         ? undefined
@@ -300,28 +306,26 @@ export function pageReads(ctx: StoreContext) {
             .select({ number: s.page_versions.number })
             .from(s.page_versions)
             .where(and(eq(s.page_versions.page_id, v.pageId), eq(s.page_versions.id, v.cursor)));
-    const rows = orm.query.page_versions
-      .findMany({
-        columns: { id: true },
-        where: {
-          page_id: v.pageId,
-          retirement: false,
-          ...(cursorNumber === undefined
-            ? {}
-            : { RAW: (candidate: typeof s.page_versions) => lt(candidate.number, cursorNumber) })
-        },
-        orderBy: { number: 'desc' },
-        limit: v.limit + 1
-      })
-      .sync();
+    const rows = await orm.query.page_versions.findMany({
+      columns: { id: true },
+      where: {
+        page_id: v.pageId,
+        retirement: false,
+        ...(cursorNumber === undefined
+          ? {}
+          : { RAW: (candidate: typeof s.page_versions) => lt(candidate.number, cursorNumber) })
+      },
+      orderBy: { number: 'desc' },
+      limit: v.limit + 1
+    });
 
     return {
-      items: rows.slice(0, v.limit).map((x) => version(x.id)),
+      items: await Array.fromAsync(rows.slice(0, v.limit), async (x) => version(x.id)),
       nextCursor: rows.length > v.limit ? required(rows[v.limit - 1]).id : null
     };
   }
 
-  function generationRequest(id: string) {
+  async function generationRequest(id: string) {
     return orm
       .select()
       .from(s.page_generation_requests)
@@ -353,8 +357,11 @@ export function pageEvidence(ctx: StoreContext) {
   const orm = ctx.orm;
   const { version, content } = reads;
 
-  function assertMessage(i: Extract<ExactPageInput, { kind: 'message' }>, inherited: boolean) {
-    const row = orm
+  async function assertMessage(
+    i: Extract<ExactPageInput, { kind: 'message' }>,
+    inherited: boolean
+  ) {
+    const row = await orm
       .select()
       .from(s.message_versions)
       .where(eq(s.message_versions.id, i.versionId))
@@ -365,9 +372,9 @@ export function pageEvidence(ctx: StoreContext) {
     if (required(row).status !== 'complete') invalid('Message input must be complete');
   }
 
-  function assertSource(i: Extract<ExactPageInput, { kind: 'source' }>) {
+  async function assertSource(i: Extract<ExactPageInput, { kind: 'source' }>) {
     required(
-      orm
+      await orm
         .select()
         .from(s.source_snapshots)
         .where(
@@ -381,13 +388,17 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (i.snapshotId !== null) {
       const snap = required(
-        orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, i.snapshotId)).get()
+        await orm
+          .select()
+          .from(s.content_snapshots)
+          .where(eq(s.content_snapshots.id, i.snapshotId))
+          .get()
       );
 
       if (snap.source_id !== i.sourceId) invalid('Input extraction belongs to another source');
 
       required(
-        orm
+        await orm
           .select()
           .from(s.source_extraction_revisions)
           .where(
@@ -402,10 +413,11 @@ export function pageEvidence(ctx: StoreContext) {
     }
   }
 
-  function assertInput(i: ExactPageInput, inherited = false) {
+  async function assertInput(i: ExactPageInput, inherited = false) {
     switch (i.kind) {
       case 'page':
-        if (version(i.versionId).status !== 'published') invalid('Page input must be published');
+        if ((await version(i.versionId)).status !== 'published')
+          invalid('Page input must be published');
 
         return;
       case 'message':
@@ -415,16 +427,16 @@ export function pageEvidence(ctx: StoreContext) {
     }
   }
 
-  function assertCitations(citations: readonly PageCitation[]) {
+  async function assertCitations(citations: readonly PageCitation[]) {
     for (const citation of citations) {
       if (citation.target === null) continue;
 
       const input = citation.input;
       const body =
         input.kind === 'page'
-          ? version(input.versionId).document
+          ? (await version(input.versionId)).document
           : input.kind === 'source' && input.snapshotId !== null
-            ? content(input.snapshotId)
+            ? await content(input.snapshotId)
             : null;
 
       const block = body?.blocks.find((block) => block.id === citation.target?.blockId);
@@ -439,7 +451,7 @@ export function pageEvidence(ctx: StoreContext) {
     }
   }
 
-  function insertEvidence(
+  async function insertEvidence(
     id: PageVersionId,
     inputs: readonly ExactPageInput[],
     citations: readonly PageCitation[],
@@ -450,8 +462,8 @@ export function pageEvidence(ctx: StoreContext) {
     if (inputs.some((x, i) => inputs.slice(0, i).some((y) => equivalence(x, y))))
       invalid('Duplicate exact inputs');
 
-    const rows = inputs.map((i, position) => {
-      assertInput(i, allowUnavailableMessages);
+    const rows = await Array.fromAsync(inputs, async (i, position) => {
+      await assertInput(i, allowUnavailableMessages);
 
       return orm
         .insert(s.page_inputs)
@@ -464,11 +476,11 @@ export function pageEvidence(ctx: StoreContext) {
           source_snapshot_id: i.kind === 'source' ? i.snapshotId : null,
           message_version_id:
             i.kind === 'message' &&
-            orm
+            (await orm
               .select()
               .from(s.message_versions)
               .where(eq(s.message_versions.id, i.versionId))
-              .get()
+              .get())
               ? i.versionId
               : null,
           exact_message_version_id: i.kind === 'message' ? i.versionId : null
@@ -486,7 +498,7 @@ export function pageEvidence(ctx: StoreContext) {
         if (x.target.start < 0 || x.target.end < x.target.start) invalid('Invalid citation target');
       }
 
-      orm
+      await orm
         .insert(s.page_citations)
         .values({
           version_id: id,
@@ -500,12 +512,12 @@ export function pageEvidence(ctx: StoreContext) {
     }
   }
 
-  function assertBlockOwnership(body: z.infer<typeof documentSchema>, owner?: PageId) {
+  async function assertBlockOwnership(body: z.infer<typeof documentSchema>, owner?: PageId) {
     const ids = body.blocks.map((b) => b.id);
 
     if (!ids.length) return;
 
-    const existing = orm
+    const existing = await orm
       .select({ pageId: s.page_versions.page_id })
       .from(s.blocks)
       .innerJoin(s.page_versions, eq(s.blocks.document_id, s.page_versions.content_snapshot_id))
@@ -517,7 +529,7 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (
       owner === undefined &&
-      orm.select().from(s.blocks).where(inArray(s.blocks.editing_id, ids)).get()
+      (await orm.select().from(s.blocks).where(inArray(s.blocks.editing_id, ids)).get())
     )
       invalid('New authored blocks require fresh identities');
   }
@@ -536,7 +548,7 @@ export function pageRevisions(ctx: StoreContext) {
   const { aggregate, liveVersion } = reads;
   const { insertEvidence } = evidence;
 
-  function insertVersion(
+  async function insertVersion(
     pageId: PageId,
     body: z.infer<typeof documentSchema>,
     parents: readonly PageVersionId[],
@@ -547,13 +559,13 @@ export function pageRevisions(ctx: StoreContext) {
     instruction: string | null = null,
     language: string | null = null
   ) {
-    aggregate(pageId);
+    await aggregate(pageId);
     c.authoredContentSchema.parse(body);
 
     for (const block of body.blocks) {
       if (block.content.type !== 'image') continue;
 
-      const image = orm
+      const image = await orm
         .select()
         .from(s.source_snapshots)
         .where(
@@ -569,7 +581,7 @@ export function pageRevisions(ctx: StoreContext) {
     }
 
     const time = now();
-    const snapshot = orm
+    const snapshot = await orm
       .insert(s.content_snapshots)
       .values({
         extractor_version: BigInt(body.meta.extractorVersion),
@@ -579,8 +591,8 @@ export function pageRevisions(ctx: StoreContext) {
       .returning()
       .get();
 
-    body.blocks.forEach((b, i) => {
-      orm
+    for (const [i, b] of body.blocks.entries()) {
+      await orm
         .insert(s.blocks)
         .values({
           document_id: snapshot.id,
@@ -592,14 +604,15 @@ export function pageRevisions(ctx: StoreContext) {
           anchor: JSON.stringify(b.anchor)
         })
         .run();
-    });
-    const last = orm
+    }
+
+    const last = await orm
       .select()
       .from(s.page_versions)
       .where(eq(s.page_versions.page_id, pageId))
       .orderBy(desc(s.page_versions.number))
       .get();
-    const row = orm
+    const row = await orm
       .insert(s.page_versions)
       .values({
         page_id: pageId,
@@ -615,25 +628,25 @@ export function pageRevisions(ctx: StoreContext) {
       .get();
 
     for (const id of new Set(parents))
-      orm
+      await orm
         .insert(s.page_version_parents)
         .values({ version_id: row.id, parent_version_id: id, page_id: pageId })
         .run();
 
-    insertEvidence(row.id, inputs, citations, true);
+    await insertEvidence(row.id, inputs, citations, true);
 
     return row;
   }
 
-  function publish(id: PageVersionId) {
-    const v = liveVersion(id);
+  async function publish(id: PageVersionId) {
+    const v = await liveVersion(id);
 
-    orm
+    await orm
       .update(s.page_versions)
       .set({ status: 'published', published_at: now() })
       .where(eq(s.page_versions.id, id))
       .run();
-    orm.update(s.pages).set({ updated_at: now() }).where(eq(s.pages.id, v.page_id)).run();
+    await orm.update(s.pages).set({ updated_at: now() }).where(eq(s.pages.id, v.page_id)).run();
   }
 
   return { insertVersion, publish };

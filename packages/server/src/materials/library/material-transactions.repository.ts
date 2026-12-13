@@ -7,9 +7,9 @@ import { DrizzleQueryError } from '#core/database/index';
 import * as featureErrors from '../errors.ts';
 
 /** SQLite owns the last word on snapshot integrity; classify by code, never trigger text. */
-export function materialIntegrity<T>(work: () => T): T {
+export async function materialIntegrity<T>(work: () => Promise<T>): Promise<T> {
   try {
-    return work();
+    return await work();
   } catch (error) {
     if (error instanceof ZodError)
       throw featureErrors.invalidInput('Invalid material input', { cause: error });

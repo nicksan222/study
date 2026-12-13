@@ -21,7 +21,7 @@ import { Language } from '../../src/settings/entities/app-settings.entity.ts';
     {
       provide: AI_PREFERENCES,
       useValue: {
-        selectedKey: () => undefined,
+        selectedKey: async () => undefined,
         modelFor: async () => undefined,
         agentRule: async () => '',
         language: async () => Language.ENGLISH

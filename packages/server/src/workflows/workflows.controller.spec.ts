@@ -64,8 +64,8 @@ describe('WorkflowsController', () => {
     });
 
     await module.get(WorkflowWorker).drain();
-    expect(controller.execution({ id: safe })).toMatchObject({ status: 'cancelled' });
-    expect(controller.execution({ id: unsafe })).toMatchObject({ status: 'cancelled' });
+    expect(await controller.execution({ id: safe })).toMatchObject({ status: 'cancelled' });
+    expect(await controller.execution({ id: unsafe })).toMatchObject({ status: 'cancelled' });
   });
 });
 
@@ -78,7 +78,7 @@ describe('WorkflowsController over oRPC', () => {
 
   test('procedures expose typed execution views and errors over RPC', async () => {
     app = await createTestApp();
-    app.get(DatabaseService).transaction(['workflows'], (tx) =>
+    await app.get(DatabaseService).transaction(['workflows'], (tx) =>
       tx.orm
         .insert(workflow_instances)
         .values({

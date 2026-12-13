@@ -5,7 +5,7 @@ import { NotesService } from '../notes/notes.service.ts';
 
 test('recording RPC preserves bigint counters and returns typed missing-recording failures', async () => {
   await using app = await createTestApp();
-  const note = app.get(NotesService).create({ title: 'Lecture' });
+  const note = await app.get(NotesService).create({ title: 'Lecture' });
   const recording = await app.client.recordings.create({ id: note.id });
 
   await app.client.recordings.append({ id: recording.id, samples: [-32768, 0, 32767] });

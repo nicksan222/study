@@ -37,20 +37,20 @@ export class ProjectsService {
     private readonly clock: Clock
   ) {}
 
-  get(id: ProjectId): Project {
+  get(id: ProjectId): Promise<Project> {
     return this.database.read((tx) => this.repository.require(tx, id));
   }
 
-  find(id: ProjectId): Project | null {
+  find(id: ProjectId): Promise<Project | null> {
     return this.database.read((tx) => this.repository.find(tx, id));
   }
 
   /** `next` is the cursor for the following page, or null on the last page. */
-  list(input: ProjectPageInput): ProjectPage {
+  list(input: ProjectPageInput): Promise<ProjectPage> {
     return this.database.read((tx) => this.repository.list(tx, input));
   }
 
-  create(input: CreateProjectInput): Project {
+  async create(input: CreateProjectInput): Promise<Project> {
     const name = nameOf(input.name);
 
     return this.database.transaction(changes, (tx) =>
@@ -59,18 +59,18 @@ export class ProjectsService {
   }
 
   /** The oldest project with this name, created when there is none. */
-  ensure(input: CreateProjectInput): Project {
+  async ensure(input: CreateProjectInput): Promise<Project> {
     const name = nameOf(input.name);
 
     return this.database.transaction(
       changes,
-      (tx) =>
-        this.repository.findByName(tx, name) ??
-        this.repository.create(tx, name, this.clock.unixSeconds())
+      async (tx) =>
+        (await this.repository.findByName(tx, name)) ??
+        (await this.repository.create(tx, name, this.clock.unixSeconds()))
     );
   }
 
-  rename(input: RenameProjectInput): Project {
+  async rename(input: RenameProjectInput): Promise<Project> {
     const name = nameOf(input.name);
 
     return this.database.transaction(changes, (tx) =>
@@ -78,7 +78,7 @@ export class ProjectsService {
     );
   }
 
-  setExam(input: SetExamInput): Project {
+  async setExam(input: SetExamInput): Promise<Project> {
     const day = setExamInputSchema.shape.examOn.safeParse(input.examOn);
 
     if (!day.success) throw featureErrors.invalidInput('invalid exam date');
@@ -88,34 +88,34 @@ export class ProjectsService {
     );
   }
 
-  setIcon(input: SetProjectIconInput): Project {
+  setIcon(input: SetProjectIconInput): Promise<Project> {
     return this.database.transaction(changes, (tx) =>
       this.repository.update(tx, input.id, { icon: input.icon }, this.clock.unixSeconds())
     );
   }
 
-  delete(id: ProjectId): boolean {
+  delete(id: ProjectId): Promise<boolean> {
     return this.database.transaction(changes, (tx) => this.repository.delete(tx, id));
   }
 
-  addNote(input: ProjectNoteInput): void {
-    this.database.transaction(changes, (tx) => {
-      this.assertMembership(tx, input);
-      this.repository.addNote(tx, input);
+  async addNote(input: ProjectNoteInput): Promise<void> {
+    await this.database.transaction(changes, async (tx) => {
+      await this.assertMembership(tx, input);
+      await this.repository.addNote(tx, input);
     });
   }
 
-  removeNote(input: ProjectNoteInput): void {
-    this.database.transaction(changes, (tx) => {
-      this.assertMembership(tx, input);
-      this.repository.removeNote(tx, input);
+  async removeNote(input: ProjectNoteInput): Promise<void> {
+    await this.database.transaction(changes, async (tx) => {
+      await this.assertMembership(tx, input);
+      await this.repository.removeNote(tx, input);
     });
   }
 
-  private assertMembership(tx: Transaction, input: ProjectNoteInput): void {
-    this.repository.require(tx, input.projectId);
+  private async assertMembership(tx: Transaction, input: ProjectNoteInput): Promise<void> {
+    await this.repository.require(tx, input.projectId);
 
-    if (!this.repository.noteExists(tx, input.noteId))
+    if (!(await this.repository.noteExists(tx, input.noteId)))
       throw featureErrors.notFound('Note not found');
   }
 }

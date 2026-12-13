@@ -55,15 +55,15 @@ async function reopen() {
   return open();
 }
 
-function run(database: DatabaseService, statement: ReturnType<typeof sql>) {
-  database.transaction([], (tx) => tx.orm.run(statement));
+async function run(database: DatabaseService, statement: ReturnType<typeof sql>) {
+  await database.transaction([], async (tx) => tx.orm.run(statement));
 }
 
 describe('SettingsService', () => {
   test('defaults, updates, model selection and rollback', async () => {
     const { settings, models, database, aiPreferences } = await open();
 
-    expect(settings.quizSettings()).toStrictEqual(defaultQuizSettings);
+    expect(await settings.quizSettings()).toStrictEqual(defaultQuizSettings);
     const quiz = {
       ...defaultQuizSettings,
       feedbackTiming: 'immediate' as const,
@@ -74,29 +74,31 @@ describe('SettingsService', () => {
       practice: { matching: { questionCount: 4, difficulty: 'challenging' as const } }
     };
 
-    settings.saveQuizSettings(quiz);
-    expect(settings.quizSettings()).toStrictEqual(quiz);
+    await settings.saveQuizSettings(quiz);
+    expect(await settings.quizSettings()).toStrictEqual(quiz);
 
     for (const rejected of [
       { ...quiz, questionCount: 0 },
       { ...quiz, practice: { matching: { questionCount: 11, difficulty: 'easy' as const } } }
     ]) {
-      expect(() => settings.saveQuizSettings(rejected)).toThrow(expect.objectContaining(invalid));
-      expect(settings.quizSettings()).toStrictEqual(quiz);
+      await expect(settings.saveQuizSettings(rejected)).rejects.toThrow(
+        expect.objectContaining(invalid)
+      );
+      expect(await settings.quizSettings()).toStrictEqual(quiz);
     }
 
-    expect(settings.appSettings()).toStrictEqual({
+    expect(await settings.appSettings()).toStrictEqual({
       language: Language.ENGLISH,
       appearance: Appearance.DARK,
       zoomPercent: 100,
       onboarded: false
     });
-    expect(settings.materialSettings()).toStrictEqual({ sift: true });
-    expect(settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 20 });
+    expect(await settings.materialSettings()).toStrictEqual({ sift: true });
+    expect(await settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 20 });
     expect(await settings.language()).toBe(Language.ENGLISH);
-    expect(models.model('tiny')).toStrictEqual({ provider: 1, modelId: 'gpt-6-luna' });
-    expect(models.model('medium')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
-    expect(models.model('smart')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
+    expect(await models.model('tiny')).toStrictEqual({ provider: 1, modelId: 'gpt-6-luna' });
+    expect(await models.model('medium')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
+    expect(await models.model('smart')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
     const preferences = {
       language: Language.ITALIAN,
       appearance: Appearance.LIGHT,
@@ -104,13 +106,13 @@ describe('SettingsService', () => {
       onboarded: true
     };
 
-    settings.saveAppSettings(preferences);
-    expect(settings.appSettings()).toStrictEqual(preferences);
+    await settings.saveAppSettings(preferences);
+    expect(await settings.appSettings()).toStrictEqual(preferences);
     expect(await settings.language()).toBe(Language.ITALIAN);
-    expect(database.read((tx) => settings.appLanguage(tx))).toBe('italian');
-    settings.saveAppSettings({ ...preferences, appearance: Appearance.SYSTEM });
-    expect(settings.appSettings().appearance).toBe(Appearance.SYSTEM);
-    settings.saveAppSettings(preferences);
+    expect(await database.read((tx) => settings.appLanguage(tx))).toBe('italian');
+    await settings.saveAppSettings({ ...preferences, appearance: Appearance.SYSTEM });
+    expect((await settings.appSettings()).appearance).toBe(Appearance.SYSTEM);
+    await settings.saveAppSettings(preferences);
     const llm = {
       tiny: { provider: LlmProvider.CHAT_GPT, model: LlmModel.SOL },
       medium: { provider: LlmProvider.CHAT_GPT },
@@ -118,56 +120,56 @@ describe('SettingsService', () => {
     };
 
     await models.saveLlmSettings(llm);
-    expect(models.llmSettings()).toStrictEqual(llm);
-    expect(models.model('tiny')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
+    expect(await models.llmSettings()).toStrictEqual(llm);
+    expect(await models.model('tiny')).toStrictEqual({ provider: 1, modelId: 'gpt-6.1-sol' });
     expect(await aiPreferences.modelFor('tiny')).toBe('gpt-6.1-sol');
-    settings.saveMaterialSettings({ sift: false });
-    settings.saveReviewSettings({ newCardsPerDay: 42 });
-    expect(settings.materialSettings()).toStrictEqual({ sift: false });
-    expect(settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 42 });
-    expect(() => settings.saveAppSettings({ ...preferences, zoomPercent: 10 })).toThrow(
+    await settings.saveMaterialSettings({ sift: false });
+    await settings.saveReviewSettings({ newCardsPerDay: 42 });
+    expect(await settings.materialSettings()).toStrictEqual({ sift: false });
+    expect(await settings.reviewSettings()).toStrictEqual({ newCardsPerDay: 42 });
+    await expect(settings.saveAppSettings({ ...preferences, zoomPercent: 10 })).rejects.toThrow(
       expect.objectContaining(invalid)
     );
-    run(
+    await run(
       database,
       sql`CREATE TRIGGER reject_app BEFORE INSERT ON preferences WHEN NEW.scope = 'app' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
     );
-    expect(() => settings.saveAppSettings({ ...preferences, zoomPercent: 150 })).toThrow();
-    expect(settings.appSettings()).toStrictEqual(preferences);
+    await expect(settings.saveAppSettings({ ...preferences, zoomPercent: 150 })).rejects.toThrow();
+    expect(await settings.appSettings()).toStrictEqual(preferences);
   });
 
   test('persists usernames and preserves them when older clients save app settings', async () => {
     databasePath = temporaryDatabase();
     const { settings } = await open();
-    const legacy = settings.appSettings();
+    const legacy = await settings.appSettings();
 
-    settings.saveAppSettings({ ...legacy, username: '  Calm-Otter  ' });
-    settings.saveAppSettings({ ...legacy, onboarded: true });
+    await settings.saveAppSettings({ ...legacy, username: '  Calm-Otter  ' });
+    await settings.saveAppSettings({ ...legacy, onboarded: true });
     const reopened = (await reopen()).settings;
 
-    expect(reopened.appSettings()).toStrictEqual({
+    expect(await reopened.appSettings()).toStrictEqual({
       ...legacy,
       username: 'calm-otter',
       onboarded: true
     });
 
     for (const username of ['a', 'two words', 'a--b', '-user', 'user-', 'a'.repeat(41)]) {
-      expect(() => reopened.saveAppSettings({ ...legacy, username })).toThrow(
+      await expect(reopened.saveAppSettings({ ...legacy, username })).rejects.toThrow(
         expect.objectContaining(invalid)
       );
     }
 
-    expect(databaseNameFor(reopened.appSettings().username!)).toBe('study-calm-otter');
+    expect(databaseNameFor((await reopened.appSettings()).username!)).toBe('study-calm-otter');
   });
 
   test('appearance controls persist bounded preferences independently of app settings', async () => {
     const { settings, database } = await open();
 
-    run(
+    await run(
       database,
       sql`INSERT INTO preferences (scope, key, value) VALUES ('appearance', 'contrast', '105')`
     );
-    expect(settings.appearancePreferences()).toStrictEqual({
+    expect(await settings.appearancePreferences()).toStrictEqual({
       contrast: 105,
       glassOpacity: 80,
       animationDurationMs: 150,
@@ -182,14 +184,14 @@ describe('SettingsService', () => {
       noteEditorDock: 'bottom' as const
     };
 
-    settings.saveAppearancePreferences(appearance);
-    expect(settings.appearancePreferences()).toStrictEqual(appearance);
-    expect(() => settings.saveAppearancePreferences({ ...appearance, contrast: 999 })).toThrow(
-      expect.objectContaining(invalid)
-    );
-    expect(settings.appSettings().zoomPercent).toBe(100);
-    settings.saveAppearancePreferences({ noteWidth: 'comfortable' });
-    expect(settings.appearancePreferences()).toStrictEqual({
+    await settings.saveAppearancePreferences(appearance);
+    expect(await settings.appearancePreferences()).toStrictEqual(appearance);
+    await expect(
+      settings.saveAppearancePreferences({ ...appearance, contrast: 999 })
+    ).rejects.toThrow(expect.objectContaining(invalid));
+    expect((await settings.appSettings()).zoomPercent).toBe(100);
+    await settings.saveAppearancePreferences({ noteWidth: 'comfortable' });
+    expect(await settings.appearancePreferences()).toStrictEqual({
       ...appearance,
       noteWidth: 'comfortable'
     });
@@ -200,9 +202,12 @@ describe('SettingsService', () => {
     const { settings, database, admission } = await open();
     const saved = { maxConcurrentAi: 8, maxQueuedAi: 0 };
 
-    expect(settings.concurrencySettings()).toStrictEqual({ maxConcurrentAi: 2, maxQueuedAi: 16 });
+    expect(await settings.concurrencySettings()).toStrictEqual({
+      maxConcurrentAi: 2,
+      maxQueuedAi: 16
+    });
     await settings.saveConcurrencySettings(saved);
-    expect(settings.concurrencySettings()).toStrictEqual(saved);
+    expect(await settings.concurrencySettings()).toStrictEqual(saved);
     expect(admission.limits).toStrictEqual(saved);
 
     for (const rejected of [
@@ -212,18 +217,19 @@ describe('SettingsService', () => {
       { maxConcurrentAi: 2, maxQueuedAi: -1 },
       { maxConcurrentAi: 2, maxQueuedAi: 65 }
     ])
-      expect(() => settings.saveConcurrencySettings(rejected)).toThrow(
+      await expect(settings.saveConcurrencySettings(rejected)).rejects.toThrow(
         expect.objectContaining(invalid)
       );
 
-    run(
+    await run(
       database,
       sql`CREATE TRIGGER reject_limits BEFORE INSERT ON preferences WHEN NEW.scope = 'concurrency' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
     );
-    expect(() =>
+    await expect(
       settings.saveConcurrencySettings({ maxConcurrentAi: 1, maxQueuedAi: 1 })
-    ).toThrow();
+    ).rejects.toThrow();
     expect(admission.limits).toStrictEqual(saved);
+    await run(database, sql`DROP TRIGGER reject_limits`);
     const reopened = await reopen();
 
     expect(reopened.admission.limits).toStrictEqual(saved);
@@ -232,8 +238,8 @@ describe('SettingsService', () => {
   test('workspace preferences merge new defaults and reject invalid updates', async () => {
     const { settings, database } = await open();
 
-    expect(settings.workspacePreferences()).toStrictEqual(defaultWorkspacePreferences);
-    expect(settings.textConversionStrategy()).toBe('chatgpt');
+    expect(await settings.workspacePreferences()).toStrictEqual(defaultWorkspacePreferences);
+    expect(await settings.textConversionStrategy()).toBe('chatgpt');
     const saved = {
       ...defaultWorkspacePreferences,
       textConversionStrategy: 'local-ocr',
@@ -244,10 +250,10 @@ describe('SettingsService', () => {
       autoTitleNotes: true
     };
 
-    settings.saveWorkspacePreferences(saved);
-    expect(settings.workspacePreferences()).toStrictEqual(saved);
-    expect(settings.textConversionStrategy()).toBe('local-ocr');
-    expect(database.read((tx) => settings.textConversionStrategy(tx))).toBe('local-ocr');
+    await settings.saveWorkspacePreferences(saved);
+    expect(await settings.workspacePreferences()).toStrictEqual(saved);
+    expect(await settings.textConversionStrategy()).toBe('local-ocr');
+    expect(await database.read((tx) => settings.textConversionStrategy(tx))).toBe('local-ocr');
 
     for (const rejected of [
       { ...saved, autosaveIntervalSeconds: 0 },
@@ -255,24 +261,24 @@ describe('SettingsService', () => {
       { ...saved, editorFontSize: 13 },
       { ...saved, readerFontSize: 25 }
     ])
-      expect(() => settings.saveWorkspacePreferences(rejected)).toThrow(
+      await expect(settings.saveWorkspacePreferences(rejected)).rejects.toThrow(
         expect.objectContaining(invalid)
       );
 
-    run(
+    await run(
       database,
       sql`DELETE FROM preferences WHERE scope = 'workspace' AND key IN ('spellcheck', 'sidebarCompactNavigation')`
     );
-    expect(settings.workspacePreferences()).toStrictEqual({
+    expect(await settings.workspacePreferences()).toStrictEqual({
       ...saved,
       spellcheck: true,
       sidebarCompactNavigation: false
     });
-    run(
+    await run(
       database,
       sql`UPDATE preferences SET value = '999' WHERE scope = 'workspace' AND key = 'editorFontSize'`
     );
-    expect(settings.workspacePreferences()).toStrictEqual(defaultWorkspacePreferences);
+    expect(await settings.workspacePreferences()).toStrictEqual(defaultWorkspacePreferences);
   });
 
   test('agent rules merge missing fields and reject oversized updates', async () => {
@@ -283,14 +289,17 @@ describe('SettingsService', () => {
       titles: 'Use Italian titles.'
     };
 
-    expect(settings.agentRules()).toStrictEqual(defaultAgentRules);
-    settings.saveAgentRules(rules);
+    expect(await settings.agentRules()).toStrictEqual(defaultAgentRules);
+    await settings.saveAgentRules(rules);
     expect(await settings.agentRule('pages')).toBe(rules.pages);
-    expect(() => settings.saveAgentRules({ ...rules, pages: 'x'.repeat(8001) })).toThrow(
+    await expect(settings.saveAgentRules({ ...rules, pages: 'x'.repeat(8001) })).rejects.toThrow(
       expect.objectContaining(invalid)
     );
-    run(database, sql`DELETE FROM preferences WHERE scope = 'agent-rules' AND key = 'quizzes'`);
-    expect(settings.agentRules()).toStrictEqual(rules);
+    await run(
+      database,
+      sql`DELETE FROM preferences WHERE scope = 'agent-rules' AND key = 'quizzes'`
+    );
+    expect(await settings.agentRules()).toStrictEqual(rules);
   });
 
   test('voice preferences default to silence filtering and survive reopening', async () => {
@@ -298,13 +307,13 @@ describe('SettingsService', () => {
     const { settings } = await open();
     const configured = { filterSilence: false, chunkSeconds: 10, denoise: true };
 
-    expect(settings.voiceSettings()).toEqual({ filterSilence: true });
-    settings.saveVoiceSettings({ filterSilence: false });
-    settings.saveVoiceSettings({ chunkSeconds: 10 });
-    settings.saveVoiceSettings({ denoise: true });
-    expect(settings.voiceSettings()).toEqual(configured);
+    expect(await settings.voiceSettings()).toEqual({ filterSilence: true });
+    await settings.saveVoiceSettings({ filterSilence: false });
+    await settings.saveVoiceSettings({ chunkSeconds: 10 });
+    await settings.saveVoiceSettings({ denoise: true });
+    expect(await settings.voiceSettings()).toEqual(configured);
     const reopened = await reopen();
 
-    expect(reopened.settings.voiceSettings()).toEqual(configured);
+    expect(await reopened.settings.voiceSettings()).toEqual(configured);
   });
 });

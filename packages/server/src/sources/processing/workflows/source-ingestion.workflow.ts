@@ -65,8 +65,8 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
     const fetched = await ctx
       .step('fetch-source', ({ signal }) =>
         outcome(async () => {
-          this.publication.assertCurrent(event);
-          const snapshot = this.sources.sourceSnapshot({
+          await this.publication.assertCurrent(event);
+          const snapshot = await this.sources.sourceSnapshot({
             id: event.sourceId,
             revision: event.inputVersion
           });
@@ -87,11 +87,11 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
     const strategy = fetched.ok
       ? await ctx
           .step('resolve-conversion-strategy', () =>
-            outcome(() => {
-              if (this.decodingInput(event, fetched.value).kind !== 'pdf') return null;
+            outcome(async () => {
+              if ((await this.decodingInput(event, fetched.value)).kind !== 'pdf') return null;
 
               return this.conversion.conversionStrategyForInput(
-                this.settings.textConversionStrategy(),
+                await this.settings.textConversionStrategy(),
                 'pdf'
               ).id;
             })
@@ -123,10 +123,10 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
       return ctx
         .step(step, async ({ signal, attempt }) => {
           const result = await outcome(async () => {
-            this.publication.assertCurrent(event);
+            await this.publication.assertCurrent(event);
             const owner = { instanceId: ctx.workflowId, step, attempt };
             const document = await this.decode(
-              this.decodingInput(event, page),
+              await this.decodingInput(event, page),
               strategy,
               signal,
               owner
@@ -144,10 +144,10 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
   }
 
   /** The retained capture, or for a link the page fetched for it. */
-  private decodingInput(
+  private async decodingInput(
     event: OutboxEventOf<'SourceProcessingRequested'>,
     page: FetchedPage | null
-  ): DecodingInput {
+  ): Promise<DecodingInput> {
     if (!page)
       return this.sources.sourceSnapshot({ id: event.sourceId, revision: event.inputVersion });
 
@@ -173,7 +173,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
             maxRetries: 0,
             attempt: owner.attempt,
             recordInput: false,
-            observe: (observation) => this.progress.observe(owner, observation)
+            observe: async (observation) => this.progress.observe(owner, observation)
           })
       };
 

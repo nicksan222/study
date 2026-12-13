@@ -23,9 +23,9 @@ test('a missing attempt is a typed not_found failure', async () => {
 });
 
 test('practice starts, reads and stops for a project', async () => {
-  const project = app.get(ProjectsService).create({ name: 'Practice' });
+  const project = await app.get(ProjectsService).create({ name: 'Practice' });
   const pages = app.get(PagesService);
-  const page = pages.create({
+  const page = await pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
     citations: [],
@@ -48,7 +48,7 @@ test('practice starts, reads and stops for a project', async () => {
     }
   });
 
-  pages.attachProject({ pageId: page.id, projectId: project.id });
+  await pages.attachProject({ pageId: page.id, projectId: project.id });
   const learning = app.client.learning;
   const started = await learning.startPractice({
     projectId: project.id,
@@ -61,7 +61,7 @@ test('practice starts, reads and stops for a project', async () => {
 });
 
 test('ordering answers stay private until the quiz restores the committed sequence', async () => {
-  const material = app.get(MaterialsService).create({
+  const material = await app.get(MaterialsService).create({
     title: 'Sequence',
     publish: true,
     content: {

@@ -55,39 +55,43 @@ const flashcards = {
 describe('MaterialsService', () => {
   test('creates, lists, archives and versions materials', async () => {
     const { materials, clock } = await open();
-    const first = materials.create({ title: 'Cards', content: flashcards, publish: true });
+    const first = await materials.create({ title: 'Cards', content: flashcards, publish: true });
 
     clock.adjust(1000);
-    const second = materials.create({ title: 'More cards', content: flashcards, publish: true });
+    const second = await materials.create({
+      title: 'More cards',
+      content: flashcards,
+      publish: true
+    });
 
-    expect(materials.get({ id: first.id }).title).toBe('Cards');
-    expect(materials.count({ archived: false })).toBe(2n);
+    expect((await materials.get({ id: first.id })).title).toBe('Cards');
+    expect(await materials.count({ archived: false })).toBe(2n);
     expect(
-      materials.list({ limit: 1, archived: false }).items.map((item) => item.id)
+      (await materials.list({ limit: 1, archived: false })).items.map((item) => item.id)
     ).toStrictEqual([second.id]);
 
-    const next = materials.createVersion({
+    const next = await materials.createVersion({
       materialId: first.id,
       content: { kind: 'flashcards', cards: [{ front: 'Q', back: 'A' }] },
       publish: true
     });
 
     expect(
-      materials.versions({ materialId: first.id, limit: 10 }).items.map((item) => item.id)
+      (await materials.versions({ materialId: first.id, limit: 10 })).items.map((item) => item.id)
     ).toContain(next.id);
-    expect(materials.archive({ id: first.id }).archived_at).not.toBeNull();
-    expect(materials.unarchive({ id: first.id }).archived_at).toBeNull();
-    expect(() => materials.create({ title: ' ', content: flashcards })).toThrow(invalid);
-    expect(() => materials.version({ id: materialVersionIdSchema.parse(999n) })).toThrow(
+    expect((await materials.archive({ id: first.id })).archived_at).not.toBeNull();
+    expect((await materials.unarchive({ id: first.id })).archived_at).toBeNull();
+    await expect(materials.create({ title: ' ', content: flashcards })).rejects.toThrow(invalid);
+    await expect(materials.version({ id: materialVersionIdSchema.parse(999n) })).rejects.toThrow(
       expect.objectContaining({ kind: 'not_found' })
     );
   });
 
   test('exports flashcards as formula-safe CSV and typed aid JSON', async () => {
     const { materials } = await open();
-    const material = materials.create({ title: 'Cards', content: flashcards, publish: true });
-    const version = materials.versions({ materialId: material.id, limit: 10 }).items[0]!;
-    const csv = materials.exportMaterialVersion({ id: version.id, format: 'csv' });
+    const material = await materials.create({ title: 'Cards', content: flashcards, publish: true });
+    const version = (await materials.versions({ materialId: material.id, limit: 10 })).items[0]!;
+    const csv = await materials.exportMaterialVersion({ id: version.id, format: 'csv' });
     const text = decoder.decode(csv.bytes);
 
     expect(csv.mediaType).toBe('text/csv; charset=utf-8');
@@ -95,7 +99,7 @@ describe('MaterialsService', () => {
     expect(text.split('\r\n')[0]).toBe('"cardId","front","back","versionId","inputs","citations"');
     expect(text).toContain(`"'=SUM(A1)","Formula ""quoted"""`);
 
-    const json = materials.exportMaterialVersion({ id: version.id, format: 'aid_json' });
+    const json = await materials.exportMaterialVersion({ id: version.id, format: 'aid_json' });
 
     expect(json.filename).toBe(`material-${version.id}.json`);
     expect(decodeAid(json.bytes)).toMatchObject({
@@ -108,17 +112,17 @@ describe('MaterialsService', () => {
     const { materials } = await open();
 
     for (const verifyOnly of [true, false])
-      expect(() => materials.materialGeneration({ requestId: 'unknown', verifyOnly })).toThrow(
-        expect.objectContaining({ kind: 'not_found' })
-      );
+      await expect(
+        materials.materialGeneration({ requestId: 'unknown', verifyOnly })
+      ).rejects.toThrow(expect.objectContaining({ kind: 'not_found' }));
   });
 
   test('history preview protects the latest versions', async () => {
     const { materials, retirement } = await open();
-    const material = materials.create({ title: 'Cards', content: flashcards, publish: true });
+    const material = await materials.create({ title: 'Cards', content: flashcards, publish: true });
 
-    materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
-    materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
+    await materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
+    await materials.createVersion({ materialId: material.id, content: flashcards, publish: true });
     const preview = await retirement.previewHistoryPrune({
       materialId: material.id,
       policy: { keepLatest: 1 }
@@ -131,7 +135,7 @@ describe('MaterialsService', () => {
 
   test('exports quiz answers as formula-safe CSV and typed aid JSON', async () => {
     const { materials } = await open();
-    const material = materials.create({
+    const material = await materials.create({
       title: 'Quiz',
       content: {
         kind: 'quiz',
@@ -146,15 +150,15 @@ describe('MaterialsService', () => {
       },
       publish: true
     });
-    const version = materials.versions({ materialId: material.id, limit: 10 }).items[0]!;
+    const version = (await materials.versions({ materialId: material.id, limit: 10 })).items[0]!;
     const csv = decoder.decode(
-      materials.exportMaterialVersion({ id: version.id, format: 'csv' }).bytes
+      (await materials.exportMaterialVersion({ id: version.id, format: 'csv' })).bytes
     );
 
     expect(csv).toContain(`"'+1 why?"`);
 
     const aid = decodeAid(
-      materials.exportMaterialVersion({ id: version.id, format: 'aid_json' }).bytes
+      (await materials.exportMaterialVersion({ id: version.id, format: 'aid_json' })).bytes
     );
 
     expect(aid.version.content).toMatchObject({ questions: [{ referenceAnswer: 'It follows' }] });
@@ -163,16 +167,16 @@ describe('MaterialsService', () => {
   test('carries material links onto a merged notebook', async () => {
     const { app, materials } = await open();
     const notes = app.get(NotesService);
-    const first = notes.create({ title: 'First' });
-    const second = notes.create({ title: 'Second' });
-    const linked = materials.create({
+    const first = await notes.create({ title: 'First' });
+    const second = await notes.create({ title: 'Second' });
+    const linked = await materials.create({
       title: 'Linked cards',
       content: flashcards,
       noteId: first.id,
       publish: true
     });
 
-    materials.create({ title: 'Unlinked cards', content: flashcards, publish: true });
+    await materials.create({ title: 'Unlinked cards', content: flashcards, publish: true });
 
     const merged = await notes.mergeNotes({
       noteIds: [first.id, second.id],
@@ -180,7 +184,9 @@ describe('MaterialsService', () => {
     });
 
     expect(
-      materials.list({ noteId: merged.id, limit: 10, archived: false }).items.map((item) => item.id)
+      (await materials.list({ noteId: merged.id, limit: 10, archived: false })).items.map(
+        (item) => item.id
+      )
     ).toStrictEqual([linked.id]);
   });
 });

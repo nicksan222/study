@@ -47,9 +47,9 @@ function isDraft(
 export class MaterialReadsRepository {
   constructor(private readonly exact: MaterialExactInputsRepository) {}
 
-  private assertAvailable(tx: Transaction, id: MaterialId) {
+  private async assertAvailable(tx: Transaction, id: MaterialId) {
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_deletion_members)
         .where(eq(s.material_deletion_members.material_id, id))
@@ -58,10 +58,12 @@ export class MaterialReadsRepository {
       throw featureErrors.materialUnavailable();
   }
 
-  materialRow(tx: Transaction, id: MaterialId, active = false) {
-    this.assertAvailable(tx, id);
+  async materialRow(tx: Transaction, id: MaterialId, active = false) {
+    await this.assertAvailable(tx, id);
 
-    const row = required(tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get());
+    const row = required(
+      await tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get()
+    );
 
     if (active && row.archived_at !== null)
       throw featureErrors.invalidInput('Material is archived');
@@ -69,9 +71,9 @@ export class MaterialReadsRepository {
     return row;
   }
 
-  private assertVersionAvailable(tx: Transaction, id: MaterialVersionId) {
+  private async assertVersionAvailable(tx: Transaction, id: MaterialVersionId) {
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_history_members)
         .where(eq(s.material_history_members.version_id, id))
@@ -80,27 +82,30 @@ export class MaterialReadsRepository {
       throw featureErrors.versionPruned();
   }
 
-  versionRow(tx: Transaction, id: MaterialVersionId, draft = false) {
-    this.assertVersionAvailable(tx, id);
+  async versionRow(tx: Transaction, id: MaterialVersionId, draft = false) {
+    await this.assertVersionAvailable(tx, id);
 
     const row = required(
-      tx.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
+      await tx.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
     );
 
-    this.assertAvailable(tx, row.material_id);
+    await this.assertAvailable(tx, row.material_id);
 
     if (draft && row.status !== 'draft')
       throw featureErrors.invalidInput('Published versions are immutable');
 
-    if (draft) this.materialRow(tx, row.material_id, true);
+    if (draft) await this.materialRow(tx, row.material_id, true);
 
     return row;
   }
 
-  readVersion(tx: Transaction, id: MaterialVersionId): MaterialVersionDetailDto | null {
-    this.assertVersionAvailable(tx, id);
+  async readVersion(
+    tx: Transaction,
+    id: MaterialVersionId
+  ): Promise<MaterialVersionDetailDto | null> {
+    await this.assertVersionAvailable(tx, id);
 
-    const row = tx.orm
+    const row = await tx.orm
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.id, id))
@@ -108,32 +113,33 @@ export class MaterialReadsRepository {
 
     if (!row) return null;
 
-    this.assertAvailable(tx, row.material_id);
+    await this.assertAvailable(tx, row.material_id);
 
     return this.readVersionContent(tx, row);
   }
 
-  private readVersionBase(tx: Transaction, row: typeof s.material_versions.$inferSelect) {
+  private async readVersionBase(tx: Transaction, row: typeof s.material_versions.$inferSelect) {
     const id = row.id;
 
     return {
       ...materialVersionSummarySchema.parse(row),
-      inputs: this.exact.inputs(tx, { kind: 'version', id }),
-      parents: tx.orm
-        .select()
-        .from(s.material_version_parents)
-        .where(eq(s.material_version_parents.version_id, id))
-        .orderBy(asc(s.material_version_parents.parent_version_id))
-        .all()
-        .map((r) => r.parent_version_id)
+      inputs: await this.exact.inputs(tx, { kind: 'version', id }),
+      parents: (
+        await tx.orm
+          .select()
+          .from(s.material_version_parents)
+          .where(eq(s.material_version_parents.version_id, id))
+          .orderBy(asc(s.material_version_parents.parent_version_id))
+          .all()
+      ).map((r) => r.parent_version_id)
     };
   }
 
-  private readVersionContent(
+  private async readVersionContent(
     tx: Transaction,
     row: typeof s.material_versions.$inferSelect
-  ): MaterialVersionDetailDto {
-    const base = this.readVersionBase(tx, row);
+  ): Promise<MaterialVersionDetailDto> {
+    const base = await this.readVersionBase(tx, row);
 
     switch (row.kind) {
       case 'quiz':
@@ -146,13 +152,13 @@ export class MaterialReadsRepository {
   }
 
   /** Reconstruct complete version content, including matching keys for material review and export. */
-  private readQuiz(
+  private async readQuiz(
     tx: Transaction,
-    base: ReturnType<MaterialReadsRepository['readVersionBase']>
-  ): Extract<MaterialVersionDetailDto, { kind: 'quiz' }> {
+    base: Awaited<ReturnType<MaterialReadsRepository['readVersionBase']>>
+  ): Promise<Extract<MaterialVersionDetailDto, { kind: 'quiz' }>> {
     const id = base.id;
 
-    const choiceRows = quizVersionChoices(tx, id);
+    const choiceRows = await quizVersionChoices(tx, id);
 
     const byQuestion = new Map<
       QuizQuestionId,
@@ -166,28 +172,30 @@ export class MaterialReadsRepository {
       byQuestion.set(c.question_id, group);
     }
 
-    const references = quizReferenceAnswers(tx, id);
+    const references = await quizReferenceAnswers(tx, id);
 
-    const questions: QuizQuestionDetailDto[] = tx.orm
-      .select()
-      .from(s.material_quiz_questions)
-      .where(eq(s.material_quiz_questions.version_id, id))
-      .orderBy(asc(s.material_quiz_questions.position))
-      .all()
-      .map((q) => {
+    const questions: QuizQuestionDetailDto[] = await Array.fromAsync(
+      await tx.orm
+        .select()
+        .from(s.material_quiz_questions)
+        .where(eq(s.material_quiz_questions.version_id, id))
+        .orderBy(asc(s.material_quiz_questions.position))
+        .all(),
+      async (q) => {
         const questionBase = { id: q.id, prompt: q.prompt, explanation: q.explanation };
 
         if (q.kind === 'ordering')
           return {
             ...questionBase,
             kind: q.kind,
-            items: tx.orm
-              .select()
-              .from(s.material_quiz_ordering_items)
-              .where(eq(s.material_quiz_ordering_items.question_id, q.id))
-              .orderBy(asc(s.material_quiz_ordering_items.position))
-              .all()
-              .map((item) => ({ id: item.id, text: item.text }))
+            items: (
+              await tx.orm
+                .select()
+                .from(s.material_quiz_ordering_items)
+                .where(eq(s.material_quiz_ordering_items.question_id, q.id))
+                .orderBy(asc(s.material_quiz_ordering_items.position))
+                .all()
+            ).map((item) => ({ id: item.id, text: item.text }))
           };
 
         if (q.kind === 'matching')
@@ -205,29 +213,31 @@ export class MaterialReadsRepository {
         if (q.kind === 'single_choice') return { ...questionBase, kind: q.kind, choices };
 
         return { ...questionBase, kind: q.kind, choices };
-      });
+      }
+    );
 
     return { ...base, kind: 'quiz', content: { kind: 'quiz', questions } };
   }
 
-  private readFlashcards(
+  private async readFlashcards(
     tx: Transaction,
-    base: ReturnType<MaterialReadsRepository['readVersionBase']>
-  ): Extract<MaterialVersionDetailDto, { kind: 'flashcards' }> {
+    base: Awaited<ReturnType<MaterialReadsRepository['readVersionBase']>>
+  ): Promise<Extract<MaterialVersionDetailDto, { kind: 'flashcards' }>> {
     const id = base.id;
 
-    const cards = tx.orm
-      .select()
-      .from(s.material_flashcard_entries)
-      .where(eq(s.material_flashcard_entries.version_id, id))
-      .orderBy(asc(s.material_flashcard_entries.position))
-      .all()
-      .map((c) => ({ cardId: c.card_id, front: c.front, back: c.back }));
+    const cards = (
+      await tx.orm
+        .select()
+        .from(s.material_flashcard_entries)
+        .where(eq(s.material_flashcard_entries.version_id, id))
+        .orderBy(asc(s.material_flashcard_entries.position))
+        .all()
+    ).map((c) => ({ cardId: c.card_id, front: c.front, back: c.back }));
 
     return { ...base, kind: 'flashcards', content: { kind: 'flashcards', cards } };
   }
 
-  private latestVersion(
+  private async latestVersion(
     tx: Transaction,
     id: MaterialId,
     status: typeof s.material_versions.$inferSelect.status
@@ -240,30 +250,31 @@ export class MaterialReadsRepository {
       .get();
   }
 
-  readMaterial(tx: Transaction, id: MaterialId): MaterialDetailDto | null {
-    this.assertAvailable(tx, id);
+  async readMaterial(tx: Transaction, id: MaterialId): Promise<MaterialDetailDto | null> {
+    await this.assertAvailable(tx, id);
 
-    const row = tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get();
+    const row = await tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get();
 
     if (!row) return null;
 
-    const publishedRow = this.latestVersion(tx, id, 'published');
+    const publishedRow = await this.latestVersion(tx, id, 'published');
 
-    const draftRow = this.latestVersion(tx, id, 'draft');
+    const draftRow = await this.latestVersion(tx, id, 'draft');
 
-    const published = publishedRow ? this.readVersion(tx, publishedRow.id) : null;
+    const published = publishedRow ? await this.readVersion(tx, publishedRow.id) : null;
 
-    const draft = draftRow ? this.readVersion(tx, draftRow.id) : null;
+    const draft = draftRow ? await this.readVersion(tx, draftRow.id) : null;
 
     return {
       ...row,
       kind: materialKindSchema.parse(row.kind),
-      projectIds: tx.orm
-        .select()
-        .from(s.project_materials)
-        .where(eq(s.project_materials.material_id, row.id))
-        .all()
-        .map((link) => link.project_id),
+      projectIds: (
+        await tx.orm
+          .select()
+          .from(s.project_materials)
+          .where(eq(s.project_materials.material_id, row.id))
+          .all()
+      ).map((link) => link.project_id),
       version: required(published ?? draft),
       latestPublishedVersion: published && isPublished(published) ? published : null,
       latestDraftVersion: draft && isDraft(draft) ? draft : null
@@ -272,13 +283,13 @@ export class MaterialReadsRepository {
 
   /** Bounded collection reads: payloads are loaded only by detail endpoints. */
 
-  readMaterialSummaries(tx: Transaction, ids: MaterialId[]): MaterialSummaryDto[] {
+  async readMaterialSummaries(tx: Transaction, ids: MaterialId[]): Promise<MaterialSummaryDto[]> {
     if (!ids.length) return [];
 
     // Drizzle strips column qualifiers in a single-table projection. Keep the outer ID explicit.
     const materialId = sql`${s.materials}.${sql.identifier(s.materials.id.name)}`;
 
-    const rows = tx.orm
+    const rows = await tx.orm
       .select({
         material: s.materials,
         publishedId: sql<
@@ -301,7 +312,7 @@ export class MaterialReadsRepository {
     );
 
     const versions = versionIds.length
-      ? tx.orm
+      ? await tx.orm
           .select()
           .from(s.material_versions)
           .where(inArray(s.material_versions.id, versionIds))
@@ -311,7 +322,7 @@ export class MaterialReadsRepository {
     const byVersion = new Map(versions.map((v) => [v.id, v]));
 
     const byMaterial = new Map(
-      rows.map((r) => {
+      await Array.fromAsync(rows, async (r) => {
         const published =
           r.publishedId === null ? null : required(byVersion.get(decodeVersionId(r.publishedId)));
 
@@ -323,12 +334,13 @@ export class MaterialReadsRepository {
           {
             ...r.material,
             kind: materialKindSchema.parse(r.material.kind),
-            projectIds: tx.orm
-              .select()
-              .from(s.project_materials)
-              .where(eq(s.project_materials.material_id, r.material.id))
-              .all()
-              .map((link) => link.project_id),
+            projectIds: (
+              await tx.orm
+                .select()
+                .from(s.project_materials)
+                .where(eq(s.project_materials.material_id, r.material.id))
+                .all()
+            ).map((link) => link.project_id),
             version: required(published ?? draft),
             latestPublishedVersion: published,
             latestDraftVersion: draft

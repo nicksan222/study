@@ -20,14 +20,14 @@ const keyEndpoints: Record<InferenceKeyProvider, string> = {
 };
 
 export async function tierKeyModel(tier: ModelTier, preferences: AiPreferences, request: Fetch) {
-  const selected = preferences.selectedKey(tier);
+  const selected = await preferences.selectedKey(tier);
 
   if (!selected) return undefined;
 
   requireAllowedAiModel(selected.model);
   const { createOpenAI } = await import('@ai-sdk/openai');
-  const authorizedFetch: Fetch = (input, init) => {
-    const current = preferences.selectedKey(tier);
+  const authorizedFetch: Fetch = async (input, init) => {
+    const current = await preferences.selectedKey(tier);
 
     if (
       current?.provider !== selected.provider ||

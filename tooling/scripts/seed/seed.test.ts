@@ -259,7 +259,14 @@ test('a missing target cannot replay orphaned WAL pages over the seeded database
   expect(crashed.signalCode).toBe('SIGKILL');
   expect(Bun.file(location.path + '-wal').size).toBeGreaterThan(0);
   await Bun.file(location.path).delete();
+  const replicaFiles = ['-info', '-wal-revert', '-changes'];
+
+  for (const suffix of replicaFiles) await Bun.write(location.path + suffix, 'stale replica');
+
   await seedDatabase(location.path);
+
+  for (const suffix of replicaFiles)
+    expect(await Bun.file(location.path + suffix).exists()).toBe(false);
 
   const db = await location.open();
 

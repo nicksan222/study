@@ -55,27 +55,27 @@ export class AgentProgressService implements OnModuleInit {
     private readonly clock: Clock
   ) {}
 
-  onModuleInit(): void {
-    this.discardInterrupted();
+  async onModuleInit(): Promise<void> {
+    await this.discardInterrupted();
   }
 
   /**
    * Records one observation. `start` replaces the run; later updates are accepted only while the
    * same owner's run is still running, and otherwise fail with `cancelled`.
    */
-  observe(owner: AgentRunOwner, observation: AgentObservation): void {
+  async observe(owner: AgentRunOwner, observation: AgentObservation): Promise<void> {
     const value = agentObservationSchema.parse(observation);
     const event = value.event;
     const now = BigInt(this.clock.now());
 
-    this.database.transaction(['workflows'], (tx) => {
+    await this.database.transaction(['workflows'], async (tx) => {
       if (event.type === 'start') {
-        this.runs.start(tx, owner, value, now);
+        await this.runs.start(tx, owner, value, now);
 
         return;
       }
 
-      const row = this.runs.find(tx, value.runId);
+      const row = await this.runs.find(tx, value.runId);
 
       if (
         !row ||
@@ -86,7 +86,7 @@ export class AgentProgressService implements OnModuleInit {
       )
         throw new StudyError('cancelled', 'Agent progress attempt is inactive');
 
-      this.runs.update(tx, row, event, value.phase, now);
+      await this.runs.update(tx, row, event, value.phase, now);
     });
   }
 
@@ -102,7 +102,7 @@ export class AgentProgressService implements OnModuleInit {
       mode: 'object' as const
     };
 
-    this.observe(owner, {
+    await this.observe(owner, {
       ...observation,
       trace: {
         kind: 'procedure',
@@ -122,7 +122,7 @@ export class AgentProgressService implements OnModuleInit {
     } catch (error) {
       if (isWorkflowInterrupt(error)) throw error;
 
-      this.observe(owner, {
+      await this.observe(owner, {
         ...observation,
         event: { type: 'failed', kind: error instanceof StudyError ? error.kind : 'internal' }
       });
@@ -130,7 +130,7 @@ export class AgentProgressService implements OnModuleInit {
       throw error;
     }
 
-    this.observe(owner, {
+    await this.observe(owner, {
       ...observation,
       event: {
         type: 'complete',
@@ -142,16 +142,16 @@ export class AgentProgressService implements OnModuleInit {
   }
 
   /** Marks runs left running by a stopped process as cancelled, keeping their output. */
-  discardInterrupted(): void {
+  async discardInterrupted(): Promise<void> {
     const now = BigInt(this.clock.now());
 
-    this.database.transaction(['workflows'], (tx) => this.runs.interruptRunning(tx, now));
+    await this.database.transaction(['workflows'], (tx) => this.runs.interruptRunning(tx, now));
   }
 
   /** The newest runs of one workflow run, or of every run started for a correlation, oldest first. */
-  snapshot(input: AgentProgressInput, tx?: Transaction): AgentProgress[] {
-    const read = (inner: Transaction) => this.runs.read(inner, input).map(progressOf);
+  async snapshot(input: AgentProgressInput, tx?: Transaction): Promise<AgentProgress[]> {
+    const read = async (inner: Transaction) => (await this.runs.read(inner, input)).map(progressOf);
 
-    return tx ? read(tx) : this.database.read(read);
+    return tx ? await read(tx) : await this.database.read(read);
   }
 }

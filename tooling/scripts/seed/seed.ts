@@ -46,10 +46,12 @@ export async function seedDatabase(
     const candidate = `${staging}/study.sqlite`;
     const summary = await buildDatabase(candidate, projects);
 
-    // Recover committed WAL pages before replacement; closing removes the stale sidecars.
     if (await Bun.file(ownership.path).exists()) await Db.checkpointFile(ownership.path);
-    else await $`rm -f ${ownership.path + '-wal'} ${ownership.path + '-shm'}`.quiet();
 
+    // A replacement must never inherit the old library's cursor or replay pending changes.
+    const sidecars = ['-wal', '-shm', '-journal', '-wal-revert', '-info', '-changes'];
+
+    await $`rm -f ${sidecars.map((suffix) => ownership.path + suffix)}`.quiet();
     await $`mv -f ${candidate} ${ownership.path}`.quiet();
 
     return summary;

@@ -2,8 +2,8 @@
 
 Study has a shared React client, a Tauri desktop host and a TypeScript server app.
 The native shell owns windows, devices, and the private Bun server process. NestJS feature
-services own application behavior, expose oRPC contracts, and use one SQLite database
-through Drizzle.
+services own application behavior, expose oRPC contracts, and use one local Turso library
+through Drizzle. Installation credentials live in a separate local-only file.
 
 ## Golden rules
 
@@ -14,7 +14,7 @@ through Drizzle.
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
    `packages/server/src/api` and their owning features. Source kinds come from the canonical sniffer.
 3. **The database is the truth and the bus is a hint.** Commit domain changes, dependency
-   revisions and outbox intent in the same synchronous transaction. Publish hints after commit.
+   revisions and outbox intent in the same transaction. Await database work and publish hints after commit.
 4. **Keep contracts typed.** Use branded IDs at boundaries, validate workflow payloads
    and operation inputs, and classify failures by kind.
 5. **Log Rust with `tracing`.** Native libraries return typed errors. TypeScript domain

@@ -12,24 +12,30 @@ import { LearningRepository } from '../quizzes/learning.repository.ts';
 export class LearningRetirementService implements MaterialLearningParticipant {
   constructor(private readonly repository: LearningRepository) {}
 
-  inspectMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]) {
+  async inspectMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]) {
     return this.repository.inspectHistory(tx, ids);
   }
 
-  prepareMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): readonly string[] {
+  async prepareMaterialHistory(
+    tx: Transaction,
+    ids: readonly MaterialVersionId[]
+  ): Promise<readonly string[]> {
     return this.repository.cancelSlots(tx, ids);
   }
 
-  scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): void {
-    this.repository.scrubVersions(tx, ids);
+  async scrubMaterialHistory(tx: Transaction, ids: readonly MaterialVersionId[]): Promise<void> {
+    await this.repository.scrubVersions(tx, ids);
   }
 
-  prepareMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): readonly string[] {
-    return this.repository.cancelSlots(tx, this.repository.materialVersionIds(tx, ids));
+  async prepareMaterialDeletion(
+    tx: Transaction,
+    ids: readonly MaterialId[]
+  ): Promise<readonly string[]> {
+    return this.repository.cancelSlots(tx, await this.repository.materialVersionIds(tx, ids));
   }
 
-  scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): void {
-    this.repository.scrubVersions(tx, this.repository.materialVersionIds(tx, ids));
-    this.repository.deleteSchedules(tx, ids);
+  async scrubMaterialDeletion(tx: Transaction, ids: readonly MaterialId[]): Promise<void> {
+    await this.repository.scrubVersions(tx, await this.repository.materialVersionIds(tx, ids));
+    await this.repository.deleteSchedules(tx, ids);
   }
 }

@@ -15,7 +15,7 @@ const decoder = new TextDecoder();
 
 test('ordering attempts hide canonical order, restore permutations and grade exactly', async () => {
   const { app, learning, materials, write, foreignKeys } = await openLearningApp();
-  const material = materials.create({
+  const material = await materials.create({
     title: 'Cycle',
     publish: true,
     content: {
@@ -36,7 +36,7 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
       ]
     }
   });
-  const [canonical, other] = questions(materials.version({ id: material.version.id }));
+  const [canonical, other] = questions(await materials.version({ id: material.version.id }));
 
   assert(
     canonical?.kind === 'ordering' && other?.kind === 'ordering',
@@ -45,7 +45,7 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
 
   for (const format of ['aid_json', 'csv'] as const) {
     const text = decoder.decode(
-      materials.exportMaterialVersion({ id: material.version.id, format }).bytes
+      (await materials.exportMaterialVersion({ id: material.version.id, format })).bytes
     );
 
     expect(text).toContain('ordering');
@@ -60,7 +60,7 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
     [correct[1]!, correct[0]!, correct[2]!],
     [...correct].reverse()
   ]) {
-    const attempt = learning.startQuiz({
+    const attempt = await learning.startQuiz({
       versionId: material.version.id,
       configuration: {
         ...defaultQuizSettings,
@@ -76,7 +76,9 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
     expect(question).not.toHaveProperty('explanation');
     expect(question).not.toHaveProperty('correctItemIds');
     expect(Object.keys(question.items[0]!).sort()).toStrictEqual(['id', 'text']);
-    expect(learning.attempt({ attemptId: attempt.id }).questions).toStrictEqual(attempt.questions);
+    expect((await learning.attempt({ attemptId: attempt.id })).questions).toStrictEqual(
+      attempt.questions
+    );
 
     for (const itemIds of [
       correct.slice(1),
@@ -84,40 +86,40 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
       [correct[0]!, correct[0]!, correct[2]!],
       [correct[0]!, correct[1]!, 9223372036854775807n as QuizOrderingItemId]
     ])
-      expect(() =>
+      await expect(
         learning.answerQuestion({
           attemptId: attempt.id,
           questionId: question.id,
           answer: { type: 'ordering', itemIds }
         })
-      ).toThrow(invalid);
+      ).rejects.toThrow(invalid);
 
-    expect(() =>
+    await expect(
       learning.answerQuestion({
         attemptId: attempt.id,
         questionId: question.id,
         answer: { type: 'open', answer: 'A B C' }
       })
-    ).toThrow(invalid);
-    learning.answerQuestion({
+    ).rejects.toThrow(invalid);
+    await learning.answerQuestion({
       attemptId: attempt.id,
       questionId: question.id,
       answer: { type: 'ordering', itemIds: permutation }
     });
-    expect(learning.attempt({ attemptId: attempt.id }).questions[0]!.answer).toStrictEqual({
+    expect((await learning.attempt({ attemptId: attempt.id })).questions[0]!.answer).toStrictEqual({
       type: 'ordering',
       itemIds: permutation
     });
-    expect(
+    await expect(
       write((orm) =>
         orm
           .update(s.material_quiz_responses)
           .set({ answer: '{"type":"ordering","itemIds":["1","1"]}' })
           .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
           .run()
-      )
-    ).toThrow();
-    const completed = learning.finishQuiz({ attemptId: attempt.id });
+      )()
+    ).rejects.toThrow();
+    const completed = await learning.finishQuiz({ attemptId: attempt.id });
 
     expect(completed.scoring.complete).toBe(true);
     expect(completed.scoring.score).toBe(permutation === correct ? 1 : 0);
@@ -127,25 +129,25 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
 
     expect(result.correctItemIds).toStrictEqual(correct);
     expect(result.explanation).toBe(canonical.explanation);
-    expect(
+    await expect(
       write((orm) =>
         orm
           .update(s.material_quiz_responses)
           .set({ score: 0.5 })
           .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
           .run()
-      )
-    ).toThrow();
-    expect(
+      )()
+    ).rejects.toThrow();
+    await expect(
       write((orm) =>
         orm
           .update(s.material_quiz_ordering_items)
           .set({ text: 'Changed' })
           .where(eq(s.material_quiz_ordering_items.question_id, question.id))
           .run()
-      )
-    ).toThrow();
-    expect(foreignKeys()).toStrictEqual([]);
+      )()
+    ).rejects.toThrow();
+    expect(await foreignKeys()).toStrictEqual([]);
     completedAttempts.push(completed);
   }
 
@@ -154,7 +156,7 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
   const after = learningApp(reopened);
 
   for (const attempt of completedAttempts) {
-    const response = after.database.read((tx) =>
+    const response = await after.database.read(async (tx) =>
       tx.orm
         .select()
         .from(s.material_quiz_responses)
@@ -167,5 +169,5 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
     );
   }
 
-  expect(after.foreignKeys()).toStrictEqual([]);
+  expect(await after.foreignKeys()).toStrictEqual([]);
 });

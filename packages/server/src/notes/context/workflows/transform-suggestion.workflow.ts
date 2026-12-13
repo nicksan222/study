@@ -68,7 +68,7 @@ export class TransformSuggestionWorkflow implements WorkflowRunner<OutboxInput, 
     const generated = await ctx
       .step('generate-transform-suggestion', ({ signal }) =>
         outcome(async () => {
-          const context = this.context.noteContext({ requestId: event.contextRequestId });
+          const context = await this.context.noteContext({ requestId: event.contextRequestId });
 
           if (!context.messages.length && !context.inputs.length)
             throw featureErrors.notEnough('No saved context for suggestion');
@@ -79,7 +79,7 @@ export class TransformSuggestionWorkflow implements WorkflowRunner<OutboxInput, 
             { maxRetries: 0, signal }
           );
 
-          this.context.noteContext({ requestId: event.contextRequestId });
+          await this.context.noteContext({ requestId: event.contextRequestId });
           const suggestion = output.trim();
 
           if (!suggestion || suggestion.length > fieldLimits[event.field])

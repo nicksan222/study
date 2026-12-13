@@ -47,69 +47,71 @@ export class NoteAssistantService {
   ) {}
 
   /** The chat named by `input`, or the latest unscoped one, created on first use. */
-  assistantNote(input: AssistantNoteInput = {}): Note {
+  assistantNote(input: AssistantNoteInput = {}): Promise<Note> {
     return this.database.transaction(changes, (tx) => this.assistantNoteInTransaction(tx, input));
   }
 
-  assistantNoteInTransaction(tx: Transaction, input: AssistantNoteInput = {}): Note {
+  async assistantNoteInTransaction(tx: Transaction, input: AssistantNoteInput = {}): Promise<Note> {
     if (input.id !== undefined) {
-      if (this.notes.mode(tx, input.id) !== NoteMode.Assistant)
+      if ((await this.notes.mode(tx, input.id)) !== NoteMode.Assistant)
         throw featureErrors.invalidInput('Assistant chat required');
 
-      return requireNote(this.notes.find(tx, input.id));
+      return requireNote(await this.notes.find(tx, input.id));
     }
 
-    const existing = this.repository.latestChat(tx);
+    const existing = await this.repository.latestChat(tx);
 
-    return existing === null ? this.createChat(tx) : requireNote(this.notes.find(tx, existing));
+    return existing === null
+      ? await this.createChat(tx)
+      : requireNote(await this.notes.find(tx, existing));
   }
 
   /** The private chat of a notebook; deleting the notebook deletes it. */
-  noteAssistant({ noteId }: NoteAssistantInput): Note {
-    return this.database.transaction(changes, (tx) => {
-      if (this.notes.mode(tx, noteId) !== NoteMode.Notebook)
+  async noteAssistant({ noteId }: NoteAssistantInput): Promise<Note> {
+    return this.database.transaction(changes, async (tx) => {
+      if ((await this.notes.mode(tx, noteId)) !== NoteMode.Notebook)
         throw featureErrors.invalidInput('Notebook note required');
 
-      const existing = this.notes.assistantChild(tx, noteId);
+      const existing = await this.notes.assistantChild(tx, noteId);
 
-      if (existing !== null) return requireNote(this.notes.find(tx, existing));
+      if (existing !== null) return requireNote(await this.notes.find(tx, existing));
 
-      const chat = this.createChat(tx);
+      const chat = await this.createChat(tx);
 
-      this.repository.bindScope(tx, chat.id, noteId);
+      await this.repository.bindScope(tx, chat.id, noteId);
 
       return chat;
     });
   }
 
   /** One chat per client key, so a repeated request opens the chat it created. */
-  newAssistantNote({ key }: AssistantChatStart): Note {
-    return this.database.transaction(changes, (tx) => {
-      const prior = this.repository.chatStart(tx, key);
+  async newAssistantNote({ key }: AssistantChatStart): Promise<Note> {
+    return this.database.transaction(changes, async (tx) => {
+      const prior = await this.repository.chatStart(tx, key);
 
-      if (prior !== null) return requireNote(this.notes.find(tx, prior));
+      if (prior !== null) return requireNote(await this.notes.find(tx, prior));
 
-      const chat = this.createChat(tx);
+      const chat = await this.createChat(tx);
 
-      this.repository.retainChatStart(tx, key, chat.id);
+      await this.repository.retainChatStart(tx, key, chat.id);
 
       return chat;
     });
   }
 
-  assistantChats(input: AssistantChatsInput): AssistantChats {
-    return this.database.read((tx) => {
-      const ids = this.repository.chats(tx, { ...input, limit: input.limit + 1 });
+  async assistantChats(input: AssistantChatsInput): Promise<AssistantChats> {
+    return this.database.read(async (tx) => {
+      const ids = await this.repository.chats(tx, { ...input, limit: input.limit + 1 });
       const more = ids.length > input.limit;
 
       if (more) ids.pop();
 
       return {
-        items: ids.map((id) => {
-          const answer = this.repository.latestAnswer(tx, id);
+        items: await Array.fromAsync(ids, async (id) => {
+          const answer = await this.repository.latestAnswer(tx, id);
 
           return {
-            ...requireNote(this.notes.find(tx, id)),
+            ...requireNote(await this.notes.find(tx, id)),
             preview: answer === null ? null : plainPreview(answer)
           };
         }),
@@ -118,8 +120,8 @@ export class NoteAssistantService {
     });
   }
 
-  assistantContext({ noteId }: AssistantContextInput): AssistantContext {
-    const { memory, characters } = this.database.read((tx) => this.state(tx, noteId));
+  async assistantContext({ noteId }: AssistantContextInput): Promise<AssistantContext> {
+    const { memory, characters } = await this.database.read((tx) => this.state(tx, noteId));
 
     return {
       estimatedTokens: Math.ceil(
@@ -131,51 +133,51 @@ export class NoteAssistantService {
     };
   }
 
-  assistantMemory(noteId: NoteId): AssistantMemory | null {
-    return this.database.read((tx) => this.state(tx, noteId).memory);
+  async assistantMemory(noteId: NoteId): Promise<AssistantMemory | null> {
+    return this.database.read(async (tx) => (await this.state(tx, noteId)).memory);
   }
 
   /** Unsummarized turns before `throughMessageId`, oldest first and bounded for one summary. */
   assistantCompactionPlan({
     noteId,
     throughMessageId
-  }: AssistantCompactionInput): AssistantCompactionPlan {
+  }: AssistantCompactionInput): Promise<AssistantCompactionPlan> {
     return this.database.read((tx) => this.repository.compaction(tx, noteId, throughMessageId));
   }
 
   /** Memory only moves forward; an older boundary leaves the newer memory in place. */
-  saveAssistantMemory(input: AssistantMemory): AssistantMemory {
-    return this.database.transaction(changes, (tx) => {
-      this.repository.saveMemory(tx, input);
+  async saveAssistantMemory(input: AssistantMemory): Promise<AssistantMemory> {
+    return this.database.transaction(changes, async (tx) => {
+      await this.repository.saveMemory(tx, input);
 
       return input;
     });
   }
 
   /** Records a tool call before it runs; a retry receives the first call's input and result. */
-  retainAssistantTool(input: AssistantToolIntent): AssistantToolReceipt {
+  retainAssistantTool(input: AssistantToolIntent): Promise<AssistantToolReceipt> {
     return this.database.transaction(changes, (tx) => this.repository.retainIntent(tx, input));
   }
 
-  completeAssistantTool(input: AssistantToolResult): JsonValue {
+  completeAssistantTool(input: AssistantToolResult): Promise<JsonValue> {
     return this.database.transaction(changes, (tx) => this.repository.complete(tx, input));
   }
 
   /** The mode, scope, memory and latest turn a reply reads before it runs. */
-  replyState(noteId: NoteId): {
+  async replyState(noteId: NoteId): Promise<{
     readonly mode: NoteMode | null;
     readonly scope: NoteId | null;
     readonly memory: AssistantMemory | null;
     readonly last: MessageId | null;
-  } {
-    return this.database.read((tx) => {
-      const mode = this.notes.mode(tx, noteId);
+  }> {
+    return this.database.read(async (tx) => {
+      const mode = await this.notes.mode(tx, noteId);
 
       return {
         mode,
-        scope: this.notes.assistantScope(tx, noteId),
-        memory: mode === NoteMode.Assistant ? this.state(tx, noteId).memory : null,
-        last: this.repository.latestMessage(tx, noteId)
+        scope: await this.notes.assistantScope(tx, noteId),
+        memory: mode === NoteMode.Assistant ? (await this.state(tx, noteId)).memory : null,
+        last: await this.repository.latestMessage(tx, noteId)
       };
     });
   }
@@ -184,21 +186,21 @@ export class NoteAssistantService {
     return BigInt(this.clock.now());
   }
 
-  private state(tx: Transaction, noteId: NoteId): AssistantState {
-    if (this.notes.mode(tx, noteId) !== NoteMode.Assistant)
+  private async state(tx: Transaction, noteId: NoteId): Promise<AssistantState> {
+    if ((await this.notes.mode(tx, noteId)) !== NoteMode.Assistant)
       throw featureErrors.invalidInput('Assistant chat required');
 
-    const { memory, characters } = this.repository.unsummarized(tx, noteId);
+    const { memory, characters } = await this.repository.unsummarized(tx, noteId);
 
     return { memory, characters };
   }
 
   /** A new chat is named in the app language until its first question names it. */
-  private createChat(tx: Transaction): Note {
-    const row = this.notes.insert(
+  private async createChat(tx: Transaction): Promise<Note> {
+    const row = await this.notes.insert(
       tx,
       {
-        title: text(this.settings.appLanguage(tx), 'AssistantNewChat'),
+        title: text(await this.settings.appLanguage(tx), 'AssistantNewChat'),
         titleSource: 'provisional',
         mode: NoteMode.Assistant
       },

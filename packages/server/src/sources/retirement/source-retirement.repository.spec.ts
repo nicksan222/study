@@ -32,7 +32,7 @@ describe('SourceRetirementRepository', () => {
     await module.close();
   });
 
-  test('finds correlations for output and correction input by exact source and snapshot', () => {
+  test('finds correlations for output and correction input by exact source and snapshot', async () => {
     const outbox = module.get(OutboxService);
     const captured = {
       name: 'cells.txt',
@@ -45,17 +45,21 @@ describe('SourceRetirementRepository', () => {
       requestId: 'original-request'
     } as const;
 
-    const { sourceId, documentId } = database.transaction(['sources'], (tx) => {
-      const { id } = sources.create(tx, captured, 1n);
-      const { id: otherId } = sources.create(tx, { ...captured, requestId: 'other-request' }, 1n);
-      const { documentId } = sources.publish(
+    const { sourceId, documentId } = await database.transaction(['sources'], async (tx) => {
+      const { id } = await sources.create(tx, captured, 1n);
+      const { id: otherId } = await sources.create(
+        tx,
+        { ...captured, requestId: 'other-request' },
+        1n
+      );
+      const { documentId } = await sources.publish(
         tx,
         { id, expectedRevision: 1, requestId: captured.requestId, document: decodeText(captured) },
         2n
       );
       const common = { inputVersion: 1, depth: 0, causationId: null, documentId };
 
-      outbox.emit(tx, {
+      await outbox.emit(tx, {
         ...common,
         type: 'SourceIndexed',
         sourceId: id,
@@ -63,7 +67,7 @@ describe('SourceRetirementRepository', () => {
         eventId: 'published',
         correlationId: 'publication'
       });
-      outbox.emit(tx, {
+      await outbox.emit(tx, {
         ...common,
         type: 'SourceCorrectionRequested',
         sourceId: id,
@@ -74,7 +78,7 @@ describe('SourceRetirementRepository', () => {
         after: 'Cells and organs',
         requestId: 'correcting-request'
       });
-      outbox.emit(tx, {
+      await outbox.emit(tx, {
         ...common,
         type: 'SourceIndexed',
         sourceId: otherId,
@@ -87,13 +91,13 @@ describe('SourceRetirementRepository', () => {
     });
 
     expect(
-      database.read((tx) => retirement.extractionCorrelations(tx, sourceId, [documentId]))
+      await database.read((tx) => retirement.extractionCorrelations(tx, sourceId, [documentId]))
     ).toStrictEqual({
       ids: ['publication'],
       inputIds: ['correction']
     });
     expect(
-      database.read((tx) => retirement.retirementCorrelations(tx, sourceId)).sort()
+      (await database.read((tx) => retirement.retirementCorrelations(tx, sourceId))).sort()
     ).toStrictEqual(['correction', 'original-request', 'publication']);
   });
 });

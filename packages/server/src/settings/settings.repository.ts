@@ -16,31 +16,28 @@ const emptySnapshot: CatalogSnapshot = { catalog: {}, recommendations: [], dismi
 /** Preferences are JSON values keyed within a scope; each scope holds one settings record. */
 @Injectable()
 export class SettingsRepository {
-  preference(tx: Transaction, scope: PreferenceScope): Record<string, unknown> {
+  async preference(tx: Transaction, scope: PreferenceScope): Promise<Record<string, unknown>> {
     return Object.fromEntries(
-      tx.orm
-        .select()
-        .from(preferences)
-        .where(eq(preferences.scope, scope))
-        .all()
-        .map((row) => [row.key, z.json().parse(JSON.parse(row.value))])
+      (await tx.orm.select().from(preferences).where(eq(preferences.scope, scope)).all()).map(
+        (row) => [row.key, z.json().parse(JSON.parse(row.value))]
+      )
     );
   }
 
   /** Saves the record as the whole scope, removing absent keys. */
-  replace(tx: Transaction, scope: PreferenceScope, value: object): void {
-    tx.orm.delete(preferences).where(eq(preferences.scope, scope)).run();
-    this.patch(tx, scope, value);
+  async replace(tx: Transaction, scope: PreferenceScope, value: object): Promise<void> {
+    await tx.orm.delete(preferences).where(eq(preferences.scope, scope)).run();
+    await this.patch(tx, scope, value);
   }
 
   /** Saves only the keys the patch defines. */
-  patch(tx: Transaction, scope: PreferenceScope, value: object): void {
+  async patch(tx: Transaction, scope: PreferenceScope, value: object): Promise<void> {
     for (const [key, setting] of Object.entries(value))
-      if (setting !== undefined) this.put(tx, scope, key, JSON.stringify(setting));
+      if (setting !== undefined) await this.put(tx, scope, key, JSON.stringify(setting));
   }
 
-  catalogSnapshot(tx: Transaction): CatalogSnapshot {
-    const row = tx.orm
+  async catalogSnapshot(tx: Transaction): Promise<CatalogSnapshot> {
+    const row = await tx.orm
       .select({ value: preferences.value })
       .from(preferences)
       .where(and(eq(preferences.scope, catalogScope), eq(preferences.key, catalogKey)))
@@ -49,12 +46,17 @@ export class SettingsRepository {
     return row ? catalogSnapshotSchema.parse(JSON.parse(row.value)) : emptySnapshot;
   }
 
-  saveCatalogSnapshot(tx: Transaction, snapshot: CatalogSnapshot): void {
-    this.put(tx, catalogScope, catalogKey, JSON.stringify(catalogSnapshotSchema.parse(snapshot)));
+  async saveCatalogSnapshot(tx: Transaction, snapshot: CatalogSnapshot): Promise<void> {
+    await this.put(
+      tx,
+      catalogScope,
+      catalogKey,
+      JSON.stringify(catalogSnapshotSchema.parse(snapshot))
+    );
   }
 
-  private put(tx: Transaction, scope: string, key: string, value: string): void {
-    tx.orm
+  private async put(tx: Transaction, scope: string, key: string, value: string): Promise<void> {
+    await tx.orm
       .insert(preferences)
       .values({ scope, key, value })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })

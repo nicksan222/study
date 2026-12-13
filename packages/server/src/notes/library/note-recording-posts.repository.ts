@@ -25,11 +25,11 @@ function inputHash(input: RecordingMessageInput): string {
 @Injectable()
 export class NoteRecordingPostsRepository {
   /** Returns the message already posted for this request, or null once the note and source are verified. */
-  prepare(tx: Transaction, input: RecordingMessageInput): MessageId | null {
+  async prepare(tx: Transaction, input: RecordingMessageInput): Promise<MessageId | null> {
     if (!input.requestId.trim() || !Number.isSafeInteger(input.durationMs) || input.durationMs < 0)
       throw featureErrors.invalidInput('Invalid recording publication');
 
-    const receipt = tx.orm
+    const receipt = await tx.orm
       .select()
       .from(note_recording_posts)
       .where(eq(note_recording_posts.request_id, input.requestId))
@@ -42,18 +42,18 @@ export class NoteRecordingPostsRepository {
       return receipt.message_id;
     }
 
-    this.assertRecordingSource(tx, input);
+    await this.assertRecordingSource(tx, input);
 
     return null;
   }
 
-  private assertRecordingSource(tx: Transaction, input: RecordingMessageInput) {
-    const note = tx.orm
+  private async assertRecordingSource(tx: Transaction, input: RecordingMessageInput) {
+    const note = await tx.orm
       .select({ id: notes.id })
       .from(notes)
       .where(eq(notes.id, input.noteId))
       .get();
-    const source = tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
+    const source = await tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
 
     if (
       !note ||
@@ -66,13 +66,17 @@ export class NoteRecordingPostsRepository {
       throw featureErrors.invalidInput('Recording note or source is unavailable');
   }
 
-  finish(tx: Transaction, input: RecordingMessageInput, messageId: MessageId): MessageId {
-    tx.orm
+  async finish(
+    tx: Transaction,
+    input: RecordingMessageInput,
+    messageId: MessageId
+  ): Promise<MessageId> {
+    await tx.orm
       .update(messages)
       .set({ recording_ms: BigInt(input.durationMs), recorded_in: input.sourceId })
       .where(eq(messages.id, messageId))
       .run();
-    tx.orm
+    await tx.orm
       .insert(note_recording_posts)
       .values({
         request_id: input.requestId,

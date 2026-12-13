@@ -15,43 +15,47 @@ import type {
 
 @Injectable()
 export class MaterialGenerationCleanupRepository {
-  prepare(db: Transaction, scope: PrepareScope): void {
-    const requests = this.affectedRequests(db, this.selectedVersions(db, scope));
+  async prepare(db: Transaction, scope: PrepareScope): Promise<void> {
+    const requests = await this.affectedRequests(db, await this.selectedVersions(db, scope));
 
     for (const request of requests) {
       const owner =
         scope.kind === 'deletion'
-          ? this.deletionOwner(db, request.id)
-          : this.historyOwner(db, request.id);
+          ? await this.deletionOwner(db, request.id)
+          : await this.historyOwner(db, request.id);
 
       if (owner) {
-        if (owner.kind === 'generation' && owner.completed && this.isScrubbed(db, request.id))
+        if (
+          owner.kind === 'generation' &&
+          owner.completed &&
+          (await this.isScrubbed(db, request.id))
+        )
           continue;
 
         throw featureErrors.invalidInput('Cleanup overlaps generation ownership');
       }
 
-      this.retainRequest(db, scope, request.id);
+      await this.retainRequest(db, scope, request.id);
     }
   }
 
-  scrub(db: Transaction, scope: RetirementScope): void {
+  async scrub(db: Transaction, scope: RetirementScope): Promise<void> {
     const owners =
       scope.kind === 'deletion' ? s.material_deletion_requests : s.material_history_requests;
     const predicate =
       scope.kind === 'deletion'
         ? eq(s.material_deletion_requests.deletion_id, scope.id)
         : eq(s.material_history_requests.operation_id, scope.id);
-    const requests = db.orm
+    const requests = await db.orm
       .select({ requestId: owners.request_id })
       .from(owners)
       .where(and(predicate, eq(owners.kind, 'generation')))
       .all();
 
-    for (const request of requests) this.scrubRequest(db, request.requestId);
+    for (const request of requests) await this.scrubRequest(db, request.requestId);
   }
 
-  private selectedVersions(db: Transaction, scope: PrepareScope) {
+  private async selectedVersions(db: Transaction, scope: PrepareScope) {
     if (scope.kind === 'history') return scope.versionIds;
 
     const members = db.orm
@@ -59,16 +63,17 @@ export class MaterialGenerationCleanupRepository {
       .from(s.material_deletion_members)
       .where(eq(s.material_deletion_members.deletion_id, scope.id));
 
-    return db.orm
-      .select({ id: s.material_versions.id })
-      .from(s.material_versions)
-      .where(inArray(s.material_versions.material_id, members))
-      .all()
-      .map((version) => version.id);
+    return (
+      await db.orm
+        .select({ id: s.material_versions.id })
+        .from(s.material_versions)
+        .where(inArray(s.material_versions.material_id, members))
+        .all()
+    ).map((version) => version.id);
   }
 
-  private deletionOwner(db: Transaction, requestId: string) {
-    const owner = db.orm
+  private async deletionOwner(db: Transaction, requestId: string) {
+    const owner = await db.orm
       .select({
         kind: s.material_deletion_requests.kind,
         status: s.material_deletions.status,
@@ -90,8 +95,8 @@ export class MaterialGenerationCleanupRepository {
     );
   }
 
-  private historyOwner(db: Transaction, requestId: string) {
-    const owner = db.orm
+  private async historyOwner(db: Transaction, requestId: string) {
+    const owner = await db.orm
       .select({
         kind: s.material_history_requests.kind,
         status: s.material_history_prunes.status
@@ -107,13 +112,14 @@ export class MaterialGenerationCleanupRepository {
     return owner && { kind: owner.kind, completed: owner.status === 'completed' };
   }
 
-  private affectedRequests(db: Transaction, versionIds: readonly MaterialVersionId[]) {
-    const requests = db.orm
-      .select({ id: s.material_versions.generation_request_id })
-      .from(s.material_versions)
-      .where(inArray(s.material_versions.id, versionIds))
-      .all()
-      .flatMap((row) => (row.id === null ? [] : [row.id]));
+  private async affectedRequests(db: Transaction, versionIds: readonly MaterialVersionId[]) {
+    const requests = (
+      await db.orm
+        .select({ id: s.material_versions.generation_request_id })
+        .from(s.material_versions)
+        .where(inArray(s.material_versions.id, versionIds))
+        .all()
+    ).flatMap((row) => (row.id === null ? [] : [row.id]));
 
     return db.orm
       .select()
@@ -122,14 +128,14 @@ export class MaterialGenerationCleanupRepository {
       .all();
   }
 
-  private isScrubbed(db: Transaction, requestId: string) {
-    const request = db.orm
+  private async isScrubbed(db: Transaction, requestId: string) {
+    const request = await db.orm
       .select()
       .from(s.material_generation_requests)
       .where(eq(s.material_generation_requests.id, requestId))
       .get();
 
-    const input = db.orm
+    const input = await db.orm
       .select()
       .from(s.material_evidence_inputs)
       .where(eq(s.material_evidence_inputs.request_id, requestId))
@@ -144,8 +150,8 @@ export class MaterialGenerationCleanupRepository {
     );
   }
 
-  private scrubRequest(db: Transaction, requestId: string): void {
-    db.orm
+  private async scrubRequest(db: Transaction, requestId: string): Promise<void> {
+    await db.orm
       .update(s.material_versions)
       .set({ instruction: null })
       .where(
@@ -156,7 +162,7 @@ export class MaterialGenerationCleanupRepository {
       )
       .run();
 
-    db.orm
+    await db.orm
       .update(s.material_generation_requests)
       .set({
         payload: '{}',
@@ -167,20 +173,24 @@ export class MaterialGenerationCleanupRepository {
       .where(eq(s.material_generation_requests.id, requestId))
       .run();
 
-    db.orm
+    await db.orm
       .delete(s.material_evidence_inputs)
       .where(eq(s.material_evidence_inputs.request_id, requestId))
       .run();
   }
 
-  private retainRequest(db: Transaction, scope: RetirementScope, requestId: string): void {
+  private async retainRequest(
+    db: Transaction,
+    scope: RetirementScope,
+    requestId: string
+  ): Promise<void> {
     if (scope.kind === 'deletion') {
-      db.orm
+      await db.orm
         .insert(s.material_deletion_requests)
         .values({ request_id: requestId, deletion_id: scope.id, kind: 'generation' })
         .run();
     } else {
-      db.orm
+      await db.orm
         .insert(s.material_history_requests)
         .values({ request_id: requestId, operation_id: scope.id, kind: 'generation' })
         .run();
