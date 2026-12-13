@@ -87,7 +87,7 @@ const object = { sqliteTable };
       ],
       [
         'server/src/dynamic.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
       [
         'server/src/dynamic.ts',
@@ -111,7 +111,7 @@ const object = { sqliteTable };
       ],
       [
         'server/test/raw.test.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
       [
         'server/src/core/database/db.ts',
@@ -159,6 +159,11 @@ test('owner reexports cannot evade ownership by preceding imports', async ({
     { assert },
     'database-ownership',
     {
+      'packages/server/src/core/database/sqlite-runtime.ts': `import { Database as raw } from 'bun:sqlite';
+export { raw };
+export { Database } from 'bun:sqlite';
+export * from 'bun:sqlite';
+`,
       'packages/server/src/core/database/db.ts': `export { raw, driver, migrate };
 
 import { Database as raw } from 'bun:sqlite';
@@ -195,6 +200,10 @@ export type { table };
         'server/src/core/database/db.ts',
         'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
+      ...Array.from({ length: 3 }, () => [
+        'server/src/core/database/sqlite-runtime.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+      ]),
       ...Array.from({ length: 2 }, () => [
         'server/src/core/database/db.ts',
         'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
