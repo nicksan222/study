@@ -814,6 +814,8 @@ export const english = Object.freeze({
   StorageTursoDownloadNow: 'Download now',
   StorageTursoDownloadWarning:
     'Everything in this browser will be replaced by the library last uploaded to your Turso database. The current library can’t be recovered afterwards, so upload or export it first if you want to keep it. This browser stays connected to the database, but you’ll need to enter account credentials and sign in again.',
+  StorageTursoDownloadUnsentWarning:
+    'Changes made on this device since the last upload haven’t reached your Turso database yet. Downloading replaces them, and everything else in this browser, with the library last uploaded there, and they can’t be recovered afterwards. To keep them, cancel and upload or export first. This browser stays connected to the database, but you’ll need to enter account credentials and sign in again.',
   StorageTursoDownloadEmpty:
     'Nothing has been uploaded to this database yet. Upload from the device that has your library first.',
   StorageTursoDownloadRejected:

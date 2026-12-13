@@ -346,6 +346,61 @@ test('replaces the library with the Turso snapshot once confirmed, then reloads 
   }
 });
 
+test('warns before a download replaces changes this device has not uploaded', async ({
+  expect
+}) => {
+  vi.stubEnv('MODE', 'worker');
+  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
+  let status = 'idle';
+  const download = vi.fn(() => Promise.resolve());
+  const rpc = rpcTestTransport((tag) => {
+    if (tag === 'settings.tursoSync') return Promise.resolve({ status });
+
+    return tag === 'settings.downloadFromTurso' ? download() : Promise.reject(new Error(tag));
+  });
+  const open = async (next: string) => {
+    status = next;
+    await act(() => rpc.notify());
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'StorageTursoDownloadTitle' })).getByRole('button', {
+        name: 'StorageTursoDownloadNow'
+      })
+    );
+
+    return screen.getByRole('alertdialog', { name: 'DataImportLibraryTitle' });
+  };
+
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+
+    for (const [next, warning] of [
+      ['idle', 'StorageTursoDownloadWarning'],
+      ['uploading', 'StorageTursoDownloadWarning'],
+      ['pending', 'StorageTursoDownloadUnsentWarning'],
+      ['conflict', 'StorageTursoDownloadUnsentWarning'],
+      ['failed', 'StorageTursoDownloadUnsentWarning']
+    ] as const) {
+      const dialog = await open(next);
+
+      expect(dialog).toHaveAccessibleDescription(warning);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    }
+
+    expect(download).not.toHaveBeenCalled();
+    const dialog = await open('pending');
+
+    fireEvent.change(within(dialog).getByLabelText('DataImportLibraryConfirmationInstruction'), {
+      target: { value: 'DataImportLibraryConfirmationWord' }
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'StorageTursoDownloadNow' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    expect(download).toHaveBeenCalledTimes(1);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
+});
+
 /** Open a Turso connection form from its settings row, enter a token and save it. */
 async function saveConnection(row: string, button: string, token: string) {
   fireEvent.click(

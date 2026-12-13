@@ -657,6 +657,16 @@ test('a second browser uses the library its database already holds from the firs
   await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
 });
 
+/** Opens the confirmation for replacing this library with the database's upload. */
+async function openDownload(page: Page) {
+  await page
+    .getByRole('group', { name: copy.StorageTursoDownloadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoDownloadNow, exact: true })
+    .click();
+
+  return page.getByRole('alertdialog', { name: copy.DataImportLibraryTitle });
+}
+
 test('a second browser downloads the uploaded library and stays connected', async ({
   browser,
   page,
@@ -672,6 +682,12 @@ test('a second browser downloads the uploaded library and stays connected', asyn
   await openDataSettings(page);
   await uploadNow(page, turso, expect);
   const uploaded = turso.snapshot()?.revision;
+  // Everything here is uploaded, so the confirmation carries no warning about lost changes.
+  const current = await openDownload(page);
+
+  await expect(current).toHaveAccessibleDescription(copy.StorageTursoDownloadWarning);
+  await current.getByRole('button', { name: copy.Cancel, exact: true }).click();
+  await expect(current).toHaveCount(0);
 
   // A separate context has its own origin storage, like another device.
   await using other = await browser.newContext();
@@ -685,11 +701,13 @@ test('a second browser downloads the uploaded library and stays connected', asyn
     .getByRole('button', { name: copy.OnboardingSkip, exact: true })
     .click();
   await openDataSettings(second);
-  await second
-    .getByRole('group', { name: copy.StorageTursoDownloadTitle, exact: true })
-    .getByRole('button', { name: copy.StorageTursoDownloadNow, exact: true })
-    .click();
-  const confirm = second.getByRole('alertdialog', { name: copy.DataImportLibraryTitle });
+  // Finishing onboarding here is a change the database does not hold yet.
+  let confirm = await openDownload(second);
+
+  await expect(confirm).toHaveAccessibleDescription(copy.StorageTursoDownloadUnsentWarning);
+  await confirm.getByRole('button', { name: copy.Cancel, exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  confirm = await openDownload(second);
   const reloaded = second.waitForEvent('load');
 
   await confirm.getByRole('textbox').fill(copy.DataImportLibraryConfirmationWord);

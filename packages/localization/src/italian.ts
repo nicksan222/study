@@ -837,6 +837,8 @@ export const italian = Object.freeze({
   StorageTursoDownloadNow: 'Scarica ora',
   StorageTursoDownloadWarning:
     'Tutto ciò che si trova in questo browser verrà sostituito dalla libreria caricata per ultima sul database Turso. La libreria attuale non potrà essere recuperata, quindi caricala o esportala prima se vuoi conservarla. Questo browser resta collegato al database, ma dovrai inserire di nuovo le credenziali degli account e accedere di nuovo.',
+  StorageTursoDownloadUnsentWarning:
+    'Le modifiche fatte su questo dispositivo dopo l’ultimo caricamento non sono ancora sul database Turso. Scaricando, queste e tutto il resto di questo browser verranno sostituiti dalla libreria caricata per ultima e non potranno essere recuperati. Per conservarle, annulla e caricale o esporta la libreria prima. Questo browser resta collegato al database, ma dovrai inserire di nuovo le credenziali degli account e accedere di nuovo.',
   StorageTursoDownloadEmpty:
     'Su questo database non è ancora stato caricato nulla. Carica prima la libreria dal dispositivo che la contiene.',
   StorageTursoDownloadRejected:

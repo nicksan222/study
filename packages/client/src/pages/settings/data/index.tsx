@@ -212,12 +212,23 @@ function TursoConflictDialog({ turso }: { turso: TursoUploadModel }) {
   );
 }
 
-/** Replace this library with the connected database's snapshot, confirmed like a file import. */
+/** Statuses that leave changes on this device the database does not hold yet. */
+const unsentStatuses: ReadonlySet<SyncStatus | undefined> = new Set([
+  'pending',
+  'conflict',
+  'failed'
+]);
+
+/**
+ * Replace this library with the connected database's snapshot, confirmed like a file import.
+ * The confirmation says so when changes made here since the last upload would be lost.
+ */
 function TursoDownloadRow({ download }: { download: TursoDownloadModel }) {
   const { t } = useI18n();
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const word = t('DataImportLibraryConfirmationWord');
+  const unsent = unsentStatuses.has(useTursoSync().data?.status);
 
   return (
     <Settings.Row
@@ -239,7 +250,9 @@ function TursoDownloadRow({ download }: { download: TursoDownloadModel }) {
         open={confirming}
         onOpenChange={setConfirming}
         title={t('DataImportLibraryTitle')}
-        description={t('StorageTursoDownloadWarning')}
+        description={t(
+          unsent ? 'StorageTursoDownloadUnsentWarning' : 'StorageTursoDownloadWarning'
+        )}
         confirmLabel={t('StorageTursoDownloadNow')}
         cancelLabel={t('Cancel')}
         pending={download.pending}
