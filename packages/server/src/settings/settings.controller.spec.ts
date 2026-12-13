@@ -690,7 +690,7 @@ describe('uploading automatically after the library changes', () => {
    * them waiting until released and reports when one arrives. `widest` is the most requests
    * that were ever in flight at once.
    */
-  async function syncedLibrary(turso: FakeTurso, connect = true) {
+  async function syncedLibrary(turso: Pick<FakeTurso, 'handle'>, connect = true) {
     const clock = new TestClock(1_000_000);
     const bodies: string[] = [];
     let gate = Promise.resolve();
@@ -1040,13 +1040,39 @@ describe('uploading automatically after the library changes', () => {
     await reaches(app, () => clock.adjust(quietMs), 'idle');
     expect(await remoteSubjects(turso)).toEqual(['First']);
 
-    const { turso: shared } = await uploadedRemote();
+    const { turso: shared, upload } = await uploadedRemote();
     await using second = await syncedLibrary(shared);
 
     await create(second.app, 'Replaced sentinel');
     await reaches(second.app, () => second.clock.adjust(quietMs), 'conflict');
     await second.app.client.settings.connectTurso({ url, token });
+    second.clock.adjust(quietMs * 10);
     expect(await second.app.client.settings.tursoSync({})).toStrictEqual({ status: 'conflict' });
+    expect(second.uploads()).toBe(0);
+    expect(shared.snapshot()?.revision).toBe(upload.revision);
+  });
+
+  /** Two databases behind one library: requests reach the one their origin names. */
+  const routed = (shared: FakeTurso, other: FakeTurso, otherUrl: string) => ({
+    handle: (request: Request) =>
+      (new URL(request.url).origin === otherUrl ? other : shared).handle(request)
+  });
+
+  test('connecting another database lifts a conflict and uploads to it after the delay', async () => {
+    const { turso: shared, upload } = await uploadedRemote();
+    const other = await createFakeTurso(token);
+    const otherUrl = 'https://other-org.turso.io';
+    await using library = await syncedLibrary(routed(shared, other, otherUrl));
+    const { app, clock } = library;
+
+    await create(app, 'Replaced sentinel');
+    await reaches(app, () => clock.adjust(quietMs), 'conflict');
+
+    await app.client.settings.connectTurso({ url: otherUrl, token });
+    expect(await app.client.settings.tursoSync({})).toStrictEqual({ status: 'pending' });
+    await reaches(app, () => clock.adjust(quietMs), 'idle');
+    expect(await remoteSubjects(other)).toEqual(['Replaced sentinel']);
+    expect(shared.snapshot()?.revision).toBe(upload.revision);
   });
 
   test('a connection without a token fails once, sends nothing and asks for a token', async () => {

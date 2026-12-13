@@ -68,9 +68,19 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
     };
   }
 
-  /** Connects a database, or replaces its token, once no upload or download is under way. */
+  /**
+   * Connects a database, or replaces its token, once no upload or download is under way. A
+   * conflict belongs to the database it was met on: connecting another one schedules an upload.
+   */
   connect(input: ConnectTurso): Promise<Saved> {
-    return this.exclusive(() => this.settings.connectTurso(input));
+    return this.exclusive(async () => {
+      const before = this.connectedUrl();
+      const saved = await this.settings.connectTurso(input);
+
+      if (this.status === 'conflict' && this.connectedUrl() !== before) this.setStatus('pending');
+
+      return saved;
+    });
   }
 
   /**
@@ -160,7 +170,7 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
     return run;
   }
 
-  /** Whether a change still waits: made during the work, or left pending by work that failed. */
+  /** Whether a change still waits: made during the work, or left pending by the work. */
   private unsent(): boolean {
     return (
       !this.staged &&
@@ -197,6 +207,12 @@ export class TursoSyncService implements OnApplicationBootstrap, OnApplicationSh
 
       throw error;
     }
+  }
+
+  private connectedUrl(): string | undefined {
+    const storage = this.settings.storageSettings();
+
+    return storage.mode === 'turso' ? storage.url : undefined;
   }
 
   /** Writes upload bookkeeping, whose change hint is not a library change to upload. */
