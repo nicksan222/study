@@ -51,11 +51,11 @@ DROP TABLE IF EXISTS message_fts;
 --> statement-breakpoint
 -- Match the FTS-free baseline for snapshot validation without accepting unknown receipt hashes.
 UPDATE __drizzle_migrations
-SET hash = 'f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc'
+SET hash = 'eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a'
 WHERE name = '20261205051416_workflow-listing'
   AND hash = '1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917';
 --> statement-breakpoint
 UPDATE __drizzle_migrations
-SET hash = '2aa4be623e1f045f06de5870842657fc7b9ea8e928bf855fb372f31e2e27bdb2'
+SET hash = '71a3d27319cf251a1d1940d08f56c0bde39f033275fd36bc2073acae37359998'
 WHERE name = '20261210154432_consolidate_migration_receipts'
   AND hash = '0ead95f445df611101629715416c63b14c954b7aaf5e6d8aa8830abcc1df7e6d';

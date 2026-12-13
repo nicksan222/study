@@ -401,7 +401,6 @@
       "\nCREATE INDEX `message_parts_source_idx` ON `message_parts` (`source_id`);\n",
       "\nCREATE UNIQUE INDEX `message_versions_active_idx` ON `message_versions` (`message_id`) WHERE status IN ('pending', 'writing');\n",
       "\nCREATE INDEX `message_versions_based_on_idx` ON `message_versions` (`based_on`) WHERE based_on IS NOT NULL;\n",
-      "\nCREATE UNIQUE INDEX `message_versions_message_id_number_unique` ON `message_versions` (`message_id`,`number`);\n",
       "\nCREATE INDEX `messages_active_version_idx` ON `messages` (`active_version_id`) WHERE active_version_id IS NOT NULL;\n",
       "\nCREATE UNIQUE INDEX `messages_note_capture_key_unique` ON `messages` (`note_id`,`capture_key`);\n",
       "\nCREATE INDEX `messages_note_idx` ON `messages` (`note_id`,`id`);\n",
@@ -595,17 +594,17 @@
     ],
     "bps": true,
     "folderMillis": 1796447656000,
-    "hash": "f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc",
+    "hash": "eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a",
     "name": "20261205051416_workflow-listing"
   },
   {
     "sql": [
       "-- The baseline reuses the last applied migration name so installed databases skip its DDL.\n-- Compact only the migrator's receipts, keeping the baseline alongside any later migrations.\nDELETE FROM __drizzle_migrations WHERE name < '20261205051416_workflow-listing';\n",
-      "\nUPDATE __drizzle_migrations\nSET id = 1, hash = 'f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc'\nWHERE name = '20261205051416_workflow-listing'\n  AND (id <> 1 OR hash <> 'f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc');\n"
+      "\nUPDATE __drizzle_migrations\nSET id = 1, hash = 'eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a'\nWHERE name = '20261205051416_workflow-listing'\n  AND (id <> 1 OR hash <> 'eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a');\n"
     ],
     "bps": true,
     "folderMillis": 1796917472000,
-    "hash": "2aa4be623e1f045f06de5870842657fc7b9ea8e928bf855fb372f31e2e27bdb2",
+    "hash": "71a3d27319cf251a1d1940d08f56c0bde39f033275fd36bc2073acae37359998",
     "name": "20261210154432_consolidate_migration_receipts"
   },
   {
@@ -656,12 +655,25 @@
       "\nDROP TABLE IF EXISTS catalog_fts;\n",
       "\nDROP TABLE IF EXISTS chunks_fts;\n",
       "\nDROP TABLE IF EXISTS message_fts;\n",
-      "\n-- Match the FTS-free baseline for snapshot validation without accepting unknown receipt hashes.\nUPDATE __drizzle_migrations\nSET hash = 'f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc'\nWHERE name = '20261205051416_workflow-listing'\n  AND hash = '1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917';\n",
-      "\nUPDATE __drizzle_migrations\nSET hash = '2aa4be623e1f045f06de5870842657fc7b9ea8e928bf855fb372f31e2e27bdb2'\nWHERE name = '20261210154432_consolidate_migration_receipts'\n  AND hash = '0ead95f445df611101629715416c63b14c954b7aaf5e6d8aa8830abcc1df7e6d';\n"
+      "\n-- Match the FTS-free baseline for snapshot validation without accepting unknown receipt hashes.\nUPDATE __drizzle_migrations\nSET hash = 'eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a'\nWHERE name = '20261205051416_workflow-listing'\n  AND hash = '1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917';\n",
+      "\nUPDATE __drizzle_migrations\nSET hash = '71a3d27319cf251a1d1940d08f56c0bde39f033275fd36bc2073acae37359998'\nWHERE name = '20261210154432_consolidate_migration_receipts'\n  AND hash = '0ead95f445df611101629715416c63b14c954b7aaf5e6d8aa8830abcc1df7e6d';\n"
     ],
     "bps": true,
     "folderMillis": 1797178094000,
-    "hash": "43456ce992ad4886fdd23468d7ca29ccf8bab1cd38a1879d8626314a4ab5a835",
+    "hash": "27543ff54d6d43a21f0759c1d8eda5e35a10c150392688540e41ffe03976d7f1",
     "name": "20261213160814_retire_full_text_search"
+  },
+  {
+    "sql": [
+      "DROP INDEX IF EXISTS `message_versions_message_id_number_unique`;",
+      "\nCREATE INDEX `message_versions_history_idx` ON `message_versions` (`message_id`,`number`);\n",
+      "\n-- A joining device replays the baseline against existing siblings. Creating the old unique\n-- index even temporarily rejects that replay. Recognize only the previous baseline receipts.\nUPDATE __drizzle_migrations\nSET hash = 'eaa7ac933768d31781e426f06d41b39686c6afe41b012a27322d0e565b43dd5a'\nWHERE name = '20261205051416_workflow-listing'\n  AND hash = 'f1052713bf8305849d43736ca4211225ef1593ca880102ea227eae8b5d1aa5dc';\n",
+      "\nUPDATE __drizzle_migrations\nSET hash = '71a3d27319cf251a1d1940d08f56c0bde39f033275fd36bc2073acae37359998'\nWHERE name = '20261210154432_consolidate_migration_receipts'\n  AND hash = '2aa4be623e1f045f06de5870842657fc7b9ea8e928bf855fb372f31e2e27bdb2';\n",
+      "\nUPDATE __drizzle_migrations\nSET hash = '27543ff54d6d43a21f0759c1d8eda5e35a10c150392688540e41ffe03976d7f1'\nWHERE name = '20261213160814_retire_full_text_search'\n  AND hash = '43456ce992ad4886fdd23468d7ca29ccf8bab1cd38a1879d8626314a4ab5a835';\n"
+    ],
+    "bps": true,
+    "folderMillis": 1797179753000,
+    "hash": "5adc3d60f4d4d69d4d57de21efcc88415c377ebb91ee19fed81fa06dc8b0680b",
+    "name": "20261213163553_concurrent_note_edits"
   }
 ]

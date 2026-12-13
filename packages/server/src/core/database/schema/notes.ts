@@ -55,7 +55,8 @@ export const message_versions = defineTable({ role: 'contributes', entity: 'mess
     index('message_versions_based_on_idx')
       .on(t.based_on)
       .where(sql`based_on IS NOT NULL`),
-    uniqueIndex('message_versions_message_id_number_unique').on(t.message_id, t.number),
+    // Offline edits can share a generation. Their IDs identify and order the siblings.
+    index('message_versions_history_idx').on(t.message_id, t.number),
     check('message_versions_check_1', sql`number >= 1`),
     check('message_versions_check_2', sql`(origin = 'instruction') = (instruction IS NOT NULL)`),
     check('message_versions_check_3', sql`status = 'complete' OR text = ''`),

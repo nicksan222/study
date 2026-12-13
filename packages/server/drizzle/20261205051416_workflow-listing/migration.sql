@@ -2416,8 +2416,6 @@ CREATE UNIQUE INDEX `message_versions_active_idx` ON `message_versions` (`messag
 --> statement-breakpoint
 CREATE INDEX `message_versions_based_on_idx` ON `message_versions` (`based_on`) WHERE based_on IS NOT NULL;
 --> statement-breakpoint
-CREATE UNIQUE INDEX `message_versions_message_id_number_unique` ON `message_versions` (`message_id`,`number`);
---> statement-breakpoint
 CREATE INDEX `messages_active_version_idx` ON `messages` (`active_version_id`) WHERE active_version_id IS NOT NULL;
 --> statement-breakpoint
 CREATE UNIQUE INDEX `messages_note_capture_key_unique` ON `messages` (`note_id`,`capture_key`);
