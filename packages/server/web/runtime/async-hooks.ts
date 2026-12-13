@@ -3,12 +3,16 @@
  * │ @file Stands in for `node:async_hooks` inside a Web Worker.                              │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Keeps an `AsyncLocalStorage` store for the synchronous extent of `run`.                │
+ * │ - Keeps an `AsyncLocalStorage` store for the synchronous extent of `run`, and restores   │
+ * │   the outer store when `run` returns or throws.                                          │
  * │ - Runs `AsyncResource` scopes in place, which is all Nest's interceptor chain needs.     │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Browsers do not propagate context across `await`. Nest workflow step frames and          │
- * │ resilience attempt scopes read their store after an `await`, and find none here.         │
+ * │ Browsers do not propagate context across `await`, so a store read after one is empty.    │
+ * │ Nothing the worker runs needs more: Nest workflow step frames only refuse `ctx` calls    │
+ * │ made inside a step, Study gives every workflow start and signal an explicit id, and its  │
+ * │ resilience policies get their signal explicitly or have no abortable attempt to inherit. │
+ * │ Nest observe, which would need it, is not installed in the worker.                       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
