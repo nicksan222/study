@@ -135,4 +135,8 @@ export class SettingsController implements ContractImplementation<'settings'> {
   connectTurso(input: ConnectTurso) {
     return this.settings.connectTurso(input);
   }
+
+  uploadToTurso() {
+    return this.settings.uploadToTurso();
+  }
 }

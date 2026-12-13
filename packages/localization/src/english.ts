@@ -771,7 +771,7 @@ export const english = Object.freeze({
     'Stored in this browser only and works offline. Clearing this site’s data deletes it, so export a library file to keep a copy.',
   StorageTurso: 'Sync with Turso',
   StorageTursoHelp:
-    'Connect your own Turso database. Your library stays on this device until syncing arrives in an update.',
+    'Connect your own Turso database. Your library stays on this device, and you can upload a copy to the database from Settings.',
   StorageTursoUrl: 'Database URL',
   StorageTursoToken: 'Auth token',
   StorageTursoInvalid:
@@ -780,8 +780,17 @@ export const english = Object.freeze({
     'Turso rejected this token. Create a new token for this database and try again.',
   StorageTursoUnreachable:
     'Could not reach the database. Check the URL and your connection, then try again.',
-  StorageTursoSyncPending:
-    'Syncing isn’t available yet, so your library stays on this device only.',
+  StorageTursoUploadHelp:
+    'Your library lives on this device. Uploads are manual for now; opening it on another device comes in a later update.',
+  StorageTursoUploadTitle: 'Upload to Turso',
+  StorageTursoUploadDescription:
+    'Send a copy of this library to your database, replacing the previous upload. Account credentials are excluded.',
+  StorageTursoUploadNow: 'Upload now',
+  StorageTursoUploaded: 'Last uploaded {time}',
+  StorageTursoUploadRejected:
+    'Turso rejected the saved token. Create a new token for this database to keep uploading.',
+  StorageTursoUploadFailed:
+    'The upload didn’t finish, and any earlier upload is unchanged. Check your connection and try again.',
   StorageChoiceFailed: 'Your choice could not be saved. Try again.',
   StorageModeTitle: 'Library location',
   DataExportTitle: 'Library file',

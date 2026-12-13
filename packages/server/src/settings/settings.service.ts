@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import { AdmissionService } from '#core/ai';
 import type { AiPreferences } from '#core/ai';
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import type { BackupHooks } from '#core/backups/backup-participant.decorator';
+import { BackupsService } from '#core/backups/backups.service';
+import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 import { HttpFetch } from '#core/http/http-fetch.service';
@@ -40,7 +42,7 @@ import type { QuizSettings } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
 import type { ReviewSettings } from './entities/review-settings.entity.ts';
 import { storageSettingsSchema } from './entities/storage-settings.entity.ts';
-import type { StorageSettings } from './entities/storage-settings.entity.ts';
+import type { StorageSettings, TursoUpload } from './entities/storage-settings.entity.ts';
 import type { UsageReport } from './entities/usage-report.entity.ts';
 import { defaultVoiceSettings, voiceSettingsSchema } from './entities/voice-settings.entity.ts';
 import type { VoiceSettings } from './entities/voice-settings.entity.ts';
@@ -49,16 +51,20 @@ import {
   workspacePreferencesSchema
 } from './entities/workspace-preferences.entity.ts';
 import type { WorkspacePreferences } from './entities/workspace-preferences.entity.ts';
+import * as featureErrors from './errors.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import type { PreferenceScope } from './settings.repository.types.ts';
 import type { Saved, AppLanguage } from './settings.service.types.ts';
 import { parseSetting } from './support/settings-input.ts';
 import { tursoOrigin, verifyTursoDatabase } from './support/turso-database.ts';
+import { uploadTursoSnapshot } from './support/turso-snapshot.ts';
 
 const changes = ['settings'] as const;
 
 const saved: Saved = {};
+
+const tursoTokenSchema = z.object({ token: z.string().min(1) });
 
 function appSettingsFrom(values: Record<string, unknown>): AppSettings {
   return {
@@ -84,7 +90,9 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     private readonly admission: AdmissionService,
     private readonly usageReports: UsageService,
     private readonly models: ModelSettingsService,
-    private readonly http: HttpFetch
+    private readonly http: HttpFetch,
+    private readonly backups: BackupsService,
+    private readonly clock: Clock
   ) {}
 
   onApplicationBootstrap(): void {
@@ -237,12 +245,33 @@ export class SettingsService implements AiPreferences, BackupHooks, OnApplicatio
     const { url, token } = parseSetting(connectTursoSchema, input, 'Invalid Turso connection');
     const origin = tursoOrigin(url);
 
-    await verifyTursoDatabase(this.http.fetch, origin, token);
+    await verifyTursoDatabase({ fetch: this.http.fetch, origin, token });
 
     return this.write((tx) => {
       this.repository.replace(tx, 'storage', { mode: 'turso', url: origin });
       this.repository.replace(tx, 'private.turso', { token });
     });
+  }
+
+  /**
+   * Uploads a sanitized copy of the library to the connected Turso database as a new snapshot,
+   * then records the revision. A failed upload leaves the previous snapshot and record in place.
+   */
+  async uploadToTurso(): Promise<TursoUpload> {
+    const { storage, credentials } = this.database.read((tx) => ({
+      storage: this.stored(tx, 'storage', storageSettingsSchema, { mode: null }),
+      credentials: tursoTokenSchema.safeParse(this.repository.preference(tx, 'private.turso'))
+    }));
+
+    if (storage.mode !== 'turso' || !credentials.success)
+      throw featureErrors.invalidConfiguration('No Turso database is connected');
+
+    const remote = { fetch: this.http.fetch, origin: storage.url, token: credentials.data.token };
+    const upload = await uploadTursoSnapshot(remote, await this.backups.export(), this.clock.now());
+
+    this.write((tx) => this.repository.patch(tx, 'storage', { lastUpload: upload }));
+
+    return upload;
   }
 
   validateBackup(tx: Transaction): boolean {

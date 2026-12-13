@@ -326,6 +326,7 @@ export {
 export { defaultAppearancePreferences } from '../settings/entities/appearance-preferences.entity.ts';
 export type { ConcurrencySettings } from '../settings/entities/concurrency-settings.entity.ts';
 export type { ModelTier, TierSetup } from '../settings/entities/llm-settings.entity.ts';
+export type { TursoUpload } from '../settings/entities/storage-settings.entity.ts';
 export {
   isInferenceKeyProvider,
   chatGptModelIds,

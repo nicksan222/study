@@ -1,9 +1,15 @@
-import { backupIdSchema, MAX_BACKUP_BYTES, restoreTokenSchema } from '@study/server/api';
+import {
+  backupIdSchema,
+  MAX_BACKUP_BYTES,
+  restoreTokenSchema,
+  StudyError
+} from '@study/server/api';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
 import { configureRpcTransport } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type * as StorageModeModule from '#client/lib/storage-mode.queries.ts';
 import type * as BackupQueriesModule from '#client/pages/settings/data/data-owner.queries.ts';
 import type * as DataModule from '#client/pages/settings/data/index.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
@@ -33,7 +39,8 @@ test.beforeEach(async ({ moduleMocks }) => {
   moduleMocks.use(
     vi.doMock('#client/lib/i18n.tsx', () => ({
       useI18n: () => ({
-        t: (key: string) => key,
+        t: (key: string, params?: { time?: string }) =>
+          params?.time ? `${key} ${params.time}` : key,
         locale: 'english',
         number: String,
         date: (seconds: number | bigint) => `date:${seconds}`
@@ -41,7 +48,8 @@ test.beforeEach(async ({ moduleMocks }) => {
     }))
   );
   moduleMocks.use(
-    vi.doMock('#client/lib/storage-mode.queries.ts', () => ({
+    vi.doMock('#client/lib/storage-mode.queries.ts', async (load) => ({
+      ...(await load<typeof StorageModeModule>()),
       useStorageMode: () => ({ data: storageMode })
     }))
   );
@@ -135,16 +143,53 @@ test('explains unavailable backups without reading backup state', ({ expect }) =
   expect(backupQueries.useDataSettings).not.toHaveBeenCalled();
 });
 
-test('names the connected Turso host and says syncing has not started', ({ expect }) => {
+test('uploads the library to the connected Turso database and reports each outcome', async ({
+  expect
+}) => {
   vi.stubEnv('MODE', 'worker');
-  storageMode = { mode: 'turso', url: 'https://study-org.turso.io' };
-  render(<DataSettings />);
-  const row = screen.getByRole('group', { name: 'StorageModeTitle' });
+  storageMode = {
+    mode: 'turso',
+    url: 'https://study-org.turso.io',
+    lastUpload: { revision: '22222222-2222-4222-8222-222222222222', uploadedAtMs: 1_000_000 }
+  };
+  const upload = vi
+    .fn()
+    .mockRejectedValueOnce(new StudyError('auth', 'Rejected'))
+    .mockRejectedValueOnce(new StudyError('transient', 'Unreachable'))
+    .mockResolvedValue({
+      revision: '33333333-3333-4333-8333-333333333333',
+      uploadedAtMs: 2_000_000
+    });
+  const rpc = rpcTestTransport((tag) =>
+    tag === 'settings.uploadToTurso' ? upload() : Promise.reject(new Error(tag))
+  );
 
-  expect(row).toHaveTextContent('StorageTurso');
-  expect(row).toHaveTextContent('study-org.turso.io');
-  expect(row).toHaveTextContent('StorageTursoSyncPending');
-  storageMode = { mode: 'local' };
+  try {
+    render(<DataSettings />, { wrapper: rpc.wrapper });
+    const location = screen.getByRole('group', { name: 'StorageModeTitle' });
+    const button = within(screen.getByRole('group', { name: 'StorageTursoUploadTitle' })).getByRole(
+      'button',
+      { name: 'StorageTursoUploadNow' }
+    );
+
+    expect(location).toHaveTextContent('StorageTurso · study-org.turso.io');
+    expect(location).toHaveTextContent('StorageTursoUploadHelp');
+    expect(screen.getByRole('status')).toHaveTextContent('StorageTursoUploaded date:1000');
+
+    for (const message of ['StorageTursoUploadRejected', 'StorageTursoUploadFailed']) {
+      fireEvent.click(button);
+      expect(await screen.findByText(message)).toBeVisible();
+    }
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('StorageTursoUploaded date:2000')
+    );
+    expect(screen.queryByText('StorageTursoUploadFailed')).toBeNull();
+    expect(upload).toHaveBeenCalledTimes(3);
+  } finally {
+    storageMode = { mode: 'local' };
+  }
 });
 
 test('reports a failed library export where backups are unavailable', async ({ expect }) => {

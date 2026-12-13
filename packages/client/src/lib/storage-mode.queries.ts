@@ -47,3 +47,19 @@ export function useStorageChoice() {
 }
 
 export type StorageChoiceModel = ReturnType<typeof useStorageChoice>;
+
+/** Manual upload of the whole library to the connected Turso database. */
+export function useTursoUpload() {
+  const upload = useMutation(orpc.settings.uploadToTurso.mutationOptions());
+
+  return {
+    pending: upload.isPending,
+    uploaded: upload.data,
+    failure: upload.isError
+      ? toStudyError(upload.error).kind === 'auth'
+        ? ('StorageTursoUploadRejected' as const)
+        : ('StorageTursoUploadFailed' as const)
+      : undefined,
+    upload: () => upload.mutate({})
+  };
+}

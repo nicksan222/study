@@ -1,5 +1,10 @@
 import { catalogs } from '@study/localization';
-import { readDatabaseImage, spawnScopedProcess, testPolicy } from '@study/server/testing/support';
+import {
+  createFakeTurso,
+  readDatabaseImage,
+  spawnScopedProcess,
+  testPolicy
+} from '@study/server/testing/support';
 import type { Page } from 'playwright';
 import { preview } from 'vite-plus';
 
@@ -258,32 +263,21 @@ test('the worker build exports the library as a SQLite file holding its data', a
   expect(library.projects).toContain('Exported sentinel');
 });
 
-/** A Turso endpoint on another origin that accepts one token and answers the CORS preflight. */
-function serveFakeTurso(resources: BrowserFixtures['resources'], token: string) {
-  const cors = {
-    'access-control-allow-origin': '*',
-    'access-control-allow-headers': 'authorization, content-type',
-    'access-control-allow-methods': 'POST'
-  };
-  const requests: string[] = [];
+/** A Turso endpoint on another origin that stores uploads and answers the CORS preflight. */
+async function serveFakeTurso(resources: BrowserFixtures['resources'], token: string) {
+  const turso = await createFakeTurso(token);
   const fake = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch(request) {
-      requests.push(`${request.method} ${new URL(request.url).pathname}`);
-
-      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-
-      if (request.headers.get('authorization') !== `Bearer ${token}`)
-        return new Response(null, { status: 401, headers: cors });
-
-      return Response.json({ baton: null, results: [{ type: 'ok' }] }, { headers: cors });
-    }
+    fetch: (request) => turso.handle(request)
   });
 
-  resources.defer(() => fake.stop(true));
+  resources.defer(() => {
+    void fake.stop(true);
+    turso.close();
+  });
 
-  return { origin: fake.url.origin, requests };
+  return Object.assign(turso, { origin: fake.url.origin });
 }
 
 test('the worker build connects a Turso database from its cross-origin isolated page', async ({
@@ -292,7 +286,7 @@ test('the worker build connects a Turso database from its cross-origin isolated 
   expect
 }, info) => {
   const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
-  const turso = serveFakeTurso(resources, 'fixture-turso-token');
+  const turso = await serveFakeTurso(resources, 'fixture-turso-token');
 
   await page.goto(url);
   const step = page.getByRole('dialog', { name: copy.StorageChoiceTitle, exact: true });
@@ -311,13 +305,29 @@ test('the worker build connects a Turso database from its cross-origin isolated 
     .getByRole('button', { name: copy.OnboardingSkip, exact: true })
     .click();
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-  expect(turso.requests).toContain('POST /v2/pipeline');
+  expect(turso.pipelines).toBe(1);
   const location = (await openDataSettings(page)).getByRole('group', {
     name: copy.StorageModeTitle
   });
 
   await expect(location).toContainText(`${copy.StorageTurso} · ${new URL(turso.origin).host}`);
-  await expect(location).toContainText(copy.StorageTursoSyncPending);
+  await expect(location).toContainText(copy.StorageTursoUploadHelp);
+  await page
+    .getByRole('group', { name: copy.StorageTursoUploadTitle, exact: true })
+    .getByRole('button', { name: copy.StorageTursoUploadNow, exact: true })
+    .click();
+  await expect(
+    page.getByText(new RegExp(copy.StorageTursoUploaded.replace('{time}', '.+')))
+  ).toBeVisible();
+  const { image, sha256, chunks, storedChunks } = turso.snapshot() ?? {};
+  const bytes = image ?? new Uint8Array();
+
+  expect(storedChunks).toBe(Number(chunks));
+  expect(sha256).toBe(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).toHex());
+  expect(new TextDecoder().decode(bytes)).not.toContain('fixture-turso-token');
+  const library = await readDatabaseImage(bytes);
+
+  expect(library.integrity).toEqual(['ok']);
 });
 
 /** Expects `kept` among the subjects and `replaced` gone. */

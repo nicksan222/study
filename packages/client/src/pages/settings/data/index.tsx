@@ -1,7 +1,7 @@
 import { ArchiveIcon, DownloadIcon, RefreshIcon, DeleteIcon, UploadIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
 import { MAX_BACKUP_BYTES, MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/server/api';
-import type { BackupId, RestorePreview, RestoreStatus } from '@study/server/api';
+import type { BackupId, RestorePreview, RestoreStatus, TursoUpload } from '@study/server/api';
 import {
   Button,
   DangerDialog,
@@ -19,7 +19,7 @@ import { useRef, useState } from 'react';
 import { client } from '#client/lib/api/index.ts';
 import { hostCapabilities } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useStorageMode } from '#client/lib/storage-mode.queries.ts';
+import { useStorageMode, useTursoUpload } from '#client/lib/storage-mode.queries.ts';
 
 import { useDataSettings } from './data-owner.queries';
 
@@ -69,16 +69,7 @@ function LibraryLocation() {
   const { t } = useI18n();
   const storage = useStorageMode().data;
 
-  if (storage?.mode === 'turso')
-    return (
-      <Settings.Group>
-        <Settings.Row title={t('StorageModeTitle')} description={t('StorageTursoSyncPending')}>
-          <span>
-            {t('StorageTurso')} · {new URL(storage.url).host}
-          </span>
-        </Settings.Row>
-      </Settings.Group>
-    );
+  if (storage?.mode === 'turso') return <TursoLocation {...storage} />;
 
   return (
     <Settings.Group>
@@ -86,6 +77,47 @@ function LibraryLocation() {
         {storage?.mode === 'local' && <span>{t('StorageLocal')}</span>}
       </Settings.Row>
     </Settings.Group>
+  );
+}
+
+/** The connected Turso database and the manual upload that replaces its copy of the library. */
+function TursoLocation({ url, lastUpload }: { url: string; lastUpload?: TursoUpload }) {
+  const { t, date } = useI18n();
+  const turso = useTursoUpload();
+  const last = turso.uploaded ?? lastUpload;
+
+  return (
+    <>
+      <Settings.Group>
+        <Settings.Row title={t('StorageModeTitle')} description={t('StorageTursoUploadHelp')}>
+          <span>
+            {t('StorageTurso')} · {new URL(url).host}
+          </span>
+        </Settings.Row>
+        <Settings.Row
+          title={t('StorageTursoUploadTitle')}
+          description={t('StorageTursoUploadDescription')}
+        >
+          <Button
+            variant="outline"
+            aria-disabled={turso.pending}
+            aria-busy={turso.pending}
+            onClick={() => {
+              if (!turso.pending) turso.upload();
+            }}
+          >
+            <UploadIcon size={14} aria-hidden="true" />
+            {t('StorageTursoUploadNow')}
+          </Button>
+        </Settings.Row>
+      </Settings.Group>
+      {last && (
+        <Settings.Feedback role="status">
+          {t('StorageTursoUploaded', { time: date(last.uploadedAtMs / 1000) })}
+        </Settings.Feedback>
+      )}
+      {turso.failure && <ErrorState title={t('ErrorStateTitle')} description={t(turso.failure)} />}
+    </>
   );
 }
 

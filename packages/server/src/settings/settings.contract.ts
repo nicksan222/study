@@ -18,7 +18,7 @@ import {
 } from './entities/model-update.entity.ts';
 import { quizSettingsSchema } from './entities/quiz-settings.entity.ts';
 import { reviewSettingsSchema } from './entities/review-settings.entity.ts';
-import { storageSettingsSchema } from './entities/storage-settings.entity.ts';
+import { storageSettingsSchema, tursoUploadSchema } from './entities/storage-settings.entity.ts';
 import { usageReportSchema } from './entities/usage-report.entity.ts';
 import { voiceSettingsSchema } from './entities/voice-settings.entity.ts';
 import { workspacePreferencesSchema } from './entities/workspace-preferences.entity.ts';
@@ -61,5 +61,6 @@ export const settingsContract = {
   saveReviewSettings: mutation(reviewSettingsSchema, saved, writes),
   storageSettings: query(empty, storageSettingsSchema, reads),
   saveStorageSettings: mutation(saveStorageSettingsSchema, saved, writes),
-  connectTurso: mutation(connectTursoSchema, saved, writes)
+  connectTurso: mutation(connectTursoSchema, saved, writes),
+  uploadToTurso: mutation(empty, tursoUploadSchema, writes)
 };

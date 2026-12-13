@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 
 import { AI_PREFERENCES } from '#core/ai';
 import { ChatGptModule } from '#core/ai/providers/chatgpt/chatgpt.module';
+import { BackupsModule } from '#core/backups/backups.module';
 
 import { AuthAccountModule } from '../auth/auth.module.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
@@ -17,7 +18,7 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
 /** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
 @Global()
 @Module({
-  imports: [AuthAccountModule, ChatGptModule, ThemesModule],
+  imports: [AuthAccountModule, BackupsModule, ChatGptModule, ThemesModule],
   controllers: [SettingsController],
   providers: [
     SettingsService,

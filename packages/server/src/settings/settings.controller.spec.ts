@@ -1,6 +1,7 @@
 import type { TestingModule } from '@nestjs/testing';
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { createFakeTurso, readDatabaseImage } from '@study/server/testing/support';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -185,5 +186,110 @@ describe('connecting a Turso database over oRPC', () => {
       mode: 'turso',
       url: 'https://study-org.turso.io'
     });
+  });
+});
+
+describe('uploading the library to a Turso database over oRPC', () => {
+  const token = 'fixture-turso-token';
+  const apiKey = 'fixture-provider-key';
+  const url = 'https://study-org.turso.io';
+  const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+  const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
+
+  /** A connected library with a stored AI credential, large enough to need several chunks. */
+  async function connectedLibrary() {
+    let turso = await createFakeTurso(token);
+    const app = await createTestApp({
+      fetch: (input, init) => turso.handle(new Request(input, init))
+    });
+
+    await app.client.settings.connectTurso({ url, token });
+    await app.client.auth.saveApiKey({ provider: 'groq', apiKey });
+    app
+      .get(DatabaseService)
+      .transaction([], (tx) =>
+        tx.orm.run(
+          sql`INSERT INTO preferences (scope, key, value) VALUES ('padding', 'fill', json_quote(hex(randomblob(400000))))`
+        )
+      );
+
+    return {
+      app,
+      get turso() {
+        return turso;
+      },
+      replaceRemote: (next: typeof turso) => (turso = next),
+      [Symbol.asyncDispose]: () => app.close()
+    };
+  }
+
+  test('uploads the sanitized library in several chunks and records the upload', async () => {
+    await using library = await connectedLibrary();
+    const { client } = library.app;
+    const exported = await client.system.exportLibrary({});
+    const upload = await client.settings.uploadToTurso({});
+    const remote = library.turso.snapshot();
+
+    expect(remote).toMatchObject({ revision: upload.revision, bytes: BigInt(exported.length) });
+    expect(Number(remote?.chunks)).toBeGreaterThan(1);
+    expect(library.turso.pipelines).toBeGreaterThan(Number(remote?.chunks) + 1);
+    expect(remote?.sha256).toBe(sha256(exported));
+    expect(sha256(remote!.image)).toBe(sha256(exported));
+    expect(remote?.storedChunks).toBe(Number(remote?.chunks));
+    expect(text(remote!.image)).not.toContain(token);
+    expect(text(remote!.image)).not.toContain(apiKey);
+    expect((await readDatabaseImage(remote!.image)).integrity).toEqual(['ok']);
+    expect(await client.settings.storageSettings({})).toStrictEqual({
+      mode: 'turso',
+      url,
+      lastUpload: upload
+    });
+  });
+
+  test('an interrupted upload keeps the previous complete snapshot', async () => {
+    await using library = await connectedLibrary();
+    const { client } = library.app;
+    const first = await client.settings.uploadToTurso({});
+    const before = library.turso.snapshot();
+
+    // The tables and the first chunk arrive, then the connection drops.
+    library.turso.failFrom(library.turso.pipelines + 3);
+    await expect(client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'transient' });
+
+    const after = library.turso.snapshot();
+
+    expect(after?.revision).toBe(first.revision);
+    expect(sha256(after!.image)).toBe(before?.sha256);
+    expect(await client.settings.storageSettings({})).toMatchObject({ lastUpload: first });
+
+    library.turso.failFrom(Infinity);
+    const second = await client.settings.uploadToTurso({});
+    const current = library.turso.snapshot();
+
+    expect(current?.revision).toBe(second.revision);
+    expect(current?.storedChunks).toBe(Number(current?.chunks));
+    expect(sha256(current!.image)).toBe(current?.sha256);
+  });
+
+  test('a rejected token fails as auth without naming the token', async () => {
+    await using library = await connectedLibrary();
+
+    library.replaceRemote(await createFakeTurso('rotated-token'));
+    const failure = await library.app.client.settings.uploadToTurso({}).catch((error) => error);
+
+    expect(failure).toMatchObject({ kind: 'auth' });
+    expect(JSON.stringify(failure)).not.toContain(token);
+    expect(library.turso.snapshot()).toBeUndefined();
+    expect(await library.app.client.settings.storageSettings({})).not.toHaveProperty('lastUpload');
+  });
+
+  test('a library without a connected database cannot upload', async () => {
+    await using app = await createTestApp({
+      fetch: () => Promise.reject(new Error('no request expected'))
+    });
+
+    await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
+    await app.client.settings.saveStorageSettings({ mode: 'local' });
+    await expect(app.client.settings.uploadToTurso({})).rejects.toMatchObject({ kind: 'config' });
   });
 });

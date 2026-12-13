@@ -794,7 +794,7 @@ export const italian = Object.freeze({
     'Salvata solo in questo browser e disponibile anche offline. Cancellare i dati di questo sito la elimina: esporta un file della libreria per conservarne una copia.',
   StorageTurso: 'Sincronizza con Turso',
   StorageTursoHelp:
-    'Collega il tuo database Turso. La libreria resta su questo dispositivo finché la sincronizzazione non arriverà con un aggiornamento.',
+    'Collega il tuo database Turso. La libreria resta su questo dispositivo e puoi caricarne una copia nel database dalle Impostazioni.',
   StorageTursoUrl: 'URL del database',
   StorageTursoToken: 'Token di autenticazione',
   StorageTursoInvalid:
@@ -803,8 +803,17 @@ export const italian = Object.freeze({
     'Turso ha rifiutato questo token. Crea un nuovo token per questo database e riprova.',
   StorageTursoUnreachable:
     'Impossibile raggiungere il database. Controlla l’URL e la connessione, poi riprova.',
-  StorageTursoSyncPending:
-    'La sincronizzazione non è ancora disponibile, quindi la libreria resta solo su questo dispositivo.',
+  StorageTursoUploadHelp:
+    'La libreria si trova su questo dispositivo. Per ora i caricamenti sono manuali; l’apertura su un altro dispositivo arriverà con un aggiornamento.',
+  StorageTursoUploadTitle: 'Carica su Turso',
+  StorageTursoUploadDescription:
+    'Invia una copia di questa libreria al database, sostituendo il caricamento precedente. Le credenziali dell’account sono escluse.',
+  StorageTursoUploadNow: 'Carica ora',
+  StorageTursoUploaded: 'Ultimo caricamento: {time}',
+  StorageTursoUploadRejected:
+    'Turso ha rifiutato il token salvato. Crea un nuovo token per questo database per continuare a caricare.',
+  StorageTursoUploadFailed:
+    'Il caricamento non è stato completato e quelli precedenti restano invariati. Controlla la connessione e riprova.',
   StorageChoiceFailed: 'Non è stato possibile salvare la scelta. Riprova.',
   StorageModeTitle: 'Posizione della libreria',
   DataExportTitle: 'File della libreria',
