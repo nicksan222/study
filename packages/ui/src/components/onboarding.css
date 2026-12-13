@@ -143,6 +143,25 @@
 .ui-onboarding-visual .settings-choice {
   padding: 0.75rem;
 }
+.ui-onboarding-visual .settings-choice-copy {
+  display: grid;
+  gap: 0.125rem;
+  text-align: start;
+}
+.ui-onboarding-visual .settings-choice-label {
+  color: var(--contrast-foreground);
+}
+.ui-onboarding-visual .settings-choice-description {
+  font-weight: 400;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.ui-onboarding-visual .settings-choice:disabled {
+  background: var(--settings-card-surface);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .ui-onboarding-visual .settings-section {
   margin: 0;
 }
