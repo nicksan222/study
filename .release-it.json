@@ -4,13 +4,16 @@
     "commit": false,
     "getLatestTagFromAllRefs": true,
     "tagName": "v${version}",
-    "tagAnnotation": "Study ${version}",
+    "tag": false,
     "requireBranch": false,
     "requireUpstream": false,
     "push": false
   },
   "hooks": {
-    "before:github:release": "git push origin refs/tags/${tagName}"
+    "before:github:release": [
+      "git tag --annotate --message 'Study ${version}' ${tagName} $STUDY_RELEASE_COMMIT",
+      "git push origin refs/tags/${tagName}"
+    ]
   },
   "npm": false,
   "github": {

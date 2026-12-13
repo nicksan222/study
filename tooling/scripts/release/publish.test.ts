@@ -1,19 +1,15 @@
 import { test } from '@study/tooling/testing/unit';
-import type { UnitAssert } from '@study/tooling/testing/unit';
 
-import { missingPlatforms, platforms } from './publish';
+import { verifyDraft } from './publish';
 
-test('the updater feed must list every released platform', ({ assert: assertions }) => {
-  const assert: UnitAssert = assertions;
-  const entry = { signature: 'sig', url: 'https://example.com/study' };
+test('publication refuses a published release, a reused draft or a moved tag', ({ expect }) => {
+  const tag = 'v1.2.3';
+  const draft = { draft: true, tag_name: tag };
 
-  assert.deepEqual(
-    missingPlatforms({ platforms: Object.fromEntries(platforms.map((name) => [name, entry])) }),
-    []
+  verifyDraft(draft, tag, 'checked', 'checked');
+  expect(() => verifyDraft({ ...draft, draft: false }, tag, 'checked', 'checked')).toThrow(
+    'Release draft changed'
   );
-  assert.deepEqual(
-    missingPlatforms({ platforms: { 'linux-x86_64': entry, 'darwin-aarch64': entry } }),
-    ['linux-aarch64', 'windows-x86_64']
-  );
-  assert.deepEqual(missingPlatforms({}), platforms);
+  expect(() => verifyDraft(draft, 'v1.2.4', 'checked', 'checked')).toThrow('Release draft changed');
+  expect(() => verifyDraft(draft, tag, 'other', 'checked')).toThrow('Release tag moved');
 });

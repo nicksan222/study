@@ -1,27 +1,31 @@
-/**
- * Publishes a draft release once every platform build has merged its entry into the
- * updater feed. Build jobs write `latest.json` in parallel, so a late upload can drop
- * another platform.
- *
- * Usage: `bun tooling/scripts/release/publish.ts v1.2.3`
- */
+/** Publish only the validated artifact set produced by release.sh assemble. */
 import { $ } from 'bun';
 
-export const platforms = ['linux-x86_64', 'linux-aarch64', 'darwin-aarch64', 'windows-x86_64'];
+export function verifyDraft(
+  release: { draft: boolean; tag_name: string },
+  tag: string,
+  current: string,
+  commit: string
+): void {
+  if (!release.draft || release.tag_name !== tag) throw new Error('Release draft changed');
 
-export function missingPlatforms(feed: { platforms?: Record<string, unknown> }): string[] {
-  return platforms.filter((platform) => !feed.platforms?.[platform]);
+  if (current !== commit) throw new Error('Release tag moved');
 }
 
 if (import.meta.main) {
-  const tag = Bun.argv[2];
+  const {
+    STUDY_RELEASE_TAG: tag,
+    STUDY_RELEASE_COMMIT: commit,
+    STUDY_RELEASE_DRAFT: id,
+    GITHUB_REPOSITORY: repo
+  } = Bun.env;
 
-  if (!tag) throw new Error('Pass the release tag, for example v1.2.3');
+  if (!tag || !commit || !id || !repo) throw new Error('Missing release identity');
 
-  const feed = await $`gh release download ${tag} --pattern latest.json --output -`.json();
-  const missing = missingPlatforms(feed);
+  const endpoint = `repos/${repo}/releases/${id}`;
+  const current = (await $`gh api repos/${repo}/commits/${tag} --jq .sha`.text()).trim();
 
-  if (missing.length) throw new Error(`latest.json is missing ${missing.join(', ')}`);
-
-  await $`gh release edit ${tag} --draft=false --latest`;
+  verifyDraft(await $`gh api ${endpoint}`.json(), tag, current, commit);
+  await $`gh release upload ${tag} target/release-output/* --clobber`;
+  await $`gh api --method PATCH ${endpoint} -F draft=false -f make_latest=legacy`.quiet();
 }
