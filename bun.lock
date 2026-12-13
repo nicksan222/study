@@ -126,6 +126,7 @@
       "devDependencies": {
         "@nestjs/cli": "12.0.15",
         "@nestjs/testing": "12.6.3",
+        "@noble/hashes": "2.5.0",
         "@types/yauzl": "3.4.0",
         "drizzle-kit": "1.0.0-rc.5",
         "drizzle-seed": "1.0.0-rc.5",
@@ -449,6 +450,8 @@
     "@nestjs/testing": ["@nestjs/testing@12.6.3", "", { "dependencies": { "tslib": "2.9.1" }, "peerDependencies": { "@nestjs/common": "^12.0.0", "@nestjs/core": "^12.0.0", "@nestjs/microservices": "^12.0.0", "@nestjs/platform-express": "^12.0.0" }, "optionalPeers": ["@nestjs/microservices", "@nestjs/platform-express"] }, "sha512-nOdXJDZCoR7aH/3tBvuNS4VGPIAAIz5khNeQXHOLO6RBrvEg+wfx9fNyVZDog7UNtgWl1rb/CybyNvkaLpVeeA=="],
 
     "@nestjs/workflows": ["@nestjs/workflows@1.0.0", "", { "dependencies": { "@nestjs/store-kit": "^0.1.0" }, "peerDependencies": { "@nestjs/common": "^11.0.0 || ^12.0.0", "@nestjs/core": "^11.0.0 || ^12.0.0", "@nestjs/cqrs": "^11.0.0 || ^12.0.0", "reflect-metadata": "^0.1.13 || ^0.2.0", "rxjs": "^7.1.0" }, "optionalPeers": ["@nestjs/cqrs"], "bin": { "nest-workflows": "dist/cli.js" } }, "sha512-CGxc9WAl2B8go8w02vaSEfeuWdqFmwRJbuSo/lJyH2lafs59Akj7r9j3MFaXKIec08FF8czR3rsElVGGxeJo4Q=="],
+
+    "@noble/hashes": ["@noble/hashes@2.5.0", "", {}, "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA=="],
 
     "@nodable/entities": ["@nodable/entities@3.1.0", "", {}, "sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ=="],
 
