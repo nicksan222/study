@@ -54,10 +54,13 @@ function failureKind(error: unknown): ErrorKind {
   emits: ['SourceProcessingRequested', 'PagePublished']
 })
 @Workflow('integrations.import')
-export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, IntegrationImport> {
+export class IntegrationImportWorkflow implements WorkflowRunner<
+  OutboxInput,
+  IntegrationImport['id']
+> {
   constructor(private readonly integrations: IntegrationsService) {}
 
-  async run(ctx: WorkflowContext, input: OutboxInput): Promise<IntegrationImport> {
+  async run(ctx: WorkflowContext, input: OutboxInput): Promise<IntegrationImport['id']> {
     const event = eventOf(input) as OutboxEventOf<'IntegrationImportRequested'>;
     const attempt = { id: event.importId, attempt: event.attempt };
     let key: string | undefined;
@@ -79,7 +82,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         this.integrations.reserveImport({ ...attempt, owner })
       );
 
-      if (!pending) return this.integrations.import(attempt);
+      if (!pending) return attempt.id;
 
       for (const item of pending) {
         key = item;
@@ -88,7 +91,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
           this.integrations.publishImportItem({ ...publication, owner })
         );
 
-        if (!published) return this.integrations.import(attempt);
+        if (!published) return attempt.id;
 
         key = undefined;
       }
@@ -97,7 +100,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         this.integrations.settleImport({ ...attempt, errorKind: null, owner })
       );
 
-      return this.integrations.import(attempt);
+      return attempt.id;
     } catch (error) {
       const errorKind = failureKind(error);
       const failedKey = key;
