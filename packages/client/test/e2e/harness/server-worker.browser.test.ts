@@ -122,6 +122,51 @@ async function expectSubject(
   await page.keyboard.press('Escape');
 }
 
+/**
+ * Loads every font face the page's stylesheets declare and compares the files they name with the
+ * service worker's cache. A face loads its first source, so the later ones are fallbacks.
+ */
+async function readFontCache(page: Page) {
+  return page.evaluate(async () => {
+    const faces = [...document.fonts];
+    const failed = await Promise.all(
+      faces.map((face) =>
+        face.load().then(
+          () => '',
+          () => face.family
+        )
+      )
+    );
+    const sources: string[][] = [];
+
+    for (const sheet of document.styleSheets)
+      for (const rule of sheet.cssRules)
+        if (rule instanceof CSSFontFaceRule)
+          sources.push(
+            [...rule.style.getPropertyValue('src').matchAll(/url\("?([^")]+)"?\)/g)].map(
+              ([, url = '']) => new URL(url, sheet.href ?? location.href).href
+            )
+          );
+
+    const cached = new Set<string>();
+
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys()) cached.add(request.url);
+
+    return {
+      families: faces.map((face) => face.family),
+      failed: failed.filter(Boolean),
+      // An inlined source needs no file.
+      uncached: sources.flatMap(([first = '']) =>
+        first.startsWith('data:') || cached.has(first) ? [] : [first]
+      ),
+      cachedFallbacks: sources.flatMap(([, ...fallbacks]) =>
+        fallbacks.filter((url) => cached.has(url))
+      )
+    };
+  });
+}
+
 test('the web client runs on the server worker and keeps its data across a reload', async ({
   page,
   resources,
@@ -202,6 +247,13 @@ test('the worker build installs and boots isolated from its cache with the netwo
   await expectSubject(page, 'Offline sentinel', expect);
   await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+
+  const fonts = await readFontCache(page);
+
+  expect(fonts.families).toContain('KaTeX_Main');
+  expect(fonts.failed).toEqual([]);
+  expect(fonts.uncached).toEqual([]);
+  expect(fonts.cachedFallbacks).toEqual([]);
 });
 
 test('a second tab waits while another tab holds the database, then takes it over', async ({

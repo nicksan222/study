@@ -77,6 +77,23 @@ async function buildServiceWorker(outDir: string): Promise<void> {
 }
 
 /**
+ * KaTeX's `@font-face` rules list woff2 before woff and ttf fallbacks. Every browser and webview
+ * Study runs in supports woff2 and loads only the first format it supports, so the build drops
+ * the fallbacks instead of emitting, and precaching, files no page requests.
+ */
+function katexWoff2Only(): Plugin {
+  return {
+    name: 'study-katex-woff2-only',
+    // Before Vite's CSS plugin, which emits every file a stylesheet names.
+    enforce: 'pre',
+    transform: (code, id) =>
+      id.endsWith('/katex/dist/katex.min.css')
+        ? code.replaceAll(/,url\([^)]+\) format\("(?:woff|truetype)"\)/g, '')
+        : undefined
+  };
+}
+
+/**
  * `--mode worker` runs the server in a browser Web Worker: pages are cross-origin isolated and a
  * build writes the server's worker bundle beside the client, with a web app manifest and a
  * service worker that keeps the build available offline.
@@ -147,6 +164,7 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
+    katexWoff2Only(),
     serverWorker(),
     viteStaticCopy({
       targets: [
