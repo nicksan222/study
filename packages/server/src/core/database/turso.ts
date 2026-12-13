@@ -140,7 +140,7 @@ export class Turso implements SqliteStrategy {
       async sync(remote: Destination) {
         if (rejectedPull) throw rejectedPull;
 
-        await session.run(remote, orm, validatePull);
+        return session.run(remote, orm, validatePull);
       }
     };
   }
