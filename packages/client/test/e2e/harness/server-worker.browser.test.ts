@@ -110,6 +110,51 @@ async function expectSubject(
   await page.keyboard.press('Escape');
 }
 
+/**
+ * Loads every font face the page's stylesheets declare and compares the files they name with the
+ * service worker's cache. A face loads its first source, so the later ones are fallbacks.
+ */
+async function readFontCache(page: Page) {
+  return page.evaluate(async () => {
+    const faces = [...document.fonts];
+    const failed = await Promise.all(
+      faces.map((face) =>
+        face.load().then(
+          () => '',
+          () => face.family
+        )
+      )
+    );
+    const sources: string[][] = [];
+
+    for (const sheet of document.styleSheets)
+      for (const rule of sheet.cssRules)
+        if (rule instanceof CSSFontFaceRule)
+          sources.push(
+            [...rule.style.getPropertyValue('src').matchAll(/url\("?([^")]+)"?\)/g)].map(
+              ([, url = '']) => new URL(url, sheet.href ?? location.href).href
+            )
+          );
+
+    const cached = new Set<string>();
+
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys()) cached.add(request.url);
+
+    return {
+      families: faces.map((face) => face.family),
+      failed: failed.filter(Boolean),
+      // An inlined source needs no file.
+      uncached: sources.flatMap(([first = '']) =>
+        first.startsWith('data:') || cached.has(first) ? [] : [first]
+      ),
+      cachedFallbacks: sources.flatMap(([, ...fallbacks]) =>
+        fallbacks.filter((url) => cached.has(url))
+      )
+    };
+  });
+}
+
 test('the web client runs on the server worker and keeps its data across a reload', async ({
   page,
   resources,
@@ -150,6 +195,133 @@ test('retry reloads a failed server worker and boots a new one', async ({
 
   await welcome.waitFor();
   await expect(welcome).toHaveAccessibleName(copy.OnboardingWelcomeTitle);
+});
+
+test('the worker build installs and boots isolated from its cache with the network off', async ({
+  context,
+  page,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+
+  await page.goto(url);
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', /manifest/);
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    const parsed = await (await fetch(link.href)).json();
+    const icons = await Promise.all(
+      parsed.icons.map(async ({ src }: { src: string }) => {
+        const response = await fetch(new URL(src, link.href));
+
+        return response.ok && response.headers.get('content-type');
+      })
+    );
+
+    return { ...parsed, icons };
+  });
+
+  expect(manifest).toMatchObject({
+    name: 'Study',
+    short_name: 'Study',
+    start_url: expect.any(String),
+    scope: expect.any(String),
+    display: 'standalone',
+    theme_color: expect.stringMatching(/^#/),
+    background_color: expect.stringMatching(/^#/)
+  });
+  expect(manifest.icons).toContain('image/png');
+  expect(manifest.icons).not.toContain(false);
+
+  await onboard(page, 'Offline sentinel');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The service worker controls the page once it has installed, which precaches the shell.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        if (navigator.serviceWorker.controller) resolve();
+        else navigator.serviceWorker.addEventListener('controllerchange', () => resolve());
+      })
+  );
+
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+
+  // The query manager receives the offline event before this local mutation.
+  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
+
+  await sidebar.getByRole('button', { name: copy.NewProject }).click();
+  const create = page.getByRole('dialog', { name: copy.NewProject });
+
+  await create.getByRole('textbox', { name: copy.ProjectName }).fill('Created offline');
+  await create.getByRole('button', { name: copy.CreateProject, exact: true }).click();
+  await expect(create).toHaveCount(0);
+  await expect(sidebar.getByRole('combobox', { name: 'Created offline' })).toBeVisible();
+  await page.goto(url);
+  await expectSubject(page, 'Created offline', expect);
+  await expectSubject(page, 'Offline sentinel', expect);
+  await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toHaveCount(0);
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+
+  const fonts = await readFontCache(page);
+
+  expect(fonts.families).toContain('KaTeX_Main');
+  expect(fonts.failed).toEqual([]);
+  expect(fonts.uncached).toEqual([]);
+  expect(fonts.cachedFallbacks).toEqual([]);
+});
+
+test('installing a second service worker scope preserves the first offline shell', async ({
+  context,
+  page,
+  expect
+}) => {
+  const entrypoint = Bun.fileURLToPath(new URL('../../../src/service-worker.ts', import.meta.url));
+  const scopes = ['stable', 'preview'];
+  const workers = new Map<string, Bun.BuildArtifact>(
+    await Promise.all(
+      scopes.map(async (version) => {
+        const { outputs } = await Bun.build({
+          entrypoints: [entrypoint],
+          target: 'browser',
+          define: { STUDY_SHELL: JSON.stringify({ version, files: ['./'] }) }
+        });
+
+        return [`/${version}/sw.js`, outputs[0]!] as const;
+      })
+    )
+  );
+  await using web = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(request) {
+      const { pathname } = new URL(request.url);
+      const worker = workers.get(pathname);
+
+      if (worker) return new Response(worker);
+
+      return new Response(pathname, { headers: { 'content-type': 'text/html' } });
+    }
+  });
+
+  for (const scope of scopes) {
+    await page.goto(new URL(`${scope}/`, web.url).href);
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('sw.js');
+
+      if (!navigator.serviceWorker.controller)
+        await new Promise<void>((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), {
+            once: true
+          });
+        });
+    });
+  }
+
+  await context.setOffline(true);
+  await page.goto(new URL('stable/', web.url).href);
+  await expect(page.locator('body')).toHaveText('/stable/');
 });
 
 test('a second tab waits while another tab holds the database, then takes it over', async ({
