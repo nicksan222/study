@@ -23,7 +23,7 @@ type Workflow = {
         'working-directory'?: string;
         if?: string;
         uses?: string;
-        with?: Record<string, string>;
+        with?: Record<string, unknown>;
       }[];
     }
   >;
