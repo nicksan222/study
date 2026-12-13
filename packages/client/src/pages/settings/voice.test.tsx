@@ -1,10 +1,27 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { vi, test } from 'vite-plus/test';
+import { onTestFinished, vi, test } from 'vite-plus/test';
 
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import { readyVoiceStatus } from '#client/test/page-values.ts';
 
 import { VoiceSettings } from './voice';
+
+test('explains unavailable voice settings without calling the server', async ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const read = vi.fn(async () => ({}));
+  const fixture = rpcTestTransport(read);
+
+  render(<VoiceSettings />, { wrapper: fixture.wrapper });
+  expect(screen.getByRole('heading', { name: 'Voice' })).toBeVisible();
+  expect(
+    screen.getByText('Dictation isn’t available in this version of the web app yet.')
+  ).toBeVisible();
+  await act(() => fixture.queryClient.refetchQueries());
+  expect(read).not.toHaveBeenCalled();
+});
 
 test('recovers from a failed preferences read and retries only the failed edit', async ({
   expect

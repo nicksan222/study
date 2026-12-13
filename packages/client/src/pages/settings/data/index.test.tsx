@@ -110,6 +110,14 @@ function supply({ vi }: Pick<ClientTestContext, 'vi'>, value: ReturnType<typeof 
 
 test.beforeEach(() => vi.clearAllMocks());
 
+test('explains unavailable backups without reading backup state', ({ expect }) => {
+  vi.stubEnv('MODE', 'worker');
+  render(<DataSettings />);
+  expect(screen.getByRole('heading', { name: 'DataSettingsTitle' })).toBeVisible();
+  expect(screen.getByText('DataBackupsUnavailable')).toBeVisible();
+  expect(backupQueries.useDataSettings).not.toHaveBeenCalled();
+});
+
 test('shows complete scopes and requires deliberate acceptance of the exact reviewed backup', ({
   expect
 }) => {

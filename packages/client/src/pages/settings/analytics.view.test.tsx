@@ -57,7 +57,14 @@ function setup(
 }
 
 test('searches continuation context and exports the entire snapshot', async ({ expect }) => {
-  vi.mocked(host.hostCapabilities).mockReturnValue({ updates: true, diagnostics: true });
+  vi.mocked(host.hostCapabilities).mockReturnValue({
+    updates: true,
+    diagnostics: true,
+    accountSignIn: true,
+    speech: true,
+    backups: true,
+    documentImports: true
+  });
   vi.mocked(host.diagnosticLog).mockResolvedValue(snapshot);
   const cleanup = setup({ render });
 
@@ -86,7 +93,14 @@ test('searches continuation context and exports the entire snapshot', async ({ e
 });
 
 test.for(['english', 'italian'] as const)('shows browser fallback in %s', (locale, { expect }) => {
-  vi.mocked(host.hostCapabilities).mockReturnValue({ updates: false, diagnostics: false });
+  vi.mocked(host.hostCapabilities).mockReturnValue({
+    updates: false,
+    diagnostics: false,
+    accountSignIn: true,
+    speech: true,
+    backups: true,
+    documentImports: true
+  });
   vi.mocked(host.diagnosticLog).mockClear();
   const cleanup = setup({ render }, locale);
 
@@ -99,7 +113,14 @@ test.for(['english', 'italian'] as const)('shows browser fallback in %s', (local
 });
 
 test('shows loading, error and recovers to empty on refresh', async ({ expect }) => {
-  vi.mocked(host.hostCapabilities).mockReturnValue({ updates: true, diagnostics: true });
+  vi.mocked(host.hostCapabilities).mockReturnValue({
+    updates: true,
+    diagnostics: true,
+    accountSignIn: true,
+    speech: true,
+    backups: true,
+    documentImports: true
+  });
   let reject!: (reason: Error) => void;
 
   vi.mocked(host.diagnosticLog)

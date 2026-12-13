@@ -9,6 +9,7 @@ export const english = Object.freeze({
   VoiceFinishingBacklog: 'Recording stopped. Finishing the remaining audio…',
   VoiceCancel: 'Cancel dictation',
   VoiceUnavailable: 'Dictation requires microphone access on localhost or HTTPS',
+  VoiceSpeechUnavailable: 'Dictation isn’t available in this version of the web app yet.',
   VoiceCaptureFailed: 'Recording stopped or could not start. Check the microphone and try again.',
   VoiceNoSpeech: 'No speech detected. Try recording again.',
   VoiceRecoveryOptions: 'Dictation recovery options',
@@ -759,6 +760,7 @@ export const english = Object.freeze({
   DataSettingsTitle: 'Data & backups',
   DataSettingsDescription:
     'Keep a local backup of your study material. Download a copy to store it somewhere safe.',
+  DataBackupsUnavailable: 'Backups aren’t available in this version of the web app yet.',
   DataCreate: 'Create backup',
   DataImport: 'Import backup file',
   DataDownload: 'Download',
@@ -1190,6 +1192,8 @@ export const english = Object.freeze({
   MaterialExtractionRetained: 'An earlier extraction is available in version history.',
   MaterialExtractionLoading: 'Checking extraction status…',
   MaterialExtractionNoDecoder: 'Extraction is unavailable for this file type.',
+  MaterialExtractionWebUnsupported:
+    'This file type can’t be read in this version of the web app yet. The original file is kept.',
   MaterialExtractionIdle: 'No extraction requested',
   MaterialExtractionQueued: 'Queued for extraction',
   MaterialExtractionRunning: 'Extracting',
@@ -1295,6 +1299,7 @@ export const english = Object.freeze({
   AiSettingsSignOut: 'Sign out',
   AiSettingsSignInLocalOnly:
     'Open Study through a forwarded local HTTP port, or use the desktop app, then sign in again.',
+  AiSettingsSignInUnavailable: 'Sign-in isn’t available in this version of the web app yet.',
   AiSettingsOpenSignIn: 'Open sign-in',
   AiSettingsCancelSignIn: 'Cancel sign-in',
   AiSettingsWaiting: 'Waiting for sign-in.',

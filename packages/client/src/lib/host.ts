@@ -45,11 +45,23 @@ export function prepareSignInBrowser(): SignInBrowser {
   };
 }
 
-/** Existing native capabilities; browser development uses the same RPC application. */
+/**
+ * What this runtime can do. Native capabilities need Tauri. The in-browser server worker
+ * lacks the HTTP server that receives a provider's sign-in redirect, and the file system and
+ * processes that speech models and backups need.
+ */
 export function hostCapabilities() {
   const native = isTauri();
+  const server = import.meta.env.MODE !== 'worker';
 
-  return { updates: native, diagnostics: native };
+  return {
+    updates: native,
+    diagnostics: native,
+    accountSignIn: server,
+    speech: server,
+    backups: server,
+    documentImports: server
+  };
 }
 
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]']);

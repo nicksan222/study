@@ -2,6 +2,8 @@ import type { StaticMessageKey } from '@study/localization';
 import { isRetryable, sourceCorrectionWorkflow, sourceIngestionWorkflow } from '@study/server/api';
 import type { Execution, ImportCapability, SourceProcessingJob } from '@study/server/api';
 
+import { hostCapabilities } from '#client/lib/host.ts';
+
 type Processing = SourceProcessingJob;
 
 type Capability = ImportCapability;
@@ -114,12 +116,18 @@ function summaryLabel(status: Status, execution?: Execution): StaticMessageKey {
 
   if (status === 'waiting' && wait) return waitLabels[wait];
 
-  if (status === 'unsupported' && !execution) return 'MaterialExtractionNoDecoder';
+  if (status === 'unsupported') return unsupportedLabel(execution);
 
   if (status === 'running' && execution?.workflow === sourceCorrectionWorkflow)
     return 'MaterialCorrectionRunning';
 
   return statusLabels[status];
+}
+
+function unsupportedLabel(execution?: Execution): StaticMessageKey {
+  if (!hostCapabilities().documentImports) return 'MaterialExtractionWebUnsupported';
+
+  return execution ? statusLabels.unsupported : 'MaterialExtractionNoDecoder';
 }
 
 function lastUpdate(status: Status, { execution, processing }: JobInput) {
