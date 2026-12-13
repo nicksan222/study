@@ -168,38 +168,45 @@ test.for(['success', 'failure', 'cancelled', 'skipped', 'missing'])(
   }
 );
 
-test('manual release builds every platform with tauri-action before publishing', async ({
+test('release publication waits for every platform and the packaged macOS WebView', async ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
 
   const release = Bun.YAML.parse(
     await Bun.file(new URL('.github/workflows/release.yml', root)).text()
-  ) as Workflow & { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+  ) as Workflow;
+  const platforms = ['linux_x64', 'linux_arm64', 'macos', 'windows'];
 
-  assert.sameMembers(Object.keys(release.on), ['workflow_dispatch']);
-  assert.sameMembers(Object.keys(release.on.workflow_dispatch.inputs), ['commit', 'version']);
-  assert.notProperty(workflow.jobs, 'release');
-  assert.sameMembers(release.jobs.publish!.needs as string[], ['version', 'build']);
+  assert.sameMembers(release.jobs.publish!.needs as string[], [
+    'version',
+    ...platforms,
+    'macos_webview'
+  ]);
 
-  const build = release.jobs.build!;
+  const webview = release.jobs.macos_webview!;
 
-  assert.equal(build.needs, 'version');
-  assert.sameMembers(
-    build.strategy!.matrix.include!.map((platform) => platform.target),
-    [
-      'x86_64-unknown-linux-gnu',
-      'aarch64-unknown-linux-gnu',
-      'aarch64-apple-darwin',
-      'x86_64-pc-windows-msvc'
-    ]
+  assert.equal(webview.needs, 'macos');
+  assert.equal(webview['runs-on'], 'xcode-27');
+  assert.equal(
+    webview.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name,
+    'bundle-macos-aarch64'
   );
-  const upload = build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+  assert.isTrue(
+    webview.steps!.some((step) =>
+      step.run?.includes('smoke_macos_webview.py target/macos-release/study-macos-aarch64.dmg')
+    )
+  );
 
-  assert.deepInclude(upload!.with!, {
-    releaseDraft: true,
-    assetNamePattern: 'study-[platform]-[arch][ext]'
-  });
+  for (const name of platforms) {
+    const job = release.jobs[name]!;
+
+    assert.equal(job.needs, 'version');
+    assert.equal(job.uses, './.github/workflows/release-platform.yml');
+    assert.isUndefined(job.if);
+
+    assert.isUndefined(job.strategy);
+  }
 });
 
 test('releasing an older commit still increments from the latest repository tag', async ({
@@ -209,4 +216,21 @@ test('releasing an older commit still increments from the latest repository tag'
   const config = await Bun.file(new URL('.release-it.json', root)).json();
 
   assert.isTrue(config.git.getLatestTagFromAllRefs);
+});
+
+test('manual release checks ancestry before executing any selected code', async ({ expect }) => {
+  const { jobs, on } = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/release.yml', root)).text()
+  ) as Workflow & { on: Record<string, unknown> };
+  const [checkout, resolve, gate, setup] = jobs.version!.steps!;
+
+  expect(workflow.jobs).not.toHaveProperty('release');
+  expect(Object.keys(on)).toEqual(['workflow_dispatch']);
+  expect(jobs.version!.if).toBe("github.ref == 'refs/heads/main'");
+  expect(checkout!.with!.ref).toBeUndefined();
+  expect(resolve!.run).toContain('git merge-base --is-ancestor "$commit" HEAD');
+  expect(gate!.with!.ref).toBe('${{ steps.target.outputs.commit }}');
+  expect(setup!.uses).toBe('./.github/actions/setup-javascript');
+  expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
+  expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });
