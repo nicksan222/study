@@ -7,7 +7,7 @@ import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import { DatabaseConnection } from './database-connection.service.ts';
 import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
-import { LiveDatabase } from './live-database.ts';
+import type { LiveDatabase } from './live-database.ts';
 import type { LiveTransaction } from './live-database.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
@@ -78,7 +78,7 @@ export class DatabaseService implements OnModuleInit {
   }
 
   openDevice(): Promise<LiveDatabase> {
-    return LiveDatabase.openDevice(this.connection.db.path, this.connection.driver);
+    return this.connection.openDevice();
   }
 
   async sync(remote: Destination): Promise<void> {

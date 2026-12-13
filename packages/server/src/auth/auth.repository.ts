@@ -1,4 +1,4 @@
-import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
@@ -40,7 +40,7 @@ const transferKey = 'credentials-transferred';
 
 /** The device file is never offered to sync or to the library backup service. */
 @Injectable()
-export class AuthRepository implements OnModuleInit, OnApplicationShutdown {
+export class AuthRepository implements OnModuleInit {
   private device!: LiveDatabase;
 
   constructor(private readonly database: DatabaseService) {}
@@ -48,50 +48,40 @@ export class AuthRepository implements OnModuleInit, OnApplicationShutdown {
   async onModuleInit(): Promise<void> {
     this.device = await this.database.openDevice();
 
-    try {
-      const restore = await this.database.appliedRestoreGeneration();
+    const restore = await this.database.appliedRestoreGeneration();
 
-      await this.database.transaction(['auth'], async (tx) => {
-        const legacy = await tx.orm.select().from(preferences).where(credentialRows).all();
+    await this.database.transaction(['auth'], async (tx) => {
+      const legacy = await tx.orm.select().from(preferences).where(credentialRows).all();
 
-        // Commit locally before deleting the originals. If startup stops between commits,
-        // never re-import a stale account or overwrite a token rotated on this device.
-        await this.device.transaction(async (device) => {
-          const transferred = await this.value(device, transferScope, transferKey);
+      // Commit locally before deleting the originals. If startup stops between commits,
+      // never re-import a stale account or overwrite a token rotated on this device.
+      await this.device.transaction(async (device) => {
+        const transferred = await this.value(device, transferScope, transferKey);
 
-          if (restore) {
-            if (transferred === restore) return;
+        if (restore) {
+          if (transferred === restore) return;
 
-            // Restore requires fresh authorization. Keep the installation's host ID.
-            await device.orm
-              .delete(preferences)
-              .where(
-                or(
-                  eq(preferences.scope, providerScope),
-                  and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey))
-                )
+          // Restore requires fresh authorization. Keep the installation's host ID.
+          await device.orm
+            .delete(preferences)
+            .where(
+              or(
+                eq(preferences.scope, providerScope),
+                and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey))
               )
-              .run();
-          } else {
-            if (transferred) return;
+            )
+            .run();
+        } else {
+          if (transferred) return;
 
-            if (legacy.length) await device.orm.insert(preferences).values(legacy).run();
-          }
+          if (legacy.length) await device.orm.insert(preferences).values(legacy).run();
+        }
 
-          await this.put(device, transferScope, transferKey, restore ?? true);
-        });
-
-        if (legacy.length) await this.deleteCredentials(tx);
+        await this.put(device, transferScope, transferKey, restore ?? true);
       });
-    } catch (error) {
-      await this.device.close();
 
-      throw error;
-    }
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    await this.device?.close();
+      if (legacy.length) await this.deleteCredentials(tx);
+    });
   }
 
   account(): Promise<ChatGptAccount | undefined> {

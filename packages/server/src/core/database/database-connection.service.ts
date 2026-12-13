@@ -12,7 +12,22 @@ import { SqliteStrategy } from './sqlite-strategy.service.ts';
 /** Owns the live connection and its exclusive file lease for one Nest application. */
 @Injectable()
 export class DatabaseConnection implements OnApplicationShutdown {
-  private opened?: { db: LiveDatabase; lease: DatabaseLease };
+  private opened?: { db: LiveDatabase; lease: DatabaseLease; device?: Promise<LiveDatabase> };
+
+  openDevice(): Promise<LiveDatabase> {
+    if (!this.opened) throw new Error('Database connection is unavailable');
+
+    const opened = this.opened;
+
+    return (opened.device ??= LiveDatabase.openDevice(opened.db.path, this.driver).catch(
+      (error: unknown) => {
+        // Only a live handle is reusable. The next caller can retry a failed open.
+        opened.device = undefined;
+
+        throw error;
+      }
+    ));
+  }
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
@@ -52,10 +67,18 @@ export class DatabaseConnection implements OnApplicationShutdown {
 
     if (!opened) return;
 
+    const db: LiveDatabase = opened.db;
+
     this.opened = undefined;
 
     try {
-      await opened.db.close();
+      try {
+        const device = await opened.device;
+
+        if (device) await device.close();
+      } finally {
+        await db.close();
+      }
     } finally {
       await opened.lease.release();
     }
