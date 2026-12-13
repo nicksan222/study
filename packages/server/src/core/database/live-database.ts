@@ -45,8 +45,8 @@ export class LiveDatabase {
     return new LiveDatabase(path, await driver.open(path, 'device'));
   }
 
-  async sync(remote: Destination): Promise<void> {
-    await this.exclusive(() => {
+  sync(remote: Destination): Promise<boolean> {
+    return this.exclusive(() => {
       if (!this.replica.sync)
         throw new Error(
           'Local-only libraries require a full initial upload before synchronization'

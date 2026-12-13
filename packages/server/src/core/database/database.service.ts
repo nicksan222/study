@@ -18,6 +18,8 @@ export type { Transaction } from './database.types.ts';
 /** Domain writes and revisions commit together. Listeners only see committed changes. */
 @Injectable()
 export class DatabaseService implements OnModuleInit {
+  private peerGeneration?: string;
+
   constructor(
     private readonly connection: DatabaseConnection,
     private readonly feed: ChangeFeedService,
@@ -65,12 +67,18 @@ export class DatabaseService implements OnModuleInit {
     return this.connection.db.transaction(async (db) => {
       const value = await work(capability(db, { rolledBackChanges: 0n }, this.revisionRepository));
 
-      return { value, revisions: await this.revisionRepository.read(db) };
+      return { value, revisions: await this.visibleRevisions(db) };
     });
   }
 
   revisions(): Promise<RevisionSnapshot> {
-    return this.connection.db.transaction((tx) => this.revisionRepository.read(tx));
+    return this.connection.db.transaction((tx) => this.visibleRevisions(tx));
+  }
+
+  private async visibleRevisions(tx: LiveTransaction): Promise<RevisionSnapshot> {
+    const snapshot = await this.revisionRepository.read(tx);
+
+    return this.peerGeneration ? { ...snapshot, generation: this.peerGeneration } : snapshot;
   }
 
   appliedRestoreGeneration(): Promise<string | undefined> {
@@ -82,9 +90,12 @@ export class DatabaseService implements OnModuleInit {
   }
 
   async sync(remote: Destination): Promise<void> {
-    await this.connection.db.sync(remote);
-    // Peer writes can arrive with the same revision numbers as our own.
-    await this.rotateRevisionGeneration();
+    if (!(await this.connection.db.sync(remote))) return;
+
+    // Equal counters can hide peer edits. Persisting a rotation here would
+    // cause peers to keep sending each other new generations indefinitely.
+    this.peerGeneration = crypto.randomUUID();
+    this.feed.publish(allDependencies);
   }
 
   /** Notify clients after a change to device-only state outside the library. */

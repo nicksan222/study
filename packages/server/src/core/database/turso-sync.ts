@@ -33,7 +33,7 @@ type Replica = TursoDatabaseSyncDatabase & { $client: Database };
 
 /** Credentials exist only during an explicit sync. A null URL keeps offline opens local. */
 export class TursoSync {
-  private destination?: Destination;
+  private destination?: Destination & { signal: AbortSignal };
   private receivedSuccess = false;
 
   options(path: string) {
@@ -59,25 +59,29 @@ export class TursoSync {
   async run(remote: Destination, db: Replica, afterPull: () => Promise<void>) {
     if (this.destination) throw new Error('Synchronization already active');
 
-    this.destination = remote;
+    this.destination = { ...remote, signal: AbortSignal.timeout(8000) };
 
     try {
       await checkSyncAllowed(db);
       // Publish local edits before a pull can replay the remote history.
       await this.push(db);
 
-      if (await db.$client.pull()) await afterPull();
+      const changed = await db.$client.pull();
+
+      if (changed) await afterPull();
+
+      return changed;
     } finally {
       this.destination = undefined;
     }
   }
 
   private async send(input: Parameters<typeof fetch>[0], init?: RequestInit) {
-    const response = await globalThis.fetch(input, {
+    const response = await (this.destination?.fetch ?? globalThis.fetch)(input, {
       ...init,
       credentials: 'omit',
       redirect: 'error',
-      signal: AbortSignal.timeout(30000)
+      signal: this.destination?.signal
     });
 
     // A later transport error cannot tell us whether this request committed.
