@@ -9,7 +9,7 @@ import { ApiProvider, currentTransport } from '#client/lib/api/index.ts';
 import type { ServerLink } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 
-import type { Locale } from '../lib/i18n';
+import type { Locale, LocaleHint } from '../lib/i18n';
 import { LanguageProvider, useLanguage, useI18n } from '../lib/i18n';
 import { BackupNotifications } from '../pages/settings/data/notifications';
 import { ModelUpdateNotifications } from './model-update-notifications';
@@ -27,7 +27,7 @@ export function Providers({
   transport?: ServerLink;
   locale?: Locale;
   /** Remembers the saved language for screens shown before the database is readable. */
-  localeHint?: Storage;
+  localeHint?: LocaleHint;
   renderApp?: (content: ReactNode) => ReactNode;
 }) {
   return (

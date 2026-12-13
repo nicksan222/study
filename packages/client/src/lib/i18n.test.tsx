@@ -3,7 +3,13 @@ import React from 'react';
 
 import { test } from '#client/test/scenarios.tsx';
 
-import { LanguageProvider, startingLocale, useI18n, useLanguage } from './i18n.tsx';
+import {
+  deviceLocaleHint,
+  LanguageProvider,
+  startingLocale,
+  useI18n,
+  useLanguage
+} from './i18n.tsx';
 
 function Copy({ name }: { name: string }) {
   const { t, number, locale } = useI18n();
@@ -68,6 +74,49 @@ test.describe('desktop language provider', () => {
     expect(hint.getItem('study.locale')).toBe('english');
     rendered.rerender(view('italian'));
     expect(hint.getItem('study.locale')).toBe('italian');
+    cleanup();
+  });
+
+  test('falls back to the browser language when this device cannot read its storage', ({
+    expect
+  }) => {
+    const denied = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError');
+    };
+
+    expect(deviceLocaleHint(denied)).toBeUndefined();
+    expect(startingLocale(deviceLocaleHint(denied), ['it-IT'])).toBe('italian');
+    expect(
+      startingLocale(
+        deviceLocaleHint(() => ({ ...remembered('english'), getItem: denied })),
+        ['it-IT']
+      )
+    ).toBe('italian');
+    expect(
+      startingLocale(
+        deviceLocaleHint(() => remembered('italian')),
+        ['en']
+      )
+    ).toBe('italian');
+  });
+
+  test('keeps the saved language when this device cannot store it', ({ expect }) => {
+    const full = deviceLocaleHint(() => ({
+      ...remembered(),
+      setItem: () => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }
+    }));
+
+    render(
+      <LanguageProvider locale="english" hint={full}>
+        <Saved locale="italian" />
+      </LanguageProvider>
+    );
+    expect(screen.getByTestId('saved').textContent).toBe(
+      `italian:Panoramica:${new Intl.NumberFormat('it-IT').format(1234)}`
+    );
+    expect(full?.getItem('study.locale')).toBeNull();
     cleanup();
   });
 

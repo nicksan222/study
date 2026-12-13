@@ -319,6 +319,43 @@ test("an Italian browser runs a new library's first run in Italian and the libra
   await expectSubject(page, 'Biologia', expect, italian);
 });
 
+test('the worker build runs when this browser denies or fills its local storage', async ({
+  browser,
+  page,
+  resources,
+  expect
+}, info) => {
+  const url = await serveWorkerClient(info.outputPath('worker-client'), resources);
+  const italian = catalogs.italian;
+
+  // Storage denied outright: the first run still opens, in the browser's language.
+  await using denied = await browser.newContext({ locale: 'it-IT' });
+  const visitor = await denied.newPage();
+
+  await visitor.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get: () => {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      }
+    });
+  });
+  await visitor.goto(url);
+  await expect(
+    visitor.getByRole('dialog', { name: italian.StorageChoiceTitle, exact: true })
+  ).toBeVisible();
+
+  // Storage full: remembering the saved language fails, and the library still opens.
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    };
+  });
+  await page.goto(url);
+  await onboard(page, 'Full storage');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectSubject(page, 'Full storage', expect);
+});
+
 /** Opens Settings › Data in the settings dialog. */
 async function openDataSettings(page: Page) {
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();

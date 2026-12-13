@@ -5,7 +5,7 @@ import { createStudyLink } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
 
 import { serverUrl } from '../host.ts';
-import { startingLocale } from '../i18n.tsx';
+import { deviceLocaleHint, startingLocale } from '../i18n.tsx';
 import { toStudyError } from './errors.ts';
 import { createWorkerLink } from './worker-link.ts';
 
@@ -50,7 +50,7 @@ export function currentTransport(): ClientLink<object> {
   // A client built with `--mode worker` runs its server in the browser instead of over HTTP.
   slot.active ??=
     import.meta.env.MODE === 'worker'
-      ? createWorkerLink(startingLocale(localStorage, navigator.languages))
+      ? createWorkerLink(startingLocale(deviceLocaleHint(), navigator.languages))
       : createServerLink();
 
   return slot.active;
