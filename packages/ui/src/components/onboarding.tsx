@@ -42,7 +42,7 @@ export function Onboarding({
   pending: boolean;
   error?: string;
   onBack: () => void;
-  onNext: () => void;
+  onNext?: () => void;
   onClose: () => void;
 }) {
   const popup = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ export function Onboarding({
                 {backLabel}
               </Button>
             )}
-            <Button onClick={onNext} disabled={pending}>
+            <Button onClick={onNext} disabled={!onNext}>
               {nextLabel}
               <NextIcon />
             </Button>

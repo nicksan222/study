@@ -18,7 +18,7 @@ import { parseSetting } from '../support/settings-input.ts';
 
 const noInput = z.strictObject({});
 
-const general = appSettingsSchema.partial();
+const general = appSettingsSchema.omit({ username: true }).partial();
 
 const appearance = appearancePreferencesSchema.partial();
 

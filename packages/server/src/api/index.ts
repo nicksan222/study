@@ -318,6 +318,8 @@ export type { AppSettings } from '../settings/entities/app-settings.entity.ts';
 export {
   Appearance,
   appSettingsSchema,
+  suggestUsername,
+  usernameSchema,
   Language
 } from '../settings/entities/app-settings.entity.ts';
 export { defaultAppearancePreferences } from '../settings/entities/appearance-preferences.entity.ts';

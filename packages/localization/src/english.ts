@@ -1433,6 +1433,10 @@ export const english = Object.freeze({
   OnboardingSuggestionStatistics: 'Statistics',
   OnboardingSuggestionArtHistory: 'Art history',
   OnboardingSubjectLater: 'You can add more subjects, rename them or pick an icon later.',
+  OnboardingUsername: 'Username',
+  OnboardingUsernameHint: 'Used to name your database if you enable sync.',
+  OnboardingUsernameInvalid:
+    'Use 3–40 letters (a–z) or numbers. Separate words with a single hyphen.',
   OnboardingWelcomeTitle: 'Welcome to Study',
   OnboardingWelcomeIntro:
     'A calm place for everything you learn. Bring your lectures, slides and notes; Study reads them and turns them into material you can review.',

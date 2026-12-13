@@ -1473,6 +1473,10 @@ export const italian = Object.freeze({
   OnboardingSuggestionArtHistory: 'Storia dell’arte',
   OnboardingSubjectLater:
     'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
+  OnboardingUsername: 'Nome utente',
+  OnboardingUsernameHint: 'Serve a dare un nome al database se attivi la sincronizzazione.',
+  OnboardingUsernameInvalid:
+    'Usa da 3 a 40 lettere (a–z) o numeri. Separa le parole con un solo trattino.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',
   OnboardingWelcomeIntro:
     'Un posto tranquillo per tutto ciò che impari. Porta lezioni, slide e appunti: Study li legge e li trasforma in materiale da ripassare.',

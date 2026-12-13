@@ -1,5 +1,6 @@
-import { Language } from '@study/server/api';
+import { Language, suggestUsername, usernameSchema } from '@study/server/api';
 import {
+  Input,
   Onboarding,
   OnboardingNotebook,
   OnboardingSetup,
@@ -47,6 +48,45 @@ const slides = [
   { id: 'ai', title: 'OnboardingConnectTitle', description: 'OnboardingConnectDescription' }
 ] as const;
 
+function useFirstRunUsername(saved: string | undefined, replaying: boolean) {
+  const { t } = useI18n();
+  const [suggestion] = useState(suggestUsername);
+  const [draft, setDraft] = useState<string>();
+  const initial = saved ?? suggestion;
+  const value = draft ?? initial;
+  const parsed = usernameSchema.safeParse(value);
+
+  return {
+    field: replaying
+      ? undefined
+      : { value, onValueChange: setDraft, 'aria-invalid': !parsed.success },
+    error: !replaying && !parsed.success ? t('OnboardingUsernameInvalid') : undefined,
+    // Skipping setup discards invalid edits and retains the original suggestion.
+    value: replaying ? saved : (parsed.data ?? initial)
+  };
+}
+
+/** Retain a successful creation if saving the settings fails and the user retries. */
+function useFirstSubject() {
+  const [value, setValue] = useState('');
+  const mutation = useMutation(orpc.projects.create.mutationOptions());
+
+  async function create() {
+    const name = value.trim();
+
+    if (name && !mutation.isSuccess) await mutation.mutateAsync({ name });
+  }
+
+  return {
+    value,
+    setValue,
+    create,
+    created: mutation.isSuccess,
+    isPending: mutation.isPending,
+    isError: mutation.isError
+  };
+}
+
 /** Persists first-run dismissal and keeps settings replay independent of the saved flag. */
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
@@ -54,27 +94,31 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [step, setStep] = useState(0);
-  const [subject, setSubject] = useState('');
-  const [subjectCreated, setSubjectCreated] = useState(false);
+  const username = useFirstRunUsername(settings.data?.username, replaying);
+  const subject = useFirstSubject();
   const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
-  const createSubject = useMutation(orpc.projects.create.mutationOptions());
-  const pending = save.isPending || createSubject.isPending;
+  const pending = save.isPending || subject.isPending;
+  const saveError = save.isError || subject.isError ? t('OnboardingSaveFailed') : undefined;
   const open = replaying || (!dismissed && settings.data?.onboarded === false);
   const slide = slides[step]!;
   const finish = async (withSubject: boolean) => {
     if (pending || !settings.data) return;
 
-    const name = subject.trim();
+    if (withSubject) await subject.create();
 
-    if (withSubject && name && !subjectCreated) {
-      await createSubject.mutateAsync({ name });
-      setSubjectCreated(true);
-    }
-
-    await save.mutateAsync({ ...settings.data, onboarded: true });
+    await save.mutateAsync({
+      ...settings.data,
+      username: username.value,
+      onboarded: true
+    });
     setDismissed(true);
     setReplaying(false);
   };
+
+  function advance() {
+    if (step === slides.length - 1) void finish(true).catch(() => {});
+    else setStep((value) => value + 1);
+  }
 
   return (
     <ReplayContext
@@ -92,9 +136,10 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         visual={
           <WelcomeVisual
             kind={slide.id}
-            subject={subject}
-            setSubject={setSubject}
-            pending={pending || subjectCreated}
+            username={username.field}
+            subject={subject.value}
+            setSubject={subject.setValue}
+            pending={pending || subject.created}
           />
         }
         steps={slides.map((item) => t(item.title))}
@@ -104,32 +149,35 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         skipLabel={t('OnboardingSkip')}
         closeLabel={t('Close')}
         pending={pending}
-        error={save.isError || createSubject.isError ? t('OnboardingSaveFailed') : undefined}
+        error={username.error ?? saveError}
         onBack={() => setStep((value) => Math.max(0, value - 1))}
-        onNext={() => {
-          if (step === slides.length - 1) void finish(true).catch(() => {});
-          else setStep((value) => value + 1);
-        }}
+        onNext={nextAction(pending, username.error, advance)}
         onClose={() => void finish(false).catch(() => {})}
       />
     </ReplayContext>
   );
 }
 
+function nextAction(pending: boolean, error: string | undefined, advance: () => void) {
+  return pending || error ? undefined : advance;
+}
+
 function WelcomeVisual({
   kind,
+  username,
   subject,
   setSubject,
   pending
 }: {
   kind: (typeof slides)[number]['id'];
+  username: ReturnType<typeof useFirstRunUsername>['field'];
   subject: string;
   setSubject: (value: string) => void;
   pending: boolean;
 }) {
   const { t } = useI18n();
 
-  if (kind === 'welcome') return <WelcomeSettings />;
+  if (kind === 'welcome') return <WelcomeSettings username={username} pending={pending} />;
 
   if (kind === 'subjects')
     return (
@@ -190,7 +238,13 @@ function WelcomeVisual({
   return null;
 }
 
-function WelcomeSettings() {
+function WelcomeSettings({
+  username,
+  pending
+}: {
+  username: ReturnType<typeof useFirstRunUsername>['field'];
+  pending: boolean;
+}) {
   const { t } = useI18n();
   const general = useGeneralSettings();
   const appearance = useAppearance();
@@ -199,6 +253,22 @@ function WelcomeSettings() {
 
   return (
     <Settings.Group>
+      {username !== undefined && (
+        <Settings.Row
+          title={t('OnboardingUsername')}
+          description={t('OnboardingUsernameHint')}
+          width="wide"
+        >
+          <Input
+            aria-label={t('OnboardingUsername')}
+            {...username}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            disabled={pending}
+          />
+        </Settings.Row>
+      )}
       <Settings.SelectRow
         title={t('GeneralSettingsLanguage')}
         description={t('OnboardingLanguageIntro')}
