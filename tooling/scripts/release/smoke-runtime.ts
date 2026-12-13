@@ -215,7 +215,11 @@ export async function smokeRuntime(
 ): Promise<void> {
   await auditRuntime(source);
 
-  const temporary = (await $`mktemp -d`.text()).trim();
+  // Git Bash's mktemp returns an MSYS path that native Windows processes cannot open.
+  const temporary =
+    process.platform === 'win32' && Bun.env.TEMP
+      ? `${Bun.env.TEMP}/study-${crypto.randomUUID()}`
+      : (await $`mktemp -d`.text()).trim();
 
   try {
     const runtime = `${temporary}/runtime`;
