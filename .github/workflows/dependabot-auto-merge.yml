@@ -19,24 +19,34 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      # Older pull requests may predate the script. Always run the trusted base copy.
+      - name: Check out auto-merge tooling
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
       # Dependabot opens branches in this repository, so the branch is its current head.
       - name: Check out the pull request
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.ref }}
+          path: pr
           fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
+          bun-version-file: base/package.json
 
       - name: Sync the lockfile and enable auto-merge
+        working-directory: pr
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: bun tooling/scripts/ci/dependabot-merge.ts
+        run: bun ../base/tooling/scripts/ci/dependabot-merge.ts
