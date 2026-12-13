@@ -20,9 +20,10 @@ type Workflow = {
       steps?: {
         id?: string;
         run?: string;
+        'working-directory'?: string;
         if?: string;
         uses?: string;
-        with?: Record<string, string>;
+        with?: Record<string, unknown>;
       }[];
     }
   >;
@@ -173,9 +174,40 @@ test('manual release builds every platform with tauri-action before publishing',
       'x86_64-pc-windows-msvc'
     ]
   );
-  assert.equal(
-    build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'))?.with
-      ?.releaseAssetNamePattern,
-    'study-[platform]-[arch][ext]'
-  );
+  const upload = build.steps!.find((step) => step.uses?.startsWith('tauri-apps/tauri-action@'));
+
+  assert.deepInclude(upload!.with!, {
+    releaseDraft: true,
+    assetNamePattern: 'study-[platform]-[arch][ext]'
+  });
+});
+
+test('releasing an older commit still increments from the latest repository tag', async ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const config = await Bun.file(new URL('.release-it.json', root)).json();
+
+  assert.isTrue(config.git.getLatestTagFromAllRefs);
+});
+
+test('Dependabot runs base tooling against the pull request checkout', async ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const merge = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/dependabot-auto-merge.yml', root)).text()
+  ) as Workflow;
+  const steps = merge.jobs['auto-merge']!.steps!;
+  const checkout = (ref: string) =>
+    steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.ref === ref);
+  const base = checkout('${{ github.event.pull_request.base.sha }}')!;
+  const head = checkout('${{ github.event.pull_request.head.ref }}')!;
+  const sync = steps.find((step) => step.run?.includes('dependabot-merge.ts'))!;
+
+  assert.isString(base.with!.path);
+  assert.isString(head.with!.path);
+  assert.notEqual(base.with!.path, head.with!.path);
+  assert.equal(sync['working-directory'], head.with!.path);
+  assert.equal(sync.run, `bun ../${base.with!.path}/tooling/scripts/ci/dependabot-merge.ts`);
 });
