@@ -248,6 +248,13 @@
     // The release workflow runs these by path.
     "tooling/scripts/release/tag.ts",
     "tooling/scripts/release/publish.ts",
+    // CI workflows and composite actions run these by path.
+    "tooling/scripts/ci/required-lanes.ts",
+    "tooling/scripts/ci/gallery-link.ts",
+    "tooling/scripts/ci/dependabot-merge.ts",
+    "tooling/scripts/ci/desktop-journey.ts",
+    "tooling/scripts/ci/devcontainer-toolchain.ts",
+    "tooling/scripts/ci/setup-runner.ts",
     // The speech worker is spawned by path.
     "packages/server/src/core/speech/speech-worker.ts",
     "packages/localization/test/api.types.ts",

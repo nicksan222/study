@@ -3,15 +3,13 @@ description: Check out Git LFS baselines through the Actions cache; LFS download
 runs:
   using: composite
   steps:
-    - id: key
-      shell: bash
-      run: |
-        git lfs fsck --pointers
-        echo "key=lfs-$(git lfs ls-files --long | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: git lfs fsck --pointers
+    # The checkout holds LFS pointers, so their hash names exactly the objects to download.
     - uses: actions/cache@v4
       with:
         path: .git/lfs/objects
-        key: ${{ steps.key.outputs.key }}
+        key: lfs-${{ hashFiles('packages/client/test/e2e/baselines/**/*.png') }}
         restore-keys: lfs-
     - shell: bash
       run: git lfs pull

@@ -15,7 +15,12 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   Root `vite.config.ts` owns format/lint policy for server, frontend, tests and tooling.
   Run Vite+ and its Vitest workers with `bun --bun vp`; type checking stays with `tsc`.
   No browser/network install occurs during tests.
-- Keep `.github/actions/setup`'s apt dependencies and Bun pins aligned with Dockerfile.
+- Workflow steps longer than one command are Bun TypeScript scripts in `tooling/scripts/ci`
+  and `tooling/scripts/release`, each with an adjacent `*.test.ts`. Preserve the existing
+  platform packaging scripts and preflight checks that run before Bun is installed.
+  Pass `${{ }}` values through `env`, write outputs with `ci/actions.ts`, and list every
+  script in `tooling/fallow.jsonc` entries.
+- Keep `.github/actions/setup`'s apt dependencies (`tooling/scripts/ci/setup-runner.ts`) and Bun pins aligned with Dockerfile.
   Rust comes from `rust-toolchain.toml`. Preserve `--locked` and `target/devcontainer`.
 - `bun run check` includes Rust formatting, Clippy, dependencies, tests/doctests/docs, repository-wide Vite+ format/lint, frontend
   type/tests/build, generated database drift, tooling tests, server checks, and the

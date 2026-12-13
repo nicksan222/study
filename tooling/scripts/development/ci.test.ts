@@ -1,6 +1,8 @@
 import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert } from '@study/tooling/testing/unit';
 
+import { lanes as requiredLanes } from '../ci/required-lanes';
+
 type Workflow = {
   jobs: Record<
     string,
@@ -18,6 +20,7 @@ type Workflow = {
       steps?: {
         id?: string;
         run?: string;
+        'working-directory'?: string;
         if?: string;
         uses?: string;
         with?: Record<string, unknown>;
@@ -136,37 +139,14 @@ test.for([
   }
 );
 
-test.for(['success', 'failure', 'cancelled', 'skipped', 'missing'])(
-  'the required gate handles a %s lane result without allowing an unsafe merge',
-  async (status, { temporaryDirectory, spawnTestProcess, assert: assertions }) => {
-    const assert: UnitAssert = assertions;
+test('the required merge gate runs the tested lane summary over exactly these lanes', ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
 
-    await using temporary = await temporaryDirectory();
-    const directory = temporary.path;
-
-    {
-      const results = Object.fromEntries(lanes.map((lane) => [lane, { result: 'success' }]));
-
-      if (status === 'missing') delete results.browser;
-      else results.browser!.result = status;
-
-      const script = workflow.jobs.check!.steps![0]!.run!;
-      const child = spawnTestProcess(['bash', '-c', script], {
-        env: {
-          ...process.env,
-          RESULTS: JSON.stringify(results),
-          GITHUB_STEP_SUMMARY: `${directory}/summary.md`
-        },
-        stdout: 'pipe',
-        stderr: 'pipe'
-      });
-      const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-
-      assert.equal(code, status === 'success' ? 0 : 1, stderr);
-      assert.include(await Bun.file(`${directory}/summary.md`).text(), 'Study CI');
-    }
-  }
-);
+  assert.sameMembers(Object.keys(requiredLanes), lanes);
+  assert.equal(workflow.jobs.check!.steps!.at(-1)!.run, 'bun tooling/scripts/ci/required-lanes.ts');
+});
 
 test('release publication waits for every platform and the packaged macOS WebView', async ({
   assert: assertions
@@ -216,6 +196,27 @@ test('releasing an older commit still increments from the latest repository tag'
   const config = await Bun.file(new URL('.release-it.json', root)).json();
 
   assert.isTrue(config.git.getLatestTagFromAllRefs);
+});
+
+test('Dependabot runs base tooling against the pull request checkout', async ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const merge = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/dependabot-auto-merge.yml', root)).text()
+  ) as Workflow;
+  const steps = merge.jobs['auto-merge']!.steps!;
+  const checkout = (ref: string) =>
+    steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.ref === ref);
+  const base = checkout('${{ github.event.pull_request.base.sha }}')!;
+  const head = checkout('${{ github.event.pull_request.head.sha }}')!;
+  const sync = steps.find((step) => step.run?.includes('dependabot-merge.ts'))!;
+
+  assert.isString(base.with!.path);
+  assert.equal(head.with!.path, 'pr');
+  assert.notEqual(base.with!.path, head.with!.path);
+  assert.equal(sync['working-directory'], base.with!.path);
+  assert.equal(sync.run, 'bun tooling/scripts/ci/dependabot-merge.ts');
 });
 
 test('manual release checks ancestry before executing any selected code', async ({ expect }) => {

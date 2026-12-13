@@ -18,7 +18,11 @@ Thank you for helping with Study.
   Client and tooling Vitest suites run in independent matrices. Shared package tests,
   Python tooling tests, the database, native shell, integrations and landing jobs also
   start independently. The required `Test and build` check fails if any job fails,
-  is cancelled, is skipped or is missing.
+  is cancelled, is skipped or is missing; `tooling/scripts/ci/required-lanes.ts` lists
+  those lanes and writes the run summary.
+- **Workflow logic lives in tested Bun scripts.** Steps longer than one command run a
+  TypeScript file from `tooling/scripts/ci` or `tooling/scripts/release` with an adjacent
+  `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
 - **CI splits each of the server, client and tooling Vitest suites across three shards**,
   with one worker per shard. Browser journeys use three Playwright shards with two
   workers each in the canonical devcontainer.
