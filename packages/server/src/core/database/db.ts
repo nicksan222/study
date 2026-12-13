@@ -1,10 +1,10 @@
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrateSync } from 'drizzle-orm/sqlite-core/async/session';
+import { migrateSync } from 'drizzle-orm/sqlite-core';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
-import { migrations } from './generated/migrations.ts';
+import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { deserializeSqlite, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
@@ -72,14 +72,16 @@ export class Db {
     const sqlite = await openSqlite(path);
 
     try {
+      const db = new Db(sqlite, path);
+
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
-      migrateSync(migrations, drizzle({ client: sqlite })._.session);
+      migrateSync(migrations, db.database._.session);
       sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
 
-      return new Db(sqlite, path);
+      return db;
     } catch (error) {
       sqlite.close(true);
 
