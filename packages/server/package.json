@@ -49,6 +49,8 @@
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@study/localization": "*",
     "@study/theme": "*",
+    "@tursodatabase/sync": "0.8.4",
+    "@tursodatabase/sync-wasm": "0.8.4",
     "ai": "7.1.0",
     "cheerio": "1.2.0",
     "csv-parse": "7.0.3",

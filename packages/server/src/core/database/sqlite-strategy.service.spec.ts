@@ -8,7 +8,7 @@ import type { SqliteStrategy } from './sqlite-strategy.service.ts';
 
 test('plain SQLite serves the same repositories without a sync capability', async () => {
   const driver: SqliteStrategy = new LocalSqlite();
-  const local = await driver.open(':memory:');
+  const local = await driver.open(':memory:', 'library');
 
   try {
     expect(local.sync).toBeUndefined();

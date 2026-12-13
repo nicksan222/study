@@ -13,6 +13,8 @@ test('database connection and schema factories stay with their owners', async ({
     { assert },
     'database-ownership',
     {
+      'packages/server/src/core/database/turso.ts':
+        "import { migrateAsync } from 'drizzle-orm/sqlite-core';\nimport { migrateSync } from 'drizzle-orm/sqlite-core';\n",
       'packages/server/src/core-migrate.ts':
         "import { migrateSync } from 'drizzle-orm/sqlite-core';\n",
       'packages/server/src/core/database/schema/namespace.ts':
@@ -77,6 +79,10 @@ const object = { sqliteTable };
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
   ).toStrictEqual(
     [
+      [
+        'server/src/core/database/turso.ts',
+        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+      ],
       [
         'server/src/core-migrate.ts',
         'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
