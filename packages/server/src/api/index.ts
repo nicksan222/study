@@ -111,7 +111,6 @@ export type {
 } from '../materials/entities/material.entity.ts';
 export {
   materialDetailSchema,
-  materialKindSchema,
   materialSummarySchema,
   materialVersionDetailSchema,
   materialVersionSummarySchema
@@ -154,7 +153,6 @@ export type {
 export { noteSelectionSchema } from '../notes/entities/note-context.entity.ts';
 export type { NoteDeletion } from '../notes/entities/note-deletion.entity.ts';
 export { noteDeletionSchema } from '../notes/entities/note-deletion.entity.ts';
-export { NoteMode } from '../notes/entities/note-mode.entity.ts';
 export type { NoteSummaries } from '../notes/entities/note-summary.entity.ts';
 export type { NoteWorkItem } from '../notes/entities/note-work.entity.ts';
 export type { Note } from '../notes/entities/note.entity.ts';
@@ -286,7 +284,6 @@ export {
   restoreStatusSchema,
   restoreTokenSchema
 } from '../system/entities/backup.entity.ts';
-export type { SearchResult } from '../system/entities/search.entity.ts';
 export type { CancelInstallInput } from '../voice/dto/cancel-install.dto.ts';
 export { MAX_DICTATION_SAMPLES } from '../voice/dto/transcribe.dto.ts';
 export type { VoiceStatus } from '../voice/entities/voice-status.entity.ts';

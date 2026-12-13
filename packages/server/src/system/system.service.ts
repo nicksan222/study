@@ -9,7 +9,6 @@ import { WorkflowControlService } from '#core/workflows/workflow-control.service
 
 import type { Change } from '../api/protocol.ts';
 import type { AcceptRestoreInput } from './dto/backup-inputs.dto.ts';
-import type { SearchInput } from './dto/search.dto.ts';
 import type {
   BackupId,
   BackupManifest,
@@ -19,24 +18,12 @@ import type {
   RestoreStatus
 } from './entities/backup.entity.ts';
 import type { Health } from './entities/health.entity.ts';
-import type { SearchResult } from './entities/search.entity.ts';
 import * as featureErrors from './errors.ts';
 import { SystemRepository } from './system.repository.ts';
 
-const allKinds = [
-  'project',
-  'note',
-  'source',
-  'passage',
-  'message',
-  'material',
-  'page',
-  'question'
-] as const;
-
 /**
- * Health, search and managed backups. It owns the backup scope: the content counts a restore
- * preview reports, and whether pending deletions block a restore.
+ * Health, worker controls and managed backups. The backup scope supplies the content counts
+ * in restore previews and determines whether pending deletions block a restore.
  */
 @BackupParticipant()
 @Injectable()
@@ -89,12 +76,6 @@ export class SystemService {
     this.database.read((tx) => this.repository.ping(tx));
 
     return { protocolVersion: 1, workersRunning: this.workersRunning(), testMode: false };
-  }
-
-  search({ query, kinds, limit, project }: SearchInput): SearchResult {
-    const input = { query, kinds: kinds ?? allKinds, limit, project: project ?? null };
-
-    return { hits: this.database.read((tx) => this.repository.search(tx, input)) };
   }
 
   /** The workflow worker runs for the whole life of the process; starting it again does nothing. */

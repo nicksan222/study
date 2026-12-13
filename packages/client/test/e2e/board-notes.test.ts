@@ -57,26 +57,6 @@ test('Board notes with content', async ({
   });
 });
 
-test('Board notes sidebar search', async ({ page, rpc, study, expect, expectScreenshot }) => {
-  await page.goto((await seedBiology({ rpc, study })).path);
-  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
-  const search = sidebar.getByRole('searchbox');
-  const hit = sidebar.getByRole('link', { name: /Cellular respiration/ });
-
-  await search.fill('pyruvate');
-  await expectScreenshot('sidebar-search-results', {
-    ready: () => expect(hit.first()).toBeVisible()
-  });
-  await search.fill('mitocondria');
-  const empty = sidebar
-    .getByRole('status')
-    .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'mitocondria') });
-
-  await expectScreenshot('sidebar-search-empty', {
-    ready: () => expect(empty).toBeVisible()
-  });
-});
-
 test('Board notes empty', async ({ page, rpc, expect, expectScreenshot, setDevice, setTheme }) => {
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const note = await rpc.client.notes.createUntitledNote({ project: project.id });

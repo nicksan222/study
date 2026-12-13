@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const sourceKinds = [
+const sourceKinds = [
   'audio',
   'video',
   'image',

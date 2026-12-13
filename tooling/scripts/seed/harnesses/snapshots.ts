@@ -3,8 +3,7 @@ import { encodeBlockContent } from '@study/server/api';
 import type { Document } from '@study/server/api';
 import { documentSchema } from '@study/server/api';
 import type { DbTransaction } from '@study/server/testing/seed';
-import { blocks, content_snapshots, chunks } from '@study/server/testing/seed';
-import { CryptoHasher } from 'bun';
+import { blocks, content_snapshots } from '@study/server/testing/seed';
 
 export function snapshot(
   db: DbTransaction,
@@ -37,18 +36,6 @@ export function snapshot(
         content: encodeBlockContent(block.content),
         text: block.text,
         anchor: JSON.stringify(block.anchor)
-      })
-      .run();
-    db.orm
-      .insert(chunks)
-      .values({
-        document_id: row.id,
-        ordinal: BigInt(ordinal),
-        first_block: BigInt(ordinal),
-        last_block: BigInt(ordinal),
-        anchor: JSON.stringify(block.anchor),
-        text: block.text,
-        content_hash: new CryptoHasher('sha256').update(block.text).digest()
       })
       .run();
   }

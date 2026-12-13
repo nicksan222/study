@@ -69,7 +69,7 @@ const english = {
       },
       connect: {
         title: 'Back at your desk',
-        search: 'Find a passage you half remember, or ask a question and follow the citation.',
+        search: 'Ask a question and follow the citation back to the passage.',
         summaries: 'Bring the key ideas from several readings into one editable summary.'
       },
       practice: {
@@ -216,8 +216,7 @@ const italian: Copy = {
       },
       connect: {
         title: 'Alla scrivania',
-        search:
-          'Ritrova un passaggio che ricordi a metà, oppure fai una domanda e segui la citazione.',
+        search: 'Fai una domanda e segui la citazione per rileggere il passaggio.',
         summaries: 'Riunisci le idee di più letture in un riassunto che puoi modificare.'
       },
       practice: {

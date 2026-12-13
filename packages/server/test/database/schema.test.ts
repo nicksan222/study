@@ -49,7 +49,7 @@ test('the Drizzle baseline initializes every modeled table and current code voca
       const tables = db
         .all(
           sql.raw(
-            "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name != '__drizzle_migrations' ORDER BY name"
+            "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '__drizzle_migrations' ORDER BY name"
           )
         )
         .map((row) => row.name);
@@ -171,11 +171,7 @@ test('Drizzle generation preserves the migration receipts used for snapshot iden
   );
 });
 
-test('Drizzle generation is stable and leaves SQL-managed FTS outside schema diffs', async ({
-  temporaryDirectory,
-  assert: assertions,
-  expect
-}) => {
+test('Drizzle generation is stable', async ({ temporaryDirectory, assert: assertions, expect }) => {
   const assert: DatabaseAssert = assertions;
 
   await using folder = await temporaryDirectory({ prefix: 'study-drizzle-generate-' });

@@ -78,7 +78,7 @@ async function verifyDrawerFocus({
 
   await page.setViewportSize({ width: 620, height: 844 });
   await expect(dismiss).toBeFocused();
-  const search = sidebar.getByRole('searchbox', { name: copy.Search, exact: true });
+  const search = sidebar.getByRole('searchbox', { name: copy.FilterListedNotes, exact: true });
 
   await search.focus();
   await page.setViewportSize({ width: 900, height: 844 });
@@ -145,7 +145,9 @@ test('Mobile study pages use the available screen without desktop zoom', async (
     page.getByRole('textbox', { name: copy.NoteCompose })
   );
   await page.keyboard.press('ControlOrMeta+k');
-  await expect(page.getByRole('searchbox', { name: copy.Search, exact: true })).toBeFocused();
+  await expect(
+    page.getByRole('searchbox', { name: copy.FilterListedNotes, exact: true })
+  ).toBeFocused();
   await capture(
     captureContext,
     'notebook',

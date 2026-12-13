@@ -155,7 +155,7 @@ test('message citations enforce unsigned 32 bit positive markers', async ({
   assert.strictEqual(db.select().from(schema.citations).all().length, 2);
 });
 
-test('fresh baseline preserves populated references and message search triggers across reopen', async ({
+test('retiring search indexes preserves messages, citations and snapshot compatibility', async ({
   onTestFinished,
   temporaryDirectory,
   assert: assertions,
@@ -181,6 +181,21 @@ test('fresh baseline preserves populated references and message search triggers 
     .insert(schema.citations)
     .values({ version_id: version.id, marker: 1n, source_name: 'N', anchor: '{}', quote: 'Q' })
     .run();
+  // Recreate a pre-upgrade library with a populated index and its old Drizzle receipts.
+  first.exec(`
+    DELETE FROM __drizzle_migrations WHERE name='20261213160814_retire_full_text_search';
+    UPDATE __drizzle_migrations
+      SET hash='1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917'
+      WHERE name='20261205051416_workflow-listing';
+    UPDATE __drizzle_migrations
+      SET hash='0ead95f445df611101629715416c63b14c954b7aaf5e6d8aa8830abcc1df7e6d'
+      WHERE name='20261210154432_consolidate_migration_receipts';
+    CREATE VIRTUAL TABLE IF NOT EXISTS message_fts USING fts5(text, content='message_versions', content_rowid='id');
+    CREATE TRIGGER IF NOT EXISTS message_fts_ai AFTER INSERT ON message_versions BEGIN
+      INSERT INTO message_fts(rowid, text) VALUES (new.id, new.text);
+    END;
+    INSERT INTO message_fts(message_fts) VALUES('rebuild');
+  `);
   first.close();
 
   const connection = await Db.open(path);
@@ -191,52 +206,11 @@ test('fresh baseline preserves populated references and message search triggers 
   assert.strictEqual(db.select().from(schema.messages).get()?.active_version_id, version.id);
   assert.strictEqual(db.select().from(schema.citations).all().length, 1);
   expect(db.all(sql`PRAGMA foreign_key_check`)).toStrictEqual([]);
-  assert.strictEqual(
-    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'photosynthesis'`)?.rowid,
-    version.id
-  );
-  const next = db
-    .insert(schema.message_versions)
-    .values({
-      message_id: message.id,
-      number: 2n,
-      origin: 'answer',
-      status: 'complete',
-      text: 'mitochondria',
-      created_at: 1n
-    })
-    .returning()
-    .get();
-
-  assert.strictEqual(
-    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`)?.rowid,
-    next.id
-  );
-  db.delete(schema.message_versions).where(eq(schema.message_versions.id, next.id)).run();
-  assert.strictEqual(
-    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'mitochondria'`),
-    undefined
-  );
-  const pending = db
-    .insert(schema.message_versions)
-    .values({
-      message_id: message.id,
-      number: 3n,
-      origin: 'answer',
-      status: 'pending',
-      created_at: 1n
-    })
-    .returning()
-    .get();
-
-  db.update(schema.message_versions)
-    .set({ status: 'complete', text: 'chlorophyll' })
-    .where(eq(schema.message_versions.id, pending.id))
-    .run();
-  assert.strictEqual(
-    db.get(sql`SELECT rowid FROM message_fts WHERE message_fts MATCH 'chlorophyll'`)?.rowid,
-    pending.id
-  );
+  expect(
+    db.all(sql`SELECT name FROM sqlite_schema WHERE name IN ('message_fts', 'message_fts_ai')`)
+  ).toStrictEqual([]);
+  expect(db.select().from(schema.message_versions).get()?.text).toBe('photosynthesis');
+  expect(await Db.validateSnapshot(path)).toBe(connection.schemaIdentity());
 });
 
 for (const table of ['message_versions'] as const)

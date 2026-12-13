@@ -6,7 +6,6 @@ import {
   and,
   asc,
   blocks,
-  chunks,
   content_snapshots,
   desc,
   eq,
@@ -64,7 +63,7 @@ import type {
 import { decodeBlockContent, encodeBlockContent } from './support/document.shared.ts';
 import { MAX_SOURCE_BYTES, uploadedSourceOrigins } from './support/sniff.shared.ts';
 
-export function sha256(value: Uint8Array | string): Uint8Array {
+export function sha256(value: Uint8Array): Uint8Array {
   return new CryptoHasher('sha256').update(value).digest() as Uint8Array;
 }
 
@@ -472,24 +471,6 @@ export class SourcesRepository {
         .run()
     );
 
-    let ordinal = 0n;
-
-    doc.blocks.forEach((block, index) => {
-      if (!block.text.trim()) return;
-
-      tx.orm
-        .insert(chunks)
-        .values({
-          document_id: id,
-          ordinal: ordinal++,
-          first_block: BigInt(index),
-          last_block: BigInt(index),
-          anchor: JSON.stringify(block.anchor),
-          text: block.text,
-          content_hash: sha256(block.text)
-        })
-        .run();
-    });
     tx.orm
       .update(source_processing)
       .set({ document_id: id, published_request_id: input.requestId })

@@ -56,8 +56,6 @@ CREATE TABLE `blocks` (
 	CONSTRAINT "blocks_check_2" CHECK(json_valid(anchor))
 );
 --> statement-breakpoint
-CREATE VIRTUAL TABLE catalog_fts USING fts5(text, kind UNINDEXED, target_id UNINDEXED, project_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
---> statement-breakpoint
 CREATE TABLE `chunks` (
 	`id` integer PRIMARY KEY AUTOINCREMENT,
 	`document_id` integer NOT NULL,
@@ -72,13 +70,6 @@ CREATE TABLE `chunks` (
 	CONSTRAINT "chunks_check_2" CHECK(last_block >= first_block),
 	CONSTRAINT "chunks_check_3" CHECK(json_valid(anchor)),
 	CONSTRAINT "chunks_check_4" CHECK(length(content_hash) = 32)
-);
---> statement-breakpoint
-CREATE VIRTUAL TABLE chunks_fts USING fts5 (
-    text,
-    content = 'chunks',
-    content_rowid = 'id',
-    tokenize = 'unicode61 remove_diacritics 2'
 );
 --> statement-breakpoint
 CREATE TABLE "citations" (
@@ -585,13 +576,6 @@ CREATE TABLE "materials" (
 	CONSTRAINT "materials_kind_check" CHECK(kind IN ('quiz','flashcards')),
 	CONSTRAINT "materials_title_check" CHECK(length(trim(title)) BETWEEN 1 AND 200),
 	CONSTRAINT "materials_times_check" CHECK(id > 0 AND typeof(created_at) = 'integer' AND typeof(updated_at) = 'integer' AND created_at >= 0 AND updated_at >= created_at AND (archived_at IS NULL OR (typeof(archived_at) = 'integer' AND archived_at >= created_at)))
-);
---> statement-breakpoint
-CREATE VIRTUAL TABLE message_fts USING fts5 (
-    text,
-    content = 'message_versions',
-    content_rowid = 'id',
-    tokenize = 'unicode61 remove_diacritics 2'
 );
 --> statement-breakpoint
 CREATE TABLE `message_parts` (
@@ -1520,70 +1504,9 @@ CREATE UNIQUE INDEX `blocks_document_editing_id_unique` ON `blocks` (`document_i
 --> statement-breakpoint
 CREATE UNIQUE INDEX `blocks_document_id_ordinal_unique` ON `blocks` (`document_id`,`ordinal`);
 --> statement-breakpoint
-CREATE TRIGGER catalog_native_material_delete BEFORE DELETE ON materials BEGIN DELETE FROM catalog_fts WHERE kind='material' AND target_id=old.id; DELETE FROM catalog_fts WHERE kind='question' AND target_id IN (SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=old.id); END;
---> statement-breakpoint
-CREATE TRIGGER catalog_native_material_update AFTER UPDATE OF title,archived_at ON materials WHEN NOT EXISTS(SELECT 1 FROM material_deletion_members WHERE material_id=NEW.id)
-BEGIN
- DELETE FROM catalog_fts WHERE kind='material' AND target_id=new.id;
- DELETE FROM catalog_fts WHERE kind='question' AND target_id IN (SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=new.id);
- INSERT INTO catalog_fts SELECT m.title,'material',m.id,NULL FROM materials m WHERE m.id=new.id AND m.archived_at IS NULL AND EXISTS (SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.status='published');
- INSERT INTO catalog_fts SELECT q.prompt,'question',q.id,NULL FROM materials m JOIN material_versions v ON v.material_id=m.id JOIN material_quiz_questions q ON q.version_id=v.id WHERE m.id=new.id AND m.archived_at IS NULL AND v.status='published' AND v.number=(SELECT max(h.number) FROM material_versions h WHERE h.material_id=m.id AND h.status='published');
-END;
---> statement-breakpoint
-CREATE TRIGGER catalog_native_question_delete BEFORE DELETE ON material_quiz_questions BEGIN DELETE FROM catalog_fts WHERE kind='question' AND target_id=old.id; END;
---> statement-breakpoint
-CREATE TRIGGER catalog_native_version_delete AFTER DELETE ON material_versions WHEN NOT EXISTS(SELECT 1 FROM material_deletion_members WHERE material_id=OLD.material_id)
-BEGIN
- DELETE FROM catalog_fts WHERE kind='material' AND target_id=old.material_id;
- DELETE FROM catalog_fts WHERE kind='question' AND target_id IN (SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=old.material_id);
- INSERT INTO catalog_fts SELECT m.title,'material',m.id,NULL FROM materials m WHERE m.id=old.material_id AND m.archived_at IS NULL AND EXISTS (SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.status='published');
- INSERT INTO catalog_fts SELECT q.prompt,'question',q.id,NULL FROM materials m JOIN material_versions v ON v.material_id=m.id JOIN material_quiz_questions q ON q.version_id=v.id WHERE m.id=old.material_id AND m.archived_at IS NULL AND v.status='published' AND v.number=(SELECT max(h.number) FROM material_versions h WHERE h.material_id=m.id AND h.status='published');
-END;
---> statement-breakpoint
-CREATE TRIGGER catalog_native_version_insert AFTER INSERT ON material_versions WHEN NOT EXISTS(SELECT 1 FROM material_deletion_members WHERE material_id=NEW.material_id)
-BEGIN
- DELETE FROM catalog_fts WHERE kind='material' AND target_id=new.material_id;
- DELETE FROM catalog_fts WHERE kind='question' AND target_id IN (SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=new.material_id);
- INSERT INTO catalog_fts SELECT m.title,'material',m.id,NULL FROM materials m WHERE m.id=new.material_id AND m.archived_at IS NULL AND EXISTS (SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.status='published');
- INSERT INTO catalog_fts SELECT q.prompt,'question',q.id,NULL FROM materials m JOIN material_versions v ON v.material_id=m.id JOIN material_quiz_questions q ON q.version_id=v.id WHERE m.id=new.material_id AND m.archived_at IS NULL AND v.status='published' AND v.number=(SELECT max(h.number) FROM material_versions h WHERE h.material_id=m.id AND h.status='published');
-END;
---> statement-breakpoint
-CREATE TRIGGER catalog_native_version_update AFTER UPDATE OF status,number ON material_versions WHEN NOT EXISTS(SELECT 1 FROM material_deletion_members WHERE material_id=NEW.material_id)
-BEGIN
- DELETE FROM catalog_fts WHERE kind='material' AND target_id=new.material_id;
- DELETE FROM catalog_fts WHERE kind='question' AND target_id IN (SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=new.material_id);
- INSERT INTO catalog_fts SELECT m.title,'material',m.id,NULL FROM materials m WHERE m.id=new.material_id AND m.archived_at IS NULL AND EXISTS (SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.status='published');
- INSERT INTO catalog_fts SELECT q.prompt,'question',q.id,NULL FROM materials m JOIN material_versions v ON v.material_id=m.id JOIN material_quiz_questions q ON q.version_id=v.id WHERE m.id=new.material_id AND m.archived_at IS NULL AND v.status='published' AND v.number=(SELECT max(h.number) FROM material_versions h WHERE h.material_id=m.id AND h.status='published');
-END;
---> statement-breakpoint
-CREATE TRIGGER catalog_project_delete AFTER DELETE ON projects BEGIN DELETE FROM catalog_fts WHERE kind='project' AND target_id=old.id; END;
---> statement-breakpoint
-CREATE TRIGGER catalog_project_insert AFTER INSERT ON projects BEGIN INSERT INTO catalog_fts VALUES(new.name, 'project', new.id, new.id); END;
---> statement-breakpoint
-CREATE TRIGGER catalog_project_update AFTER UPDATE OF name ON projects BEGIN DELETE FROM catalog_fts WHERE kind='project' AND target_id=old.id; INSERT INTO catalog_fts VALUES(new.name, 'project', new.id, new.id); END;
---> statement-breakpoint
-CREATE TRIGGER catalog_source_delete AFTER DELETE ON sources BEGIN DELETE FROM catalog_fts WHERE kind='source' AND target_id=old.id; END;
---> statement-breakpoint
-CREATE TRIGGER catalog_source_insert AFTER INSERT ON sources BEGIN INSERT INTO catalog_fts VALUES(new.name, 'source', new.id, new.project_id); END;
---> statement-breakpoint
-CREATE TRIGGER catalog_source_update AFTER UPDATE OF name,project_id ON sources BEGIN DELETE FROM catalog_fts WHERE kind='source' AND target_id=OLD.id; INSERT INTO catalog_fts VALUES(NEW.name,'source',NEW.id,NEW.project_id); END;
---> statement-breakpoint
 CREATE INDEX `chunks_content_hash_idx` ON `chunks` (`content_hash`);
 --> statement-breakpoint
 CREATE UNIQUE INDEX `chunks_document_id_ordinal_unique` ON `chunks` (`document_id`,`ordinal`);
---> statement-breakpoint
-CREATE TRIGGER chunks_fts_ad AFTER DELETE ON chunks BEGIN
-    INSERT INTO chunks_fts (chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
-END;
---> statement-breakpoint
-CREATE TRIGGER chunks_fts_ai AFTER INSERT ON chunks BEGIN
-    INSERT INTO chunks_fts (rowid, text) VALUES (new.id, new.text);
-END;
---> statement-breakpoint
-CREATE TRIGGER chunks_fts_au AFTER UPDATE OF text ON chunks BEGIN
-    INSERT INTO chunks_fts (chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
-    INSERT INTO chunks_fts (rowid, text) VALUES (new.id, new.text);
-END;
 --> statement-breakpoint
 CREATE INDEX `citations_source_idx` ON `citations` (`source_id`);
 --> statement-breakpoint
@@ -1842,8 +1765,6 @@ CREATE TRIGGER material_deletion_requests_update_retained BEFORE UPDATE ON mater
 --> statement-breakpoint
 CREATE TRIGGER material_deletion_retained BEFORE DELETE ON material_deletions
 BEGIN SELECT RAISE(ABORT,'deletion barrier is retained'); END;
---> statement-breakpoint
-CREATE TRIGGER material_deletion_search AFTER INSERT ON material_deletion_members BEGIN DELETE FROM catalog_fts WHERE (kind='material' AND target_id=NEW.material_id) OR (kind='question' AND target_id IN(SELECT q.id FROM material_quiz_questions q JOIN material_versions v ON v.id=q.version_id WHERE v.material_id=NEW.material_id)); END;
 --> statement-breakpoint
 CREATE TRIGGER material_deletion_title BEFORE UPDATE ON materials
 WHEN EXISTS(SELECT 1 FROM material_deletion_members WHERE material_id=OLD.id) AND (NEW.title!='-' OR NEW.kind IS NOT OLD.kind OR NEW.id IS NOT OLD.id)
@@ -2486,19 +2407,6 @@ BEGIN SELECT RAISE(ABORT, 'material versions must start as drafts'); END;
 CREATE UNIQUE INDEX `materials_create_key_unique` ON `materials` (`create_key`);
 --> statement-breakpoint
 CREATE UNIQUE INDEX `materials_id_kind_unique` ON `materials` (`id`,`kind`);
---> statement-breakpoint
-CREATE TRIGGER message_fts_ad AFTER DELETE ON message_versions WHEN old.status = 'complete' BEGIN
-    INSERT INTO message_fts (message_fts, rowid, text) VALUES ('delete', old.id, old.text);
-END;
---> statement-breakpoint
-CREATE TRIGGER message_fts_ai AFTER INSERT ON message_versions WHEN new.status = 'complete' BEGIN
-    INSERT INTO message_fts (rowid, text) VALUES (new.id, new.text);
-END;
---> statement-breakpoint
-CREATE TRIGGER message_fts_finish AFTER UPDATE OF status ON message_versions
-WHEN old.status != 'complete' AND new.status = 'complete' BEGIN
-    INSERT INTO message_fts (rowid, text) VALUES (new.id, new.text);
-END;
 --> statement-breakpoint
 CREATE UNIQUE INDEX `message_parts_message_id_ordinal_unique` ON `message_parts` (`message_id`,`ordinal`);
 --> statement-breakpoint

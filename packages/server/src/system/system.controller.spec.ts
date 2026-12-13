@@ -26,13 +26,6 @@ test('procedures are served over RPC', async () => {
   });
   await client.system.startWorkers({});
   await expect(client.system.stopWorkers({})).rejects.toMatchObject({ kind: 'unsupported' });
-  await expect(client.system.search({ query: 'a', limit: 101 })).rejects.toBeDefined();
-
-  const created = await client.projects.create({ name: 'Biology' });
-
-  expect((await client.system.search({ query: 'biology', kinds: ['project'] })).hits).toMatchObject(
-    [{ kind: 'project', title: 'Biology', target: { id: created.id } }]
-  );
   expect(await client.system.listBackups({})).toStrictEqual([]);
 
   const backup = await client.system.createBackup({});

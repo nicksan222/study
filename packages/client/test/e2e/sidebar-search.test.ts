@@ -17,7 +17,7 @@ test('Keyboard search expands the sidebar and recovers from no matches', async (
   });
 
   await page.goto('/notes');
-  const search = page.getByRole('searchbox', { name: copy.Search, exact: true });
+  const search = page.getByRole('searchbox', { name: copy.FilterListedNotes, exact: true });
   const result = page.locator(`a[href="/notes/${String(note.id)}"]`);
 
   await expect(search).toBeVisible();
@@ -30,16 +30,9 @@ test('Keyboard search expands the sidebar and recovers from no matches', async (
     focus: 'preserve',
     ready: () => expect(search).toBeFocused()
   });
-  await search.fill('no-such-river-928');
-  const empty = page
-    .getByRole('status')
-    .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'no-such-river-928') });
-
-  await expect(empty).toBeVisible();
+  await search.fill('footbridge');
+  await expect(page.getByText(copy.SearchNoResults, { exact: true })).toBeVisible();
   await expect(result).toHaveCount(0);
-  await expectScreenshot('no-search-matches', {
-    ready: () => expect(empty).toBeVisible()
-  });
   await search.press('Escape');
   await expect(search).toHaveValue('');
   await expect(search).toBeFocused();
@@ -47,16 +40,11 @@ test('Keyboard search expands the sidebar and recovers from no matches', async (
   await expectScreenshot('escape-restored-notes', {
     ready: () => expect(result).toBeVisible()
   });
-  await search.fill('Willowbank');
-  const match = result.filter({ hasText: 'Willowbank' });
-
-  await expect(match).toHaveCount(1);
-  await expect(empty).toHaveCount(0);
-  await expectAccessibility('search-results');
-  await expectScreenshot('matching-note', {
-    ready: () => expect(match).toBeVisible()
-  });
-  await match.press('Enter');
+  await search.fill(note.title.toUpperCase());
+  await expect(result).toBeVisible();
+  await expectAccessibility('filtered-notes');
+  await search.press('Escape');
+  await result.press('Enter');
   await expect(page).toHaveURL('/notes/' + String(note.id));
   await expect(search).toHaveValue('');
   const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
