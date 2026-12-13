@@ -332,7 +332,7 @@ test('the worker build runs when this browser denies or fills its local storage'
   await using denied = await browser.newContext({ locale: 'it-IT' });
   const visitor = await denied.newPage();
 
-  await visitor.addInitScript(() => {
+  await denied.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get: () => {
         throw new DOMException('The operation is insecure.', 'SecurityError');
@@ -342,6 +342,21 @@ test('the worker build runs when this browser denies or fills its local storage'
   await visitor.goto(url);
   await expect(
     visitor.getByRole('dialog', { name: italian.StorageChoiceTitle, exact: true })
+  ).toBeVisible();
+  await onboard(visitor, 'Denied storage', chooseThisDevice, italian);
+  await expect(visitor.getByRole('dialog')).toHaveCount(0);
+
+  // With nothing remembered here, a second tab waits in the browser's language too.
+  const waiting = await denied.newPage();
+
+  await waiting.goto(url);
+  await expect(
+    waiting.getByRole('alert').filter({
+      has: waiting.getByRole('heading', {
+        name: italian.ServerConnectionElsewhereTitle,
+        exact: true
+      })
+    })
   ).toBeVisible();
 
   // Storage full: remembering the saved language fails, and the library still opens.

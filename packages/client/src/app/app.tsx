@@ -18,7 +18,7 @@ const localeHint = import.meta.env.MODE === 'worker' ? deviceLocaleHint() : unde
 export function App({ transport }: { transport?: ServerLink } = {}) {
   const [router] = useState(createAppRouter);
   const [locale] = useState(() =>
-    localeHint ? startingLocale(localeHint, navigator.languages) : undefined
+    import.meta.env.MODE === 'worker' ? startingLocale(localeHint, navigator.languages) : undefined
   );
 
   return (
