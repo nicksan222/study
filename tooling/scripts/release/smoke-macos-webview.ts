@@ -6,24 +6,21 @@
  */
 import { $ } from 'bun';
 
+import { within } from './deadline';
+
 const healthy = 'WebView received a healthy server snapshot';
 
 /** Echoes the app's output until a line reports a healthy WebView, or fails. */
-async function waitForSnapshot(output: ReadableStream<Uint8Array>, timeout: number): Promise<void> {
+async function waitForSnapshot(output: ReadableStream<Uint8Array>): Promise<void> {
   const reader = output.getReader();
 
   const decoder = new TextDecoder();
-
-  const expired = Bun.sleep(timeout).then(() => 'expired' as const);
 
   let pending = '';
 
   try {
     for (;;) {
-      const next = await Promise.race([reader.read(), expired]);
-
-      if (next === 'expired')
-        throw new Error(`Study did not report a healthy WebView within ${timeout} ms`);
+      const next = await reader.read();
 
       if (next.done) throw new Error('Study closed its output without a healthy WebView');
 
@@ -39,6 +36,15 @@ async function waitForSnapshot(output: ReadableStream<Uint8Array>, timeout: numb
     }
   } finally {
     reader.releaseLock();
+  }
+}
+
+// The disposable app and its private Bun server own this process group.
+function killGroup(pid: number): void {
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'ESRCH') throw error;
   }
 }
 
@@ -68,21 +74,22 @@ export async function checkWebview(executable: string, timeout = 90_000): Promis
 
   try {
     // Native logs may use either stream; the check passes once either reports health.
-    await Promise.any([
-      waitForSnapshot(app.stdout, timeout),
-      waitForSnapshot(app.stderr, timeout)
-    ]).catch((error: AggregateError) => {
-      throw error.errors[0];
-    });
-  } finally {
-    // The disposable app and its private Bun server own this process group.
-    try {
-      process.kill(-app.pid, 'SIGKILL');
-    } catch {
-      // The group already exited.
-    }
+    const snapshot = Promise.any([waitForSnapshot(app.stdout), waitForSnapshot(app.stderr)]).catch(
+      async (error: AggregateError) => {
+        // Reap the exiting leader before signalling its group to avoid a spurious EPERM on macOS.
+        await app.exited;
 
-    await $`rm -rf ${temporary}`;
+        throw error.errors[0];
+      }
+    );
+
+    await within(snapshot, timeout, `Study did not report a healthy WebView within ${timeout} ms`);
+  } finally {
+    try {
+      killGroup(app.pid);
+    } finally {
+      await $`rm -rf ${temporary}`;
+    }
   }
 }
 

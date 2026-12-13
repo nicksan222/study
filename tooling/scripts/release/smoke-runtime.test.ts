@@ -12,8 +12,14 @@ if (entry.endsWith('worker.ts')) {
   console.log(Bun.env.TEST_SPEECH_RESULT);
   process.exit(Number(Bun.env.TEST_SPEECH_EXIT));
 }
-if (entry === '-') process.exit(0);
-await Bun.write(Bun.env.STUDY_DATABASE, '');
+const database = Bun.file(Bun.env.STUDY_DATABASE);
+if (entry === '-') {
+  if (Bun.env.STUDY_PROBE_URL !== 'http://127.0.0.1:12345') throw new Error('Invalid probe URL');
+  if (rest[0] === 'fresh' && !(await database.exists())) await Bun.write(database, 'project');
+  else if (rest[0] === 'reopen' && await database.text() === 'project') await Bun.write(Bun.env.TEST_RESULT, 'reopened');
+  else throw new Error('Unexpected database state');
+  process.exit(0);
+}
 process.stdout.write(JSON.stringify({ url: 'http://127.0.0.1:12345' }) + '\\n' + Bun.env.TEST_EXTRA_STDOUT);
 for await (const _ of Bun.stdin.stream());
 `;
@@ -24,7 +30,7 @@ async function smoke(
   speechExit: number,
   extraStdout = ''
 ): Promise<unknown> {
-  const { path: runtime } = await temporaryDirectory();
+  const { path: runtime } = await temporaryDirectory({ executable: true });
 
   for (const notice of ['NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-T3CODE'])
     await Bun.write(`${runtime}/licenses/${notice}`, 'license');
@@ -38,19 +44,26 @@ async function smoke(
     ...Bun.env,
     TEST_SPEECH_RESULT: JSON.stringify(speech),
     TEST_SPEECH_EXIT: String(speechExit),
-    TEST_EXTRA_STDOUT: extraStdout
+    TEST_EXTRA_STDOUT: extraStdout,
+    TEST_RESULT: `${runtime}/result`
   };
 
-  return await smokeRuntime(runtime, environment).catch((error: unknown) => error);
+  try {
+    await smokeRuntime(runtime, environment);
+
+    return await Bun.file(environment.TEST_RESULT).text();
+  } catch (error) {
+    return error;
+  }
 }
 
-test('a verified native initialization passes without models', async ({
+test('a model-free runtime reopens the project written by the fresh probe', async ({
   assert: assertions,
   temporaryDirectory
 }) => {
   const assert: UnitAssert = assertions;
 
-  assert.isUndefined(await smoke({ temporaryDirectory }, { initialized: true }, 0));
+  assert.equal(await smoke({ temporaryDirectory }, { initialized: true }, 0), 'reopened');
 });
 
 test.for([

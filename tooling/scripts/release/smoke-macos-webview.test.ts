@@ -11,7 +11,7 @@ async function runApp(
   code: string,
   timeout = 5_000
 ): Promise<unknown> {
-  const { path: directory } = await temporaryDirectory();
+  const { path: directory } = await temporaryDirectory({ executable: true });
 
   await Bun.write(
     `${directory}/study`,

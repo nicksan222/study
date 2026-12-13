@@ -6,6 +6,8 @@
  */
 import { $ } from 'bun';
 
+import { within } from './deadline';
+
 const notices = ['NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-T3CODE'];
 
 const forbidden = new Set(['mermaid', '@huggingface/transformers', 'sqlite-vec']);
@@ -77,26 +79,16 @@ async function auditRuntime(source: string): Promise<void> {
     throw new Error('Unexpected diagram worker in runtime');
 }
 
-/** Reads one newline-terminated line, failing after `timeout` milliseconds. */
+/** Reads one newline-terminated line, returning the remainder for shutdown validation. */
 async function readLine(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  timeout: number
+  reader: ReadableStreamDefaultReader<Uint8Array>
 ): Promise<{ line: string; rest: string }> {
   const decoder = new TextDecoder();
 
   let buffered = '';
 
-  const deadline = AbortSignal.timeout(timeout);
-
   while (!buffered.includes('\n')) {
-    const next = await Promise.race([
-      reader.read(),
-      new Promise<never>((_, reject) =>
-        deadline.addEventListener('abort', () =>
-          reject(new Error('Server did not announce readiness'))
-        )
-      )
-    ]);
+    const next = await reader.read();
 
     if (next.done) throw new Error(`Server exited before readiness: ${buffered}`);
 
@@ -161,7 +153,11 @@ async function runServer(
   try {
     const reader = server.stdout.getReader();
 
-    const { line, rest } = await readLine(reader, 60_000);
+    const { line, rest } = await within(
+      readLine(reader),
+      60_000,
+      'Server did not announce readiness'
+    );
 
     const url = readinessUrl(line);
 
@@ -195,11 +191,11 @@ async function runServer(
 
     const shutdown = Promise.all([drain(reader, rest), server.exited]);
 
-    const outcome = await Promise.race([shutdown, Bun.sleep(15_000).then(() => null)]);
-
-    if (!outcome) throw new Error('Server did not shut down after stdin closed');
-
-    const [extra, exitCode] = outcome;
+    const [extra, exitCode] = await within(
+      shutdown,
+      15_000,
+      'Server did not shut down after stdin closed'
+    );
 
     if (exitCode !== 0 || extra)
       throw new Error(`Unexpected server shutdown: exit=${exitCode}, stdout=${extra}`);
