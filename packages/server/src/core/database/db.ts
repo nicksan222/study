@@ -4,7 +4,7 @@ import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
-import { migrations } from './generated/migrations.ts';
+import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
