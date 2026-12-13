@@ -10,7 +10,13 @@ import type { DependencyScope, Policy } from '@study/server/api';
 import { hashKey, MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { Query, QueryKey } from '@tanstack/react-query';
 
+import { serverOnThisDevice } from '../host.ts';
 import { toStudyError } from './errors.ts';
+
+/** A local server and its change stream remain reachable in airplane mode. */
+export function networkMode() {
+  return import.meta.env.MODE === 'worker' || serverOnThisDevice() ? 'always' : 'online';
+}
 
 /** How often a query whose source is outside the database rereads while observed. */
 export const externalRefreshMs = 1_000;
@@ -87,6 +93,7 @@ export function createQueryClient(): QueryClient {
     }),
     defaultOptions: {
       queries: {
+        networkMode: networkMode(),
         queryKeyHashFn: hashQueryKey,
         retry: (failures, error) => failures < maxRetries && isRetryable(toStudyError(error).kind),
         retryDelay,
@@ -98,7 +105,7 @@ export function createQueryClient(): QueryClient {
             : false;
         }
       },
-      mutations: { retry: false }
+      mutations: { networkMode: networkMode(), retry: false }
     }
   });
 
