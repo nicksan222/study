@@ -34,12 +34,12 @@ function platformApi(...responses: Response[]) {
 
   return {
     requests,
+    send,
     provision: (confirmedHostname?: string) =>
-      new TursoProvisioningStrategy({ fetch: send }).provision(
-        'platform-key',
-        'Alex',
+      new TursoProvisioningStrategy({ fetch: send }).provision('platform-key', {
+        database: databaseName,
         confirmedHostname
-      )
+      })
   };
 }
 
@@ -53,6 +53,7 @@ test('creates a missing Study database and returns only database-scoped credenti
 
   await expect(api.provision()).resolves.toStrictEqual({
     status: 'ready',
+    database: databaseName,
     hostname,
     url: 'turso://' + hostname,
     authToken: 'database-only'
@@ -133,6 +134,23 @@ test('does not recreate a missing confirmed database or claim a concurrent creat
 
   await expect(conflict.provision()).rejects.toMatchObject({ kind: 'config' });
   expect(conflict.requests).toHaveLength(3);
+});
+
+test('recovers the original name from a legacy pinned hostname', async () => {
+  const api = platformApi(
+    Response.json(organizations),
+    Response.json(database),
+    Response.json({ jwt: 'existing' })
+  );
+
+  await expect(
+    new TursoProvisioningStrategy({ fetch: api.send }).provision('platform-key', {
+      database: 'study-robin',
+      confirmedHostname: hostname,
+      recoverLegacyName: true
+    })
+  ).resolves.toMatchObject({ status: 'ready', database: databaseName, hostname });
+  expect(api.requests[1]?.url).toBe(target);
 });
 
 test('refuses ambiguous organizations and untrusted database destinations', async () => {

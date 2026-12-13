@@ -22,6 +22,7 @@ class SettingsDependencies {}
 
 interface SettingsTestingOptions {
   readonly databasePath?: string;
+  readonly http?: HttpFetch;
   readonly apiCatalog?: Pick<ApiKeyCatalogStrategy, 'catalogs'>;
   readonly chatCatalog?: Pick<ChatGptCatalog, 'models'>;
   readonly session?: Pick<ChatGptSession, 'accountKey'>;
@@ -37,6 +38,8 @@ export async function openSettingsModule(options: SettingsTestingOptions = {}) {
       SettingsModule
     ]
   });
+
+  if (options.http) builder.overrideProvider(HttpFetch).useValue(options.http);
 
   if (options.apiCatalog)
     builder.overrideProvider(ApiKeyCatalogStrategy).useValue(options.apiCatalog);

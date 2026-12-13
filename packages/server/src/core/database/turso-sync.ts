@@ -4,6 +4,7 @@ import { notInArray, sql } from 'drizzle-orm';
 import type { TursoDatabaseSyncDatabase } from 'drizzle-orm/tursodatabase-sync';
 
 import { preferences } from './schema.ts';
+import { SyncPausedError } from './sqlite-strategy.service.ts';
 import type { Destination } from './sqlite-strategy.service.ts';
 
 // Fail closed for new and private preference scopes, including deleted rows still
@@ -103,7 +104,9 @@ export class TursoSync {
         .insert(preferences)
         .values({ scope: 'private.sync', key: 'conflict', value: 'true' });
 
-      throw new Error('Could not confirm the push. Synchronization paused.', { cause: error });
+      throw new SyncPausedError('Could not confirm the push. Synchronization paused.', {
+        cause: error
+      });
     }
   }
 }
@@ -119,7 +122,7 @@ export async function verifyPreferences(db: TursoDatabaseSyncDatabase) {
 
 async function checkSyncAllowed(db: Replica) {
   if (await db.get(sql`SELECT 1 FROM preferences WHERE scope='private.sync' AND key='conflict'`))
-    throw new Error('Synchronization paused after a rejected batch');
+    throw new SyncPausedError('Synchronization paused after a rejected batch');
 
   // Skipping a write alone loses the local row on replay.
   if (await db.get(sql`SELECT 1 FROM preferences WHERE ${privatePreferences} LIMIT 1`))

@@ -36,8 +36,12 @@ export function suggestUsername(): string {
   return `${color}-${animal}-${values[2]!.toString(36).padStart(6, '0')}`;
 }
 
-export function databaseNameFor(username: string): string {
-  return `study-${usernameSchema.parse(username)}`;
+const databaseNamePrefix = 'study-';
+
+export const databaseNameSchema = z.templateLiteral([databaseNamePrefix, usernameSchema]);
+
+export function databaseNameFor(username: string): z.infer<typeof databaseNameSchema> {
+  return `${databaseNamePrefix}${usernameSchema.parse(username)}`;
 }
 
 export const appSettingsSchema = z.object({

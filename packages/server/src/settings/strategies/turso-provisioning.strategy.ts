@@ -3,7 +3,10 @@ import { z } from 'zod';
 
 import { HttpFetch } from '#core/http/http-fetch.service';
 
+import { tursoHostname } from '../dto/connect-turso.dto.ts';
+import { databaseNameSchema } from '../entities/app-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
+import type { ProvisioningRequest } from './database-provisioning.strategy.ts';
 import {
   DatabaseProvider,
   DatabaseProvisioningStrategy
@@ -22,7 +25,7 @@ const account = z.union([
 const database = z.object({
   database: z.object({
     Name: z.string(),
-    Hostname: z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.turso\.io$/),
+    Hostname: tursoHostname,
     DbId: z.guid().optional(),
     dbId: z.guid().optional(),
     group: z.literal('default').optional(),
@@ -32,6 +35,19 @@ const database = z.object({
 
 const credentials = z.object({ jwt: z.string().regex(/^\S+$/) });
 
+function nameForTarget(target: ProvisioningRequest, organization: string) {
+  const suffix = `-${organization}.turso.io`;
+  const hostname = target.confirmedHostname;
+
+  if (!target.recoverLegacyName || !hostname?.endsWith(suffix)) return target.database;
+
+  // Old device records kept only the hostname. The platform's standard hostname
+  // includes the database name. The lookup must still confirm the exact host.
+  const previous = databaseNameSchema.safeParse(hostname.slice(0, -suffix.length));
+
+  return previous.success ? previous.data : target.database;
+}
+
 @DatabaseProvider('turso')
 @Injectable()
 export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
@@ -39,7 +55,7 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
     super();
   }
 
-  protected override async target(platformKey: string, name: string) {
+  protected override async target(platformKey: string, input: ProvisioningRequest) {
     if (!/^\S+$/.test(platformKey))
       throw featureErrors.invalidInput('Invalid Turso database name or platform key');
 
@@ -50,10 +66,12 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
     if (!organization || memberships.length !== 1)
       throw featureErrors.invalidConfiguration('A single Turso organization is required');
 
+    const name = nameForTarget(input, organization.slug);
     const collection = `${platform}/${organization.slug}/databases`;
     const target = `${collection}/${name}`;
 
     return {
+      name,
       lookup: async () => {
         const response = await request(target);
 

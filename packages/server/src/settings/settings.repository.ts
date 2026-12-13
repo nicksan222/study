@@ -3,9 +3,10 @@ import { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 import { and, eq, preferences } from '#core/database/index';
+import type { LiveTransaction } from '#core/database/live-database';
 
-import { catalogSnapshotSchema } from './settings.repository.schema.ts';
-import type { CatalogSnapshot, PreferenceScope } from './settings.repository.types.ts';
+import { catalogSnapshotSchema, deviceSyncSchema } from './settings.repository.schema.ts';
+import type { CatalogSnapshot, DeviceSync, PreferenceScope } from './settings.repository.types.ts';
 
 const catalogScope = 'model-catalog';
 
@@ -55,7 +56,33 @@ export class SettingsRepository {
     );
   }
 
-  private async put(tx: Transaction, scope: string, key: string, value: string): Promise<void> {
+  async deviceSync(tx: LiveTransaction) {
+    const row = await tx.orm
+      .select({ value: preferences.value })
+      .from(preferences)
+      .where(and(eq(preferences.scope, 'private.sync'), eq(preferences.key, 'connection')))
+      .get();
+
+    return row && deviceSyncSchema.parse(JSON.parse(row.value));
+  }
+
+  async clearDeviceSync(tx: LiveTransaction) {
+    await tx.orm
+      .delete(preferences)
+      .where(and(eq(preferences.scope, 'private.sync'), eq(preferences.key, 'connection')))
+      .run();
+  }
+
+  async saveDeviceSync(tx: LiveTransaction, value: DeviceSync) {
+    await this.put(tx, 'private.sync', 'connection', JSON.stringify(value));
+  }
+
+  private async put(
+    tx: Pick<Transaction, 'orm'>,
+    scope: string,
+    key: string,
+    value: string
+  ): Promise<void> {
     await tx.orm
       .insert(preferences)
       .values({ scope, key, value })

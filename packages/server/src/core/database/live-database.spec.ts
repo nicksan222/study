@@ -141,9 +141,10 @@ test('existing SQLite rows stay readable and cannot be overwritten by an unseede
       return new Response(null, { status: 400 });
     }
   });
-  const reader: LiveDatabase = await LiveDatabase.open(path, driver);
+  const reader = await LiveDatabase.open(path, driver);
 
   try {
+    expect(reader.supportsSync).toBe(false);
     expect(
       await reader.transaction((tx) =>
         tx.orm.get(sql`SELECT name FROM sqlite_schema WHERE name='turso_cdc'`)

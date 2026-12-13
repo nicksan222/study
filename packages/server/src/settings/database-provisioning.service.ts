@@ -7,7 +7,10 @@ import {
   DatabaseProvider,
   DatabaseProvisioningStrategy
 } from './strategies/database-provisioning.strategy.ts';
-import type { DatabaseProviderKind } from './strategies/database-provisioning.strategy.ts';
+import type {
+  DatabaseProviderKind,
+  ProvisioningRequest
+} from './strategies/database-provisioning.strategy.ts';
 
 /** Decides which discovered `@DatabaseProvider()` strategy provisions a user's database. */
 @Injectable()
@@ -35,11 +38,11 @@ export class DatabaseProvisioningService implements OnApplicationBootstrap {
     this.strategies = strategies;
   }
 
-  provision(kind: DatabaseProviderKind, platformKey: string, username: string, confirmed?: string) {
+  provision(kind: DatabaseProviderKind, platformKey: string, request: ProvisioningRequest) {
     const strategy = this.strategies.get(kind);
 
     if (!strategy) throw featureErrors.invalidInput('Unsupported database provider');
 
-    return strategy.provision(platformKey, username, confirmed);
+    return strategy.provision(platformKey, request);
   }
 }
