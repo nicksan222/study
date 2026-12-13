@@ -2,7 +2,7 @@ import { projectIdSchema } from '@study/server/api';
 import { sql, eq, getTableName } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 
-import { migrations } from '../../src/core/database/generated/migrations.ts';
+import migrations from '../../src/core/database/generated/migrations.json' with { type: 'json' };
 import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
 import { spawnScopedProcess } from '../testing/support/process.ts';
