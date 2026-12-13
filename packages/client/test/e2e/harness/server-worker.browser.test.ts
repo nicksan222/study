@@ -3,6 +3,7 @@ import { spawnScopedProcess, temporaryDirectory, testPolicy } from '@study/serve
 import type { Page } from 'playwright';
 import { createServer, preview } from 'vite-plus';
 
+import { materialFormats } from '../fixtures/material-formats.ts';
 import { test as harness } from './index.ts';
 import type { BrowserFixtures } from './index.ts';
 
@@ -222,6 +223,77 @@ test('retry reloads a failed server worker and boots a new one', async ({
 
   await welcome.waitFor();
   await expect(welcome).toHaveAccessibleName(copy.OnboardingWelcomeTitle);
+});
+
+test('the worker keeps local data when Turso is unreachable and disconnects after reopening', async ({
+  page,
+  context,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+  const remote = 'worker-test.turso.io';
+  const scoped = crypto.randomUUID();
+  const platform = crypto.randomUUID();
+  const auth: string[] = [];
+
+  await context.route('https://api.turso.tech/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+
+    expect(request.headers().authorization).toBe('Bearer ' + platform);
+
+    if (path.endsWith('/organizations')) return route.fulfill({ json: [{ slug: 'worker' }] });
+
+    if (path.endsWith('/tokens')) return route.fulfill({ json: { jwt: scoped } });
+
+    if (request.method() === 'GET') return route.fulfill({ status: 404 });
+
+    const { name } = request.postDataJSON();
+
+    return route.fulfill({ json: { database: { Name: name, Hostname: remote } } });
+  });
+  await context.route('https://' + remote + '/**', async (route) => {
+    auth.push(route.request().headers().authorization ?? '');
+    await route.abort();
+  });
+  await page.goto(url);
+  const username = await page
+    .getByRole('textbox', { name: copy.OnboardingUsername, exact: true })
+    .inputValue();
+
+  await onboard(page, 'Local library');
+  const dialog = page.getByRole('dialog', { name: copy.Settings });
+  const token = dialog
+    .locator('input[type=password]')
+    .and(dialog.getByLabel(copy.TursoPlatformKey));
+  const data = async () => {
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await dialog
+      .getByRole('navigation')
+      .getByRole('button', { name: copy.DataSettingsTitle, exact: true })
+      .click();
+  };
+
+  await data();
+  await expect(dialog).toContainText('study-' + username);
+  await token.fill(platform);
+  await dialog.getByRole('button', { name: copy.TursoConnect, exact: true }).click();
+  await expect(dialog).toContainText(copy.TursoRetrying);
+  const resumed = context.waitForEvent(
+    'request',
+    (request) => new URL(request.url()).hostname === remote
+  );
+
+  await page.reload();
+  await resumed;
+  expect([...new Set(auth)]).toEqual(['Bearer ' + scoped]);
+  await expectSubject(page, 'Local library', expect);
+  await data();
+  await expect(dialog).toContainText(remote);
+  await dialog.getByRole('button', { name: copy.TursoDisconnect, exact: true }).click();
+  await expect(token).toHaveValue('');
 });
 
 test('the dev server runs the client on the server worker', async ({ page, resources, expect }) => {
@@ -563,4 +635,49 @@ test('server code hashes inside the server worker as it does on Bun', async ({
     base64url: hasher().digest('base64url'),
     bytes: Array.from(hasher().digest())
   });
+});
+
+test('the worker build keeps HTML, Office and spreadsheet uploads it cannot read', async ({
+  page,
+  resources,
+  workerBuild,
+  expect
+}) => {
+  const url = await serveWorkerClient(workerBuild, resources);
+  const files = [
+    { name: 'reading.html', mimeType: 'text/html', buffer: Buffer.from('<p>Mitosis</p>') },
+    ...(await Promise.all(
+      (['docx', 'xlsx'] as const).map(async (format) => {
+        const { name, mimeType, path } = materialFormats[format];
+
+        return { name, mimeType, buffer: Buffer.from(await Bun.file(path).arrayBuffer()) };
+      })
+    ))
+  ];
+
+  await page.goto(url);
+  await onboard(page, 'Cell biology');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: copy.SidebarNavigation })
+    .getByRole('link', { name: copy.UploadedMaterials, exact: true })
+    .click();
+  await page.getByRole('combobox', { name: copy.UploadedMaterialsAll }).click();
+  await page.getByRole('option', { name: 'Cell biology', exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles(files);
+  const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
+  const panel = page
+    .locator('[data-materials-reader]')
+    .getByRole('complementary', { name: copy.MaterialSidePanel, exact: true });
+
+  for (const { name } of files) {
+    await library.getByRole('link', { name, exact: true }).click();
+
+    const status = panel
+      .filter({ hasText: name.split('.').pop()!.toUpperCase() })
+      .locator('[data-material-extraction-status]');
+
+    await expect(status).toHaveAttribute('data-material-extraction-status', 'unsupported');
+    await expect(status).toHaveText(copy.MaterialExtractionWebUnsupported);
+  }
 });
