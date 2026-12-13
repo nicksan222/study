@@ -25,10 +25,20 @@ async function exercise({ open, deserialize }: typeof Db) {
 
     copy.close();
 
+    const retained = db.orm
+      .select({ value: sql<string>`value` })
+      .from(sql`web_spec`)
+      .prepare();
+    const before = retained.all();
+    const fingerprint = db.contentIdentity();
+
+    expect(retained.all()).toEqual(before);
+    expect(before).toEqual([{ value: 'kept' }]);
+
     return {
       copied,
       schema: db.schemaIdentity(),
-      fingerprinted: db.contentIdentity() === db.contentIdentity(),
+      fingerprinted: fingerprint === db.contentIdentity(),
       rows: db.orm.all(sql`SELECT id, value, flag FROM web_spec`),
       foreignKeys: db.orm.get(sql.raw('PRAGMA foreign_keys'))
     };
