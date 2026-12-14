@@ -1,6 +1,6 @@
 import { Language, suggestUsername, usernameSchema } from '@study/server/api';
 import {
-  Input,
+  OnboardingUsernameField,
   Onboarding,
   OnboardingNotebook,
   OnboardingSetup,
@@ -254,24 +254,17 @@ function WelcomeSettings({
   return (
     <Settings.Group>
       {username !== undefined && (
-        <Settings.Row
-          title={t('OnboardingUsername')}
-          description={t('OnboardingUsernameHint')}
-          width="wide"
-        >
-          <Input
-            aria-label={t('OnboardingUsername')}
+        <Settings.Row title={t('OnboardingUsername')} description={t('OnboardingUsernameHint')}>
+          <OnboardingUsernameField
+            label={t('OnboardingUsername')}
             {...username}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
             disabled={pending}
           />
         </Settings.Row>
       )}
       <Settings.SelectRow
         title={t('GeneralSettingsLanguage')}
-        description={t('OnboardingLanguageIntro')}
+        description={t('OnboardingLanguageHint')}
         value={general.data.language === Language.ITALIAN ? 'italian' : 'english'}
         options={[
           { value: 'english', label: t('EnglishOwnName') },
@@ -282,7 +275,7 @@ function WelcomeSettings({
       />
       <Settings.SelectRow
         title={t('Appearance')}
-        description={t('OnboardingAppearanceIntro')}
+        description={t('OnboardingAppearanceHint')}
         value={toAppearanceMode(general.data.appearance)}
         options={[
           { value: 'system', label: t('SystemAppearance') },

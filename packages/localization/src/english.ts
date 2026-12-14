@@ -1405,6 +1405,8 @@ export const english = Object.freeze({
   OnboardingConnectTitle: 'Connect an AI provider',
   OnboardingConnectDescription:
     'Connect an account or add an API key to ask questions and create study material. You can also do this later in Settings.',
+  OnboardingLanguageHint: 'Choose your preferred language.',
+  OnboardingAppearanceHint: 'Follow your system or pick a theme.',
   OnboardingLanguageIntro: 'Choose the language you feel at home in.',
   OnboardingAppearanceIntro: 'Use your system setting, or pick light or dark.',
   OnboardingSubjectsTitle: 'Subjects keep things together',
@@ -1434,7 +1436,7 @@ export const english = Object.freeze({
   OnboardingSuggestionArtHistory: 'Art history',
   OnboardingSubjectLater: 'You can add more subjects, rename them or pick an icon later.',
   OnboardingUsername: 'Username',
-  OnboardingUsernameHint: 'Used to name your database if you enable sync.',
+  OnboardingUsernameHint: 'Names your database if you sync.',
   OnboardingUsernameInvalid:
     'Use 3–40 letters (a–z) or numbers. Separate words with a single hyphen.',
   OnboardingWelcomeTitle: 'Welcome to Study',

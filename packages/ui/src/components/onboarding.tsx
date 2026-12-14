@@ -1,10 +1,11 @@
-import { BackIcon, NextIcon, PageIcon, AttachmentIcon } from '@study/icons';
+import { BackIcon, NextIcon, PageIcon, AttachmentIcon, EditIcon } from '@study/icons';
 import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
 
 import { Button } from './button.tsx';
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from './dialog.tsx';
 import { Input } from './input.tsx';
+import type { InputProps } from './input.tsx';
 import { Label } from './label.tsx';
 import { RichNoteContent } from './rich-note.tsx';
 import { StudyBrand } from './study-brand.tsx';
@@ -140,6 +141,24 @@ export function OnboardingNotebook({
 
 export function OnboardingSetup({ children }: { children: ReactNode }) {
   return <div className="ui-onboarding-setup">{children}</div>;
+}
+
+export function OnboardingUsernameField({
+  label,
+  ...props
+}: Pick<InputProps, 'value' | 'onValueChange' | 'aria-invalid' | 'disabled'> & { label: string }) {
+  return (
+    <div className="ui-onboarding-username">
+      <Input
+        aria-label={label}
+        {...props}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <EditIcon aria-hidden="true" />
+    </div>
+  );
 }
 
 /** Names the first subject, with one-tap suggestions and a note that it can change later. */

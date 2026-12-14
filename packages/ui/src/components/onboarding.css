@@ -19,6 +19,43 @@
 .ui-onboarding-visual > .settings-group .study-select-trigger {
   width: 8.75rem;
 }
+.ui-onboarding-visual > .settings-group:has(.ui-onboarding-username) .settings-row-control {
+  width: 12.5rem;
+}
+.ui-onboarding-visual > .settings-group:has(.ui-onboarding-username) .study-select-trigger,
+.ui-onboarding-username [data-slot='input-control'] {
+  width: 100%;
+}
+.ui-onboarding-username {
+  display: block;
+  position: relative;
+  cursor: text;
+}
+.ui-onboarding-username input {
+  height: 2rem;
+  padding-inline-end: 2rem;
+}
+.ui-onboarding-username svg {
+  position: absolute;
+  inset-inline-end: 0.6875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--contrast-muted-foreground);
+  pointer-events: none;
+}
+.ui-onboarding-username:focus-within svg {
+  visibility: hidden;
+}
+.ui-onboarding-username input:focus {
+  padding-inline-end: 0.6875rem;
+}
+@media (max-width: 639px) {
+  .ui-onboarding-visual > .settings-group:has(.ui-onboarding-username) .settings-row-control {
+    width: 100%;
+  }
+}
 .ui-onboarding-top,
 .ui-onboarding-footer {
   flex-shrink: 0;

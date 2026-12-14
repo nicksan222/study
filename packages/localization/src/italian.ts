@@ -1444,6 +1444,8 @@ export const italian = Object.freeze({
   OnboardingConnectTitle: 'Collega un provider IA',
   OnboardingConnectDescription:
     'Collega un account o aggiungi una chiave API per fare domande e creare materiale di studio. Puoi farlo anche in seguito dalle Impostazioni.',
+  OnboardingLanguageHint: 'Scegli la lingua che preferisci.',
+  OnboardingAppearanceHint: 'Segui il sistema o scegli un tema.',
   OnboardingLanguageIntro: 'Scegli la lingua in cui ti senti a casa.',
   OnboardingAppearanceIntro: 'Segui il sistema o scegli il tema chiaro o scuro.',
   OnboardingSubjectsTitle: 'Le materie tengono tutto insieme',
@@ -1474,7 +1476,7 @@ export const italian = Object.freeze({
   OnboardingSubjectLater:
     'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
   OnboardingUsername: 'Nome utente',
-  OnboardingUsernameHint: 'Serve a dare un nome al database se attivi la sincronizzazione.',
+  OnboardingUsernameHint: 'Dà il nome al database se sincronizzi.',
   OnboardingUsernameInvalid:
     'Usa da 3 a 40 lettere (a–z) o numeri. Separa le parole con un solo trattino.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',
