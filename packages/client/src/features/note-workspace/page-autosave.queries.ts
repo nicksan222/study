@@ -134,22 +134,8 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
     };
   }, [id, owner, autosaveIntervalSeconds]);
   useEffect(() => {
-    if (target.kind !== 'message') return;
-
-    const value = cell.get();
-
-    if (!value || value.pending || value.attempt || value.text !== value.savedText) return;
-
-    // Deletions renumber the history. Compare both IDs in the same snapshot.
-    // A stale response that predates our last save cannot contain its ID.
-    const { versions, activeVersionId } = target.message;
-
-    if (!activeVersionId || activeVersionId === value.versionId) return;
-
-    const saved = versions.findIndex((version) => version.id === value.versionId);
-    const active = versions.findIndex((version) => version.id === activeVersionId);
-
-    if ((!value.versionId || saved >= 0) && active > saved) cell.set(initialDraft(target));
+    if (target.kind === 'message' && adoptsNewerVersion(cell.get(), target.message))
+      cell.set(initialDraft(target));
   }, [id, identity, target, cell]);
 
   function acceptSavedVersion() {
@@ -167,6 +153,22 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
     save: () => persistPage(id, target, true),
     acceptSavedVersion
   };
+}
+
+/** A settled draft adopts a version saved after its own, never one a stale response predates. */
+function adoptsNewerVersion(value: PageDraft | undefined, message: ChatMessage) {
+  if (!value || value.pending || value.attempt || value.text !== value.savedText) return false;
+
+  // Deletions renumber the history. Compare both IDs in the same snapshot.
+  // A stale response that predates our last save cannot contain its ID.
+  const { versions, activeVersionId } = message;
+
+  if (!activeVersionId || activeVersionId === value.versionId) return false;
+
+  const saved = versions.findIndex((version) => version.id === value.versionId);
+  const active = versions.findIndex((version) => version.id === activeVersionId);
+
+  return (!value.versionId || saved >= 0) && active > saved;
 }
 
 /** Takes write ownership before awaiting transport so remounts and timer ticks cannot replay it. */
