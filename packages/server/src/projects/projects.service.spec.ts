@@ -108,7 +108,7 @@ describe('ProjectsService', () => {
     expect(projects.get(id).id).toBe(id);
     const created = projects.create({ name: 'Next' });
 
-    expect(created.id).toBe(9007199254740994n);
+    expect(created.id).toBeGreaterThan(id);
     expect(projects.list({ limit: 1, before: created.id }).items[0]?.id).toBe(id);
     run(
       sql`CREATE TRIGGER reject_rename BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT, 'rejected'); END`

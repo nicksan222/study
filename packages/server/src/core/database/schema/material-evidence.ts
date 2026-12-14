@@ -1,5 +1,6 @@
 /** Learning artifacts consume authored versions and source extractions directly. */
 import type { MaterialVersionId } from '../../../api/ids.ts';
+import { entityId } from '../columns.ts';
 import { defineTable, sql, integer, text, index, uniqueIndex, check } from '../schema-builder.ts';
 import {
   exactCitationColumns,
@@ -15,7 +16,7 @@ export const material_evidence_inputs = defineTable({
 })(
   'material_evidence_inputs',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<bigint>(),
+    id: entityId<bigint>(),
     version_id: integer()
       .$type<MaterialVersionId>()
       .references(() => material_versions.id, { onDelete: 'cascade' }),

@@ -57,26 +57,6 @@ test('Board notes with content', async ({
   });
 });
 
-test('Board notes sidebar search', async ({ page, rpc, study, expect, expectScreenshot }) => {
-  await page.goto((await seedBiology({ rpc, study })).path);
-  const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
-  const search = sidebar.getByRole('searchbox');
-  const hit = sidebar.getByRole('link', { name: /Cellular respiration/ });
-
-  await search.fill('pyruvate');
-  await expectScreenshot('sidebar-search-results', {
-    ready: () => expect(hit.first()).toBeVisible()
-  });
-  await search.fill('mitocondria');
-  const empty = sidebar
-    .getByRole('status')
-    .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'mitocondria') });
-
-  await expectScreenshot('sidebar-search-empty', {
-    ready: () => expect(empty).toBeVisible()
-  });
-});
-
 test('Board notes empty', async ({ page, rpc, expect, expectScreenshot, setDevice, setTheme }) => {
   const project = await rpc.client.projects.create({ name: 'Biology' });
   const note = await rpc.client.notes.createUntitledNote({ project: project.id });
@@ -335,6 +315,7 @@ test('Board notes loading', async ({
 });
 
 test('Board notes error', async ({
+  stabilizeReplicaId,
   page,
   rpc,
   study,
@@ -362,24 +343,25 @@ test('Board notes error', async ({
   await note.click();
   const failed = page.getByRole('heading', { name: copy.NoteOpenErrorTitle });
   const named = page.getByText(copy.NoteOpenErrorBody.replace('{title}', 'Cellular respiration'));
+  const diagnostic = page.locator('.ui-state-message-detail');
+
+  async function captureError() {
+    await expect(diagnostic).toHaveText(copy.NoteReadFailed.replace('{id}', String(noteId)));
+    await expect(diagnostic).toBeVisible();
+    await using _id = await stabilizeReplicaId(diagnostic, noteId, '257940336394308755');
+
+    await expectScreenshot('error', { ready: () => expect(failed).toBeVisible() });
+  }
 
   await expect(named).toBeVisible();
   await expect(sidebar.getByRole('link', { name: /Enzyme kinetics/ })).toBeVisible();
-  await expectScreenshot('error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setTheme('light');
-  await expectScreenshot('error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setTheme('dark');
   await setDevice('tablet');
-  await expectScreenshot('error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   await setDevice('phone');
-  await expectScreenshot('error', {
-    ready: () => expect(failed).toBeVisible()
-  });
+  await captureError();
   summaries.release();
 });

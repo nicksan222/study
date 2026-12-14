@@ -46,9 +46,7 @@ export function Sidebar({
   const { noteId } = useParams({ strict: false });
   const Panel = panels[props.metadata.section];
   const ready =
-    model.canSearch &&
-    model.subjectState === 'ready' &&
-    (!model.requestedProject || model.project !== undefined);
+    model.subjectState === 'ready' && (!model.requestedProject || model.project !== undefined);
 
   const counts = useSidebarCounts({
     project: model.project,

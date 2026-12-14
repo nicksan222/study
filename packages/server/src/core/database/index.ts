@@ -30,7 +30,6 @@ export { assistant_chat_starts } from './schema.ts';
 export { assistant_memory } from './schema.ts';
 export { assistant_tool_receipts } from './schema.ts';
 export { blocks } from './schema.ts';
-export { chunks } from './schema.ts';
 export { citations } from './schema.ts';
 export { content_snapshots } from './schema.ts';
 export { document_assets } from './schema.ts';

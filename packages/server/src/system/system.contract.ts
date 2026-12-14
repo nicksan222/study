@@ -6,7 +6,6 @@ import {
   backupInputSchema,
   importBackupInputSchema
 } from './dto/backup-inputs.dto.ts';
-import { searchInputSchema } from './dto/search.dto.ts';
 import {
   backupBytesSchema,
   backupManifestSchema,
@@ -15,7 +14,6 @@ import {
   restoreStatusSchema
 } from './entities/backup.entity.ts';
 import { healthSchema } from './entities/health.entity.ts';
-import { searchResultSchema } from './entities/search.entity.ts';
 
 const reads = { dependencies: allDependencies, refresh: 'external' } as const;
 
@@ -34,7 +32,6 @@ export const systemContract = {
   restoreStatus: query(none, restoreStatusSchema, reads),
   discardRestoreRecovery: mutation(none, z.void(), external),
   health: query(none, healthSchema, reads),
-  search: query(searchInputSchema, searchResultSchema, reads),
   startWorkers: mutation(none, z.void(), external),
   stopWorkers: mutation(none, z.void(), external),
   /** Scopes of each committed change, for as long as the client listens. */

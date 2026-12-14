@@ -8,7 +8,7 @@ import type {
   NoteId,
   PageAnnotationId
 } from '../../../api/ids.ts';
-import { requiredIdReference } from '../columns.ts';
+import { entityId, requiredIdReference } from '../columns.ts';
 import {
   defineTable,
   sql,
@@ -86,7 +86,7 @@ export const page_inputs = defineTable({
 })(
   'page_inputs',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<bigint>(),
+    id: entityId<bigint>(),
     version_id: integer()
       .$type<PageVersionId>()
       .references(() => page_versions.id),
@@ -152,7 +152,7 @@ export const page_citations = defineTable({
 export const page_annotations = defineTable({ role: 'contributes', entity: 'page' })(
   'page_annotations',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<PageAnnotationId>(),
+    id: entityId<PageAnnotationId>(),
     page_id: requiredIdReference<PageId>(() => pages.id),
     revision: integer().$type<bigint>().notNull()
   },
@@ -261,7 +261,7 @@ export const page_citation_assessments = defineTable({
 })(
   'page_citation_assessments',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<bigint>(),
+    id: entityId<bigint>(),
     version_id: integer().$type<PageVersionId>().notNull(),
     marker: integer().$type<bigint>().notNull(),
     payload: text().notNull()

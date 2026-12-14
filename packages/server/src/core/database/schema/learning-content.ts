@@ -9,6 +9,7 @@ import type {
   QuizOrderingItemId
 } from '../../../api/ids.ts';
 import type { MatchingPairs } from '../../../materials/entities/matching-pair.entity.ts';
+import { entityId } from '../columns.ts';
 import {
   defineTable,
   sql,
@@ -53,7 +54,7 @@ export const material_quiz_questions = defineTable({
 })(
   'material_quiz_questions',
   {
-    id: integer().$type<QuizQuestionId>().primaryKey({ autoIncrement: true }),
+    id: entityId<QuizQuestionId>(),
     version_id: integer().$type<MaterialVersionId>().notNull(),
     position: integer().$type<bigint>().notNull(),
     kind: text({
@@ -88,7 +89,7 @@ export const material_quiz_questions = defineTable({
 export const material_quiz_choices = defineTable({ role: 'contributes', entity: 'question' })(
   'material_quiz_choices',
   {
-    id: integer().$type<QuizChoiceId>().primaryKey({ autoIncrement: true }),
+    id: entityId<QuizChoiceId>(),
     question_id: integer().$type<QuizQuestionId>().notNull(),
     question_kind: text({ enum: ['single_choice', 'multiple_choice', 'true_false'] }).notNull(),
     position: integer().$type<bigint>().notNull(),
@@ -157,7 +158,7 @@ export const material_flashcard_versions = defineTable({ role: 'contributes', en
 export const material_card_identities = defineTable({ role: 'contributes', entity: 'material' })(
   'material_card_identities',
   {
-    id: integer().$type<MaterialCardId>().primaryKey({ autoIncrement: true }),
+    id: entityId<MaterialCardId>(),
     material_id: integer().$type<MaterialId>().notNull(),
     kind: flashcardsKind()
   },
@@ -216,7 +217,7 @@ export const material_quiz_attempts = defineTable({
     feedback_timing: text({ enum: ['end', 'immediate'] })
       .notNull()
       .default('end'),
-    id: integer().$type<QuizAttemptId>().primaryKey({ autoIncrement: true }),
+    id: entityId<QuizAttemptId>(),
     version_id: integer().$type<MaterialVersionId>().notNull(),
     status: text({ enum: ['in_progress', 'completed'] }).notNull(),
     started_at: integer().$type<bigint>().notNull(),
@@ -425,7 +426,7 @@ export const material_card_reviews = defineTable({
 })(
   'material_card_reviews',
   {
-    id: integer().$type<bigint>().primaryKey({ autoIncrement: true }),
+    id: entityId<bigint>(),
     card_id: integer().$type<MaterialCardId>().notNull(),
     version_id: integer().$type<MaterialVersionId>().notNull(),
     reviewed_at: integer().$type<bigint>().notNull(),

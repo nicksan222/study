@@ -239,7 +239,7 @@ export class NoteMergeRepository {
       .select()
       .from(message_versions)
       .where(eq(message_versions.message_id, originalId))
-      .orderBy(asc(message_versions.number))
+      .orderBy(asc(message_versions.number), asc(message_versions.id))
       .all()) {
       if (version.status === 'pending' || version.status === 'writing')
         throw featureErrors.invalidInput('Wait for note work to finish before merging');

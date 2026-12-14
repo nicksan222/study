@@ -108,7 +108,7 @@ export class ReplyStateRepository {
         .where(
           and(eq(message_versions.message_id, message.id), eq(message_versions.status, 'complete'))
         )
-        .orderBy(desc(message_versions.number))
+        .orderBy(desc(message_versions.number), desc(message_versions.id))
         .get();
 
     if (completed) {

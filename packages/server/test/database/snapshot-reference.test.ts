@@ -16,10 +16,10 @@ test('snapshot identity is stable across SQL source line endings', async ({
   const identity = db.schemaIdentity();
 
   const trigger = db.orm.get<{ sql: string }>(
-    sql`SELECT sql FROM sqlite_schema WHERE name='catalog_note_delete'`
+    sql`SELECT sql FROM sqlite_schema WHERE name='document_asset_insert'`
   )!;
 
-  db.exec('DROP TRIGGER catalog_note_delete');
+  db.exec('DROP TRIGGER document_asset_insert');
   db.exec(trigger.sql.replaceAll('\n', '\r\n'));
 
   expect(await Db.validateSnapshot(location.path)).toBe(identity);

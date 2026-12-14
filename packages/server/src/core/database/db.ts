@@ -6,6 +6,7 @@ import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
+import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import type { SqliteConnection } from './sqlite-connection.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
@@ -43,6 +44,7 @@ export class Db {
   readonly path: string;
   private readonly sqlite: SqliteConnection;
   private readonly database: StudyOrm;
+  private readonly ids = ReplicaIds.standalone();
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
@@ -55,6 +57,11 @@ export class Db {
       relations: databaseRelations,
       codecs: {
         ...bunSQLiteCodecs,
+        integer: {
+          ...bunSQLiteCodecs.integer,
+          normalizeParam: (value: unknown) =>
+            value === generatedId ? this.ids.next(Date.now()) : value
+        },
         'integer:boolean': {
           ...bunSQLiteCodecs['integer:boolean'],
           // Database returns integer columns as bigint, including boolean storage.
@@ -64,6 +71,7 @@ export class Db {
         blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
       }
     });
+    observeIdentityInserts(this.database._.session.dialect, this.ids);
     this.root = guardTransaction(
       this.database,
       () => !this.transactionActive && !this.closed,
@@ -89,6 +97,8 @@ export class Db {
       sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
+
+      db.observeIds();
 
       return db;
     } catch (error) {
@@ -274,9 +284,25 @@ export class Db {
 
     const sqlite = await openSqlite(path);
 
-    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
+    try {
+      sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
 
-    return new Db(sqlite, path);
+      const db = new Db(sqlite, path);
+
+      db.observeIds();
+
+      return db;
+    } catch (error) {
+      sqlite.close(true);
+
+      throw error;
+    }
+  }
+
+  private observeIds(): void {
+    const high = this.sqlite.query('SELECT max(seq) AS high FROM sqlite_sequence').get()?.high;
+
+    if (typeof high === 'bigint') this.ids.observe(high);
   }
 
   get orm(): QueryOrm {

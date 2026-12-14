@@ -1,18 +1,15 @@
 import type { NotePageInput, ProjectId, Note, Project } from '@study/server/api';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import type { PageMetadata } from '#client/lib/navigation/route-contract.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
-import { searchResultLocation } from '#client/lib/navigation/search-results.ts';
 import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 
 import { useSidebarActions } from './sidebar-actions.queries';
 import { useSidebarContext } from './sidebar-context.queries';
-import { useSidebarSearch, useSidebarSearchInput } from './use-sidebar-search.queries';
 
 const noSubjects: readonly Project[] = [];
 
@@ -27,7 +24,6 @@ export type SidebarProps = {
 
 /** Composes route context, scoped lists, search, and navigation without feature-specific branches. */
 export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: SidebarProps) {
-  const navigate = useNavigate();
   const context = useSidebarContext(metadata);
   const { requestedProject, ready } = context;
   const global = metadata.scope === 'global';
@@ -38,26 +34,13 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
   const subjectState = ready ? subjectList.state : 'loading';
   const noteState = loadState(noteList.query);
   const [settingsProject, setSettingsProject] = useState<ProjectId>();
-  const [query, setSearchQuery] = useState('');
-  const [activeHit, setActiveHit] = useState(0);
-  const setQuery = (value: string) => {
-    setSearchQuery(value);
-    setActiveHit(0);
-  };
-  const {
-    subject,
-    project,
-    invalidSubject,
-    canSearch: scopeCanSearch
-  } = sidebarScope(subjects, requestedProject, global, subjectState);
-  const canSearch = ready && scopeCanSearch;
-  const { result, hits } = useSidebarSearch({
-    query,
+  const [query, setQuery] = useState('');
+  const { subject, project, invalidSubject } = sidebarScope(
+    subjects,
+    requestedProject,
     global,
-    project,
-    canSearch,
-    section: metadata.section
-  });
+    subjectState
+  );
   const visibleNotes = sidebarNotes(
     ready ? noteList.query.data?.items : undefined,
     invalidSubject,
@@ -65,22 +48,37 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     project
   );
 
-  const { searchRef, openSearch } = useSidebarSearchInput(collapsed, onToggle, !hidden);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const revealFilter = useRef(false);
+  const openSearch = useCallback(() => {
+    if (collapsed || hidden) {
+      revealFilter.current = true;
+      onToggle();
+    } else searchRef.current?.focus();
+  }, [collapsed, hidden, onToggle]);
+
+  useEffect(() => {
+    if (collapsed || hidden || !revealFilter.current) return;
+
+    revealFilter.current = false;
+    searchRef.current?.focus();
+  }, [collapsed, hidden]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+
+      event.preventDefault();
+      openSearch();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openSearch]);
 
   const clearSearch = () => {
     setQuery('');
-  };
-  const moveActiveHit = (step: 1 | -1) => {
-    setActiveHit((current) => Math.min(Math.max(current + step, 0), Math.max(hits.length - 1, 0)));
-  };
-  const selectedHit = Math.min(activeHit, Math.max(hits.length - 1, 0));
-  const openActiveHit = () => {
-    const hit = hits[selectedHit];
-
-    if (!hit) return;
-
-    clearSearch();
-    void navigate(searchResultLocation(hit, global ? undefined : project));
   };
   const actions = useSidebarActions(
     project,
@@ -106,12 +104,6 @@ export function useSidebar({ metadata, collapsed, hidden = false, onToggle }: Si
     query,
     setQuery,
     searchRef,
-    canSearch,
-    result,
-    hits,
-    activeHit: selectedHit,
-    moveActiveHit,
-    openActiveHit,
     openSearch,
     clearSearch,
     reloadSubjects: subjectList.reload,
@@ -144,9 +136,8 @@ function sidebarScope(
   const project = subjectState === 'ready' ? subject?.id : undefined;
   const invalidSubject =
     !global && Boolean(requestedProject) && subjectState === 'ready' && !subject;
-  const canSearch = global || !requestedProject || Boolean(project);
 
-  return { subject, project, invalidSubject, canSearch };
+  return { subject, project, invalidSubject };
 }
 
 /** Notes stay empty until the route context is ready and their list has loaded. */

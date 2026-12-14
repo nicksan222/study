@@ -19,7 +19,7 @@ import { DefaultContextMenu } from './default-context-menu';
 import { Sidebar } from './sidebar';
 import { useSidebarContext } from './sidebar-context.queries';
 
-/** Owns sidebar visibility and transfers keyboard search focus when the note navigation opens. */
+/** Owns sidebar visibility across responsive layouts. */
 function useShellNavigation(notes: boolean, practice: boolean) {
   const responsive = notes || practice;
   const [navigation, setNavigation] = useState(() => ({
@@ -50,32 +50,6 @@ function useShellNavigation(notes: boolean, practice: boolean) {
     open,
     toggle: () => setNavigation((current) => ({ ...current, open: !current.open }))
   };
-}
-
-function useSearchShortcut(notes: boolean, open: boolean, show: () => void) {
-  const focusSearch = useRef(false);
-
-  useEffect(() => {
-    if (!notes || open) return;
-
-    const revealSearch = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
-
-      event.preventDefault();
-      focusSearch.current = true;
-      show();
-    };
-
-    window.addEventListener('keydown', revealSearch);
-
-    return () => window.removeEventListener('keydown', revealSearch);
-  }, [notes, open, show]);
-  useEffect(() => {
-    if (!open || !focusSearch.current) return;
-
-    focusSearch.current = false;
-    document.querySelector<HTMLInputElement>('.study-sidebar-search input')?.focus();
-  }, [open]);
 }
 
 /** Narrow workspaces use a drawer. The library routes use it as their primary content. */
@@ -274,8 +248,6 @@ function useNavigation(
   const drawer = usePhoneNavigation(`${path}:${search.project ?? ''}`, library);
 
   const navigation = phone ? drawer : desktop;
-
-  useSearchShortcut(phone || notebook, navigation.open, navigation.toggle);
 
   return { ...navigation, phone, library, scrim: phone && navigation.open && !library };
 }

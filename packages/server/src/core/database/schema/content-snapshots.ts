@@ -1,6 +1,6 @@
 import type { ContentSnapshotId, SourceId } from '../../../api/ids.ts';
 import type { BlockId } from '../../../sources/entities/document.entity.ts';
-import { contentSnapshotReference } from '../columns.ts';
+import { entityId, contentSnapshotReference } from '../columns.ts';
 import { defineTable, sql, integer, text, uniqueIndex, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { codes_block_kind, codes_extractor_kind } from './codes.ts';
@@ -9,7 +9,7 @@ import { sources } from './sources.ts';
 export const content_snapshots = defineTable({ role: 'contributes', entity: 'passage' })(
   'content_snapshots',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<ContentSnapshotId>(),
+    id: entityId<ContentSnapshotId>(),
     source_id: integer()
       .$type<SourceId>()
       .references((): AnySQLiteColumn => sources.id, { onDelete: 'cascade' }),
@@ -31,7 +31,7 @@ export const content_snapshots = defineTable({ role: 'contributes', entity: 'pas
 export const blocks = defineTable({ role: 'contributes', entity: 'page' })(
   'blocks',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<bigint>(),
+    id: entityId<bigint>(),
     document_id: contentSnapshotReference(() => content_snapshots.id),
     ordinal: integer().$type<bigint>().notNull(),
     kind: text({ enum: codes_block_kind.code.enumValues })

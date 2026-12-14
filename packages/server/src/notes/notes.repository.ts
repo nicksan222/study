@@ -443,11 +443,11 @@ export class NotesRepository {
         .select()
         .from(message_versions)
         .where(eq(message_versions.message_id, id))
-        .orderBy(asc(message_versions.number))
+        .orderBy(asc(message_versions.number), asc(message_versions.id))
         .all()
-        .map((v) => ({
+        .map((v, index) => ({
           id: v.id,
-          number: v.number,
+          number: BigInt(index + 1),
           origin: v.origin,
           status: v.status,
           ...(v.status === 'failed' && v.generation_request_id !== null
@@ -681,7 +681,7 @@ export class NotesRepository {
         .select({ number: message_versions.number })
         .from(message_versions)
         .where(eq(message_versions.message_id, messageId))
-        .orderBy(desc(message_versions.number))
+        .orderBy(desc(message_versions.number), desc(message_versions.id))
         .limit(1)
         .get()?.number ?? 0n
     );
