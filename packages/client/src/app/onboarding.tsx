@@ -1,13 +1,12 @@
 import { Language, suggestUsername, usernameSchema } from '@study/server/api';
 import {
-  OnboardingUsernameField,
+  OnboardingPreferences,
   Onboarding,
   OnboardingNotebook,
   OnboardingSetup,
   OnboardingSubjectField,
   OnboardingPage,
-  OnboardingWorkflow,
-  Settings
+  OnboardingWorkflow
 } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -252,43 +251,40 @@ function WelcomeSettings({
   if (!general.data) return null;
 
   return (
-    <Settings.Group>
-      {username !== undefined && (
-        <Settings.Row title={t('OnboardingUsername')} description={t('OnboardingUsernameHint')}>
-          <OnboardingUsernameField
-            label={t('OnboardingUsername')}
-            {...username}
-            disabled={pending}
-          />
-        </Settings.Row>
-      )}
-      <Settings.SelectRow
-        title={t('GeneralSettingsLanguage')}
-        description={t('OnboardingLanguageHint')}
-        value={general.data.language === Language.ITALIAN ? 'italian' : 'english'}
-        options={[
+    <OnboardingPreferences
+      username={
+        username && {
+          ...username,
+          label: t('OnboardingUsername'),
+          hint: t('OnboardingUsernameHint'),
+          disabled: pending
+        }
+      }
+      language={{
+        label: t('GeneralSettingsLanguage'),
+        value: general.data.language === Language.ITALIAN ? 'italian' : 'english',
+        options: [
           { value: 'english', label: t('EnglishOwnName') },
           { value: 'italian', label: t('ItalianOwnName') }
-        ]}
-        onValueChange={general.setLanguage}
-        disabled={general.pending}
-      />
-      <Settings.SelectRow
-        title={t('Appearance')}
-        description={t('OnboardingAppearanceHint')}
-        value={toAppearanceMode(general.data.appearance)}
-        options={[
+        ],
+        onValueChange: general.setLanguage,
+        disabled: general.pending
+      }}
+      appearance={{
+        label: t('Appearance'),
+        value: toAppearanceMode(general.data.appearance),
+        options: [
           { value: 'system', label: t('SystemAppearance') },
           { value: 'light', label: t('Light') },
           { value: 'dark', label: t('Dark') }
-        ]}
-        onValueChange={(value) => {
+        ],
+        onValueChange: (value) => {
           if (value === 'system' || value === 'light' || value === 'dark')
             appearance.setAppearance(value);
-        }}
-        disabled={appearance.pending}
-      />
-    </Settings.Group>
+        },
+        disabled: appearance.pending
+      }}
+    />
   );
 }
 

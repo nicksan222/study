@@ -84,7 +84,7 @@ export {
   Onboarding,
   OnboardingNotebook,
   OnboardingSetup,
-  OnboardingUsernameField,
+  OnboardingPreferences,
   OnboardingSubjectField
 } from './components/onboarding.tsx';
 export { PageOverview } from './components/page-overview.tsx';
