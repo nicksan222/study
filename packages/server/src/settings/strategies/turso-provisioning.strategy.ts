@@ -4,7 +4,10 @@ import { z } from 'zod';
 import { HttpFetch } from '#core/http/http-fetch.service';
 
 import * as featureErrors from '../errors.ts';
-import { DatabaseProvisioningStrategy } from './database-provisioning.strategy.ts';
+import {
+  DatabaseProvider,
+  DatabaseProvisioningStrategy
+} from './database-provisioning.strategy.ts';
 
 const platform = 'https://api.turso.tech/v1/organizations';
 
@@ -29,6 +32,7 @@ const database = z.object({
 
 const credentials = z.object({ jwt: z.string().regex(/^\S+$/) });
 
+@DatabaseProvider('turso')
 @Injectable()
 export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
   constructor(private readonly http: HttpFetch) {

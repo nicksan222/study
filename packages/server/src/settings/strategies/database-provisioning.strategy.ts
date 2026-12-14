@@ -1,3 +1,5 @@
+import { DiscoveryService } from '@nestjs/core';
+
 import { databaseNameFor } from '../entities/app-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
 
@@ -6,6 +8,14 @@ interface DatabaseTarget {
   create(): Promise<string>;
   credentials(hostname: string): Promise<{ url: string; authToken: string }>;
 }
+
+export type DatabaseProviderKind = 'turso';
+
+/**
+ * Registers a strategy for one database provider. `DatabaseProvisioningService` discovers it at
+ * bootstrap, so adding a provider needs no change to the selection code.
+ */
+export const DatabaseProvider = DiscoveryService.createDecorator<DatabaseProviderKind>();
 
 export abstract class DatabaseProvisioningStrategy {
   protected abstract target(platformKey: string, name: string): Promise<DatabaseTarget>;
