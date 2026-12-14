@@ -205,8 +205,8 @@ export function OnboardingPreferences({
           <p id={nameId + '-hint'}>{username.hint}</p>
         </div>
       )}
-      {[language, appearance].map((control) => (
-        <div key={control.label}>
+      {Object.entries({ language, appearance }).map(([preference, control]) => (
+        <div key={preference}>
           <span className="ui-label">{control.label}</span>
           <SelectControl {...control} />
         </div>
