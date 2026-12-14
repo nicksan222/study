@@ -17,3 +17,7 @@ description: Use when working on schema, queries, migrations or data integrity i
 - Store preferences under the feature's existing scope and keys through its service.
 - Use isolated real SQLite through the repository test fixtures. Run
   `bun run --filter @study/server test:database` for database coverage.
+- The database suite seeds every Drizzle table with `drizzle-seed`. New tables join the
+  final batch automatically. For constraints that need coordinated values or a particular
+  write order, add refinements in `packages/server/test/database/fixtures/seed-schema.ts`.
+  Keep SQLite triggers and foreign keys enabled.
