@@ -1,13 +1,16 @@
-import { BackIcon, NextIcon, PageIcon, AttachmentIcon } from '@study/icons';
+import { BackIcon, NextIcon, PageIcon, AttachmentIcon, EditIcon } from '@study/icons';
 import { useId, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { Button } from './button.tsx';
 import { Dialog, DialogPopup, DialogTitle, DialogDescription } from './dialog.tsx';
 import { Input } from './input.tsx';
+import type { InputProps } from './input.tsx';
 import { Label } from './label.tsx';
 import { RichNoteContent } from './rich-note.tsx';
+import { SelectControl } from './select-control.tsx';
 import { StudyBrand } from './study-brand.tsx';
+import { WelcomeArt } from './welcome-art.tsx';
 
 /** A focused, keyboard-accessible welcome with a stable reading and action area. */
 export function Onboarding({
@@ -42,7 +45,7 @@ export function Onboarding({
   pending: boolean;
   error?: string;
   onBack: () => void;
-  onNext: () => void;
+  onNext?: () => void;
   onClose: () => void;
 }) {
   const popup = useRef<HTMLDivElement>(null);
@@ -58,6 +61,7 @@ export function Onboarding({
         ref={popup}
         initialFocus={popup}
         className="ui-onboarding"
+        data-welcome={step === 0}
         backdropClassName="ui-onboarding-backdrop"
         closeLabel={closeLabel}
         showCloseButton={false}
@@ -70,10 +74,7 @@ export function Onboarding({
           </Button>
         </div>
         <div className="ui-onboarding-content" key={step}>
-          <div className="ui-onboarding-copy">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </div>
+          <OnboardingHeader welcome={step === 0} title={title} description={description} />
           <div className="ui-onboarding-visual">{visual}</div>
         </div>
         {error && (
@@ -82,17 +83,7 @@ export function Onboarding({
           </p>
         )}
         <div className="ui-onboarding-footer">
-          <ol className="ui-onboarding-progress">
-            {steps.map((label, index) => (
-              <li
-                key={label}
-                aria-current={index === step ? 'step' : undefined}
-                data-complete={index < step}
-              >
-                <span className="sr-only">{label}</span>
-              </li>
-            ))}
-          </ol>
+          <OnboardingProgress steps={steps} step={step} />
           <div className="ui-onboarding-actions">
             {step > 0 && (
               <Button variant="ghost" onClick={onBack} disabled={pending}>
@@ -100,7 +91,7 @@ export function Onboarding({
                 {backLabel}
               </Button>
             )}
-            <Button onClick={onNext} disabled={pending}>
+            <Button onClick={onNext} disabled={!onNext}>
               {nextLabel}
               <NextIcon />
             </Button>
@@ -108,6 +99,40 @@ export function Onboarding({
         </div>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+function OnboardingHeader({
+  welcome,
+  title,
+  description
+}: {
+  welcome: boolean;
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="ui-onboarding-copy">
+      {welcome && <WelcomeArt />}
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription>{description}</DialogDescription>
+    </div>
+  );
+}
+
+function OnboardingProgress({ steps, step }: { steps: readonly string[]; step: number }) {
+  return (
+    <ol className="ui-onboarding-progress">
+      {steps.map((label, index) => (
+        <li
+          key={label}
+          aria-current={index === step ? 'step' : undefined}
+          data-complete={index < step}
+        >
+          <span className="sr-only">{label}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -140,6 +165,54 @@ export function OnboardingNotebook({
 
 export function OnboardingSetup({ children }: { children: ReactNode }) {
   return <div className="ui-onboarding-setup">{children}</div>;
+}
+
+type WelcomeName = Pick<InputProps, 'value' | 'onValueChange' | 'aria-invalid' | 'disabled'> & {
+  label: string;
+  hint: string;
+};
+
+export function OnboardingPreferences({
+  username,
+  language,
+  appearance
+}: {
+  username?: WelcomeName;
+  language: ComponentProps<typeof SelectControl>;
+  appearance: ComponentProps<typeof SelectControl>;
+}) {
+  const nameId = useId();
+
+  return (
+    <div className="ui-welcome-fields">
+      {username && (
+        <div className="ui-welcome-name">
+          <Label htmlFor={nameId}>{username.label}</Label>
+          <div className="ui-onboarding-username">
+            <Input
+              id={nameId}
+              aria-describedby={nameId + '-hint'}
+              value={username.value}
+              onValueChange={username.onValueChange}
+              aria-invalid={username['aria-invalid']}
+              disabled={username.disabled}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <EditIcon aria-hidden="true" />
+          </div>
+          <p id={nameId + '-hint'}>{username.hint}</p>
+        </div>
+      )}
+      {Object.entries({ language, appearance }).map(([preference, control]) => (
+        <div key={preference}>
+          <span className="ui-label">{control.label}</span>
+          <SelectControl {...control} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Names the first subject, with one-tap suggestions and a note that it can change later. */

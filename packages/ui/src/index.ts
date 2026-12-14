@@ -84,6 +84,7 @@ export {
   Onboarding,
   OnboardingNotebook,
   OnboardingSetup,
+  OnboardingPreferences,
   OnboardingSubjectField
 } from './components/onboarding.tsx';
 export { PageOverview } from './components/page-overview.tsx';
@@ -165,7 +166,7 @@ export type { PracticeResultQuestionModel } from './components/practice-question
 export { QuizQuestionView } from './components/quiz-question-view.tsx';
 export { QuizResultsView } from './components/quiz-results-view.tsx';
 export { QuizSessionView, QuizFinishView } from './components/quiz-session-view.tsx';
-export { SidebarSearchEmpty, SidebarSearchResults } from './components/sidebar-search-results.tsx';
+export { SidebarSearchResults } from './components/sidebar-search-results.tsx';
 export { DelimitedGrid } from './components/lazy-delimited-grid.ts';
 export { SourceContent, SourceReader } from './components/source-content.tsx';
 export { MatchingReviewView } from './components/matching-review-view.tsx';

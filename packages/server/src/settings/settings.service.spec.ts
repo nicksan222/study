@@ -9,7 +9,7 @@ import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
-import { Appearance, Language } from './entities/app-settings.entity.ts';
+import { Appearance, databaseNameFor, Language } from './entities/app-settings.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { defaultQuizSettings } from './entities/quiz-settings.entity.ts';
 import { defaultWorkspacePreferences } from './entities/workspace-preferences.entity.ts';
@@ -134,6 +134,30 @@ describe('SettingsService', () => {
     );
     expect(() => settings.saveAppSettings({ ...preferences, zoomPercent: 150 })).toThrow();
     expect(settings.appSettings()).toStrictEqual(preferences);
+  });
+
+  test('persists usernames and preserves them when older clients save app settings', async () => {
+    databasePath = temporaryDatabase();
+    const { settings } = await open();
+    const legacy = settings.appSettings();
+
+    settings.saveAppSettings({ ...legacy, username: '  Calm-Otter  ' });
+    settings.saveAppSettings({ ...legacy, onboarded: true });
+    const reopened = (await reopen()).settings;
+
+    expect(reopened.appSettings()).toStrictEqual({
+      ...legacy,
+      username: 'calm-otter',
+      onboarded: true
+    });
+
+    for (const username of ['a', 'two words', 'a--b', '-user', 'user-', 'a'.repeat(41)]) {
+      expect(() => reopened.saveAppSettings({ ...legacy, username })).toThrow(
+        expect.objectContaining(invalid)
+      );
+    }
+
+    expect(databaseNameFor(reopened.appSettings().username!)).toBe('study-calm-otter');
   });
 
   test('appearance controls persist bounded preferences independently of app settings', async () => {

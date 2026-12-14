@@ -25,7 +25,6 @@ function createApi() {
     materials: vi.fn(),
     pages: vi.fn(),
     document: vi.fn(),
-    search: vi.fn(),
     createProject: vi.fn(),
     createNote: vi.fn()
   };
@@ -211,8 +210,6 @@ function sidebarTransport({ rpcTestTransport }: Pick<ClientTestContext, 'rpcTest
         ...(await api.document(input))
       };
 
-    if (tag === 'system.search') return api.search(input);
-
     throw new Error(tag);
   });
 }
@@ -241,13 +238,6 @@ async function renderWithNavigation(context: RenderContext & Pick<ClientTestCont
 function sidebarOf({ screen, within }: Pick<ClientTestContext, 'screen' | 'within'>) {
   return within(screen.getByRole('complementary', { name: en.SidebarNavigation }));
 }
-
-const searchedFor = (query: string, project: bigint | undefined) => ({
-  query,
-  project,
-  limit: 30,
-  kinds: ['note', 'message']
-});
 
 const noteRow = (id: bigint, title: string, projectIds: bigint[], titleSource = 'user') => ({
   id,
@@ -292,7 +282,6 @@ test.beforeEach(() => {
   api.notes.mockResolvedValue({
     items: [noteRow(42n, 'Cell division', [1n]), noteRow(43n, 'Roman Republic', [2n])]
   });
-  api.search.mockReset().mockResolvedValue({ hits: [] });
   api.createNote.mockReset().mockResolvedValue({ id: 7n });
 });
 
@@ -308,49 +297,33 @@ test('switches subjects while keeping the section and clearing the selected item
   expect(await screen.findByLabelText('History')).toBeInTheDocument();
 });
 
-test('searches within the selected subject and opens a result', async ({ expect }) => {
-  api.search.mockResolvedValue({
-    hits: [
-      {
-        kind: 'note',
-        title: 'Cell division',
-        at: 0n,
-        target: { type: 'note', noteId: 9n }
-      }
-    ]
-  });
+test('filters only listed note titles within the selected subject', async ({ expect }) => {
   const user = userEvent.setup();
 
-  await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-  await screen.findByLabelText('Biology');
-  await user.type(screen.getByRole('searchbox'), 'cell');
-  await user.click(await screen.findByRole('link', { name: /Cell division/ }));
-  expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', 1n));
-  await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/9'));
-});
-
-test('moves through search results from the keyboard and opens the chosen one', async ({
-  expect
-}) => {
-  api.search.mockResolvedValue({
-    hits: [
-      { kind: 'note', title: 'Cell division', at: 0n, target: { type: 'note', noteId: 9n } },
-      { kind: 'note', title: 'Cell membrane', at: 0n, target: { type: 'note', noteId: 4n } }
+  api.notes.mockResolvedValue({
+    items: [
+      noteRow(42n, 'Cell division', [1n]),
+      noteRow(43n, 'Cell history', [2n]),
+      noteRow(44n, 'Mitosis', [1n])
     ]
   });
-  const user = userEvent.setup();
-
   await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-  await screen.findByLabelText('Biology');
-  await user.type(screen.getByRole('searchbox'), 'cell');
-  await screen.findByText('2 results · ↑↓ to move, Enter to open');
-  expect(screen.queryByLabelText('Biology')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /Cell division/ })).toHaveAttribute('data-active');
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{ArrowDown}');
-  expect(screen.getByRole('link', { name: /Cell membrane/ })).toHaveAttribute('data-active');
-  await user.keyboard('{Enter}');
-  await waitFor(() => expect(location.pathname + location.search).toBe('/projects/1/notes/4'));
-  expect(screen.getByRole('searchbox')).toHaveValue('');
+  const sidebar = sidebarOf({ screen, within });
+
+  await user.pointer({
+    target: await sidebar.findByRole('link', { name: /Mitosis/ }),
+    keys: '[MouseRight]'
+  });
+  await user.click(await screen.findByRole('menuitem', { name: en.SidebarSelectNotes }));
+  expect(await sidebar.findByRole('button', { name: 'Mitosis' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await user.type(sidebar.getByRole('searchbox'), ' CELL ');
+  expect(sidebar.getByRole('link', { name: /Cell division/ })).toBeVisible();
+  expect(sidebar.queryByRole('link', { name: /Mitosis|Cell history/ })).not.toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  expect(sidebar.getByRole('link', { name: /Mitosis/ })).toBeVisible();
 });
 
 test('opens one local draft in the selected subject without persisting an empty note', async ({
@@ -374,14 +347,12 @@ test('opens one local draft in the selected subject without persisting an empty 
   );
 });
 
-test('does not search another subject when the URL subject is missing', async ({ expect }) => {
+test('opens an unfiled draft when the requested subject is missing', async ({ expect }) => {
   history.replaceState(null, '', '/projects/99/notes');
   const user = userEvent.setup();
 
   await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
   await screen.findByText(en.SubjectNotFound);
-  await user.type(screen.getByRole('searchbox'), 'cell');
-  expect(api.search).not.toHaveBeenCalled();
   await user.click(sidebarOf({ screen, within }).getByRole('button', { name: en.NewNote }));
   await waitFor(() => expect(location.pathname + location.search).toBe('/notes'));
   expect(api.createNote).not.toHaveBeenCalled();
@@ -455,16 +426,6 @@ test('creates a subject from the toolbar and selects it', async ({ expect }) => 
   await user.click(screen.getByRole('button', { name: en.CreateProject }));
   expect(api.createProject).toHaveBeenCalledWith({ name: 'Physics' });
   await waitFor(() => expect(location.pathname + location.search).toBe('/projects/3/notes'));
-});
-
-test('searches note content across subjects when no subject is selected', async ({ expect }) => {
-  history.replaceState(null, '', '/notes');
-  const user = userEvent.setup();
-
-  await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
-  await screen.findByRole('combobox', { name: en.ChooseProject });
-  await user.type(screen.getByRole('searchbox'), 'cell');
-  await waitFor(() => expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', undefined)));
 });
 
 test('lets the keyboard search and dismiss the subject picker', async ({ expect }) => {
@@ -646,7 +607,6 @@ test.for([
       await within(screen.getByRole('complementary')).findByRole('link', { name: /Cell study/ })
     );
     await waitFor(() => expect(location.pathname + location.search).toBe(destination));
-    expect(api.search).not.toHaveBeenCalled();
   }
 );
 
@@ -724,8 +684,6 @@ test.for(['/notes/42', '/projects/2/notes/42'])(
     expect(await screen.findByLabelText('Biology')).toBeVisible();
     expect(await screen.findByRole('link', { name: /Cell division/ })).toBeVisible();
     expect(screen.queryByRole('link', { name: /Roman Republic/ })).not.toBeInTheDocument();
-    await userEvent.setup().type(screen.getByRole('searchbox'), 'cell');
-    await waitFor(() => expect(api.search).toHaveBeenLastCalledWith(searchedFor('cell', 1n)));
   }
 );
 
@@ -735,8 +693,6 @@ test('does not reveal a foreign subject while note ownership is loading', async 
   await renderWithNavigation({ render, screen, userEvent, rpcTestTransport });
   expect(screen.queryByLabelText('History')).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /Roman Republic/ })).not.toBeInTheDocument();
-  await userEvent.setup().type(screen.getByRole('searchbox'), 'rome');
-  expect(api.search).not.toHaveBeenCalled();
 });
 
 test('keeps projectless notes independent of a foreign query parameter', async ({ expect }) => {

@@ -15,7 +15,12 @@ import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import type { VoiceSettingsPatch } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema, defaultAgentRules } from './entities/agent-rules.entity.ts';
 import type { AgentRuleKey, AgentRules } from './entities/agent-rules.entity.ts';
-import { Appearance, appSettingsSchema, Language } from './entities/app-settings.entity.ts';
+import {
+  Appearance,
+  appSettingsSchema,
+  Language,
+  usernameSchema
+} from './entities/app-settings.entity.ts';
 import type { AppSettings } from './entities/app-settings.entity.ts';
 import {
   appearancePreferencesSchema,
@@ -53,7 +58,10 @@ const changes = ['settings'] as const;
 const saved: Saved = {};
 
 function appSettingsFrom(values: Record<string, unknown>): AppSettings {
+  const username = usernameSchema.safeParse(values.username);
+
   return {
+    ...(username.success && { username: username.data }),
     language: values.language === Language.ITALIAN ? Language.ITALIAN : Language.ENGLISH,
     appearance:
       values.appearance === Appearance.SYSTEM
@@ -189,7 +197,7 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
   saveAppSettings(input: AppSettings): Saved {
     const value = parseSetting(appSettingsSchema, input, 'Invalid settings');
 
-    return this.write((tx) => this.repository.replace(tx, 'app', value));
+    return this.write((tx) => this.repository.patch(tx, 'app', value));
   }
 
   saveReviewSettings(input: ReviewSettings): Saved {

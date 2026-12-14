@@ -12,7 +12,11 @@ test.use({ firstRun: true });
 test.beforeEach(async ({ rpc }) => {
   const settings = await rpc.client.settings.appSettings({});
 
-  await rpc.client.settings.saveAppSettings({ ...settings, appearance: Appearance.SYSTEM });
+  await rpc.client.settings.saveAppSettings({
+    ...settings,
+    appearance: Appearance.SYSTEM,
+    username: 'amber-otter-26'
+  });
 });
 
 async function advance(page: Page, from: readonly string[]) {
@@ -31,6 +35,9 @@ test('Board onboarding welcome', async ({
   setTheme
 }) => {
   await page.goto('/notes');
+  await expect(page.getByRole('textbox', { name: copy.OnboardingUsername })).toHaveValue(
+    'amber-otter-26'
+  );
   const language = page
     .getByRole('dialog', { name: copy.OnboardingWelcomeTitle, exact: true })
     .getByRole('combobox', { name: copy.GeneralSettingsLanguage });
@@ -51,6 +58,11 @@ test('Board onboarding welcome', async ({
   await expectScreenshot('onboarding-welcome', {
     ready: () => expect(language).toBeVisible()
   });
+  await language.press('Enter');
+  await page.getByRole('option', { name: copy.ItalianOwnName, exact: true }).click();
+  await expect(
+    page.getByRole('combobox', { name: catalogs.italian.GeneralSettingsLanguage })
+  ).toBeFocused();
 });
 
 test('Board onboarding subjects', async ({

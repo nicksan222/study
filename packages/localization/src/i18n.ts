@@ -98,10 +98,6 @@ const plurals = {
     english: { one: '{count} pixel', other: '{count} pixels' },
     italian: { one: '{count} pixel', other: '{count} pixel' }
   },
-  searchResult: {
-    english: { one: '{count} result', other: '{count} results' },
-    italian: { one: '{count} risultato', other: '{count} risultati' }
-  },
   slide: {
     english: { one: '{count} slide', other: '{count} slides' },
     italian: { one: '{count} slide', other: '{count} slide' }

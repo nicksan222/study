@@ -129,9 +129,6 @@ export function materialRpc({ vi }: Pick<ClientTestContext, 'vi'>) {
       .fn<StudyClient['materials.deletion']>()
       .mockRejectedValue(new StudyError('not_found', 'No deletion')),
     'materials.retryDeletion': vi.fn<StudyClient['materials.retryDeletion']>(),
-    'system.search': vi
-      .fn<StudyClient['system.search']>()
-      .mockReturnValue(Promise.resolve({ hits: [] })),
     'materials.versions': vi
       .fn<StudyClient['materials.versions']>()
       .mockReturnValue(Promise.resolve({ items: [], nextCursor: null })),

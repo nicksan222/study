@@ -1,7 +1,10 @@
 import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database/database.service';
+
 import { noteIdSchema } from '../../api/ids.ts';
+import { NotesRepository } from '../notes.repository.ts';
 import { NotesService } from '../notes.service.ts';
 import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 
@@ -81,6 +84,49 @@ test('messages post, edit, switch versions and delete within their note', async 
   expect(notes.deleteMessage({ id: posted.id })).toBe(true);
   expect(notes.deleteMessage({ id: posted.id })).toBe(false);
   expect(() => notes.message({ id: posted.id })).toThrow(missing);
+});
+
+test('offline edits with the same version number remain selectable in a stable history', async () => {
+  await using app = await createTestApp({ clock: new TestClock(1_000_000) });
+  const notes = app.get(NotesService);
+  const repository = app.get(NotesRepository);
+  const note = notes.create({ title: 'Field notes' });
+  const original = notes.postMessage({ noteId: note.id, text: 'Start', requestReply: false });
+  const messageId = original.id;
+  const local = notes.editMessage({
+    messageId,
+    text: 'Desktop',
+    expectedActiveVersionId: original.activeVersionId!
+  });
+
+  // The other device edited the same base offline and pushed last.
+  const remoteId = app.get(DatabaseService).transaction(['notes'], (tx) =>
+    repository.insertSelectedVersion(tx, {
+      message_id: messageId,
+      based_on: original.activeVersionId,
+      number: 2n,
+      origin: 'edited',
+      status: 'complete',
+      text: 'Browser',
+      created_at: original.createdAt
+    })
+  );
+  const localId = local.activeVersionId!;
+  const merged = notes.message({ id: messageId });
+
+  expect(merged.activeVersionId).toBe(remoteId);
+  expect(merged.versions).toMatchObject([
+    { id: original.activeVersionId, number: 1n, text: 'Start' },
+    { id: localId, number: 2n, text: 'Desktop' },
+    { id: remoteId, number: 3n, text: 'Browser' }
+  ]);
+
+  for (const versionId of [localId, remoteId]) {
+    const selected = notes.setActiveVersion({ messageId, versionId });
+
+    expect(selected.activeVersionId).toBe(versionId);
+    expect(selected.versions).toStrictEqual(merged.versions);
+  }
 });
 
 test('capture keys replay the same note and reject conflicting or reserved captures', async () => {

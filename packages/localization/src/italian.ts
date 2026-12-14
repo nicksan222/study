@@ -1210,7 +1210,7 @@ export const italian = Object.freeze({
   UploadedMaterialsEmptyGlobal: 'Scegli una materia per caricare i materiali.',
   UploadedMaterialsEmptyTitle: 'Porta qui ciò su cui studi',
   UploadedMaterialsEmptyBody:
-    'Funzionano PDF, slide, registrazioni e Markdown. Study estrae il testo così puoi cercarlo, citarlo ed esercitarti.',
+    'Funzionano PDF, slide, registrazioni e Markdown. Study estrae il testo così puoi citarlo ed esercitarti.',
   UploadedMaterialsStatusUnavailable: 'Stato non disponibile',
   MaterialExtractionHeading: 'Estrazione',
   MaterialExtractionStatus: 'Stato',
@@ -1404,6 +1404,7 @@ export const italian = Object.freeze({
   SidebarPolishExam: 'Esame {date}',
   SidebarPolishUpdated: 'Aggiornato il {date}',
   FindSubject: 'Cerca una materia…',
+  FilterListedNotes: 'Filtra i titoli delle note in elenco',
   SearchThisSubject: 'Cerca in questa materia',
   SubjectStatsDueToday: 'da ripassare oggi',
   SubjectLastStudied: 'ultimo studio {age} fa',
@@ -1433,18 +1434,7 @@ export const italian = Object.freeze({
   JustNow: 'proprio ora',
   Search: 'Cerca',
   SearchNoResults: 'Nessun risultato.',
-  SearchNoResultsFor: 'Nessun risultato per “{query}”',
-  SearchNoResultsHint:
-    "La ricerca guarda in note, materiali ed esercizi di {subject}. Controlla l'ortografia o prova una parola più corta.",
-  SearchNoResultsHintGlobal:
-    "La ricerca guarda in note, materiali ed esercizi di tutte le tue materie. Controlla l'ortografia o prova una parola più corta.",
-  SearchFailed: 'La ricerca non è disponibile al momento.',
   SearchClose: 'Chiudi',
-  SearchResultsHint: '{results} · ↑↓ per spostarti, Invio per aprire',
-  SearchKindProject: 'Materia',
-  SearchKindNote: 'Nota',
-  SearchKindMaterial: 'Materiale di studio',
-  SearchKindFile: 'File',
   OnboardingNotebookDescription:
     'Raccogli appunti delle lezioni, osservazioni e domande mentre studi. Carica i file originali in Materiali.',
   OnboardingExample: 'Uno sguardo dentro una nota',
@@ -1483,9 +1473,13 @@ export const italian = Object.freeze({
   OnboardingSuggestionArtHistory: 'Storia dell’arte',
   OnboardingSubjectLater:
     'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
+  OnboardingUsername: 'Nome utente',
+  OnboardingUsernameHint: 'Se attivi la sincronizzazione, darà il nome al database.',
+  OnboardingUsernameInvalid:
+    'Usa da 3 a 40 lettere (a–z) o numeri. Separa le parole con un solo trattino.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',
   OnboardingWelcomeIntro:
-    'Un posto tranquillo per tutto ciò che impari. Porta lezioni, slide e appunti: Study li legge e li trasforma in materiale da ripassare.',
+    'Trasforma appunti, slide e lezioni in guide per lo studio e domande per esercitarti.',
   OnboardingNotesTitle: 'Le note sono il tuo quaderno',
   OnboardingSampleEntry: 'Ciclo di Krebs: otto passaggi, dentro i mitocondri.',
   OnboardingSampleFile: 'lezione-06.mp3',
@@ -1506,7 +1500,6 @@ export const italian = Object.freeze({
   ChooseProject: 'Scegli una materia',
   SubjectsLoadError: 'Impossibile caricare le materie. Riprova.',
   LoadingSubjects: 'Caricamento materie…',
-  Searching: 'Ricerca in corso…',
   SidebarNavigation: 'Navigazione di Study',
   ResizeSidebar: 'Ridimensiona barra laterale',
   ResizeSidebarHint: 'Trascina per ridimensionare; doppio clic per ripristinare',

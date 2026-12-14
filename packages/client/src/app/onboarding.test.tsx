@@ -98,11 +98,21 @@ test('shows first run, supports back, and saves completion before closing', asyn
   mount({ rpcTestTransport, render });
   await screen.findByRole('dialog');
   await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  const username = screen.getByRole('textbox', { name: 'OnboardingUsername' });
+
+  expect(screen.getByDisplayValue(/^[a-z]+-[a-z]+-[a-z0-9]+$/)).toBe(username);
+  fireEvent.change(username, { target: { value: 'bad name' } });
+  expect(screen.getByRole('button', { name: /OnboardingNext/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'OnboardingSkip' })).toBeEnabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('OnboardingUsernameInvalid');
+  fireEvent.change(username, { target: { value: 'sky-watcher' } });
+  expect(screen.getByRole('button', { name: /OnboardingNext/ })).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
   await screen.findByRole('heading', { name: 'GeneralSettingsLanguage' });
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   await screen.findByRole('dialog');
   await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  expect(screen.getByRole('textbox', { name: 'OnboardingUsername' })).toHaveValue('sky-watcher');
   fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
 
   for (const title of [
@@ -147,7 +157,9 @@ test('shows first run, supports back, and saves completion before closing', asyn
   expect(api.signIn).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: /OnboardingFinish/ }));
   await waitFor(() =>
-    expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }))
+    expect(api.save).toHaveBeenCalledWith(
+      expect.objectContaining({ onboarded: true, username: 'sky-watcher' })
+    )
   );
   expect(api.create).toHaveBeenCalledExactlyOnceWith({ name: 'Biology' });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -186,7 +198,9 @@ test('skipping does not create a subject', async ({ expect }) => {
   });
   fireEvent.click(screen.getByRole('button', { name: 'OnboardingSkip' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }));
+  expect(api.save).toHaveBeenCalledWith(
+    expect.objectContaining({ onboarded: true, username: expect.any(String) })
+  );
   expect(api.create).not.toHaveBeenCalled();
 });
 test('does not reopen completed onboarding until replay, which starts at welcome', async ({

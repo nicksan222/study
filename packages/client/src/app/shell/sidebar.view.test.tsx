@@ -111,19 +111,6 @@ test('announces note loading once through the shared indicator', async ({
   expect(screen.getAllByRole('status')).toHaveLength(1);
 });
 
-test('shows the shared search indicator while search results are pending', async ({
-  expect,
-  renderInRouter
-}) => {
-  renderSidebar(
-    { rpcTestTransport, renderInRouter },
-    <SidebarView {...sidebarModel()} query="biology" collection={null} />
-  );
-
-  expect(await screen.findByRole('status')).toHaveTextContent(catalogs.english.Searching);
-  expect(screen.getAllByRole('status')).toHaveLength(1);
-});
-
 test('shows localized loading in the subject picker', async ({ expect, renderInRouter }) => {
   renderSidebar(
     { rpcTestTransport, renderInRouter },

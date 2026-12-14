@@ -7,7 +7,7 @@ import type {
   VersionId
 } from '../../../api/ids.ts';
 import { noteModes, messageFormats } from '../../../notes/entities/note-mode.entity.ts';
-import { bytes } from '../columns.ts';
+import { entityId, bytes } from '../columns.ts';
 import { defineTable, sql, integer, text, index, uniqueIndex, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import {
@@ -22,7 +22,7 @@ import { sources } from './sources.ts';
 export const message_versions = defineTable({ role: 'contributes', entity: 'message' })(
   'message_versions',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<VersionId>(),
+    id: entityId<VersionId>(),
     message_id: messageReference(),
     number: integer().$type<bigint>().notNull(),
     origin: text({ enum: codes_version_origin.code.enumValues })
@@ -55,7 +55,8 @@ export const message_versions = defineTable({ role: 'contributes', entity: 'mess
     index('message_versions_based_on_idx')
       .on(t.based_on)
       .where(sql`based_on IS NOT NULL`),
-    uniqueIndex('message_versions_message_id_number_unique').on(t.message_id, t.number),
+    // Offline edits can share a generation. Their IDs identify and order the siblings.
+    index('message_versions_history_idx').on(t.message_id, t.number),
     check('message_versions_check_1', sql`number >= 1`),
     check('message_versions_check_2', sql`(origin = 'instruction') = (instruction IS NOT NULL)`),
     check('message_versions_check_3', sql`status = 'complete' OR text = ''`),
@@ -93,7 +94,7 @@ export const message_section_titles = defineTable({ role: 'contributes', entity:
 export const message_parts = defineTable({ role: 'contributes', entity: 'message' })(
   'message_parts',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<PartId>(),
+    id: entityId<PartId>(),
     message_id: messageReference(),
     ordinal: integer().$type<bigint>().notNull(),
     source_id: integer()
@@ -121,7 +122,7 @@ export const messages = defineTable({
 })(
   'messages',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<MessageId>(),
+    id: entityId<MessageId>(),
     note_id: noteReference(),
     archived_at: integer().$type<bigint>(),
     capture_key: text(),
@@ -183,7 +184,7 @@ export const recording_chunks = defineTable({
 })(
   'recording_chunks',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<bigint>(),
+    id: entityId<bigint>(),
     recording_id: integer()
       .$type<RecordingId>()
       .notNull()
@@ -206,7 +207,7 @@ export const recordings = defineTable({
 })(
   'recordings',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<RecordingId>(),
+    id: entityId<RecordingId>(),
     note_id: noteReference(),
     /** Copied audio is a sealed snapshot, independent of the original posting workflow. */
     sealed_at: integer().$type<bigint>(),
@@ -225,7 +226,7 @@ export const notes = defineTable({
 })(
   'notes',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<NoteId>(),
+    id: entityId<NoteId>(),
     title: text().notNull(),
     mode: text({ enum: noteModes }).notNull().default('notebook'),
     assistant_for_note_id: integer()

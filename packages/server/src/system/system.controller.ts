@@ -10,7 +10,6 @@ import type {
   BackupInput,
   ImportBackupInput
 } from './dto/backup-inputs.dto.ts';
-import type { SearchInput } from './dto/search.dto.ts';
 import { SystemService } from './system.service.ts';
 
 @Contract('system')
@@ -55,10 +54,6 @@ export class SystemController implements ContractImplementation<'system'> {
 
   health() {
     return this.system.health();
-  }
-
-  search(input: SearchInput) {
-    return this.system.search(input);
   }
 
   startWorkers() {

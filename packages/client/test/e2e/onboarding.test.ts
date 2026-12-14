@@ -8,6 +8,7 @@ test.use({ firstRun: true });
 
 test('First-run setup saves language and appearance without signing in', async ({
   page,
+  rpc,
   expect,
   expectScreenshot
 }) => {
@@ -15,6 +16,10 @@ test('First-run setup saves language and appearance without signing in', async (
   const start = page.getByRole('dialog', { name: english.OnboardingWelcomeTitle, exact: true });
 
   await page.goto('/notes');
+  const username = start.getByRole('textbox', { name: english.OnboardingUsername });
+
+  await expect(username).toHaveValue(/^[a-z]+-[a-z]+-[a-z0-9]+$/);
+  await username.fill('amber-otter');
   await start.getByRole('button', { name: english.OnboardingNext, exact: true }).click();
   const language = page.getByRole('dialog', {
     name: english.GeneralSettingsLanguage,
@@ -60,6 +65,7 @@ test('First-run setup saves language and appearance without signing in', async (
   await expect(account).toBeHidden();
 
   await page.reload();
+  expect((await rpc.client.settings.appSettings({})).username).toBe('amber-otter');
   await expect(page.getByRole('textbox', { name: italian.NoteCompose, exact: true })).toBeVisible();
   await expect(root).toHaveCSS('color-scheme', 'light');
   await expect(page.getByRole('dialog')).toHaveCount(0);

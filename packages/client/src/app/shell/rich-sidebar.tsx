@@ -19,6 +19,7 @@ import type { SidebarModel } from './use-sidebar';
 
 type Props = Pick<SidebarModel, 'project' | 'subjects' | 'notes'> & {
   selectedNote: string | null;
+  filtering?: boolean;
 };
 
 type Progress = NoteSummaries['items'][number];
@@ -39,6 +40,10 @@ function SidebarNoteList(props: Props) {
     kind: 'delete' | 'merge';
     notes: SelectedNote[];
   } | null>(null);
+
+  // A bulk action must never include a note hidden by a filter or page change.
+  if (selected?.some((item) => !props.notes.some((note) => note.id === item.id))) setSelected(null);
+
   const selection: SelectionControls = {
     items: selected,
     start: (note) => {
@@ -110,7 +115,9 @@ function SidebarNoteList(props: Props) {
         </SidebarUI.SelectionBar>
       )}
       <SidebarUI.NoteRows ref={noteRows}>
-        <SidebarNoteDrafts project={props.project} subjects={props.subjects} />
+        {!props.filtering && (
+          <SidebarNoteDrafts project={props.project} subjects={props.subjects} />
+        )}
         {props.notes.map((note) => (
           <NoteLink
             key={String(note.id)}

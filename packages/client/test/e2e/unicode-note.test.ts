@@ -26,7 +26,7 @@ const original = [
   'Ultima riga: finché c’è luce, il giardino cresce. 🌍 家族 👨‍👩‍👧‍👦 نهاية الملاحظات.'
 ].join('\n\n');
 
-test('Bilingual notes preserve Unicode edits search and locale changes', async ({
+test('Bilingual notes preserve Unicode edits and locale changes', async ({
   page,
   rpc,
   expectScreenshot,
@@ -80,22 +80,9 @@ test('Bilingual notes preserve Unicode edits search and locale changes', async (
   await expect(editor).toHaveText(secondNote, { useInnerText: true });
   await expect(editor).toBeFocused();
 
-  const search = page.getByRole('searchbox', { name: copy.Search, exact: true });
-  const result = page.locator(`a[href="${notePath}"]`).filter({ hasText: 'lucciolaperché' });
-
-  await search.fill('lucciolacittà');
-  await expect(search).toHaveValue('lucciolacittà');
-  await expect(
-    page
-      .getByRole('status')
-      .filter({ hasText: copy.SearchNoResultsFor.replace('{query}', 'lucciolacittà') })
-  ).toBeVisible();
-  await search.fill('lucciolaperché');
-  await expectScreenshot('search-edited', {
-    ready: () => expect(result).toBeVisible()
-  });
-  await result.click();
+  await page.locator(`a[href="${notePath}"]`).click();
   await expect(page).toHaveURL(noteUrl);
+  await expect(editor).toContainText('lucciolaperché');
   await expect(editor).toContainText('東京の温室で植物を観察します。');
   await expect(editor).toContainText('نهاية السجل.');
 

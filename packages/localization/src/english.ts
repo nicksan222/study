@@ -1179,7 +1179,7 @@ export const english = Object.freeze({
   UploadedMaterialsEmptyGlobal: 'Choose a subject to upload materials.',
   UploadedMaterialsEmptyTitle: 'Bring in what you study from',
   UploadedMaterialsEmptyBody:
-    'PDFs, slides, recordings and Markdown all work. Study extracts the text so you can search it, quote it and practise from it.',
+    'PDFs, slides, recordings and Markdown all work. Study extracts the text so you can quote it and practise from it.',
   UploadedMaterialsStatusUnavailable: 'Status unavailable',
   MaterialExtractionHeading: 'Extraction',
   MaterialExtractionStatus: 'Status',
@@ -1367,6 +1367,7 @@ export const english = Object.freeze({
   SidebarPolishExam: 'Exam {date}',
   SidebarPolishUpdated: 'Updated {date}',
   FindSubject: 'Find a subject…',
+  FilterListedNotes: 'Filter listed note titles',
   SearchThisSubject: 'Search this subject',
   SubjectStatsDueToday: 'due today',
   SubjectLastStudied: 'last studied {age} ago',
@@ -1395,18 +1396,7 @@ export const english = Object.freeze({
   JustNow: 'just now',
   Search: 'Search',
   SearchNoResults: 'Nothing matches.',
-  SearchNoResultsFor: 'Nothing matches “{query}”',
-  SearchNoResultsHint:
-    'Search looks in notes, materials and practice in {subject}. Check the spelling or try a shorter word.',
-  SearchNoResultsHintGlobal:
-    'Search looks in notes, materials and practice in all your subjects. Check the spelling or try a shorter word.',
-  SearchFailed: 'Search is unavailable right now.',
   SearchClose: 'Close',
-  SearchResultsHint: '{results} · ↑↓ to move, Enter to open',
-  SearchKindProject: 'Subject',
-  SearchKindNote: 'Note',
-  SearchKindMaterial: 'Learning material',
-  SearchKindFile: 'File',
   OnboardingNotebookDescription:
     'Capture lecture notes, observations and questions as you learn. Upload original files in Materials.',
   OnboardingExample: 'A peek inside a note',
@@ -1443,9 +1433,13 @@ export const english = Object.freeze({
   OnboardingSuggestionStatistics: 'Statistics',
   OnboardingSuggestionArtHistory: 'Art history',
   OnboardingSubjectLater: 'You can add more subjects, rename them or pick an icon later.',
+  OnboardingUsername: 'Username',
+  OnboardingUsernameHint: 'This names your database if you turn on sync.',
+  OnboardingUsernameInvalid:
+    'Use 3–40 letters (a–z) or numbers. Separate words with a single hyphen.',
   OnboardingWelcomeTitle: 'Welcome to Study',
   OnboardingWelcomeIntro:
-    'A calm place for everything you learn. Bring your lectures, slides and notes; Study reads them and turns them into material you can review.',
+    'Turn your notes, slides and lectures into study guides and practice questions.',
   OnboardingNotesTitle: 'Notes are your notebook',
   OnboardingSampleEntry: 'Krebs cycle: eight steps, inside the mitochondria.',
   OnboardingSampleFile: 'lecture-06.mp3',
@@ -1468,7 +1462,6 @@ export const english = Object.freeze({
   ChooseProject: 'Choose a subject',
   SubjectsLoadError: 'Could not load subjects. Try again.',
   LoadingSubjects: 'Loading subjects…',
-  Searching: 'Searching…',
   SidebarNavigation: 'Study navigation',
   ResizeSidebar: 'Resize sidebar',
   ResizeSidebarHint: 'Drag to resize sidebar; double-click to reset',

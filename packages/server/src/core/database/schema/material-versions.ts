@@ -1,4 +1,5 @@
 import type { MaterialId, MaterialVersionId, ProjectId } from '../../../api/ids.ts';
+import { entityId } from '../columns.ts';
 import { materialKinds, materialOperations } from '../material-kinds.ts';
 import {
   defineTable,
@@ -25,7 +26,7 @@ export const materials = defineTable({
 })(
   'materials',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<MaterialId>(),
+    id: entityId<MaterialId>(),
     kind: text({ enum: materialKinds }).notNull(),
     ...libraryContentColumns()
   },
@@ -53,7 +54,7 @@ export const materials = defineTable({
 export const material_versions = defineTable({ role: 'contributes', entity: 'material' })(
   'material_versions',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<MaterialVersionId>(),
+    id: entityId<MaterialVersionId>(),
     material_id: integer().$type<MaterialId>().notNull(),
     kind: text({ enum: materialKinds }).notNull(),
     number: integer().$type<bigint>().notNull(),

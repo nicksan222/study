@@ -1,7 +1,7 @@
 import type { ProjectId, SourceId } from '../../../api/ids.ts';
 import type { ProjectIcon } from '../../../projects/entities/project.entity.ts';
 import { automaticProjectIcon } from '../../../projects/entities/project.entity.ts';
-import { bytes } from '../columns.ts';
+import { entityId, bytes } from '../columns.ts';
 import { defineTable, sql, integer, text, index, check } from '../schema-builder.ts';
 import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { codes_source_kind, codes_source_origin } from './codes.ts';
@@ -26,7 +26,7 @@ export const projects = defineTable({
 })(
   'projects',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<ProjectId>(),
+    id: entityId<ProjectId>(),
     name: text().notNull(),
     icon: text({ mode: 'json' }).$type<ProjectIcon>().notNull().default(automaticProjectIcon),
     exam_on: text(),
@@ -48,7 +48,7 @@ export const sources = defineTable({
 })(
   'sources',
   {
-    id: integer().primaryKey({ autoIncrement: true }).$type<SourceId>(),
+    id: entityId<SourceId>(),
     project_id: integer()
       .$type<ProjectId>()
       .references((): AnySQLiteColumn => projects.id, { onDelete: 'set null' }),

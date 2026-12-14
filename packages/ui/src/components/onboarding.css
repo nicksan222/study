@@ -16,8 +16,82 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.ui-onboarding-visual > .settings-group .study-select-trigger {
-  width: 8.75rem;
+.ui-onboarding[data-welcome='true'] .ui-onboarding-copy {
+  text-align: center;
+  padding-top: 0.25rem;
+}
+.ui-welcome-art {
+  width: min(17rem, 90%);
+  display: block;
+  margin: 0 auto 0.875rem;
+  color: var(--foreground);
+}
+.ui-onboarding[data-welcome='true'] [data-slot='dialog-title'] {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.ui-onboarding[data-welcome='true'] [data-slot='dialog-description'] {
+  max-width: 24rem;
+  margin: 0.5rem auto 0;
+  text-wrap: balance;
+}
+.ui-onboarding[data-welcome='true'] .ui-onboarding-visual {
+  padding: 1.5rem 0 0.75rem;
+}
+.ui-welcome-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.ui-welcome-fields > div {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.ui-welcome-name {
+  grid-column: 1 / -1;
+}
+.ui-welcome-name p {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.8125rem;
+}
+.ui-welcome-fields .study-select-trigger,
+.ui-welcome-fields input {
+  width: 100%;
+  height: 2.5rem;
+}
+.ui-onboarding[data-welcome='true'] .ui-onboarding-progress {
+  flex: 1 1 5rem;
+}
+@media (max-width: 359px) {
+  .ui-welcome-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ui-onboarding-username {
+  display: block;
+  position: relative;
+  cursor: text;
+}
+.ui-onboarding-username input {
+  padding-inline-end: 2rem;
+}
+.ui-onboarding-username svg {
+  position: absolute;
+  inset-inline-end: 0.6875rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--contrast-muted-foreground);
+  pointer-events: none;
+}
+.ui-onboarding-username:focus-within svg {
+  visibility: hidden;
+}
+.ui-onboarding-username input:focus {
+  padding-inline-end: 0.6875rem;
 }
 .ui-onboarding-top,
 .ui-onboarding-footer {
