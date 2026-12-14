@@ -22,6 +22,8 @@ test('plain SQLite serves the same repositories without a sync capability', asyn
 
     expect(row?.id).toBeGreaterThan(BigInt(Number.MAX_SAFE_INTEGER));
     expect(await local.orm.select().from(projects).get()).toEqual(row);
+    expect(await local.orm.select().from(projects).all()).toEqual([row]);
+    expect(await local.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Local' }]);
     expect(await local.orm.get(sql`SELECT name FROM projects`)).toEqual({ name: 'Local' });
   } finally {
     await local.close();

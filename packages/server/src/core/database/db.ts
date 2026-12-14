@@ -8,26 +8,10 @@ import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
-import type { SqliteBinding, SqliteConnection, SqliteRow } from './sqlite-connection.ts';
+import type { SqliteConnection } from './sqlite-connection.ts';
+import { LocalSqliteProxy } from './sqlite-proxy.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
-
-function localCodecs(ids: ReplicaIds) {
-  return {
-    ...bunSQLiteCodecs,
-    integer: {
-      ...bunSQLiteCodecs.integer,
-      normalizeParam: (value: unknown) => (value === generatedId ? ids.next(Date.now()) : value)
-    },
-    'integer:boolean': {
-      ...bunSQLiteCodecs['integer:boolean'],
-      // Database returns integer columns as bigint, including boolean storage.
-      normalize: (value: unknown) => value === 1n || value === 1
-    },
-    // Binary columns read as the driver's plain bytes, matching their declared type.
-    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
-  };
-}
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -63,6 +47,21 @@ export class Db {
   private readonly sqlite: SqliteConnection;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
+  private readonly codecs = {
+    ...bunSQLiteCodecs,
+    integer: {
+      ...bunSQLiteCodecs.integer,
+      normalizeParam: (value: unknown) =>
+        value === generatedId ? this.ids.next(Date.now()) : value
+    },
+    'integer:boolean': {
+      ...bunSQLiteCodecs['integer:boolean'],
+      // Database returns integer columns as bigint, including boolean storage.
+      normalize: (value: unknown) => value === 1n || value === 1
+    },
+    // Binary columns read as the driver's plain bytes, matching their declared type.
+    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
+  };
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
@@ -73,7 +72,7 @@ export class Db {
     this.database = drizzle({
       client: sqlite,
       relations: databaseRelations,
-      codecs: localCodecs(this.ids)
+      codecs: this.codecs
     });
     observeIdentityInserts(this.database._.session.dialect, this.ids);
     this.root = guardTransaction(
@@ -87,64 +86,22 @@ export class Db {
   static async openAsync(path: string, purpose: 'library' | 'snapshot') {
     const db = purpose === 'snapshot' ? await Db.openSnapshot(path) : await Db.open(path);
 
-    // Validate migrated files before handing a writable session to a repository.
-    if (purpose === 'library' && path !== ':memory:') {
-      try {
-        await Db.validateSnapshot(path);
-      } catch (error) {
-        db.close();
+    try {
+      if (purpose === 'library' && path !== ':memory:') await Db.validateSnapshot(path);
 
-        throw error;
-      }
+      const orm = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
+        relations: databaseRelations,
+        codecs: db.codecs
+      });
+
+      observeIdentityInserts(orm._.session.dialect, db.ids);
+
+      return { orm, close: async () => db.close() };
+    } catch (error) {
+      db.close();
+
+      throw error;
     }
-
-    const sqlite = db.sqlite;
-
-    // Drizzle requests tuples for mapped queries and named columns for raw SQL.
-    type Query = [text: string, params: SqliteBinding[]];
-
-    type Mode = 'object' | 'array';
-
-    type Row = SqliteRow | SqliteBinding[];
-
-    function all(...args: [...Query, 'object']): Promise<SqliteRow[]>;
-
-    function all(...args: [...Query, 'array'?]): Promise<SqliteBinding[][]>;
-
-    function all(...args: [...Query, Mode?]): Promise<Row[]>;
-
-    async function all(text: string, params: SqliteBinding[], mode?: Mode) {
-      const statement = sqlite.query(text);
-
-      return mode === 'object' ? statement.all(...params) : statement.values(...params);
-    }
-
-    function get(...args: [...Query, 'object']): Promise<SqliteRow | undefined>;
-
-    function get(...args: [...Query, 'array'?]): Promise<SqliteBinding[] | undefined>;
-
-    function get(...args: [...Query, Mode?]): Promise<Row | undefined>;
-
-    async function get(text: string, params: SqliteBinding[], mode?: Mode) {
-      const statement = sqlite.query(text);
-
-      return mode === 'object'
-        ? (statement.get(...params) ?? undefined)
-        : statement.values(...params)[0];
-    }
-
-    const orm = asyncDrizzle<typeof databaseRelations, { changes: number }>(
-      {
-        run: async (text, params) => sqlite.query(text).run(...params),
-        all,
-        get
-      },
-      { relations: databaseRelations, codecs: localCodecs(db.ids) }
-    );
-
-    observeIdentityInserts(orm._.session.dialect, db.ids);
-
-    return { orm, close: async () => db.close() };
   }
 
   static async open(path: string): Promise<Db> {
