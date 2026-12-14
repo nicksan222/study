@@ -10,7 +10,8 @@ import { SettingsController } from './settings.controller.ts';
 import { SettingsRepository } from './settings.repository.ts';
 import { SettingsService } from './settings.service.ts';
 import { ApiKeyCatalogStrategy } from './strategies/api-key-catalog.strategy.ts';
-import { TursoProvisioning } from './support/turso-provisioning.ts';
+import { DatabaseProvisioningStrategy } from './strategies/database-provisioning.strategy.ts';
+import { TursoProvisioningStrategy } from './strategies/turso-provisioning.strategy.ts';
 import { ThemesModule } from './themes/themes.module.ts';
 import { AssistantThemesTools } from './themes/tools/assistant-themes.tool.ts';
 import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
@@ -22,11 +23,11 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
   controllers: [SettingsController],
   providers: [
     SettingsService,
-    TursoProvisioning,
     ModelSettingsService,
     ModelSelectionService,
     SettingsRepository,
     ApiKeyCatalogStrategy,
+    { provide: DatabaseProvisioningStrategy, useClass: TursoProvisioningStrategy },
     AssistantSettingsTools,
     { provide: AI_PREFERENCES, useExisting: SettingsService }
   ],

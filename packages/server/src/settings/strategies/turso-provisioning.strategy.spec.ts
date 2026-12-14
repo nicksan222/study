@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test';
 
 import type { Fetch } from '#core/http/http-fetch.service';
 
-import { TursoProvisioning } from './turso-provisioning.ts';
+import { TursoProvisioningStrategy } from './turso-provisioning.strategy.ts';
 
 const databaseName = 'study-alex';
 
@@ -35,7 +35,11 @@ function platformApi(...responses: Response[]) {
   return {
     requests,
     provision: (confirmedHostname?: string) =>
-      new TursoProvisioning({ fetch: send }).provision('platform-key', 'Alex', confirmedHostname)
+      new TursoProvisioningStrategy({ fetch: send }).provision(
+        'platform-key',
+        'Alex',
+        confirmedHostname
+      )
   };
 }
 
