@@ -1,7 +1,7 @@
 import { $ } from 'bun';
 
 /** The repository's Drizzle migration folder. */
-const migrationsFolder = Bun.fileURLToPath(new URL('../../drizzle', import.meta.url));
+export const migrationsFolder = Bun.fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 /** Top-level entries of a directory, sorted by name. */
 export function directoryEntries(directory: string): string[] {

@@ -87,7 +87,7 @@ const object = { sqliteTable };
       ],
       [
         'server/src/dynamic.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
       [
         'server/src/dynamic.ts',
@@ -111,11 +111,11 @@ const object = { sqliteTable };
       ],
       [
         'server/test/raw.test.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
       [
         'server/src/core/database/db.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
       ],
       [
         'server/src/core/database/db.ts',
@@ -159,6 +159,11 @@ test('owner reexports cannot evade ownership by preceding imports', async ({
     { assert },
     'database-ownership',
     {
+      'packages/server/src/core/database/sqlite-runtime.ts': `import { Database as raw } from 'bun:sqlite';
+export { raw };
+export { Database } from 'bun:sqlite';
+export * from 'bun:sqlite';
+`,
       'packages/server/src/core/database/db.ts': `export { raw, driver, migrate };
 
 import { Database as raw } from 'bun:sqlite';
@@ -191,7 +196,15 @@ export type { table };
       .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
   ).toStrictEqual(
     [
+      [
+        'server/src/core/database/db.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+      ],
       ...Array.from({ length: 3 }, () => [
+        'server/src/core/database/sqlite-runtime.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+      ]),
+      ...Array.from({ length: 2 }, () => [
         'server/src/core/database/db.ts',
         'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
       ]),
@@ -253,5 +266,31 @@ test('the native voice fixture cache may acquire and hold its own file lock', as
 
   expect(diagnostics.map(({ filename }) => filename.split('/tooling/').at(-1))).toEqual([
     'testing/voice/other-lock.ts'
+  ]);
+});
+
+test('only the SQLite runtime names the raw driver; the connection owner reaches it through Drizzle', async ({
+  expect,
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const diagnostics = await lintRule(
+    { assert },
+    'database-ownership',
+    {
+      'packages/server/src/core/database/sqlite-runtime.ts':
+        "import { Database } from 'bun:sqlite';",
+      'packages/server/src/core/database/db.ts': `import { Database } from 'bun:sqlite';
+
+import { drizzle } from 'drizzle-orm/bun-sqlite';
+`
+    },
+    true
+  );
+
+  expect(
+    diagnostics.map(({ filename, message }) => [filename.split('/core/database/').at(-1), message])
+  ).toEqual([
+    ['db.ts', 'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.']
   ]);
 });

@@ -4,6 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Raw SQLite access belongs to core/database, and table factories belong to its schema.    │
+ * │ Only the SQLite runtime names the raw driver, so a host can supply another one.          │
  * │ Only the connection owner runs migrations. Schema modules use named column and table     │
  * │ imports so the rule can distinguish schema declarations from runtime operations.         │
  * │                                                                                          │
@@ -25,11 +26,14 @@ import { propertyName } from '../syntax.ts';
 
 const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'view']);
 
-const connectionMessage =
-  'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.';
+const messages = {
+  connection:
+    'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.',
+  driver: 'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.',
+  schema: 'SQLite schema factories belong in packages/server/src/core/database/schema/.'
+};
 
-const schemaMessage =
-  'SQLite schema factories belong in packages/server/src/core/database/schema/.';
+type Owner = keyof typeof messages;
 
 export default defineRule({
   meta: { type: 'problem' },
@@ -45,12 +49,12 @@ export default defineRule({
       filename.endsWith('/packages/server/src/core/database/table.ts');
 
     const migrators = new Set(['migrateSync', 'migrateAsync']);
-    const ownedImports = new Map<string, 'connection' | 'schema'>();
+    const ownedImports = new Map<string, Owner>();
 
-    function kind(source: string, exports = false): 'connection' | 'schema' | null {
-      if (source === 'bun:sqlite' && runtimeOwner && !exports) return null;
+    function kind(source: string, exports = false): Owner | null {
+      if (source === 'bun:sqlite') return runtimeOwner && !exports ? null : 'driver';
 
-      if (/^(?:bun:sqlite$|drizzle-orm\/bun-sqlite(?:\/|$))/.test(source))
+      if (/^drizzle-orm\/bun-sqlite(?:\/|$)/.test(source))
         return connectionOwner && !exports ? null : 'connection';
 
       if (/^drizzle-orm\/sqlite-core(?:\/|$)/.test(source))
@@ -70,11 +74,7 @@ export default defineRule({
       }
     }
 
-    function registerSpecifier(
-      specifier: any,
-      restricted: any,
-      ownerKind: 'connection' | 'schema'
-    ) {
+    function registerSpecifier(specifier: any, restricted: Owner | null, ownerKind: Owner) {
       if (specifier.type !== 'ImportSpecifier') {
         if (!restricted) ownedImports.set(specifier.local.name, ownerKind);
 
@@ -87,19 +87,19 @@ export default defineRule({
 
       if (connectionOwner && ownerKind === 'schema' && migrators.has(imported))
         ownedImports.set(specifier.local.name, 'connection');
-      else if (!restricted && (ownerKind === 'connection' || factories.has(imported)))
+      else if (!restricted && (ownerKind !== 'schema' || factories.has(imported)))
         ownedImports.set(specifier.local.name, ownerKind);
     }
 
-    function restrictedImport(node: ESTree.ImportDeclaration, restricted: any) {
+    function restrictedImport(node: ESTree.ImportDeclaration, restricted: Owner | null) {
       if (!restricted) return;
 
-      if (restricted === 'connection') {
+      if (restricted !== 'schema') {
         if (
           node.specifiers.length === 0 ||
           node.specifiers.some((s) => s.type !== 'ImportSpecifier' || s.importKind !== 'type')
         )
-          context.report({ node, message: connectionMessage });
+          context.report({ node, message: messages[restricted] });
       } else if (
         node.specifiers.some(
           (s) =>
@@ -108,7 +108,7 @@ export default defineRule({
               factories.has(s.imported.type === 'Identifier' ? s.imported.name : s.imported.value))
         )
       ) {
-        context.report({ node, message: schemaMessage });
+        context.report({ node, message: messages.schema });
       }
     }
 
@@ -120,11 +120,7 @@ export default defineRule({
           specifier.local.type === 'Identifier' ? specifier.local.name : specifier.local.value;
         const owned = ownedImports.get(name);
 
-        if (owned)
-          context.report({
-            node,
-            message: owned === 'connection' ? connectionMessage : schemaMessage
-          });
+        if (owned) context.report({ node, message: messages[owned] });
       }
     }
 
@@ -149,7 +145,7 @@ export default defineRule({
               migrators.has(s.imported.type === 'Identifier' ? s.imported.name : s.imported.value)
           )
         ) {
-          context.report({ node, message: connectionMessage });
+          context.report({ node, message: messages.connection });
 
           return;
         }
@@ -159,7 +155,7 @@ export default defineRule({
           ownerKind === 'schema' &&
           node.specifiers.some((s) => s.type !== 'ImportSpecifier')
         ) {
-          context.report({ node, message: connectionMessage });
+          context.report({ node, message: messages.connection });
 
           return;
         }
@@ -177,23 +173,24 @@ export default defineRule({
 
         const restricted = kind(node.source.value, true);
 
-        if (restricted === 'connection' && node.specifiers.some((s) => s.exportKind !== 'type'))
-          context.report({ node, message: connectionMessage });
+        if (
+          restricted &&
+          restricted !== 'schema' &&
+          node.specifiers.some((s) => s.exportKind !== 'type')
+        )
+          context.report({ node, message: messages[restricted] });
 
         if (restricted === 'schema' && exportsAny(node, migrators))
-          context.report({ node, message: connectionMessage });
+          context.report({ node, message: messages.connection });
 
         if (restricted === 'schema' && exportsAny(node, factories))
-          context.report({ node, message: schemaMessage });
+          context.report({ node, message: messages.schema });
       },
       ExportAllDeclaration(node) {
         const restricted = kind(node.source.value, true);
 
         if (restricted && node.exportKind !== 'type')
-          context.report({
-            node,
-            message: restricted === 'connection' ? connectionMessage : schemaMessage
-          });
+          context.report({ node, message: messages[restricted] });
       },
       ImportExpression(node) {
         if (node.source.type !== 'Literal' || typeof node.source.value !== 'string') return;
@@ -201,16 +198,12 @@ export default defineRule({
         const restricted = kind(node.source.value);
 
         if (schemaOwner && kind(node.source.value, true) === 'schema') {
-          context.report({ node, message: connectionMessage });
+          context.report({ node, message: messages.connection });
 
           return;
         }
 
-        if (restricted)
-          context.report({
-            node,
-            message: restricted === 'connection' ? connectionMessage : schemaMessage
-          });
+        if (restricted) context.report({ node, message: messages[restricted] });
       }
     };
   }

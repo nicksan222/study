@@ -1,13 +1,14 @@
-import { Database } from 'bun:sqlite';
-
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
+import { migrateSync } from 'drizzle-orm/sqlite-core';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
-import { configureSqliteRuntime } from './sqlite-runtime.ts';
+import type { SqliteConnection } from './sqlite-connection.ts';
+import { openSqlite } from './sqlite-runtime.ts';
+import type { Sqlite } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -27,18 +28,26 @@ function schemaSqlText(value: string): string {
   );
 }
 
+function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'): number {
+  const value = sqlite.query(`PRAGMA ${name}`).get()?.[name];
+
+  if (typeof value !== 'bigint') throw new TypeError(`Invalid SQLite ${name}`);
+
+  return Number(value);
+}
+
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: Database;
+  private readonly sqlite: SqliteConnection;
   private readonly database: StudyOrm;
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
 
-  private constructor(sqlite: Database, path: string) {
+  private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
     this.path = path;
     this.database = drizzle({
@@ -63,26 +72,25 @@ export class Db {
   }
 
   static async open(path: string): Promise<Db> {
-    const migrationsFolder = Bun.fileURLToPath(new URL('../../../drizzle', import.meta.url));
-
-    await configureSqliteRuntime();
-
     if (path !== ':memory:')
-      await ensurePrivateFile(path, Bun.file(`${migrationsFolder}/initial.sqlite`));
+      await ensurePrivateFile(
+        path,
+        Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
+      );
 
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite = await openSqlite(path);
 
     try {
+      const db = new Db(sqlite, path);
+
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
-      migrate(drizzle({ client: sqlite }), {
-        migrationsFolder
-      });
+      migrateSync(migrations, db.database._.session);
       sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
 
-      return new Db(sqlite, path);
+      return db;
     } catch (error) {
       sqlite.close(true);
 
@@ -92,12 +100,10 @@ export class Db {
 
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
-    await configureSqliteRuntime();
-
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite: SqliteConnection = await openSqlite(path);
 
     try {
-      const result = sqlite.query<{ busy: bigint }, []>('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      const result = sqlite.query('PRAGMA wal_checkpoint(TRUNCATE)').get();
 
       if (result?.busy !== 0n) throw new Error('Database checkpoint is busy');
     } finally {
@@ -109,27 +115,21 @@ export class Db {
   snapshot(path: string, maximumBytes?: number): Promise<number> {
     this.assertActive();
 
-    const pageSize = Number(
-      this.sqlite.query<{ page_size: bigint }, []>('PRAGMA page_size').get()!.page_size
-    );
+    const pageSize = pageMetric(this.sqlite, 'page_size');
 
     const checkSize = (pages: number) => {
       if (maximumBytes !== undefined && pages * pageSize > maximumBytes)
         throw new RangeError('Snapshot exceeds size bound');
     };
 
-    checkSize(
-      Number(this.sqlite.query<{ page_count: bigint }, []>('PRAGMA page_count').get()!.page_count)
-    );
+    checkSize(pageMetric(this.sqlite, 'page_count'));
 
     // Reserve writers while checking size and serializing so the allocation cannot outgrow its bound.
     this.sqlite.exec('BEGIN IMMEDIATE');
     let bytes: Uint8Array;
 
     try {
-      checkSize(
-        Number(this.sqlite.query<{ page_count: bigint }, []>('PRAGMA page_count').get()!.page_count)
-      );
+      checkSize(pageMetric(this.sqlite, 'page_count'));
       bytes = this.sqlite.serialize();
       checkSize(Math.ceil(bytes.byteLength / pageSize));
       this.sqlite.exec('COMMIT');
@@ -151,13 +151,15 @@ export class Db {
     const hash = new CryptoHasher('sha256').update(this.schemaIdentity());
 
     const tables = this.sqlite
-      .query<{ name: string }, []>(
+      .query(
         "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
       )
       .all();
 
     for (const table of tables) {
-      const name = String(table.name);
+      const name = table.name;
+
+      if (typeof name !== 'string') throw new TypeError('Invalid SQLite table name');
 
       hash.update(name);
       // Identifiers originate in the already-supported schema, never an operation input.
@@ -232,12 +234,7 @@ export class Db {
 
   /** Validate untrusted schema before running integrity checks or opening it for writes. */
   static async validateSnapshot(path: string): Promise<string> {
-    await configureSqliteRuntime();
-
-    const sqlite = new Database(path, {
-      readonly: true,
-      safeIntegers: true
-    });
+    const sqlite = await openSqlite(path, 'readonly');
 
     const candidate = new Db(sqlite, path);
 
@@ -256,9 +253,7 @@ export class Db {
 
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
-      const integrity = sqlite
-        .query<{ integrity_check: string }, []>('PRAGMA integrity_check')
-        .all();
+      const integrity = candidate.sqlite.query('PRAGMA integrity_check').all();
 
       if (
         integrity.length !== 1 ||
@@ -277,7 +272,7 @@ export class Db {
   static async openSnapshot(path: string): Promise<Db> {
     await Db.validateSnapshot(path);
 
-    const sqlite = new Database(path, { safeIntegers: true });
+    const sqlite = await openSqlite(path);
 
     sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
 
@@ -405,7 +400,7 @@ function isAsyncFunction(work: Function): boolean {
 
 function runTransaction<T>(
   orm: StudyOrm,
-  sqlite: Database,
+  sqlite: SqliteConnection,
   identity: () => string,
   work: (tx: DbTransaction) => T
 ): T {

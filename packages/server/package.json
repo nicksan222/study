@@ -22,7 +22,7 @@
     "start": "bun src/main.ts",
     "typecheck": "bun --bun tsc --noEmit -p tsconfig.json",
     "integrations": "bun ../../tooling/testing/integrations/run.ts",
-    "gen": "bun --bun drizzle-kit generate",
+    "gen": "bun --bun drizzle-kit generate && bun ../../tooling/scripts/development/generate-migrations.ts",
     "gen:check": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database/schema.test.ts -t \"Drizzle generation\"",
     "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database"
   },
@@ -46,6 +46,7 @@
     "@orpc/openapi": "1.17.3",
     "@orpc/server": "1.17.3",
     "@orpc/zod": "1.17.3",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@study/localization": "*",
     "@study/theme": "*",
     "ai": "7.1.0",
