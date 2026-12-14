@@ -26,7 +26,6 @@ type PageDraft = {
   savedText: string;
   messageId?: MessageId;
   versionId?: VersionId;
-  versionNumber: bigint;
   pending: boolean;
   attempt?: Write;
   error?: unknown;
@@ -38,8 +37,7 @@ const drafts = localFamily<string, PageDraft | undefined>(() => undefined);
 const pageCell = (id: NoteId, identity: string) => drafts(`${id}:${identity}`);
 
 function initialDraft(target: PageTarget): PageDraft {
-  if (target.kind === 'new')
-    return { text: target.text ?? '', savedText: '', versionNumber: 0n, pending: false };
+  if (target.kind === 'new') return { text: target.text ?? '', savedText: '', pending: false };
 
   const version = target.message.versions.find(
     (item) => item.id === target.message.activeVersionId
@@ -50,7 +48,6 @@ function initialDraft(target: PageTarget): PageDraft {
     savedText: version?.text ?? '',
     messageId: target.message.id,
     versionId: version?.id,
-    versionNumber: version?.number ?? 0n,
     pending: false
   };
 }
@@ -139,18 +136,20 @@ export function usePageAutosave(id: NoteId, target: PageTarget) {
   useEffect(() => {
     if (target.kind !== 'message') return;
 
-    const incoming = initialDraft(target);
+    const value = cell.get();
 
-    cell.set(
-      ((value) =>
-        value &&
-        !value.pending &&
-        !value.attempt &&
-        value.text === value.savedText &&
-        incoming.versionNumber > value.versionNumber
-          ? incoming
-          : value)(cell.get())
-    );
+    if (!value || value.pending || value.attempt || value.text !== value.savedText) return;
+
+    // Deletions renumber the history. Compare both IDs in the same snapshot.
+    // A stale response that predates our last save cannot contain its ID.
+    const { versions, activeVersionId } = target.message;
+
+    if (!activeVersionId || activeVersionId === value.versionId) return;
+
+    const saved = versions.findIndex((version) => version.id === value.versionId);
+    const active = versions.findIndex((version) => version.id === activeVersionId);
+
+    if ((!value.versionId || saved >= 0) && active > saved) cell.set(initialDraft(target));
   }, [id, identity, target, cell]);
 
   function acceptSavedVersion() {
@@ -219,7 +218,6 @@ function committedPage(value: PageDraft, write: Write, message: ChatMessage): Pa
     ...value,
     messageId: message.id,
     versionId: message.activeVersionId ?? undefined,
-    versionNumber: active?.number ?? value.versionNumber,
     savedText: write.input.text,
     pending: false,
     attempt: undefined,

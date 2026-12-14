@@ -255,3 +255,24 @@ test('waits for the configured autosave interval before creating a page', async 
   expect(api.post).toHaveBeenCalledTimes(1);
   preferences.autosaveIntervalSeconds = 3;
 });
+
+test('accepts a newer edit when a deletion reuses the saved display number', ({ expect }) => {
+  const saved = message('Saved', 11n, 10n);
+  const updated = message('Other window', 12n, 11n);
+
+  updated.versions.unshift({ ...saved.versions[0]!, number: 1n });
+  const fixture = rpcTestTransport(async () => {
+    throw new Error('Refreshing a clean draft must not write');
+  });
+  const view = renderHook((current) => usePageAutosave(id, { kind: 'message', message: current }), {
+    wrapper: fixture.wrapper,
+    initialProps: saved
+  });
+
+  view.rerender(updated);
+  expect(view.result.current.draft.text).toBe('Other window');
+  expect(view.result.current.draft.versionId).toBe(12n);
+
+  view.rerender(saved);
+  expect(view.result.current.draft.text).toBe('Other window');
+});
