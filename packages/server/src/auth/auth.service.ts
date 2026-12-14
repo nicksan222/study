@@ -48,7 +48,7 @@ const aiProviders = [
   ...Object.entries(inferenceKeyProviders).map(([id, name]) => ({ id, name }))
 ] as const satisfies readonly { readonly id: string; readonly name: string }[];
 
-function requireAiProvider(id: string): void {
+export function requireAiProvider(id: string): void {
   if (!aiProviders.some((provider) => provider.id === id))
     throw featureErrors.invalidInput('Unknown AI provider');
 }
@@ -93,8 +93,8 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     return aiProviders.map(({ id }) => id);
   }
 
+  /** The provider was checked by `ApiKeyInputPipe`. */
   saveApiKey({ provider, apiKey }: ApiKeyInput): void {
-    requireAiProvider(provider);
     this.database.transaction(changes, (tx) => this.repository.saveApiKey(tx, provider, apiKey));
   }
 

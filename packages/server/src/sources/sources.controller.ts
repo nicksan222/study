@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type { ImportCapabilityInput } from './dto/check-import-capability.dto.ts';
 import type {
@@ -19,6 +20,7 @@ import type {
   RequestProcessingInput,
   SourceIdInput
 } from './dto/source-inputs.dto.ts';
+import { LinkInputPipe } from './pipes/link-input.pipe.ts';
 import {
   SourceConversionService,
   SourceRetirementService,
@@ -93,7 +95,7 @@ export class SourcesController implements ContractImplementation<'sources'> {
     return this.sources.sourceProcessing(input);
   }
 
-  addLink(input: AddLinkInput) {
+  addLink(@Input(new LinkInputPipe()) input: AddLinkInput) {
     return this.sources.addLink(input);
   }
 

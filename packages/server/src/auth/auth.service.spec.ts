@@ -156,9 +156,6 @@ describe('AuthService', () => {
       name: 'Anthropic',
       configured: true
     });
-    expect(() => auth.saveApiKey({ provider: 'unknown', apiKey: 'x' })).toThrow(
-      expect.objectContaining({ kind: 'invalid_input' })
-    );
     expect(database.read((tx) => auth.validateBackup(tx))).toBe(false);
     database.transaction([], (tx) => auth.sanitizeBackup(tx));
     expect(database.read((tx) => auth.validateBackup(tx))).toBe(true);

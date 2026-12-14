@@ -51,9 +51,20 @@ test('procedures return sources, original bytes and typed failures', async () =>
     kind: 'invalid_input'
   });
   expect(await sources.find({ id })).toBeNull();
-  await expect(
-    sources.addLink({ url: 'file:///etc/hosts', projectId: null })
-  ).rejects.toMatchObject({ kind: 'invalid_input' });
+
+  for (const url of ['file:///etc/hosts', 'https://user:pass@example.test/'])
+    await expect(sources.addLink({ url, projectId: null })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+
+  expect((await sources.list({ limit: 10 })).items).toStrictEqual([]);
+  const link = await sources.addLink({ url: ' https://example.test/page ', projectId: null });
+
+  expect(link).toMatchObject({
+    name: 'https://example.test/page',
+    uri: 'https://example.test/page'
+  });
+  await sources.delete({ id: link.id });
   const created = await sources.create({ name: 'table.csv', bytes, projectId: null });
 
   expect(created).toMatchObject({ name: 'table.csv', origin: 'attachment' });

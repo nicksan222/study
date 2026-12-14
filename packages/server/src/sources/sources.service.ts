@@ -10,7 +10,6 @@ import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.s
 import type { SourcePublicationRequested } from '../api/events.ts';
 import type { ContentSnapshotId, ProjectId, SourceId } from '../api/ids.ts';
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
-import { validateLink } from './decoders/link.decoder.ts';
 import { validateRecordingImport } from './decoders/recording.decoder.ts';
 import type {
   CurrentExtractionInput,
@@ -212,19 +211,18 @@ export class SourcesService {
     return this.upload(tx, input, 'import');
   }
 
-  addLink(input: AddLinkInput): Source {
-    const uri = validateLink(input.url);
-
+  /** The URL was checked by `LinkInputPipe`. */
+  addLink({ url: uri, projectId, name }: AddLinkInput): Source {
     return this.database.transaction(changes, (tx) => {
       const requestId = crypto.randomUUID();
       const source = this.repository.create(
         tx,
         {
-          name: input.name ?? uri,
+          name: name ?? uri,
           kind: 'link',
           mime: 'text/uri-list',
           origin: 'web',
-          projectId: input.projectId,
+          projectId,
           uri,
           bytes: new TextEncoder().encode(uri),
           requestId

@@ -1,9 +1,11 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { CallOptions, ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import { AuthService } from './auth.service.ts';
 import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
 import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './dto/sign-in.dto.ts';
+import { ApiKeyInputPipe } from './pipes/api-key-input.pipe.ts';
 
 @Contract('auth')
 export class AuthController implements ContractImplementation<'auth'> {
@@ -13,7 +15,7 @@ export class AuthController implements ContractImplementation<'auth'> {
     return this.auth.providers();
   }
 
-  saveApiKey(input: ApiKeyInput) {
+  saveApiKey(@Input(new ApiKeyInputPipe()) input: ApiKeyInput) {
     this.auth.saveApiKey(input);
   }
 
