@@ -68,6 +68,13 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 ## Package map
 
 Release targets live in `apps/`. Internal product workspaces live in `packages/`.
+Every app except the landing site builds the shared client with
+`apps/<app>/vite.config.ts` (`export default studyApp(import.meta.url, options?)`, where
+`options` holds the app's own Vite settings) and says where its server runs in
+`apps/<app>/backend.ts`, which default-exports a backend from `@study/client/backend`:
+`remote(origin)` for a hosted server, or `worker(start)` for one the app runs in a Web Worker.
+To point an app at another server, change only that file; `study/app-backend` keeps these
+choices in those two files.
 
 | Package               | Path                      | Responsibility                                                  |
 | --------------------- | ------------------------- | --------------------------------------------------------------- |
@@ -185,7 +192,7 @@ services guard domain publication within their write transactions.
 - `bun run check-crate <package>`: focused Rust formatting, lint, tests and docs.
 - `bun gen` / `bun gen:check`: generate/check database schema; generation also
   refreshes web routes. Feature and infrastructure tests use real SQLite and oRPC transport.
-- `bun dev`: start the web app and NestJS server at localhost:5173.
+- `bun dev [app]`: start an app's web client (default `desktop`) and NestJS server at localhost:5173.
 - `bun run run` / `bun run desktop`: opt-in native shell launchers for Tauri-specific checks; no noVNC startup.
 - `bun run desktop-attach`: explicit noVNC opt-in; manually forward port 5900 if needed.
 - `bun run desktop-status` / `bun run desktop-wait`: inspect/wait for the native window.

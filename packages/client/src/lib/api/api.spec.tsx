@@ -1,7 +1,7 @@
-import type { ClientLink } from '@orpc/client';
 import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
+import { RPCHandler as PortRPCHandler } from '@orpc/server/message-port';
 import { StudyError, wireJsonSerializers } from '@study/server/api';
 import type { Change } from '@study/server/api';
 import { createControlledOperation } from '@study/server/testing/support';
@@ -11,7 +11,9 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { createReactHarness } from '#client/test/react.ts';
 
+import { worker } from './backend.ts';
 import { createServerLink, orpc } from './index.ts';
+import type { ServerLink } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';
 import { createQueryClient } from './query-client.ts';
 
@@ -70,7 +72,7 @@ type Reader = (tag: string, input: unknown) => unknown;
 function fakeServer(read: Reader) {
   const stream = changeStream();
   const calls = new Map<string, number>();
-  const link: ClientLink<object> = {
+  const link: ServerLink = {
     async call(path, input, options) {
       const tag = path.join('.');
 
@@ -283,19 +285,22 @@ test('transient failures retry after their hint and other kinds fail at once', a
   expect(server.calls('projects.list')).toBe(1);
 });
 
-test('server failures decode to their public kind and transport failures are transient', async () => {
-  const handler = new RPCHandler(
-    {
-      system: {
-        health: os.handler(() => {
-          throw new ORPCError('TOO_MANY_REQUESTS', {
-            data: { kind: 'rate_limited', message: 'slow down', retryAfterMs: 250 }
-          });
-        })
-      }
-    },
-    { customJsonSerializers: wireJsonSerializers }
-  );
+test('server failures decode to their public kind over HTTP and message ports, and transport failures are transient', async () => {
+  const router = {
+    system: {
+      health: os.handler(() => {
+        throw new ORPCError('TOO_MANY_REQUESTS', {
+          data: { kind: 'rate_limited', message: 'slow down', retryAfterMs: 250 }
+        });
+      })
+    }
+  };
+  const handler = new RPCHandler(router, { customJsonSerializers: wireJsonSerializers });
+  const channel = new MessageChannel();
+
+  new PortRPCHandler(router, { customJsonSerializers: wireJsonSerializers }).upgrade(channel.port2);
+  channel.port1.start();
+  channel.port2.start();
   const served = createServerLink({
     url: () => 'http://study.test',
     fetch: async (request) =>
@@ -313,6 +318,13 @@ test('server failures decode to their public kind and transport failures are tra
 
   expect(decoded).toBeInstanceOf(StudyError);
   expect(decoded).toMatchObject({ kind: 'rate_limited', retryAfterMs: 250 });
+
+  const inWorker = await worker(() => channel.port1)
+    .link.call(['system', 'health'], {}, { context: {} })
+    .catch((error: unknown) => error);
+
+  expect(inWorker).toBeInstanceOf(StudyError);
+  expect(inWorker).toMatchObject({ kind: 'rate_limited', retryAfterMs: 250 });
 
   const lost = await offline
     .call(['system', 'health'], {}, { context: {} })

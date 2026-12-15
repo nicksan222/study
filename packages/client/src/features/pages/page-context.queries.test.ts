@@ -1,7 +1,7 @@
 import { noteIdSchema, pageIdSchema, pageVersionIdSchema } from '@study/server/api';
 import { vi } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
@@ -37,7 +37,7 @@ test.beforeEach(() => {
     'notes.updateNoteSelection': api.update
   });
 
-  configureRpcTransport(harness.transport);
+  connectServerLink(harness.transport);
 });
 
 test('adds the exact document version using the current selection revision while preserving other context', async ({

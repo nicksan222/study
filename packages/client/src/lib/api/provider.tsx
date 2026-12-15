@@ -1,11 +1,11 @@
-import type { ClientLink } from '@orpc/client';
 import type { Change } from '@study/server/api';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import type { Query } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { orpc, configureRpcTransport } from './client.ts';
+import { orpc, connectServerLink } from './client.ts';
+import type { ServerLink } from './client.ts';
 import { reads, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
@@ -136,11 +136,11 @@ export function ApiProvider({
 }: {
   readonly children: ReactNode;
   /** Routes every call through this link instead of the Study server. */
-  readonly transport?: ClientLink<object>;
+  readonly transport?: ServerLink;
   readonly queryClient?: QueryClient;
 }) {
   // Configured during render so the first queries of this tree already use the link.
-  if (transport) configureRpcTransport(transport);
+  if (transport) connectServerLink(transport);
 
   const [owned] = useState(() => queryClient ?? queryClientOf(transport) ?? applicationQueryClient);
   const status = useChangeStream(owned);
@@ -153,18 +153,16 @@ export function ApiProvider({
 }
 
 /** Shared across module instances, like the configured link, so reloaded modules find one cache. */
-const linkedQueryClients: WeakMap<ClientLink<object>, QueryClient> = Reflect.get(
-  globalThis,
-  Symbol.for('study.api.queryClients')
-) ?? new WeakMap();
+const linkedQueryClients: WeakMap<ServerLink, QueryClient> =
+  Reflect.get(globalThis, Symbol.for('study.api.queryClients')) ?? new WeakMap();
 
 Reflect.set(globalThis, Symbol.for('study.api.queryClients'), linkedQueryClients);
 
 /** Trees given `transport` share this cache, so the link's owner can refresh their reads. */
-export function linkQueryClient(transport: ClientLink<object>, queryClient: QueryClient): void {
+export function linkQueryClient(transport: ServerLink, queryClient: QueryClient): void {
   linkedQueryClients.set(transport, queryClient);
 }
 
-function queryClientOf(transport: ClientLink<object> | undefined): QueryClient | undefined {
+function queryClientOf(transport: ServerLink | undefined): QueryClient | undefined {
   return transport ? linkedQueryClients.get(transport) : undefined;
 }

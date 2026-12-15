@@ -214,14 +214,16 @@ jobs:
           retention-days: 7
 
   browser:
-    name: 🌐 Browser journeys (${{ matrix.shard }}/3)
+    name: 🌐 Browser journeys, ${{ matrix.app }} (${{ matrix.shard }}/3)
     needs: [hygiene, types]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 3
+      # Every app runs the one journey suite against its own build.
       matrix:
+        app: [desktop]
         shard: [1, 2, 3]
     steps:
       - name: 📥 Check out repository
@@ -239,24 +241,24 @@ jobs:
             E2E_REVIEW=1
             GITHUB_SHA
           # E2E_REVIEW keeps the Materials captures; traces stay failure-only so passing runs upload nothing large.
-          runCmd: bun run web:e2e:compare --shard=${{ matrix.shard }}/3 --trace retain-on-failure
+          runCmd: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/3 --trace retain-on-failure
       - name: 📸 Retain screenshots, traces and browser reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: web-e2e-diagnostics-${{ matrix.shard }}
+          name: web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}
           path: |
-            packages/client/test-results/
-            !packages/client/test-results/playwright/review/
+            apps/${{ matrix.app }}/test-results/
+            !apps/${{ matrix.app }}/test-results/playwright/review/
           if-no-files-found: ignore
           retention-days: 3
       - name: 🖼️ Collect Materials screenshots
         uses: actions/upload-artifact@v7
         with:
-          name: web-e2e-materials-${{ matrix.shard }}
+          name: web-e2e-materials-${{ matrix.app }}-${{ matrix.shard }}
           path: |
-            packages/client/test-results/playwright/review/linux-x64-chromium/material*/*.png
-            packages/client/test-results/playwright/review/linux-x64-chromium/switch-among-*/*.png
+            apps/${{ matrix.app }}/test-results/playwright/review/linux-x64-chromium/material*/*.png
+            apps/${{ matrix.app }}/test-results/playwright/review/linux-x64-chromium/switch-among-*/*.png
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 1
@@ -277,7 +279,7 @@ jobs:
       - name: 📥 Download Materials captures
         uses: actions/download-artifact@v8
         with:
-          pattern: web-e2e-materials-*
+          pattern: web-e2e-materials-desktop-*
           path: target/materials-review-shards
       - name: 🖼️ Assemble Materials review gallery
         run: bun tooling/scripts/development/materials-gallery.ts target/materials-review-shards target/materials-gallery

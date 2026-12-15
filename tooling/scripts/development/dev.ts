@@ -3,17 +3,24 @@ import { createServer } from 'vite-plus';
 import type { ViteDevServer } from 'vite-plus';
 
 import { developmentDatabasePath } from './database-path.ts';
-import { studyRpcProxy } from './rpc-proxy.ts';
 
-const [major = 0, minor = 0, patch = 0] =
-  process.versions.bun?.split(/[.-]/).slice(0, 3).map(Number) ?? [];
+/** The oldest Bun whose APIs the server and the client build rely on. */
+const minimumBun = '1.4.4';
 
-if (major < 1 || (major === 1 && (minor < 4 || (minor === 4 && patch < 4))))
+if (!Bun.semver.satisfies(Bun.version, `>=${minimumBun}`))
   throw new Error(
-    'Study requires Bun 1.4.4 or newer. Run bun upgrade, then bun install --frozen-lockfile.'
+    `Study requires Bun ${minimumBun} or newer. Run bun upgrade, then bun install --frozen-lockfile.`
   );
 
 const root = Bun.fileURLToPath(new URL('../../..', import.meta.url));
+
+/** The app to develop, `bun dev <app>`; its own `vite.config.ts` serves the client. */
+const app = process.argv[2] ?? 'desktop';
+
+const appConfig = `${root}/apps/${app}/vite.config.ts`;
+
+if (!(await Bun.file(`${root}/apps/${app}/backend.ts`).exists()))
+  throw new Error(`apps/${app} is not a Study app; run bun dev <app>, such as bun dev desktop.`);
 
 const database = developmentDatabasePath();
 
@@ -27,31 +34,32 @@ const server = Bun.spawn([process.execPath, 'src/main.ts'], {
   stderr: 'inherit'
 });
 
-/** Reads the server's `{"url":...}` announcement, then forwards the rest of its output. */
-async function announcedUrl(): Promise<string> {
-  const reader = server.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let buffered = '';
+/** Forwards the server's output, except its first line: the `{"url":...}` it listens on. */
+function announcedUrl(): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  let firstLine: string | undefined = '';
 
-  for (;;) {
-    const { done, value } = await reader.read();
+  void server.stdout.pipeThrough(new TextDecoderStream()).pipeTo(
+    new WritableStream({
+      write(chunk) {
+        if (firstLine === undefined) return void process.stdout.write(chunk);
 
-    if (done) throw new Error(`The server exited before listening (code ${await server.exited}).`);
+        firstLine += chunk;
+        const newline = firstLine.indexOf('\n');
 
-    buffered += value;
-    const newline = buffered.indexOf('\n');
+        if (newline < 0) return;
 
-    if (newline < 0) continue;
+        resolve((JSON.parse(firstLine.slice(0, newline)) as { url: string }).url);
+        process.stdout.write(firstLine.slice(newline + 1));
+        firstLine = undefined;
+      },
+      async close() {
+        reject(new Error(`The server exited before listening (code ${await server.exited}).`));
+      }
+    })
+  );
 
-    const { url } = JSON.parse(buffered.slice(0, newline)) as { url: string };
-
-    process.stdout.write(buffered.slice(newline + 1));
-    void (async () => {
-      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-        process.stdout.write(chunk.value);
-    })();
-
-    return url;
-  }
+  return promise;
 }
 
 let web: ViteDevServer | undefined;
@@ -69,13 +77,11 @@ const close = () =>
   })());
 
 try {
-  const url = await announcedUrl();
-
+  process.env.STUDY_SERVER_URL = await announcedUrl();
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',
-    configFile: `${root}/packages/client/vite.config.ts`,
-    server: { proxy: studyRpcProxy(url) }
+    configFile: appConfig
   });
   await web.listen();
   web.printUrls();

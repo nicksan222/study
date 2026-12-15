@@ -21,8 +21,6 @@ const updateRun = crypto.randomUUID();
 
 const root = Bun.fileURLToPath(new URL('../../../../../', import.meta.url));
 
-const client = Bun.fileURLToPath(new URL('../../../', import.meta.url));
-
 const baselines = Bun.fileURLToPath(new URL('../baselines/', import.meta.url));
 
 // Playwright bounds each test; a full regeneration writes every device capture and outlasts one suite.
@@ -38,8 +36,9 @@ const exitCode = await child.exited;
 
 if (exitCode) process.exit(exitCode);
 
+// Every app runs the same journeys, so each records the captures it took.
 const captures = [
-  ...new Bun.Glob(`test-results/updates/${updateRun}/*.json`).scanSync({ cwd: client })
+  ...new Bun.Glob(`apps/*/test-results/updates/${updateRun}/*.json`).scanSync({ cwd: root })
 ];
 
 if (!captures.length)
@@ -50,7 +49,7 @@ if (everything) {
   const live = new Set<string>();
 
   for (const capture of captures) {
-    const { workflow, screenshot } = await Bun.file(`${client}/${capture}`).json();
+    const { workflow, screenshot } = await Bun.file(`${root}/${capture}`).json();
 
     live.add(`${baselines}linux-x64-chromium/${workflow}/${screenshot}.png`);
   }

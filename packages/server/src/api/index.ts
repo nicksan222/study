@@ -352,7 +352,7 @@ export {
 } from '../settings/entities/workspace-preferences.entity.ts';
 export { themeColorKeys } from '../settings/themes/entities/theme-file.entity.ts';
 export type { StudyClient } from './client.ts';
-export { createStudyClient, createStudyLink } from './client.ts';
+export { createStudyClient, createStudyLink, createStudyPortLink } from './client.ts';
 export type { AssistantToolName } from '../notes/assistant/dto/assistant-tool-name.dto.ts';
 export { assistantToolNameSchema } from '../notes/assistant/dto/assistant-tool-name.dto.ts';
 export { gradeInputSchema, gradeOutputSchema } from '../learning/quizzes/dto/grade.dto.ts';

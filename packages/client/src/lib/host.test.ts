@@ -33,21 +33,9 @@ test.beforeEach(() => {
   native.openUrl.mockReset().mockResolvedValue(undefined);
 });
 
-test('browser RPC uses its reachable origin and exposes no native capabilities', async ({
-  expect
-}) => {
-  expect(await host.serverUrl()).toBe(window.location.origin);
+test('only the desktop host exposes native capabilities', ({ expect }) => {
   expect(host.hostCapabilities()).toEqual({ updates: false, diagnostics: false });
-  expect(native.invoke).not.toHaveBeenCalled();
-});
-
-test('desktop RPC discovers the private server and exposes native capabilities', async ({
-  expect
-}) => {
   native.enabled = true;
-  native.invoke.mockResolvedValue({ baseUrl: 'http://127.0.0.1:43891' });
-  expect(await host.serverUrl()).toBe('http://127.0.0.1:43891');
-  expect(native.invoke).toHaveBeenCalledExactlyOnceWith('server_connection');
   expect(host.hostCapabilities()).toEqual({ updates: true, diagnostics: true });
 });
 
@@ -59,14 +47,6 @@ test('the server runs on this device natively or behind a loopback browser origi
   expect(host.serverOnThisDevice('https://study.example')).toBe(false);
   native.enabled = true;
   expect(host.serverOnThisDevice('https://study.example')).toBe(true);
-});
-
-test('desktop discovery propagates failure rather than using the browser origin', async ({
-  expect
-}) => {
-  native.enabled = true;
-  native.invoke.mockRejectedValue(new Error('server unavailable'));
-  await expect(host.serverUrl()).rejects.toThrow('server unavailable');
 });
 
 for (const [origin, expected] of [

@@ -32,6 +32,10 @@
     "apps/desktop": {
       "name": "@study/desktop",
       "version": "0.1.0",
+      "dependencies": {
+        "@study/client": "*",
+        "@tauri-apps/api": "2.13.0",
+      },
     },
     "packages/client": {
       "name": "@study/client",

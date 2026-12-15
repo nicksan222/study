@@ -1,6 +1,7 @@
 import { definePlugin } from 'vite-plus/lint/plugins';
 
 import aiReadiness from './rules/ai-readiness.ts';
+import appBackend from './rules/app-backend.ts';
 import assertionBoundary from './rules/assertion-boundary.ts';
 import browserBoundary from './rules/browser-boundary.ts';
 import buildArtifactOwnership from './rules/build-artifact-ownership.ts';
@@ -59,6 +60,7 @@ export default definePlugin({
     'ai-readiness': aiReadiness,
     'assertion-boundary': assertionBoundary,
     'browser-boundary': browserBoundary,
+    'app-backend': appBackend,
     'build-artifact-ownership': buildArtifactOwnership,
     'client-api-boundary': clientApiBoundary,
     'contracts-boundary': contractsBoundary,

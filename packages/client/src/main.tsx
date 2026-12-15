@@ -4,8 +4,13 @@ import '@fontsource-variable/inter';
 
 import '@study/ui/styles.css';
 import './styles.css';
+import backend from 'study:backend';
+
 import { App } from './app/app';
+import { connectBackend } from './lib/api/index.ts';
 import { initializeAppearance } from './lib/appearance';
+
+connectBackend(backend);
 
 const restoreAppearance = initializeAppearance(document);
 

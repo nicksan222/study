@@ -110,8 +110,10 @@ test.for([
   },
   {
     lane: 'browser',
-    command: 'bun run web:e2e:compare --shard=${{ matrix.shard }}/3 --trace retain-on-failure',
-    artifact: 'web-e2e-diagnostics-${{ matrix.shard }}',
+    command:
+      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/3 --trace retain-on-failure',
+    artifact: 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}',
+    matrix: { app: ['desktop'], shard: [1, 2, 3] },
     // Browser traces are large; passing runs upload none.
     upload: '${{ failure() }}'
   },
@@ -122,7 +124,7 @@ test.for([
   }
 ])(
   '$lane shards run without cancelling sibling diagnostics',
-  ({ lane, command, artifact, upload }, { assert: assertions }) => {
+  ({ lane, command, artifact, upload, matrix }, { assert: assertions }) => {
     const assert: UnitAssert = assertions;
 
     const job = workflow.jobs[lane]!;
@@ -130,7 +132,7 @@ test.for([
     assert.deepEqual(job.strategy, {
       'fail-fast': false,
       'max-parallel': 3,
-      matrix: { shard: [1, 2, 3] }
+      matrix: matrix ?? { shard: [1, 2, 3] }
     });
     const runner = job.steps!.find((step) => step.with?.runCmd ?? step.run);
     const artifacts = job.steps!.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
