@@ -1,7 +1,8 @@
 import type { ProjectId } from '../../../api/ids.ts';
-import { defineTable, sql, check, integer, text } from '../schema-builder.ts';
-import { sqliteBoolean } from './column-types.ts';
-import { projects } from './sources.ts';
+import { sqliteBoolean } from '../column-types.ts';
+import { check, defineTable, integer, sql, text } from '../schema-builder.ts';
+import { defineSeeder } from '../seeder.ts';
+import { projects } from './sources/projects.ts';
 
 export const material_generation_scopes = defineTable({
   role: 'internal',
@@ -25,3 +26,9 @@ export const material_generation_scopes = defineTable({
     )
   ]
 );
+
+export const materialGenerationScopesSeeder = defineSeeder(material_generation_scopes, {
+  references: (reference) => ({
+    project: reference.required(projects, { project_id: 'id' })
+  })
+});
