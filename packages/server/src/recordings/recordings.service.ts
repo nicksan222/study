@@ -25,12 +25,6 @@ import type {
 
 const changes = ['recordings'] as const;
 
-function required<T>(value: T | undefined): T {
-  if (value === undefined) throw featureErrors.notFound();
-
-  return value;
-}
-
 /**
  * Captures dictated audio for a note. Posting freezes a recording as a WAV receipt, and the
  * posting workflow imports it as a source and attaches it to the note.
@@ -50,7 +44,7 @@ export class RecordingsService {
 
       const id = this.repository.create(tx, noteId, this.clock.unixSeconds());
 
-      return required(this.repository.view(tx, id));
+      return this.required(this.repository.view(tx, id));
     });
   }
 
@@ -66,7 +60,7 @@ export class RecordingsService {
   }
 
   get(id: RecordingId): RecordingView {
-    return this.database.read((tx) => required(this.repository.view(tx, id)));
+    return this.database.read((tx) => this.required(this.repository.view(tx, id)));
   }
 
   /** Recordings still open for dictation, newest first. */
@@ -85,7 +79,7 @@ export class RecordingsService {
   }
 
   recordingPost({ requestId }: RecordingPostInput): RecordingPost {
-    return this.database.read((tx) => required(this.repository.postOf(tx, requestId)));
+    return this.database.read((tx) => this.required(this.repository.postOf(tx, requestId)));
   }
 
   /**
@@ -96,7 +90,7 @@ export class RecordingsService {
     const name = input.name.trim();
 
     return this.database.transaction(changes, (tx) => {
-      const recording = required(this.repository.view(tx, input.recording));
+      const recording = this.required(this.repository.view(tx, input.recording));
 
       if (recording.noteId !== input.note)
         throw featureErrors.invalidInput('Recording belongs to another note');
@@ -138,13 +132,13 @@ export class RecordingsService {
         depth: 0
       });
 
-      return required(this.repository.postOf(tx, requestId));
+      return this.required(this.repository.postOf(tx, requestId));
     });
   }
 
   recordingPostSnapshot({ requestId }: RecordingPostInput): RecordingPostSnapshot {
     return this.database.read((tx) => {
-      const post = required(this.repository.postSnapshot(tx, requestId));
+      const post = this.required(this.repository.postSnapshot(tx, requestId));
 
       this.requirePostNote(tx, post.noteId);
 
@@ -155,7 +149,7 @@ export class RecordingsService {
   /** Records where the post landed; a repeat with the same result is accepted. */
   finishRecordingPost(input: FinishRecordingPostInput): RecordingPost {
     return this.database.transaction(changes, (tx) => {
-      const current = required(this.repository.postOf(tx, input.requestId));
+      const current = this.required(this.repository.postOf(tx, input.requestId));
 
       this.requirePostNote(tx, current.noteId);
 
@@ -164,7 +158,7 @@ export class RecordingsService {
           throw featureErrors.invalidInput('Recording result differs');
       } else this.repository.finish(tx, input.requestId, input.sourceId, input.messageId);
 
-      return required(this.repository.postOf(tx, input.requestId));
+      return this.required(this.repository.postOf(tx, input.requestId));
     });
   }
 
@@ -190,13 +184,19 @@ export class RecordingsService {
 
   /** A recording that can still change: not sealed by a merge and not captured for posting. */
   private mutable(tx: Transaction, id: RecordingId): RecordingView {
-    const row = required(this.repository.row(tx, id));
+    const row = this.required(this.repository.row(tx, id));
 
     if (row.sealed_at !== null) throw featureErrors.invalidInput('Recording is sealed');
 
     if (this.repository.postForRecording(tx, id))
       throw featureErrors.invalidInput('Recording has been captured for posting');
 
-    return required(this.repository.view(tx, id));
+    return this.required(this.repository.view(tx, id));
+  }
+
+  private required<T>(value: T | undefined): T {
+    if (value === undefined) throw featureErrors.notFound();
+
+    return value;
   }
 }

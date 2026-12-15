@@ -15,7 +15,8 @@ import { errorKindSchema } from '../../api/errors.ts';
 import type { ErrorKind } from '../../api/errors.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from '../library/material-content.repository.ts';
-import { MaterialReadsRepository, required } from '../library/material-reads.repository.ts';
+import { MaterialReadsRepository } from '../library/material-reads.repository.ts';
+import { materialResource } from '../support/material-resource.ts';
 import { historyBodyBytes } from './material-history-bytes.repository.ts';
 import type { HistoryOperationKey } from './material-history.repository.types.ts';
 
@@ -29,7 +30,7 @@ export class MaterialHistoryRepository {
   ) {}
 
   materialHistory(tx: Transaction, operationId: string) {
-    const row = required(
+    const row = materialResource.of(
       tx.orm
         .select()
         .from(s.material_history_prunes)

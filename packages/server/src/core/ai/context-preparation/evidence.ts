@@ -47,64 +47,58 @@ export interface EvidenceCatalog<Reference> {
   citations(text: string): Citation<Reference>[];
 }
 
-function validatePassage<Reference>(entry: EvidencePassage<Reference>): void {
-  if (!Number.isInteger(entry.marker) || entry.marker < 1 || entry.marker > 0xffff_ffff)
-    throw new StudyError('invalid_input', 'Evidence marker must be a positive uint32');
+/** Admitted passages and the markers the model has been shown. */
+class EvidenceIndex<Reference> {
+  private readonly entries = new Map<number, EvidencePassage<Reference>>();
+  private readonly exposed = new Set<number>();
+  private corpusChars = 0;
 
-  if (!Number.isSafeInteger(entry.blockOrdinal) || entry.blockOrdinal < 0)
-    throw new StudyError('invalid_input', 'Evidence ordinal must be a nonnegative integer');
+  get size(): number {
+    return this.entries.size;
+  }
 
-  if (entry.quote.length > maxQuoteChars || entry.name.length > 200)
-    throw new StudyError('invalid_input', 'Evidence passage exceeds its text bounds');
-}
-
-function createEvidenceIndex<Reference>() {
-  const entries = new Map<number, EvidencePassage<Reference>>();
-  const exposed = new Set<number>();
-  let corpusChars = 0;
-
-  function addPassages(
+  addPassages(
     passages: readonly EvidencePassage<Reference>[],
     initiallyExposed: boolean | ReadonlySet<number> = false
   ): void {
-    if (entries.size + passages.length > maxPassages)
+    if (this.entries.size + passages.length > maxPassages)
       throw new StudyError('not_enough', 'Selected evidence exceeds the passage count bound');
 
     const pending = new Set<number>();
     let addedChars = 0;
 
     for (const entry of passages) {
-      validatePassage(entry);
+      this.admit(entry);
 
-      if (entries.has(entry.marker) || pending.has(entry.marker))
+      if (this.entries.has(entry.marker) || pending.has(entry.marker))
         throw new StudyError('invalid_input', 'Evidence markers must be unique');
 
       pending.add(entry.marker);
       addedChars += entry.quote.length;
     }
 
-    if (corpusChars + addedChars > maxCorpusChars)
+    if (this.corpusChars + addedChars > maxCorpusChars)
       throw new StudyError('not_enough', 'Selected evidence exceeds the corpus character bound');
 
     for (const entry of passages) {
-      entries.set(entry.marker, { ...entry });
+      this.entries.set(entry.marker, { ...entry });
 
       if (
         initiallyExposed === true ||
         (typeof initiallyExposed !== 'boolean' && initiallyExposed.has(entry.marker))
       )
-        exposed.add(entry.marker);
+        this.exposed.add(entry.marker);
     }
 
-    corpusChars += addedChars;
+    this.corpusChars += addedChars;
   }
 
-  function search(query: string): EvidenceHit[] {
+  readonly search = (query: string): EvidenceHit[] => {
     const terms = query.slice(0, 1000).toLowerCase().split(/\s+/).filter(Boolean).slice(0, 32);
 
     if (!terms.length) return [];
 
-    const ranked = [...entries.values()].map((entry) => {
+    const ranked = [...this.entries.values()].map((entry) => {
       const quote = entry.quote.toLowerCase();
 
       return { entry, score: terms.filter((term) => quote.includes(term)).length };
@@ -126,19 +120,19 @@ function createEvidenceIndex<Reference>() {
       if (encoder.encode(JSON.stringify([...hits, hit])).byteLength > maxSearchBytes) break;
 
       hits.push(hit);
-      exposed.add(entry.marker);
+      this.exposed.add(entry.marker);
     }
 
     return hits;
-  }
+  };
 
-  function citations(text: string): Citation<Reference>[] {
+  readonly citations = (text: string): Citation<Reference>[] => {
     const markers = new Set(Array.from(text.matchAll(/\[(\d+)\]/g), (match) => Number(match[1])));
 
     return [...markers].map((marker) => {
-      const entry = entries.get(marker);
+      const entry = this.entries.get(marker);
 
-      if (!entry || !exposed.has(marker))
+      if (!entry || !this.exposed.has(marker))
         throw new StudyError('invalid_input', 'Output cites unavailable evidence');
 
       return {
@@ -148,9 +142,18 @@ function createEvidenceIndex<Reference>() {
         quote: entry.quote
       };
     });
-  }
+  };
 
-  return { addPassages, search, citations, size: () => entries.size };
+  private admit(entry: EvidencePassage<Reference>): void {
+    if (!Number.isInteger(entry.marker) || entry.marker < 1 || entry.marker > 0xffff_ffff)
+      throw new StudyError('invalid_input', 'Evidence marker must be a positive uint32');
+
+    if (!Number.isSafeInteger(entry.blockOrdinal) || entry.blockOrdinal < 0)
+      throw new StudyError('invalid_input', 'Evidence ordinal must be a nonnegative integer');
+
+    if (entry.quote.length > maxQuoteChars || entry.name.length > 200)
+      throw new StudyError('invalid_input', 'Evidence passage exceeds its text bounds');
+  }
 }
 
 /** Explicit exposure authorizes passages already supplied to an earlier processing step. */
@@ -158,7 +161,7 @@ export function createPassageEvidenceCatalog<Reference>(
   entries: readonly EvidencePassage<Reference>[],
   options?: { readonly initiallyExposed?: boolean | ReadonlySet<number> }
 ): EvidenceCatalog<Reference> {
-  const index = createEvidenceIndex<Reference>();
+  const index = new EvidenceIndex<Reference>();
 
   index.addPassages(entries, options?.initiallyExposed);
 
@@ -203,7 +206,7 @@ function documentPassages<Reference>(
 export function createEvidenceCatalog<Reference>(
   documents: readonly CapturedDocument<Reference>[]
 ): EvidenceCatalog<Reference> & { addDocument(document: CapturedDocument<Reference>): void } {
-  const index = createEvidenceIndex<Reference>();
+  const index = new EvidenceIndex<Reference>();
   const seen = new Set<string>();
   let corpusChars = 0;
 
@@ -215,7 +218,7 @@ export function createEvidenceCatalog<Reference>(
     if (corpusChars + addedChars > maxCorpusChars)
       throw new StudyError('not_enough', 'Selected evidence exceeds the corpus character bound');
 
-    const pending = documentPassages(document, index.size());
+    const pending = documentPassages(document, index.size);
 
     // Admission commits only after every block passes, keeping earlier markers stable.
     index.addPassages(pending);

@@ -105,7 +105,9 @@
           "packages/server/src/api/**",
           "packages/server/src/**/*.contract.ts",
           "packages/server/src/**/dto/*.dto.ts",
+          "packages/server/src/**/dto/*.validation.ts",
           "packages/server/src/**/entities/*.entity.ts",
+          "packages/server/src/**/entities/*.validation.ts",
           "packages/server/src/**/*.shared.ts"
         ]
       },

@@ -84,7 +84,8 @@ const message =
   'Place server files in api/, core/ or a feature folder with their role suffix: ' +
   '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe|guard|filter|interceptor|middleware.ts, ' +
   'agents/*.agent.ts, tools/*.tool.ts, ' +
-  'workflows/*.workflow.ts, decoders/*.decoder.ts, dto/*.dto.ts, entities/*.entity.ts or support/*.ts; ' +
+  'workflows/*.workflow.ts, decoders/*.decoder.ts, dto/*.dto.ts, entities/*.entity.ts with their *.validation.ts, ' +
+  'or support/*.ts; ' +
   'keep named types in adjacent *.types.ts files.';
 
 function topLevelDeclaration(node: any): boolean {

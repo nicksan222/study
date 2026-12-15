@@ -54,7 +54,6 @@ test('creates, reads, pages and counts sources by recency', async () => {
 
   expect(sources.find(unknown)).toBeNull();
   expect(() => sources.get(unknown)).toThrow(missing);
-  expect(() => sources.addLink({ url: 'ftp://example.test/', projectId: null })).toThrow(invalid);
 });
 
 test('extracts text into a published document and exports exact revisions', async () => {

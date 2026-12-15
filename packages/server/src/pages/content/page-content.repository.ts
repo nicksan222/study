@@ -27,14 +27,9 @@ import type { ContentSnapshotId, PageId, PageVersionId } from '../../api/ids.ts'
 import type { CountPagesInput, ListPagesInput, ListVersionsInput } from '../dto/list-pages.dto.ts';
 import type { ExactPageInput, PageCitation, PageVersion } from '../entities/page.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { pageResource } from '../support/page-resource.ts';
 import { validRange } from './decoders/range.decoder.ts';
 import type { StoreContext } from './page-content.repository.types.ts';
-
-export function required<T>(value: T | undefined | null): T {
-  if (value == null) throw featureErrors.pageResourceNotFound();
-
-  return value;
-}
 
 export function invalid(message: string): never {
   throw featureErrors.invalidInput(message);
@@ -63,14 +58,16 @@ export function pageReads(ctx: StoreContext) {
     if (orm.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
       throw featureErrors.pageDeleted();
 
-    return required(orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
+    return pageResource.of(orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
   }
 
   function liveVersion(id: PageVersionId) {
     if (orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get())
       throw featureErrors.pageVersionBodyRetired();
 
-    const v = required(orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get());
+    const v = pageResource.of(
+      orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get()
+    );
 
     aggregate(v.page_id);
 
@@ -78,7 +75,7 @@ export function pageReads(ctx: StoreContext) {
   }
 
   function content(id: ContentSnapshotId) {
-    const snapshot = required(
+    const snapshot = pageResource.of(
       orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, id)).get()
     );
     const blocks = orm
@@ -99,7 +96,7 @@ export function pageReads(ctx: StoreContext) {
       return {
         kind: 'source',
         sourceId: i.source_id,
-        revision: required(i.source_revision),
+        revision: pageResource.of(i.source_revision),
         snapshotId: i.source_snapshot_id
       };
 
@@ -126,7 +123,7 @@ export function pageReads(ctx: StoreContext) {
       .map((x) =>
         c.pageCitationSchema.parse({
           marker: Number(x.marker),
-          input: inputValue(required(inputs.find((i) => i.id === x.input_id))),
+          input: inputValue(pageResource.of(inputs.find((i) => i.id === x.input_id))),
           anchor: JSON.parse(x.anchor),
           target: x.target === null ? null : JSON.parse(x.target),
           quote: x.quote
@@ -267,7 +264,7 @@ export function pageReads(ctx: StoreContext) {
         )
       );
 
-    return required(
+    return pageResource.of(
       orm
         .select({ count: countRows().mapWith(BigInt) })
         .from(s.pages)
@@ -287,7 +284,7 @@ export function pageReads(ctx: StoreContext) {
 
     return {
       items: rows.slice(0, v.limit).map((x) => summary(x.id)),
-      nextCursor: rows.length > v.limit ? required(rows[v.limit - 1]).id : null
+      nextCursor: rows.length > v.limit ? pageResource.of(rows[v.limit - 1]).id : null
     };
   }
 
@@ -317,7 +314,7 @@ export function pageReads(ctx: StoreContext) {
 
     return {
       items: rows.slice(0, v.limit).map((x) => version(x.id)),
-      nextCursor: rows.length > v.limit ? required(rows[v.limit - 1]).id : null
+      nextCursor: rows.length > v.limit ? pageResource.of(rows[v.limit - 1]).id : null
     };
   }
 
@@ -362,11 +359,11 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (!row && inherited) return;
 
-    if (required(row).status !== 'complete') invalid('Message input must be complete');
+    if (pageResource.of(row).status !== 'complete') invalid('Message input must be complete');
   }
 
   function assertSource(i: Extract<ExactPageInput, { kind: 'source' }>) {
-    required(
+    pageResource.of(
       orm
         .select()
         .from(s.source_snapshots)
@@ -380,13 +377,13 @@ export function pageEvidence(ctx: StoreContext) {
     );
 
     if (i.snapshotId !== null) {
-      const snap = required(
+      const snap = pageResource.of(
         orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, i.snapshotId)).get()
       );
 
       if (snap.source_id !== i.sourceId) invalid('Input extraction belongs to another source');
 
-      required(
+      pageResource.of(
         orm
           .select()
           .from(s.source_extraction_revisions)
@@ -491,7 +488,7 @@ export function pageEvidence(ctx: StoreContext) {
         .values({
           version_id: id,
           marker: BigInt(x.marker),
-          input_id: required(rows[at]).id,
+          input_id: pageResource.of(rows[at]).id,
           anchor: JSON.stringify(x.anchor),
           target: x.target === null ? null : JSON.stringify(x.target),
           quote: x.quote

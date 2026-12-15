@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 import { noteIdSchema, projectIdSchema } from '../../api/ids.ts';
 import { projectIconSchema } from '../entities/project.entity.ts';
+import { ProjectInputsValidation } from './project-inputs.validation.ts';
 
-const projectNameInputSchema = z.string().trim();
+const projectNameInputSchema = z.string().trim().refine(ProjectInputsValidation.name);
 
 export const createProjectInputSchema = z.object({ name: projectNameInputSchema });
 

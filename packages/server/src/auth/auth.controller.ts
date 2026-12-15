@@ -1,9 +1,11 @@
 import { Contract } from '#core/rpc/contract.decorator';
-import type { CallOptions, ContractImplementation } from '#core/rpc/contract.decorator';
+import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input, Signal } from '#core/rpc/input.decorator';
 
 import { AuthService } from './auth.service.ts';
 import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
 import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './dto/sign-in.dto.ts';
+import { ApiKeyInputPipe } from './pipes/api-key-input.pipe.ts';
 
 @Contract('auth')
 export class AuthController implements ContractImplementation<'auth'> {
@@ -13,7 +15,7 @@ export class AuthController implements ContractImplementation<'auth'> {
     return this.auth.providers();
   }
 
-  saveApiKey(input: ApiKeyInput) {
+  saveApiKey(@Input(new ApiKeyInputPipe()) input: ApiKeyInput) {
     this.auth.saveApiKey(input);
   }
 
@@ -21,15 +23,15 @@ export class AuthController implements ContractImplementation<'auth'> {
     return this.auth.status();
   }
 
-  startSignIn(input: StartSignInInput) {
+  startSignIn(@Input() input: StartSignInInput) {
     return this.auth.startSignIn(input);
   }
 
-  finishSignIn(input: FinishSignInInput, { signal }: CallOptions) {
+  finishSignIn(@Input() input: FinishSignInInput, @Signal() signal?: AbortSignal) {
     return this.auth.finishSignIn(input, signal);
   }
 
-  cancelSignIn(input: CancelSignInInput) {
+  cancelSignIn(@Input() input: CancelSignInInput) {
     return this.auth.cancelSignIn(input);
   }
 

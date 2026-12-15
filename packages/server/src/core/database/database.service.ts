@@ -44,9 +44,7 @@ export class DatabaseService implements OnModuleInit {
 
   transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T {
     const before = this.revisions();
-    const result = this.db.transaction((db) =>
-      runTracked(db, changes, work, this.tracking, this.revisionRepository)
-    );
+    const result = this.db.transaction((db) => this.runTracked(db, changes, work));
     const after = this.revisions();
     const changed = changedRevisionScopes(before, after);
 
@@ -66,7 +64,7 @@ export class DatabaseService implements OnModuleInit {
     readonly revisions: RevisionSnapshot;
   } {
     return this.db.transaction((db) => {
-      const value = assertSynchronous(work(capability(db, this.tracking, this.revisionRepository)));
+      const value = this.synchronous(work(this.capability(db)));
 
       return { value, revisions: this.revisionRepository.read(db) };
     });
@@ -83,63 +81,63 @@ export class DatabaseService implements OnModuleInit {
     this.db.transaction((tx) => this.revisionRepository.rotate(tx, generation));
     this.feed.publish(allDependencies);
   }
-}
 
-function assertSynchronous<T>(value: T): T {
-  if (
-    value !== null &&
-    (typeof value === 'object' || typeof value === 'function') &&
-    'then' in value &&
-    typeof value.then === 'function'
-  ) {
-    if (value instanceof Promise) value.catch(() => {});
+  private runTracked<T>(
+    db: DbTransaction,
+    changes: readonly DependencyScope[],
+    work: (tx: Transaction) => T
+  ): T {
+    if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
+      throw new TypeError('transaction callback must be synchronous');
 
-    throw new TypeError('transaction callback must be synchronous');
+    const before = this.revisionRepository.totalChanges(db);
+    const ignoredBefore = this.tracking.rolledBackChanges;
+
+    try {
+      const result = this.synchronous(work(this.capability(db)));
+
+      // total_changes includes rolled-back savepoints; exclude them before deciding whether this
+      // transaction changed persistent state.
+      if (
+        this.revisionRepository.totalChanges(db) - before >
+        this.tracking.rolledBackChanges - ignoredBefore
+      )
+        this.revisionRepository.advance(db, changes);
+
+      return result;
+    } catch (error) {
+      this.tracking.rolledBackChanges +=
+        this.revisionRepository.totalChanges(db) -
+        before -
+        (this.tracking.rolledBackChanges - ignoredBefore);
+
+      throw error;
+    }
   }
 
-  return value;
-}
-
-function runTracked<T>(
-  db: DbTransaction,
-  changes: readonly DependencyScope[],
-  work: (tx: Transaction) => T,
-  tracking: Tracking,
-  revisions: RevisionRepository
-): T {
-  if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
-    throw new TypeError('transaction callback must be synchronous');
-
-  const before = revisions.totalChanges(db);
-  const ignoredBefore = tracking.rolledBackChanges;
-
-  try {
-    const result = assertSynchronous(work(capability(db, tracking, revisions)));
-
-    // total_changes includes rolled-back savepoints; exclude them before deciding whether this
-    // transaction changed persistent state.
-    if (revisions.totalChanges(db) - before > tracking.rolledBackChanges - ignoredBefore)
-      revisions.advance(db, changes);
-
-    return result;
-  } catch (error) {
-    tracking.rolledBackChanges +=
-      revisions.totalChanges(db) - before - (tracking.rolledBackChanges - ignoredBefore);
-
-    throw error;
+  private capability(db: DbTransaction): Transaction {
+    return {
+      get orm() {
+        return db.orm;
+      },
+      transaction: (changes, work) =>
+        db.transaction((nested) => this.runTracked(nested, changes, work))
+    };
   }
-}
 
-function capability(
-  db: DbTransaction,
-  tracking: Tracking,
-  revisions: RevisionRepository
-): Transaction {
-  return {
-    get orm() {
-      return db.orm;
-    },
-    transaction: (changes, work) =>
-      db.transaction((nested) => runTracked(nested, changes, work, tracking, revisions))
-  };
+  /** Throws when a transaction callback returned a thenable instead of its result. */
+  private synchronous<T>(value: T): T {
+    if (
+      value !== null &&
+      (typeof value === 'object' || typeof value === 'function') &&
+      'then' in value &&
+      typeof value.then === 'function'
+    ) {
+      if (value instanceof Promise) value.catch(() => {});
+
+      throw new TypeError('transaction callback must be synchronous');
+    }
+
+    return value;
+  }
 }

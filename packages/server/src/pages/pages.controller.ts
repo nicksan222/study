@@ -1,6 +1,7 @@
 import { RequiresAccount } from '#core/ai/requires-account.guard';
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type {
   ApplyProposalInput,
@@ -44,111 +45,111 @@ export class PagesController implements ContractImplementation<'pages'> {
     private readonly retirement: PageRetirementService
   ) {}
 
-  count(input: CountPagesInput) {
+  count(@Input() input: CountPagesInput) {
     return this.pages.count(input);
   }
 
-  merges(input: ListMergesInput) {
+  merges(@Input() input: ListMergesInput) {
     return this.pages.merges(input);
   }
 
   @RequiresAccount()
-  merge(input: MergeRequest) {
+  merge(@Input() input: MergeRequest) {
     return this.pages.merge(input);
   }
 
   @RequiresAccount()
-  generateStudyNotes(input: StudyNotesRequest) {
+  generateStudyNotes(@Input() input: StudyNotesRequest) {
     return this.pages.generateStudyNotes(input);
   }
 
   @RequiresAccount()
-  requestTransform(input: TransformRequest) {
+  requestTransform(@Input() input: TransformRequest) {
     return this.pages.requestTransform(input);
   }
 
-  transform(input: TransformKey) {
+  transform(@Input() input: TransformKey) {
     return this.pages.transform(input);
   }
 
-  cancelTransform(input: TransformKey) {
+  cancelTransform(@Input() input: TransformKey) {
     return this.pages.cancelTransform(input);
   }
 
   @RequiresAccount()
-  retryTransform(input: RetryTransformInput) {
+  retryTransform(@Input() input: RetryTransformInput) {
     return this.pages.retryTransform(input);
   }
 
-  updateMetadata(input: PageMetadataInput) {
+  updateMetadata(@Input() input: PageMetadataInput) {
     return this.pages.updateMetadata(input);
   }
 
-  proposal(input: ProposalKey) {
+  proposal(@Input() input: ProposalKey) {
     return this.pages.proposal(input);
   }
 
-  applyProposal(input: ApplyProposalInput) {
+  applyProposal(@Input() input: ApplyProposalInput) {
     return this.pages.applyProposal(input);
   }
 
-  keepProposal(input: KeepProposalInput) {
+  keepProposal(@Input() input: KeepProposalInput) {
     return this.pages.keepProposal(input);
   }
 
-  create(input: CreatePageInput) {
+  create(@Input() input: CreatePageInput) {
     return this.pages.create(input);
   }
 
-  get(input: PageKey) {
+  get(@Input() input: PageKey) {
     return this.pages.get(input);
   }
 
-  list(input: ListPagesInput) {
+  list(@Input() input: ListPagesInput) {
     return this.pages.list(input);
   }
 
-  version(input: VersionKey) {
+  version(@Input() input: VersionKey) {
     return this.pages.version(input);
   }
 
-  versions(input: ListVersionsInput) {
+  versions(@Input() input: ListVersionsInput) {
     return this.pages.versions(input);
   }
 
-  save(input: SavePageInput) {
+  save(@Input() input: SavePageInput) {
     return this.pages.save(input);
   }
 
-  restore(input: RestorePageInput) {
+  restore(@Input() input: RestorePageInput) {
     return this.pages.restore(input);
   }
 
-  copySource(input: SourceCopyInput) {
+  copySource(@Input() input: SourceCopyInput) {
     return this.pages.copySource(input);
   }
 
-  archive(input: ArchivePageInput) {
+  archive(@Input() input: ArchivePageInput) {
     return this.pages.archive(input);
   }
 
-  attach(input: PageLink) {
+  attach(@Input() input: PageLink) {
     return this.pages.attach(input);
   }
 
-  previewHistory(input: PageHistoryInput) {
+  previewHistory(@Input() input: PageHistoryInput) {
     return this.retirement.previewHistory(input);
   }
 
-  retireHistory(input: RetirePageHistoryInput) {
+  retireHistory(@Input() input: RetirePageHistoryInput) {
     return this.retirement.retireHistory(input);
   }
 
-  previewDeletion(input: PageKey) {
+  previewDeletion(@Input() input: PageKey) {
     return this.retirement.previewDeletion(input);
   }
 
-  delete(input: DeletePageInput) {
+  delete(@Input() input: DeletePageInput) {
     return this.retirement.delete(input);
   }
 }

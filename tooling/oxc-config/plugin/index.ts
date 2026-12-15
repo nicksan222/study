@@ -5,6 +5,7 @@ import assertionBoundary from './rules/assertion-boundary.ts';
 import browserBoundary from './rules/browser-boundary.ts';
 import buildArtifactOwnership from './rules/build-artifact-ownership.ts';
 import clientApiBoundary from './rules/client-api-boundary.ts';
+import contractValidation from './rules/contract-validation.ts';
 import contractsBoundary from './rules/contracts-boundary.ts';
 import controllerShape from './rules/controller-shape.ts';
 import databaseOwnership from './rules/database-ownership.ts';
@@ -17,6 +18,7 @@ import forbiddenPackages from './rules/forbidden-packages.ts';
 import guardedMutations from './rules/guarded-mutations.ts';
 import iconAliases from './rules/icon-aliases.ts';
 import injectedValueImports from './rules/injected-value-imports.ts';
+import inputPipes from './rules/input-pipes.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
 import noDeepRelativeImports from './rules/no-deep-relative-imports.ts';
 import noDoubleAssertion from './rules/no-double-assertion.ts';
@@ -32,6 +34,7 @@ import serverLayout from './rules/server-layout.ts';
 import serverNoMocks from './rules/server-no-mocks.ts';
 import serverSpecHarness from './rules/server-spec-harness.ts';
 import serverStubServers from './rules/server-stub-servers.ts';
+import serverValidation from './rules/server-validation.ts';
 import sharedErrorState from './rules/shared-error-state.ts';
 import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
@@ -70,6 +73,7 @@ export default definePlugin({
     'guarded-mutations': guardedMutations,
     'icon-aliases': iconAliases,
     'injected-value-imports': injectedValueImports,
+    'input-pipes': inputPipes,
     'integration-test-environment': integrationTestEnvironment,
     'no-deep-relative-imports': noDeepRelativeImports,
     'no-double-assertion': noDoubleAssertion,
@@ -84,6 +88,8 @@ export default definePlugin({
     'server-layout': serverLayout,
     'server-no-mocks': serverNoMocks,
     'server-spec-harness': serverSpecHarness,
+    'server-validation': serverValidation,
+    'contract-validation': contractValidation,
     'server-stub-servers': serverStubServers,
     'shared-error-state': sharedErrorState,
     'shared-loading': sharedLoading,

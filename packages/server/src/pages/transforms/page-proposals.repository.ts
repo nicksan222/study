@@ -5,7 +5,6 @@ import * as s from '#core/database/index';
 import { and, eq } from '#core/database/index';
 
 import {
-  required,
   invalid,
   pageReads,
   pageEvidence,
@@ -14,6 +13,7 @@ import {
 import type { StoreContext } from '../content/page-content.repository.types.ts';
 import { rekeyBlocks, pageEditing } from '../content/page-editing.repository.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
+import { pageResource } from '../support/page-resource.ts';
 
 // Proposals
 
@@ -26,7 +26,7 @@ export function pageProposals(ctx: StoreContext) {
   const orm = ctx.orm;
 
   function proposal(v: z.infer<typeof e.proposalKeySchema>) {
-    const row = required(
+    const row = pageResource.of(
       orm.select().from(s.page_proposals).where(eq(s.page_proposals.request_id, v.requestId)).get()
     );
     const base = reads.liveVersion(row.base_version_id);
@@ -38,7 +38,7 @@ export function pageProposals(ctx: StoreContext) {
       pageId: base.page_id,
       baseVersionId: row.base_version_id,
       proposedVersionId: row.proposed_version_id,
-      currentVersionId: required(reads.head(base.page_id)).id
+      currentVersionId: pageResource.of(reads.head(base.page_id)).id
     };
   }
 
@@ -121,7 +121,7 @@ export function pageProposals(ctx: StoreContext) {
     )
       invalid('Proposal key already has another intent');
 
-    const p = required(
+    const p = pageResource.of(
       orm.select().from(s.page_proposals).where(eq(s.page_proposals.request_id, v.requestId)).get()
     );
 
@@ -245,7 +245,7 @@ export function pageProposals(ctx: StoreContext) {
         intent,
         outcome: 'kept',
         current_version_id: captured.currentVersionId,
-        result_version_id: required(independent.version).id
+        result_version_id: pageResource.of(independent.version).id
       })
       .returning()
       .get();

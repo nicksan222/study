@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { MaterialStudyNotesValidation } from './material-study-notes.validation.ts';
+
 /** Derived study concepts retain original passage markers, never replacement evidence. */
 export const materialStudyNotesSchema = z.object({
   notes: z
@@ -10,7 +12,7 @@ export const materialStudyNotesSchema = z.object({
           .array(z.int().min(1).max(4294967295))
           .min(1)
           .max(8)
-          .refine((markers) => new Set(markers).size === markers.length)
+          .refine(MaterialStudyNotesValidation.uniqueMarkers)
       })
     )
     .max(16)

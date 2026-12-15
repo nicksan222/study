@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { StudyError } from '../../../../api/errors.ts';
 import { Clock } from '../../../clock/clock.service.ts';
 import { HttpFetch } from '../../../http/http-fetch.service.ts';
-import { allowsAiModel } from '../../model-policy.ts';
+import { ModelPolicyService } from '../../model-policy.service.ts';
 import { readBounded } from './bounded-read.ts';
 import type { Release } from './chatgpt-catalog.service.types.ts';
 import { chatGptApiUrl } from './chatgpt-fetch.ts';
@@ -79,7 +79,8 @@ export class ChatGptCatalog {
   constructor(
     private readonly session: ChatGptSession,
     private readonly clock: Clock,
-    private readonly http: HttpFetch
+    private readonly http: HttpFetch,
+    private readonly policy: ModelPolicyService
   ) {}
 
   async models(signal?: AbortSignal): Promise<readonly string[]> {
@@ -112,7 +113,7 @@ export class ChatGptCatalog {
           throw new StudyError('transient', 'ChatGPT model catalog request failed', { cause });
         });
 
-      if (response.ok) return readModels(response);
+      if (response.ok) return readModels(response, this.policy);
 
       await response.body?.cancel();
 
@@ -126,7 +127,7 @@ export class ChatGptCatalog {
   }
 }
 
-async function readModels(response: Response): Promise<string[]> {
+async function readModels(response: Response, policy: ModelPolicyService): Promise<string[]> {
   const parsed = catalogSchema.safeParse(parseJson(await readBounded(response, 2 * 1024 * 1024)));
 
   if (!parsed.success) throw new StudyError('transient', 'Invalid ChatGPT model catalog');
@@ -134,7 +135,7 @@ async function readModels(response: Response): Promise<string[]> {
   return parsed.data.models
     .filter(
       ({ slug, visibility, display_name }) =>
-        visibility === 'list' && allowsAiModel(slug, display_name)
+        visibility === 'list' && policy.allows(slug, display_name)
     )
     .map(({ slug }) => slug);
 }

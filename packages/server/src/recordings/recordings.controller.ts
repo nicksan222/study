@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type {
   AppendRecordingInput,
@@ -15,31 +16,31 @@ import { RecordingsService } from './recordings.service.ts';
 export class RecordingsController implements ContractImplementation<'recordings'> {
   constructor(private readonly recordings: RecordingsService) {}
 
-  create({ id }: CreateRecordingInput) {
+  create(@Input() { id }: CreateRecordingInput) {
     return this.recordings.create(id);
   }
 
-  append(input: AppendRecordingInput) {
+  append(@Input() input: AppendRecordingInput) {
     this.recordings.append(input);
   }
 
-  get({ id }: RecordingIdInput) {
+  get(@Input() { id }: RecordingIdInput) {
     return this.recordings.get(id);
   }
 
-  list(input: RecordingPageInput) {
+  list(@Input() input: RecordingPageInput) {
     return this.recordings.list(input);
   }
 
-  delete({ id }: RecordingIdInput) {
+  delete(@Input() { id }: RecordingIdInput) {
     return this.recordings.delete(id);
   }
 
-  recordingPost(input: RecordingPostInput) {
+  recordingPost(@Input() input: RecordingPostInput) {
     return this.recordings.recordingPost(input);
   }
 
-  postRecording(input: PostRecordingInput) {
+  postRecording(@Input() input: PostRecordingInput) {
     return this.recordings.postRecording(input);
   }
 }

@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type {
   IntegrationImportKey,
@@ -17,27 +18,27 @@ export class IntegrationsController implements ContractImplementation<'integrati
     return this.integrations.providers();
   }
 
-  previewImport(input: PreviewIntegrationInput) {
+  previewImport(@Input() input: PreviewIntegrationInput) {
     return this.integrations.previewImport(input);
   }
 
-  startImport(input: StartIntegrationImportInput) {
+  startImport(@Input() input: StartIntegrationImportInput) {
     return this.integrations.startImport(input);
   }
 
-  import(input: IntegrationImportKey) {
+  import(@Input() input: IntegrationImportKey) {
     return this.integrations.import(input);
   }
 
-  imports(input: IntegrationImportsInput) {
+  imports(@Input() input: IntegrationImportsInput) {
     return this.integrations.imports(input);
   }
 
-  cancelImport(input: IntegrationImportKey) {
+  cancelImport(@Input() input: IntegrationImportKey) {
     return this.integrations.cancelImport(input);
   }
 
-  retryImport(input: IntegrationImportKey) {
+  retryImport(@Input() input: IntegrationImportKey) {
     return this.integrations.retryImport(input);
   }
 }

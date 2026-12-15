@@ -3,7 +3,8 @@ import type { LanguageModel } from 'ai';
 import type { ModelTier } from '../../../../settings/entities/llm-settings.entity.ts';
 import type { Fetch } from '../../../http/http-fetch.service.ts';
 import type { AiPreferences } from '../../ai.tokens.ts';
-import { defaultChatGptModels, requireAllowedAiModel } from '../../model-policy.ts';
+import type { ModelPolicyService } from '../../model-policy.service.ts';
+import { defaultChatGptModels } from '../../model-policy.ts';
 import { chatGptApiUrl, chatGptFetch } from './chatgpt-fetch.ts';
 import type { ChatGptAccess } from './chatgpt-fetch.ts';
 
@@ -117,6 +118,7 @@ export class ChatGptLanguageModel implements ModelV4 {
     readonly modelId: ModelTier,
     private readonly access: ChatGptAccess,
     private readonly preferences: Pick<AiPreferences, 'modelFor'>,
+    private readonly policy: Pick<ModelPolicyService, 'require'>,
     private readonly baseURL = chatGptApiUrl,
     private readonly request: Fetch = (input, init) => globalThis.fetch(input, init)
   ) {}
@@ -128,7 +130,7 @@ export class ChatGptLanguageModel implements ModelV4 {
       (await this.preferences.modelFor(this.modelId)) ??
       defaultChatGptModels[this.modelId];
 
-    requireAllowedAiModel(id);
+    this.policy.require(id);
 
     return id;
   }

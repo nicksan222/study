@@ -27,15 +27,8 @@ function libraryDirectory() {
   return Bun.fileURLToPath(new URL('.', resolve()));
 }
 
-function openNativeLibrary() {
-  const directory = libraryDirectory();
-  const filename =
-    process.platform === 'darwin'
-      ? 'libtranscribe.dylib'
-      : process.platform === 'win32'
-        ? 'transcribe.dll'
-        : 'libtranscribe.so';
-  const library = dlopen(directory + filename, {
+function loadLibrary(path: string) {
+  return dlopen(path, {
     transcribe_version: { args: [], returns: cstring },
     transcribe_abi_struct_size: { args: [i32], returns: u64 },
     transcribe_init_backends: { args: [pointer], returns: i32 },
@@ -55,47 +48,73 @@ function openNativeLibrary() {
     transcribe_vad_segment_init: { args: [pointer], returns: nothing },
     transcribe_vad_get_segment: { args: [pointer, i32, pointer], returns: i32 }
   });
-  const f = library.symbols;
-
-  function layout(id: number, size: number) {
-    if (Number(f.transcribe_abi_struct_size(id)) !== size)
-      throw new StudyError('unsupported', 'Speech library ABI does not match the pinned version');
-  }
-
-  try {
-    if (f.transcribe_version().toString() !== '0.4.2')
-      throw new StudyError(
-        'unsupported',
-        'Speech library version does not match the pinned version'
-      );
-
-    layout(0, 32);
-    layout(1, 24);
-    layout(27, 32);
-    layout(28, 24);
-    const encoded = utf8(directory);
-
-    check(f.transcribe_init_backends(ptr(encoded)));
-
-    return library;
-  } catch (cause) {
-    library.close();
-
-    throw cause;
-  }
 }
 
-function check(status: number) {
-  if (status !== 0)
-    throw new StudyError(
-      'model_unavailable',
-      `Speech inference failed with native status ${status}`
-    );
+/** The opened transcribe.cpp library, verified against the pinned version and ABI. */
+class NativeSpeech {
+  private constructor(private readonly library: ReturnType<typeof loadLibrary>) {}
+
+  get symbols() {
+    return this.library.symbols;
+  }
+
+  /** Opens the platform library, checks its version and ABI, and initializes its backends. */
+  static open(): NativeSpeech {
+    const directory = libraryDirectory();
+    const filename =
+      process.platform === 'darwin'
+        ? 'libtranscribe.dylib'
+        : process.platform === 'win32'
+          ? 'transcribe.dll'
+          : 'libtranscribe.so';
+    const native = new NativeSpeech(loadLibrary(directory + filename));
+    const f = native.symbols;
+
+    try {
+      if (f.transcribe_version().toString() !== '0.4.2')
+        throw new StudyError(
+          'unsupported',
+          'Speech library version does not match the pinned version'
+        );
+
+      native.layout(0, 32);
+      native.layout(1, 24);
+      native.layout(27, 32);
+      native.layout(28, 24);
+      const encoded = utf8(directory);
+
+      native.check(f.transcribe_init_backends(ptr(encoded)));
+
+      return native;
+    } catch (cause) {
+      native.close();
+
+      throw cause;
+    }
+  }
+
+  /** Throws `model_unavailable` for a nonzero native status. */
+  check(status: number): void {
+    if (status !== 0)
+      throw new StudyError(
+        'model_unavailable',
+        `Speech inference failed with native status ${status}`
+      );
+  }
+
+  close(): void {
+    this.library.close();
+  }
+
+  private layout(id: number, size: number): void {
+    if (Number(this.symbols.transcribe_abi_struct_size(id)) !== size)
+      throw new StudyError('unsupported', 'Speech library ABI does not match the pinned version');
+  }
 }
 
 /** Exercises the same library, ABI and backend initialization used for recognition. */
 export function probeNative() {
-  openNativeLibrary().close();
+  NativeSpeech.open().close();
 }
 
 export function transcribeNative(
@@ -104,8 +123,8 @@ export function transcribeNative(
   samples: Float32Array,
   filterSilence: boolean
 ) {
-  const library = openNativeLibrary();
-  const f = library.symbols;
+  const native = NativeSpeech.open();
+  const f = native.symbols;
 
   function load(path: string) {
     const parameters = new Uint8Array(32);
@@ -115,7 +134,7 @@ export function transcribeNative(
     const result = new Uint8Array(8);
     const encoded = utf8(path);
 
-    check(f.transcribe_model_load_file(ptr(encoded), ptr(parameters), ptr(result)));
+    native.check(f.transcribe_model_load_file(ptr(encoded), ptr(parameters), ptr(result)));
 
     return handle(result);
   }
@@ -124,13 +143,13 @@ export function transcribeNative(
     vadModel = load(vadPath);
     const result = new Uint8Array(8);
 
-    check(f.transcribe_vad_session_init(vadModel, null, ptr(result)));
+    native.check(f.transcribe_vad_session_init(vadModel, null, ptr(result)));
     vadSession = handle(result);
-    check(f.transcribe_vad_run(vadSession, ptr(pcm), pcm.length, null));
+    native.check(f.transcribe_vad_run(vadSession, ptr(pcm), pcm.length, null));
     const summary = new Uint8Array(32);
 
     f.transcribe_vad_result_init(ptr(summary));
-    check(f.transcribe_vad_get_result(vadSession, ptr(summary)));
+    native.check(f.transcribe_vad_get_result(vadSession, ptr(summary)));
     const count = new DataView(summary.buffer).getInt32(24, true);
 
     if (count === 0) return new Float32Array();
@@ -141,7 +160,7 @@ export function transcribeNative(
       const segment = new Uint8Array(24);
 
       f.transcribe_vad_segment_init(ptr(segment));
-      check(f.transcribe_vad_get_segment(vadSession, index, ptr(segment)));
+      native.check(f.transcribe_vad_get_segment(vadSession, index, ptr(segment)));
       const view = new DataView(segment.buffer);
       const start = Math.max(0, Number(view.getBigInt64(8, true)));
       const end = Math.min(pcm.length, Number(view.getBigInt64(16, true)));
@@ -179,7 +198,7 @@ export function transcribeNative(
     new DataView(parameters.buffer).setInt32(8, 4, true);
     const result = new Uint8Array(8);
 
-    check(f.transcribe_session_init(model, ptr(parameters), ptr(result)));
+    native.check(f.transcribe_session_init(model, ptr(parameters), ptr(result)));
     session = handle(result);
 
     function decode(audio: Float32Array): string {
@@ -192,7 +211,7 @@ export function transcribeNative(
         return `${decode(audio.slice(0, middle))} ${decode(audio.slice(middle))}`.trim();
       }
 
-      check(status);
+      native.check(status);
 
       return f.transcribe_full_text(session!).toString().trim();
     }
@@ -207,6 +226,6 @@ export function transcribeNative(
 
     if (vadModel) f.transcribe_model_free(vadModel);
 
-    library.close();
+    native.close();
   }
 }

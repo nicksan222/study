@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-import { exportFormatSchema, exportOmissionSchema, MAX_EXPORT_BYTES } from '../../api/exports.ts';
+import { exportFormatSchema, exportOmissionSchema } from '../../api/exports.ts';
 import { materialVersionIdSchema } from '../../api/ids.ts';
 import { binaryBytesSchema } from '../../api/wire.ts';
 import { materialCitationSchema } from './material-citation.entity.ts';
+import { MaterialVersionFileValidation } from './material-version-file.validation.ts';
 import { materialVersionDetailSchema } from './material.entity.ts';
 
 export const materialVersionFileSchema = z.object({
@@ -11,7 +12,7 @@ export const materialVersionFileSchema = z.object({
   format: exportFormatSchema,
   filename: z.string(),
   mediaType: z.enum(['application/json', 'text/csv; charset=utf-8']),
-  bytes: binaryBytesSchema.refine((bytes) => bytes.length <= MAX_EXPORT_BYTES),
+  bytes: binaryBytesSchema.refine(MaterialVersionFileValidation.withinExportLimit),
   omissions: z.array(exportOmissionSchema)
 });
 

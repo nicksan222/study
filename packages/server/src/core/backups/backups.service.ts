@@ -3,7 +3,6 @@ import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/
 import { DiscoveryService } from '@nestjs/core';
 
 import { StudyError } from '../../api/errors.ts';
-import { acceptRestoreSchema } from '../../system/dto/backup-inputs.dto.ts';
 import type { AcceptRestoreInput } from '../../system/dto/backup-inputs.dto.ts';
 import {
   backupIdSchema,
@@ -251,8 +250,6 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
   accept(input: AcceptRestoreInput): Promise<RestoreStatus> {
     return this.exclusive(() =>
       this.scratch(async (path) => {
-        input = acceptRestoreSchema.parse(input);
-
         const accepted = await readJournal(this.root);
 
         if (

@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { fetchLink, validateLink } from './link.decoder.ts';
+import { WebLink } from '../support/web-link.ts';
+import { fetchLink } from './link.decoder.ts';
 
 type Route = (url: URL) => Response;
 
@@ -43,7 +44,9 @@ test('links follow validated redirects and report the final page', async () => {
 
 test('links reject unsupported addresses, redirect targets and loops', async () => {
   for (const address of ['ftp://example.test/', 'https://user:pass@example.test/', 'not a url'])
-    expect(() => validateLink(address)).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
+    expect(() => WebLink.parse(address)).toThrow(
+      expect.objectContaining({ kind: 'invalid_input' })
+    );
 
   const site = server({
     'https://example.test/file': () =>

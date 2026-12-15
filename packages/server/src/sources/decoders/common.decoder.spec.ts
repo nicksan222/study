@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import { StudyError } from '../../api/errors.ts';
-import { checkInput, document, orStudyError } from './common.decoder.ts';
+import { document, orStudyError, SourceRead } from './common.decoder.ts';
 
 describe('source decoder primitives', () => {
   test('accepts the exact byte limit and rejects an invalid or exceeded limit', () => {
     const bytes = Uint8Array.of(1, 2);
 
-    expect(() => checkInput(bytes, 2)).not.toThrow();
+    expect(() => new SourceRead().accept(bytes, 2)).not.toThrow();
 
     for (const limit of [0, 1, 2.5, Infinity])
-      expect(() => checkInput(bytes, limit)).toThrow(
+      expect(() => new SourceRead().accept(bytes, limit)).toThrow(
         expect.objectContaining({ kind: 'invalid_input' })
       );
   });
@@ -18,7 +18,7 @@ describe('source decoder primitives', () => {
   test('preserves the abort reason before checking size', () => {
     const cause = new Error('test cancellation');
 
-    expect(() => checkInput(Uint8Array.of(1), 0, AbortSignal.abort(cause))).toThrow(
+    expect(() => new SourceRead(AbortSignal.abort(cause)).accept(Uint8Array.of(1), 0)).toThrow(
       expect.objectContaining({ kind: 'cancelled', cause })
     );
   });

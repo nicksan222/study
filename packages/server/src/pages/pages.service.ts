@@ -47,7 +47,7 @@ import type {
   TransformKey,
   TransformRequest
 } from './dto/transform-page.dto.ts';
-import { mergeRequestSchema, transformKeySchema } from './dto/transform-page.dto.ts';
+import { transformKeySchema } from './dto/transform-page.dto.ts';
 import type { CreateGeneratedOutcome, EditOutcome } from './entities/page-edit.entity.ts';
 import type { PageProposal, ProposalOutcome } from './entities/page-proposal.entity.ts';
 import type { PageTransformContext, TransformSnapshot } from './entities/page-transform.entity.ts';
@@ -69,7 +69,7 @@ import type {
   NotePageWork,
   PageResult
 } from './pages.service.types.ts';
-import { validatePageTransform } from './transforms/decoders/page-transform.decoder.ts';
+import { PageTransformCheck } from './transforms/decoders/page-transform.decoder.ts';
 import { PageTransformsRepository } from './transforms/page-transforms.repository.ts';
 
 /** Optional coordination from NotesModule, resolved on demand to avoid a module cycle. */
@@ -138,19 +138,18 @@ export class PagesService {
 
   merge(input: MergeRequest): TransformSnapshot {
     return this.write((tx) => {
-      const value = mergeRequestSchema.parse(input);
       const store = this.repository.on(tx);
-      const contextRequestId = `merge/${value.key}`;
+      const contextRequestId = `merge/${input.key}`;
       const existing = this.transforms.findTransform(tx, {
         requestId: `document/${contextRequestId}`
       });
       const result = this.transforms.requestTransform(tx, {
         contextRequestId,
-        title: value.title,
+        title: input.title,
         operations: ['combine', 'deduplicate', 'structure'],
         noteId: null,
-        instruction: value.instruction,
-        merge: value
+        instruction: input.instruction,
+        merge: input
       });
 
       if (existing) return result.request;
@@ -486,7 +485,7 @@ export class PagesService {
       throw featureErrors.capturedPageInputsUnavailable();
 
     this.validateMergeInputs(store, request);
-    validatePageTransform(context, input, request.editTargetVersionId);
+    new PageTransformCheck(context).accept(input, request.editTargetVersionId);
 
     const versionId = this.writeTransformVersion(store, request, context, input);
 

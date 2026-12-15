@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type { ImportCapabilityInput } from './dto/check-import-capability.dto.ts';
 import type {
@@ -19,6 +20,7 @@ import type {
   RequestProcessingInput,
   SourceIdInput
 } from './dto/source-inputs.dto.ts';
+import { LinkInputPipe } from './pipes/link-input.pipe.ts';
 import {
   SourceConversionService,
   SourceRetirementService,
@@ -37,87 +39,87 @@ export class SourcesController implements ContractImplementation<'sources'> {
     return this.conversion.conversionStrategies();
   }
 
-  previewHistory(input: SourceHistoryInput) {
+  previewHistory(@Input() input: SourceHistoryInput) {
     return this.retirement.previewHistory(input);
   }
 
-  retireHistory(input: SourceHistoryRetire) {
+  retireHistory(@Input() input: SourceHistoryRetire) {
     return this.retirement.retireHistory(input);
   }
 
-  extractions(input: ExtractionHistoryInput) {
+  extractions(@Input() input: ExtractionHistoryInput) {
     return this.sources.extractions(input);
   }
 
-  exportRevision(input: RevisionExportInput) {
+  exportRevision(@Input() input: RevisionExportInput) {
     return this.sources.exportRevision(input);
   }
 
-  currentExtraction(input: CurrentExtractionInput) {
+  currentExtraction(@Input() input: CurrentExtractionInput) {
     return this.sources.currentExtraction(input);
   }
 
-  extraction(input: ExactExtractionInput) {
+  extraction(@Input() input: ExactExtractionInput) {
     return this.sources.extraction(input);
   }
 
-  importCapability(input: ImportCapabilityInput) {
+  importCapability(@Input() input: ImportCapabilityInput) {
     return this.conversion.importCapability(input);
   }
 
-  get(input: SourceIdInput) {
+  get(@Input() input: SourceIdInput) {
     return this.sources.get(input);
   }
 
-  preview(input: SourcePreviewInput) {
+  preview(@Input() input: SourcePreviewInput) {
     return this.sources.preview(input);
   }
 
-  sourceExport(input: SourceIdInput) {
+  sourceExport(@Input() input: SourceIdInput) {
     return this.sources.sourceExport(input);
   }
 
-  find(input: SourceIdInput) {
+  find(@Input() input: SourceIdInput) {
     return this.sources.find(input);
   }
 
-  list(input: SourcePageInput) {
+  list(@Input() input: SourcePageInput) {
     return this.sources.list(input);
   }
 
-  count(input: CountSourcesInput) {
+  count(@Input() input: CountSourcesInput) {
     return this.sources.count(input);
   }
 
-  sourceProcessing(input: SourceIdInput) {
+  sourceProcessing(@Input() input: SourceIdInput) {
     return this.sources.sourceProcessing(input);
   }
 
-  addLink(input: AddLinkInput) {
+  addLink(@Input(new LinkInputPipe()) input: AddLinkInput) {
     return this.sources.addLink(input);
   }
 
-  create(input: CreateSourceInput) {
+  create(@Input() input: CreateSourceInput) {
     return this.sources.create(input);
   }
 
-  replaceSource(input: ReplaceSourceInput) {
+  replaceSource(@Input() input: ReplaceSourceInput) {
     return this.sources.replaceSource(input);
   }
 
-  correctBlock(input: CorrectBlockInput) {
+  correctBlock(@Input() input: CorrectBlockInput) {
     return this.sources.correctBlock(input);
   }
 
-  previewDeletion(input: SourceIdInput) {
+  previewDeletion(@Input() input: SourceIdInput) {
     return this.retirement.previewDeletion(input);
   }
 
-  delete(input: SourceIdInput) {
+  delete(@Input() input: SourceIdInput) {
     return this.retirement.delete(input);
   }
 
-  requestProcessing(input: RequestProcessingInput) {
+  requestProcessing(@Input() input: RequestProcessingInput) {
     return this.sources.requestProcessing(input);
   }
 }

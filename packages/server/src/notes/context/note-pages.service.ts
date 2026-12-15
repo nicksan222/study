@@ -31,7 +31,7 @@ import type { TransformSuggestionInput } from '../dto/suggest-transform-field.dt
 import type { RunSelectionContext } from '../entities/note-context.entity.ts';
 import type { Note } from '../entities/note.entity.ts';
 import * as featureErrors from '../errors.ts';
-import { NotesRepository, requireNote } from '../notes.repository.ts';
+import { NotesRepository } from '../notes.repository.ts';
 import { NoteContextService } from './note-context.service.ts';
 import type {
   ContextInput,
@@ -257,7 +257,7 @@ export class NotePagesService implements NotePageWork {
   captureStudyEvidence(input: CaptureStudyEvidenceInput): NoteStudyEvidence {
     return this.database.transaction(['notes'], (tx) => {
       const contextId = crypto.randomUUID();
-      const note = requireNote(this.repository.find(tx, input.noteId));
+      const note = this.repository.requireNote(tx, input.noteId);
 
       if (!note.projectIds.includes(input.projectId))
         throw featureErrors.invalidInput('Select a whole notebook in the requested subject');
@@ -328,7 +328,7 @@ export class NotePagesService implements NotePageWork {
 
   private studyContext(tx: Transaction, input: NoteStudyEvidence, project?: ProjectId) {
     const context = this.context.readCapturedContext(tx, input.contextId);
-    const note = requireNote(this.repository.find(tx, context.noteId));
+    const note = this.repository.requireNote(tx, context.noteId);
 
     if (
       context.intentKey !== `study-evidence/${input.contextId}` ||

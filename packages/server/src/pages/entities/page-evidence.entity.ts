@@ -8,6 +8,7 @@ import {
   pageVersionIdSchema
 } from '../../api/ids.ts';
 import { blockIdSchema } from '../../sources/entities/document.entity.ts';
+import { PageEvidenceValidation } from './page-evidence.validation.ts';
 import { citationMarkerSchema, citationSchema, exactInputSchema } from './page.entity.ts';
 
 const rangeSchema = z
@@ -18,7 +19,7 @@ const rangeSchema = z
     start: z.int().min(0),
     end: z.int().min(0)
   })
-  .refine((r) => r.end >= r.start);
+  .refine(PageEvidenceValidation.orderedRange);
 
 const annotationTargetSchema = z.object({ pageId: pageIdSchema, range: rangeSchema });
 

@@ -5,13 +5,13 @@ import { loadBuffer } from 'cheerio';
 import type { Block, Document } from '../entities/document.entity.ts';
 import type { Inline, BlockContent } from '../entities/document.entity.ts';
 import { createBlock } from '../support/document.shared.ts';
-import { checkAbort, document } from './common.decoder.ts';
+import { document, SourceRead } from './common.decoder.ts';
 
 export function decodeHtml(
   input: { bytes: Uint8Array; url?: string },
   signal?: AbortSignal
 ): Document {
-  checkAbort(signal);
+  new SourceRead(signal).proceed();
   const $ = loadBuffer(Buffer.from(input.bytes));
 
   $('script,style,noscript,nav,footer,header,aside').remove();

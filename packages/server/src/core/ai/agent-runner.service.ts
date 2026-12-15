@@ -97,7 +97,7 @@ export class AgentRunner {
     if (!parsed.success)
       throw new StudyError('invalid_input', 'Invalid agent input', { cause: parsed.error });
 
-    const prompt = validatedPrompt(agent, parsed.data, options.prompt);
+    const prompt = this.prompt(agent, parsed.data, options.prompt);
     const runId = agentRunIdSchema.parse(options.runId ?? crypto.randomUUID());
     const stop = new AbortController();
     const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
@@ -162,6 +162,19 @@ export class AgentRunner {
       progress.fail(failure.kind);
 
       throw failure;
+    }
+  }
+
+  /** The prepared prompt, or the agent's own prompt for the parsed input. */
+  private prompt(
+    agent: Agent<unknown, unknown>,
+    input: unknown,
+    prepared: string | undefined
+  ): AgentPrompt {
+    try {
+      return prepared ?? agent.prompt(input);
+    } catch (cause) {
+      throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
     }
   }
 
@@ -385,18 +398,6 @@ function finishedTool(
   const errorKind = execution?.failure?.kind ?? 'internal';
 
   return { ...base, outcome: errorKind === 'cancelled' ? 'cancelled' : 'failure', errorKind };
-}
-
-function validatedPrompt(
-  agent: Agent<unknown, unknown>,
-  input: unknown,
-  prepared: string | undefined
-): AgentPrompt {
-  try {
-    return prepared ?? agent.prompt(input);
-  } catch (cause) {
-    throw new StudyError('invalid_input', 'Invalid agent prompt', { cause });
-  }
 }
 
 function agentProgress(

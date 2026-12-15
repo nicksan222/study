@@ -1,21 +1,11 @@
 import { z } from 'zod';
 
 import { projectIdSchema } from '../../api/ids.ts';
+import { ProjectValidation } from './project.validation.ts';
 
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 const segments = (value: string) => Array.from(graphemes.segment(value), (part) => part.segment);
-
-/** Accepts one to three visible letter or number graphemes without surrounding whitespace. */
-function validProjectMonogram(value: string) {
-  return (
-    value === value.trim() &&
-    /^[\p{L}\p{N}][\p{L}\p{M}\p{N}]*$/u.test(value) &&
-    segments(value).length >= 1 &&
-    segments(value).length <= 3 &&
-    value.length <= 24
-  );
-}
 
 export const projectIconColors = [
   'neutral',
@@ -93,7 +83,7 @@ export const projectIconSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('monogram'),
     color: iconColor,
-    value: z.string().refine(validProjectMonogram)
+    value: z.string().refine(ProjectValidation.monogram)
   }),
   z.object({ kind: z.literal('symbol'), color: iconColor, value: z.enum(projectSymbols) }),
   z.object({ kind: z.literal('emoji'), color: iconColor, value: z.enum(projectEmojis) })

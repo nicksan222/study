@@ -6,22 +6,14 @@ import {
   noteIdSchema,
   projectIdSchema
 } from '../../api/ids.ts';
-import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
+import { contentInputSchema } from '../../api/inputs.ts';
 import { materialCitationSchema } from '../entities/material-citation.entity.ts';
 import {
   materialContentInputSchema,
   materialTitleSchema
 } from '../entities/material-content.entity.ts';
 import { materialOperationSchema } from '../entities/material.entity.ts';
-
-const uniqueMaterialLinks = (links: {
-  inputs?: readonly ContentInput[];
-  parents?: readonly bigint[];
-}) =>
-  (links.inputs === undefined ||
-    new Set(links.inputs.map(contentInputKey)).size === links.inputs.length) &&
-  (links.parents === undefined || new Set(links.parents).size === links.parents.length);
+import { CreateMaterialValidation } from './create-material.validation.ts';
 
 const materialVersionShape = {
   inputs: z.array(contentInputSchema).max(1000).optional(),
@@ -34,7 +26,7 @@ const materialVersionShape = {
 
 export const createMaterialVersionInputSchema = z
   .object(materialVersionShape)
-  .refine(uniqueMaterialLinks);
+  .refine(CreateMaterialValidation.uniqueLinks);
 
 export const createMaterialInputSchema = z
   .object({
@@ -43,7 +35,7 @@ export const createMaterialInputSchema = z
     noteId: noteIdSchema.optional(),
     title: materialTitleSchema
   })
-  .refine(uniqueMaterialLinks);
+  .refine(CreateMaterialValidation.uniqueLinks);
 
 export const createInputSchema = createMaterialInputSchema;
 

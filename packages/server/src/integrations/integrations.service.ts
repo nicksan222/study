@@ -10,10 +10,6 @@ import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.s
 import { NotesService } from '../notes/notes.service.ts';
 import { PagesService } from '../pages/pages.service.ts';
 import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
-import {
-  integrationImportsInputSchema,
-  startIntegrationImportSchema
-} from './dto/integration-inputs.dto.ts';
 import type {
   IntegrationImportKey,
   IntegrationImportsInput,
@@ -93,12 +89,6 @@ function linkedText(note: IntegrationNote, state: IntegrationImport): string {
   return text;
 }
 
-function required(state: IntegrationImport | undefined): IntegrationImport {
-  if (!state) throw featureErrors.notFound();
-
-  return state;
-}
-
 /**
  * Imports notes from external tools. A preview stages the provider's plan; starting it requests
  * the import workflow, which reserves a note per item, then publishes each note's files and page
@@ -153,7 +143,7 @@ export class IntegrationsService {
 
   /** Confirms a preview with its destination and exclusions; repeating the same request is accepted. */
   startImport(input: StartIntegrationImportInput): IntegrationImport {
-    const { id, projectId = null, excludedKeys } = startIntegrationImportSchema.parse(input);
+    const { id, projectId = null, excludedKeys } = input;
     const excluded = new Set(excludedKeys);
 
     return this.changeImport(id, (tx, state) => {
@@ -184,13 +174,11 @@ export class IntegrationsService {
   }
 
   import({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.read((tx) => required(this.repository.state(tx, id)));
+    return this.database.read((tx) => this.required(this.repository.state(tx, id)));
   }
 
   /** Most recently previewed imports first. */
-  imports(input: IntegrationImportsInput): IntegrationImport[] {
-    const { limit } = integrationImportsInputSchema.parse(input);
-
+  imports({ limit }: IntegrationImportsInput): IntegrationImport[] {
     return this.database.read((tx) => this.repository.states(tx, limit));
   }
 
@@ -344,7 +332,7 @@ export class IntegrationsService {
     update: (tx: Transaction, state: IntegrationImport) => IntegrationImport
   ): IntegrationImport {
     return this.database.transaction(changes, (tx) =>
-      update(tx, required(this.repository.state(tx, id)))
+      update(tx, this.required(this.repository.state(tx, id)))
     );
   }
 
@@ -370,7 +358,7 @@ export class IntegrationsService {
     change: (tx: Transaction, state: IntegrationImport) => IntegrationImport
   ): IntegrationImport {
     return this.database.transaction(publication, (tx) => {
-      const state = required(this.repository.state(tx, input.id));
+      const state = this.required(this.repository.state(tx, input.id));
 
       if (state.status !== 'running' || state.attempt !== input.attempt) return state;
 
@@ -410,5 +398,11 @@ export class IntegrationsService {
         return { ...item, noteId: note.id };
       })
     };
+  }
+
+  private required(state: IntegrationImport | undefined): IntegrationImport {
+    if (!state) throw featureErrors.notFound();
+
+    return state;
   }
 }

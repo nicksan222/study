@@ -12,13 +12,13 @@ import { stringify } from '#core/workflows/schema-json.service';
 import type { resolvedContentInputSchema } from '../../api/inputs.ts';
 import { contentInputKey } from '../../api/inputs.ts';
 import { canonicalJson } from '../decoders/edit-intent.decoder.ts';
-import { assertQuestionSpec, assertQuizConfig } from '../decoders/question-spec.decoder.ts';
+import { QuizRequestCheck } from '../decoders/question-spec.decoder.ts';
 import type { MaterialGenerationSnapshot } from '../entities/material-generation.entity.ts';
 import { materialGenerationPublicationSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialCitationsRepository } from '../library/material-citations.repository.ts';
-import { required } from '../library/material-reads.repository.ts';
 import { MaterialWritesRepository } from '../library/material-writes.repository.ts';
+import { materialResource } from '../support/material-resource.ts';
 import { MaterialGenerationRepository } from './material-generation.repository.ts';
 
 @Injectable()
@@ -55,7 +55,7 @@ export class MaterialGenerationPublicationRepository {
       )
       .digest('hex');
 
-    const row = required(
+    const row = materialResource.of(
       tx.orm
         .select()
         .from(s.material_generation_requests)
@@ -70,11 +70,11 @@ export class MaterialGenerationPublicationRepository {
       return { versionId: row.result_version_id, event: null };
     }
 
-    const request = required(this.generation.readGeneration(tx, value.requestId));
+    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
 
     this.generation.assertReady(tx, request);
 
-    assertGenerationContent(request, value);
+    this.assertGenerationContent(request, value);
 
     const resolved = citations.map((citation) =>
       resolveGenerationCitation(request, citation, input.inputSnapshots)
@@ -116,7 +116,7 @@ export class MaterialGenerationPublicationRepository {
     const material = this.writes.createMaterial(tx, {
       ...versionInput,
       projectId: request.projectId,
-      title: request.autoTitle ? required(value.title) : request.title
+      title: request.autoTitle ? materialResource.of(value.title) : request.title
     });
 
     tx.orm
@@ -134,6 +134,25 @@ export class MaterialGenerationPublicationRepository {
     this.writes.publish(tx, material.version.id);
 
     return { versionId: material.version.id, materialId: material.id };
+  }
+
+  private assertGenerationContent(
+    request: MaterialGenerationSnapshot,
+    value: z.output<typeof materialGenerationPublicationSchema>
+  ) {
+    if (request.autoTitle && value.title === undefined)
+      throw featureErrors.invalidInput('Automatic generation requires a title');
+
+    new QuizRequestCheck(request).accept(value.content);
+
+    if (value.content.kind !== request.kind)
+      throw featureErrors.invalidInput('Generation kind mismatch');
+
+    if (value.citations.length === 0)
+      throw featureErrors.invalidInput('Generated content must cite captured evidence');
+
+    if (new Set(value.citations.map((c) => c.marker)).size !== value.citations.length)
+      throw featureErrors.invalidInput('Duplicate citation markers');
   }
 }
 
@@ -168,24 +187,4 @@ function resolveGenerationCitation(
     target: citation.target,
     quote: citation.quote
   };
-}
-
-function assertGenerationContent(
-  request: MaterialGenerationSnapshot,
-  value: z.output<typeof materialGenerationPublicationSchema>
-) {
-  if (request.autoTitle && value.title === undefined)
-    throw featureErrors.invalidInput('Automatic generation requires a title');
-
-  assertQuestionSpec(request.questionSpec, value.content);
-  assertQuizConfig(request.quizConfig, value.content);
-
-  if (value.content.kind !== request.kind)
-    throw featureErrors.invalidInput('Generation kind mismatch');
-
-  if (value.citations.length === 0)
-    throw featureErrors.invalidInput('Generated content must cite captured evidence');
-
-  if (new Set(value.citations.map((c) => c.marker)).size !== value.citations.length)
-    throw featureErrors.invalidInput('Duplicate citation markers');
 }

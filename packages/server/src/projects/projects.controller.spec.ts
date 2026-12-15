@@ -46,7 +46,7 @@ test('procedures return projects and typed failures', async () => {
 
   await expect(projects.get({ id })).rejects.toMatchObject({ kind: 'not_found' });
   expect(await projects.find({ id })).toBeNull();
-  const invalidName = { kind: 'invalid_input', message: 'invalid project name' };
+  const invalidName = { kind: 'invalid_input', message: 'Invalid operation input' };
 
   await expect(projects.create({ name: ' ' })).rejects.toMatchObject(invalidName);
   const created = await projects.create({ name: ' Test ' });

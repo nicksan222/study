@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
 import { pageVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
-import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
+import { contentInputSchema } from '../../api/inputs.ts';
 import { keySchema, pageTitleSchema } from '../entities/page.entity.ts';
+import { TransformPageValidation } from './transform-page.validation.ts';
 
 const transformOperationsSchema = z
   .array(
@@ -21,7 +22,7 @@ const transformOperationsSchema = z
   )
   .min(1)
   .max(10)
-  .refine((operations) => new Set(operations).size === operations.length);
+  .refine(TransformPageValidation.distinctValues);
 
 export const transformRequestSchema = z.object({
   contextRequestId: z.string().min(1),
@@ -43,7 +44,7 @@ export const mergeRequestSchema = z.object({
     .array(pageVersionIdSchema)
     .min(2)
     .max(20)
-    .refine((versions) => new Set(versions).size === versions.length),
+    .refine(TransformPageValidation.distinctValues),
   instruction: z.string().max(10000),
   language: outputLanguageSchema,
   projectId: projectIdSchema.optional()
@@ -55,11 +56,7 @@ export const studyNotesRequestSchema = z.object({
   key: z.uuid(),
   title: pageTitleSchema,
   projectId: projectIdSchema,
-  inputs: z
-    .array(contentInputSchema)
-    .min(1)
-    .max(20)
-    .refine((inputs) => new Set(inputs.map(contentInputKey)).size === inputs.length),
+  inputs: z.array(contentInputSchema).min(1).max(20).refine(TransformPageValidation.distinctInputs),
   instruction: z.string().max(studyNotesInstructionLimit),
   language: outputLanguageSchema
 });

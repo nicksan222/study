@@ -10,14 +10,15 @@ import type { MaterialVersionId } from '../../api/ids.ts';
 import type { MaterialVersionsInput } from '../dto/get-material.dto.ts';
 import { materialVersionSummarySchema } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
-import { MaterialReadsRepository, required } from './material-reads.repository.ts';
+import { materialResource } from '../support/material-resource.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
 
 @Injectable()
 export class MaterialVersionsRepository {
   constructor(private readonly reads: MaterialReadsRepository) {}
 
   materialVersion(tx: Transaction, value: { id: MaterialVersionId }) {
-    return required(this.reads.readVersion(tx, value.id));
+    return materialResource.of(this.reads.readVersion(tx, value.id));
   }
 
   materialVersions(tx: Transaction, value: MaterialVersionsInput) {

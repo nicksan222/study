@@ -23,7 +23,7 @@ import * as featureErrors from '../errors.ts';
 import { NoteQuestionsService } from '../metadata/note-questions.service.ts';
 import { NoteTitlesService } from '../metadata/note-titles.service.ts';
 import { SectionTitlesService } from '../metadata/section-titles.service.ts';
-import { NotesRepository, noteDeleting, requireNote } from '../notes.repository.ts';
+import { NotesRepository, noteDeleting } from '../notes.repository.ts';
 import { NoteRepliesService } from '../replies/note-replies.service.ts';
 import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';
 import { NoteRecordingPostsRepository } from './note-recording-posts.repository.ts';
@@ -38,21 +38,6 @@ function textOf(value: string, allowEmpty: boolean): string {
     throw featureErrors.invalidInput('invalid message text');
 
   return trimmed;
-}
-
-function requireMessage(message: ChatMessage | null): ChatMessage {
-  if (!message) throw featureErrors.notFound('message not found');
-
-  return message;
-}
-
-function assertCaptureMatches(existing: ChatMessage, input: PostMessageInput) {
-  if (
-    existing.format !== (input.format ?? 'text') ||
-    existing.threadRoot !== (input.threadRoot ?? null) ||
-    existing.versions[0]?.text !== input.text.trim()
-  )
-    throw featureErrors.invalidInput('capture key already belongs to another note');
 }
 
 /**
@@ -91,12 +76,12 @@ export class NoteMessagesService {
   ) {}
 
   message(input: MessageIdInput): ChatMessage {
-    return this.database.read((tx) => requireMessage(this.repository.message(tx, input.id)));
+    return this.database.read((tx) => this.requireMessage(tx, input.id));
   }
 
   thread(input: ThreadInput): ThreadPage {
     return this.database.read((tx) => {
-      requireNote(this.repository.find(tx, input.noteId));
+      this.repository.requireNote(tx, input.noteId);
 
       if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
 
@@ -105,7 +90,7 @@ export class NoteMessagesService {
 
       if (more) ids.shift();
 
-      const items = ids.map((id) => requireMessage(this.repository.message(tx, id)));
+      const items = ids.map((id) => this.requireMessage(tx, id));
 
       for (const message of items) this.sectionTitles.scheduleSectionTitle(tx, message);
 
@@ -128,13 +113,13 @@ export class NoteMessagesService {
       if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
         this.titles.scheduleAutomaticTitle(tx, input.noteId);
 
-      return requireMessage(this.repository.message(tx, message.id));
+      return this.requireMessage(tx, message.id);
     });
   }
 
   updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
     return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
+      const message = this.requireMessage(tx, input.messageId);
 
       if (message.role !== 'user')
         throw featureErrors.invalidInput('Only user notes have editable descriptions');
@@ -151,7 +136,7 @@ export class NoteMessagesService {
       this.repository.updateMessage(tx, message.id, { description });
       this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-      return requireMessage(this.repository.message(tx, message.id));
+      return this.requireMessage(tx, message.id);
     });
   }
 
@@ -207,7 +192,7 @@ export class NoteMessagesService {
     return this.database.read((tx) => {
       if (noteDeleting(tx, input.noteId)) throw featureErrors.notFound('Note is unavailable');
 
-      const message = requireMessage(this.repository.message(tx, input.messageId));
+      const message = this.requireMessage(tx, input.messageId);
 
       if (
         message.noteId !== input.noteId ||
@@ -221,7 +206,7 @@ export class NoteMessagesService {
 
   editNoteNote(noteId: NoteId, input: EditMessageInput): ChatMessage {
     return this.database.transaction(changes, (tx) => {
-      const message = requireMessage(this.repository.message(tx, input.messageId));
+      const message = this.requireMessage(tx, input.messageId);
 
       if (message.noteId !== noteId) throw featureErrors.notFound('message not found');
 
@@ -246,7 +231,7 @@ export class NoteMessagesService {
   }
 
   postMessageInTransaction(tx: Transaction, input: PostMessageInput): ChatMessage {
-    requireNote(this.repository.find(tx, input.noteId));
+    this.repository.requireNote(tx, input.noteId);
     const replay = this.capturedReplay(tx, input);
 
     if (replay) return replay;
@@ -290,7 +275,7 @@ export class NoteMessagesService {
 
     this.repository.touch(tx, input.noteId, timestamp);
 
-    const message = requireMessage(this.repository.message(tx, messageId));
+    const message = this.requireMessage(tx, messageId);
 
     this.questions.scheduleQuestion(tx, message);
     this.sectionTitles.scheduleSectionTitle(tx, message);
@@ -299,6 +284,23 @@ export class NoteMessagesService {
       this.sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
 
     return message;
+  }
+
+  private requireMessage(tx: Transaction, id: MessageId): ChatMessage {
+    const message = this.repository.message(tx, id);
+
+    if (!message) throw featureErrors.notFound('message not found');
+
+    return message;
+  }
+
+  private assertCaptureMatches(existing: ChatMessage, input: PostMessageInput): void {
+    if (
+      existing.format !== (input.format ?? 'text') ||
+      existing.threadRoot !== (input.threadRoot ?? null) ||
+      existing.versions[0]?.text !== input.text.trim()
+    )
+      throw featureErrors.invalidInput('capture key already belongs to another note');
   }
 
   private assertThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): void {
@@ -320,15 +322,15 @@ export class NoteMessagesService {
 
     if (id === null) return null;
 
-    const existing = requireMessage(this.repository.message(tx, id));
+    const existing = this.requireMessage(tx, id);
 
-    assertCaptureMatches(existing, input);
+    this.assertCaptureMatches(existing, input);
 
     return existing;
   }
 
   private editInTransaction(tx: Transaction, input: EditMessageInput): ChatMessage {
-    const message = requireMessage(this.repository.message(tx, input.messageId));
+    const message = this.requireMessage(tx, input.messageId);
 
     if (
       input.expectedActiveVersionId !== undefined &&
@@ -360,7 +362,7 @@ export class NoteMessagesService {
     this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
     this.repository.touch(tx, message.noteId, timestamp);
 
-    const updated = requireMessage(this.repository.message(tx, message.id));
+    const updated = this.requireMessage(tx, message.id);
 
     this.questions.scheduleQuestion(tx, updated);
     this.sectionTitles.scheduleSectionTitle(tx, updated);
@@ -373,7 +375,7 @@ export class NoteMessagesService {
     input: SetActiveVersionInput,
     allowFailedConversion: boolean
   ) {
-    const message = requireMessage(this.repository.message(tx, input.messageId));
+    const message = this.requireMessage(tx, input.messageId);
     const version = message.versions.find((v) => v.id === input.versionId);
 
     if (
@@ -391,7 +393,7 @@ export class NoteMessagesService {
   private finishVersionSelection(tx: Transaction, message: ChatMessage) {
     this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-    const updated = requireMessage(this.repository.message(tx, message.id));
+    const updated = this.requireMessage(tx, message.id);
 
     if (updated.activeVersionId !== message.activeVersionId) {
       this.questions.scheduleQuestion(tx, updated, true);

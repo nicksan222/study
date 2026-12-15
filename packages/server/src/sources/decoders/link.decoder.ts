@@ -1,5 +1,6 @@
 import { StudyError } from '../../api/errors.ts';
 import * as featureErrors from '../errors.ts';
+import { WebLink } from '../support/web-link.ts';
 import { orStudyError } from './common.decoder.ts';
 
 export interface FetchedLink {
@@ -15,22 +16,6 @@ export interface FetchLinkOptions {
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly fetch?: (input: URL, init: RequestInit) => Promise<Response>;
-}
-
-/** Accepts only HTTP and HTTPS addresses without embedded credentials. */
-export function validateLink(address: string): string {
-  const trimmed = address.trim();
-
-  try {
-    const url = new URL(trimmed);
-
-    if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password)
-      return trimmed;
-  } catch {
-    // Reported below with the same message as an unsupported scheme.
-  }
-
-  throw featureErrors.invalidInput('Only HTTP and HTTPS URLs without credentials are supported');
 }
 
 function statusFailure(status: number): StudyError {
@@ -74,13 +59,13 @@ async function boundedBytes(response: Response, limit: number): Promise<Uint8Arr
 }
 
 /** The next address of a redirect, validated like the first. */
-function redirectTarget(response: Response, from: URL, remaining: number): URL {
+function redirectTarget(response: Response, from: WebLink, remaining: number): WebLink {
   const location = response.headers.get('location');
 
   if (!location || remaining <= 0)
     throw featureErrors.invalidInput('Invalid or excessive redirects');
 
-  return new URL(validateLink(new URL(location, from).href));
+  return from.follow(location);
 }
 
 async function followRedirects(
@@ -89,17 +74,17 @@ async function followRedirects(
   signal: AbortSignal
 ): Promise<FetchedLink> {
   const send = options.fetch ?? ((input: URL, init: RequestInit) => fetch(input, init));
-  let url = new URL(validateLink(address));
+  let link = WebLink.parse(address);
   let remaining = options.maxRedirects ?? 5;
-  let response = await send(url, { redirect: 'manual', signal, headers });
+  let response = await send(link.url, { redirect: 'manual', signal, headers });
 
   while (response.status >= 300 && response.status < 400) {
     await discard(response);
-    url = redirectTarget(response, url, remaining--);
-    response = await send(url, { redirect: 'manual', signal, headers });
+    link = redirectTarget(response, link, remaining--);
+    response = await send(link.url, { redirect: 'manual', signal, headers });
   }
 
-  return readPage(url, response, options.maxBytes ?? 32 * 1024 * 1024);
+  return readPage(link.url, response, options.maxBytes ?? 32 * 1024 * 1024);
 }
 
 async function readPage(url: URL, response: Response, maxBytes: number): Promise<FetchedLink> {

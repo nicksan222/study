@@ -8,13 +8,7 @@ import type { CellObject, WorkSheet } from 'xlsx';
 import type { Block, Document, Inline } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { createBlock, plainBlock } from '../support/document.shared.ts';
-import {
-  DEFAULT_MAX_BYTES,
-  checkAbort,
-  checkInput,
-  document,
-  orStudyError
-} from './common.decoder.ts';
+import { DEFAULT_MAX_BYTES, SourceRead, document, orStudyError } from './common.decoder.ts';
 import { nextZipEntry, openZip, readZipXml } from './zip.decoder.ts';
 
 const maxArchiveEntries = 5000;
@@ -54,13 +48,14 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
   let total = 0;
   let cellsRemaining = maxCells;
   let largestPartCells = 0;
+  const source = new SourceRead(signal);
 
   try {
     if (zip.entryCount > maxArchiveEntries)
       throw featureErrors.invalidInput('Excel archive has too many entries');
 
     for (;;) {
-      checkAbort(signal);
+      source.proceed();
       const entry = await nextZipEntry(zip);
 
       if (!entry) break;
@@ -189,9 +184,10 @@ function workbookBlocks(workbook: ReturnType<typeof read>, signal?: AbortSignal)
   const blocks: Block[] = [];
   const anchor = () => ({ type: 'paragraph' as const, index: blocks.length + 1 });
   const budget = { cells: maxCells, rows: maxRows, text: maxTextLength };
+  const source = new SourceRead(signal);
 
   for (const name of workbook.SheetNames) {
-    checkAbort(signal);
+    source.proceed();
     const sheet = Object.hasOwn(workbook.Sheets, name) ? workbook.Sheets[name] : undefined;
 
     if (!sheet) throw featureErrors.invalidInput('Excel worksheet is missing');
@@ -212,7 +208,7 @@ function workbookBlocks(workbook: ReturnType<typeof read>, signal?: AbortSignal)
       throw featureErrors.invalidInput('Excel workbook exceeds the worksheet size limit');
 
     const content = rows.map(([, row]) => {
-      checkAbort(signal);
+      source.proceed();
 
       return worksheetRow(row, width, budget);
     });
@@ -227,12 +223,14 @@ export async function decodeSpreadsheet(
   bytes: Uint8Array,
   signal?: AbortSignal
 ): Promise<Document> {
-  checkInput(bytes, DEFAULT_MAX_BYTES, signal);
+  const source = new SourceRead(signal);
+
+  source.accept(bytes, DEFAULT_MAX_BYTES);
 
   try {
     const { archive, largestPartCells } = await workbookArchive(bytes, signal);
 
-    checkAbort(signal);
+    source.proceed();
     // Read names only. Several declared sheets can point at the same physical XML part.
     const { SheetNames } = read(archive, { type: 'array', bookSheets: true, sheets: [] });
 
@@ -242,7 +240,7 @@ export async function decodeSpreadsheet(
     if (SheetNames.length * largestPartCells > maxCells)
       throw featureErrors.invalidInput('Excel workbook exceeds the worksheet parsing budget');
 
-    checkAbort(signal);
+    source.proceed();
     const workbook = read(archive, {
       type: 'array',
       dense: false,

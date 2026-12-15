@@ -1,9 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
-import type {
-  CallOptions,
-  ContractImplementation,
-  ContractInput
-} from '#core/rpc/contract.decorator';
+import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
+import { Input, Signal } from '#core/rpc/input.decorator';
 
 import type { CancelInstallInput } from './dto/cancel-install.dto.ts';
 import type { DictationInput } from './dto/transcribe.dto.ts';
@@ -17,11 +14,11 @@ export class VoiceController implements ContractImplementation<'voice'> {
     return this.voice.status();
   }
 
-  install(_input: ContractInput<'voice', 'install'>, { signal }: CallOptions) {
+  install(@Input() _input: ContractInput<'voice', 'install'>, @Signal() signal?: AbortSignal) {
     return this.voice.install(signal);
   }
 
-  cancelInstall({ installationId }: CancelInstallInput) {
+  cancelInstall(@Input() { installationId }: CancelInstallInput) {
     return this.voice.cancelInstall(installationId);
   }
 
@@ -29,7 +26,7 @@ export class VoiceController implements ContractImplementation<'voice'> {
     return this.voice.remove();
   }
 
-  transcribe(input: DictationInput, { signal }: CallOptions) {
+  transcribe(@Input() input: DictationInput, @Signal() signal?: AbortSignal) {
     return this.voice.transcribe(input, signal);
   }
 }

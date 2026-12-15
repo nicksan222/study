@@ -76,13 +76,6 @@ export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   return true;
 }
 
-function checkedBytes(value: Uint8Array): Uint8Array {
-  if (!value.byteLength || value.byteLength > MAX_SOURCE_BYTES)
-    throw featureErrors.invalidInput('source size is outside the allowed range');
-
-  return value;
-}
-
 function storedBlock(row: typeof blocks.$inferSelect): Block {
   return blockSchema.parse({
     id: row.editing_id,
@@ -286,7 +279,7 @@ export class SourcesRepository {
   }
 
   create(tx: Transaction, input: NewSource, createdAt: bigint): Source {
-    const bytes = checkedBytes(input.bytes);
+    const bytes = this.checkedBytes(input.bytes);
     const name = input.name.trim();
 
     if (!name) throw featureErrors.invalidInput('a source needs a name');
@@ -332,7 +325,7 @@ export class SourcesRepository {
 
   replace(tx: Transaction, input: SourceReplacement): SourceProcessing {
     this.checkProcessing(tx, input.id, input.expectedRevision);
-    const bytes = checkedBytes(input.bytes);
+    const bytes = this.checkedBytes(input.bytes);
 
     if (
       !Number.isSafeInteger(input.expectedRevision) ||
@@ -851,5 +844,12 @@ export class SourcesRepository {
       blockId: row.block.editing_id,
       anchor: storedBlock(row.block).anchor
     };
+  }
+
+  private checkedBytes(value: Uint8Array): Uint8Array {
+    if (!value.byteLength || value.byteLength > MAX_SOURCE_BYTES)
+      throw featureErrors.invalidInput('source size is outside the allowed range');
+
+    return value;
   }
 }

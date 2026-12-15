@@ -27,7 +27,7 @@ import type {
 import { NoteMode } from '../entities/note-mode.entity.ts';
 import type { Note } from '../entities/note.entity.ts';
 import * as featureErrors from '../errors.ts';
-import { NotesRepository, requireNote } from '../notes.repository.ts';
+import { NotesRepository } from '../notes.repository.ts';
 import { NoteAssistantRepository } from './note-assistant.repository.ts';
 import type { AssistantState } from './note-assistant.types.ts';
 import { assistantContextBudget } from './support/assistant-context-budget.shared.ts';
@@ -56,12 +56,12 @@ export class NoteAssistantService {
       if (this.notes.mode(tx, input.id) !== NoteMode.Assistant)
         throw featureErrors.invalidInput('Assistant chat required');
 
-      return requireNote(this.notes.find(tx, input.id));
+      return this.notes.requireNote(tx, input.id);
     }
 
     const existing = this.repository.latestChat(tx);
 
-    return existing === null ? this.createChat(tx) : requireNote(this.notes.find(tx, existing));
+    return existing === null ? this.createChat(tx) : this.notes.requireNote(tx, existing);
   }
 
   /** The private chat of a notebook; deleting the notebook deletes it. */
@@ -72,7 +72,7 @@ export class NoteAssistantService {
 
       const existing = this.notes.assistantChild(tx, noteId);
 
-      if (existing !== null) return requireNote(this.notes.find(tx, existing));
+      if (existing !== null) return this.notes.requireNote(tx, existing);
 
       const chat = this.createChat(tx);
 
@@ -87,7 +87,7 @@ export class NoteAssistantService {
     return this.database.transaction(changes, (tx) => {
       const prior = this.repository.chatStart(tx, key);
 
-      if (prior !== null) return requireNote(this.notes.find(tx, prior));
+      if (prior !== null) return this.notes.requireNote(tx, prior);
 
       const chat = this.createChat(tx);
 
@@ -109,7 +109,7 @@ export class NoteAssistantService {
           const answer = this.repository.latestAnswer(tx, id);
 
           return {
-            ...requireNote(this.notes.find(tx, id)),
+            ...this.notes.requireNote(tx, id),
             preview: answer === null ? null : plainPreview(answer)
           };
         }),

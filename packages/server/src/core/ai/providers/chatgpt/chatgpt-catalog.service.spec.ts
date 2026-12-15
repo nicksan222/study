@@ -4,6 +4,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test';
 import { Clock } from '../../../clock/clock.service.ts';
 import { HttpFetch } from '../../../http/http-fetch.service.ts';
 import { AI_CREDENTIALS } from '../../ai.tokens.ts';
+import { ModelPolicyService } from '../../model-policy.service.ts';
 import { ChatGptCatalog } from './chatgpt-catalog.service.ts';
 import { ChatGptSession } from './chatgpt-session.service.ts';
 
@@ -34,6 +35,7 @@ test('refreshes a refused catalog token, retries transient failure and caches pe
     providers: [
       ChatGptCatalog,
       ChatGptSession,
+      ModelPolicyService,
       Clock,
       { provide: HttpFetch, useValue: http },
       {

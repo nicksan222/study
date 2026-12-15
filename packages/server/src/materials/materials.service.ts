@@ -106,37 +106,6 @@ function nextExamStep(step: ExamStep): ExamStep {
     : step;
 }
 
-function requireExamTurn(
-  result: WrittenExamResult,
-  allowed: WrittenExamResult['kind'][]
-): WrittenExamResult {
-  if (!allowed.includes(result.kind)) throw featureErrors.unexpectedExamTurn();
-
-  return result;
-}
-
-/** The turn kinds each step accepts; anything else is an unusable model answer. */
-function examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult {
-  if (step.kind === 'start') return requireExamTurn(next, ['opening', 'unavailable']);
-
-  if (step.kind === 'hint') return requireExamTurn(next, ['hint']);
-
-  if (next.kind === 'summary') {
-    if (next.understood ? step.history.length >= 2 : step.kind === 'finish') return next;
-
-    throw featureErrors.unexpectedExamTurn();
-  }
-
-  if (step.kind !== 'answer' || next.kind !== 'question') throw featureErrors.unexpectedExamTurn();
-
-  const question = comparableQuestion(next.question);
-
-  if (step.history.some((turn) => comparableQuestion(turn.question) === question))
-    throw featureErrors.unexpectedExamTurn();
-
-  return next;
-}
-
 @BackupParticipant()
 @Injectable()
 export class MaterialsService implements NoteMaterialLinks {
@@ -193,11 +162,6 @@ export class MaterialsService implements NoteMaterialLinks {
   create(input: CreateMaterialInput): MaterialDetailDto {
     return this.database.transaction(changes, (tx) => {
       this.validateContentInputsInTransaction(tx, input.inputs ?? [], input.projectId);
-
-      if ('sourceId' in input.content)
-        throw featureErrors.invalidInput(
-          'Source acquisition already registers its library material'
-        );
 
       const result = this.writes.createMaterial(tx, input);
 
@@ -693,7 +657,7 @@ export class MaterialsService implements NoteMaterialLinks {
     const request = nextExamStep(step);
 
     if (request.kind === 'finish') {
-      const recap = async () => examResult(request, await run(request, evidence));
+      const recap = async () => this.examResult(request, await run(request, evidence));
 
       return recap().catch((error: unknown) => {
         if (error instanceof StudyError && error.reason === 'materials.unexpected_exam_turn')
@@ -711,9 +675,41 @@ export class MaterialsService implements NoteMaterialLinks {
         : catalog.search(step.topic).map(({ name, text }) => ({ name, preview: text }));
 
       if (matches.length > 0)
-        return examResult(request, await run(request, [...evidence, ...matches]));
+        return this.examResult(request, await run(request, [...evidence, ...matches]));
     }
 
-    return examResult(request, next);
+    return this.examResult(request, next);
+  }
+
+  private requireExamTurn(
+    result: WrittenExamResult,
+    allowed: WrittenExamResult['kind'][]
+  ): WrittenExamResult {
+    if (!allowed.includes(result.kind)) throw featureErrors.unexpectedExamTurn();
+
+    return result;
+  }
+
+  /** The turn kinds each step accepts; anything else is an unusable model answer. */
+  private examResult(step: ExamStep, next: WrittenExamResult): WrittenExamResult {
+    if (step.kind === 'start') return this.requireExamTurn(next, ['opening', 'unavailable']);
+
+    if (step.kind === 'hint') return this.requireExamTurn(next, ['hint']);
+
+    if (next.kind === 'summary') {
+      if (next.understood ? step.history.length >= 2 : step.kind === 'finish') return next;
+
+      throw featureErrors.unexpectedExamTurn();
+    }
+
+    if (step.kind !== 'answer' || next.kind !== 'question')
+      throw featureErrors.unexpectedExamTurn();
+
+    const question = comparableQuestion(next.question);
+
+    if (step.history.some((turn) => comparableQuestion(turn.question) === question))
+      throw featureErrors.unexpectedExamTurn();
+
+    return next;
   }
 }

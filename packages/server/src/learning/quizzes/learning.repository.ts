@@ -39,6 +39,7 @@ import type {
   QuizAttemptInProgress
 } from '../entities/quiz-attempt.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { learningRow } from '../support/learning-row.ts';
 import type {
   QuestionRow,
   ResponseRow,
@@ -59,16 +60,10 @@ function staleGrade(): never {
   throw featureErrors.invalidInput('stale quiz grade');
 }
 
-export function required<T>(row: T | undefined): T {
-  if (row === undefined) throw featureErrors.internalFailure();
-
-  return row;
-}
-
 export function cursorPage<T, C>(rows: readonly T[], limit: number, cursor: (row: T) => C) {
   return {
     items: rows.slice(0, limit),
-    nextCursor: rows.length > limit ? cursor(required(rows[limit - 1])) : null
+    nextCursor: rows.length > limit ? cursor(learningRow.of(rows[limit - 1])) : null
   };
 }
 
@@ -81,11 +76,11 @@ function shuffled<T>(items: readonly T[]): T[] {
     const random = new Uint32Array(1);
 
     do crypto.getRandomValues(random);
-    while (required(random[0]) >= limit);
+    while (learningRow.of(random[0]) >= limit);
 
-    const j = required(random[0]) % range;
+    const j = learningRow.of(random[0]) % range;
 
-    [result[i], result[j]] = [required(result[j]), required(result[i])];
+    [result[i], result[j]] = [learningRow.of(result[j]), learningRow.of(result[i])];
   }
 
   return result;
@@ -149,7 +144,7 @@ function hasGradingText(answer: string | null, reference: string): answer is str
 
 function matchingQuestion(q: SnapshotQuestion, response: ResponseRow | undefined) {
   return matchingView(
-    required(q.matching_pairs ?? undefined),
+    learningRow.of(q.matching_pairs ?? undefined),
     q.matching_order ?? [],
     response?.answer ?? null
   );
@@ -350,7 +345,7 @@ export class LearningRepository {
       prompt: question.prompt,
       kind: 'ordering' as const,
       items: presentation.map((entry) => {
-        const item = required(items.find((candidate) => candidate.id === entry.item_id));
+        const item = learningRow.of(items.find((candidate) => candidate.id === entry.item_id));
 
         return { id: item.id, text: item.text };
       }),
@@ -462,7 +457,7 @@ export class LearningRepository {
     const references = quizReferenceAnswers(tx, attempt.version_id);
     const results: QuizAttemptCompletedQuestion[] = items.map((item) => {
       const response = responseByQuestion.get(item.id);
-      const question = required(questionById.get(item.id));
+      const question = learningRow.of(questionById.get(item.id));
       const result = {
         explanation: question.explanation,
         score: response?.score ?? null,
@@ -516,7 +511,7 @@ export class LearningRepository {
     return {
       ...base,
       status: 'completed',
-      finishedAt: required(attempt.finished_at ?? undefined),
+      finishedAt: learningRow.of(attempt.finished_at ?? undefined),
       questions: results,
       scoring: {
         complete,
@@ -557,7 +552,7 @@ export class LearningRepository {
 
     if (!selected.length) invalid('empty quiz selection');
 
-    const row = required(
+    const row = learningRow.of(
       tx.orm
         .insert(s.material_quiz_attempts)
         .values({

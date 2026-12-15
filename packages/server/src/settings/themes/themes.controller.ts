@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type { SelectThemeInput, ThemeIdInput, ThemeJsonInput } from './dto/theme-inputs.dto.ts';
 import type { ThemePageInput } from './dto/theme-page.dto.ts';
@@ -9,7 +10,7 @@ import { ThemesService } from './themes.service.ts';
 export class ThemesController implements ContractImplementation<'themes'> {
   constructor(private readonly themes: ThemesService) {}
 
-  list(input: ThemePageInput) {
+  list(@Input() input: ThemePageInput) {
     return this.themes.list(input);
   }
 
@@ -17,19 +18,19 @@ export class ThemesController implements ContractImplementation<'themes'> {
     return this.themes.selectedTheme();
   }
 
-  importTheme(input: ThemeJsonInput) {
+  importTheme(@Input() input: ThemeJsonInput) {
     return this.themes.importTheme(input);
   }
 
-  save(input: ThemeJsonInput) {
+  save(@Input() input: ThemeJsonInput) {
     return this.themes.save(input);
   }
 
-  delete(input: ThemeIdInput) {
+  delete(@Input() input: ThemeIdInput) {
     return this.themes.delete(input);
   }
 
-  select(input: SelectThemeInput) {
+  select(@Input() input: SelectThemeInput) {
     return this.themes.select(input);
   }
 }

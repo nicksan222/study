@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type { AgentProgressInput } from './dto/agent-progress.dto.ts';
 import type { CancelExecutionInput, ExecutionIdInput } from './dto/execution-inputs.dto.ts';
@@ -10,19 +11,19 @@ import { WorkflowsService } from './workflows.service.ts';
 export class WorkflowsController implements ContractImplementation<'workflows'> {
   constructor(private readonly workflows: WorkflowsService) {}
 
-  agentProgress(input: AgentProgressInput) {
+  agentProgress(@Input() input: AgentProgressInput) {
     return this.workflows.agentProgress(input);
   }
 
-  execution({ id }: ExecutionIdInput) {
+  execution(@Input() { id }: ExecutionIdInput) {
     return this.workflows.execution(id);
   }
 
-  executions(input: ExecutionsInput) {
+  executions(@Input() input: ExecutionsInput) {
     return this.workflows.executions(input);
   }
 
-  cancelExecution(input: CancelExecutionInput) {
+  cancelExecution(@Input() input: CancelExecutionInput) {
     return this.workflows.cancelExecution(input);
   }
 }

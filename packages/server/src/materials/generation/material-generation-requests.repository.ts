@@ -15,7 +15,7 @@ import { materialGenerationInputSchema } from '../dto/request-material-generatio
 import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';
-import { required } from '../library/material-reads.repository.ts';
+import { materialResource } from '../support/material-resource.ts';
 import { MaterialGenerationRepository } from './material-generation.repository.ts';
 
 @Injectable()
@@ -90,7 +90,7 @@ export class MaterialGenerationRequestsRepository {
   }
 
   prepareGenerationRetry(tx: Transaction, value: { requestId: string; retryId: string }) {
-    const request = required(this.generation.readGeneration(tx, value.requestId));
+    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
 
     if (request.resultVersionId === null) this.generation.assertNotCancelled(request);
 
@@ -124,7 +124,7 @@ export class MaterialGenerationRequestsRepository {
       errorKind: ErrorKind;
     }
   ) {
-    const request = required(this.generation.readGeneration(tx, value.requestId));
+    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
 
     const event = this.generation.assertGenerationEvent(tx, request, value.generationEventId);
 

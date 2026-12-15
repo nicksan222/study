@@ -9,6 +9,7 @@ import { sql } from '#core/database/index';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
 import { noteIdSchema, projectIdSchema } from '../api/ids.ts';
+import { createProjectInputSchema } from './dto/project-inputs.dto.ts';
 import type { ProjectIcon } from './entities/project.entity.ts';
 import { ProjectsModule } from './projects.module.ts';
 import { ProjectsService } from './projects.service.ts';
@@ -62,28 +63,18 @@ class ProjectClock extends Clock {
 }
 
 describe('ProjectsService', () => {
-  test('enforces validation, distinguishes missing records and pages accurately', async () => {
+  test('distinguishes missing records and pages accurately', async () => {
     const projects = (await open()).get(ProjectsService);
     const absent = projectIdSchema.parse(99999n);
 
     expect(projects.find(absent)).toBeNull();
     expect(() => projects.get(absent)).toThrow(expect.objectContaining({ kind: 'not_found' }));
-    const first = projects.create({ name: ' Physics ' });
+    const first = projects.create(createProjectInputSchema.parse({ name: ' Physics ' }));
     const second = projects.create({ name: '😀'.repeat(100) });
 
     expect(first.name).toBe('Physics');
     expect(projects.list({ limit: 1 }).next).toBe(second.id);
     expect(projects.list({ limit: 1, before: second.id }).next).toBeNull();
-    expect(() => projects.rename({ id: first.id, name: '😀'.repeat(101) })).toThrow(
-      expect.objectContaining({ kind: 'invalid_input' })
-    );
-    expect(() => projects.setExam({ id: first.id, examOn: '2025-02-29' })).toThrow(
-      expect.objectContaining({ kind: 'invalid_input' })
-    );
-    expect(projects.get(first.id).name).toBe('Physics');
-    expect(() => projects.setExam({ id: first.id, examOn: '2024-2-29' })).toThrow(
-      expect.objectContaining({ kind: 'invalid_input' })
-    );
     expect(projects.setExam({ id: first.id, examOn: '2024-02-29' }).examOn).toBe('2024-02-29');
     expect(() => projects.setExam({ id: absent, examOn: null })).toThrow(
       expect.objectContaining({ kind: 'not_found' })
@@ -189,7 +180,7 @@ describe('ProjectsService', () => {
 
   test('ensure reuses the oldest project with the same name', async () => {
     const projects = (await open()).get(ProjectsService);
-    const first = projects.ensure({ name: 'Chemistry ' });
+    const first = projects.ensure(createProjectInputSchema.parse({ name: 'Chemistry ' }));
 
     projects.create({ name: 'Chemistry' });
     expect(projects.ensure({ name: 'Chemistry' }).id).toBe(first.id);

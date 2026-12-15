@@ -3,7 +3,7 @@
 import type { Block } from '../entities/document.entity.ts';
 import type { Document } from '../entities/document.entity.ts';
 import type { BlockContent, Inline } from '../entities/document.entity.ts';
-import { validDocumentHref } from '../entities/document.entity.ts';
+import { DocumentValidation } from '../entities/document.validation.ts';
 import * as featureErrors from '../errors.ts';
 import { createBlock } from '../support/document.shared.ts';
 import type { SourceKind } from '../support/sniff.shared.ts';
@@ -167,7 +167,7 @@ function markdownInlines(text: string): Inline[] {
 }
 
 function markdownLink(text: string, href: string, original: string): Inline {
-  return validDocumentHref(href)
+  return DocumentValidation.documentHref(href)
     ? { type: 'link', text, href }
     : { type: 'text', text: original, marks: [] };
 }

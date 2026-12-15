@@ -1,17 +1,15 @@
 /** Interactive written examinations use exact content inputs and a bounded transcript. */
 import { z } from 'zod';
 
+import { WrittenExamValidation } from './written-exam.validation.ts';
+
 export const writtenExamAnswerLimit = 4000;
 
 export const writtenExamTopicLimit = 240;
 
 export const writtenExamTurnLimit = 10;
 
-const writtenText = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .refine((text) => text.trim().length > 0);
+const writtenText = (max: number) => z.string().max(max).refine(WrittenExamValidation.notBlank);
 
 const concept = writtenText(writtenExamTopicLimit);
 

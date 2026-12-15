@@ -6,7 +6,7 @@ import { signInCallbackUrlSchema } from '../../../../auth/dto/sign-in.dto.ts';
 import type { ChatGptAccount } from '../../ai.tokens.ts';
 import { modelProviders } from '../model-providers.ts';
 import { readBounded } from './bounded-read.ts';
-import { assertTokenResponse, issuerUrl } from './chatgpt-session.service.ts';
+import { issuerUrl, TokenEndpointStatus } from './chatgpt-session.service.ts';
 
 const claimsSchema = z.object({
   iss: z.string(),
@@ -218,7 +218,7 @@ export class ChatGptSignIn {
       }
     );
 
-    assertTokenResponse(response.status, 'Sign-in token exchange failed');
+    TokenEndpointStatus.accept(response.status, 'Sign-in token exchange failed');
 
     return this.result(await readBounded(response, 1024 * 1024), clientId);
   }

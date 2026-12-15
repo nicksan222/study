@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
@@ -27,11 +28,11 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.voiceSettings();
   }
 
-  saveVoiceSettings(input: VoiceSettingsPatch) {
+  saveVoiceSettings(@Input() input: VoiceSettingsPatch) {
     return this.settings.saveVoiceSettings(input);
   }
 
-  saveModelTier(input: SaveModelTierInput) {
+  saveModelTier(@Input() input: SaveModelTierInput) {
     return this.models.saveModelTier(input);
   }
 
@@ -47,15 +48,15 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.models.refreshModelCatalog();
   }
 
-  applyModelUpdate(input: ModelUpdate) {
+  applyModelUpdate(@Input() input: ModelUpdate) {
     return this.models.applyModelUpdate(input);
   }
 
-  dismissModelUpdate(input: ModelUpdate) {
+  dismissModelUpdate(@Input() input: ModelUpdate) {
     return this.models.dismissModelUpdate(input);
   }
 
-  usage(input: UsageQuery) {
+  usage(@Input() input: UsageQuery) {
     return this.settings.usage(input);
   }
 
@@ -63,7 +64,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.agentRules();
   }
 
-  saveAgentRules(input: AgentRules) {
+  saveAgentRules(@Input() input: AgentRules) {
     return this.settings.saveAgentRules(input);
   }
 
@@ -71,7 +72,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.quizSettings();
   }
 
-  saveQuizSettings(input: QuizSettings) {
+  saveQuizSettings(@Input() input: QuizSettings) {
     return this.settings.saveQuizSettings(input);
   }
 
@@ -79,7 +80,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.workspacePreferences();
   }
 
-  saveWorkspacePreferences(input: WorkspacePreferences) {
+  saveWorkspacePreferences(@Input() input: WorkspacePreferences) {
     return this.settings.saveWorkspacePreferences(input);
   }
 
@@ -87,7 +88,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.concurrencySettings();
   }
 
-  saveConcurrencySettings(input: ConcurrencySettings) {
+  saveConcurrencySettings(@Input() input: ConcurrencySettings) {
     return this.settings.saveConcurrencySettings(input);
   }
 
@@ -95,7 +96,7 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.appearancePreferences();
   }
 
-  saveAppearancePreferences(input: AppearancePreferencesPatch) {
+  saveAppearancePreferences(@Input() input: AppearancePreferencesPatch) {
     return this.settings.saveAppearancePreferences(input);
   }
 
@@ -111,15 +112,15 @@ export class SettingsController implements ContractImplementation<'settings'> {
     return this.settings.reviewSettings();
   }
 
-  saveAppSettings(input: AppSettings) {
+  saveAppSettings(@Input() input: AppSettings) {
     return this.settings.saveAppSettings(input);
   }
 
-  saveLlmSettings(input: LlmSettings) {
+  saveLlmSettings(@Input() input: LlmSettings) {
     return this.models.saveLlmSettings(input);
   }
 
-  saveReviewSettings(input: ReviewSettings) {
+  saveReviewSettings(@Input() input: ReviewSettings) {
     return this.settings.saveReviewSettings(input);
   }
 }

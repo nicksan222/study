@@ -1,15 +1,15 @@
 import { RequiresAccount } from '#core/ai/requires-account.guard';
 import { Contract } from '#core/rpc/contract.decorator';
-import type {
-  CallOptions,
-  ContractImplementation,
-  ContractInput
-} from '#core/rpc/contract.decorator';
+import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
+import { Input, Signal } from '#core/rpc/input.decorator';
 
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';
 
-type Input<K extends keyof ContractImplementation<'materials'>> = ContractInput<'materials', K>;
+type MaterialsInput<K extends keyof ContractImplementation<'materials'>> = ContractInput<
+  'materials',
+  K
+>;
 
 @Contract('materials')
 export class MaterialsController implements ContractImplementation<'materials'> {
@@ -18,98 +18,98 @@ export class MaterialsController implements ContractImplementation<'materials'> 
     private readonly retirement: MaterialRetirementService
   ) {}
 
-  count(input: Input<'count'>) {
+  count(@Input() input: MaterialsInput<'count'>) {
     return this.materials.count(input);
   }
 
-  exportMaterialVersion(input: Input<'exportMaterialVersion'>) {
+  exportMaterialVersion(@Input() input: MaterialsInput<'exportMaterialVersion'>) {
     return this.materials.exportMaterialVersion(input);
   }
 
-  previewHistoryPrune(input: Input<'previewHistoryPrune'>) {
+  previewHistoryPrune(@Input() input: MaterialsInput<'previewHistoryPrune'>) {
     return this.retirement.previewHistoryPrune(input);
   }
 
-  requestHistoryPrune(input: Input<'requestHistoryPrune'>) {
+  requestHistoryPrune(@Input() input: MaterialsInput<'requestHistoryPrune'>) {
     return this.retirement.requestHistoryPrune(input);
   }
 
-  historyPrune(input: Input<'historyPrune'>) {
+  historyPrune(@Input() input: MaterialsInput<'historyPrune'>) {
     return this.retirement.historyPrune(input);
   }
 
-  retryHistoryPrune(input: Input<'retryHistoryPrune'>) {
+  retryHistoryPrune(@Input() input: MaterialsInput<'retryHistoryPrune'>) {
     return this.retirement.retryHistoryPrune(input);
   }
 
-  previewDeletion(input: Input<'previewDeletion'>) {
+  previewDeletion(@Input() input: MaterialsInput<'previewDeletion'>) {
     return this.retirement.previewDeletion(input);
   }
 
-  requestDeletion(input: Input<'requestDeletion'>) {
+  requestDeletion(@Input() input: MaterialsInput<'requestDeletion'>) {
     return this.retirement.requestDeletion(input);
   }
 
-  deletion(input: Input<'deletion'>) {
+  deletion(@Input() input: MaterialsInput<'deletion'>) {
     return this.retirement.deletion(input);
   }
 
-  retryDeletion(input: Input<'retryDeletion'>) {
+  retryDeletion(@Input() input: MaterialsInput<'retryDeletion'>) {
     return this.retirement.retryDeletion(input);
   }
 
-  activeMaterialGenerations(input: Input<'activeMaterialGenerations'>) {
+  activeMaterialGenerations(@Input() input: MaterialsInput<'activeMaterialGenerations'>) {
     return this.materials.activeMaterialGenerations(input);
   }
 
-  materialGeneration(input: Input<'materialGeneration'>) {
+  materialGeneration(@Input() input: MaterialsInput<'materialGeneration'>) {
     return this.materials.materialGeneration(input);
   }
 
-  cancelMaterialGeneration(input: Input<'cancelMaterialGeneration'>) {
+  cancelMaterialGeneration(@Input() input: MaterialsInput<'cancelMaterialGeneration'>) {
     return this.materials.cancelMaterialGeneration(input);
   }
 
   @RequiresAccount()
-  retryMaterialGeneration(input: Input<'retryMaterialGeneration'>) {
+  retryMaterialGeneration(@Input() input: MaterialsInput<'retryMaterialGeneration'>) {
     return this.materials.retryMaterialGeneration(input);
   }
 
   @RequiresAccount()
-  writtenExam(input: Input<'writtenExam'>, { signal }: CallOptions) {
+  writtenExam(@Input() input: MaterialsInput<'writtenExam'>, @Signal() signal?: AbortSignal) {
     return this.materials.writtenExam(input, signal);
   }
 
   @RequiresAccount()
-  requestMaterialGeneration(input: Input<'requestMaterialGeneration'>) {
+  requestMaterialGeneration(@Input() input: MaterialsInput<'requestMaterialGeneration'>) {
     return this.materials.requestMaterialGeneration(input);
   }
 
-  archive(input: Input<'archive'>) {
+  archive(@Input() input: MaterialsInput<'archive'>) {
     return this.materials.archive(input);
   }
 
-  unarchive(input: Input<'unarchive'>) {
+  unarchive(@Input() input: MaterialsInput<'unarchive'>) {
     return this.materials.unarchive(input);
   }
 
-  create(input: Input<'create'>) {
+  create(@Input() input: MaterialsInput<'create'>) {
     return this.materials.create(input);
   }
 
-  get(input: Input<'get'>) {
+  get(@Input() input: MaterialsInput<'get'>) {
     return this.materials.get(input);
   }
 
-  version(input: Input<'version'>) {
+  version(@Input() input: MaterialsInput<'version'>) {
     return this.materials.version(input);
   }
 
-  list(input: Input<'list'>) {
+  list(@Input() input: MaterialsInput<'list'>) {
     return this.materials.list(input);
   }
 
-  versions(input: Input<'versions'>) {
+  versions(@Input() input: MaterialsInput<'versions'>) {
     return this.materials.versions(input);
   }
 }

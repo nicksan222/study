@@ -16,8 +16,8 @@ import type { MaterialGenerationSnapshot } from '../entities/material-generation
 import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';
-import { required } from '../library/material-reads.repository.ts';
 import { MaterialWritesRepository } from '../library/material-writes.repository.ts';
+import { materialResource } from '../support/material-resource.ts';
 import type { GenerationScope } from './material-generation.repository.types.ts';
 
 @Injectable()
@@ -60,7 +60,7 @@ export class MaterialGenerationRepository {
             .where(eq(s.material_deletion_requests.request_id, row.id))
             .get()
       )
-      .map((row) => required(this.readGeneration(tx, row.id)))
+      .map((row) => materialResource.of(this.readGeneration(tx, row.id)))
       .filter((request) => request.kind === 'quiz' || request.kind === 'flashcards');
   }
 
@@ -72,7 +72,7 @@ export class MaterialGenerationRepository {
       verifyOnly
     }: { requestId: string; eventId?: string; verifyOnly?: boolean }
   ) {
-    const request = required(this.readGeneration(tx, requestId));
+    const request = materialResource.of(this.readGeneration(tx, requestId));
 
     if (eventId !== undefined) this.assertGenerationEvent(tx, request, eventId);
 
@@ -160,7 +160,7 @@ export class MaterialGenerationRepository {
   }
 
   cancelGeneration(tx: Transaction, value: { requestId: string }) {
-    const request = required(this.readGeneration(tx, value.requestId));
+    const request = materialResource.of(this.readGeneration(tx, value.requestId));
 
     if (request.resultVersionId === null) {
       tx.orm
@@ -171,7 +171,7 @@ export class MaterialGenerationRepository {
       this.exact.releaseInputs(tx, { kind: 'request', id: value.requestId });
     }
 
-    return required(this.readGeneration(tx, value.requestId));
+    return materialResource.of(this.readGeneration(tx, value.requestId));
   }
 
   setGenerationScope(tx: Transaction, value: GenerationScope, enabled: boolean) {

@@ -8,8 +8,9 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from '#co
 
 import type { MaterialId } from '../../api/ids.ts';
 import type { MaterialCountInput } from '../dto/get-material.dto.ts';
+import { materialResource } from '../support/material-resource.ts';
 import type { MaterialListInput } from './material-list.repository.types.ts';
-import { MaterialReadsRepository, required } from './material-reads.repository.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
 import { MaterialWritesRepository } from './material-writes.repository.ts';
 
 @Injectable()
@@ -55,7 +56,7 @@ export class MaterialListRepository {
       const cursor =
         input.cursor === undefined
           ? undefined
-          : required(
+          : materialResource.of(
               tx.orm
                 .select()
                 .from(s.note_materials)
@@ -113,7 +114,7 @@ export class MaterialListRepository {
       );
     }
 
-    return required(
+    return materialResource.of(
       tx.orm
         .select({ count: sql<bigint>`count(*)` })
         .from(s.materials)

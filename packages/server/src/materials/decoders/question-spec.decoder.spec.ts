@@ -1,11 +1,11 @@
 import { expect, test } from 'vite-plus/test';
 
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
-import { assertQuestionSpec, assertQuizConfig } from './question-spec.decoder.ts';
+import { QuizRequestCheck } from './question-spec.decoder.ts';
 
 type Question = Extract<MaterialContentInput, { kind: 'quiz' }>['questions'][number];
 
-type QuizConfig = Parameters<typeof assertQuizConfig>[0];
+type QuizConfig = ConstructorParameters<typeof QuizRequestCheck>[0]['quizConfig'];
 
 const open = { kind: 'open', prompt: 'Q', explanation: 'E', referenceAnswer: 'A' } as const;
 
@@ -81,7 +81,7 @@ test.each<[string, QuizConfig, MaterialContentInput]>([
     quiz(statement, statement)
   ]
 ])('a generated quiz satisfies its configuration: %s', (_, config, content) => {
-  expect(() => assertQuizConfig(config, content)).not.toThrow();
+  expect(() => new QuizRequestCheck({ quizConfig: config }).accept(content)).not.toThrow();
 });
 
 test.each<[string, QuizConfig, MaterialContentInput]>([
@@ -107,14 +107,18 @@ test.each<[string, QuizConfig, MaterialContentInput]>([
   ['a choice among statements', only('true_false'), quiz(statement, choice)],
   ['statements in a choice quiz', only('choice'), quiz(statement, statement)]
 ])('a generated quiz violating its configuration is invalid input: %s', (_, config, content) => {
-  expect(() => assertQuizConfig(config, content)).toThrow(
+  expect(() => new QuizRequestCheck({ quizConfig: config }).accept(content)).toThrow(
     expect.objectContaining({ kind: 'invalid_input' })
   );
 });
 
 test('a captured question specification enforces count and selected kind', () => {
-  expect(() => assertQuestionSpec({ count: 1, kind: 'open' }, quiz(open))).not.toThrow();
-  expect(() => assertQuestionSpec({ count: 1, kind: 'choice' }, quiz(choice))).not.toThrow();
+  expect(() =>
+    new QuizRequestCheck({ questionSpec: { count: 1, kind: 'open' } }).accept(quiz(open))
+  ).not.toThrow();
+  expect(() =>
+    new QuizRequestCheck({ questionSpec: { count: 1, kind: 'choice' } }).accept(quiz(choice))
+  ).not.toThrow();
 
   for (const [spec, content] of [
     [{ count: 1, kind: 'open' }, quiz(choice)],
@@ -123,7 +127,7 @@ test('a captured question specification enforces count and selected kind', () =>
     [{ count: 1, kind: 'choice' }, quiz(statement)],
     [{ count: 1, kind: 'open' }, quiz(statement)]
   ] as const)
-    expect(() => assertQuestionSpec(spec, content)).toThrow(
+    expect(() => new QuizRequestCheck({ questionSpec: spec }).accept(content)).toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
 });

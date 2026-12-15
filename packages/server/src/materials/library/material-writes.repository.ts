@@ -18,9 +18,10 @@ import type {
 } from '../dto/create-material.dto.ts';
 import type { MaterialDetailDto } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { materialResource } from '../support/material-resource.ts';
 import { MaterialContentRepository } from './material-content.repository.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
-import { MaterialReadsRepository, required } from './material-reads.repository.ts';
+import { MaterialReadsRepository } from './material-reads.repository.ts';
 import { materialIntegrity } from './material-transactions.repository.ts';
 
 @Injectable()
@@ -33,11 +34,11 @@ export class MaterialWritesRepository {
   ) {}
 
   assertProject(tx: Transaction, id: ProjectId) {
-    required(tx.orm.select().from(s.projects).where(eq(s.projects.id, id)).get());
+    materialResource.of(tx.orm.select().from(s.projects).where(eq(s.projects.id, id)).get());
   }
 
   assertNote(tx: Transaction, id: NoteId) {
-    required(tx.orm.select().from(s.notes).where(eq(s.notes.id, id)).get());
+    materialResource.of(tx.orm.select().from(s.notes).where(eq(s.notes.id, id)).get());
   }
 
   assertMembership(tx: Transaction, projectId: ProjectId, materialId: MaterialId) {
@@ -232,7 +233,7 @@ export class MaterialWritesRepository {
 
     if (input.noteId !== undefined) this.attachMaterial(tx, input.noteId, row.id);
 
-    return required(this.reads.readMaterial(tx, row.id));
+    return materialResource.of(this.reads.readMaterial(tx, row.id));
   }
 
   createMaterial(tx: Transaction, input: z.output<typeof createMaterialInputSchema>) {
@@ -250,13 +251,15 @@ export class MaterialWritesRepository {
         .where(eq(s.materials.id, id))
         .run();
 
-      return required(this.reads.readMaterial(tx, id));
+      return materialResource.of(this.reads.readMaterial(tx, id));
     });
   }
 
   createVersion(tx: Transaction, value: CreateMaterialVersionInput) {
     return materialIntegrity(() =>
-      required(this.reads.readVersion(tx, this.insertVersion(tx, value.materialId, value)))
+      materialResource.of(
+        this.reads.readVersion(tx, this.insertVersion(tx, value.materialId, value))
+      )
     );
   }
 
@@ -264,7 +267,7 @@ export class MaterialWritesRepository {
     return materialIntegrity(() => {
       this.publish(tx, value.id);
 
-      return required(this.reads.readVersion(tx, value.id));
+      return materialResource.of(this.reads.readVersion(tx, value.id));
     });
   }
 

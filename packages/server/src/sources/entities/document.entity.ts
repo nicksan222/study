@@ -1,32 +1,18 @@
 import { z } from 'zod';
 
-import { noteIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { sourceIdSchema } from '../../api/ids.ts';
+import { DocumentValidation } from './document.validation.ts';
 
 const natural = z.int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 const positive = z.int().min(1).max(Number.MAX_SAFE_INTEGER);
-
-function validUrl(value: string) {
-  try {
-    return ['http:', 'https:', 'mailto:'].includes(new URL(value).protocol);
-  } catch {
-    return false;
-  }
-}
-
-/** Canonical document links accept safe external URLs and exact local note routes. */
-export function validDocumentHref(value: string) {
-  const note = /^\/note\/([1-9][0-9]{0,18})(?:#[A-Za-z0-9%_.!~*'()-]*)?$/.exec(value);
-
-  return note ? noteIdSchema.safeParse(BigInt(note[1]!)).success : validUrl(value);
-}
 
 /** Source text offsets are UTF-8 bytes, never editor text offsets. */
 export const anchorSchema = z.union([
   z.object({ type: z.literal('authored') }),
   z
     .object({ type: z.literal('time'), startMs: natural, endMs: natural })
-    .refine((a) => a.endMs >= a.startMs),
+    .refine(DocumentValidation.timeEndsAfterStart),
   z.object({ type: z.literal('page'), page: positive }),
   z
     .object({
@@ -36,11 +22,11 @@ export const anchorSchema = z.union([
       start: natural,
       end: natural
     })
-    .refine((a) => a.lineEnd >= a.lineStart && a.end >= a.start),
+    .refine(DocumentValidation.orderedTextRange),
   z.object({ type: z.enum(['slide', 'paragraph']), index: natural }),
   z.object({
     type: z.literal('url'),
-    url: z.string().refine(validUrl),
+    url: z.string().refine(DocumentValidation.externalUrl),
     fragment: z.string().nullable()
   })
 ]);
@@ -75,7 +61,7 @@ const inlines = z.array(
     z.object({
       type: z.literal('link'),
       text: z.string(),
-      href: z.string().refine(validDocumentHref),
+      href: z.string().refine(DocumentValidation.documentHref),
       marks: inlineMarks.optional()
     }),
     z.object({ type: z.literal('math'), text: z.string() }),
@@ -100,9 +86,7 @@ const ordinaryBlockContentOptions = [
           inlines
         })
       )
-      .refine((items) =>
-        items.every((item, index) => item.depth <= (index === 0 ? 0 : items[index - 1]!.depth + 1))
-      )
+      .refine(DocumentValidation.listNesting)
   }),
   z.object({
     type: z.literal('table'),
@@ -125,7 +109,7 @@ const ordinaryBlockContentOptions = [
   z.object({
     type: z.literal('reference'),
     inlines,
-    href: z.string().refine(validDocumentHref)
+    href: z.string().refine(DocumentValidation.documentHref)
   })
 ] as const;
 
@@ -198,9 +182,7 @@ export const blockSchema = z
     text: z.string(),
     anchor: anchorSchema
   })
-  .refine(
-    (block) => block.kind === block.content.type && block.text === canonicalText(block.content)
-  );
+  .refine(DocumentValidation.consistentBlock(canonicalText));
 
 export type Block = z.infer<typeof blockSchema>;
 
@@ -227,9 +209,7 @@ const documentMetaSchema = z.object({
 });
 
 export const documentSchema = z.object({
-  blocks: z
-    .array(blockSchema)
-    .refine((blocks) => new Set(blocks.map((block) => block.id)).size === blocks.length),
+  blocks: z.array(blockSchema).refine(DocumentValidation.uniqueBlockIds),
   meta: documentMetaSchema
 });
 

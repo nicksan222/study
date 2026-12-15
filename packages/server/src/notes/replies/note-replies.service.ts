@@ -43,7 +43,7 @@ import { generationRetired } from '../notes.repository.ts';
 import { noteDeleting } from '../notes.repository.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import { canConvertMessage } from '../support/can-convert-message.shared.ts';
-import { assertSnapshotAttachments } from './reply-attachments.repository.ts';
+import { ReplyAttachmentsRepository } from './reply-attachments.repository.ts';
 import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { generationMatches } from './reply-identity.repository.ts';
 import { ReplyPublicationRepository } from './reply-publication.repository.ts';
@@ -93,6 +93,7 @@ export class NoteRepliesService {
   constructor(
     private readonly repository: NotesRepository,
     private readonly captures: ReplyCaptureRepository,
+    private readonly attachments: ReplyAttachmentsRepository,
     private readonly state: ReplyStateRepository,
     private readonly publication: ReplyPublicationRepository,
     private readonly authoring: NoteAuthoringRepository,
@@ -195,7 +196,7 @@ export class NoteRepliesService {
     this.context.readCapturedContext(tx, requestId);
     const { result } = this.state.replyContext(tx, requestId);
 
-    assertSnapshotAttachments(tx, result, true);
+    this.attachments.assertSnapshotAttachments(tx, result, true);
 
     return replyRequestSchema.parse(result);
   }

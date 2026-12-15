@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 import { materialCardIdSchema } from '../../api/ids.ts';
+import { MaterialContentValidation } from './material-content.validation.ts';
 
 const nonempty = z.string().trim().min(1);
 
@@ -15,11 +16,6 @@ const choiceQuestionShape = {
   choices: z.array(quizChoiceInputSchema).min(2).max(100)
 };
 
-const normalizeMatchingText = (value: string) => value.trim().normalize('NFKC').toLowerCase();
-
-const distinctBy = <T>(values: readonly T[], key: (value: T) => unknown) =>
-  new Set(values.map(key)).size === values.length;
-
 export const materialQuestionInputSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ordering'),
@@ -29,7 +25,7 @@ export const materialQuestionInputSchema = z.discriminatedUnion('kind', [
       .array(z.object({ text: nonempty }))
       .min(2)
       .max(10)
-      .refine((items) => distinctBy(items, (item) => item.text))
+      .refine(MaterialContentValidation.distinctOrderingItems)
   }),
   z
     .object({
@@ -41,11 +37,7 @@ export const materialQuestionInputSchema = z.discriminatedUnion('kind', [
         .min(2)
         .max(8)
     })
-    .refine(
-      ({ pairs }) =>
-        distinctBy(pairs, (pair) => normalizeMatchingText(pair.term)) &&
-        distinctBy(pairs, (pair) => normalizeMatchingText(pair.definition))
-    ),
+    .refine(MaterialContentValidation.distinctMatchingPairs),
   z.object({
     kind: z.literal('true_false'),
     prompt: nonempty,
@@ -54,10 +46,10 @@ export const materialQuestionInputSchema = z.discriminatedUnion('kind', [
   }),
   z
     .object({ kind: z.literal('single_choice'), ...choiceQuestionShape })
-    .refine((question) => question.choices.filter((choice) => choice.isCorrect).length === 1),
+    .refine(MaterialContentValidation.singleCorrectChoice),
   z
     .object({ kind: z.literal('multiple_choice'), ...choiceQuestionShape })
-    .refine((question) => question.choices.some((choice) => choice.isCorrect)),
+    .refine(MaterialContentValidation.someCorrectChoice),
   z.object({
     kind: z.literal('open'),
     prompt: nonempty,
@@ -66,11 +58,7 @@ export const materialQuestionInputSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('fill_blank'),
-    prompt: nonempty.refine((prompt) => {
-      const blanks = prompt.match(/_{4,}/g);
-
-      return blanks?.length === 1 && blanks[0] === '____';
-    }),
+    prompt: nonempty.refine(MaterialContentValidation.singleBlank),
     explanation: nonempty,
     referenceAnswer: nonempty
   })
@@ -97,11 +85,7 @@ export const materialFlashcardsContentInputSchema = z
       .array(z.object({ cardId: materialCardIdSchema.optional(), front: nonempty, back: nonempty }))
       .min(1)
   })
-  .refine((content) => {
-    const ids = content.cards.flatMap((card) => (card.cardId === undefined ? [] : [card.cardId]));
-
-    return new Set(ids).size === ids.length;
-  });
+  .refine(MaterialContentValidation.uniqueCardIds);
 
 export const materialContentInputSchema = z.discriminatedUnion('kind', [
   materialQuizContentInputSchema,

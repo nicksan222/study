@@ -16,6 +16,14 @@ test('create and rename normalize the project name the same way', () => {
   });
 });
 
+test('names are one to 100 characters after trimming, counted as code points', () => {
+  for (const name of ['B', '😀'.repeat(100)])
+    expect(createProjectInputSchema.safeParse({ name }).success).toBe(true);
+
+  for (const name of ['', '  \t ', '😀'.repeat(101)])
+    expect(createProjectInputSchema.safeParse({ name }).success).toBe(false);
+});
+
 test('exam days are real calendar days written as YYYY-MM-DD', () => {
   for (const day of ['2024-02-29', '2027-01-20', '0001-12-31'])
     expect(setExamInputSchema.safeParse({ id: 1n, examOn: day }).success).toBe(true);

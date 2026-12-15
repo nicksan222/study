@@ -1,20 +1,12 @@
 import { z } from 'zod';
 
 import { projectIdSchema } from '../../api/ids.ts';
-import { contentInputKey } from '../../api/inputs.ts';
 import { materialGenerationShape } from '../entities/material-generation.entity.ts';
+import { RequestMaterialGenerationValidation } from './request-material-generation.validation.ts';
 
 export const materialGenerationInputSchema = z
   .object(materialGenerationShape)
-  .refine(
-    (value) =>
-      new Set(value.inputs.map(contentInputKey)).size === value.inputs.length &&
-      (value.questionSpec === undefined || value.kind === 'quiz') &&
-      (value.quizConfig === undefined ||
-        (value.kind === 'quiz' && value.questionSpec === undefined)) &&
-      value.projectId !== undefined &&
-      value.inputs.length > 0
-  );
+  .refine(RequestMaterialGenerationValidation.consistentRequest);
 
 export type MaterialGenerationInput = z.infer<typeof materialGenerationInputSchema>;
 

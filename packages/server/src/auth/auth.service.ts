@@ -10,7 +10,6 @@ import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 
 import { StudyError } from '../api/errors.ts';
-import { inferenceKeyProviders } from '../settings/entities/llm-settings.entity.ts';
 import { AuthRepository } from './auth.repository.ts';
 import type { Attempt } from './auth.service.types.ts';
 import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
@@ -18,6 +17,7 @@ import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './d
 import type { AiProvider } from './entities/ai-provider.entity.ts';
 import type { SignInAttempt, SignInStatus } from './entities/sign-in.entity.ts';
 import * as featureErrors from './errors.ts';
+import { apiKeyProviders } from './support/api-key-providers.ts';
 
 const changes = ['auth'] as const;
 
@@ -32,26 +32,6 @@ const same = (a: ChatGptAccount, b: ChatGptAccount) =>
   a.refreshToken === b.refreshToken &&
   a.sharing === b.sharing &&
   a.email === b.email;
-
-/** Providers a user may store an API key for; keys stay in the private credential scope. */
-const aiProviders = [
-  { id: 'anthropic', name: 'Anthropic' },
-  { id: 'google', name: 'Google Gemini' },
-  { id: 'openrouter', name: 'OpenRouter' },
-  { id: 'deepseek', name: 'DeepSeek' },
-  { id: 'mistral', name: 'Mistral AI' },
-  { id: 'groq', name: 'Groq' },
-  { id: 'xai', name: 'xAI' },
-  { id: 'together', name: 'Together AI' },
-  { id: 'fireworks', name: 'Fireworks AI' },
-  { id: 'cerebras', name: 'Cerebras' },
-  ...Object.entries(inferenceKeyProviders).map(([id, name]) => ({ id, name }))
-] as const satisfies readonly { readonly id: string; readonly name: string }[];
-
-function requireAiProvider(id: string): void {
-  if (!aiProviders.some((provider) => provider.id === id))
-    throw featureErrors.invalidInput('Unknown AI provider');
-}
 
 function signInFailure(error: unknown): StudyError {
   return error instanceof StudyError
@@ -81,25 +61,25 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
   providers(): AiProvider[] {
     const keys = this.database.read((tx) => this.repository.apiKeys(tx));
 
-    return aiProviders.map(({ id, name }) => ({ id, name, configured: !!keys[id] }));
+    return apiKeyProviders.all.map(({ id, name }) => ({ id, name, configured: !!keys[id] }));
   }
 
   /** Rejects an id that names no API-key provider. */
   requireProvider(id: string): void {
-    requireAiProvider(id);
+    apiKeyProviders.require(id);
   }
 
   providerIds(): string[] {
-    return aiProviders.map(({ id }) => id);
+    return apiKeyProviders.ids;
   }
 
+  /** The provider was checked by `ApiKeyInputPipe`. */
   saveApiKey({ provider, apiKey }: ApiKeyInput): void {
-    requireAiProvider(provider);
     this.database.transaction(changes, (tx) => this.repository.saveApiKey(tx, provider, apiKey));
   }
 
   apiKey(provider: string): string {
-    requireAiProvider(provider);
+    apiKeyProviders.require(provider);
     const key = this.database.read((tx) => this.repository.apiKeys(tx))[provider];
 
     if (!key) throw featureErrors.authenticationFailed('AI provider API key is missing');
