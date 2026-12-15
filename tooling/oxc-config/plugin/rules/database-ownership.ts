@@ -48,6 +48,9 @@ export default defineRule({
       /\/packages\/server\/src\/core\/database\/schema\/.+\.[cm]?[jt]sx?$/.test(filename) ||
       filename.endsWith('/packages/server/src/core/database/table.ts');
 
+    const ownsMigration = (name: string) =>
+      connectionOwner ||
+      (name === 'migrateAsync' && filename.endsWith('/packages/server/src/core/database/turso.ts'));
     const migrators = new Set(['migrateSync', 'migrateAsync']);
     const ownedImports = new Map<string, Owner>();
 
@@ -85,7 +88,7 @@ export default defineRule({
 
       const imported = propertyName(specifier.imported)!;
 
-      if (connectionOwner && ownerKind === 'schema' && migrators.has(imported))
+      if (ownsMigration(imported) && ownerKind === 'schema' && migrators.has(imported))
         ownedImports.set(specifier.local.name, 'connection');
       else if (!restricted && (ownerKind !== 'schema' || factories.has(imported)))
         ownedImports.set(specifier.local.name, ownerKind);
@@ -136,14 +139,14 @@ export default defineRule({
         if (node.importKind === 'type') return;
 
         if (
-          !connectionOwner &&
           ownerKind === 'schema' &&
-          node.specifiers.some(
-            (s) =>
-              s.type === 'ImportSpecifier' &&
-              s.importKind !== 'type' &&
-              migrators.has(s.imported.type === 'Identifier' ? s.imported.name : s.imported.value)
-          )
+          node.specifiers.some((s) => {
+            if (s.type !== 'ImportSpecifier' || s.importKind === 'type') return false;
+
+            const name = s.imported.type === 'Identifier' ? s.imported.name : s.imported.value;
+
+            return migrators.has(name) && !ownsMigration(name);
+          })
         ) {
           context.report({ node, message: messages.connection });
 
