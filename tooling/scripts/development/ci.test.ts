@@ -110,8 +110,10 @@ test.for([
   },
   {
     lane: 'browser',
-    command: 'bun run web:e2e:compare --shard=${{ matrix.shard }}/3',
-    artifact: 'web-e2e-diagnostics-${{ matrix.shard }}'
+    command: 'bun run web:e2e:compare --shard=${{ matrix.shard }}/3 --trace retain-on-failure',
+    artifact: 'web-e2e-diagnostics-${{ matrix.shard }}',
+    // Browser traces are large; passing runs upload none.
+    upload: '${{ failure() }}'
   },
   {
     lane: 'server_tests',
@@ -120,7 +122,7 @@ test.for([
   }
 ])(
   '$lane shards run without cancelling sibling diagnostics',
-  ({ lane, command, artifact }, { assert: assertions }) => {
+  ({ lane, command, artifact, upload }, { assert: assertions }) => {
     const assert: UnitAssert = assertions;
 
     const job = workflow.jobs[lane]!;
@@ -135,9 +137,18 @@ test.for([
 
     assert.equal(runner?.with?.runCmd ?? runner?.run, command);
     assert.equal(artifacts?.with?.name, artifact);
-    assert.equal(artifacts?.if, '${{ always() }}');
+    assert.equal(artifacts?.if, upload ?? '${{ always() }}');
   }
 );
+
+test('every CI artifact expires within a week', ({ assert: assertions }) => {
+  const assert: UnitAssert = assertions;
+
+  for (const job of Object.values(workflow.jobs))
+    for (const step of job.steps ?? [])
+      if (step.uses?.startsWith('actions/upload-artifact@'))
+        assert.isAtMost(Number(step.with?.['retention-days']), 7, step.with?.name as string);
+});
 
 test('the required merge gate runs the tested lane summary over exactly these lanes', ({
   assert: assertions

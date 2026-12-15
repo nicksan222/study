@@ -4,7 +4,7 @@
  * │                                                                                          │
  * │ Prevents:                                                                                │
  * │ Imports, reexports and loader edges to assert/node:assert, including strict variants, in │
- * │ any file. Runtime imports of supported test runners are limited to test/spec             │
+ * │ any file. Runtime imports of supported test runners are limited to test/spec/stub        │
  * │ files, test/tests folders and the shared testing owners; type-only imports are           │
  * │ allowed.                                                                                 │
  * │                                                                                          │
@@ -70,7 +70,7 @@ export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
-    const test = /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\//.test(filename);
+    const test = /\.(?:test|spec|stub)\.[cm]?[jt]sx?$|\/(?:test|tests)\//.test(filename);
 
     return moduleEdges(context, (node, source, typeOnly) =>
       checkImport(context, filename, test, node, source, typeOnly)
