@@ -28,6 +28,7 @@ test.beforeEach(async ({ moduleMocks }) => {
   native = createNative();
   moduleMocks.use(
     vi.doMock('#client/lib/host.ts', () => ({
+      serverOnThisDevice: () => native.enabled,
       hostCapabilities: () => ({ updates: native.enabled, diagnostics: native.enabled }),
       desktopUpdateStatus: async () => ({ version: '0.1.1', supported: true }),
       checkDesktopUpdate: () => native.invoke('check_for_update'),

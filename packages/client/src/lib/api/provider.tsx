@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 
 import { orpc, connectServerLink } from './client.ts';
 import type { ServerLink } from './client.ts';
-import { reads, queryClient as applicationQueryClient } from './query-client.ts';
+import { networkMode, reads, queryClient as applicationQueryClient } from './query-client.ts';
 
 /** `connecting` until the first stream opens; `reconnecting` after the server was lost. */
 export type ChangeStreamStatus = 'connecting' | 'connected' | 'reconnecting';
@@ -77,6 +77,7 @@ export function useChangeStream(queryClient: QueryClient): ChangeStreamStatus {
     streamClient.mount();
     const observer = new QueryObserver<Change[]>(streamClient, {
       ...streamed,
+      networkMode: networkMode(),
       queryFn: async (context): Promise<Change[]> => {
         await streamed.queryFn(context);
 
