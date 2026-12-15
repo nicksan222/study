@@ -82,7 +82,7 @@
   ],
   "initializeCommand": "bash tooling/scripts/devcontainer/initialize.sh",
   "waitFor": "postCreateCommand",
-  "postCreateCommand": "python3 tooling/scripts/devcontainer/post-create.py",
+  "postCreateCommand": "bun tooling/scripts/devcontainer/post-create.ts",
   // Desktop/noVNC tooling stays installed and starts only when explicitly requested.
   "postStartCommand": {
     "graphify": "graphify extract . --code-only --cargo --no-cluster --max-workers 4"

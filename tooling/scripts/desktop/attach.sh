@@ -56,11 +56,11 @@ if ! desktop_alive; then
 fi
 
 export DBUS_SESSION_BUS_ADDRESS
-DBUS_SESSION_BUS_ADDRESS=$(python3 "$repo/tooling/scripts/desktop/lifecycle.py" dbus ensure --env-file "$desktop_env" --address-only)
+DBUS_SESSION_BUS_ADDRESS=$(bun "$repo/tooling/scripts/desktop/lifecycle.ts" dbus ensure --env-file "$desktop_env" --address-only)
 
 need wayvnc
 need websockify
-need python3
+need curl
 
 # Debian and other distributions install noVNC under differently cased paths.
 # NOVNC_WEB remains an escape hatch for another packaged layout.
@@ -99,18 +99,10 @@ pid_matches() {
 }
 
 # A process being alive does not mean it completed startup. Probe the actual
-# listener with Python so this does not depend on netcat being installed.
+# listener through bash itself so this does not depend on netcat being installed.
 port_open() {
-  python3 - "$1" "$2" <<'PY'
-import socket
-import sys
-with socket.socket() as sock:
-    sock.settimeout(0.2)
-    try:
-        sock.connect((sys.argv[1], int(sys.argv[2])))
-    except OSError:
-        raise SystemExit(1)
-PY
+  # shellcheck disable=SC2016
+  timeout 0.2 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$1" "$2" 2>/dev/null
 }
 
 wait_for_port() {
@@ -174,13 +166,7 @@ ensure_service \
 
 # A TCP listener alone can still be a broken websockify/noVNC setup. Verify the
 # actual entry page before advertising the URL.
-if ! python3 - "$url" <<'PY'
-import sys
-import urllib.request
-with urllib.request.urlopen(sys.argv[1], timeout=2) as response:
-    if response.status != 200:
-        raise SystemExit(f"HTTP {response.status}")
-PY
+if [ "$(curl -sL --max-time 2 -o /dev/null -w '%{http_code}' "$url")" != 200 ]
 then
   fail "noVNC is listening but its page is unavailable; see $desk/novnc.log"
 fi

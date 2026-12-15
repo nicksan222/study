@@ -66,7 +66,7 @@ if ! desktop_is_running; then
   chmod 700 "$XDG_RUNTIME_DIR"
   rm -f "$env_file"
   export DBUS_SESSION_BUS_ADDRESS
-  DBUS_SESSION_BUS_ADDRESS=$(python3 "$repo/tooling/scripts/desktop/lifecycle.py" dbus ensure --address-only)
+  DBUS_SESSION_BUS_ADDRESS=$(bun "$repo/tooling/scripts/desktop/lifecycle.ts" dbus ensure --address-only)
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
     setsid nohup sway -c "$repo/.devcontainer/desktop/sway.config" >"$desk/sway.log" 2>&1 </dev/null &
   for _ in $(seq 100); do
@@ -84,7 +84,7 @@ fi
 
 # Reuse/create the private session bus even on a desktop started before bus management.
 export DBUS_SESSION_BUS_ADDRESS
-DBUS_SESSION_BUS_ADDRESS=$(python3 "$repo/tooling/scripts/desktop/lifecycle.py" dbus ensure --env-file "$env_file" --address-only)
+DBUS_SESSION_BUS_ADDRESS=$(bun "$repo/tooling/scripts/desktop/lifecycle.ts" dbus ensure --env-file "$env_file" --address-only)
 
 # Resizing an existing desktop preserves the app's in-memory state.
 swaymsg -q output HEADLESS-1 resolution "$mode" scale "$scale"

@@ -47,7 +47,7 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   `TAURI_SIGNING_PRIVATE_KEY`, optional password, and Apple signing/notarization credentials;
   `STUDY_UPDATE_PUBLIC_KEY` is public configuration. Never bake secrets into the image.
 - Preserve the mounted host Claude/Codex/GitHub credentials and Herdr setup.
-  `tooling/scripts/devcontainer/post-create.py` configures those logins at runtime.
+  `tooling/scripts/devcontainer/post-create.ts` configures those logins at runtime.
   `.agents/team` remains one project-wide team. Claude skills link to `.agents/skills`
   and `CLAUDE.md` imports `AGENTS.md`.
 - Update .github/CONTRIBUTING.md whenever build, run, check or release steps change.
