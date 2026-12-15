@@ -57,20 +57,27 @@ function callsImport(node: any, names: Set<string>): boolean {
   return node?.type === 'CallExpression' && names.has(node.callee.name);
 }
 
+/** `import.meta.url`, the app's own location. */
+function importMetaUrl(node: any): boolean {
+  return (
+    node?.type === 'MemberExpression' &&
+    node.object.type === 'MetaProperty' &&
+    node.property.name === 'url'
+  );
+}
+
 /** `studyApp(import.meta.url)`, optionally followed by the app's own options object. */
 function studyAppCall(program: any): boolean {
   const call = defaultExport(program);
-  const [config, options, ...rest] = call?.arguments ?? [];
+  const [config, options = { type: 'ObjectExpression' }, ...rest] = call?.arguments ?? [];
 
   return (
     program.body.every(
       (node: any) => node.type === 'ImportDeclaration' || node.type === 'ExportDefaultDeclaration'
     ) &&
     callsImport(call, importedNames(program, '@study/client/vite')) &&
-    config?.type === 'MemberExpression' &&
-    config.object.type === 'MetaProperty' &&
-    config.property.name === 'url' &&
-    (options === undefined || options.type === 'ObjectExpression') &&
+    importMetaUrl(config) &&
+    options.type === 'ObjectExpression' &&
     rest.length === 0
   );
 }
