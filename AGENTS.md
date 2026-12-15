@@ -69,8 +69,8 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 
 Release targets live in `apps/`. Internal product workspaces live in `packages/`.
 Every app except the landing site builds the shared client with
-`apps/<app>/vite.config.ts` (`export default studyApp(import.meta.url)`) and says where its
-server runs in `apps/<app>/backend.ts`, which default-exports a backend from
+`apps/<app>/vite.config.ts` (`export default studyApp(import.meta.url, options?)`, where
+`options` holds the app's own Vite settings) and says where its server runs in `apps/<app>/backend.ts`, which default-exports a backend from
 `@study/client/backend` such as `remote(origin)`. To point an app at another server, change only
 that file; `study/app-backend` keeps these choices in those two files.
 

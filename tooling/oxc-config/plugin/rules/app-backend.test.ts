@@ -20,7 +20,17 @@ test('apps declare their build and backend in two files that only they own', asy
     `,
     'apps/saas/vite.config.ts': `
       import { studyApp } from '@study/client/vite';
-      export default studyApp(import.meta.url, { server: { port: 1 } });
+      import pwa from 'vite-plugin-pwa';
+      export default studyApp(import.meta.url, { plugins: [pwa()], server: { port: 5174 } });
+    `,
+    'apps/web/vite.config.ts': `
+      import { studyApp } from '@study/client/vite';
+      const options = { server: { port: 5175 } };
+      export default studyApp(import.meta.url, options);
+    `,
+    'apps/web/backend.ts': `
+      import { remote } from '@study/client/backend';
+      export default remote('https://study.example');
     `,
     'apps/saas/backend.ts': `
       import { remote } from '@study/client/backend';
@@ -37,7 +47,7 @@ test('apps declare their build and backend in two files that only they own', asy
 
   expect(paths).toEqual([
     'apps/saas/backend.ts',
-    'apps/saas/vite.config.ts',
+    'apps/web/vite.config.ts',
     'packages/client/src/routes/notes.tsx',
     'packages/client/src/routes/notes.tsx'
   ]);
