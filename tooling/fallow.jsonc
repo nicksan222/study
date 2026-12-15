@@ -93,6 +93,7 @@
         "patterns": [
           "**/*.test.*",
           "**/*.spec.{ts,tsx}",
+          "**/*.stub.ts",
           "**/test/**",
           "**/tests/**",
           "packages/server/src/core/workflows/testing/**"
