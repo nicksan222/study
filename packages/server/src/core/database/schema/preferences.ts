@@ -1,4 +1,5 @@
-import { defineTable, sql, text, primaryKey, check } from '../schema-builder.ts';
+import { check, defineTable, primaryKey, sql, text } from '../schema-builder.ts';
+import { defineSeeder } from '../seeder.ts';
 
 export const preferences = defineTable({
   role: 'internal',
@@ -15,3 +16,7 @@ export const preferences = defineTable({
     check('preferences_check_1', sql`json_valid(value)`)
   ]
 );
+
+export const preferencesSeeder = defineSeeder(preferences, {
+  values: () => ({ scope: 'workspace', key: 'defaultExportFormat', value: '"aid_json"' })
+});

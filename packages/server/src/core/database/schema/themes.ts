@@ -1,7 +1,8 @@
 import type { ThemeFile } from '@study/theme';
 
+import { sqliteBoolean } from '../column-types.ts';
 import { defineTable, text } from '../schema-builder.ts';
-import { sqliteBoolean } from './column-types.ts';
+import { defineSeeder } from '../seeder.ts';
 
 export const themes = defineTable({ role: 'internal', reason: 'Presentation theme configuration' })(
   'themes',
@@ -11,3 +12,5 @@ export const themes = defineTable({ role: 'internal', reason: 'Presentation them
     builtin: sqliteBoolean().notNull().default(false)
   }
 );
+
+export const themesSeeder = defineSeeder(themes);

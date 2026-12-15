@@ -1,6 +1,6 @@
 import { createTestApp } from '../testing/create-test-app.ts';
 import { test } from './database.fixture.ts';
-import { seedSnapshot } from './fixtures/seed-schema.ts';
+import { seedSnapshot } from './fixtures/seeding.ts';
 
 test('startup serves a project from a snapshot seeded across every table', async ({
   database,

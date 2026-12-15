@@ -1,8 +1,10 @@
-import type { MessageId, ProjectId, RecordingId, NoteId, SourceId } from '../../../api/ids.ts';
+import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '../../../api/ids.ts';
 import { bytes } from '../columns.ts';
-import { defineTable, sql, check, integer, text, uniqueIndex } from '../schema-builder.ts';
-import { recordings, notes } from './notes.ts';
-import { projects } from './sources.ts';
+import { check, defineTable, integer, sql, text, uniqueIndex } from '../schema-builder.ts';
+import { defineSeeder } from '../seeder.ts';
+import { notes } from './notes/notes.ts';
+import { recordings } from './notes/recordings.ts';
+import { projects } from './sources/projects.ts';
 
 /** Immutable recording input and a durable publication receipt; execution belongs to Workflow. */
 export const recording_posts = defineTable({ role: 'contributes', entity: 'source' })(
@@ -39,3 +41,15 @@ export const recording_posts = defineTable({ role: 'contributes', entity: 'sourc
     )
   ]
 );
+
+/** The shortest WAV the post accepts: a header and one silent sample, lasting 0 ms. */
+const silence = new Uint8Array(46);
+
+export const recordingPostsSeeder = defineSeeder(recording_posts, {
+  references: (reference) => ({
+    note: reference.required(notes, { note_id: 'id' }),
+    recording: reference.required(recordings, { recording_id: 'id', note_id: 'note_id' }),
+    project: reference.optional(projects, { project_id: 'id' })
+  }),
+  values: () => ({ wav: silence, duration_ms: 0n, source_id: null, message_id: null })
+});

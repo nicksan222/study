@@ -1,6 +1,7 @@
 import { projectIdSchema } from '@study/server/api';
-import { sql, eq, getTableName } from 'drizzle-orm';
+import { sql, eq, getTableName, is } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import migrations from '../../src/core/database/generated/migrations.json' with { type: 'json' };
 import { Db } from '../../src/core/database/index.ts';
@@ -54,7 +55,12 @@ test('the Drizzle baseline initializes every modeled table and current code voca
         )
         .map((row) => row.name);
 
-      expect(tables).toStrictEqual(Object.values(schema).map(getTableName).sort());
+      expect(tables).toStrictEqual(
+        Object.values(schema)
+          .filter((value) => is(value, SQLiteTable))
+          .map(getTableName)
+          .sort()
+      );
 
       for (const [name, table] of Object.entries(schema))
         if (name.startsWith('codes_')) {

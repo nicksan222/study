@@ -4,7 +4,8 @@ import type { DependencyScope } from '../../api/protocol.ts';
 import { eq, gt, sql } from './index.ts';
 import type { LiveTransaction } from './live-database.ts';
 import type { RevisionSnapshot } from './revision.types.ts';
-import { reactiveGeneration, reactiveRevisions } from './schema/reactive-revisions.ts';
+import { reactiveGeneration } from './schema/reactive-revisions/reactive-generation.ts';
+import { reactiveRevisions } from './schema/reactive-revisions/reactive-revisions.ts';
 
 export type { RevisionSnapshot } from './revision.types.ts';
 
