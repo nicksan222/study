@@ -4,12 +4,12 @@ import type { ViteDevServer } from 'vite-plus';
 
 import { developmentDatabasePath } from './database-path.ts';
 
-const [major = 0, minor = 0, patch = 0] =
-  process.versions.bun?.split(/[.-]/).slice(0, 3).map(Number) ?? [];
+/** The oldest Bun whose APIs the server and the client build rely on. */
+const minimumBun = '1.4.4';
 
-if (major < 1 || (major === 1 && (minor < 4 || (minor === 4 && patch < 4))))
+if (!Bun.semver.satisfies(Bun.version, `>=${minimumBun}`))
   throw new Error(
-    'Study requires Bun 1.4.4 or newer. Run bun upgrade, then bun install --frozen-lockfile.'
+    `Study requires Bun ${minimumBun} or newer. Run bun upgrade, then bun install --frozen-lockfile.`
   );
 
 const root = Bun.fileURLToPath(new URL('../../..', import.meta.url));
