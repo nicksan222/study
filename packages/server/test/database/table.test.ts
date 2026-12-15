@@ -1,5 +1,6 @@
 import { integer, text, blob, primaryKey } from '../../src/core/database/schema-builder.ts';
 import * as schema from '../../src/core/database/schema.ts';
+import { isSeeder } from '../../src/core/database/seeder.ts';
 import { collectSchemaRegistry, defineTable } from '../../src/core/database/table.ts';
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert } from './database.fixture.ts';
@@ -12,7 +13,10 @@ test('schema registry discovers every declared table and all searchable entities
 
   const registry = collectSchemaRegistry(schema);
 
-  assert.strictEqual(registry.tables.length, Object.keys(schema).length);
+  assert.strictEqual(
+    registry.tables.length,
+    Object.values(schema).filter((value) => !isSeeder(value)).length
+  );
   expect(registry.entities.map(({ metadata }) => metadata.kind).sort()).toStrictEqual([
     'material',
     'message',

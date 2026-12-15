@@ -7,7 +7,7 @@ import {
   material_quiz_choices as choices,
   material_quiz_open_answers as answers,
   material_quiz_questions as questions
-} from './schema/learning-content.ts';
+} from './schema.ts';
 
 /** Maps an exact readable content reference to its normalized columns. */
 export function contentInputColumns(input: ContentInput) {

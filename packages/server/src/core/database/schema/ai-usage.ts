@@ -1,4 +1,5 @@
-import { defineTable, text, integer, index, check, sql } from '../schema-builder.ts';
+import { check, defineTable, index, integer, sql, text } from '../schema-builder.ts';
+import { defineSeeder } from '../seeder.ts';
 
 /** One provider call, independent of workflow publication or output validation. */
 export const aiUsage = defineTable({
@@ -29,3 +30,7 @@ export const aiUsage = defineTable({
     )
   ]
 );
+
+export const aiUsageSeeder = defineSeeder(aiUsage, {
+  values: () => ({ input: 1, cacheRead: 0, cacheWrite: 0, output: 1, reasoning: 0 })
+});
