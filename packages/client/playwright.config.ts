@@ -1,14 +1,9 @@
 import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'playwright/test';
 
+import { appUnderTest } from './test/e2e/harness/app.ts';
 import { launchOptions } from './test/e2e/harness/launch.ts';
 import { workflowSelection } from './test/e2e/harness/preflight.ts';
-
-// One suite, run by each app against its own build: `bun run --cwd apps/<app> e2e`.
-const app = (process.env.STUDY_E2E_APP ??= process.cwd());
-
-if (!(await Bun.file(`${app}/backend.ts`).exists()))
-  throw new Error(`Run journeys from an app, such as apps/desktop, not ${app}`);
 
 export default defineConfig({
   testDir: './test/e2e',
@@ -22,9 +17,12 @@ export default defineConfig({
   timeout: testPolicy.tests.browser,
   expect: { timeout: testPolicy.asyncTimeout },
   grep: await workflowSelection(import.meta.filename, process.env.E2E_UPDATE),
-  outputDir: `${app}/test-results/playwright`,
+  outputDir: `${appUnderTest}/test-results/playwright`,
   preserveOutput: process.env.E2E_REVIEW ? 'always' : 'failures-only',
-  reporter: [['list'], ['html', { outputFolder: `${app}/test-results/report`, open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: `${appUnderTest}/test-results/report`, open: 'never' }]
+  ],
   use: {
     browserName: 'chromium',
     locale: 'en-US',

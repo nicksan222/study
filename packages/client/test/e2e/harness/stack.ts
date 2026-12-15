@@ -3,6 +3,7 @@ import type { AppSettings, StudyClient } from '@study/server/api';
 import { createTestResources, temporaryDirectory } from '@study/server/testing/support';
 import { preview } from 'vite-plus';
 
+import { appUnderTest } from './app.ts';
 import { createChatGptReleasePeer, publicCatalogFetch } from './chatgpt-releases.ts';
 import type { ChatGptRelease } from './chatgpt-releases.ts';
 import { captureProfile, captureTimestamps } from './profile.ts';
@@ -83,7 +84,7 @@ export async function openWebStack(options: StackOptions = {}) {
   // Journeys run the app under test's own build and configuration against their server.
   process.env.STUDY_SERVER_URL = app.url;
   const web = await preview({
-    configFile: `${process.env.STUDY_E2E_APP}/vite.config.ts`,
+    configFile: `${appUnderTest}/vite.config.ts`,
     preview: { port: 0 }
   });
 
