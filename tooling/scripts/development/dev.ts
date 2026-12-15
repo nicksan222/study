@@ -3,7 +3,6 @@ import { createServer } from 'vite-plus';
 import type { ViteDevServer } from 'vite-plus';
 
 import { developmentDatabasePath } from './database-path.ts';
-import { studyRpcProxy } from './rpc-proxy.ts';
 
 const [major = 0, minor = 0, patch = 0] =
   process.versions.bun?.split(/[.-]/).slice(0, 3).map(Number) ?? [];
@@ -69,13 +68,11 @@ const close = () =>
   })());
 
 try {
-  const url = await announcedUrl();
-
+  process.env.STUDY_SERVER_URL = await announcedUrl();
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',
-    configFile: `${root}/apps/desktop/vite.config.ts`,
-    server: { proxy: studyRpcProxy(url) }
+    configFile: `${root}/apps/desktop/vite.config.ts`
   });
   await web.listen();
   web.printUrls();

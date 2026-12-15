@@ -68,20 +68,25 @@ export const client = defineConfig({
 
 /**
  * The Study app whose `vite.config.ts` lives at `config`: the shared client, talking to the
- * backend that the app's `backend.ts` exports, built into the app's `dist`.
+ * backend that the app's `backend.ts` exports, built into the app's `dist`. The app's own
+ * `options` merge last. Its dev and preview servers forward RPC to `STUDY_SERVER_URL`.
  */
-export function studyApp(config: string): UserConfig {
+export function studyApp(config: string, options: UserConfig = {}): UserConfig {
   const app = (path: string) => Bun.fileURLToPath(new URL(path, config));
+  const proxy = studyRpcProxy(process.env.STUDY_SERVER_URL ?? 'http://127.0.0.1:5201');
 
-  return mergeConfig(client, {
+  const preset = mergeConfig(client, {
     resolve: { alias: [{ find: 'study:backend', replacement: app('backend.ts') }] },
     server: {
       host: '0.0.0.0',
       port: 5173,
       strictPort: true,
       watch: { usePolling: insideDocker, interval: 300 },
-      proxy: studyRpcProxy(process.env.STUDY_SERVER_URL ?? 'http://127.0.0.1:5201')
+      proxy
     },
+    preview: { host: '0.0.0.0', proxy },
     build: { outDir: app('dist'), emptyOutDir: true }
   });
+
+  return mergeConfig(preset, options);
 }

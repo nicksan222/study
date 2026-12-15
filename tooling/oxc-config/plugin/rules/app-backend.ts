@@ -9,6 +9,7 @@
  * │ Allowed:                                                                                 │
  * │   // apps/<app>/vite.config.ts                                                           │
  * │   export default studyApp(import.meta.url);                                              │
+ * │   export default studyApp(import.meta.url, { plugins: [pwa()] });  // app options        │
  * │   // apps/<app>/backend.ts                                                               │
  * │   export default remote('https://study.example');                                        │
  * │                                                                                          │
@@ -33,7 +34,8 @@ const owners: Record<string, { file: RegExp; name: string }> = {
   'study:backend': { file: /\/packages\/client\/src\/main\.tsx$/, name: 'the client entry' }
 };
 
-const config = 'An app’s vite.config.ts is exactly `export default studyApp(import.meta.url)`.';
+const config =
+  'An app’s vite.config.ts imports what it needs and exports `studyApp(import.meta.url, options?)`.';
 
 const backend =
   'An app’s backend.ts default-exports a backend made by @study/client/backend, such as remote(origin).';
@@ -55,17 +57,21 @@ function callsImport(node: any, names: Set<string>): boolean {
   return node?.type === 'CallExpression' && names.has(node.callee.name);
 }
 
+/** `studyApp(import.meta.url)`, optionally followed by the app's own options object. */
 function studyAppCall(program: any): boolean {
   const call = defaultExport(program);
-  const [argument] = call?.arguments ?? [];
+  const [config, options, ...rest] = call?.arguments ?? [];
 
   return (
-    program.body.length === 2 &&
+    program.body.every(
+      (node: any) => node.type === 'ImportDeclaration' || node.type === 'ExportDefaultDeclaration'
+    ) &&
     callsImport(call, importedNames(program, '@study/client/vite')) &&
-    call.arguments.length === 1 &&
-    argument.type === 'MemberExpression' &&
-    argument.object.type === 'MetaProperty' &&
-    argument.property.name === 'url'
+    config?.type === 'MemberExpression' &&
+    config.object.type === 'MetaProperty' &&
+    config.property.name === 'url' &&
+    (options === undefined || options.type === 'ObjectExpression') &&
+    rest.length === 0
   );
 }
 
