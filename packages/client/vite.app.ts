@@ -16,16 +16,18 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig, mergeConfig, normalizePath } from 'vite-plus';
 import type { UserConfig } from 'vite-plus';
 
-const pdfPackage = Bun.pathToFileURL(Bun.resolveSync('pdfjs-dist/package.json', import.meta.dir));
+/** A path inside the client package. */
+const here = (path: string) => Bun.fileURLToPath(new URL(path, import.meta.url));
 
-const reactPdfPackage = Bun.pathToFileURL(
-  Bun.resolveSync('react-pdf/package.json', import.meta.dir)
-);
+/** A file shipped by `pkg`, for Vite to copy or alias. */
+function packaged(pkg: string, entry: string): string {
+  const manifest = Bun.pathToFileURL(Bun.resolveSync(`${pkg}/package.json`, import.meta.dir));
 
-const pdfAsset = (entry: string) => normalizePath(Bun.fileURLToPath(new URL(entry, pdfPackage)));
+  return normalizePath(Bun.fileURLToPath(new URL(entry, manifest)));
+}
 
 const pdfAssets = ['cmaps', 'iccs', 'standard_fonts', 'wasm'].map((folder) => ({
-  src: pdfAsset(folder),
+  src: packaged('pdfjs-dist', folder),
   dest: `pdf-assets/${folder}`,
   rename: { stripBase: true } as const
 }));
@@ -35,18 +37,18 @@ const insideDocker = await Bun.file('/.dockerenv').exists();
 
 /** The shared client wherever it is built or tested. */
 export const client = defineConfig({
-  root: Bun.fileURLToPath(new URL('.', import.meta.url)),
-  publicDir: Bun.fileURLToPath(new URL('../ui/assets/logo', import.meta.url)),
+  root: here('.'),
+  publicDir: here('../ui/assets/logo'),
   // The shared client also runs in system webviews that can lag modern browsers.
   resolve: {
-    alias: [{ find: /^pdfjs-dist$/, replacement: pdfAsset('legacy/build/pdf.mjs') }]
+    alias: [{ find: /^pdfjs-dist$/, replacement: packaged('pdfjs-dist', 'legacy/build/pdf.mjs') }]
   },
   plugins: [
     tanstackRouter({
       target: 'react',
       quoteStyle: 'single',
-      routesDirectory: Bun.fileURLToPath(new URL('./src/routes', import.meta.url)),
-      generatedRouteTree: Bun.fileURLToPath(new URL('./src/routeTree.gen.ts', import.meta.url)),
+      routesDirectory: here('src/routes'),
+      generatedRouteTree: here('src/routeTree.gen.ts'),
       autoCodeSplitting: true
     }),
     react(),
@@ -54,9 +56,9 @@ export const client = defineConfig({
     viteStaticCopy({
       targets: [
         ...pdfAssets,
-        { src: pdfAsset('LICENSE'), dest: 'pdf-assets', rename: { stripBase: true } },
+        { src: packaged('pdfjs-dist', 'LICENSE'), dest: 'pdf-assets', rename: { stripBase: true } },
         {
-          src: normalizePath(Bun.fileURLToPath(new URL('LICENSE', reactPdfPackage))),
+          src: packaged('react-pdf', 'LICENSE'),
           dest: 'pdf-assets',
           rename: { stripBase: true, name: 'LICENSE_REACT_PDF' }
         }
