@@ -36,7 +36,7 @@ const pdfAssets = ['cmaps', 'iccs', 'standard_fonts', 'wasm'].map((folder) => ({
 const insideDocker = await Bun.file('/.dockerenv').exists();
 
 /** The shared client wherever it is built or tested. */
-export const client = defineConfig({
+export const sharedClient = defineConfig({
   root: here('.'),
   publicDir: here('../ui/assets/logo'),
   // The shared client also runs in system webviews that can lag modern browsers.
@@ -69,15 +69,16 @@ export const client = defineConfig({
 });
 
 /**
- * The Study app whose `vite.config.ts` lives at `config`: the shared client, talking to the
+ * The Study app whose `vite.config.ts` lives at `configUrl`: the shared client, talking to the
  * backend that the app's `backend.ts` exports, built into the app's `dist`. The app's own
- * `options` merge last. Its dev and preview servers forward RPC to `STUDY_SERVER_URL`.
+ * `options` merge last. Its dev and preview servers forward RPC to `STUDY_SERVER_URL`, read on
+ * each call because `bun dev` and the journeys set it to the server they start.
  */
-export function studyApp(config: string, options: UserConfig = {}): UserConfig {
-  const app = (path: string) => Bun.fileURLToPath(new URL(path, config));
+export function studyApp(configUrl: string, options: UserConfig = {}): UserConfig {
+  const app = (path: string) => Bun.fileURLToPath(new URL(path, configUrl));
   const proxy = studyRpcProxy(process.env.STUDY_SERVER_URL ?? 'http://127.0.0.1:5201');
 
-  const preset = mergeConfig(client, {
+  const preset = mergeConfig(sharedClient, {
     resolve: { alias: [{ find: 'study:backend', replacement: app('backend.ts') }] },
     server: {
       host: '0.0.0.0',

@@ -1,8 +1,8 @@
 import { mergeConfig } from 'vite-plus';
 
-import { client } from './vite.app.ts';
+import { sharedClient } from './vite.app.ts';
 
-export default mergeConfig(client, {
+export default mergeConfig(sharedClient, {
   test: {
     server: {
       deps: {
