@@ -6,10 +6,12 @@ import { DatabaseConnection } from './database-connection.service.ts';
 import { DatabaseService } from './database.service.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
+import { LocalSqlite, SqliteStrategy } from './sqlite-strategy.service.ts';
 
 @Module({
   providers: [
     OwnershipService,
+    { provide: SqliteStrategy, useClass: LocalSqlite },
     ChangeFeedService,
     DatabaseConnection,
     DatabaseService,

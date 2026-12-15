@@ -2,12 +2,14 @@ import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
+import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { ensurePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import type { SqliteConnection } from './sqlite-connection.ts';
+import { LocalSqliteProxy } from './sqlite-proxy.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite } from './sqlite-runtime.ts';
 
@@ -45,6 +47,21 @@ export class Db {
   private readonly sqlite: SqliteConnection;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
+  private readonly codecs = {
+    ...bunSQLiteCodecs,
+    integer: {
+      ...bunSQLiteCodecs.integer,
+      normalizeParam: (value: unknown) =>
+        value === generatedId ? this.ids.next(Date.now()) : value
+    },
+    'integer:boolean': {
+      ...bunSQLiteCodecs['integer:boolean'],
+      // Database returns integer columns as bigint, including boolean storage.
+      normalize: (value: unknown) => value === 1n || value === 1
+    },
+    // Binary columns read as the driver's plain bytes, matching their declared type.
+    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
+  };
   private transactionActive = false;
   private closed = false;
   private readonly root: QueryOrm;
@@ -55,21 +72,7 @@ export class Db {
     this.database = drizzle({
       client: sqlite,
       relations: databaseRelations,
-      codecs: {
-        ...bunSQLiteCodecs,
-        integer: {
-          ...bunSQLiteCodecs.integer,
-          normalizeParam: (value: unknown) =>
-            value === generatedId ? this.ids.next(Date.now()) : value
-        },
-        'integer:boolean': {
-          ...bunSQLiteCodecs['integer:boolean'],
-          // Database returns integer columns as bigint, including boolean storage.
-          normalize: (value: unknown) => value === 1n || value === 1
-        },
-        // Binary columns read as the driver's plain bytes, matching their declared type.
-        blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
-      }
+      codecs: this.codecs
     });
     observeIdentityInserts(this.database._.session.dialect, this.ids);
     this.root = guardTransaction(
@@ -77,6 +80,28 @@ export class Db {
       () => !this.transactionActive && !this.closed,
       'root database unavailable during transaction; use its transaction capability'
     );
+  }
+
+  /** Give async repositories exclusive use of a local connection with the same codecs. */
+  static async openAsync(path: string, purpose: 'library' | 'snapshot') {
+    const db = purpose === 'snapshot' ? await Db.openSnapshot(path) : await Db.open(path);
+
+    try {
+      if (purpose === 'library' && path !== ':memory:') await Db.validateSnapshot(path);
+
+      const orm = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
+        relations: databaseRelations,
+        codecs: db.codecs
+      });
+
+      observeIdentityInserts(orm._.session.dialect, db.ids);
+
+      return { orm, close: async () => db.close() };
+    } catch (error) {
+      db.close();
+
+      throw error;
+    }
   }
 
   static async open(path: string): Promise<Db> {
