@@ -1,156 +1,122 @@
 import { createClient } from '@tursodatabase/api';
-import { afterEach, expect, test } from 'vite-plus/test';
+import { expect, test } from 'vite-plus/test';
 
+import { tursoPlatform } from './turso-platform.stub.ts';
 import { TursoPlatform, TursoProvisioningStrategy } from './turso-provisioning.strategy.ts';
 
 const databaseName = 'study-alex';
 
 const hostname = 'study-alex-school.turso.io';
 
-const organizations = { organizations: [{ slug: 'school' }] };
+const organizations = { body: { organizations: [{ slug: 'school' }] } };
 
 const created = { Name: databaseName, Hostname: hostname, group: 'default' };
 
-const database = { database: { ...created, DbId: '0eb771dd-6910-11ee-8553-eaa7715aeaf2' } };
+const database = { ...created, DbId: '0eb771dd-6910-11ee-8553-eaa7715aeaf2' };
 
-const platform = '/v1/organizations';
+const missing = { status: 404, error: { error: 'database not found' } };
 
-const databases = platform + '/school/databases';
+type Platform = ReturnType<typeof tursoPlatform.start>;
 
-const target = databases + '/' + databaseName;
-
-const servers: Bun.Server<undefined>[] = [];
-
-afterEach(() => {
-  for (const server of servers.splice(0)) void server.stop(true);
-});
-
-/** Answers the client's requests in order from a local platform over real HTTP. */
-function platformApi(...responses: Response[]) {
-  const requests: { method: string; path: string; authorization: string | null; body: string }[] =
-    [];
-  const server = Bun.serve({
-    port: 0,
-    async fetch(request) {
-      requests.push({
-        method: request.method,
-        path: new URL(request.url).pathname,
-        authorization: request.headers.get('authorization'),
-        body: await request.text()
-      });
-
-      return responses.shift() ?? new Response('Unexpected request', { status: 418 });
-    }
-  });
-
-  servers.push(server);
-
+/** Provisions Alex's database against the stub platform over real HTTP. */
+function provision(platform: Platform, confirmedHostname?: string) {
   const local = new TursoPlatform();
 
-  local.client = (config) => createClient({ ...config, baseUrl: new URL('/v1/', server.url).href });
+  local.client = (config) =>
+    createClient({ ...config, baseUrl: new URL('/v1/', platform.url).href });
 
-  return {
-    requests,
-    paths: () => requests.map(({ path }) => path),
-    provision: (confirmedHostname?: string) =>
-      new TursoProvisioningStrategy(local).provision('platform-key', 'Alex', confirmedHostname)
-  };
+  return new TursoProvisioningStrategy(local).provision('platform-key', 'Alex', confirmedHostname);
 }
 
-const missing = () => Response.json({ error: 'database not found' }, { status: 404 });
+/** The routes the platform answered, in request order. */
+const calls = (platform: Platform) => platform.requests().map(({ route }) => route);
 
 test('creates a missing Study database and returns only database-scoped credentials', async () => {
-  const api = platformApi(
-    Response.json(organizations),
-    missing(),
-    Response.json({ database: created }),
-    Response.json({ jwt: 'database-only' })
-  );
+  await using platform = tursoPlatform
+    .start()
+    .once('organizations', organizations)
+    .once('lookup', missing)
+    .once('create', { body: { database: created } })
+    .once('token', { body: { jwt: 'database-only' } });
 
-  await expect(api.provision()).resolves.toStrictEqual({
+  await expect(provision(platform)).resolves.toStrictEqual({
     status: 'ready',
     hostname,
     url: 'turso://' + hostname,
     authToken: 'database-only'
   });
 
-  expect(api.requests.map(({ method, path }) => [method, path])).toStrictEqual([
-    ['GET', platform],
-    ['GET', target],
-    ['POST', databases],
-    ['POST', target + '/auth/tokens']
-  ]);
-  expect(JSON.parse(api.requests[2]!.body)).toEqual({
+  expect(calls(platform)).toStrictEqual(['organizations', 'lookup', 'create', 'token']);
+  expect(platform.requests('lookup')[0]!.params).toStrictEqual({
+    org: 'school',
+    name: databaseName
+  });
+  expect(platform.requests('create')[0]!.body).toStrictEqual({
     name: databaseName,
     group: 'default',
     use_tursodb: true
   });
 
-  for (const { authorization } of api.requests) expect(authorization).toBe('Bearer platform-key');
+  for (const { headers } of platform.requests())
+    expect(headers.get('authorization')).toBe('Bearer platform-key');
 });
 
 test('requires confirmation of the exact existing host before minting credentials', async () => {
-  const api = platformApi(Response.json(organizations), Response.json(database));
+  await using platform = tursoPlatform
+    .start()
+    .always('organizations', organizations)
+    .always('lookup', { body: { database } })
+    .once('token', { body: { jwt: 'existing' } });
 
-  await expect(api.provision()).resolves.toEqual({ status: 'confirmation_required', hostname });
-  expect(api.requests).toHaveLength(2);
-
-  const changed = platformApi(Response.json(organizations), Response.json(database));
-
-  await expect(changed.provision('different.turso.io')).resolves.toEqual({
+  await expect(provision(platform)).resolves.toEqual({ status: 'confirmation_required', hostname });
+  await expect(provision(platform, 'different.turso.io')).resolves.toEqual({
     status: 'confirmation_required',
     hostname
   });
-  expect(changed.requests).toHaveLength(2);
+  expect(platform.requests('token')).toHaveLength(0);
 
-  const confirmed = platformApi(
-    Response.json(organizations),
-    Response.json(database),
-    Response.json({ jwt: 'existing' })
-  );
-
-  await expect(confirmed.provision(hostname)).resolves.toMatchObject({
+  await expect(provision(platform, hostname)).resolves.toMatchObject({
     status: 'ready',
     authToken: 'existing'
   });
-  expect(confirmed.paths()).toEqual([platform, target, target + '/auth/tokens']);
+  expect(platform.requests('token')[0]!.params.name).toBe(databaseName);
 });
 
 test('rejects legacy and unidentified engines before minting credentials', async () => {
   for (const found of [created, { ...created, DbId: '0eb771dd-6906-11ee-8553-eaa7715aeaf2' }]) {
-    const api = platformApi(
-      Response.json(organizations),
-      Response.json({ database: found }),
-      Response.json({ jwt: 'must-not-be-issued' })
-    );
+    await using platform = tursoPlatform
+      .start()
+      .once('organizations', organizations)
+      .once('lookup', { body: { database: found } });
 
-    await expect(api.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
-    expect(api.paths()).toEqual([platform, target]);
+    await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+    expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
+    expect(platform.unexpected).toHaveLength(0);
   }
 });
 
 test('does not recreate a missing confirmed database or claim a concurrent creation', async () => {
-  const absent = platformApi(Response.json(organizations), missing());
+  await using platform = tursoPlatform
+    .start()
+    .always('organizations', organizations)
+    .always('lookup', missing)
+    .once('create', { status: 409, error: { error: 'database already exists' } });
 
-  await expect(absent.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
-  expect(absent.requests).toHaveLength(2);
-  const conflict = platformApi(
-    Response.json(organizations),
-    missing(),
-    Response.json({ error: 'database already exists' }, { status: 409 })
-  );
+  await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+  expect(platform.requests('create')).toHaveLength(0);
 
-  await expect(conflict.provision()).rejects.toMatchObject({ kind: 'config' });
-  expect(conflict.requests).toHaveLength(3);
+  await expect(provision(platform)).rejects.toMatchObject({ kind: 'config' });
+  expect(platform.requests('create')).toHaveLength(1);
+  expect(platform.requests('token')).toHaveLength(0);
 });
 
 test('refuses ambiguous organizations and untrusted database destinations', async () => {
-  const ambiguous = platformApi(
-    Response.json({ organizations: [{ slug: 'first' }, { slug: 'second' }] })
-  );
+  await using ambiguous = tursoPlatform
+    .start()
+    .once('organizations', { body: { organizations: [{ slug: 'first' }, { slug: 'second' }] } });
 
-  await expect(ambiguous.provision()).rejects.toMatchObject({ kind: 'config' });
-  expect(ambiguous.requests).toHaveLength(1);
+  await expect(provision(ambiguous)).rejects.toMatchObject({ kind: 'config' });
+  expect(calls(ambiguous)).toStrictEqual(['organizations']);
 
   for (const invalid of [
     { Hostname: 'example.org' },
@@ -158,40 +124,41 @@ test('refuses ambiguous organizations and untrusted database destinations', asyn
     { group: 'another' },
     { database_type: 'libsql' }
   ]) {
-    const api = platformApi(
-      Response.json(organizations),
-      Response.json({ database: { ...database.database, ...invalid } })
-    );
+    await using platform = tursoPlatform
+      .start()
+      .once('organizations', organizations)
+      .once('lookup', { body: { database: { ...database, ...invalid } } });
 
-    await expect(api.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
-    expect(api.requests).toHaveLength(2);
+    await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+    expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
   }
 });
 
 test('does not expose failed platform responses or interpret errors as missing databases', async () => {
-  const api = platformApi(
-    Response.json(organizations),
-    new Response('platform-key', { status: 503 })
-  );
+  await using platform = tursoPlatform
+    .start()
+    .once('organizations', organizations)
+    .once('lookup', new Response('platform-key', { status: 503 }));
 
-  await expect(api.provision()).rejects.toMatchObject({
+  await expect(provision(platform)).rejects.toMatchObject({
     kind: 'transient',
     message: expect.not.stringContaining('platform-key')
   });
-  expect(api.requests).toHaveLength(2);
+  expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
 });
 
 test('rejects malformed or echoed platform credentials', async () => {
-  for (const jwt of [undefined, '', 'platform-key']) {
-    const api = platformApi(
-      Response.json(organizations),
-      Response.json(database),
-      Response.json({ jwt })
-    );
+  await using platform = tursoPlatform
+    .start()
+    .always('organizations', organizations)
+    .always('lookup', { body: { database } })
+    .once('token', { body: {} }, { body: { jwt: '' } }, { body: { jwt: 'platform-key' } });
 
-    await expect(api.provision(hostname)).rejects.toMatchObject({
+  for (let attempt = 0; attempt < 3; attempt++)
+    await expect(provision(platform, hostname)).rejects.toMatchObject({
       kind: 'config',
       message: expect.not.stringContaining('platform-key')
     });
-  }
+
+  expect(platform.requests('token')).toHaveLength(3);
 });
