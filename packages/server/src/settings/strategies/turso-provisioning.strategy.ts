@@ -3,7 +3,10 @@ import { createClient } from '@tursodatabase/api';
 import type { TursoClientError, TursoConfig } from '@tursodatabase/api';
 import { z } from 'zod';
 
+import { tursoHostname } from '../dto/connect-turso.dto.ts';
+import { databaseNameSchema } from '../entities/app-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
+import type { ProvisioningRequest } from './database-provisioning.strategy.ts';
 import {
   DatabaseProvider,
   DatabaseProvisioningStrategy
@@ -21,7 +24,7 @@ const organization = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/) });
 
 const created = z.object({
   name: z.string(),
-  hostname: z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.turso\.io$/)
+  hostname: tursoHostname
 });
 
 // Turso CLI identifies the Turso engine by byte 5 of the database UUID.
@@ -32,6 +35,19 @@ const existing = created.extend({
 });
 
 const token = z.object({ jwt: z.string().regex(/^\S+$/) }).transform(({ jwt }) => jwt);
+
+function nameForTarget(target: ProvisioningRequest, organization: string) {
+  const suffix = `-${organization}.turso.io`;
+  const hostname = target.confirmedHostname;
+
+  if (!target.recoverLegacyName || !hostname?.endsWith(suffix)) return target.database;
+
+  // Old device records kept only the hostname. The platform's standard hostname
+  // includes the database name. The lookup must still confirm the exact host.
+  const previous = databaseNameSchema.safeParse(hostname.slice(0, -suffix.length));
+
+  return previous.success ? previous.data : target.database;
+}
 
 @DatabaseProvider('turso')
 @Injectable()
@@ -55,6 +71,7 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
     const { databases } = this.platform.client({ token: platformKey, org: slug });
 
     return {
+      name: (request: ProvisioningRequest) => nameForTarget(request, slug),
       lookup: (name: string) => databases.get(name),
       create: (name: string) => databases.create(name, { group: 'default', useTursoDb: true }),
       token: (name: string) => databases.createToken(name)

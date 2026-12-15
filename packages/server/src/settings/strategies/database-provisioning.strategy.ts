@@ -1,8 +1,14 @@
 import { DiscoveryService } from '@nestjs/core';
 import type { z } from 'zod';
 
-import { databaseNameFor } from '../entities/app-settings.entity.ts';
+import type { databaseNameSchema } from '../entities/app-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
+
+export interface ProvisioningRequest {
+  database: z.infer<typeof databaseNameSchema>;
+  confirmedHostname?: string;
+  recoverLegacyName?: boolean;
+}
 
 /** One provider database as the provider's schemas report it. */
 interface FoundDatabase {
@@ -12,6 +18,8 @@ interface FoundDatabase {
 
 /** Raw platform calls for one account; the strategy validates and classifies every answer. */
 export interface DatabasePlatform {
+  /** The database this account provisions for a request, recovering a legacy name when asked. */
+  name(request: ProvisioningRequest): ProvisioningRequest['database'];
   /** Rejects with a 404 failure when the database does not exist. */
   lookup(name: string): Promise<unknown>;
   create(name: string): Promise<unknown>;
@@ -48,12 +56,13 @@ export abstract class DatabaseProvisioningStrategy {
 
   protected abstract url(hostname: string): string;
 
-  async provision(platformKey: string, username: string, confirmedHostname?: string) {
+  async provision(platformKey: string, request: ProvisioningRequest) {
     if (!/^\S+$/.test(platformKey))
       throw featureErrors.invalidInput('Invalid database name or platform key');
 
-    const name = databaseNameFor(username);
+    const { confirmedHostname } = request;
     const platform = await this.connect(platformKey);
+    const name = platform.name(request);
     const found = await this.call(() => platform.lookup(name), { missing: true });
     const existing =
       found === undefined ? undefined : this.database(this.schemas.existing, found, name);
@@ -73,7 +82,13 @@ export abstract class DatabaseProvisioningStrategy {
     if (authToken === platformKey)
       throw featureErrors.invalidConfiguration('Unexpected database credentials');
 
-    return { status: 'ready', hostname, url: this.url(hostname), authToken } as const;
+    return {
+      status: 'ready',
+      database: name,
+      hostname,
+      url: this.url(hostname),
+      authToken
+    } as const;
   }
 
   protected parse<T>(schema: z.ZodType<T>, value: unknown): T {

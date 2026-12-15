@@ -20,6 +20,7 @@ class ExampleProvider extends DatabaseProvisioningStrategy {
 
   protected override async connect() {
     return {
+      name: () => 'study-alex' as const,
       lookup: () => Promise.reject(new Error('missing')),
       create: async () => ({ name: 'study-alex', hostname: 'new.example' }),
       token: async () => 'scoped'
@@ -62,8 +63,9 @@ async function serviceWith(...providers: (new () => object)[]) {
 test('provisions through the strategy registered for the requested provider', async () => {
   const { module, service } = await serviceWith(First);
 
-  await expect(service.provision('turso', 'key', 'alex')).resolves.toEqual({
+  await expect(service.provision('turso', 'key', { database: 'study-alex' })).resolves.toEqual({
     status: 'ready',
+    database: 'study-alex',
     hostname: 'new.example',
     url: 'https://new.example',
     authToken: 'scoped'
@@ -74,12 +76,12 @@ test('provisions through the strategy registered for the requested provider', as
 test('an unregistered provider is rejected as invalid input', async () => {
   const { module, service } = await serviceWith();
 
-  expect(() => service.provision('turso', 'key', 'alex')).toThrow(
+  expect(() => service.provision('turso', 'key', { database: 'study-alex' })).toThrow(
     expect.objectContaining({ kind: 'invalid_input' })
   );
-  expect(() => service.provision('unknown' as DatabaseProviderKind, 'key', 'alex')).toThrow(
-    expect.objectContaining({ kind: 'invalid_input' })
-  );
+  expect(() =>
+    service.provision('unknown' as DatabaseProviderKind, 'key', { database: 'study-alex' })
+  ).toThrow(expect.objectContaining({ kind: 'invalid_input' }));
   await module.close();
 });
 

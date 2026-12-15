@@ -1,6 +1,7 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
 
+import type { ConnectTurso } from './dto/connect-turso.dto.ts';
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
 import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
@@ -15,13 +16,27 @@ import type { ReviewSettings } from './entities/review-settings.entity.ts';
 import type { WorkspacePreferences } from './entities/workspace-preferences.entity.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsService } from './settings.service.ts';
+import { TursoSyncService } from './turso-sync.service.ts';
 
 @Contract('settings')
 export class SettingsController implements ContractImplementation<'settings'> {
   constructor(
     private readonly settings: SettingsService,
-    private readonly models: ModelSettingsService
+    private readonly models: ModelSettingsService,
+    private readonly turso: TursoSyncService
   ) {}
+
+  tursoStatus() {
+    return this.turso.status();
+  }
+
+  connectTurso(input: ConnectTurso) {
+    return this.turso.connect(input);
+  }
+
+  disconnectTurso() {
+    return this.turso.disconnect();
+  }
 
   voiceSettings() {
     return this.settings.voiceSettings();

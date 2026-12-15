@@ -9,6 +9,9 @@ import type {
 
 export type { LocalDatabase } from './sqlite-strategy.service.ts';
 
+// The browser worker shims Bun.file but has no native filesystem.
+const native = typeof Bun !== 'undefined' && typeof Bun.version === 'string';
+
 type Work<T> = (tx: LiveTransaction) => T | Promise<T>;
 
 export interface LiveTransaction {
@@ -33,16 +36,15 @@ export class LiveDatabase {
   static async openDevice(library: string, driver: SqliteStrategy): Promise<LiveDatabase> {
     const directory = library + '.device';
 
-    if (library !== ':memory:' && typeof Bun !== 'undefined') await privateDirectory(directory);
+    if (library !== ':memory:' && native) await privateDirectory(directory);
 
-    const path =
-      library === ':memory:'
-        ? library
-        : typeof Bun === 'undefined'
-          ? directory
-          : directory + '/state.db';
+    const path = library === ':memory:' ? library : !native ? directory : directory + '/state.db';
 
     return new LiveDatabase(path, await driver.open(path, 'device'));
+  }
+
+  get supportsSync(): boolean {
+    return this.replica.sync !== undefined;
   }
 
   sync(remote: Destination): Promise<boolean> {

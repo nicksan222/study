@@ -10,6 +10,7 @@ import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import { ObservabilityModule } from '../../src/core/observability/observability.module.ts';
 import { SettingsModule } from '../../src/settings/settings.module.ts';
 import { ApiKeyCatalogStrategy } from '../../src/settings/strategies/api-key-catalog.strategy.ts';
+import { TursoPlatform } from '../../src/settings/strategies/turso-provisioning.strategy.ts';
 import { DatabaseTestingModule } from './database-testing.module.ts';
 
 @Global()
@@ -22,6 +23,8 @@ class SettingsDependencies {}
 
 interface SettingsTestingOptions {
   readonly databasePath?: string;
+  readonly http?: HttpFetch;
+  readonly tursoPlatform?: Pick<TursoPlatform, 'client'>;
   readonly apiCatalog?: Pick<ApiKeyCatalogStrategy, 'catalogs'>;
   readonly chatCatalog?: Pick<ChatGptCatalog, 'models'>;
   readonly session?: Pick<ChatGptSession, 'accountKey'>;
@@ -37,6 +40,11 @@ export async function openSettingsModule(options: SettingsTestingOptions = {}) {
       SettingsModule
     ]
   });
+
+  if (options.http) builder.overrideProvider(HttpFetch).useValue(options.http);
+
+  if (options.tursoPlatform)
+    builder.overrideProvider(TursoPlatform).useValue(options.tursoPlatform);
 
   if (options.apiCatalog)
     builder.overrideProvider(ApiKeyCatalogStrategy).useValue(options.apiCatalog);

@@ -1,6 +1,7 @@
 import { createClient } from '@tursodatabase/api';
 import { expect, test } from 'vite-plus/test';
 
+import type { ProvisioningRequest } from './database-provisioning.strategy.ts';
 import { tursoPlatform } from './turso-platform.stub.ts';
 import { TursoPlatform, TursoProvisioningStrategy } from './turso-provisioning.strategy.ts';
 
@@ -19,13 +20,16 @@ const missing = { status: 404, error: { error: 'database not found' } };
 type Platform = ReturnType<typeof tursoPlatform.start>;
 
 /** Provisions Alex's database against the stub platform over real HTTP. */
-function provision(platform: Platform, confirmedHostname?: string) {
+function provision(platform: Platform, request: Partial<ProvisioningRequest> = {}) {
   const local = new TursoPlatform();
 
   local.client = (config) =>
     createClient({ ...config, baseUrl: new URL('/v1/', platform.url).href });
 
-  return new TursoProvisioningStrategy(local).provision('platform-key', 'Alex', confirmedHostname);
+  return new TursoProvisioningStrategy(local).provision('platform-key', {
+    database: databaseName,
+    ...request
+  });
 }
 
 /** The routes the platform answered, in request order. */
@@ -41,6 +45,7 @@ test('creates a missing Study database and returns only database-scoped credenti
 
   await expect(provision(platform)).resolves.toStrictEqual({
     status: 'ready',
+    database: databaseName,
     hostname,
     url: 'turso://' + hostname,
     authToken: 'database-only'
@@ -69,13 +74,13 @@ test('requires confirmation of the exact existing host before minting credential
     .once('token', { body: { jwt: 'existing' } });
 
   await expect(provision(platform)).resolves.toEqual({ status: 'confirmation_required', hostname });
-  await expect(provision(platform, 'different.turso.io')).resolves.toEqual({
+  await expect(provision(platform, { confirmedHostname: 'different.turso.io' })).resolves.toEqual({
     status: 'confirmation_required',
     hostname
   });
   expect(platform.requests('token')).toHaveLength(0);
 
-  await expect(provision(platform, hostname)).resolves.toMatchObject({
+  await expect(provision(platform, { confirmedHostname: hostname })).resolves.toMatchObject({
     status: 'ready',
     authToken: 'existing'
   });
@@ -89,7 +94,9 @@ test('rejects legacy and unidentified engines before minting credentials', async
       .once('organizations', organizations)
       .once('lookup', { body: { database: found } });
 
-    await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+    await expect(provision(platform, { confirmedHostname: hostname })).rejects.toMatchObject({
+      kind: 'config'
+    });
     expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
     expect(platform.unexpected).toHaveLength(0);
   }
@@ -102,12 +109,31 @@ test('does not recreate a missing confirmed database or claim a concurrent creat
     .always('lookup', missing)
     .once('create', { status: 409, error: { error: 'database already exists' } });
 
-  await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+  await expect(provision(platform, { confirmedHostname: hostname })).rejects.toMatchObject({
+    kind: 'config'
+  });
   expect(platform.requests('create')).toHaveLength(0);
 
   await expect(provision(platform)).rejects.toMatchObject({ kind: 'config' });
   expect(platform.requests('create')).toHaveLength(1);
   expect(platform.requests('token')).toHaveLength(0);
+});
+
+test('recovers the original name from a legacy pinned hostname', async () => {
+  await using platform = tursoPlatform
+    .start()
+    .once('organizations', organizations)
+    .once('lookup', { body: { database } })
+    .once('token', { body: { jwt: 'existing' } });
+
+  await expect(
+    provision(platform, {
+      database: 'study-robin',
+      confirmedHostname: hostname,
+      recoverLegacyName: true
+    })
+  ).resolves.toMatchObject({ status: 'ready', database: databaseName, hostname });
+  expect(platform.requests('lookup')[0]?.params.name).toBe(databaseName);
 });
 
 test('refuses ambiguous organizations and untrusted database destinations', async () => {
@@ -129,7 +155,9 @@ test('refuses ambiguous organizations and untrusted database destinations', asyn
       .once('organizations', organizations)
       .once('lookup', { body: { database: { ...database, ...invalid } } });
 
-    await expect(provision(platform, hostname)).rejects.toMatchObject({ kind: 'config' });
+    await expect(provision(platform, { confirmedHostname: hostname })).rejects.toMatchObject({
+      kind: 'config'
+    });
     expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
   }
 });
@@ -155,7 +183,7 @@ test('rejects malformed or echoed platform credentials', async () => {
     .once('token', { body: {} }, { body: { jwt: '' } }, { body: { jwt: 'platform-key' } });
 
   for (let attempt = 0; attempt < 3; attempt++)
-    await expect(provision(platform, hostname)).rejects.toMatchObject({
+    await expect(provision(platform, { confirmedHostname: hostname })).rejects.toMatchObject({
       kind: 'config',
       message: expect.not.stringContaining('platform-key')
     });

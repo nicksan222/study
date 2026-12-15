@@ -13,6 +13,7 @@ import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
 import type { Destination } from './sqlite-strategy.service.ts';
 
+export { ReplicaValidationError, SyncPausedError } from './sqlite-strategy.service.ts';
 export type { Transaction } from './database.types.ts';
 
 /** Domain writes and revisions commit together. Listeners only see committed changes. */
@@ -87,6 +88,10 @@ export class DatabaseService implements OnModuleInit {
 
   openDevice(): Promise<LiveDatabase> {
     return this.connection.openDevice();
+  }
+
+  get supportsSync(): boolean {
+    return this.connection.db.supportsSync;
   }
 
   async sync(remote: Destination): Promise<void> {

@@ -10,6 +10,7 @@ import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import { readSchema, verifySchema } from './replica-schema.ts';
 import type { Schema } from './replica-schema.ts';
+import { ReplicaValidationError } from './sqlite-strategy.service.ts';
 import { LocalSqlite } from './sqlite-strategy.service.ts';
 import type { Destination, LocalDatabase, SqliteStrategy } from './sqlite-strategy.service.ts';
 import { TursoSync, verifyPreferences } from './turso-sync.ts';
@@ -32,8 +33,6 @@ function tursoCodecs(ids: ReplicaIds) {
     }
   };
 }
-
-class ReplicaValidationError extends Error {}
 
 /** One schema cache per Nest application. Remote credentials belong to individual handles. */
 @Injectable()

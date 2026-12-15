@@ -1,10 +1,19 @@
 import { z } from 'zod';
 
+import { tursoHostname } from './dto/connect-turso.dto.ts';
+import { databaseNameSchema } from './entities/app-settings.entity.ts';
 import {
   modelCatalogSchema,
   modelSuggestionsSchema,
   modelUpdateSchema
 } from './entities/model-update.entity.ts';
+
+export const deviceSyncSchema = z.object({
+  hostname: tursoHostname,
+  database: databaseNameSchema.optional(),
+  restore: z.string().optional(),
+  authToken: z.string().min(1).optional()
+});
 
 export const catalogIdentitySchema = z.object({
   id: z.string(),

@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import { allDependencies, mutation, query } from '../api/protocol.ts';
+import {
+  connectTursoSchema,
+  tursoConnectionSchema,
+  tursoStatusSchema
+} from './dto/connect-turso.dto.ts';
 import { usageQuerySchema } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
@@ -32,6 +37,9 @@ const modelReads = { dependencies: ['settings', 'auth'], refresh: 'database' } a
 const writes = { changes: ['settings'] } as const;
 
 export const settingsContract = {
+  tursoStatus: query(empty, tursoStatusSchema, { dependencies: ['settings'], refresh: 'external' }),
+  connectTurso: mutation(connectTursoSchema, tursoConnectionSchema, { changes: 'external' }),
+  disconnectTurso: mutation(empty, saved, { changes: 'external' }),
   voiceSettings: query(empty, voiceSettingsSchema, reads),
   saveVoiceSettings: mutation(voiceSettingsPatchSchema, saved, writes),
   saveModelTier: mutation(saveModelTierSchema, saved, writes),

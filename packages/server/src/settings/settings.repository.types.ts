@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type {
   catalogIdentitiesSchema,
   catalogIdentitySchema,
+  deviceSyncSchema,
   catalogSnapshotSchema
 } from './settings.repository.schema.ts';
 
@@ -13,6 +14,8 @@ export type CatalogIdentity = z.infer<typeof catalogIdentitySchema>;
 
 /** The last catalog refresh, the offers it produced and the offers the user dismissed. */
 export type CatalogSnapshot = z.infer<typeof catalogSnapshotSchema>;
+
+export type DeviceSync = z.infer<typeof deviceSyncSchema>;
 
 export type PreferenceScope =
   | 'voice'

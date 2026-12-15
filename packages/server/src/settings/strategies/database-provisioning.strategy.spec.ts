@@ -2,7 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
 import { DatabaseProvisioningStrategy } from './database-provisioning.strategy.ts';
-import type { DatabasePlatform } from './database-provisioning.strategy.ts';
+import type { DatabasePlatform, ProvisioningRequest } from './database-provisioning.strategy.ts';
 
 class Rejected extends Error {
   constructor(readonly status?: number) {
@@ -26,6 +26,7 @@ class ExampleProvider extends DatabaseProvisioningStrategy {
 
   protected override async connect() {
     return {
+      name: (request: ProvisioningRequest) => request.database,
       lookup: () => Promise.reject(new Rejected(404)),
       create: async () => found('new.example'),
       token: async () => 'scoped',
@@ -45,12 +46,17 @@ class ExampleProvider extends DatabaseProvisioningStrategy {
 test('confirmation applies only to the exact database the user saw', async () => {
   const provider = new ExampleProvider({ lookup: async () => found('current.example') });
 
-  await expect(provider.provision('key', 'alex', 'old.example')).resolves.toEqual({
+  await expect(
+    provider.provision('key', { database: 'study-alex', confirmedHostname: 'old.example' })
+  ).resolves.toEqual({
     status: 'confirmation_required',
     hostname: 'current.example'
   });
-  await expect(provider.provision('key', 'alex', 'current.example')).resolves.toEqual({
+  await expect(
+    provider.provision('key', { database: 'study-alex', confirmedHostname: 'current.example' })
+  ).resolves.toEqual({
     status: 'ready',
+    database: 'study-alex',
     hostname: 'current.example',
     url: 'https://current.example',
     authToken: 'scoped'
@@ -60,11 +66,13 @@ test('confirmation applies only to the exact database the user saw', async () =>
 test('a missing database is created, but a missing confirmed database is never replaced', async () => {
   const provider = new ExampleProvider({});
 
-  await expect(provider.provision('key', 'alex')).resolves.toMatchObject({
+  await expect(provider.provision('key', { database: 'study-alex' })).resolves.toMatchObject({
     status: 'ready',
     hostname: 'new.example'
   });
-  await expect(provider.provision('key', 'alex', 'old.example')).rejects.toMatchObject({
+  await expect(
+    provider.provision('key', { database: 'study-alex', confirmedHostname: 'old.example' })
+  ).rejects.toMatchObject({
     kind: 'config'
   });
 });
@@ -79,7 +87,7 @@ test('platform failures are classified without exposing their text', async () =>
   ] as const) {
     const provider = new ExampleProvider({ create: () => Promise.reject(failure) });
 
-    await expect(provider.provision('key', 'alex')).rejects.toMatchObject({
+    await expect(provider.provision('key', { database: 'study-alex' })).rejects.toMatchObject({
       kind,
       message: expect.not.stringContaining('platform-key')
     });
@@ -94,12 +102,16 @@ test('only the requested database with scoped credentials is accepted', async ()
     { token: async () => 'key' },
     { token: async () => undefined }
   ]) {
-    await expect(new ExampleProvider(platform).provision('key', 'alex')).rejects.toMatchObject({
+    await expect(
+      new ExampleProvider(platform).provision('key', { database: 'study-alex' })
+    ).rejects.toMatchObject({
       kind: 'config'
     });
   }
 
-  await expect(new ExampleProvider({}).provision('a key', 'alex')).rejects.toMatchObject({
+  await expect(
+    new ExampleProvider({}).provision('a key', { database: 'study-alex' })
+  ).rejects.toMatchObject({
     kind: 'invalid_input'
   });
 });
