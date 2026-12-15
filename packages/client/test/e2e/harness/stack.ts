@@ -1,7 +1,6 @@
 import { Appearance, Language, defaultAppearancePreferences } from '@study/server/api';
 import type { AppSettings, StudyClient } from '@study/server/api';
 import { createTestResources, temporaryDirectory } from '@study/server/testing/support';
-import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
 import { preview } from 'vite-plus';
 
 import { createChatGptReleasePeer, publicCatalogFetch } from './chatgpt-releases.ts';
@@ -81,11 +80,13 @@ export async function openWebStack(options: StackOptions = {}) {
   const { client } = app;
 
   await configureJourney(client, options);
+  // Journeys run the desktop app's own build and configuration against their server.
+  process.env.STUDY_SERVER_URL = app.url;
   const web = await preview({
     configFile: Bun.fileURLToPath(
       new URL('../../../../../apps/desktop/vite.config.ts', import.meta.url)
     ),
-    preview: { host: '127.0.0.1', port: 0, strictPort: false, proxy: studyRpcProxy(app.url) }
+    preview: { port: 0 }
   });
 
   resources.manage(web);
