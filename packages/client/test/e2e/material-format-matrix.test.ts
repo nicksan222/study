@@ -149,6 +149,7 @@ test('Switch among fourteen material formats in one subject', async ({
   await page.reload();
   await verify('docx');
   await expectScreenshot('mixed-subject', {
+    reveal: links.get('docx')!,
     ready: async () => {
       await expect(sidebar.getByRole('link')).toHaveCount(formats.length);
       await expect(sidebar.getByText(copy.NotePending, { exact: true })).toHaveCount(0);

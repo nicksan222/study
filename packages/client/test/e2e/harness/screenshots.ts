@@ -30,6 +30,8 @@ export type ExpectScreenshot = (
     /** Hide only values derived from live external clocks after asserting them in readiness. */
     style?: string;
     center?: Locator;
+    /** Show the locator as a settled `nearest` reveal does, whatever its owner scroller did earlier. */
+    reveal?: Locator;
     /** Anchor the owner scroller at its end when zoom makes centering clamp ambiguously. */
     scrollToEnd?: Locator;
     ready: () => Promise<void>;
@@ -62,7 +64,7 @@ export function screenshotAssertions(
   const names = new Set<string>();
   const expectScreenshot: ExpectScreenshot = async (
     name,
-    { ready, timeoutMs = 30000, focus, center, scrollToEnd, style }
+    { ready, timeoutMs = 30000, focus, center, reveal, scrollToEnd, style }
   ) => {
     safeName(name);
 
@@ -207,6 +209,24 @@ export function screenshotAssertions(
           if (center) {
             await center.evaluate(
               (element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }),
+              undefined,
+              { timeout: remaining() }
+            );
+          }
+
+          if (reveal) {
+            await reveal.evaluate(
+              (element) => {
+                // A reveal that ran before layout settled can leave the scroller off by a pixel.
+                for (let owner = element.parentElement; owner; owner = owner.parentElement)
+                  if (owner.scrollHeight > owner.clientHeight) owner.scrollTop = 0;
+
+                element.scrollIntoView({
+                  block: 'nearest',
+                  inline: 'nearest',
+                  behavior: 'instant'
+                });
+              },
               undefined,
               { timeout: remaining() }
             );
