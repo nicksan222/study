@@ -12,6 +12,13 @@ export function studyRpcProxy(target: string): Record<string, ProxyOptions> {
 
           if (origin && sameOrigin(origin, incoming.headers.host)) request.removeHeader('origin');
         });
+        // A server that stops mid-stream must end the browser's response too, or the change
+        // stream waits on a dead connection instead of reconnecting.
+        proxy.on('proxyRes', (upstream, _incoming, response) => {
+          upstream.once('close', () => {
+            if (!upstream.complete) response.destroy();
+          });
+        });
       }
     }
   };

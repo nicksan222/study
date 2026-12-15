@@ -61,3 +61,39 @@ test('the dev proxy streams a committed change over HTTP', async ({ onTestFinish
     await web.close();
   }
 });
+
+test('the dev proxy ends a stream when the server drops it', async ({ expect }) => {
+  const sent = Promise.withResolvers<void>();
+  const upstream = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () =>
+      new Response(
+        new ReadableStream({
+          async pull(controller) {
+            controller.enqueue(new TextEncoder().encode(': open\n\n'));
+            await sent.promise;
+            controller.error(new Error('server stopped'));
+          }
+        }),
+        { headers: { 'content-type': 'text/event-stream' } }
+      )
+  });
+  const web = await createServer({
+    configFile: false,
+    server: { host: '127.0.0.1', port: 0, hmr: false, proxy: studyRpcProxy(upstream.url.href) }
+  });
+
+  try {
+    await web.listen();
+    const response = await fetch(`${listeningUrl(web)}/rpc/system/changes`);
+    const reader = response.body!.getReader();
+
+    await reader.read();
+    sent.resolve();
+    await expect(reader.read()).rejects.toThrow();
+  } finally {
+    await web.close();
+    await upstream.stop(true);
+  }
+});
