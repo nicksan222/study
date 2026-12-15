@@ -34,7 +34,7 @@ export class OwnershipService {
           ? listen({ unix: `\0study-database-${digest}`, socket })
           : listen({
               hostname: '127.0.0.1',
-              port: 1024 + (Number.parseInt(digest.slice(0, 8), 16) % 64512),
+              port: loopbackPort(digest),
               socket
             });
     } catch (cause) {
@@ -51,6 +51,19 @@ export class OwnershipService {
         }))
     };
   }
+}
+
+/**
+ * Registered ports only. Windows reserves Hyper-V and WinNAT exclusions inside the dynamic range
+ * (49152 and up), where binding fails with EACCES, and Windows and macOS draw ephemeral client
+ * ports from it, so a digest landing there could refuse an unowned database.
+ */
+const loopbackPorts = { first: 1024, end: 49152 } as const;
+
+export function loopbackPort(digest: string): number {
+  const span = loopbackPorts.end - loopbackPorts.first;
+
+  return loopbackPorts.first + (Number.parseInt(digest.slice(0, 8), 16) % span);
 }
 
 /** Path identity must survive replacing the database inode during restore. */
