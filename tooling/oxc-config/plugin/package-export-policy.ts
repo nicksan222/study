@@ -16,7 +16,8 @@ const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
     'testing/support',
     'theme-css'
   ],
-  client: [],
+  // Apps build the client with `./vite` and declare their server with `./backend`.
+  client: ['vite', 'backend'],
   tooling: ['development/rpc-proxy', 'testing/unit']
 };
 
@@ -85,6 +86,8 @@ function exportEntryIssues(
 
 function facetPrefix(path: string, key: string, fallback: string): string {
   if (path === 'tooling' && key === './testing/unit') return './testing/';
+
+  if (path === 'packages/client' && key === './vite') return './';
 
   if (path !== 'packages/server') return fallback;
 
