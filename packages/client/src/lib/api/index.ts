@@ -1,13 +1,7 @@
 import type { StudyError } from '@study/server/api';
 
 export { connectBackend } from './backend.ts';
-export {
-  client,
-  configureRpcTransport,
-  createServerLink,
-  currentTransport,
-  orpc
-} from './client.ts';
+export { client, connectServerLink, createServerLink, currentServerLink, orpc } from './client.ts';
 export type { ServerLink } from './client.ts';
 export { toStudyError } from './errors.ts';
 export {

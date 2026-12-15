@@ -5,7 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import type { ServerLink } from '#client/lib/api/index.ts';
 import { createTestQueryClient } from '#client/lib/api/testing.tsx';
 import type * as BackupQueriesModule from '#client/pages/settings/data/data-owner.queries.ts';
@@ -120,7 +120,7 @@ function client() {
     }
   };
 
-  configureRpcTransport(link);
+  connectServerLink(link);
 
   return createTestQueryClient();
 }

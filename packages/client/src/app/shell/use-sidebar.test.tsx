@@ -10,7 +10,7 @@ import { vi } from 'vite-plus/test';
 
 import type * as AppModule from '#client/app/app.tsx';
 import type * as StartModule from '#client/features/note-workspace/start.tsx';
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
@@ -221,7 +221,7 @@ type RenderContext = Pick<ClientTestContext, 'render' | 'screen' | 'rpcTestTrans
 async function renderApp({ render, screen, rpcTestTransport }: RenderContext) {
   const fixture = sidebarTransport({ rpcTestTransport });
 
-  configureRpcTransport(fixture.transport);
+  connectServerLink(fixture.transport);
   render(<App transport={fixture.transport} />);
 
   return screen.findByRole('button', { name: en.ToggleSidebar });

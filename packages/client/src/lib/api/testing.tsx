@@ -6,7 +6,7 @@ import { notifyManager } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
-import { client, configureRpcTransport, orpc } from './client.ts';
+import { client, connectServerLink, orpc } from './client.ts';
 import type { ServerLink } from './client.ts';
 import { ApiProvider, linkQueryClient } from './provider.tsx';
 import { createQueryClient, invalidateChange } from './query-client.ts';
@@ -135,7 +135,7 @@ export function rpcTestTransport(read: (tag: string, input: unknown) => Promise<
     queryClient,
     wrapper: Wrapper,
     /** Route module-level calls (outside a wrapper) through this fake. */
-    configure: () => configureRpcTransport(transport),
+    configure: () => connectServerLink(transport),
     /** Refetch every observed query and wait for the results. */
     notify: () => queryClient.invalidateQueries(),
     /** Queries some component still observes. */

@@ -1,7 +1,7 @@
 import { DynamicLink } from '@orpc/client';
 import { createStudyPortLink } from '@study/server/api';
 
-import { configureRpcTransport, createServerLink } from './client.ts';
+import { connectServerLink, createServerLink } from './client.ts';
 import type { ServerLink, ServerOrigin } from './client.ts';
 import { toStudyError } from './errors.ts';
 
@@ -28,5 +28,5 @@ export function worker(start: () => Worker | MessagePort): Backend {
 
 /** Route every client call to `backend`; the returned function disconnects it. */
 export function connectBackend(backend: Backend): () => void {
-  return configureRpcTransport(backend.link);
+  return connectServerLink(backend.link);
 }

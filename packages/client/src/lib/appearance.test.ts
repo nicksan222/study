@@ -2,7 +2,7 @@ import { defaultAppearancePreferences } from '@study/server/api';
 import { waitFor } from '@testing-library/react';
 import { vi, test } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 
 import { initializeAppearance } from './appearance';
@@ -28,7 +28,7 @@ test.beforeEach(() => {
     throw new Error(tag);
   });
 
-  configureRpcTransport(fixture.transport);
+  connectServerLink(fixture.transport);
 });
 
 let restore: (() => void) | undefined;

@@ -11,7 +11,7 @@ import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
 import { Providers } from '#client/app/providers.tsx';
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { rpcHandlersTransport } from '#client/lib/api/testing.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
@@ -81,7 +81,7 @@ for (const context of ['current', 'historical', 'materials'] as const)
     );
     const harness = rpcHandlersTransport(rpc);
 
-    configureRpcTransport(harness.transport);
+    connectServerLink(harness.transport);
     const props = {
       sourceId,
       exact: context === 'historical' ? { revision: 1n, snapshotId: base.snapshotId } : undefined,

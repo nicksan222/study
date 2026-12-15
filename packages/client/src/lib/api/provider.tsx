@@ -4,7 +4,7 @@ import type { Query } from '@tanstack/react-query';
 import { createContext, use, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { orpc, configureRpcTransport } from './client.ts';
+import { orpc, connectServerLink } from './client.ts';
 import type { ServerLink } from './client.ts';
 import { reads, queryClient as applicationQueryClient } from './query-client.ts';
 
@@ -140,7 +140,7 @@ export function ApiProvider({
   readonly queryClient?: QueryClient;
 }) {
   // Configured during render so the first queries of this tree already use the link.
-  if (transport) configureRpcTransport(transport);
+  if (transport) connectServerLink(transport);
 
   const [owned] = useState(() => queryClient ?? queryClientOf(transport) ?? applicationQueryClient);
   const status = useChangeStream(owned);

@@ -34,7 +34,7 @@ Reflect.set(globalThis, Symbol.for('study.api.link'), slot);
  * Route every call through `link`, such as a test fake or a link to another server; the returned
  * function restores the link that was active before.
  */
-export function configureRpcTransport(link: ServerLink): () => void {
+export function connectServerLink(link: ServerLink): () => void {
   const previous = slot.active;
 
   slot.active = link;
@@ -44,14 +44,15 @@ export function configureRpcTransport(link: ServerLink): () => void {
   };
 }
 
-export function currentTransport(): ServerLink {
+/** The link calls take right now; throws until a backend is connected. */
+export function currentServerLink(): ServerLink {
   if (!slot.active) throw new Error('No backend is connected; connect one before the first call.');
 
   return slot.active;
 }
 
 /** Typed contract client; calls go to the link configured when they start. */
-export const client: StudyClient = createORPCClient(new DynamicLink(() => currentTransport()));
+export const client: StudyClient = createORPCClient(new DynamicLink(() => currentServerLink()));
 
 /** TanStack Query options for every procedure, keyed by `[path, { type, input }]`. */
 export const orpc = createTanstackQueryUtils(client);

@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as Host from '#client/lib/host.ts';
 import type * as AiSettingsModule from '#client/pages/settings/ai/index.tsx';
@@ -123,7 +123,7 @@ function mount(
     throw new Error(tag);
   });
 
-  configureRpcTransport(fixture.transport);
+  connectServerLink(fixture.transport);
 
   return render(<Section />, { wrapper: fixture.wrapper });
 }

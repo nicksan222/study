@@ -21,7 +21,7 @@ import type { ReactNode } from 'react';
 import { test as baseTest, vi } from 'vite-plus/test';
 import type { TestAPI, TestContext } from 'vite-plus/test';
 
-import { configureRpcTransport } from '#client/lib/api/index.ts';
+import { connectServerLink } from '#client/lib/api/index.ts';
 import { createRpcScenario } from '#client/lib/api/testing.tsx';
 import type {
   RpcFixtureValues,
@@ -62,7 +62,7 @@ const testScenario = baseTest
   .extend('locale', 'english' as Locale)
   .extend('rpc', ({ task: _task }, { onCleanup }) => {
     const rpc = createRpcScenario();
-    const release = configureRpcTransport(rpc.transport);
+    const release = connectServerLink(rpc.transport);
 
     onCleanup(() => {
       try {
@@ -155,7 +155,7 @@ const withPage = withReact.extend('page', ({ rpc, locale, moduleMocks: _mocks },
       import('#client/app/router.ts')
     ]);
 
-    release = configureRpcTransport(rpc.transport);
+    release = connectServerLink(rpc.transport);
 
     return { Providers, createAppRouter };
   }

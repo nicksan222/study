@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { AssistantProvider } from '#client/features/assistant/index.ts';
-import { ApiProvider, currentTransport } from '#client/lib/api/index.ts';
+import { ApiProvider, currentServerLink } from '#client/lib/api/index.ts';
 import type { ServerLink } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 
@@ -36,7 +36,7 @@ export function Providers({
               <>
                 <SavedLanguage />
                 <BackupNotifications />
-                <ModelUpdateNotifications transport={transport ?? currentTransport()} />
+                <ModelUpdateNotifications transport={transport ?? currentServerLink()} />
                 <AssistantProvider>
                   <OnboardingProvider>{children}</OnboardingProvider>
                 </AssistantProvider>
