@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vite-plu
 import { spawnScopedProcess } from '../../../test/testing/support/process.ts';
 import { temporaryTestDirectory } from '../../../test/testing/support/resources.ts';
 import { StudyError } from '../../api/errors.ts';
-import { DatabaseLease, OwnershipService } from './ownership.service.ts';
+import { DatabaseLease, loopbackPort, OwnershipService } from './ownership.service.ts';
 
 let ownership: OwnershipService;
 
@@ -97,6 +97,15 @@ describe('OwnershipService', () => {
     await Promise.all([lease.release(), lease.release()]);
 
     expect(await failureKind(path)).toBe('acquired');
+  });
+
+  // 0000ec23 used to map to 61475, a port the Windows CI runner reserves.
+  test.each([
+    ['00000000', 1024],
+    ['0000ec23', 13347],
+    ['ffffffff', 25599]
+  ])('digest %s maps to a registered loopback port', (digest, port) => {
+    expect(loopbackPort(digest)).toBe(port);
   });
 
   test('a killed owner releases the database', async () => {
