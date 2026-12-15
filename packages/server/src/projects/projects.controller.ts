@@ -1,5 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import type {
   CreateProjectInput,
@@ -16,43 +17,43 @@ import { ProjectsService } from './projects.service.ts';
 export class ProjectsController implements ContractImplementation<'projects'> {
   constructor(private readonly projects: ProjectsService) {}
 
-  get({ id }: ProjectIdInput) {
+  get(@Input() { id }: ProjectIdInput) {
     return this.projects.get(id);
   }
 
-  find({ id }: ProjectIdInput) {
+  find(@Input() { id }: ProjectIdInput) {
     return this.projects.find(id);
   }
 
-  list(input: ProjectPageInput) {
+  list(@Input() input: ProjectPageInput) {
     return this.projects.list(input);
   }
 
-  create(input: CreateProjectInput) {
+  create(@Input() input: CreateProjectInput) {
     return this.projects.create(input);
   }
 
-  rename(input: RenameProjectInput) {
+  rename(@Input() input: RenameProjectInput) {
     return this.projects.rename(input);
   }
 
-  delete({ id }: ProjectIdInput) {
+  delete(@Input() { id }: ProjectIdInput) {
     return this.projects.delete(id);
   }
 
-  setIcon(input: SetProjectIconInput) {
+  setIcon(@Input() input: SetProjectIconInput) {
     return this.projects.setIcon(input);
   }
 
-  setExam(input: SetExamInput) {
+  setExam(@Input() input: SetExamInput) {
     return this.projects.setExam(input);
   }
 
-  addNote(input: ProjectNoteInput) {
+  addNote(@Input() input: ProjectNoteInput) {
     this.projects.addNote(input);
   }
 
-  removeNote(input: ProjectNoteInput) {
+  removeNote(@Input() input: ProjectNoteInput) {
     this.projects.removeNote(input);
   }
 }

@@ -1,83 +1,114 @@
-/** @file Validates imported WAV metadata, PCM format, payload length, and duration before recording ingestion. */
+/** @file Reads imported WAV recordings: metadata, PCM format, payload length and duration. */
+
+import { z } from 'zod';
 
 import * as featureErrors from '../errors.ts';
 
-export function validateRecordingImport(input: {
-  readonly requestId: string;
-  readonly name: string;
-  readonly bytes: Uint8Array;
-  readonly durationMs: number;
-}) {
-  const b = new Wave(input.bytes);
+const present = (limit: number) =>
+  z
+    .string()
+    .max(limit)
+    .refine((value) => value.trim().length > 0);
 
-  if (!validMetadata(input) || b.length < 46 || b.length > 44 + 16000 * 60 * 60 * 2)
-    throw featureErrors.invalidInput('invalid recording import');
+const metadataSchema = z.object({
+  requestId: present(256),
+  name: present(1024),
+  durationMs: z.int().min(0).max(3_600_000)
+});
 
-  if (!validWaveHeader(b) || !validPcmFormat(b) || !validPayload(b, input.durationMs))
-    throw featureErrors.invalidInput('invalid recording import');
-}
+const headerBytes = 44;
 
-class Wave {
+const bytesPerMs = 32;
+
+const maxBytes = headerBytes + 16_000 * 60 * 60 * 2;
+
+/**
+ * A mono 16 kHz 16-bit PCM WAV file with the canonical 44-byte header, the only audio the
+ * recorder writes.
+ */
+export class WaveRecording {
   private readonly view: DataView;
 
-  constructor(private readonly bytes: Uint8Array) {
+  private constructor(private readonly bytes: Uint8Array) {
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
 
-  get length(): number {
-    return this.bytes.byteLength;
+  /** Accepts an imported recording only if its metadata and audio agree with what the recorder writes. */
+  static import(input: {
+    readonly requestId: string;
+    readonly name: string;
+    readonly bytes: Uint8Array;
+    readonly durationMs: number;
+  }): WaveRecording {
+    const wave = new WaveRecording(input.bytes);
+
+    if (
+      !metadataSchema.safeParse(input).success ||
+      !wave.wellFormed() ||
+      wave.durationMs !== input.durationMs
+    )
+      throw featureErrors.invalidInput('invalid recording import');
+
+    return wave;
   }
 
-  ascii(start: number, end: number): string {
+  get durationMs(): number {
+    return Math.round(this.payloadLength / bytesPerMs);
+  }
+
+  private get payloadLength(): number {
+    return this.bytes.byteLength - headerBytes;
+  }
+
+  private wellFormed(): boolean {
+    const length = this.bytes.byteLength;
+
+    return (
+      length >= headerBytes + 2 &&
+      length <= maxBytes &&
+      this.riffHeader() &&
+      this.pcmFormat() &&
+      this.payload()
+    );
+  }
+
+  private riffHeader(): boolean {
+    return (
+      this.ascii(0, 4) === 'RIFF' &&
+      this.uint32(4) === this.bytes.byteLength - 8 &&
+      this.ascii(8, 16) === 'WAVEfmt ' &&
+      this.uint32(16) === 16
+    );
+  }
+
+  private pcmFormat(): boolean {
+    return (
+      this.uint16(20) === 1 &&
+      this.uint16(22) === 1 &&
+      this.uint32(24) === 16_000 &&
+      this.uint32(28) === 32_000 &&
+      this.uint16(32) === 2 &&
+      this.uint16(34) === 16
+    );
+  }
+
+  private payload(): boolean {
+    return (
+      this.ascii(36, 40) === 'data' &&
+      this.uint32(40) === this.payloadLength &&
+      this.payloadLength % 2 === 0
+    );
+  }
+
+  private ascii(start: number, end: number): string {
     return String.fromCharCode(...this.bytes.subarray(start, end));
   }
 
-  readUInt16LE(offset: number): number {
+  private uint16(offset: number): number {
     return this.view.getUint16(offset, true);
   }
 
-  readUInt32LE(offset: number): number {
+  private uint32(offset: number): number {
     return this.view.getUint32(offset, true);
   }
-}
-
-function validMetadata(input: { requestId: string; name: string; durationMs: number }) {
-  return (
-    input.requestId.trim().length > 0 &&
-    input.requestId.length <= 256 &&
-    input.name.trim().length > 0 &&
-    input.name.length <= 1024 &&
-    Number.isSafeInteger(input.durationMs) &&
-    input.durationMs >= 0 &&
-    input.durationMs <= 3600000
-  );
-}
-
-function validWaveHeader(b: Wave) {
-  return (
-    b.ascii(0, 4) === 'RIFF' &&
-    b.readUInt32LE(4) === b.length - 8 &&
-    b.ascii(8, 16) === 'WAVEfmt ' &&
-    b.readUInt32LE(16) === 16
-  );
-}
-
-function validPcmFormat(b: Wave) {
-  return (
-    b.readUInt16LE(20) === 1 &&
-    b.readUInt16LE(22) === 1 &&
-    b.readUInt32LE(24) === 16000 &&
-    b.readUInt32LE(28) === 32000 &&
-    b.readUInt16LE(32) === 2 &&
-    b.readUInt16LE(34) === 16
-  );
-}
-
-function validPayload(b: Wave, durationMs: number) {
-  return (
-    b.ascii(36, 40) === 'data' &&
-    b.readUInt32LE(40) === b.length - 44 &&
-    (b.length - 44) % 2 === 0 &&
-    Math.round((b.length - 44) / 32) === durationMs
-  );
 }

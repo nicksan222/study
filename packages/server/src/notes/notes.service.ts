@@ -114,7 +114,7 @@ import { NoteQuestionsService } from './metadata/note-questions.service.ts';
 import { NoteTitlesService } from './metadata/note-titles.service.ts';
 import { SectionTitlesService } from './metadata/section-titles.service.ts';
 import { NotesRepository } from './notes.repository.ts';
-import { noteDeleting, requireNote } from './notes.repository.ts';
+import { noteDeleting } from './notes.repository.ts';
 import type {
   NewNote,
   NoteMaterialLinks,
@@ -292,7 +292,7 @@ export class NotesService {
 
       if (result.created) this.fillMerge(tx, input.noteIds, result.id);
 
-      return requireNote(this.repository.find(tx, result.id));
+      return this.repository.requireNote(tx, result.id);
     });
   }
 
@@ -444,7 +444,7 @@ export class NotesService {
       if (initial && this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
         this.titles.scheduleAutomaticTitle(tx, note.id);
 
-      return requireNote(this.repository.find(tx, note.id));
+      return this.repository.requireNote(tx, note.id);
     });
   }
 
@@ -506,7 +506,7 @@ export class NotesService {
     const title = noteTitle(input.title);
 
     return this.database.transaction(changes, (tx) =>
-      requireNote(this.repository.rename(tx, input.id, title, this.clock.unixSeconds()))
+      this.repository.rename(tx, input.id, title, this.clock.unixSeconds())
     );
   }
 
@@ -536,7 +536,7 @@ export class NotesService {
   }
 
   get(input: NoteIdInput): Note {
-    return this.database.read((tx) => requireNote(this.repository.find(tx, input.id)));
+    return this.database.read((tx) => this.repository.requireNote(tx, input.id));
   }
 
   messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {

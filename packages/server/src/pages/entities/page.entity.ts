@@ -14,12 +14,13 @@ import {
   blockIdSchema,
   documentSchema
 } from '../../sources/entities/document.entity.ts';
+import { PageValidation } from './page.validation.ts';
 
 export const keySchema = z.string().min(1).max(200);
 
 export const pageTitleSchema = z.string().trim().min(1).max(200);
 
-export const authoredContentSchema = documentSchema.refine((d) => d.blocks.length > 0);
+export const authoredContentSchema = documentSchema.refine(PageValidation.hasBlocks);
 
 export const exactInputSchema = z.union([
   z.object({ kind: z.literal('page'), versionId: pageVersionIdSchema }),

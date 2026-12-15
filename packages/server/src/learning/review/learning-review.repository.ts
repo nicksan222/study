@@ -14,12 +14,8 @@ import type { ReviewedCard } from '../entities/flashcard.entity.ts';
 import type { LearningRating } from '../entities/learning.entity.ts';
 import type { MaterialProgress, StudySummary } from '../entities/study-progress.entity.ts';
 import * as featureErrors from '../errors.ts';
-import {
-  LearningRepository,
-  cursorPage,
-  invalid,
-  required
-} from '../quizzes/learning.repository.ts';
+import { LearningRepository, cursorPage, invalid } from '../quizzes/learning.repository.ts';
+import { learningRow } from '../support/learning-row.ts';
 import type { Eligibility } from './learning-review.repository.types.ts';
 
 const scheduleStates = { new: 0, learning: 1, review: 2, relearning: 3 } as const;
@@ -117,7 +113,7 @@ export class LearningReviewRepository {
       .onConflictDoUpdate({ target: s.material_card_schedules.card_id, set: values })
       .run();
 
-    const review = required(
+    const review = learningRow.of(
       tx.orm
         .insert(s.material_card_reviews)
         .values({

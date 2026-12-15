@@ -7,18 +7,25 @@ import * as featureErrors from '../errors.ts';
 
 export const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
 
-export function checkInput(bytes: Uint8Array, limit: number, signal?: AbortSignal): void {
-  checkAbort(signal);
+/** A bounded, cancellable read of source bytes: the abort signal a decoder honours and the size it accepts. */
+export class SourceRead {
+  constructor(private readonly signal?: AbortSignal) {}
 
-  if (!Number.isSafeInteger(limit) || limit <= 0 || bytes.byteLength > limit)
-    throw featureErrors.invalidInput('Source exceeds the reader size limit');
-}
+  /** Accepts `bytes` no larger than `limit` while the read is still live. */
+  accept(bytes: Uint8Array, limit: number): void {
+    this.proceed();
 
-export function checkAbort(signal?: AbortSignal): void {
-  if (signal?.aborted)
-    throw featureErrors.cancelled('Reading was cancelled', {
-      cause: signal.reason
-    });
+    if (!Number.isSafeInteger(limit) || limit <= 0 || bytes.byteLength > limit)
+      throw featureErrors.invalidInput('Source exceeds the reader size limit');
+  }
+
+  /** Stops the read once its signal is aborted, keeping the abort reason as the cause. */
+  proceed(): void {
+    if (this.signal?.aborted)
+      throw featureErrors.cancelled('Reading was cancelled', {
+        cause: this.signal.reason
+      });
+  }
 }
 
 type Meta = Document['meta'];

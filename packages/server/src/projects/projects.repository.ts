@@ -19,12 +19,6 @@ function project(value: typeof projects.$inferSelect): Project {
   };
 }
 
-function requireProject(value: Project | null): Project {
-  if (!value) throw featureErrors.notFound('Project not found');
-
-  return value;
-}
-
 /** Project rows; every method runs inside the caller's transaction. */
 @Injectable()
 export class ProjectsRepository {
@@ -35,7 +29,7 @@ export class ProjectsRepository {
   }
 
   require(tx: Transaction, id: ProjectId): Project {
-    return requireProject(this.find(tx, id));
+    return this.requireProject(this.find(tx, id));
   }
 
   findByName(tx: Transaction, name: string): Project | null {
@@ -86,7 +80,7 @@ export class ProjectsRepository {
       .returning()
       .get();
 
-    return requireProject(row ? project(row) : null);
+    return this.requireProject(row ? project(row) : null);
   }
 
   delete(tx: Transaction, id: ProjectId): boolean {
@@ -110,5 +104,11 @@ export class ProjectsRepository {
       .delete(project_notes)
       .where(and(eq(project_notes.project_id, projectId), eq(project_notes.note_id, noteId)))
       .run();
+  }
+
+  private requireProject(value: Project | null): Project {
+    if (!value) throw featureErrors.notFound('Project not found');
+
+    return value;
   }
 }

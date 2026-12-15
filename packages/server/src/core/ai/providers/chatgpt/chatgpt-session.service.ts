@@ -19,12 +19,18 @@ const tokensSchema = z.object({
 /** Resolves an issuer path regardless of a trailing slash on the configured issuer. */
 export const issuerUrl = (issuer: string, path: string) => `${issuer.replace(/\/$/, '')}${path}`;
 
-export function assertTokenResponse(status: number, message: string): void {
-  if (status < 200 || status >= 300)
-    throw new StudyError(
-      [400, 401, 403].includes(status) ? 'auth' : status === 429 ? 'rate_limited' : 'transient',
-      message
-    );
+/** The issuer token endpoint's HTTP status, shared by sign-in and refresh. */
+export class TokenEndpointStatus {
+  private constructor() {}
+
+  /** Throws `message` with the kind the status implies unless it is a success. */
+  static accept(status: number, message: string): void {
+    if (status < 200 || status >= 300)
+      throw new StudyError(
+        [400, 401, 403].includes(status) ? 'auth' : status === 429 ? 'rate_limited' : 'transient',
+        message
+      );
+  }
 }
 
 const sameSignIn = (a: ChatGptAccount, b: ChatGptAccount) =>
@@ -129,7 +135,7 @@ export class ChatGptSession implements ChatGptAccess {
         throw new StudyError('transient', 'ChatGPT token refresh failed', { cause });
       });
 
-    assertTokenResponse(response.status, 'ChatGPT token refresh failed');
+    TokenEndpointStatus.accept(response.status, 'ChatGPT token refresh failed');
 
     const bytes = await readBounded(response, 1024 * 1024);
     const tokens = tokensSchema.safeParse(safeJson(bytes));

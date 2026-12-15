@@ -25,7 +25,7 @@ import * as featureErrors from '../../errors.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService, transformInactive } from '../../pages.service.ts';
 import { PageTransformAgent } from '../agents/page-transform.agent.ts';
 import { canonicalPageTransformOutput } from '../decoders/page-transform-output.decoder.ts';
-import { validatePageTransform } from '../decoders/page-transform.decoder.ts';
+import { PageTransformCheck } from '../decoders/page-transform.decoder.ts';
 
 type GenerationRequested = OutboxEventOf<'PageGenerationRequested'>;
 
@@ -187,7 +187,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
         citations
       };
 
-      validatePageTransform(context, publication, request.editTargetVersionId);
+      new PageTransformCheck(context).accept(publication, request.editTargetVersionId);
 
       return publication;
     } catch (cause) {

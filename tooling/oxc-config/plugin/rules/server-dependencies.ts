@@ -54,6 +54,7 @@ const sharedCore = new Set([
   'core/database/impact-token',
   'core/database/page-by-id',
   'core/di/optional-provider',
+  'core/errors/expected-value',
   'core/observability/trace',
   'core/workflows/step-outcome',
   'core/workflows/workflow-records'

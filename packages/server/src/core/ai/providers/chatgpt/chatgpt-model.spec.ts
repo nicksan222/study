@@ -41,6 +41,7 @@ test('collects the response text, model identity and token counts from streamed 
     'medium',
     { token: async () => 'access', refused: () => {} },
     { modelFor: async () => undefined },
+    { require: () => {} },
     'https://api.example',
     async () =>
       new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {

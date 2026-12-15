@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { errorKindSchema } from '../../api/errors.ts';
 import { materialIdSchema, materialVersionIdSchema } from '../../api/ids.ts';
+import { MaterialHistoryValidation } from './material-history.validation.ts';
 
 const historyPolicySchema = z.object({ keepLatest: z.int().min(1).max(1000) });
 
@@ -18,7 +19,7 @@ export const historyOperationIdSchema = z.string().min(1).max(200);
 export const historyVersionIdsSchema = z
   .array(materialVersionIdSchema)
   .max(100)
-  .refine((ids) => new Set(ids).size === ids.length);
+  .refine(MaterialHistoryValidation.uniqueVersionIds);
 
 export const historyPreviewSchema = z.object({
   ...historyScopeSchema.shape,

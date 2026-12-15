@@ -45,6 +45,24 @@ async function pendingActivation(root: string): Promise<Journal | undefined> {
   await removeDatabase(join(root, 'restore.sqlite'));
 }
 
+/** The restore copy awaiting activation, checked against the journal that accepted it. */
+class StagedRestore {
+  constructor(
+    readonly path: string,
+    private readonly journal: Journal
+  ) {}
+
+  /** Throws unless the staged bytes and content still match what the restore accepted. */
+  async verify(): Promise<void> {
+    if (digest(await boundedRead(this.path, MAX_BACKUP_BYTES)) !== this.journal.sha256)
+      throw invalidBackup();
+
+    await withSnapshot(this.path, (snapshot) => {
+      if (snapshot.contentIdentity() !== this.journal.restored) throw invalidBackup();
+    });
+  }
+}
+
 /** The token of the last applied restore, which fences revisions across a crash. */
 export async function appliedRestoreGeneration(path: string): Promise<string | undefined> {
   if (path === ':memory:') return undefined;
@@ -67,12 +85,12 @@ export async function activatePendingRestore(path: string): Promise<void> {
 
   if (!journal) return;
 
-  const staged = join(root, 'restore.sqlite');
+  const staged = new StagedRestore(join(root, 'restore.sqlite'), journal);
   const recovery = join(root, 'recovery.sqlite');
   const record = (state: Journal['state']) => writeJournal(root, { ...journal, state });
   const abandon = async (state: Journal['state']) => {
     await record(state);
-    await removeDatabase(staged);
+    await removeDatabase(staged.path);
   };
 
   let current: Snapshot | undefined;
@@ -91,7 +109,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
 
     if (identity !== journal.target) return await abandon('target-changed');
 
-    await verifyStaged(staged, journal);
+    await staged.verify();
     await removeDatabase(recovery);
     await current.copy(recovery, MAX_BACKUP_BYTES);
     await restrict(recovery, 0o600);
@@ -100,7 +118,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
     current = undefined;
     await remove(path + '-wal');
     await remove(path + '-shm');
-    await rename(staged, path);
+    await rename(staged.path, path);
     await record('applied');
   } catch (cause) {
     if (!current) throw cause;
@@ -110,12 +128,4 @@ export async function activatePendingRestore(path: string): Promise<void> {
   } finally {
     current?.close();
   }
-}
-
-async function verifyStaged(staged: string, journal: Journal): Promise<void> {
-  if (digest(await boundedRead(staged, MAX_BACKUP_BYTES)) !== journal.sha256) throw invalidBackup();
-
-  await withSnapshot(staged, (snapshot) => {
-    if (snapshot.contentIdentity() !== journal.restored) throw invalidBackup();
-  });
 }

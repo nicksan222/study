@@ -24,12 +24,7 @@ import type { ReplySnapshotInput } from '../dto/reply-inputs.dto.ts';
 import { replyRequestSchema, replySnapshotSchema } from '../entities/reply.entity.ts';
 import type { ReplyRequest } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';
-import {
-  attachmentDocument,
-  retainReplySources,
-  assertReplySources,
-  assertSnapshotAttachments
-} from './reply-attachments.repository.ts';
+import { ReplyAttachmentsRepository } from './reply-attachments.repository.ts';
 import {
   replyTargetPredicate,
   matchesRequest,
@@ -40,6 +35,8 @@ import {
 /** Reply state and its request ownership inside the caller’s transaction. */
 @Injectable()
 export class ReplyStateRepository {
+  constructor(private readonly attachments: ReplyAttachmentsRepository) {}
+
   replyContext(tx: Transaction, requestId: string) {
     const row = tx.orm
       .select()
@@ -76,8 +73,8 @@ export class ReplyStateRepository {
     )
       throw featureErrors.invalidInput('reply request is stale');
 
-    assertReplySources(tx, result);
-    assertSnapshotAttachments(tx, result);
+    this.attachments.assertReplySources(tx, result);
+    this.attachments.assertSnapshotAttachments(tx, result);
 
     return result;
   }
@@ -190,7 +187,7 @@ export class ReplyStateRepository {
         .where(eq(source_processing.source_id, part.sourceId))
         .get();
 
-      const document = attachmentDocument(tx, state, part.sourceId);
+      const document = this.attachments.attachmentDocument(tx, state, part.sourceId);
 
       const message = messages.find((item) => item.messageId === part.messageId);
 
@@ -238,7 +235,7 @@ export class ReplyStateRepository {
       .where(eq(note_reply_requests.request_id, input.requestId))
       .run();
 
-    retainReplySources(tx, sealed);
+    this.attachments.retainReplySources(tx, sealed);
 
     return sealed;
   }

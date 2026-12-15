@@ -11,6 +11,7 @@ import { RewriteAgent } from './agents/rewrite.agent.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 import { NoteReplyGenerationService } from './note-reply-generation.service.ts';
 import { ReplyAttachmentsWakeService } from './reply-attachments-wake.service.ts';
+import { ReplyAttachmentsRepository } from './reply-attachments.repository.ts';
 import { ReplyCaptureRepository } from './reply-capture.repository.ts';
 import { ReplyPublicationRepository } from './reply-publication.repository.ts';
 import { ReplyStateRepository } from './reply-state.repository.ts';
@@ -27,6 +28,7 @@ import { ReplyStateRepository } from './reply-state.repository.ts';
   providers: [
     NoteRepliesService,
     NoteReplyGenerationService,
+    ReplyAttachmentsRepository,
     ReplyAttachmentsWakeService,
     ReplyCaptureRepository,
     ReplyPublicationRepository,

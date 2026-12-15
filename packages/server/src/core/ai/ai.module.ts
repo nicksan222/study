@@ -13,7 +13,7 @@ import { AgentRunner } from './agent-runner.service.ts';
 import { AI_CREDENTIALS, AI_PREFERENCES } from './ai.tokens.ts';
 import type { AiCredentials, AiPreferences } from './ai.tokens.ts';
 import { ContextPreparationService } from './context-preparation/context-preparation.service.ts';
-import { ModelPolicyService } from './model-policy.service.ts';
+import { ModelPolicyModule, ModelPolicyService } from './model-policy.service.ts';
 import { chatGptApiUrl } from './providers/chatgpt/chatgpt-fetch.ts';
 import { ChatGptLanguageModel } from './providers/chatgpt/chatgpt-model.ts';
 import { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
@@ -33,15 +33,21 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
   imports: [
     DiscoveryModule,
     ObservabilityModule,
+    ModelPolicyModule,
     AiModule.forRootAsync({
-      imports: [ChatGptModule],
+      imports: [ChatGptModule, ModelPolicyModule],
       modelNames: [...modelTiers],
-      inject: [ChatGptSession, HttpFetch, AI_PREFERENCES],
-      useFactory: (session: ChatGptSession, http: HttpFetch, preferences: AiPreferences) => ({
+      inject: [ChatGptSession, HttpFetch, AI_PREFERENCES, ModelPolicyService],
+      useFactory: (
+        session: ChatGptSession,
+        http: HttpFetch,
+        preferences: AiPreferences,
+        policy: ModelPolicyService
+      ) => ({
         models: Object.fromEntries(
           modelTiers.map((tier) => [
             tier,
-            new ChatGptLanguageModel(tier, session, preferences, chatGptApiUrl, http.fetch)
+            new ChatGptLanguageModel(tier, session, preferences, policy, chatGptApiUrl, http.fetch)
           ])
         ),
         defaults: { retry: false, timeout: false }
@@ -51,17 +57,18 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
   providers: [
     {
       provide: AGENT_INVOCATIONS,
-      inject: [AI_CREDENTIALS, HttpFetch, Clock, AI_PREFERENCES],
+      inject: [AI_CREDENTIALS, HttpFetch, Clock, AI_PREFERENCES, ModelPolicyService],
       useFactory: (
         credentials: AiCredentials,
         http: HttpFetch,
         clock: Clock,
-        preferences: AiPreferences
+        preferences: AiPreferences,
+        policy: ModelPolicyService
       ) => ({
         ...directInvocations,
         model: async ({ definition }: AgentInvocation) => {
           if (definition.tier) {
-            const selected = await tierKeyModel(definition.tier, preferences, http.fetch);
+            const selected = await tierKeyModel(definition.tier, preferences, http.fetch, policy);
 
             if (selected) return selected;
           }
@@ -75,7 +82,6 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AdmissionService,
     AgentRunner,
     ContextPreparationService,
-    ModelPolicyService,
     { provide: APP_GUARD, useClass: RequiresAccountGuard },
     CapturedSourcesTool,
     WebSearchTool
@@ -86,7 +92,7 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
     AgentRunner,
     CapturedSourcesTool,
     ContextPreparationService,
-    ModelPolicyService
+    ModelPolicyModule
   ]
 })
 export class AiCoreModule {}

@@ -9,7 +9,7 @@ import type { Document } from '../entities/document.entity.ts';
 import type { Inline } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { createBlock, plainBlock } from '../support/document.shared.ts';
-import { checkAbort, document, orStudyError } from './common.decoder.ts';
+import { document, orStudyError, SourceRead } from './common.decoder.ts';
 import { openZip, nextZipEntry, readZipXml } from './zip.decoder.ts';
 
 /** Archive part names are `/`-separated paths relative to the package root. */
@@ -35,6 +35,7 @@ const MAX_ENTRIES = 5000,
   MAX_EXPANDED = 32 * 1024 * 1024;
 
 async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<string, string>> {
+  const source = new SourceRead(signal);
   let zip: ZipFile | undefined;
 
   try {
@@ -44,7 +45,7 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       total = 0;
 
     for (;;) {
-      checkAbort(signal);
+      source.proceed();
       const entry = await nextZipEntry(zip);
 
       if (!entry) break;
@@ -385,7 +386,7 @@ export async function decodeOffice(
 ): Promise<Document> {
   const parts = await xmlParts(input.bytes, signal);
 
-  checkAbort(signal);
+  new SourceRead(signal).proceed();
 
   if (input.kind === 'document') {
     const blocks = readDocx(parts);

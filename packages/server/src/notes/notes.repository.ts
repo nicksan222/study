@@ -166,15 +166,15 @@ function citation(row: CitationRow): MessageCitation {
   };
 }
 
-export function requireNote(note: Note | null): Note {
-  if (!note) throw featureErrors.notFound('note not found');
-
-  return note;
-}
-
 /** Note, message, body, archive, selection and deletion rows; every method runs inside the caller's transaction. */
 @Injectable()
 export class NotesRepository {
+  private required(note: Note | null): Note {
+    if (!note) throw featureErrors.notFound('note not found');
+
+    return note;
+  }
+
   private present(row: NoteRow, projectIds: ProjectId[]): Note {
     return {
       projectIds,
@@ -193,6 +193,10 @@ export class NotesRepository {
     return row ? this.presentRow(tx, row) : null;
   }
 
+  requireNote(tx: Transaction, id: NoteId): Note {
+    return this.required(this.find(tx, id));
+  }
+
   mode(tx: Transaction, id: NoteId): NoteMode | null {
     return (
       tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ?? null
@@ -203,7 +207,7 @@ export class NotesRepository {
     if (this.mode(tx, id) !== NoteMode.Notebook)
       throw featureErrors.notFound('Notebook note not found');
 
-    return requireNote(this.find(tx, id));
+    return this.requireNote(tx, id);
   }
 
   assistantChild(tx: Transaction, id: NoteId): NoteId | null {
@@ -350,7 +354,7 @@ export class NotesRepository {
       .returning()
       .get();
 
-    return requireNote(row ? this.presentRow(tx, row) : null);
+    return this.required(row ? this.presentRow(tx, row) : null);
   }
 
   insert(
@@ -382,7 +386,7 @@ export class NotesRepository {
     return this.present(row, projectIds);
   }
 
-  rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note | null {
+  rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note {
     const row = tx.orm
       .update(notes)
       .set({
@@ -395,7 +399,7 @@ export class NotesRepository {
       .returning()
       .get();
 
-    return row ? this.presentRow(tx, row) : null;
+    return this.required(row ? this.presentRow(tx, row) : null);
   }
 
   touch(tx: Transaction, id: NoteId, timestamp: bigint): void {

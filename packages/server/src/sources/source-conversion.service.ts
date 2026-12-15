@@ -9,7 +9,7 @@ import { PdfTextConversionAgent } from './agents/pdf-text-conversion.agent.ts';
 import { TextConversionAgent } from './agents/text-conversion.agent.ts';
 import { VisionTranscriptionAgent } from './agents/vision-transcription.agent.ts';
 import { decoderPath } from './decoders/capability.decoder.ts';
-import { checkInput, DEFAULT_MAX_BYTES } from './decoders/common.decoder.ts';
+import { DEFAULT_MAX_BYTES, SourceRead } from './decoders/common.decoder.ts';
 import { decodePdf } from './decoders/pdf.decoder.ts';
 import { decodeText } from './decoders/text.decoder.ts';
 import { visionDocument } from './decoders/vision.decoder.ts';
@@ -104,7 +104,7 @@ export class SourceConversionService {
       );
     }
 
-    checkInput(input.bytes, DEFAULT_MAX_BYTES);
+    new SourceRead().accept(input.bytes, DEFAULT_MAX_BYTES);
     const pageCount = await decodePdf(input.bytes).catch((cause: unknown) => {
       throw featureErrors.invalidInput('Cannot read PDF', { cause });
     });
@@ -129,7 +129,7 @@ export class SourceConversionService {
     image: { bytes: Uint8Array; mime: string },
     context: ConversionContext
   ): Promise<Document> {
-    checkInput(image.bytes, DEFAULT_MAX_BYTES);
+    new SourceRead().accept(image.bytes, DEFAULT_MAX_BYTES);
 
     const transcription = await context.generate(VisionTranscriptionAgent, {
       prompt: 'Transcribe all 1 page(s) in order.',

@@ -5,7 +5,7 @@ import type {
 } from '../../../settings/entities/llm-settings.entity.ts';
 import type { Fetch } from '../../http/http-fetch.service.ts';
 import type { AiCredentials, AiPreferences } from '../ai.tokens.ts';
-import { requireAllowedAiModel } from '../model-policy.ts';
+import type { ModelPolicyService } from '../model-policy.service.ts';
 import { huggingFaceProvider } from './huggingface/huggingface.ts';
 import { openrouterProvider } from './openrouter/openrouter.ts';
 
@@ -19,12 +19,17 @@ const keyEndpoints: Record<InferenceKeyProvider, string> = {
   alibaba: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
 };
 
-export async function tierKeyModel(tier: ModelTier, preferences: AiPreferences, request: Fetch) {
+export async function tierKeyModel(
+  tier: ModelTier,
+  preferences: AiPreferences,
+  request: Fetch,
+  policy: Pick<ModelPolicyService, 'require'>
+) {
   const selected = preferences.selectedKey(tier);
 
   if (!selected) return undefined;
 
-  requireAllowedAiModel(selected.model);
+  policy.require(selected.model);
   const { createOpenAI } = await import('@ai-sdk/openai');
   const authorizedFetch: Fetch = (input, init) => {
     const current = preferences.selectedKey(tier);

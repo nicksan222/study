@@ -33,6 +33,9 @@ test.each(['groq', 'nvidia', 'alibaba'])(
     await expect(client.auth.saveApiKey({ provider, apiKey: ' ' })).rejects.toMatchObject({
       kind: 'invalid_input'
     });
+    await expect(
+      client.auth.saveApiKey({ provider: 'unknown', apiKey: 'secret' })
+    ).rejects.toMatchObject({ kind: 'invalid_input', message: 'Unknown AI provider' });
     await client.auth.saveApiKey({ provider, apiKey: 'secret' });
     const providers = await client.auth.providers({});
 

@@ -13,7 +13,7 @@ import type { StepOutcome } from '#core/workflows/workflow-engine.module';
 
 import { SettingsService } from '../../../settings/settings.service.ts';
 import { decoderPath, fetchedPageKind } from '../../decoders/capability.decoder.ts';
-import { checkInput, DEFAULT_MAX_BYTES, orStudyError } from '../../decoders/common.decoder.ts';
+import { DEFAULT_MAX_BYTES, orStudyError, SourceRead } from '../../decoders/common.decoder.ts';
 import { fetchLink } from '../../decoders/link.decoder.ts';
 import { decodeText } from '../../decoders/text.decoder.ts';
 import type { Document } from '../../entities/document.entity.ts';
@@ -190,7 +190,7 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
 
     try {
       if (path === 'html') {
-        checkInput(input.bytes, DEFAULT_MAX_BYTES);
+        new SourceRead().accept(input.bytes, DEFAULT_MAX_BYTES);
 
         const { decodeHtml } = await import('../../decoders/html.decoder.ts');
 
@@ -198,13 +198,13 @@ export class SourceIngestionWorkflow implements WorkflowRunner<OutboxInput, stri
       }
 
       if (path === 'text') {
-        checkInput(input.bytes, DEFAULT_MAX_BYTES);
+        new SourceRead().accept(input.bytes, DEFAULT_MAX_BYTES);
 
         return decodeText(input);
       }
 
       if (path === 'office') {
-        checkInput(input.bytes, DEFAULT_MAX_BYTES, signal);
+        new SourceRead(signal).accept(input.bytes, DEFAULT_MAX_BYTES);
 
         if (input.kind === 'spreadsheet') {
           const { decodeSpreadsheet } = await import('../../decoders/spreadsheet.decoder.ts');

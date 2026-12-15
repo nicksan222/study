@@ -5,7 +5,6 @@ import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 
 import type { ProjectId } from '../api/ids.ts';
-import { createProjectInputSchema, setExamInputSchema } from './dto/project-inputs.dto.ts';
 import type {
   CreateProjectInput,
   ProjectNoteInput,
@@ -19,15 +18,6 @@ import * as featureErrors from './errors.ts';
 import { ProjectsRepository } from './projects.repository.ts';
 
 const changes = ['projects'] as const;
-
-function nameOf(value: string): string {
-  const parsed = createProjectInputSchema.shape.name.safeParse(value);
-
-  if (!parsed.success || !parsed.data || [...parsed.data].length > 100)
-    throw featureErrors.invalidInput('invalid project name');
-
-  return parsed.data;
-}
 
 @Injectable()
 export class ProjectsService {
@@ -50,18 +40,14 @@ export class ProjectsService {
     return this.database.read((tx) => this.repository.list(tx, input));
   }
 
-  create(input: CreateProjectInput): Project {
-    const name = nameOf(input.name);
-
+  create({ name }: CreateProjectInput): Project {
     return this.database.transaction(changes, (tx) =>
       this.repository.create(tx, name, this.clock.unixSeconds())
     );
   }
 
   /** The oldest project with this name, created when there is none. */
-  ensure(input: CreateProjectInput): Project {
-    const name = nameOf(input.name);
-
+  ensure({ name }: CreateProjectInput): Project {
     return this.database.transaction(
       changes,
       (tx) =>
@@ -70,21 +56,15 @@ export class ProjectsService {
     );
   }
 
-  rename(input: RenameProjectInput): Project {
-    const name = nameOf(input.name);
-
+  rename({ id, name }: RenameProjectInput): Project {
     return this.database.transaction(changes, (tx) =>
-      this.repository.update(tx, input.id, { name }, this.clock.unixSeconds())
+      this.repository.update(tx, id, { name }, this.clock.unixSeconds())
     );
   }
 
-  setExam(input: SetExamInput): Project {
-    const day = setExamInputSchema.shape.examOn.safeParse(input.examOn);
-
-    if (!day.success) throw featureErrors.invalidInput('invalid exam date');
-
+  setExam({ id, examOn }: SetExamInput): Project {
     return this.database.transaction(changes, (tx) =>
-      this.repository.update(tx, input.id, { exam_on: day.data }, this.clock.unixSeconds())
+      this.repository.update(tx, id, { exam_on: examOn }, this.clock.unixSeconds())
     );
   }
 

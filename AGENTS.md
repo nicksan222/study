@@ -16,7 +16,10 @@ through Drizzle.
 3. **The database is the truth and the bus is a hint.** Commit domain changes, dependency
    revisions and outbox intent in the same synchronous transaction. Publish hints after commit.
 4. **Keep contracts typed.** Use branded IDs at boundaries, validate workflow payloads
-   and operation inputs, and classify failures by kind.
+   and operation inputs, and classify failures by kind. Request input is validated once:
+   the contract schema and its `*.validation.ts` class, then Nest pipes in
+   `<feature>/pipes` passed to `@Input(...)`, then rules needing stored state in the
+   service transaction. Services read contract input as typed.
 5. **Log Rust with `tracing`.** Native libraries return typed errors. TypeScript domain
    failures use `StudyError` and `ErrorKind` from `@study/server/api`.
 6. **All user-visible text comes from `@study/localization`**, in English and Italian.

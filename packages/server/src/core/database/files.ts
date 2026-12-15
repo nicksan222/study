@@ -15,14 +15,21 @@ async function isSymbolicLink(path: string): Promise<boolean> {
   return posix && (await $`test -L ${path}`.nothrow().quiet()).exitCode === 0;
 }
 
-/** Creates the file when missing and restricts it to its owner; a symbolic link is refused. */
-export async function ensurePrivateFile(path: string, initial: BunFile): Promise<void> {
-  if (await isSymbolicLink(path)) throw new Error('Database path must not be a symbolic link');
+/** A regular database file readable and writable only by its owner. */
+export class PrivateFile {
+  private constructor(readonly path: string) {}
 
-  if (!(await Bun.file(path).exists()))
-    await publishPrivateFile(path, (await initial.exists()) ? initial : '', '-n');
+  /** Creates the file when missing and restricts it to its owner; a symbolic link is refused. */
+  static async prepare(path: string, initial: BunFile): Promise<PrivateFile> {
+    if (await isSymbolicLink(path)) throw new Error('Database path must not be a symbolic link');
 
-  await restrictToOwner(path);
+    if (!(await Bun.file(path).exists()))
+      await publishPrivateFile(path, (await initial.exists()) ? initial : '', '-n');
+
+    await restrictToOwner(path);
+
+    return new PrivateFile(path);
+  }
 }
 
 /** Writes an owner-only file beside the target, then renames over it. */

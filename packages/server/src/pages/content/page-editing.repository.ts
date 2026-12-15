@@ -10,13 +10,8 @@ import { and, desc, eq } from '#core/database/index';
 import type { PageId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
 import type { Page, PageVersion } from '../entities/page.entity.ts';
-import {
-  required,
-  invalid,
-  pageReads,
-  pageEvidence,
-  pageRevisions
-} from './page-content.repository.ts';
+import { pageResource } from '../support/page-resource.ts';
+import { invalid, pageReads, pageEvidence, pageRevisions } from './page-content.repository.ts';
 import type { StoreContext } from './page-content.repository.types.ts';
 import type { GeneratedMetadata } from './page-editing.repository.types.ts';
 
@@ -178,7 +173,7 @@ export function pageEditing(ctx: StoreContext) {
 
     const expected = version(v.expectedVersionId),
       source = version(sourceId),
-      current = required(head(v.pageId));
+      current = pageResource.of(head(v.pageId));
 
     if (
       expected.pageId !== v.pageId ||
@@ -246,7 +241,7 @@ export function pageEditing(ctx: StoreContext) {
   }
 
   function copySource(v: z.infer<typeof r.sourceCopySchema>) {
-    required(
+    pageResource.of(
       orm
         .select()
         .from(s.source_extraction_revisions)
@@ -286,7 +281,7 @@ export function pageEditing(ctx: StoreContext) {
 
   function projectMembership(v: z.infer<typeof r.projectLinkSchema>) {
     aggregate(v.pageId);
-    required(orm.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get());
+    pageResource.of(orm.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get());
 
     return { project_id: v.projectId, page_id: v.pageId };
   }
@@ -388,7 +383,7 @@ export function pageGeneration(ctx: StoreContext) {
     if (replay) return replay;
 
     const base = version(v.expectedVersionId),
-      current = required(head(v.pageId));
+      current = pageResource.of(head(v.pageId));
 
     if (base.pageId !== v.pageId || base.status !== 'published')
       invalid('Generation target requires published exact base');
@@ -452,7 +447,7 @@ export function pageGeneration(ctx: StoreContext) {
 
       return {
         pageId: existing.page_id,
-        version: reads.version(required(existing.result_version_id)),
+        version: reads.version(pageResource.of(existing.result_version_id)),
         replayed: true
       };
     }
@@ -469,7 +464,7 @@ export function pageGeneration(ctx: StoreContext) {
       },
       v
     );
-    const published = required(result.version);
+    const published = pageResource.of(result.version);
 
     orm
       .insert(s.page_generation_requests)

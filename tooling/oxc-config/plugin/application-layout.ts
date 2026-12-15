@@ -14,7 +14,7 @@ const sharedApi = new RegExp(`^api/(?:ai/)?${kebab}$`);
 const featureContract = new RegExp(`^(?:${kebab}/)*(${kebab})/\\1\\.contract$`);
 
 const featureApiModel = new RegExp(
-  `^(?:${kebab}/)+(?:dto/${kebab}\\.dto|entities/${kebab}\\.entity|support/${kebab}\\.shared)$`
+  `^(?:${kebab}/)+(?:dto/${kebab}\\.(?:dto|validation)|entities/${kebab}\\.(?:entity|validation)|support/${kebab}\\.shared)$`
 );
 
 /** Whether a path inside server/src belongs to the browser-compatible contract graph. */
@@ -34,6 +34,23 @@ export function pathBelow(filename: string, marker: string): string | null {
   const index = normalized.lastIndexOf(marker);
 
   return index < 0 ? null : normalized.slice(index + marker.length);
+}
+
+/** Server source a validation rule inspects: below server/src, outside the API and tests. */
+export function serverSource(filename: string): string | null {
+  const path = pathBelow(filename, '/packages/server/src/');
+
+  if (path === null || publicServerApi(path) || /^(?:api|testing)\//.test(path)) return null;
+
+  return /\.(?:spec|test)\.ts$/.test(path) ? null : path;
+}
+
+/** `sign-in-callback` as `SignInCallback`. */
+export function pascalCase(name: string): string {
+  return name
+    .split('-')
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join('');
 }
 
 /** Resolves a relative specifier against a slash-separated file path without touching disk. */

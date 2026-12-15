@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { validateRecordingImport } from './recording.decoder.ts';
+import { WaveRecording } from './recording.decoder.ts';
 
 function wav() {
   const bytes = new Uint8Array(44 + 32);
@@ -27,23 +27,21 @@ const metadata = { requestId: 'recording-1', name: 'voice.wav', durationMs: 1 };
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
-describe('validateRecordingImport', () => {
+describe('WaveRecording.import', () => {
   test('accepts mono 16 kHz PCM in a bounded view of a larger buffer', () => {
     const padded = new Uint8Array(80);
 
     padded.set(wav(), 2);
 
     expect(() =>
-      validateRecordingImport({ ...metadata, bytes: padded.subarray(2, 78) })
+      WaveRecording.import({ ...metadata, bytes: padded.subarray(2, 78) })
     ).not.toThrow();
   });
 
   test.each([{ requestId: ' ' }, { name: '' }, { durationMs: 1.5 }, { durationMs: 2 }])(
     'rejects invalid metadata %j',
     (update) => {
-      expect(() => validateRecordingImport({ ...metadata, ...update, bytes: wav() })).toThrow(
-        invalid
-      );
+      expect(() => WaveRecording.import({ ...metadata, ...update, bytes: wav() })).toThrow(invalid);
     }
   );
 
@@ -54,12 +52,12 @@ describe('validateRecordingImport', () => {
 
       bytes[offset] ^= 0xff;
 
-      expect(() => validateRecordingImport({ ...metadata, bytes })).toThrow(invalid);
+      expect(() => WaveRecording.import({ ...metadata, bytes })).toThrow(invalid);
     }
   );
 
   test('classifies a truncated header as invalid input', () => {
-    expect(() => validateRecordingImport({ ...metadata, bytes: wav().subarray(0, 31) })).toThrow(
+    expect(() => WaveRecording.import({ ...metadata, bytes: wav().subarray(0, 31) })).toThrow(
       invalid
     );
   });

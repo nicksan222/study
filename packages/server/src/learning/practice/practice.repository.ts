@@ -16,7 +16,8 @@ import type { ContentInput } from '../../api/inputs.ts';
 import type { AnswerQuestionInput } from '../dto/quiz-inputs.dto.ts';
 import type { Practice, PracticeSlot } from '../entities/practice.entity.ts';
 import type { QuizAttempt, QuizAttemptInProgress } from '../entities/quiz-attempt.entity.ts';
-import { LearningRepository, invalid, required } from '../quizzes/learning.repository.ts';
+import { LearningRepository, invalid } from '../quizzes/learning.repository.ts';
+import { learningRow } from '../support/learning-row.ts';
 import type { QuestionRow, SlotRow, PracticeAnswer } from './practice.repository.types.ts';
 
 const storedInputsSchema = z.array(contentInputSchema);
@@ -293,7 +294,7 @@ export class PracticeRepository {
       .where(eq(s.learning_practice_inputs.slot_id, row.id))
       .run();
 
-    const last = required(
+    const last = learningRow.of(
       tx.orm
         .select()
         .from(s.learning_practice_slots)
@@ -390,7 +391,7 @@ export class PracticeRepository {
         .where(eq(s.learning_practice_slots.id, row.id))
         .run();
 
-    const updated = required(
+    const updated = learningRow.of(
       tx.orm
         .update(s.learning_practice_slots)
         .set({ generation_attempt: row.generation_attempt + 1n, failure_kind: null })
@@ -450,7 +451,7 @@ export class PracticeRepository {
       intent.questionSpec.kind !== row.kind ||
       intent.inputs.length !== captured.length ||
       intent.inputs.some(
-        (input, i) => contentInputKey(input) !== contentInputKey(required(captured[i]))
+        (input, i) => contentInputKey(input) !== contentInputKey(learningRow.of(captured[i]))
       )
     )
       invalid('invalid practice generation intent');

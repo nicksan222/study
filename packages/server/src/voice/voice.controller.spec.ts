@@ -34,7 +34,7 @@ describe('VoiceController', () => {
         })
     });
     const controller = fixture.module.get(VoiceController);
-    const installing = controller.install({}, { signal: request.signal });
+    const installing = controller.install({}, request.signal);
 
     expectTypeOf<Parameters<VoiceController['install']>[0]>().toEqualTypeOf<
       ContractInput<'voice', 'install'>

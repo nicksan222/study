@@ -25,20 +25,6 @@ const generateStep = 'generate-reply';
 
 const publishStep = 'publish-reply';
 
-function verifyEvent(snapshot: ReplySnapshot, event: ReplyEvent): void {
-  const origin = snapshot.generation?.origin;
-  const operation = origin === undefined || origin === 'answer' ? 'reply' : 'rewrite';
-
-  if (
-    snapshot.noteId !== event.noteId ||
-    snapshot.messageId !== event.messageId ||
-    snapshot.versionId !== event.versionId ||
-    snapshot.requestId !== event.requestId ||
-    operation !== event.operation
-  )
-    throw featureErrors.invalidInput('Reply event identity mismatch');
-}
-
 /** Generates from captured note content and commits once while the publication attempt owns it. */
 @StartsOn('NoteGenerationRequested', {
   subscription: 'notes/reply',
@@ -107,7 +93,7 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
             const owner = { eventId: event.eventId, instanceId: ctx.workflowId, step, attempt };
             const snapshot = this.notes.sealReplyAttachments(request, owner);
 
-            verifyEvent(snapshot, event);
+            this.verifyEvent(snapshot, event);
             const verify = () => {
               signal.throwIfAborted();
               this.notes.requireReplySnapshot(request, event.eventId);
@@ -136,6 +122,20 @@ export class NoteReplyWorkflow implements WorkflowRunner<OutboxInput, string> {
         { retry: { attempts: 4 } }
       )
       .catch(exhausted);
+  }
+
+  private verifyEvent(snapshot: ReplySnapshot, event: ReplyEvent): void {
+    const origin = snapshot.generation?.origin;
+    const operation = origin === undefined || origin === 'answer' ? 'reply' : 'rewrite';
+
+    if (
+      snapshot.noteId !== event.noteId ||
+      snapshot.messageId !== event.messageId ||
+      snapshot.versionId !== event.versionId ||
+      snapshot.requestId !== event.requestId ||
+      operation !== event.operation
+    )
+      throw featureErrors.invalidInput('Reply event identity mismatch');
   }
 
   private async awaitAttachments(ctx: WorkflowContext, input: ReplySnapshotInput) {

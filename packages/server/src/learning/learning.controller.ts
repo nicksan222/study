@@ -1,71 +1,75 @@
 import { Contract } from '#core/rpc/contract.decorator';
 import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
+import { Input } from '#core/rpc/input.decorator';
 
 import { LearningService } from './learning.service.ts';
 
-type Input<K extends keyof ContractImplementation<'learning'>> = ContractInput<'learning', K>;
+type LearningInput<K extends keyof ContractImplementation<'learning'>> = ContractInput<
+  'learning',
+  K
+>;
 
 @Contract('learning')
 export class LearningController implements ContractImplementation<'learning'> {
   constructor(private readonly learning: LearningService) {}
 
-  practice(input: Input<'practice'>) {
+  practice(@Input() input: LearningInput<'practice'>) {
     return this.learning.practice(input);
   }
 
-  startPractice(input: Input<'startPractice'>) {
+  startPractice(@Input() input: LearningInput<'startPractice'>) {
     return this.learning.startPractice(input);
   }
 
-  stopPractice(input: Input<'stopPractice'>) {
+  stopPractice(@Input() input: LearningInput<'stopPractice'>) {
     return this.learning.stopPractice(input);
   }
 
-  answerPracticeQuestion(input: Input<'answerPracticeQuestion'>) {
+  answerPracticeQuestion(@Input() input: LearningInput<'answerPracticeQuestion'>) {
     return this.learning.answerPracticeQuestion(input);
   }
 
-  retryPracticeQuestion(input: Input<'retryPracticeQuestion'>) {
+  retryPracticeQuestion(@Input() input: LearningInput<'retryPracticeQuestion'>) {
     return this.learning.retryPracticeQuestion(input);
   }
 
-  attempt(input: Input<'attempt'>) {
+  attempt(@Input() input: LearningInput<'attempt'>) {
     return this.learning.attempt(input);
   }
 
-  answerQuestion(input: Input<'answerQuestion'>) {
+  answerQuestion(@Input() input: LearningInput<'answerQuestion'>) {
     return this.learning.answerQuestion(input);
   }
 
-  finishQuiz(input: Input<'finishQuiz'>) {
+  finishQuiz(@Input() input: LearningInput<'finishQuiz'>) {
     return this.learning.finishQuiz(input);
   }
 
-  startQuiz(input: Input<'startQuiz'>) {
+  startQuiz(@Input() input: LearningInput<'startQuiz'>) {
     return this.learning.startQuiz(input);
   }
 
-  reviewCard(input: Input<'reviewCard'>) {
+  reviewCard(@Input() input: LearningInput<'reviewCard'>) {
     return this.learning.reviewCard(input);
   }
 
-  dueCards(input: Input<'dueCards'>) {
+  dueCards(@Input() input: LearningInput<'dueCards'>) {
     return this.learning.dueCards(input);
   }
 
-  studySummary(input: Input<'studySummary'>) {
+  studySummary(@Input() input: LearningInput<'studySummary'>) {
     return this.learning.studySummary(input);
   }
 
-  attempts(input: Input<'attempts'>) {
+  attempts(@Input() input: LearningInput<'attempts'>) {
     return this.learning.attempts(input);
   }
 
-  materialProgress(input: Input<'materialProgress'>) {
+  materialProgress(@Input() input: LearningInput<'materialProgress'>) {
     return this.learning.materialProgress(input);
   }
 
-  reviewHistory(input: Input<'reviewHistory'>) {
+  reviewHistory(@Input() input: LearningInput<'reviewHistory'>) {
     return this.learning.reviewHistory(input);
   }
 }

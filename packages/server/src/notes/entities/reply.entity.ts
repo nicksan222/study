@@ -11,6 +11,7 @@ import {
 } from '../../api/ids.ts';
 import { messageConversionSchema } from './message-conversion.entity.ts';
 import { noteMessageSnapshotSchema, runSelectionContextSchema } from './note-context.entity.ts';
+import { ReplyValidation } from './reply.validation.ts';
 
 export const replyRequestSchema = z.object({
   requestId: z.string(),
@@ -58,11 +59,7 @@ const replyGenerationSchema = z
     instruction: z.string().nullable(),
     questionVersionId: versionIdSchema.optional()
   })
-  .refine(
-    (generation) =>
-      (generation.origin === 'convert') === (generation.conversion !== undefined) &&
-      (generation.questionVersionId === undefined || generation.origin === 'answer')
-  );
+  .refine(ReplyValidation.generationOrigin);
 
 export type ReplyGeneration = z.infer<typeof replyGenerationSchema>;
 
@@ -96,18 +93,6 @@ export const replySnapshotSchema = z
       })
     )
   })
-  .refine((snapshot) => {
-    const conversion = snapshot.generation?.conversion;
-
-    return (
-      !conversion ||
-      snapshot.messages.some(
-        (message) =>
-          message.messageId === snapshot.messageId &&
-          message.versionId === conversion.baseVersionId &&
-          message.role === 'user'
-      )
-    );
-  });
+  .refine(ReplyValidation.conversionBaseInSnapshot);
 
 export type ReplySnapshot = z.infer<typeof replySnapshotSchema>;

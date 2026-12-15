@@ -1,9 +1,6 @@
 import { Contract } from '#core/rpc/contract.decorator';
-import type {
-  CallOptions,
-  ContractImplementation,
-  ContractInput
-} from '#core/rpc/contract.decorator';
+import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
+import { Input, Signal } from '#core/rpc/input.decorator';
 
 import type {
   AcceptRestoreInput,
@@ -24,23 +21,23 @@ export class SystemController implements ContractImplementation<'system'> {
     return this.system.listBackups();
   }
 
-  readBackup({ id }: BackupInput) {
+  readBackup(@Input() { id }: BackupInput) {
     return this.system.readBackup(id);
   }
 
-  importBackup({ bytes }: ImportBackupInput) {
+  importBackup(@Input() { bytes }: ImportBackupInput) {
     return this.system.importBackup(bytes);
   }
 
-  deleteBackup({ id }: BackupInput) {
+  deleteBackup(@Input() { id }: BackupInput) {
     return this.system.deleteBackup(id);
   }
 
-  previewRestore({ id }: BackupInput) {
+  previewRestore(@Input() { id }: BackupInput) {
     return this.system.previewRestore(id);
   }
 
-  acceptRestore(input: AcceptRestoreInput) {
+  acceptRestore(@Input() input: AcceptRestoreInput) {
     return this.system.acceptRestore(input);
   }
 
@@ -64,7 +61,7 @@ export class SystemController implements ContractImplementation<'system'> {
     return this.system.stopWorkers();
   }
 
-  changes(_input: ContractInput<'system', 'changes'>, { signal }: CallOptions) {
+  changes(@Input() _input: ContractInput<'system', 'changes'>, @Signal() signal?: AbortSignal) {
     return this.system.changes(signal);
   }
 }

@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
+import { parseTheme } from '@study/theme';
 
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
 
+import { invalidThemeFile } from '../errors.ts';
 import type { SelectThemeInput, ThemeIdInput, ThemeJsonInput } from './dto/theme-inputs.dto.ts';
 import type { ThemePage, ThemePageInput } from './dto/theme-page.dto.ts';
 import type { ThemeFile } from './entities/theme-file.entity.ts';
-import { parseThemeInput } from './support/parse-theme.ts';
 import { ThemesRepository } from './themes.repository.ts';
 
 /** Owns theme import, editing, deletion and selection. */
@@ -32,13 +33,13 @@ export class ThemesService {
   }
 
   importTheme({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parseThemeInput(json);
+    const theme = this.parse(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, false));
   }
 
   save({ json }: ThemeJsonInput): ThemeFile {
-    const theme = parseThemeInput(json);
+    const theme = this.parse(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, true));
   }
@@ -61,5 +62,14 @@ export class ThemesService {
 
   validateBackup(tx: Transaction): boolean {
     return this.repository.valid(tx);
+  }
+
+  /** A theme file's JSON, read with the shared theme rules. */
+  private parse(json: string) {
+    try {
+      return parseTheme(json);
+    } catch (cause) {
+      throw invalidThemeFile(cause);
+    }
   }
 }

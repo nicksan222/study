@@ -4,7 +4,7 @@ import { fromBufferPromise } from 'yauzl';
 import type { Entry, ZipFile } from 'yauzl';
 
 import * as featureErrors from '../errors.ts';
-import { checkAbort } from './common.decoder.ts';
+import { SourceRead } from './common.decoder.ts';
 
 export function openZip(bytes: Uint8Array) {
   return fromBufferPromise(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
@@ -55,7 +55,7 @@ export async function readZipXml(
   signal?.addEventListener('abort', abort, { once: true });
 
   try {
-    checkAbort(signal);
+    new SourceRead(signal).proceed();
 
     for await (const chunk of stream) {
       size += chunk.length;

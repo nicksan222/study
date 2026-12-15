@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { validDocumentHref } from './document.entity.ts';
+import { DocumentValidation } from './document.validation.ts';
 
 test.for([
   ['/note/1', true],
@@ -15,5 +15,5 @@ test.for([
   ['javascript:alert(1)', false],
   ['data:text/html,test', false]
 ] as const)('validates imported document href %s', ([value, allowed]) => {
-  expect(validDocumentHref(value)).toBe(allowed);
+  expect(DocumentValidation.documentHref(value)).toBe(allowed);
 });

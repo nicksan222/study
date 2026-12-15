@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { DiscoveryService } from '@nestjs/core';
 import { ExternalContextCreator } from '@nestjs/core/helpers/external-context-creator.js';
 import { TracerService } from '@nestjs/observe';
@@ -12,9 +13,13 @@ import { policyOf } from '../../api/protocol.ts';
 import { contractFeature } from './contract.decorator.ts';
 import { rpcPolicy } from './rpc-changes.interceptor.ts';
 
+/** Only `@Input` and other custom parameter decorators resolve values on oRPC handlers. */
+const rpcParams = { exchangeKeyForValue: () => undefined };
+
 /**
  * Builds the oRPC router from controllers marked with `@Contract`. Each procedure runs behind
- * the guards its controller declares, such as `@RequiresAccount()`.
+ * the guards its controller declares, such as `@RequiresAccount()`, and the pipes of an `@Input()`
+ * parameter.
  */
 @Injectable()
 export class RpcRouterService {
@@ -59,8 +64,8 @@ export class RpcRouterService {
           instance,
           callback,
           key,
-          undefined,
-          undefined,
+          ROUTE_ARGS_METADATA,
+          rpcParams,
           undefined,
           wrapper.id,
           {

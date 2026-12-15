@@ -21,14 +21,9 @@ import type {
   MaterialVersionDetailDto
 } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';
+import { materialResource } from '../support/material-resource.ts';
 import { MaterialExactInputsRepository } from './material-exact-inputs.repository.ts';
 import type { QuizQuestionDetailDto } from './material-reads.repository.types.ts';
-
-export function required<T>(value: T | null | undefined): T {
-  if (value === undefined || value === null) throw featureErrors.missingMaterialResource();
-
-  return value;
-}
 
 function isPublished(
   version: MaterialVersionDetailDto
@@ -61,7 +56,9 @@ export class MaterialReadsRepository {
   materialRow(tx: Transaction, id: MaterialId, active = false) {
     this.assertAvailable(tx, id);
 
-    const row = required(tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get());
+    const row = materialResource.of(
+      tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get()
+    );
 
     if (active && row.archived_at !== null)
       throw featureErrors.invalidInput('Material is archived');
@@ -83,7 +80,7 @@ export class MaterialReadsRepository {
   versionRow(tx: Transaction, id: MaterialVersionId, draft = false) {
     this.assertVersionAvailable(tx, id);
 
-    const row = required(
+    const row = materialResource.of(
       tx.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
     );
 
@@ -191,13 +188,17 @@ export class MaterialReadsRepository {
           };
 
         if (q.kind === 'matching')
-          return { ...questionBase, kind: q.kind, pairs: required(q.matching_pairs) };
+          return {
+            ...questionBase,
+            kind: q.kind,
+            pairs: materialResource.of(q.matching_pairs)
+          };
 
         if (isTextQuestionKind(q.kind))
           return {
             ...questionBase,
             kind: q.kind,
-            referenceAnswer: required(references.get(q.id))
+            referenceAnswer: materialResource.of(references.get(q.id))
           };
 
         const choices = byQuestion.get(q.id) ?? [];
@@ -264,7 +265,7 @@ export class MaterialReadsRepository {
         .where(eq(s.project_materials.material_id, row.id))
         .all()
         .map((link) => link.project_id),
-      version: required(published ?? draft),
+      version: materialResource.of(published ?? draft),
       latestPublishedVersion: published && isPublished(published) ? published : null,
       latestDraftVersion: draft && isDraft(draft) ? draft : null
     };
@@ -313,10 +314,14 @@ export class MaterialReadsRepository {
     const byMaterial = new Map(
       rows.map((r) => {
         const published =
-          r.publishedId === null ? null : required(byVersion.get(decodeVersionId(r.publishedId)));
+          r.publishedId === null
+            ? null
+            : materialResource.of(byVersion.get(decodeVersionId(r.publishedId)));
 
         const draft =
-          r.draftId === null ? null : required(byVersion.get(decodeVersionId(r.draftId)));
+          r.draftId === null
+            ? null
+            : materialResource.of(byVersion.get(decodeVersionId(r.draftId)));
 
         return [
           r.material.id,
@@ -329,7 +334,7 @@ export class MaterialReadsRepository {
               .where(eq(s.project_materials.material_id, r.material.id))
               .all()
               .map((link) => link.project_id),
-            version: required(published ?? draft),
+            version: materialResource.of(published ?? draft),
             latestPublishedVersion: published,
             latestDraftVersion: draft
           }
@@ -337,6 +342,6 @@ export class MaterialReadsRepository {
       })
     );
 
-    return ids.map((id) => materialSummarySchema.parse(required(byMaterial.get(id))));
+    return ids.map((id) => materialSummarySchema.parse(materialResource.of(byMaterial.get(id))));
   }
 }

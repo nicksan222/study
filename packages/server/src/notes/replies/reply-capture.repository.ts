@@ -27,7 +27,7 @@ import type {
 import * as featureErrors from '../errors.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import type { MessageRow } from '../notes.types.ts';
-import { attachmentDocument, retainReplySources } from './reply-attachments.repository.ts';
+import { ReplyAttachmentsRepository } from './reply-attachments.repository.ts';
 import type { CaptureInput, Destination, ReplyTarget } from './reply-capture.types.ts';
 import { isAnswerTarget, keepsOriginalSelection } from './reply-identity.repository.ts';
 
@@ -51,23 +51,12 @@ function historyBoundary(
     };
 }
 
-function assertSnapshotTarget(
-  noteId: NoteId,
-  target: ReplyTarget | undefined,
-  existing: MessageRow | undefined
-) {
-  if (target && (!existing || existing.note_id !== noteId))
-    throw featureErrors.notFound('message not found');
-
-  if (target?.origin === 'answer' && !isAnswerTarget(existing, target.questionVersionId))
-    throw featureErrors.invalidInput('reanswer target must be an assistant reply');
-}
-
 /** Creates and pins the captured history, reply target and pending generation in one transaction. */
 @Injectable()
 export class ReplyCaptureRepository {
   constructor(
     private readonly repository: NotesRepository,
+    private readonly attachments: ReplyAttachmentsRepository,
     private readonly clock: Clock
   ) {}
 
@@ -104,7 +93,7 @@ export class ReplyCaptureRepository {
       })
       .run();
 
-    retainReplySources(tx, result);
+    this.attachments.retainReplySources(tx, result);
     tx.orm.update(notes).set({ updated_at: timestamp }).where(eq(notes.id, note.id)).run();
 
     return result;
@@ -128,9 +117,21 @@ export class ReplyCaptureRepository {
     if (threadRoot != null && !this.repository.isThreadRoot(tx, note.id, threadRoot))
       throw featureErrors.invalidInput('invalid thread root');
 
-    assertSnapshotTarget(note.id, target, existing);
+    this.assertSnapshotTarget(note.id, target, existing);
 
     return { note, existing, threadRoot, target };
+  }
+
+  private assertSnapshotTarget(
+    noteId: NoteId,
+    target: ReplyTarget | undefined,
+    existing: MessageRow | undefined
+  ): void {
+    if (target && (!existing || existing.note_id !== noteId))
+      throw featureErrors.notFound('message not found');
+
+    if (target?.origin === 'answer' && !isAnswerTarget(existing, target.questionVersionId))
+      throw featureErrors.invalidInput('reanswer target must be an assistant reply');
   }
 
   private targetMessage(
@@ -208,10 +209,10 @@ export class ReplyCaptureRepository {
     let totalAttachments = 0;
     const pendingAttachments: PendingReplyAttachment[] = [];
 
-    function resolveAttachment(
+    const resolveAttachment = (
       part: typeof message_parts.$inferSelect,
       messageId: typeof messages.$inferSelect.id
-    ) {
+    ) => {
       if (part.source_id === null) throw featureErrors.invalidInput('attachment is unavailable');
 
       const source = tx.orm.select().from(sources).where(eq(sources.id, part.source_id)).get();
@@ -225,7 +226,7 @@ export class ReplyCaptureRepository {
         .where(eq(source_processing.source_id, source.id))
         .get();
 
-      const document = attachmentDocument(tx, processing, source.id);
+      const document = this.attachments.attachmentDocument(tx, processing, source.id);
 
       if (!processing || !document || processing.published_request_id !== processing.request_id) {
         if (!processing) throw featureErrors.invalidInput('attachment processing is unavailable');
@@ -253,7 +254,7 @@ export class ReplyCaptureRepository {
           projectId: source.project_id
         }
       ];
-    }
+    };
 
     const history = captured.map((message) => {
       const parts = tx.orm

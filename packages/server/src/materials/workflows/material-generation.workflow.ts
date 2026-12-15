@@ -29,7 +29,7 @@ import {
   materialGenerationPrompt,
   materialRepairFeedback
 } from '../decoders/generation-novelty.decoder.ts';
-import { assertQuestionSpec, assertQuizConfig } from '../decoders/question-spec.decoder.ts';
+import { QuizRequestCheck } from '../decoders/question-spec.decoder.ts';
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import { materialGenerationPublicationSchema } from '../entities/material-generation.entity.ts';
 import type {
@@ -422,8 +422,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     await preflight();
 
     try {
-      assertQuestionSpec(request.questionSpec, content);
-      assertQuizConfig(request.quizConfig, content);
+      new QuizRequestCheck(request).accept(content);
 
       if (
         (content.kind === 'flashcards' && content.cards.length > 50) ||

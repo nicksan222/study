@@ -6,6 +6,7 @@ import {
   quizChoiceIdSchema,
   quizOrderingItemIdSchema
 } from '../../api/ids.ts';
+import { QuizAnswerValidation } from './quiz-answer.validation.ts';
 
 export const orderingAnswerSchema = z.object({
   type: z.literal('ordering'),
@@ -13,7 +14,7 @@ export const orderingAnswerSchema = z.object({
     .array(quizOrderingItemIdSchema)
     .min(2)
     .max(10)
-    .refine((ids) => new Set(ids).size === ids.length)
+    .refine(QuizAnswerValidation.uniqueOrderingItems)
 });
 
 /** Stored JSON form of an ordering answer; item ids are written as decimal strings. */
@@ -41,12 +42,7 @@ export const matchingAssociationsSchema = z
   .array(z.object({ termId: matchingTermIdSchema, definitionId: matchingDefinitionIdSchema }))
   .min(2)
   .max(8)
-  .refine(
-    (associations) =>
-      new Set(associations.map((association) => association.termId)).size === associations.length &&
-      new Set(associations.map((association) => association.definitionId)).size ===
-        associations.length
-  );
+  .refine(QuizAnswerValidation.oneToOneAssociations);
 
 export const matchingAnswerSchema = z.object({
   type: z.literal('matching'),
