@@ -74,7 +74,7 @@ try {
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',
-    configFile: `${root}/packages/client/vite.config.ts`,
+    configFile: `${root}/apps/desktop/vite.config.ts`,
     server: { proxy: studyRpcProxy(url) }
   });
   await web.listen();

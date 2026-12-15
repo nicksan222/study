@@ -242,8 +242,11 @@
     }
   },
   // Astro's native compiler consumes this pinned transitive runtime without a source import.
-  "ignoreDependencies": ["@emnapi/runtime"],
+  // Each app's vite.config.ts aliases `study:backend` to that app's backend.ts.
+  "ignoreDependencies": ["@emnapi/runtime", "study:backend"],
   "entry": [
+    // Each app's Vite config builds the shared client page around its own backend.
+    "packages/client/src/main.tsx",
     // Bun loads this module before the Nest CLI starts.
     "tooling/nest-schematics/nest-typescript.preload.ts",
     // The release smoke test pipes this program into the packaged Bun executable.
@@ -271,6 +274,13 @@
   ],
   // Oxlint loads this plugin from the specifier in tooling/oxc-config/lint.ts.
   "framework": [
+    {
+      "name": "study-apps",
+      "enablers": ["vite-plus"],
+      // Each app's vite.config.ts aliases `study:backend` to its backend.ts default export.
+      "entryPoints": ["apps/*/backend.ts"],
+      "usedExports": [{ "pattern": "apps/*/backend.ts", "exports": ["default"] }]
+    },
     {
       "name": "study-nest-schematics",
       "enablers": ["@nestjs/schematics"],

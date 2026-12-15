@@ -112,13 +112,13 @@
       "dependsOn": ["^build", "typecheck"],
       "outputs": ["dist/**"]
     },
-    "@study/client#build": {
-      "dependsOn": ["^build", "typecheck", "@study/tooling#typecheck"],
-      "inputs": ["$TURBO_DEFAULT$", "!src/routeTree.gen.ts"],
+    "@study/desktop#build": {
+      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "inputs": ["*.ts", "package.json"],
       "outputs": ["dist/**"]
     },
     "e2e": {
-      "dependsOn": ["build"],
+      "dependsOn": ["@study/desktop#build"],
       "cache": false,
       "envMode": "loose"
     },
@@ -146,7 +146,7 @@
       "dependsOn": ["^typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/client/vite.config.ts",
+        "$TURBO_ROOT$/packages/client/vite.{app,config}.ts",
         "$TURBO_ROOT$/packages/client/src/test/**",
         "$TURBO_ROOT$/tooling/scripts/development/rpc-proxy.ts"
       ],
@@ -164,7 +164,8 @@
       "dependsOn": ["^typecheck"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/client/vite.config.ts",
+        "$TURBO_ROOT$/packages/client/vite.{app,config}.ts",
+        "$TURBO_ROOT$/apps/desktop/*.ts",
         "$TURBO_ROOT$/packages/client/test/e2e/**"
       ]
     },

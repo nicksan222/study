@@ -10,6 +10,8 @@
     "../../packages/server/src/core/speech/rnnoise-wasm.d.ts",
     "../../vite.config.ts",
     "../../packages/client/vite.config.ts",
+    "../../packages/client/vite.app.ts",
+    "../../apps/desktop/*.ts",
     "../../packages/client/test/e2e/**/*.ts",
     "../oxc-config/**/*.ts",
     "../scripts/agents/*.ts",

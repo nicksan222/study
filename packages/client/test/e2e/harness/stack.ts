@@ -82,7 +82,9 @@ export async function openWebStack(options: StackOptions = {}) {
 
   await configureJourney(client, options);
   const web = await preview({
-    configFile: Bun.fileURLToPath(new URL('../../../vite.config.ts', import.meta.url)),
+    configFile: Bun.fileURLToPath(
+      new URL('../../../../../apps/desktop/vite.config.ts', import.meta.url)
+    ),
     preview: { host: '127.0.0.1', port: 0, strictPort: false, proxy: studyRpcProxy(app.url) }
   });
 

@@ -20,9 +20,7 @@ test('the browser dev proxy keeps RPC available across Vite restarts', async ({
 }) => {
   const app = await testApplication({ onTestFinished });
   const web = await createServer({
-    configFile: Bun.fileURLToPath(
-      new URL('../../../packages/client/vite.config.ts', import.meta.url)
-    ),
+    configFile: Bun.fileURLToPath(new URL('../../../apps/desktop/vite.config.ts', import.meta.url)),
     server: { host: '127.0.0.1', port: 0, hmr: false, proxy: studyRpcProxy(app.url) },
     optimizeDeps: { noDiscovery: true }
   });

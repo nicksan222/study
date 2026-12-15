@@ -4,12 +4,13 @@ import '@fontsource-variable/inter';
 
 import '@study/ui/styles.css';
 import './styles.css';
-import { App } from './app/app';
-import { connectBackend, remote } from './lib/api/index.ts';
-import { initializeAppearance } from './lib/appearance';
-import { serverUrl } from './lib/host.ts';
+import backend from 'study:backend';
 
-connectBackend(remote(serverUrl));
+import { App } from './app/app';
+import { connectBackend } from './lib/api/index.ts';
+import { initializeAppearance } from './lib/appearance';
+
+connectBackend(backend);
 
 const restoreAppearance = initializeAppearance(document);
 

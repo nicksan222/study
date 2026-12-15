@@ -68,7 +68,7 @@ async function fixture({
         Object.keys(pkg.scripts ?? {}).map((name) => [name, command])
       );
 
-      if (pkg.name === '@study/client')
+      if (pkg.name === '@study/desktop')
         scripts.build = "bun -e \"await Bun.write('dist/result.txt', 'built')\"";
 
       await Bun.write(
@@ -217,7 +217,7 @@ test('CI gate groups cover the full check, including the packaged runtime', asyn
     '@study/tooling#typecheck'
   ]);
   assert.isTrue(types.every((task) => task.endsWith('#typecheck')));
-  assert.include(selected, '@study/client#build');
+  assert.include(selected, '@study/desktop#build');
   assert.deepEqual(database, ['@study/server#test:database']);
   assert.deepEqual(server, ['@study/server#test']);
   assert.sameMembers(
@@ -249,7 +249,7 @@ test('browser comparison keeps its build prerequisite and forwards runner option
 
   assert.equal(result.code, 0, result.stderr);
   assert.include(result.stdout, '"--workers","2","--shard=3/3"');
-  assert.equal(await Bun.file(`${repo.path}/packages/client/dist/result.txt`).text(), 'built');
+  assert.equal(await Bun.file(`${repo.path}/apps/desktop/dist/result.txt`).text(), 'built');
 });
 
 test('a failed runtime preparation prevents its smoke test from running', async ({
@@ -327,7 +327,7 @@ test.for([
   },
   {
     script: 'frontend-check',
-    required: ['@study/client#build', '@study/client#test', '@study/client#e2e'],
+    required: ['@study/desktop#build', '@study/client#test', '@study/client#e2e'],
     excluded: ['@study/server#test', '@study/desktop#test']
   },
   {
@@ -417,15 +417,15 @@ test('Turbo restores build outputs from cache and invalidates changed dependency
   const assert: UnitAssert = assertions;
 
   await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
-  const args = ['build', '--filter=@study/client', '--concurrency=1'];
-  const build = async () => planned(await repo.plan(...args), '@study/client#build');
+  const args = ['build', '--filter=@study/desktop', '--concurrency=1'];
+  const build = async () => planned(await repo.plan(...args), '@study/desktop#build');
   const before = await build();
 
   assert.equal((await repo.run(args)).code, 0);
-  await $`rm -rf ${repo.path}/packages/client/dist`.quiet();
+  await $`rm -rf ${repo.path}/apps/desktop/dist`.quiet();
   assert.equal((await build())?.cache.status, 'HIT');
   assert.equal((await repo.run(args)).code, 0);
-  assert.equal(await Bun.file(`${repo.path}/packages/client/dist/result.txt`).text(), 'built');
+  assert.equal(await Bun.file(`${repo.path}/apps/desktop/dist/result.txt`).text(), 'built');
   await Bun.write(`${repo.path}/packages/ui/src/input.ts`, 'dependency changed');
   const changed = await build();
 
