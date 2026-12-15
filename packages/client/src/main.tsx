@@ -5,7 +5,11 @@ import '@fontsource-variable/inter';
 import '@study/ui/styles.css';
 import './styles.css';
 import { App } from './app/app';
+import { connectBackend, remote } from './lib/api/index.ts';
 import { initializeAppearance } from './lib/appearance';
+import { serverUrl } from './lib/host.ts';
+
+connectBackend(remote(serverUrl));
 
 const restoreAppearance = initializeAppearance(document);
 

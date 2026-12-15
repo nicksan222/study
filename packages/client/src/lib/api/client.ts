@@ -4,21 +4,22 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 import { createStudyLink } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
 
-import { serverUrl } from '../host.ts';
 import { toStudyError } from './errors.ts';
 
 /** A route from the client to a server: the Study server, or a fake one in tests. */
 export type ServerLink = ClientLink<object>;
 
+/** A server origin, or how to find it when the first call starts. */
+export type ServerOrigin = string | (() => string | Promise<string>);
+
 export interface ServerLinkOptions {
-  /** Server origin; defaults to the browser origin or the desktop host's private server. */
-  readonly url?: () => string | Promise<string>;
+  readonly url: ServerOrigin;
   readonly fetch?: (request: Request) => Promise<Response>;
 }
 
 /** HTTP link to the Study server; every failure rejects as `StudyError`. */
-export function createServerLink(options: ServerLinkOptions = {}): ClientLink<object> {
-  return createStudyLink({ ...options, url: options.url ?? serverUrl }, toStudyError);
+export function createServerLink(options: ServerLinkOptions): ClientLink<object> {
+  return createStudyLink(options, toStudyError);
 }
 
 /**
@@ -45,7 +46,7 @@ export function configureRpcTransport(link: ClientLink<object>): () => void {
 }
 
 export function currentTransport(): ClientLink<object> {
-  slot.active ??= createServerLink();
+  if (!slot.active) throw new Error('No backend is connected; connect one before the first call.');
 
   return slot.active;
 }

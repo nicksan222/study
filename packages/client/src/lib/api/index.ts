@@ -1,5 +1,6 @@
 import type { StudyError } from '@study/server/api';
 
+export { connectBackend, remote } from './backend.ts';
 export {
   client,
   configureRpcTransport,
