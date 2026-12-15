@@ -9,6 +9,7 @@ import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { AgentProgressService } from '#core/workflows/agent-progress.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
+import { webSite } from '../../../../test/testing/web-site.stub.ts';
 import { StudyError } from '../../../api/errors.ts';
 import { ProjectsService } from '../../../projects/projects.service.ts';
 import { SourcesService } from '../../../sources/sources.service.ts';
@@ -209,14 +210,10 @@ test('a moved source wakes a reply while a different attachment is still process
   await control.result(runs[0]!.id);
 
   const release = Promise.withResolvers<void>();
-  await using site = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: async () => {
-      await release.promise;
+  await using site = webSite.start().once('page', async () => {
+    await release.promise;
 
-      return new Response('Second document', { headers: { 'content-type': 'text/plain' } });
-    }
+    return { body: '<p>Second document</p>' };
   });
   const pending = await sources.addLink({ url: site.url.href, projectId: null });
   const suspended = firstValueFrom(

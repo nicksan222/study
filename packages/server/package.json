@@ -49,6 +49,7 @@
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@study/localization": "*",
     "@study/theme": "*",
+    "@tursodatabase/api": "2.0.6",
     "@tursodatabase/sync": "0.8.4",
     "@tursodatabase/sync-wasm": "0.8.4",
     "ai": "7.1.0",
