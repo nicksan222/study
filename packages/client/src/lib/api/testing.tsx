@@ -1,5 +1,4 @@
 /** In-memory server links for component tests, addressed by `feature.procedure` tags. */
-import type { ClientLink } from '@orpc/client';
 import type { InferContractRouterInputs, InferContractRouterOutputs } from '@orpc/contract';
 import { contract, policyOf, procedureAt, StudyError } from '@study/server/api';
 import type { Contract } from '@study/server/api';
@@ -8,6 +7,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { client, configureRpcTransport, orpc } from './client.ts';
+import type { ServerLink } from './client.ts';
 import { ApiProvider, linkQueryClient } from './provider.tsx';
 import { createQueryClient, invalidateChange } from './query-client.ts';
 
@@ -99,7 +99,7 @@ export function createTestQueryClient(): QueryClient {
  */
 export function rpcTestTransport(read: (tag: string, input: unknown) => Promise<unknown>) {
   const queryClient = createTestQueryClient();
-  const transport: ClientLink<object> = {
+  const transport: ServerLink = {
     async call(path, input, options) {
       const tag = path.join('.');
 

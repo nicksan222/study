@@ -18,7 +18,7 @@ export interface ServerLinkOptions {
 }
 
 /** HTTP link to the Study server; every failure rejects as `StudyError`. */
-export function createServerLink(options: ServerLinkOptions): ClientLink<object> {
+export function createServerLink(options: ServerLinkOptions): ServerLink {
   return createStudyLink(options, toStudyError);
 }
 
@@ -26,8 +26,7 @@ export function createServerLink(options: ServerLinkOptions): ClientLink<object>
  * The configured link lives on `globalThis`, so every instance of this module (tests reload
  * modules between cases) routes through the same one.
  */
-const slot: { active?: ClientLink<object> } =
-  Reflect.get(globalThis, Symbol.for('study.api.link')) ?? {};
+const slot: { active?: ServerLink } = Reflect.get(globalThis, Symbol.for('study.api.link')) ?? {};
 
 Reflect.set(globalThis, Symbol.for('study.api.link'), slot);
 
@@ -35,7 +34,7 @@ Reflect.set(globalThis, Symbol.for('study.api.link'), slot);
  * Route every call through `link`, such as a test fake or a link to another server; the returned
  * function restores the link that was active before.
  */
-export function configureRpcTransport(link: ClientLink<object>): () => void {
+export function configureRpcTransport(link: ServerLink): () => void {
   const previous = slot.active;
 
   slot.active = link;
@@ -45,7 +44,7 @@ export function configureRpcTransport(link: ClientLink<object>): () => void {
   };
 }
 
-export function currentTransport(): ClientLink<object> {
+export function currentTransport(): ServerLink {
   if (!slot.active) throw new Error('No backend is connected; connect one before the first call.');
 
   return slot.active;

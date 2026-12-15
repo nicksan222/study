@@ -1,4 +1,3 @@
-import type { ClientLink } from '@orpc/client';
 import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -14,6 +13,7 @@ import { createReactHarness } from '#client/test/react.ts';
 
 import { worker } from './backend.ts';
 import { createServerLink, orpc } from './index.ts';
+import type { ServerLink } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';
 import { createQueryClient } from './query-client.ts';
 
@@ -72,7 +72,7 @@ type Reader = (tag: string, input: unknown) => unknown;
 function fakeServer(read: Reader) {
   const stream = changeStream();
   const calls = new Map<string, number>();
-  const link: ClientLink<object> = {
+  const link: ServerLink = {
     async call(path, input, options) {
       const tag = path.join('.');
 
