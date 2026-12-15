@@ -29,7 +29,7 @@ const core = new RegExp(
 );
 
 const tests = new RegExp(
-  `^(?:app\\.spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d|module))?|` +
+  `^(?:app\\.spec|testing/(?:control/)?${kebab}(?:\\.(?:types|d|module|stub))?|` +
     `testing/support/${kebab}(?:\\.spec)?|` +
     `database/(?:fixtures/)?${kebab}(?:\\.(?:test|fixture|d))?)\\.ts$`
 );
@@ -63,8 +63,13 @@ function featureFile(feature: string, rest: string): boolean {
   );
 }
 
+/** A stub server sits beside the code whose dependency it stands in for. */
+const stubFile = new RegExp(`^(?:${kebab}/)+${kebab}\\.stub\\.ts$`);
+
 function sourceFile(path: string): boolean {
   if (path.endsWith('.e2e-spec.ts')) return false;
+
+  if (stubFile.test(path)) return path.startsWith('core/') || featureOf(path) !== undefined;
 
   path = path.replace(/\.spec\.ts$/, '.ts');
 
