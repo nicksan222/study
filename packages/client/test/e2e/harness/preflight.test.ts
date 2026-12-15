@@ -138,15 +138,16 @@ test('native shards partition every journey and distribute settings cases within
         'playwright',
         'test',
         '--config',
-        'playwright.config.ts',
+        '../../packages/client/playwright.config.ts',
         '--list',
         '--reporter=json',
         ...(shard ? [`--shard=${shard}`] : []),
         ...(file ? [file] : [])
       ],
       {
-        cwd: Bun.fileURLToPath(new URL('../../../', import.meta.url)),
-        env: { ...process.env, E2E_UPDATE: undefined },
+        // Journeys run from an app; the desktop app stands for all of them.
+        cwd: Bun.fileURLToPath(new URL('../../../../../apps/desktop', import.meta.url)),
+        env: { ...process.env, E2E_UPDATE: undefined, STUDY_E2E_APP: undefined },
         stdout: 'pipe',
         stderr: 'pipe'
       }
