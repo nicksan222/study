@@ -31,6 +31,7 @@ import serverDependencies from './rules/server-dependencies.ts';
 import serverLayout from './rules/server-layout.ts';
 import serverNoMocks from './rules/server-no-mocks.ts';
 import serverSpecHarness from './rules/server-spec-harness.ts';
+import serverStubServers from './rules/server-stub-servers.ts';
 import sharedErrorState from './rules/shared-error-state.ts';
 import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
@@ -83,6 +84,7 @@ export default definePlugin({
     'server-layout': serverLayout,
     'server-no-mocks': serverNoMocks,
     'server-spec-harness': serverSpecHarness,
+    'server-stub-servers': serverStubServers,
     'shared-error-state': sharedErrorState,
     'shared-loading': sharedLoading,
     'shared-ui-patterns': sharedUiPatterns,
