@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from './files.ts';
 import { preferences, projects } from './schema.ts';
+import { tursoSyncServer } from './turso-sync-server.stub.ts';
 import { Turso } from './turso.ts';
 
 const turso = new Turso();
@@ -9,11 +10,7 @@ const turso = new Turso();
 test('an ambiguous push pauses retries across restarts without blocking offline edits', async () => {
   await using dir = await temporaryDirectory('study-turso-');
   const path = dir.path + '/paused.db';
-  await using site = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: () => new Response('incomplete batch response')
-  });
+  await using site = tursoSyncServer.start().always('batch', { body: 'incomplete batch response' });
   const remote = { url: site.url.origin, authToken: 'test' };
   const first = await turso.open(path);
 
@@ -32,6 +29,7 @@ test('an ambiguous push pauses retries across restarts without blocking offline 
     expect(
       await next.orm.select({ name: projects.name }).from(projects).orderBy(projects.id)
     ).toEqual([{ name: 'Before' }, { name: 'After' }]);
+    expect(site.unexpected).toHaveLength(0);
   } finally {
     await next.close();
   }

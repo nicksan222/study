@@ -36,6 +36,8 @@ test('blocks native testing fixtures in production while permitting the canonica
       'packages/server/src/production.ts': "import { test } from '@study/tooling/testing/unit';",
       'tooling/testing/unit.ts': "import { test } from 'vite-plus/test';",
       'packages/server/test/testing/helper.ts': "import { assert } from 'vite-plus/test';",
+      'packages/server/src/settings/platform.stub.ts':
+        "import { defineStub } from '@study/server/testing/support';",
       'tooling/testing/integrations/fixture.ts':
         "import { temporaryDirectory } from '@study/server/testing/support';"
     },

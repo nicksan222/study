@@ -59,6 +59,10 @@ test('server files sit at the root, in core or in a feature folder with their ro
     'packages/server/test/testing/control/router.ts': 'export {};',
     'packages/server/test/testing/support/index.ts': 'export {};',
     'packages/server/test/testing/support/resources.spec.ts': 'export {};',
+    'packages/server/test/testing/web-site.stub.ts': 'export {};',
+    'packages/server/test/testing/WebSite.stub.ts': 'export {};',
+    'packages/server/src/settings/strategies/platform.stub.ts': 'export {};',
+    'packages/server/src/platform.stub.ts': 'export {};',
     'packages/server/src/helpers.ts': 'export {};',
     'packages/server/src/core/clock.ts': 'export {};',
     'packages/server/src/notes/helpers.ts': 'export {};',
@@ -81,7 +85,9 @@ test('server files sit at the root, in core or in a feature folder with their ro
     'packages/server/src/notes/notes.service.e2e-spec.ts',
     'packages/server/src/notes/replies/reply-capture.repository.ts',
     'packages/server/src/notes/wrong-name.contract.ts',
+    'packages/server/src/platform.stub.ts',
     'packages/server/test/main.test.ts',
-    'packages/server/test/notes.e2e-spec.ts'
+    'packages/server/test/notes.e2e-spec.ts',
+    'packages/server/test/testing/WebSite.stub.ts'
   ]);
 });
