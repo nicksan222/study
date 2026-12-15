@@ -27,3 +27,7 @@ description: Use when working on schema, queries, migrations or data integrity i
   Express coordinated values with typed references, `align`, `states` and `completes` on
   the seeder rather than per-table setup in tests.
   Keep SQLite triggers and foreign keys enabled.
+- Run `bun run database-upgrade <base-ref>` to seed a snapshot with the base revision's
+  seeders, start the application on a copy, and require every row of every original table
+  to survive with its shared columns unchanged. A migration that deliberately rewrites or
+  removes rows needs its own test of the expected transformation.
