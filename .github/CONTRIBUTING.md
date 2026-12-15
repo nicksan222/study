@@ -89,9 +89,9 @@ image independently of its path filters.
 Use the local web app in a browser for routine development and UI verification. First
 check `http://localhost:5173` and reuse it if Study is already working. Only otherwise
 run `bun dev` from the repository root inside the devcontainer to start the web app and
-NestJS server. Vite updates frontend modules. Restart the launcher to load backend
-source changes. The native Vite config loader avoids temporary bundled-config restart
-loops. Development data lives in `target/web/study.sqlite`; set
+NestJS server; `bun dev <app>` serves another app's client, such as `bun dev desktop`.
+Vite updates frontend modules. Restart the launcher to load backend source changes. The
+native Vite config loader avoids temporary bundled-config restart loops. Development data lives in `target/web/study.sqlite`; set
 `STUDY_DATABASE` to use another database.
 
 The devcontainer forwards web port 5173 without opening a browser. Native desktop and

@@ -14,6 +14,14 @@ if (major < 1 || (major === 1 && (minor < 4 || (minor === 4 && patch < 4))))
 
 const root = Bun.fileURLToPath(new URL('../../..', import.meta.url));
 
+/** The app to develop, `bun dev <app>`; its own `vite.config.ts` serves the client. */
+const app = process.argv[2] ?? 'desktop';
+
+const appConfig = `${root}/apps/${app}/vite.config.ts`;
+
+if (!(await Bun.file(`${root}/apps/${app}/backend.ts`).exists()))
+  throw new Error(`apps/${app} is not a Study app; run bun dev <app>, such as bun dev desktop.`);
+
 const database = developmentDatabasePath();
 
 await $`mkdir -p ${Bun.fileURLToPath(new URL('.', Bun.pathToFileURL(database)))}`;
@@ -72,7 +80,7 @@ try {
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',
-    configFile: `${root}/apps/desktop/vite.config.ts`
+    configFile: appConfig
   });
   await web.listen();
   web.printUrls();
