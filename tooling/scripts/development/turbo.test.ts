@@ -167,8 +167,8 @@ function ciTurboScript(command: string | undefined) {
   // The required server lane's explicit model fixture steps are checked in ci.test.ts.
   if (script === 'voice:fixtures' || script === 'voice:test') return undefined;
 
-  // Comparison forwards CLI flags to Playwright and uses the identical build graph.
-  return script === 'web:e2e:compare' ? 'web:e2e' : script;
+  // Comparison and per-app runs forward CLI flags to Playwright over the same journeys.
+  return script === 'web:e2e:compare' || script === 'web:e2e:app' ? 'web:e2e' : script;
 }
 
 test('CI gate groups cover the full check, including the packaged runtime', async ({
@@ -242,7 +242,7 @@ test('browser comparison keeps its build prerequisite and forwards runner option
 
   await using repo = await fixture({ temporaryDirectory, spawnTestProcess, assert });
 
-  await repo.setScripts('packages/client', {
+  await repo.setScripts('apps/desktop', {
     e2e: 'bun -e "console.log(JSON.stringify(Bun.argv))" --'
   });
   const result = await repo.script('web:e2e:compare', '--workers', '2', '--shard=3/3');

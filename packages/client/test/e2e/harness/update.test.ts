@@ -20,7 +20,7 @@ test('updates find the selected client capture even when invoked from another di
   await Bun.write(
     `${root}/capture.ts`,
     `
-    await Bun.write('packages/client/test-results/updates/' + process.env.E2E_UPDATE_RUN + '/capture.json', '{}');
+    await Bun.write('apps/desktop/test-results/updates/' + process.env.E2E_UPDATE_RUN + '/capture.json', '{}');
   `
   );
   await using child = spawnScopedProcess(['bun', `${harness}/update.ts`, 'notes/editing'], {

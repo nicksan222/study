@@ -399,10 +399,15 @@ use `bun run --cwd packages/client e2e:desktop /absolute/path/to/study`.
 The macOS 27 lane also tests startup from a release-mode disk image with the same
 WebView health check used before publishing.
 
-`bun run web:e2e` builds the real frontend once, then runs Playwright Test under Bun
-with fresh real SQLite/RPC state. `bun run web:e2e:compare` uses the same Turbo task
-and reuses a matching build from its cache. Use native runner filters, for example
-`bun run web:e2e:compare --grep "Home navigation reaches Projects"`.
+The journeys are defined once in `packages/client/test/e2e` and run against every app.
+Each app's `e2e` script runs them against its own build and `vite.config.ts`, and
+`@study/client#e2e` in `turbo.json` lists every app's `e2e` task.
+`bun run web:e2e` builds each app, then runs Playwright Test under Bun with fresh real
+SQLite/RPC state. `bun run web:e2e:compare` uses the same Turbo tasks and reuses matching
+builds from its cache. Use native runner filters, for example
+`bun run web:e2e:compare --grep "Home navigation reaches Projects"`. To run one app, use
+`bun run web:e2e:app --filter=./apps/desktop -- --grep "Home navigation reaches Projects"`;
+CI runs each app's shards as its own matrix entry.
 Playwright owns browsers, isolated contexts, worker scheduling, test timeouts, traces,
 failure screenshots and the HTML report. Application fixtures own the real database,
 RPC server and Vite preview through standard asynchronous disposal.
@@ -478,8 +483,8 @@ to accept changed content or layout. Dimension changes always fail.
 Missing references and differences beyond the budget fail ordinary comparison without
 rewriting references (`updateSnapshots: none`). Playwright owns stabilization, comparison
 and expected/actual/diff attachments; Study retains application readiness, focus normalization
-and explicitly scoped updates. Native runner outputs live under `packages/client/test-results/playwright`, and
-its HTML report lives under `packages/client/test-results/report`. Playwright clears its previous
+and explicitly scoped updates. Native runner outputs live under `apps/<app>/test-results/playwright`, and
+its HTML report lives under `apps/<app>/test-results/report`. Playwright clears its previous
 run outputs at the start of the next run and retains test artifacts only for failures.
 CI also enables Vitest's built-in JUnit reporter. Every package writes under its own
 `test-results/vitest/` directory; integration runs use `integrations.xml` alongside unit
@@ -492,11 +497,11 @@ Selected Projects, Settings and bilingual notebook-edit checkpoints also run
 Violations fail the journey and the native report includes the complete axe JSON result.
 Keep keyboard and focus assertions alongside these automated scans.
 Set `E2E_REVIEW=1` to retain successful traces and unmasked images under
-`packages/client/test-results/playwright/review/<profile>/<workflow>/<name>.png`.
-The Materials review gallery job gathers the Materials captures from the browser
-shards and checks their names against the visual references. From the workflow
+`apps/<app>/test-results/playwright/review/<profile>/<workflow>/<name>.png`.
+The Materials review gallery job gathers the Materials captures from the desktop
+browser shards and checks their names against the visual references. From the workflow
 summary, download `materials-gallery`, extract it and open `index.html`.
-Open the report with `bun --bun playwright show-report packages/client/test-results/report`,
+Open the report with `bun --bun playwright show-report apps/desktop/test-results/report`,
 or a trace with `bun --bun playwright show-trace PATH`. Unit-level contract fixtures use
 temporary directories removed by their test finalizers.
 

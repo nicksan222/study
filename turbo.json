@@ -118,9 +118,12 @@
       "outputs": ["dist/**"]
     },
     "e2e": {
-      "dependsOn": ["@study/desktop#build"],
+      "dependsOn": ["build"],
       "cache": false,
       "envMode": "loose"
+    },
+    "@study/client#e2e": {
+      "dependsOn": ["@study/desktop#e2e"]
     },
     "integrations": {
       "cache": false,

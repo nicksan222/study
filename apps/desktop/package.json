@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "bun --bun vp dev",
     "build": "bun --bun vp build",
+    "e2e": "bun --bun playwright test --config ../../packages/client/playwright.config.ts",
     "tauri": "bunx --bun --no-install tauri",
     "test": "CARGO_TARGET_DIR=../../target/devcontainer cargo test --locked --workspace --all-targets && CARGO_TARGET_DIR=../../target/devcontainer cargo test --locked --workspace --doc",
     "fmt:check": "cargo fmt --all -- --check",

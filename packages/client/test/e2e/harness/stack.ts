@@ -80,12 +80,10 @@ export async function openWebStack(options: StackOptions = {}) {
   const { client } = app;
 
   await configureJourney(client, options);
-  // Journeys run the desktop app's own build and configuration against their server.
+  // Journeys run the app under test's own build and configuration against their server.
   process.env.STUDY_SERVER_URL = app.url;
   const web = await preview({
-    configFile: Bun.fileURLToPath(
-      new URL('../../../../../apps/desktop/vite.config.ts', import.meta.url)
-    ),
+    configFile: `${process.env.STUDY_E2E_APP}/vite.config.ts`,
     preview: { port: 0 }
   });
 
