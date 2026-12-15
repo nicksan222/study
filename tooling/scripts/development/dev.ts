@@ -34,31 +34,32 @@ const server = Bun.spawn([process.execPath, 'src/main.ts'], {
   stderr: 'inherit'
 });
 
-/** Reads the server's `{"url":...}` announcement, then forwards the rest of its output. */
-async function announcedUrl(): Promise<string> {
-  const reader = server.stdout.pipeThrough(new TextDecoderStream()).getReader();
-  let buffered = '';
+/** Forwards the server's output, except its first line: the `{"url":...}` it listens on. */
+function announcedUrl(): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  let firstLine: string | undefined = '';
 
-  for (;;) {
-    const { done, value } = await reader.read();
+  void server.stdout.pipeThrough(new TextDecoderStream()).pipeTo(
+    new WritableStream({
+      write(chunk) {
+        if (firstLine === undefined) return void process.stdout.write(chunk);
 
-    if (done) throw new Error(`The server exited before listening (code ${await server.exited}).`);
+        firstLine += chunk;
+        const newline = firstLine.indexOf('\n');
 
-    buffered += value;
-    const newline = buffered.indexOf('\n');
+        if (newline < 0) return;
 
-    if (newline < 0) continue;
+        resolve((JSON.parse(firstLine.slice(0, newline)) as { url: string }).url);
+        process.stdout.write(firstLine.slice(newline + 1));
+        firstLine = undefined;
+      },
+      async close() {
+        reject(new Error(`The server exited before listening (code ${await server.exited}).`));
+      }
+    })
+  );
 
-    const { url } = JSON.parse(buffered.slice(0, newline)) as { url: string };
-
-    process.stdout.write(buffered.slice(newline + 1));
-    void (async () => {
-      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
-        process.stdout.write(chunk.value);
-    })();
-
-    return url;
-  }
+  return promise;
 }
 
 let web: ViteDevServer | undefined;
