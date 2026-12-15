@@ -34,12 +34,6 @@ const owners: Record<string, { file: RegExp; name: string }> = {
   'study:backend': { file: /\/packages\/client\/src\/main\.tsx$/, name: 'the client entry' }
 };
 
-const config =
-  'An app’s vite.config.ts imports what it needs and exports `studyApp(import.meta.url, options?)`.';
-
-const backend =
-  'An app’s backend.ts default-exports a backend made by @study/client/backend, such as remote(origin).';
-
 /** The local names a file imports from `source`. */
 function importedNames(program: any, source: string): Set<string> {
   return new Set(
@@ -82,11 +76,31 @@ function studyAppCall(program: any): boolean {
   );
 }
 
+/** `remote(...)`, `worker(...)` or another backend imported from `@study/client/backend`. */
+function backendCall(program: any): boolean {
+  return callsImport(defaultExport(program), importedNames(program, '@study/client/backend'));
+}
+
+/** What each app file must contain, and what to say when it does not. */
+const appFiles: Record<string, { valid: (program: any) => boolean; message: string }> = {
+  'vite.config': {
+    valid: studyAppCall,
+    message:
+      'An app’s vite.config.ts imports what it needs and exports `studyApp(import.meta.url, options?)`.'
+  },
+  backend: {
+    valid: backendCall,
+    message:
+      'An app’s backend.ts default-exports a backend made by @study/client/backend, such as remote(origin).'
+  }
+};
+
 export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
-    const app = /\/apps\/(?!landing\/)[^/]+\/(vite\.config|backend)\.ts$/.exec(path)?.[1];
+    const name = /\/apps\/(?!landing\/)[^/]+\/(vite\.config|backend)\.ts$/.exec(path)?.[1];
+    const file = name === undefined ? undefined : appFiles[name];
     const edges = moduleEdges(context, (node, source) => {
       const owner = source === null ? undefined : owners[source];
 
@@ -97,14 +111,7 @@ export default defineRule({
     return {
       ...edges,
       Program(program: any) {
-        if (app === 'vite.config' && !studyAppCall(program))
-          context.report({ node: program, message: config });
-
-        if (
-          app === 'backend' &&
-          !callsImport(defaultExport(program), importedNames(program, '@study/client/backend'))
-        )
-          context.report({ node: program, message: backend });
+        if (file && !file.valid(program)) context.report({ node: program, message: file.message });
       }
     };
   }
