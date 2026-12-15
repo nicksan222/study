@@ -543,7 +543,9 @@ The shared JavaScript setup caches Bun dependency downloads and Turbo results. C
 unit shards have distinct Turbo cache keys so each shard can reuse its own reports. Native
 checks retain the Cargo cache. Browser CI restores the workspace Turbo cache before
 entering the devcontainer, where client builds can reuse it. Artifact uploads retain
-per-lane test reports and browser diagnostics even on failure.
+per-lane test reports even on failure. Browser CI keeps Playwright traces only for failing
+tests and uploads its diagnostics only when a shard fails. Every CI artifact expires within
+a week, since stored artifacts are billed Actions storage.
 
 Release builds use four explicit parallel jobs for Linux x64, Linux ARM64, macOS ARM64
 and Windows x64. They call the same reusable platform workflow without a matrix. The

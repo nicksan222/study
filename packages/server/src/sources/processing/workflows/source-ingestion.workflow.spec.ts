@@ -14,6 +14,7 @@ import {
   settleSourceIngestion,
   sourceEventCount
 } from '../../../../test/testing/source-workflows.ts';
+import { webSite } from '../../../../test/testing/web-site.stub.ts';
 import { WorkflowTestingModule } from '../../../../test/testing/workflow-testing.module.ts';
 import { SettingsService } from '../../../settings/settings.service.ts';
 import { SourceConversionService } from '../../source-conversion.service.ts';
@@ -156,18 +157,9 @@ test('unsupported audio keeps the original recording and emits one failure notic
 test('links are fetched once and decoded from the fetched page', async () => {
   await using app = await createTestApp();
   const sources = app.get(SourcesService);
-  let requests = 0;
-  await using site = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: () => {
-      requests++;
-
-      return new Response('<main><h1>Page</h1><p>Text</p></main>', {
-        headers: { 'content-type': 'text/html' }
-      });
-    }
-  });
+  await using site = webSite
+    .start()
+    .always('page', { body: '<main><h1>Page</h1><p>Text</p></main>' });
   const url = new URL('/page', site.url).href;
   const source = await sources.addLink({ url, projectId: null });
 
@@ -175,7 +167,7 @@ test('links are fetched once and decoded from the fetched page', async () => {
   const [run] = await settleSourceIngestion(app);
 
   expect(run?.status).toBe('fulfilled');
-  expect(requests).toBe(1);
+  expect(site.requests('page').map(({ path }) => path)).toStrictEqual(['/page']);
   expect(
     (await sources.currentExtraction({ id: source.id }))?.document.blocks.map((block) => block.text)
   ).toStrictEqual(['Page', 'Text']);

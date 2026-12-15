@@ -12,6 +12,7 @@ import { DatabaseService } from '#core/database/database.service';
 
 import { spawnScopedProcess } from '../test/testing/support/process.ts';
 import { temporaryTestDirectory } from '../test/testing/support/resources.ts';
+import { telemetryCollector } from '../test/testing/telemetry-collector.stub.ts';
 import type { contract } from './api/contract.ts';
 import { applicationOptions, listen } from './bootstrap.ts';
 
@@ -93,19 +94,7 @@ test('runs shutdown when the parent closes its pipes before readiness', async ()
 });
 
 test('exports Nest telemetry and keeps the desktop readiness channel separate from logs', async () => {
-  const batches: string[] = [];
-
-  await using collector = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(request) {
-      const body = await request.bytes();
-
-      batches.push(new TextDecoder().decode(Bun.gunzipSync(body)));
-
-      return Response.json({});
-    }
-  });
+  await using collector = telemetryCollector.start();
   await using child = spawnScopedProcess([process.execPath, 'src/main.ts'], {
     cwd: Bun.fileURLToPath(new URL('../', import.meta.url)),
     env: telemetryTestEnvironment(collector.url.origin),
@@ -139,7 +128,10 @@ test('exports Nest telemetry and keeps the desktop readiness channel separate fr
   for await (const chunk of stdout) expect(chunk).toBe('');
 
   expect(await stderr).toContain('"message":"auth.callback.rejected"');
-  const reported = batches.join('\n');
+  const reported = collector
+    .requests('export')
+    .map(({ bytes }) => new TextDecoder().decode(Bun.gunzipSync(bytes)))
+    .join('\n');
 
   expect(reported).toContain('"system.health"');
   expect(reported).toContain('auth.callback.rejected');
