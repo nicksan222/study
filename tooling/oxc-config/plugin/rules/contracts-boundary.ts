@@ -4,7 +4,8 @@ import { defineRule } from 'vite-plus/lint/plugins';
 import { pathBelow, publicServerApi, resolveRelative } from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 
-const packages = /^(?:@study\/theme|@orpc\/contract|@orpc\/client(?:\/(?:fetch|standard))?|zod)$/;
+const packages =
+  /^(?:@study\/theme|@orpc\/contract|@orpc\/client(?:\/(?:fetch|message-port|standard))?|zod)$/;
 
 const testPackages = new Set(['fast-check', 'vite-plus/test']);
 
