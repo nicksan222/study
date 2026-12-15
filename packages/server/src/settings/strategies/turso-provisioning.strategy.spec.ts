@@ -1,8 +1,7 @@
-import { expect, test } from 'vite-plus/test';
+import { createClient } from '@tursodatabase/api';
+import { afterEach, expect, test } from 'vite-plus/test';
 
-import type { Fetch } from '#core/http/http-fetch.service';
-
-import { TursoProvisioningStrategy } from './turso-provisioning.strategy.ts';
+import { TursoPlatform, TursoProvisioningStrategy } from './turso-provisioning.strategy.ts';
 
 const databaseName = 'study-alex';
 
@@ -14,39 +13,56 @@ const created = { Name: databaseName, Hostname: hostname, group: 'default' };
 
 const database = { database: { ...created, DbId: '0eb771dd-6910-11ee-8553-eaa7715aeaf2' } };
 
-const platform = 'https://api.turso.tech/v1/organizations';
+const platform = '/v1/organizations';
 
 const databases = platform + '/school/databases';
 
 const target = databases + '/' + databaseName;
 
+const servers: Bun.Server<undefined>[] = [];
+
+afterEach(() => {
+  for (const server of servers.splice(0)) void server.stop(true);
+});
+
+/** Answers the client's requests in order from a local platform over real HTTP. */
 function platformApi(...responses: Response[]) {
-  const requests: Request[] = [];
-  const send: Fetch = async (input, init) => {
-    requests.push(new Request(input, init));
+  const requests: { method: string; path: string; authorization: string | null; body: string }[] =
+    [];
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      requests.push({
+        method: request.method,
+        path: new URL(request.url).pathname,
+        authorization: request.headers.get('authorization'),
+        body: await request.text()
+      });
 
-    const response = responses.shift();
+      return responses.shift() ?? new Response('Unexpected request', { status: 418 });
+    }
+  });
 
-    if (!response) throw new Error('Unexpected request');
+  servers.push(server);
 
-    return response;
-  };
+  const local = new TursoPlatform();
+
+  local.client = (config) => createClient({ ...config, baseUrl: new URL('/v1/', server.url).href });
 
   return {
     requests,
+    paths: () => requests.map(({ path }) => path),
     provision: (confirmedHostname?: string) =>
-      new TursoProvisioningStrategy({ fetch: send }).provision(
-        'platform-key',
-        'Alex',
-        confirmedHostname
-      )
+      new TursoProvisioningStrategy(local).provision('platform-key', 'Alex', confirmedHostname)
   };
 }
+
+const missing = () => Response.json({ error: 'database not found' }, { status: 404 });
 
 test('creates a missing Study database and returns only database-scoped credentials', async () => {
   const api = platformApi(
     Response.json(organizations),
-    new Response(null, { status: 404 }),
+    missing(),
     Response.json({ database: created }),
     Response.json({ jwt: 'database-only' })
   );
@@ -58,22 +74,19 @@ test('creates a missing Study database and returns only database-scoped credenti
     authToken: 'database-only'
   });
 
-  expect(api.requests.map(({ method, url }) => [method, url])).toStrictEqual([
+  expect(api.requests.map(({ method, path }) => [method, path])).toStrictEqual([
     ['GET', platform],
     ['GET', target],
     ['POST', databases],
     ['POST', target + '/auth/tokens']
   ]);
-  expect(await api.requests[2]!.json()).toEqual({
+  expect(JSON.parse(api.requests[2]!.body)).toEqual({
     name: databaseName,
     group: 'default',
     use_tursodb: true
   });
 
-  for (const request of api.requests) {
-    expect(request.redirect).toBe('error');
-    expect(request.headers.get('authorization')).toBe('Bearer platform-key');
-  }
+  for (const { authorization } of api.requests) expect(authorization).toBe('Bearer platform-key');
 });
 
 test('requires confirmation of the exact existing host before minting credentials', async () => {
@@ -91,8 +104,8 @@ test('requires confirmation of the exact existing host before minting credential
   expect(changed.requests).toHaveLength(2);
 
   const confirmed = platformApi(
-    Response.json(organizations.organizations),
-    Response.json({ database: { ...created, dbId: database.database.DbId } }),
+    Response.json(organizations),
+    Response.json(database),
     Response.json({ jwt: 'existing' })
   );
 
@@ -100,11 +113,7 @@ test('requires confirmation of the exact existing host before minting credential
     status: 'ready',
     authToken: 'existing'
   });
-  expect(confirmed.requests.map((request) => request.url)).toEqual([
-    platform,
-    target,
-    target + '/auth/tokens'
-  ]);
+  expect(confirmed.paths()).toEqual([platform, target, target + '/auth/tokens']);
 });
 
 test('rejects legacy and unidentified engines before minting credentials', async () => {
@@ -116,19 +125,19 @@ test('rejects legacy and unidentified engines before minting credentials', async
     );
 
     await expect(api.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
-    expect(api.requests.map(({ url }) => url)).toEqual([platform, target]);
+    expect(api.paths()).toEqual([platform, target]);
   }
 });
 
 test('does not recreate a missing confirmed database or claim a concurrent creation', async () => {
-  const missing = platformApi(Response.json(organizations), new Response(null, { status: 404 }));
+  const absent = platformApi(Response.json(organizations), missing());
 
-  await expect(missing.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
-  expect(missing.requests).toHaveLength(2);
+  await expect(absent.provision(hostname)).rejects.toMatchObject({ kind: 'config' });
+  expect(absent.requests).toHaveLength(2);
   const conflict = platformApi(
     Response.json(organizations),
-    new Response(null, { status: 404 }),
-    new Response(null, { status: 409 })
+    missing(),
+    Response.json({ error: 'database already exists' }, { status: 409 })
   );
 
   await expect(conflict.provision()).rejects.toMatchObject({ kind: 'config' });
@@ -136,7 +145,9 @@ test('does not recreate a missing confirmed database or claim a concurrent creat
 });
 
 test('refuses ambiguous organizations and untrusted database destinations', async () => {
-  const ambiguous = platformApi(Response.json([{ slug: 'first' }, { slug: 'second' }]));
+  const ambiguous = platformApi(
+    Response.json({ organizations: [{ slug: 'first' }, { slug: 'second' }] })
+  );
 
   await expect(ambiguous.provision()).rejects.toMatchObject({ kind: 'config' });
   expect(ambiguous.requests).toHaveLength(1);

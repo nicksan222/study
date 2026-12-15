@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { createClient } from '@tursodatabase/api';
+import type { TursoClientError, TursoConfig } from '@tursodatabase/api';
 import { z } from 'zod';
-
-import { HttpFetch } from '#core/http/http-fetch.service';
 
 import * as featureErrors from '../errors.ts';
 import {
@@ -9,25 +9,28 @@ import {
   DatabaseProvisioningStrategy
 } from './database-provisioning.strategy.ts';
 
-const platform = 'https://api.turso.tech/v1/organizations';
+/** Builds Turso Platform API clients; tests point them at a local platform. */
+@Injectable()
+export class TursoPlatform {
+  client(config: Omit<TursoConfig, 'baseUrl'>) {
+    return createClient(config);
+  }
+}
 
-const organizations = z.array(z.object({ slug: z.string().regex(/^[a-z0-9-]+$/) }));
+const timeoutMs = 15000;
 
-// The OpenAPI schema lists an array, while the platform client unwraps an organizations field.
-const account = z.union([
-  organizations,
-  z.object({ organizations }).transform((value) => value.organizations)
-]);
+const organization = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/) });
 
 const database = z.object({
-  database: z.object({
-    Name: z.string(),
-    Hostname: z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.turso\.io$/),
-    DbId: z.guid().optional(),
-    dbId: z.guid().optional(),
-    group: z.literal('default').optional(),
-    database_type: z.literal('tursodb').optional()
-  })
+  name: z.string(),
+  hostname: z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.turso\.io$/)
+});
+
+// Turso CLI identifies the Turso engine by byte 5 of the database UUID.
+const existing = database.extend({
+  id: z.guid().refine((id) => id.slice(11, 13) === '10'),
+  group: z.literal('default').optional(),
+  database_type: z.literal('tursodb').optional()
 });
 
 const credentials = z.object({ jwt: z.string().regex(/^\S+$/) });
@@ -35,7 +38,7 @@ const credentials = z.object({ jwt: z.string().regex(/^\S+$/) });
 @DatabaseProvider('turso')
 @Injectable()
 export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
-  constructor(private readonly http: HttpFetch) {
+  constructor(private readonly platform: TursoPlatform) {
     super();
   }
 
@@ -43,45 +46,34 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
     if (!/^\S+$/.test(platformKey))
       throw featureErrors.invalidInput('Invalid Turso database name or platform key');
 
-    const request = this.platformRequest(platformKey);
-    const memberships = await this.read(await request(platform), account);
-    const [organization] = memberships;
+    // Memberships are account-wide; the client only needs some slug to be constructed.
+    const account = this.platform.client({ token: platformKey, org: 'memberships' });
+    const memberships = await call(() => account.organizations.list());
+    const [membership] = memberships;
 
-    if (!organization || memberships.length !== 1)
+    if (!membership || memberships.length !== 1)
       throw featureErrors.invalidConfiguration('A single Turso organization is required');
 
-    const collection = `${platform}/${organization.slug}/databases`;
-    const target = `${collection}/${name}`;
+    const { slug } = parse(organization, membership);
+    const { databases } = this.platform.client({ token: platformKey, org: slug });
 
     return {
       lookup: async () => {
-        const response = await request(target);
+        const found = await call(() => databases.get(name), { missing: true });
 
-        if (response.status === 404) {
-          await response.body?.cancel();
-
-          return undefined;
-        }
-
-        const found = await this.readDatabase(response, name);
-
-        // Turso CLI identifies the Turso engine by byte 5 of the database UUID.
-        if ((found.DbId ?? found.dbId)?.slice(11, 13) !== '10')
-          throw featureErrors.invalidConfiguration('This database does not use the Turso engine');
-
-        return found.Hostname;
+        return found && named(parse(existing, found), name).hostname;
       },
 
       create: async () => {
-        const body = JSON.stringify({ name, group: 'default', use_tursodb: true });
-        const created = await this.readDatabase(await request(collection, 'POST', body), name);
+        const created = await call(() =>
+          databases.create(name, { group: 'default', useTursoDb: true })
+        );
 
-        return created.Hostname;
+        return named(parse(database, created), name).hostname;
       },
 
       credentials: async (hostname: string) => {
-        const response = await request(target + '/auth/tokens', 'POST');
-        const { jwt } = await this.read(response, credentials);
+        const { jwt } = parse(credentials, await call(() => databases.createToken(name)));
 
         if (jwt === platformKey)
           throw featureErrors.invalidConfiguration('Unexpected Turso credentials');
@@ -90,50 +82,70 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
       }
     };
   }
+}
 
-  private async readDatabase(response: Response, name: string) {
-    const { database: found } = await this.read(response, database);
+function named<T extends { name: string }>(found: T, name: string) {
+  if (found.name !== name) throw featureErrors.invalidConfiguration('Unexpected Turso database');
 
-    if (found.Name !== name) throw featureErrors.invalidConfiguration('Unexpected Turso database');
+  return found;
+}
 
-    return found;
+function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  const parsed = schema.safeParse(value);
+
+  if (!parsed.success)
+    throw featureErrors.invalidConfiguration('Unexpected Turso platform response');
+
+  return parsed.data;
+}
+
+/**
+ * Runs one platform call and classifies its failure without exposing platform text. A 404 means a
+ * missing database only where the caller allows it; every other rejection stops provisioning.
+ */
+async function call<T>(request: () => Promise<T>): Promise<T>;
+
+async function call<T>(
+  request: () => Promise<T>,
+  options: { missing: true }
+): Promise<T | undefined>;
+
+async function call<T>(request: () => Promise<T>, options?: { missing: true }) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The client accepts no abort signal, so a stalled request is abandoned rather than cancelled.
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new DOMException('Timed out', 'TimeoutError')), timeoutMs);
+  });
+
+  try {
+    return await Promise.race([request(), timeout]);
+  } catch (error) {
+    const status = statusOf(error);
+
+    if (status === 404 && options?.missing) return undefined;
+
+    if (status === undefined ? !(error instanceof SyntaxError) : status === 429 || status >= 500)
+      throw featureErrors.temporarilyUnavailable('Turso platform unavailable');
+
+    throw featureErrors.invalidConfiguration(
+      status === undefined
+        ? 'Unexpected Turso platform response'
+        : 'Turso platform request rejected'
+    );
+  } finally {
+    clearTimeout(timer);
   }
+}
 
-  private async read<S extends z.ZodType>(response: Response, schema: S): Promise<z.output<S>> {
-    if (!response.ok) {
-      await response.body?.cancel();
+/**
+ * The client reports JSON error bodies as `TursoClientError` and other error bodies by message.
+ * The package declares that class without exporting it at runtime, so it is recognized by name.
+ */
+function statusOf(error: unknown) {
+  if (error instanceof Error && error.name === 'TursoClientError')
+    return (error as TursoClientError).status;
 
-      if (response.status === 429 || response.status >= 500)
-        throw featureErrors.temporarilyUnavailable('Turso platform unavailable');
+  const status = error instanceof Error && /Status (\d{3})$/.exec(error.message)?.[1];
 
-      throw featureErrors.invalidConfiguration('Turso platform request rejected');
-    }
-
-    const parsed = schema.safeParse(await response.json().catch(() => undefined));
-
-    if (!parsed.success)
-      throw featureErrors.invalidConfiguration('Unexpected Turso platform response');
-
-    return parsed.data;
-  }
-
-  private platformRequest(platformKey: string) {
-    return (url: string, method: 'GET' | 'POST' = 'GET', body?: string) =>
-      this.http
-        .fetch(url, {
-          method,
-          body,
-          headers: {
-            authorization: `Bearer ${platformKey}`,
-            ...(body ? { 'content-type': 'application/json' } : {})
-          },
-          signal: AbortSignal.timeout(15000),
-          redirect: 'error',
-          credentials: 'omit',
-          cache: 'no-store'
-        })
-        .catch(() => {
-          throw featureErrors.temporarilyUnavailable('Turso platform unavailable');
-        });
-  }
+  return status ? Number(status) : undefined;
 }
