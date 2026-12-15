@@ -131,7 +131,7 @@ function databaseFixture(context: any, node: any): boolean {
 }
 
 function testModulePath(path: string): boolean {
-  return /\.(?:test|spec)\.[cm]?[jt]sx?$|\/(?:test|tests)\/(?:testing|support|fixtures)(?:\/|[.])|\/src\/(?:test|testing)\/|\/test\/e2e\/harness\/|test-(?:support|utils|helper)s?/.test(
+  return /\.(?:test|spec|stub)\.[cm]?[jt]sx?$|\/(?:test|tests)\/(?:testing|support|fixtures)(?:\/|[.])|\/src\/(?:test|testing)\/|\/test\/e2e\/harness\/|test-(?:support|utils|helper)s?/.test(
     path
   );
 }

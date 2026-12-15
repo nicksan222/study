@@ -70,6 +70,7 @@ jobs:
           name: vitest-client-reports-${{ matrix.shard }}
           path: packages/client/test-results/vitest/*.xml
           if-no-files-found: ignore
+          retention-days: 7
 
   tooling_unit:
     name: 🧪 Tooling unit tests (${{ matrix.shard }}/3)
@@ -94,6 +95,7 @@ jobs:
           name: vitest-tooling-reports-${{ matrix.shard }}
           path: tooling/test-results/vitest/*.xml
           if-no-files-found: ignore
+          retention-days: 7
 
   server_tests:
     name: ⚙️ Server tests (${{ matrix.shard }}/3)
@@ -122,6 +124,7 @@ jobs:
           name: vitest-server-reports-${{ matrix.shard }}
           path: packages/server/test-results/vitest/*.xml
           if-no-files-found: ignore
+          retention-days: 7
 
   recognition:
     name: 🎙️ Speech recognition
@@ -157,6 +160,7 @@ jobs:
           name: vitest-voice-recognition
           path: tooling/test-results/vitest/voice.xml
           if-no-files-found: ignore
+          retention-days: 7
 
   shared_tests:
     name: 📦 Shared package tests
@@ -178,6 +182,7 @@ jobs:
           name: vitest-shared-reports
           path: '**/test-results/vitest/*.xml'
           if-no-files-found: ignore
+          retention-days: 7
 
   database:
     name: 🗄️ Database
@@ -206,6 +211,7 @@ jobs:
           name: vitest-database-reports
           path: '**/test-results/vitest/*.xml'
           if-no-files-found: ignore
+          retention-days: 7
 
   browser:
     name: 🌐 Browser journeys (${{ matrix.shard }}/3)
@@ -232,14 +238,18 @@ jobs:
             CI=true
             E2E_REVIEW=1
             GITHUB_SHA
-          runCmd: bun run web:e2e:compare --shard=${{ matrix.shard }}/3
+          # E2E_REVIEW keeps the Materials captures; traces stay failure-only so passing runs upload nothing large.
+          runCmd: bun run web:e2e:compare --shard=${{ matrix.shard }}/3 --trace retain-on-failure
       - name: 📸 Retain screenshots, traces and browser reports
-        if: ${{ always() }}
+        if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: web-e2e-diagnostics-${{ matrix.shard }}
-          path: packages/client/test-results/
+          path: |
+            packages/client/test-results/
+            !packages/client/test-results/playwright/review/
           if-no-files-found: ignore
+          retention-days: 3
       - name: 🖼️ Collect Materials screenshots
         uses: actions/upload-artifact@v7
         with:
@@ -280,6 +290,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           overwrite: true
+          retention-days: 7
       - name: 🔗 Link the gallery
         env:
           ARTIFACT_URL: ${{ steps.materials_artifact.outputs.artifact-url }}
@@ -322,6 +333,7 @@ jobs:
           name: integrations-reports
           path: tooling/test-results/
           if-no-files-found: ignore
+          retention-days: 7
 
   landing:
     name: 🌍 Landing page

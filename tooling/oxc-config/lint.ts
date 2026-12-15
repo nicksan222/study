@@ -90,6 +90,7 @@ export const lint = {
     'study/controller-shape': 'error',
     'study/server-configuration': 'error',
     'study/server-spec-harness': 'error',
+    'study/server-stub-servers': 'error',
     'study/injected-value-imports': 'error',
     'study/contracts-boundary': 'error',
     'study/client-api-boundary': 'error',
