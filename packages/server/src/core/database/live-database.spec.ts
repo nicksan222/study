@@ -5,6 +5,7 @@ import { temporaryDirectory } from './files.ts';
 import { sql } from './index.ts';
 import { LiveDatabase } from './live-database.ts';
 import { projects } from './schema.ts';
+import { tursoSyncServer } from './turso-sync-server.stub.ts';
 import { Turso } from './turso.ts';
 
 const driver = new Turso();
@@ -131,16 +132,7 @@ test('existing SQLite rows stay readable and cannot be overwritten by an unseede
     .get();
 
   original.close();
-  let requests = 0;
-  await using server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch() {
-      requests++;
-
-      return new Response(null, { status: 400 });
-    }
-  });
+  await using server = tursoSyncServer.start();
   const reader: LiveDatabase = await LiveDatabase.open(path, driver);
 
   try {
@@ -152,7 +144,7 @@ test('existing SQLite rows stay readable and cannot be overwritten by an unseede
     await expect(reader.sync({ url: server.url.origin, authToken: 'unused' })).rejects.toThrow(
       'full initial upload'
     );
-    expect(requests).toBe(0);
+    expect([...server.requests(), ...server.unexpected]).toEqual([]);
     expect(await reader.transaction((tx) => tx.orm.select().from(projects).get())).toEqual(project);
   } finally {
     await reader.close();
