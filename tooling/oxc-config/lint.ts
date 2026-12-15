@@ -98,6 +98,7 @@ export const lint = {
     'study/contracts-boundary': 'error',
     'study/client-api-boundary': 'error',
     'import/no-nodejs-modules': 'error',
+    'study/app-backend': 'error',
     'study/build-artifact-ownership': 'error',
     'study/test-infrastructure': 'error',
     'study/web-e2e-harness': 'error',
