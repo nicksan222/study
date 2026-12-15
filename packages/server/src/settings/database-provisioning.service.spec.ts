@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
+import { z } from 'zod';
 
 import { DatabaseProvisioningService } from './database-provisioning.service.ts';
 import {
@@ -11,12 +12,26 @@ import {
 import type { DatabaseProviderKind } from './strategies/database-provisioning.strategy.ts';
 
 class ExampleProvider extends DatabaseProvisioningStrategy {
-  protected override async target() {
+  protected override readonly schemas = {
+    existing: z.object({ name: z.string(), hostname: z.string() }),
+    created: z.object({ name: z.string(), hostname: z.string() }),
+    token: z.string()
+  };
+
+  protected override async connect() {
     return {
-      lookup: async () => undefined,
-      create: async () => 'new.example',
-      credentials: async (hostname: string) => ({ url: 'https://' + hostname, authToken: 'scoped' })
+      lookup: () => Promise.reject(new Error('missing')),
+      create: async () => ({ name: 'study-alex', hostname: 'new.example' }),
+      token: async () => 'scoped'
     };
+  }
+
+  protected override statusOf() {
+    return 404;
+  }
+
+  protected override url(hostname: string) {
+    return 'https://' + hostname;
   }
 }
 
