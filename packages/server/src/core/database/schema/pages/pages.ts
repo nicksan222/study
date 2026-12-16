@@ -1,8 +1,13 @@
 import type { PageId } from '../../../../api/ids.ts';
-import { libraryContentColumns } from '../../column-types.ts';
-import { entityId } from '../../columns.ts';
-import { check, defineTable, sql, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import {
+  check,
+  defineTable,
+  entityId,
+  libraryContentColumns,
+  sql,
+  uniqueIndex
+} from '../shared.ts';
 
 /** Authored output identity, independent of sources, notes and learning materials. */
 export const pages = defineTable({

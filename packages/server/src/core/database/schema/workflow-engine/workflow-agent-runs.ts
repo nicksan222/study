@@ -1,6 +1,13 @@
-import { agentObservationColumns } from '../../columns.ts';
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import {
+  agentObservationColumns,
+  check,
+  defineTable,
+  index,
+  integer,
+  sql,
+  text
+} from '../shared.ts';
 import { role } from './shared.ts';
 import { workflow_instances } from './workflow-instances.ts';
 

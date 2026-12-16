@@ -1,7 +1,7 @@
 import type { MaterialId } from '../../../../api/ids.ts';
-import { defineTable, integer } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { materials } from '../material-versions/materials.ts';
+import { defineTable, integer } from '../shared.ts';
 import { material_deletions } from './material-deletions.ts';
 
 export const material_deletion_members = defineTable({ role: 'contributes', entity: 'material' })(

@@ -1,10 +1,9 @@
 import type { ProjectId, SourceId } from '../../../../api/ids.ts';
-import { bytes, entityId } from '../../columns.ts';
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
 import { codes_source_origin } from '../codes/codes-source-origin.ts';
+import { bytes, check, defineTable, entityId, index, integer, sql, text } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { projects } from './projects.ts';
 
 export const sources = defineTable({

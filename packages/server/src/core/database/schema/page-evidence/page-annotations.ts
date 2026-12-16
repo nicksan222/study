@@ -1,8 +1,15 @@
 import type { PageAnnotationId, PageId } from '../../../../api/ids.ts';
-import { entityId, requiredIdReference } from '../../columns.ts';
-import { check, defineTable, integer, sql, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { pages } from '../pages/pages.ts';
+import {
+  check,
+  defineTable,
+  entityId,
+  integer,
+  requiredIdReference,
+  sql,
+  uniqueIndex
+} from '../shared.ts';
 
 export const page_annotations = defineTable({ role: 'contributes', entity: 'page' })(
   'page_annotations',

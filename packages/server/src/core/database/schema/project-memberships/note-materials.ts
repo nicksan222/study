@@ -1,4 +1,7 @@
 import type { MaterialId, NoteId } from '../../../../api/ids.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { materials } from '../material-versions/materials.ts';
+import { notes } from '../notes/notes.ts';
 import {
   check,
   defineTable,
@@ -8,10 +11,7 @@ import {
   primaryKey,
   sql,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { materials } from '../material-versions/materials.ts';
-import { notes } from '../notes/notes.ts';
+} from '../shared.ts';
 
 export const note_materials = defineTable({ role: 'contributes', entity: 'material' })(
   'note_materials',

@@ -1,8 +1,7 @@
 import type { NoteId, ProjectId, SourceId } from '../../../api/ids.ts';
-import { bytes } from '../columns.ts';
-import { check, defineTable, integer, sql, text } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { notes } from './notes/notes.ts';
+import { bytes, check, defineTable, integer, sql, text } from './shared.ts';
 import { projects } from './sources/projects.ts';
 import { source_blobs } from './sources/source-blobs.ts';
 import { sources } from './sources/sources.ts';

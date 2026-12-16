@@ -1,8 +1,8 @@
 import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
 import type { BlockId } from '../../../../sources/entities/document.entity.ts';
-import { defineTable, foreignKey, integer, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { blocks } from '../content-snapshots/blocks.ts';
+import { defineTable, foreignKey, integer, primaryKey, text } from '../shared.ts';
 import { source_snapshots } from './source-snapshots.ts';
 
 /** Explicit retention roots for copied managed images, independent of membership/note. */

@@ -4,16 +4,8 @@ import type {
   QuizAttemptId,
   QuizQuestionId
 } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  integer,
-  primaryKey,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, primaryKey, sql, text, uniqueIndex } from '../shared.ts';
 import { material_quiz_attempts } from './material-quiz-attempts.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';
 import { attemptVersionReferences } from './shared.ts';

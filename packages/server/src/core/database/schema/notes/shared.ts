@@ -1,6 +1,6 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { integer } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
+import { integer } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { notes } from './notes.ts';
 
 export function noteReference() {

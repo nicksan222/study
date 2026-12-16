@@ -1,9 +1,17 @@
 import type { BlockId } from '../../../../sources/entities/document.entity.ts';
-import { contentSnapshotReference, entityId } from '../../columns.ts';
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_block_kind } from '../codes/codes-block-kind.ts';
+import {
+  check,
+  contentSnapshotReference,
+  defineTable,
+  entityId,
+  integer,
+  sql,
+  text,
+  uniqueIndex
+} from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { content_snapshots } from './content-snapshots.ts';
 
 export const blocks = defineTable({ role: 'contributes', entity: 'page' })(

@@ -1,6 +1,6 @@
 import type { QuizAttemptId, QuizOrderingItemId, QuizQuestionId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, primaryKey, sql, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, primaryKey, sql, uniqueIndex } from '../shared.ts';
 import { material_quiz_attempt_questions } from './material-quiz-attempt-questions.ts';
 import { material_quiz_ordering_items } from './material-quiz-ordering-items.ts';
 import { cascadeReference } from './shared.ts';

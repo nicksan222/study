@@ -1,7 +1,7 @@
 import type { MaterialId, ProjectId } from '../../../../api/ids.ts';
-import { defineTable, index, integer, primaryKey } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { materials } from '../material-versions/materials.ts';
+import { defineTable, index, integer, primaryKey } from '../shared.ts';
 import { projects } from '../sources/projects.ts';
 
 /** Flat organizational links. Deleting a collection never deletes library content. */

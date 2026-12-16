@@ -1,7 +1,7 @@
 import type { PageId } from '../../../../api/ids.ts';
-import { defineTable, integer } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { pages } from '../pages/pages.ts';
+import { defineTable, integer } from '../shared.ts';
 
 export const page_deletions = defineTable({ role: 'contributes', entity: 'page' })(
   'page_deletions',

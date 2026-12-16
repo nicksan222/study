@@ -1,8 +1,7 @@
 import type { SourceId } from '../../../../api/ids.ts';
-import { bytes } from '../../columns.ts';
-import { defineTable, integer } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { bytes, defineTable, integer } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { sources } from './sources.ts';
 
 export const source_blobs = defineTable({

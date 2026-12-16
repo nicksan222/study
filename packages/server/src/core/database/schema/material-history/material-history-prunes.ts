@@ -1,8 +1,7 @@
 import type { MaterialId } from '../../../../api/ids.ts';
-import { cleanupAttemptColumns } from '../../column-types.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { materials } from '../material-versions/materials.ts';
+import { check, cleanupAttemptColumns, defineTable, integer, sql, text } from '../shared.ts';
 
 /** Durable explicit intent; stores identities and policy only, never a payload audit copy. */
 export const material_history_prunes = defineTable({ role: 'contributes', entity: 'material' })(

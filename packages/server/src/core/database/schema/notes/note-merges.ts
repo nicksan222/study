@@ -1,5 +1,5 @@
-import { check, defineTable, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, sql, text } from '../shared.ts';
 import { notes } from './notes.ts';
 import { noteReference } from './shared.ts';
 

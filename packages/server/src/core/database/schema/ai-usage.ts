@@ -1,5 +1,5 @@
-import { check, defineTable, index, integer, sql, text } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
+import { check, defineTable, index, integer, sql, text } from './shared.ts';
 
 /** One provider call, independent of workflow publication or output validation. */
 export const aiUsage = defineTable({

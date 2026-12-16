@@ -1,5 +1,5 @@
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
 
 /** Durable identity changes when the application replaces or restores its database. */
 export const reactiveGeneration = defineTable({

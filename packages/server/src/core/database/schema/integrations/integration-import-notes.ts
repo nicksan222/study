@@ -1,6 +1,6 @@
 import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
-import { check, defineTable, primaryKey, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, primaryKey, sql, text } from '../shared.ts';
 import { integration_imports } from './integration-imports.ts';
 
 /** Immutable provider-normalized notes are read independently by each publication activity. */

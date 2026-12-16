@@ -1,9 +1,9 @@
 import type { MaterialVersionId } from '../../../../api/ids.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_generation_requests } from '../material-versions/material-generation-requests.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
 import { materials } from '../material-versions/materials.ts';
+import { defineTable, integer, text } from '../shared.ts';
 import { material_history_prunes } from './material-history-prunes.ts';
 
 /** Permanent exact-version barrier; the original immutable identity remains in version history. */

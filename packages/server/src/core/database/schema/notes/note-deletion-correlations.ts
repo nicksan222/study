@@ -1,6 +1,6 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, integer, text } from '../shared.ts';
 import { note_deletions } from './note-deletions.ts';
 
 export const note_deletion_correlations = defineTable({

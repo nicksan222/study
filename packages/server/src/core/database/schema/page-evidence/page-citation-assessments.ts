@@ -1,8 +1,7 @@
 import type { PageVersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
-import { check, defineTable, foreignKey, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { check, defineTable, entityId, foreignKey, integer, sql, text } from '../shared.ts';
 import { page_citations } from './page-citations.ts';
 import { page_inputs } from './page-inputs.ts';
 

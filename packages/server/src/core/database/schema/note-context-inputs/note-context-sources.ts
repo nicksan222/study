@@ -1,7 +1,7 @@
 import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
-import { defineTable, foreignKey, integer, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
+import { defineTable, foreignKey, integer, primaryKey, text } from '../shared.ts';
 import { source_extraction_revisions } from '../source-processing/source-extraction-revisions.ts';
 
 export const note_context_sources = defineTable({

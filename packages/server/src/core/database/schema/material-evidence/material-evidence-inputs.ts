@@ -1,22 +1,13 @@
 import type { MaterialVersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
 import {
   exactContentInputColumns,
   exactContentInputConstraints
 } from '../../exact-content-input.ts';
-import {
-  check,
-  defineTable,
-  index,
-  integer,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_generation_requests } from '../material-versions/material-generation-requests.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { check, defineTable, entityId, index, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { source_extraction_revisions } from '../source-processing/source-extraction-revisions.ts';
 
 export const material_evidence_inputs = defineTable({

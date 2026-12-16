@@ -1,8 +1,7 @@
 import type { PageVersionId } from '../../../../api/ids.ts';
-import { requiredIdReference } from '../../columns.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { check, defineTable, integer, requiredIdReference, sql, text } from '../shared.ts';
 import { page_proposals } from './page-proposals.ts';
 
 export const page_proposal_receipts = defineTable({

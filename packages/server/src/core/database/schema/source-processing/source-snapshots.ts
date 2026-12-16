@@ -1,8 +1,7 @@
 import type { SourceId } from '../../../../api/ids.ts';
-import { bytes } from '../../columns.ts';
-import { check, defineTable, integer, primaryKey, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
+import { bytes, check, defineTable, integer, primaryKey, sql, text } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 
 export const source_snapshots = defineTable({ role: 'contributes', entity: 'source' })(

@@ -1,17 +1,17 @@
 import type { MaterialCardId, MaterialVersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { material_versions } from '../material-versions/material-versions.ts';
 import {
   check,
   defineTable,
+  entityId,
   foreignKey,
   index,
   integer,
   real,
   sql,
   text
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { material_versions } from '../material-versions/material-versions.ts';
+} from '../shared.ts';
 import { material_flashcard_entries } from './material-flashcard-entries.ts';
 
 export const material_card_reviews = defineTable({

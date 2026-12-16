@@ -1,5 +1,5 @@
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
-import { foreignKey, text } from '../../schema-builder.ts';
+import { foreignKey, text } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { material_quiz_attempts } from './material-quiz-attempts.ts';
 import { material_quiz_choices } from './material-quiz-choices.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';

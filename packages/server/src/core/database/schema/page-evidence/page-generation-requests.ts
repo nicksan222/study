@@ -1,10 +1,17 @@
 import type { NoteId, PageId, PageVersionId } from '../../../../api/ids.ts';
-import { requiredIdReference } from '../../columns.ts';
-import { check, defineTable, foreignKey, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
 import { page_versions } from '../pages/page-versions.ts';
 import { pages } from '../pages/pages.ts';
+import {
+  check,
+  defineTable,
+  foreignKey,
+  integer,
+  requiredIdReference,
+  sql,
+  text
+} from '../shared.ts';
 
 export const page_generation_requests = defineTable({
   role: 'internal',

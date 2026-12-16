@@ -1,6 +1,6 @@
 import type { PageId, ProjectId } from '../../../../api/ids.ts';
-import { defineTable, index, integer, primaryKey } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, index, integer, primaryKey } from '../shared.ts';
 import { projects } from '../sources/projects.ts';
 import { pages } from './pages.ts';
 

@@ -1,7 +1,7 @@
 import type { PageVersionId } from '../../../../api/ids.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { defineTable, integer, text } from '../shared.ts';
 
 /** Explicit body retirement retains version identity and immutable edit outcomes. */
 

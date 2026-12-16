@@ -1,16 +1,7 @@
 import type { ContentSnapshotId, PartId, SourceId } from '../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  index,
-  integer,
-  primaryKey,
-  sql,
-  text
-} from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { note_reply_requests } from './notes/note-reply-requests.ts';
+import { check, defineTable, foreignKey, index, integer, primaryKey, sql, text } from './shared.ts';
 import { source_extraction_revisions } from './source-processing/source-extraction-revisions.ts';
 import { source_snapshots } from './source-processing/source-snapshots.ts';
 

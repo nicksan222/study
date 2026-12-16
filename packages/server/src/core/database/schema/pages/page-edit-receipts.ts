@@ -1,4 +1,5 @@
 import type { PageId, PageVersionId } from '../../../../api/ids.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
@@ -8,8 +9,7 @@ import {
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
 import { page_versions } from './page-versions.ts';
 import { pages } from './pages.ts';
 

@@ -4,19 +4,19 @@ import type {
   PageId,
   PageVersionId
 } from '../../../../api/ids.ts';
-import { requiredIdReference } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
+import { page_versions } from '../pages/page-versions.ts';
 import {
   check,
   defineTable,
   foreignKey,
   integer,
   primaryKey,
+  requiredIdReference,
   sql,
   text
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
-import { page_versions } from '../pages/page-versions.ts';
+} from '../shared.ts';
 import { page_annotations } from './page-annotations.ts';
 
 export const page_annotation_revisions = defineTable({

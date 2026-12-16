@@ -1,14 +1,6 @@
 import type { QuizOrderingItemId, QuizQuestionId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  integer,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, foreignKey, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';
 
 export const material_quiz_ordering_items = defineTable({

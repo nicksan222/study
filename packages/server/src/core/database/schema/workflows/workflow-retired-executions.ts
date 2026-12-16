@@ -1,5 +1,5 @@
-import { defineTable, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, text } from '../shared.ts';
 
 export const workflow_retired_executions = defineTable({
   role: 'internal',

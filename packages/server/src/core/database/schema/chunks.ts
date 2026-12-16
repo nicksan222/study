@@ -1,8 +1,18 @@
 import type { ChunkId } from '../../../api/ids.ts';
-import { bytes, contentSnapshotReference, entityId } from '../columns.ts';
-import { check, defineTable, index, integer, sql, text, uniqueIndex } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { content_snapshots } from './content-snapshots/content-snapshots.ts';
+import {
+  bytes,
+  check,
+  contentSnapshotReference,
+  defineTable,
+  entityId,
+  index,
+  integer,
+  sql,
+  text,
+  uniqueIndex
+} from './shared.ts';
 
 export const chunks = defineTable({
   role: 'entity',

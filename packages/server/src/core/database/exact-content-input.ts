@@ -1,7 +1,7 @@
 import type { ContentSnapshotId, SourceId, PageVersionId } from '../../api/ids.ts';
-import { sql, check, foreignKey, integer, text, primaryKey } from './schema-builder.ts';
-import type { AnySQLiteColumn } from './schema-builder.ts';
 import { page_versions } from './schema/pages/page-versions.ts';
+import { check, foreignKey, integer, primaryKey, sql, text } from './schema/shared.ts';
+import type { AnySQLiteColumn } from './schema/shared.ts';
 import { source_extraction_revisions } from './schema/source-processing/source-extraction-revisions.ts';
 
 /** One normalized exact readable-input shape across durable learning owners. */

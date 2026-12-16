@@ -1,5 +1,5 @@
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { workflowEvents } from './workflow-events.ts';
 
 /** A receipt and its durable scheduling record are committed together. */

@@ -1,8 +1,8 @@
 import type { PageVersionId } from '../../../../api/ids.ts';
-import { defineTable, integer, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { defineTable, integer, primaryKey, text } from '../shared.ts';
 
 /** Exact captures pin inputs until the owning private capture is explicitly retired. */
 export const note_context_pages = defineTable({

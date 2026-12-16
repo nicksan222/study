@@ -1,5 +1,5 @@
-import { sql } from './schema-builder.ts';
-import type { SQL, SQLWrapper } from './schema-builder.ts';
+import { sql } from './schema/shared.ts';
+import type { SQL, SQLWrapper } from './schema/shared.ts';
 
 // Keep these paths literal so SQLite can match expression indexes.
 export function executionEventCorrelationId(input: SQLWrapper): SQL<string | null> {

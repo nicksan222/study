@@ -1,16 +1,16 @@
 import type { MaterialCardId, MaterialId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { materials } from '../material-versions/materials.ts';
 import {
   check,
   defineTable,
+  entityId,
   foreignKey,
   index,
   integer,
   sql,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { materials } from '../material-versions/materials.ts';
+} from '../shared.ts';
 import { flashcardsKind } from './shared.ts';
 
 export const material_card_identities = defineTable({ role: 'contributes', entity: 'material' })(

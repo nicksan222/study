@@ -1,6 +1,6 @@
 import type { QuizAttemptId, QuizChoiceId, QuizQuestionId } from '../../../../api/ids.ts';
-import { defineTable, foreignKey, index, integer, primaryKey } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, foreignKey, index, integer, primaryKey } from '../shared.ts';
 import { material_quiz_choices } from './material-quiz-choices.ts';
 import { material_quiz_responses } from './material-quiz-responses.ts';
 import { choiceQuestionReference } from './shared.ts';

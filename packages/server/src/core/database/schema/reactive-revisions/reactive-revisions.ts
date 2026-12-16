@@ -1,6 +1,6 @@
 import type { DependencyScope } from '../../../../api/protocol.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
 
 /** Bounded dependency scopes share the application transaction's commit and rollback. */
 export const reactiveRevisions = defineTable({

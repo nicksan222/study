@@ -1,13 +1,5 @@
-import {
-  check,
-  defineTable,
-  index,
-  integer,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, index, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { role } from './shared.ts';
 
 /** The append-only signal log; instances read it past their cursor. */

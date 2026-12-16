@@ -1,7 +1,7 @@
 import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 
 export const source_processing = defineTable({ role: 'contributes', entity: 'passage' })(

@@ -1,7 +1,7 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { defineTable, integer, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
+import { defineTable, integer, primaryKey, text } from '../shared.ts';
 
 /** Content-free consumed intent identities prevent recapture after private content retirement. */
 export const note_retired_intents = defineTable({

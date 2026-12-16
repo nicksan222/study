@@ -1,9 +1,15 @@
 import type { MaterialId } from '../../../../api/ids.ts';
-import { libraryContentColumns } from '../../column-types.ts';
-import { entityId } from '../../columns.ts';
-import { materialKinds } from '../../material-kinds.ts';
-import { check, defineTable, sql, text, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import {
+  check,
+  defineTable,
+  entityId,
+  libraryContentColumns,
+  materialKinds,
+  sql,
+  text,
+  uniqueIndex
+} from '../shared.ts';
 
 /** Durable library content; collection and note membership never own it. */
 export const materials = defineTable({

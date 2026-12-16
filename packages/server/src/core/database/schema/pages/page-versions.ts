@@ -1,17 +1,17 @@
 import type { ContentSnapshotId, PageId, PageVersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
 import {
   check,
   defineTable,
   desc,
+  entityId,
   index,
   integer,
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
+} from '../shared.ts';
 import { pages } from './pages.ts';
 
 /** A version owns exactly one canonical snapshot; publication seals both together. */

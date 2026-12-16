@@ -1,16 +1,8 @@
 import type { MaterialVersionId, ProjectId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  integer,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
 import { project_pages } from '../pages/project-pages.ts';
+import { check, defineTable, foreignKey, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { projects } from '../sources/projects.ts';
 // fallow-ignore-next-line circular-dependency -- a version records its generation request, which targets the version; both sides reference lazily
 import { material_versions } from './material-versions.ts';

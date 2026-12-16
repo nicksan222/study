@@ -1,17 +1,8 @@
 import type { MessageId, PartId, SourceId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
-import {
-  check,
-  defineTable,
-  index,
-  integer,
-  sql,
-  text,
-  uniqueIndex
-} from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
+import { check, defineTable, entityId, index, integer, sql, text, uniqueIndex } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 // fallow-ignore-next-line circular-dependency -- messages points at its current part and version; both sides reference lazily
 import { messages } from './messages.ts';

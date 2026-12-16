@@ -1,5 +1,5 @@
-import { integer, text, blob, primaryKey } from '../../src/core/database/schema-builder.ts';
 import * as schema from '../../src/core/database/schema.ts';
+import { blob, integer, primaryKey, text } from '../../src/core/database/schema/shared.ts';
 import { isSeeder } from '../../src/core/database/seeder.ts';
 import { collectSchemaRegistry, defineTable } from '../../src/core/database/table.ts';
 import { test } from './database.fixture.ts';

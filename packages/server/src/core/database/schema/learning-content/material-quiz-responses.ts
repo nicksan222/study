@@ -1,4 +1,5 @@
 import type { MaterialVersionId, QuizAttemptId, QuizQuestionId } from '../../../../api/ids.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
@@ -9,8 +10,7 @@ import {
   real,
   sql,
   text
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
 import { material_quiz_attempts } from './material-quiz-attempts.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';
 import { attemptVersionReferences } from './shared.ts';
