@@ -1,3 +1,4 @@
+import { connect } from '@tursodatabase/sync';
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
@@ -65,4 +66,18 @@ test('a library from before sync bindings opens locally', async () => {
   await old.close();
 
   expect(await Db.isSynced(path)).toBe(false);
+});
+
+test('a synced library whose schema changed while closed is refused', async () => {
+  await using dir = await temporaryDirectory('study-sync-');
+  const path = dir.path + '/library.db';
+
+  await (await Db.openSynced(path)).close();
+
+  const engine = await connect({ path, url: () => null });
+
+  await engine.run('DROP INDEX messages_thread_idx');
+  await engine.close();
+
+  await expect(new LibrarySqlite().open(path)).rejects.toThrow('Unsupported snapshot schema');
 });

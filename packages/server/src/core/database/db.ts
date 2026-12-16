@@ -9,7 +9,7 @@ import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
-import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
+import type { Sqlite, SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 import { openTurso, TursoSqliteProxy } from './turso-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
@@ -29,6 +29,43 @@ function schemaSqlText(value: string): string {
     token === '\r\n' || token.startsWith('--') || token.startsWith('/*')
       ? token.replaceAll('\r\n', '\n')
       : token
+  );
+}
+
+type ReadRows = (sql: string, params: SqliteBinding[]) => Promise<SqliteRow[]>;
+
+/** Turso stores its own SQL text and bookkeeping tables, not the migrations' original DDL. */
+const tursoBookkeeping = String.raw`name NOT LIKE 'turso\_cdc%' ESCAPE '\'
+  AND name NOT LIKE '\_\_turso\_internal\_%' ESCAPE '\'
+  AND name NOT LIKE 'sqlite\_autoindex\_turso\_cdc%' ESCAPE '\'`;
+
+/**
+ * The schema as both engines report it: every object, each table's columns and the applied
+ * migrations. Turso re-renders stored DDL, so this is what a synced library can be checked by.
+ */
+async function schemaStructure(read: ReadRows): Promise<string> {
+  const objects = await read(
+    `SELECT type,name,tbl_name FROM sqlite_schema WHERE ${tursoBookkeeping} ORDER BY type,name`,
+    []
+  );
+  const columns = [];
+
+  for (const object of objects)
+    if (object.type === 'table')
+      columns.push(
+        await read(
+          'SELECT name,upper(type) AS type,"notnull",pk FROM pragma_table_info(?) ORDER BY cid',
+          [object.name as SqliteBinding]
+        )
+      );
+
+  const migrated = await read(
+    'SELECT id,name,hash,created_at FROM __drizzle_migrations ORDER BY id',
+    []
+  );
+
+  return JSON.stringify({ objects, columns, migrated }, (_, value: unknown) =>
+    typeof value === 'bigint' || typeof value === 'number' ? String(value) : value
   );
 }
 
@@ -60,7 +97,7 @@ function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 export class Db {
-  private static snapshotSchema: { sql: string; identity: string } | undefined;
+  private static snapshotSchema: { sql: string; identity: string; structure: string } | undefined;
   readonly path: string;
   private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
@@ -118,7 +155,10 @@ export class Db {
     }
   }
 
-  /** The library on the Turso sync engine, migrated. With no remote it never touches the network. */
+  /**
+   * The library on the Turso sync engine, migrated and validated. With no remote it never
+   * touches the network.
+   */
   static async openSynced(path: string) {
     await preparePrivateFile(path, initialLibrary);
 
@@ -134,6 +174,17 @@ export class Db {
       await proxy.run('PRAGMA foreign_keys = OFF', []);
       await migrateAsync(migrations, orm);
       await proxy.run('PRAGMA foreign_keys = ON', []);
+
+      const structure = await schemaStructure((sql, params) => proxy.all(sql, params, 'object'));
+
+      if (structure !== (await Db.supportedSnapshotSchema()).structure)
+        throw new TypeError('Unsupported snapshot schema');
+
+      const integrity = await proxy.all('PRAGMA integrity_check', [], 'object');
+
+      // Turso reports no foreign key violations, so integrity is the remaining check.
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok')
+        throw new TypeError('Invalid snapshot integrity');
 
       const high = (await proxy.get('SELECT max(seq) AS high FROM sqlite_sequence', [], 'object'))
         ?.high;
@@ -322,7 +373,10 @@ export class Db {
     try {
       Db.snapshotSchema = {
         sql: reference.schemaSqlIdentity(),
-        identity: reference.schemaIdentity()
+        identity: reference.schemaIdentity(),
+        structure: await schemaStructure(async (sql, params) =>
+          reference.sqlite.prepare<SqliteRow, SqliteBinding[]>(sql).all(...params)
+        )
       };
 
       return Db.snapshotSchema;
