@@ -26,7 +26,6 @@
     "@study/theme": "*",
     "@stylistic/eslint-plugin": "5.10.0",
     "@tursodatabase/api": "2.0.6",
-    "@tursodatabase/sync": "0.8.4",
     "vite-plus": "1.4.0"
   }
 }
