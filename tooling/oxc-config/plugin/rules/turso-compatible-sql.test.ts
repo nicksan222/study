@@ -31,7 +31,8 @@ test.for([
   assert.equal(tursoDivergences(text).length, count);
 });
 
-test('every migration runs the same on SQLite and Turso', async ({ assert }) => {
+test('every migration runs the same on SQLite and Turso', async ({ assert: assertions }) => {
+  const assert: UnitAssert = assertions;
   const migrations = new Bun.Glob('packages/server/drizzle/*/migration.sql');
   let scanned = 0;
 
