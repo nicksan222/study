@@ -14,7 +14,7 @@ through Drizzle.
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
    `packages/server/src/api` and their owning features. Source kinds come from the canonical sniffer.
 3. **The database is the truth and the bus is a hint.** Commit domain changes, dependency
-   revisions and outbox intent in the same synchronous transaction. Publish hints after commit.
+   revisions and outbox intent in the same transaction. Await database work and publish hints after commit.
 4. **Keep contracts typed.** Use branded IDs at boundaries, validate workflow payloads
    and operation inputs, and classify failures by kind. Request input is validated once:
    the contract schema and its `*.validation.ts` class, then Nest pipes in

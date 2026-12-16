@@ -9,7 +9,8 @@ description: Use when working on schema, queries, migrations or data integrity i
   APIs. Drizzle owns the schema, including the outbox, dependency revisions and
   durable workflow tables.
 - Put feature queries in private repositories. Feature services coordinate writes through
-  `DatabaseService` transactions and keep synchronous transaction callbacks free of I/O.
+  `DatabaseService` transactions. Await every query and nested savepoint, and keep network
+  I/O outside transactions.
 - Bind every parameter. Commit domain writes, dependency revisions and durable outbox
   intent together. Publish change hints after commit.
 - Define each table in its own file under `packages/server/src/core/database/schema`,
