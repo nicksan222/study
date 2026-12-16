@@ -5,7 +5,7 @@ import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
 import { and, desc, eq, isNull, sql } from '#core/database/index';
-import { filterAsync } from '#core/database/sequence.service';
+import { filterAsync } from '#core/database/sequential';
 import { parseStored } from '#core/workflows/schema-json.service';
 
 import type { ErrorKind } from '../../api/errors.ts';

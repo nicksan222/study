@@ -6,7 +6,7 @@ import { AgentRunner, ContextPreparationService } from '#core/ai';
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import { filterAsync } from '#core/database/sequence.service';
+import { filterAsync } from '#core/database/sequential';
 import { OutboxService } from '#core/outbox/outbox.service';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';

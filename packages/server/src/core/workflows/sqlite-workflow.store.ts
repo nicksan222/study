@@ -27,7 +27,7 @@ import type {
 } from '@nestjs/workflows';
 import { rateWindowRoom, takeRateWindow } from '@nestjs/workflows/core';
 
-import { someAsync, filterAsync } from '#core/database/sequence.service';
+import { someAsync, filterAsync } from '#core/database/sequential';
 
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';

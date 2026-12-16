@@ -17,7 +17,7 @@ test('server modules keep feature, persistence and package edges on the allowed 
 export function rows(tx: Transaction) { return tx.orm.select().from(notes).all(); }`,
       'packages/server/src/notes/notes.service.ts': `import { ProjectsService } from '../projects/projects.service.ts';
 import type { SpeechAsset } from '../core/speech/voice-models.ts';
-import { impactToken } from '../core/database/impact-token.ts';
+import { someAsync } from '../core/database/sequential.ts';
 import { ProjectsModule } from '../projects/projects.module.ts';
 import { ProjectAccessService } from '../projects/projects.module.ts';
 import { ProjectsRepository } from '../projects/projects.repository.ts';

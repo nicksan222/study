@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import { someAsync } from '#core/database/sequence.service';
+import { someAsync } from '#core/database/sequential';
 import { OutboxService } from '#core/outbox/outbox.service';
 
 import type { MessageId, VersionId } from '../../api/ids.ts';

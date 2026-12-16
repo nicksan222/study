@@ -15,7 +15,7 @@ import type {
 
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import { everyAsync } from '#core/database/sequence.service';
+import { everyAsync } from '#core/database/sequential';
 import { OutboxDispatcher, triggeredExecutionId } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';

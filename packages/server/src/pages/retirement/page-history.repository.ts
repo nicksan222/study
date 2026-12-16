@@ -1,6 +1,6 @@
 import * as s from '#core/database/index';
 import { desc, eq, inArray, sql } from '#core/database/index';
-import { filterAsync } from '#core/database/sequence.service';
+import { filterAsync } from '#core/database/sequential';
 import { jsonDigest } from '#core/workflows/schema-json.service';
 
 import type { PageId, PageVersionId } from '../../api/ids.ts';

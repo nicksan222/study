@@ -26,7 +26,7 @@ import {
   sql,
   workflowEvents
 } from '#core/database/index';
-import { filterAsync } from '#core/database/sequence.service';
+import { filterAsync } from '#core/database/sequential';
 import { jsonDigest } from '#core/workflows/schema-json.service';
 
 import type { ContentSnapshotId, SourceId } from '../../api/ids.ts';

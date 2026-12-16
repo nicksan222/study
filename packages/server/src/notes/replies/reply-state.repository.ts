@@ -15,7 +15,7 @@ import {
   workflowEvents,
   message_parts
 } from '#core/database/index';
-import { someAsync } from '#core/database/sequence.service';
+import { someAsync } from '#core/database/sequential';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
 import type { VersionId } from '../../api/ids.ts';

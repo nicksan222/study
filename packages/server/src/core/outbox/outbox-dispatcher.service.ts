@@ -5,7 +5,7 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
 import { CryptoHasher } from 'bun';
 
-import { someAsync } from '#core/database/sequence.service';
+import { someAsync } from '#core/database/sequential';
 
 import { StudyError } from '../../api/errors.ts';
 import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';

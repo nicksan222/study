@@ -3,7 +3,7 @@ import { validBlockTextRange } from '@study/server/api';
 
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import { everyAsync } from '#core/database/sequence.service';
+import { everyAsync } from '#core/database/sequential';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
 import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
