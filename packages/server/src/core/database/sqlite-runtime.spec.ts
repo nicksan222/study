@@ -1,7 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { LocalSqliteProxy } from './sqlite-proxy.ts';
-import { openSqlite } from './sqlite-runtime.ts';
+import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
 
 test('the proxy distinguishes an empty result from a row containing SQL null', async () => {
   const sqlite = await openSqlite(':memory:');

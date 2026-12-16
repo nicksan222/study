@@ -8,8 +8,7 @@ import { PrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
-import { LocalSqliteProxy } from './sqlite-proxy.ts';
-import { openSqlite } from './sqlite-runtime.ts';
+import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
