@@ -8,10 +8,9 @@ import { PrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
-import type { SqliteConnection } from './sqlite-connection.ts';
 import { LocalSqliteProxy } from './sqlite-proxy.ts';
 import { openSqlite } from './sqlite-runtime.ts';
-import type { Sqlite } from './sqlite-runtime.ts';
+import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -31,8 +30,8 @@ function schemaSqlText(value: string): string {
   );
 }
 
-function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'): number {
-  const value = sqlite.query(`PRAGMA ${name}`).get()?.[name];
+function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
+  const value = sqlite.query<SqliteRow, []>(`PRAGMA ${name}`).get()?.[name];
 
   if (typeof value !== 'bigint') throw new TypeError(`Invalid SQLite ${name}`);
 
@@ -44,7 +43,7 @@ function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'):
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: SqliteConnection;
+  private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
   private readonly codecs = {
@@ -129,10 +128,10 @@ export class Db {
 
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
-    const sqlite: SqliteConnection = await openSqlite(path);
+    const sqlite: Sqlite = await openSqlite(path);
 
     try {
-      const result = sqlite.query('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      const result = sqlite.query<SqliteRow, []>('PRAGMA wal_checkpoint(TRUNCATE)').get();
 
       if (result?.busy !== 0n) throw new Error('Database checkpoint is busy');
     } finally {
@@ -182,7 +181,7 @@ export class Db {
     const hash = new CryptoHasher('sha256').update(this.schemaIdentity());
 
     const tables = this.sqlite
-      .query(
+      .query<SqliteRow, []>(
         "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
       )
       .all();
@@ -286,7 +285,7 @@ export class Db {
       // oxlint-disable-next-line study/turso-compatible-sql -- Restores the local snapshot file's defaults.
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
-      const integrity = candidate.sqlite.query('PRAGMA integrity_check').all();
+      const integrity = candidate.sqlite.query<SqliteRow, []>('PRAGMA integrity_check').all();
 
       if (
         integrity.length !== 1 ||
@@ -325,7 +324,9 @@ export class Db {
   }
 
   private observeIds(): void {
-    const high = this.sqlite.query('SELECT max(seq) AS high FROM sqlite_sequence').get()?.high;
+    const high = this.sqlite
+      .query<SqliteRow, []>('SELECT max(seq) AS high FROM sqlite_sequence')
+      .get()?.high;
 
     if (typeof high === 'bigint') this.ids.observe(high);
   }

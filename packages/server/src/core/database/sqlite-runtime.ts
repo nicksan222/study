@@ -18,6 +18,11 @@ let configured: Promise<void> | undefined;
 /** A synchronous connection in the shape of Bun's driver, which Drizzle's session is written against. */
 export type Sqlite = Database;
 
+/** Positional parameters and column values read through Bun's driver. */
+export type SqliteBinding = string | number | bigint | boolean | Uint8Array | null;
+
+export type SqliteRow = Record<string, SqliteBinding | undefined>;
+
 /** Open a connection that reads integers as bigint, once the host's SQLite library is selected. */
 export async function openSqlite(path: string, access?: 'readonly'): Promise<Sqlite> {
   await configureSqliteRuntime();

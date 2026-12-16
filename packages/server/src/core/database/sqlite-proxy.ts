@@ -1,6 +1,6 @@
 import type { SqliteProxyExecutors } from 'drizzle-orm/sqlite-proxy';
 
-import type { SqliteBinding, SqliteConnection, SqliteRow } from './sqlite-connection.ts';
+import type { Sqlite, SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 
 type RowMode = 'array' | 'object';
 
@@ -8,7 +8,7 @@ type Row = SqliteBinding[] | SqliteRow;
 
 /** Drizzle maps positional rows for typed queries and returns named columns for raw SQL. */
 export class LocalSqliteProxy implements SqliteProxyExecutors<{ changes: number }> {
-  constructor(private readonly sqlite: SqliteConnection) {}
+  constructor(private readonly sqlite: Sqlite) {}
 
   async run(sql: string, params: SqliteBinding[]) {
     return this.sqlite.query(sql).run(...params);
