@@ -25,109 +25,111 @@ export {
 export type { SQL } from 'drizzle-orm';
 export { alias } from 'drizzle-orm/sqlite-core';
 
-export { aiUsage } from './schema.ts';
-export { assistant_chat_starts } from './schema.ts';
-export { assistant_memory } from './schema.ts';
-export { assistant_tool_receipts } from './schema.ts';
-export { blocks } from './schema.ts';
-export { citations } from './schema.ts';
-export { content_snapshots } from './schema.ts';
-export { document_assets } from './schema.ts';
-export { integration_import_files } from './schema.ts';
-export { integration_import_notes } from './schema.ts';
-export { integration_imports } from './schema.ts';
-export { integration_receipts } from './schema.ts';
-export { learning_practice_controls } from './schema.ts';
-export { learning_practice_inputs } from './schema.ts';
-export { learning_practice_slots } from './schema.ts';
-export { material_card_identities } from './schema.ts';
-export { material_card_reviews } from './schema.ts';
-export { material_card_schedules } from './schema.ts';
-export { material_deletion_members } from './schema.ts';
-export { material_deletion_requests } from './schema.ts';
-export { material_deletions } from './schema.ts';
-export { material_evidence_citations } from './schema.ts';
-export { material_evidence_inputs } from './schema.ts';
-export { material_flashcard_entries } from './schema.ts';
-export { material_flashcard_versions } from './schema.ts';
-export { material_generation_requests } from './schema.ts';
-export { material_generation_scopes } from './schema.ts';
-export { material_history_members } from './schema.ts';
-export { material_history_prunes } from './schema.ts';
-export { material_history_requests } from './schema.ts';
-export { material_quiz_attempt_choices } from './schema.ts';
-export { material_quiz_attempt_ordering_items } from './schema.ts';
-export { material_quiz_attempt_questions } from './schema.ts';
-export { material_quiz_attempts } from './schema.ts';
-export { material_quiz_choices } from './schema.ts';
-export { material_quiz_open_answers } from './schema.ts';
-export { material_quiz_ordering_items } from './schema.ts';
-export { material_quiz_questions } from './schema.ts';
-export { material_quiz_responses } from './schema.ts';
-export { material_quiz_selections } from './schema.ts';
-export { material_quiz_versions } from './schema.ts';
-export { material_version_parents } from './schema.ts';
-export { material_versions } from './schema.ts';
-export { materials } from './schema.ts';
-export { message_parts } from './schema.ts';
-export { message_section_titles } from './schema.ts';
-export { message_versions } from './schema.ts';
-export { messages } from './schema.ts';
-export { note_context_pages } from './schema.ts';
-export { note_context_sources } from './schema.ts';
-export { note_deletion_correlations } from './schema.ts';
-export { note_deletions } from './schema.ts';
-export { note_materials } from './schema.ts';
-export { note_merges } from './schema.ts';
-export { note_pages } from './schema.ts';
-export { note_question_answers } from './schema.ts';
-export { note_recording_posts } from './schema.ts';
-export { note_reply_requests } from './schema.ts';
-export { note_reply_sources } from './schema.ts';
-export { note_retired_intents } from './schema.ts';
-export { note_run_contexts } from './schema.ts';
-export { note_sources } from './schema.ts';
-export { notes } from './schema.ts';
-export { page_annotation_revisions } from './schema.ts';
-export { page_citation_assessments } from './schema.ts';
-export { page_citations } from './schema.ts';
-export { page_deletions } from './schema.ts';
-export { page_edit_receipts } from './schema.ts';
-export { page_generation_requests } from './schema.ts';
-export { page_inputs } from './schema.ts';
-export { page_proposal_receipts } from './schema.ts';
-export { page_proposals } from './schema.ts';
-export { page_retirements } from './schema.ts';
-export { page_transform_requests } from './schema.ts';
-export { page_version_parents } from './schema.ts';
-export { page_versions } from './schema.ts';
-export { pages } from './schema.ts';
-export { preferences } from './schema.ts';
-export { project_materials } from './schema.ts';
-export { project_notes } from './schema.ts';
-export { project_pages } from './schema.ts';
-export { project_sources } from './schema.ts';
-export { projects } from './schema.ts';
-export { recording_chunks } from './schema.ts';
-export { recording_posts } from './schema.ts';
-export { recordings } from './schema.ts';
-export { source_blobs } from './schema.ts';
-export { source_extraction_revisions } from './schema.ts';
-export { source_processing } from './schema.ts';
-export { source_recording_imports } from './schema.ts';
-export { source_snapshots } from './schema.ts';
-export { sources } from './schema.ts';
-export { themes } from './schema.ts';
-export { workflow_agent_runs } from './schema.ts';
-export { workflow_instances } from './schema.ts';
-export { workflow_journal } from './schema.ts';
-export { workflow_rate_windows } from './schema.ts';
-export { workflow_retired_correlations } from './schema.ts';
-export { workflow_retired_executions } from './schema.ts';
-export { workflow_schedules } from './schema.ts';
-export { workflow_signals } from './schema.ts';
-export { workflowEvents } from './schema.ts';
-export { workflowReceipts } from './schema.ts';
+export {
+  aiUsage,
+  assistant_chat_starts,
+  assistant_memory,
+  assistant_tool_receipts,
+  blocks,
+  citations,
+  content_snapshots,
+  document_assets,
+  integration_import_files,
+  integration_import_notes,
+  integration_imports,
+  integration_receipts,
+  learning_practice_controls,
+  learning_practice_inputs,
+  learning_practice_slots,
+  material_card_identities,
+  material_card_reviews,
+  material_card_schedules,
+  material_deletion_members,
+  material_deletion_requests,
+  material_deletions,
+  material_evidence_citations,
+  material_evidence_inputs,
+  material_flashcard_entries,
+  material_flashcard_versions,
+  material_generation_requests,
+  material_generation_scopes,
+  material_history_members,
+  material_history_prunes,
+  material_history_requests,
+  material_quiz_attempt_choices,
+  material_quiz_attempt_ordering_items,
+  material_quiz_attempt_questions,
+  material_quiz_attempts,
+  material_quiz_choices,
+  material_quiz_open_answers,
+  material_quiz_ordering_items,
+  material_quiz_questions,
+  material_quiz_responses,
+  material_quiz_selections,
+  material_quiz_versions,
+  material_version_parents,
+  material_versions,
+  materials,
+  message_parts,
+  message_section_titles,
+  message_versions,
+  messages,
+  note_context_pages,
+  note_context_sources,
+  note_deletion_correlations,
+  note_deletions,
+  note_materials,
+  note_merges,
+  note_pages,
+  note_question_answers,
+  note_recording_posts,
+  note_reply_requests,
+  note_reply_sources,
+  note_retired_intents,
+  note_run_contexts,
+  note_sources,
+  notes,
+  page_annotation_revisions,
+  page_citation_assessments,
+  page_citations,
+  page_deletions,
+  page_edit_receipts,
+  page_generation_requests,
+  page_inputs,
+  page_proposal_receipts,
+  page_proposals,
+  page_retirements,
+  page_transform_requests,
+  page_version_parents,
+  page_versions,
+  pages,
+  preferences,
+  project_materials,
+  project_notes,
+  project_pages,
+  project_sources,
+  projects,
+  recording_chunks,
+  recording_posts,
+  recordings,
+  source_blobs,
+  source_extraction_revisions,
+  source_processing,
+  source_recording_imports,
+  source_snapshots,
+  sources,
+  themes,
+  workflow_agent_runs,
+  workflow_instances,
+  workflow_journal,
+  workflow_rate_windows,
+  workflow_retired_correlations,
+  workflow_retired_executions,
+  workflow_schedules,
+  workflow_signals,
+  workflowEvents,
+  workflowReceipts
+} from './schema.ts';
 
 /** The extra ordered row determines whether the last returned ID can advance the cursor. */
 export function pageById<T extends { readonly id: unknown }>(
