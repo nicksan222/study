@@ -8,7 +8,6 @@ import { projects } from './projects.ts';
 
 export const sources = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'source',
   description: 'Imported sources and their metadata',
   textColumns: ['name']

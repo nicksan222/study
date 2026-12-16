@@ -7,7 +7,6 @@ import type { AnySQLiteColumn } from '../shared.ts';
 
 export const notes = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'note',
   description: 'Notes and their titles',
   textColumns: ['title']

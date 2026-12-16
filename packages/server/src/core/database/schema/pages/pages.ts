@@ -12,7 +12,6 @@ import {
 /** Authored output identity, independent of sources, notes and learning materials. */
 export const pages = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'page',
   description: 'Published authored pages and their blocks',
   textColumns: ['title', 'description']

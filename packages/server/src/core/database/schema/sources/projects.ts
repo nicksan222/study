@@ -6,7 +6,6 @@ import { check, defineTable, entityId, integer, sql, text } from '../shared.ts';
 
 export const projects = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'project',
   description: 'Projects and their names',
   textColumns: ['name']

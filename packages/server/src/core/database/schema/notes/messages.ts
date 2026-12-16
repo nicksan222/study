@@ -13,7 +13,6 @@ import { noteReference } from './shared.ts';
 
 export const messages = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'message',
   description: 'Completed active note messages'
 })(

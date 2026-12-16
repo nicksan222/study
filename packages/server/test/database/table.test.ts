@@ -37,7 +37,6 @@ test('new entities and contributors are discovered without a separate registrati
 
   const notes = defineTable({
     role: 'entity',
-    projection: 'feature',
     kind: 'note',
     description: 'Personal notes',
     textColumns: ['body']
@@ -60,7 +59,6 @@ test('registry rejects missing policies, duplicate entity identities and orphan 
 
   const first = defineTable({
     role: 'entity',
-    projection: 'feature',
     kind: 'note',
     description: 'Notes'
   })('notes', {
@@ -68,7 +66,6 @@ test('registry rejects missing policies, duplicate entity identities and orphan 
   });
   const second = defineTable({
     role: 'entity',
-    projection: 'feature',
     kind: 'note',
     description: 'Other notes'
   })('other_notes', { id: integer() });
@@ -85,7 +82,6 @@ test('registry rejects missing policies, duplicate entity identities and orphan 
     () =>
       defineTable({
         role: 'entity',
-        projection: 'feature',
         kind: 'missing-id',
         description: 'Missing identity'
       })('bad_identity', { body: text() }),
@@ -99,7 +95,6 @@ test('registry rejects missing policies, duplicate entity identities and orphan 
     () =>
       defineTable({
         role: 'entity',
-        projection: 'feature',
         kind: 'note',
         description: 'Notes',
         textColumns: ['missing']

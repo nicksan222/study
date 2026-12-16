@@ -16,7 +16,6 @@ import {
 
 export const chunks = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'passage',
   description: 'Published extracted passages with source anchors',
   textColumns: ['text']

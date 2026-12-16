@@ -6,7 +6,6 @@ type EntityTableMetadata = {
   readonly kind: string;
   readonly description: string;
   readonly idColumn?: string;
-  readonly projection: 'feature';
   readonly textColumns?: readonly string[];
 };
 
@@ -36,11 +35,7 @@ function validSearchPolicy(metadata: TableSearchMetadata): boolean {
 
   switch (metadata.role) {
     case 'entity':
-      return (
-        metadata.projection === 'feature' &&
-        /^[a-z][a-z0-9-]*$/.test(metadata.kind) &&
-        !!metadata.description.trim()
-      );
+      return /^[a-z][a-z0-9-]*$/.test(metadata.kind) && !!metadata.description.trim();
     case 'contributes':
       return /^[a-z][a-z0-9-]*$/.test(metadata.entity);
     case 'internal':

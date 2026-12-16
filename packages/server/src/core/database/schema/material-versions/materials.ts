@@ -14,7 +14,6 @@ import {
 /** Durable library content; collection and note membership never own it. */
 export const materials = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'material',
   description: 'Published learning materials and their content',
   textColumns: ['title', 'description']

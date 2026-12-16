@@ -15,7 +15,6 @@ import { material_quiz_versions } from './material-quiz-versions.ts';
 
 export const material_quiz_questions = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'question',
   description: 'Published quiz prompts and choices',
   textColumns: ['prompt']
