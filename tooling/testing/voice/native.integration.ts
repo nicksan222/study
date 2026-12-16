@@ -2,6 +2,7 @@ import { MAX_DICTATION_SAMPLES } from '@study/server/api';
 import { denoisePcm, speechRecognitionStrategies } from '@study/server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
+import { optionalEnvironment } from '../environment.ts';
 import { voiceSamplePcm, voiceSamples } from '../fixtures/voice/samples.ts';
 import { openVoiceModel } from './model-fixture.ts';
 import type { VoiceModelFixture } from './model-fixture.ts';
@@ -85,7 +86,7 @@ function scoreTranscript(recording: Recording, text: string) {
   return { errors, diagnosis };
 }
 
-const regressionDirectory = Bun.env.STUDY_VOICE_REGRESSION_DIRECTORY;
+const regressionDirectory = optionalEnvironment('STUDY_VOICE_REGRESSION_DIRECTORY');
 
 for (const strategy of speechRecognitionStrategies) {
   const { model } = strategy;

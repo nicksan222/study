@@ -8,6 +8,7 @@
   },
   "exports": {
     "./development/rpc-proxy": "./scripts/development/rpc-proxy.ts",
+    "./testing/environment": "./testing/environment.ts",
     "./testing/unit": "./testing/unit.ts"
   },
   "scripts": {
