@@ -156,6 +156,19 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     if (changed) this.feed.publish(allDependencies);
   }
 
+  /** Opens the library again under the same lease, so the driver reflects a binding written since. */
+  reopen(): Promise<void> {
+    return this.exclusive(async () => {
+      if (!this.opened) throw new Error('Database connection is unavailable');
+
+      const { handle, lease } = this.opened;
+
+      this.opened = undefined;
+      await handle.close();
+      this.opened = { handle: await this.driver.open(lease.path), lease };
+    });
+  }
+
   /**
    * Exchanges the library with `remote` and publishes the scopes the pulled changes touched.
    * False, without touching the network, when the library is not open on the sync engine.

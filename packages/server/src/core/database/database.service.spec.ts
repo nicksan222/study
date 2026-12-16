@@ -10,7 +10,7 @@ import type { ChangeHint } from './database.types.ts';
 import { Db } from './db.ts';
 import { temporaryDirectory } from './files.ts';
 import { LocalSqlite } from './local-sqlite.strategy.ts';
-import { projects } from './schema.ts';
+import { projects, syncBinding } from './schema.ts';
 import { SqliteStrategy } from './sqlite-driver.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
@@ -186,14 +186,14 @@ test('copy writes the committed library and refuses copies past the size bound',
   }
 });
 
-test('replicating publishes the scopes a pull changed, and needs the sync engine', async () => {
+test('replicating publishes the scopes a pull changed, once a bound library reopens', async () => {
   await using remote = await syncServer();
   await using dir = await temporaryDirectory('study-replicate-');
   const sync = { url: remote.url, token: '' };
-  const device = async (name: string) => {
+  const device = async (name: string, synced: boolean) => {
     const path = `${dir.path}/${name}.db`;
 
-    await (await Db.openSynced(path)).close();
+    if (synced) await (await Db.openSynced(path)).close();
 
     const module = await Test.createTestingModule({
       imports: [DatabaseTestingModule.forRoot(path)]
@@ -206,8 +206,8 @@ test('replicating publishes the scopes a pull changed, and needs the sync engine
       [Symbol.asyncDispose]: () => module.close()
     });
   };
-  await using laptop = await device('laptop');
-  await using phone = await device('phone');
+  await using laptop = await device('laptop', true);
+  await using phone = await device('phone', false);
   const observed: ChangeHint[] = [];
   const project = (name: string) =>
     laptop.transaction(['projects'], (tx) =>
@@ -215,6 +215,14 @@ test('replicating publishes the scopes a pull changed, and needs the sync engine
     );
 
   await project('Cells');
+  expect(await phone.replicate(sync)).toBe(false);
+  await phone.transaction(['settings'], (tx) =>
+    tx.orm
+      .insert(syncBinding)
+      .values({ id: 1, provider: 'turso', url: '', token: '', database_name: 'library' })
+      .run()
+  );
+  await phone.reopen();
 
   for (const database of [laptop, phone, laptop]) expect(await database.replicate(sync)).toBe(true);
 
@@ -227,15 +235,4 @@ test('replicating publishes the scopes a pull changed, and needs the sync engine
   expect(
     await phone.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
   ).toEqual([{ name: 'Cells' }, { name: 'DNA' }]);
-
-  const local = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot()]
-  }).compile();
-
-  try {
-    await local.init();
-    expect(await local.get(DatabaseService).replicate(sync)).toBe(false);
-  } finally {
-    await local.close();
-  }
 });
