@@ -156,13 +156,13 @@ export class Db {
   }
 
   /**
-   * The library on the Turso sync engine, migrated and validated. With no remote it never
-   * touches the network.
+   * The library on the Turso sync engine, migrated and validated. It touches the network only
+   * when its replica exchanges with a remote.
    */
   static async openSynced(path: string) {
     await preparePrivateFile(path, initialLibrary);
 
-    const client = await openTurso(path);
+    const { client, replica } = await openTurso(path);
 
     try {
       const ids = ReplicaIds.standalone();
@@ -191,7 +191,7 @@ export class Db {
 
       if (typeof high === 'bigint') ids.observe(high);
 
-      return { orm, close: () => client.close() };
+      return { orm, replica, close: () => client.close() };
     } catch (error) {
       await client.close();
 

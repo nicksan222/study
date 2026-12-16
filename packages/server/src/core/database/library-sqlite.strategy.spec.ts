@@ -2,6 +2,7 @@ import { connect } from '@tursodatabase/sync';
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { syncServer } from '../../../test/testing/support/index.ts';
 import { Db } from './db.ts';
 import { temporaryDirectory } from './files.ts';
 import { LibrarySqlite } from './library-sqlite.strategy.ts';
@@ -81,3 +82,35 @@ test('a synced library whose schema changed while closed is refused', async () =
 
   await expect(new LibrarySqlite().open(path)).rejects.toThrow('Unsupported snapshot schema');
 });
+
+test('two libraries converge through a sync server, including writes made before it was set', async () => {
+  await using remote = await syncServer();
+  await using dir = await temporaryDirectory('study-sync-');
+  await using laptop = await opened(dir.path + '/laptop.db');
+  await using phone = await opened(dir.path + '/phone.db');
+  const names = async ({ orm }: typeof laptop) =>
+    (await orm.select({ name: projects.name }).from(projects).orderBy(projects.name).all()).map(
+      ({ name }) => name
+    );
+  const exchange = ({ replica }: typeof laptop) =>
+    replica!.exchange({ url: remote.url, token: '' });
+
+  await project(laptop, 'Cells');
+  await exchange(laptop);
+  await project(phone, 'DNA');
+
+  expect(await exchange(phone)).toBe(true);
+  expect(await exchange(laptop)).toBe(true);
+  expect(await names(laptop)).toEqual(['Cells', 'DNA']);
+  expect(await names(phone)).toEqual(['Cells', 'DNA']);
+});
+
+async function opened(path: string) {
+  const handle = await Db.openSynced(path);
+
+  return Object.assign(handle, { [Symbol.asyncDispose]: () => handle.close() });
+}
+
+async function project({ orm }: Awaited<ReturnType<typeof opened>>, name: string) {
+  await orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).run();
+}

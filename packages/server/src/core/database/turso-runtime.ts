@@ -3,7 +3,7 @@
  * │ @file Opens a library file on the Turso sync engine.                                     │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Opens the sync engine with no remote, so it records changes without a network.        │
+ * │ - Opens the sync engine offline; it reaches a remote only while exchanging with one.    │
  * │ - Serves the client to Drizzle's async proxy with the row shapes Bun's driver returns.  │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
@@ -11,18 +11,41 @@
 import type { connect } from '@tursodatabase/sync';
 import type { SqliteProxyExecutors } from 'drizzle-orm/sqlite-proxy';
 
+import type { Replica, SyncRemote } from './sqlite-driver.ts';
 import type { Row, RowMode, SqliteBinding } from './sqlite-runtime.ts';
 
 type TursoClient = Awaited<ReturnType<typeof connect>>;
 
-/** The sync engine with no URL records local changes but never opens a network connection. */
-export async function openTurso(path: string): Promise<TursoClient> {
+/**
+ * The sync engine and its replica. The engine reads the remote only when it pushes or pulls,
+ * so until the first exchange it records local changes without opening a network connection.
+ */
+export async function openTurso(path: string): Promise<{ client: TursoClient; replica: Replica }> {
   const { connect } = await import('@tursodatabase/sync');
-  const client = await connect({ path, url: () => null });
+  let remote: SyncRemote | undefined;
+  const client = await connect({
+    path,
+    clientName: 'study',
+    url: () => remote?.url ?? null,
+    authToken: async () => remote?.token ?? ''
+  });
 
   client.defaultSafeIntegers(true);
 
-  return client;
+  return {
+    client,
+    replica: {
+      async exchange(next) {
+        remote = next;
+        await client.push();
+        const pulled = await client.pull();
+
+        await client.checkpoint();
+
+        return pulled;
+      }
+    }
+  };
 }
 
 /** Turso reads blobs as Node buffers; return the plain bytes Bun returns. */
