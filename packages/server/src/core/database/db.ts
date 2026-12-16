@@ -120,6 +120,7 @@ export class Db {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
       migrateSync(migrations, db.database._.session);
+      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
       sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
@@ -277,6 +278,7 @@ export class Db {
     try {
       const reference = await Db.supportedSnapshotSchema();
 
+      // oxlint-disable-next-line study/turso-compatible-sql -- Hardens reading an untrusted local snapshot file.
       sqlite.exec('PRAGMA trusted_schema = OFF;');
 
       if (candidate.schemaSqlIdentity() !== reference.sql)
@@ -287,6 +289,7 @@ export class Db {
       if (candidate.schemaIdentity() !== expected)
         throw new TypeError('Unsupported snapshot schema');
 
+      // oxlint-disable-next-line study/turso-compatible-sql -- Restores the local snapshot file's defaults.
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
       const integrity = candidate.sqlite.query('PRAGMA integrity_check').all();
@@ -294,6 +297,7 @@ export class Db {
       if (
         integrity.length !== 1 ||
         integrity[0]?.integrity_check !== 'ok' ||
+        // oxlint-disable-next-line study/turso-compatible-sql -- Validates a local SQLite snapshot file.
         sqlite.prepare('PRAGMA foreign_key_check').all().length
       )
         throw new TypeError('Invalid snapshot integrity');
@@ -311,6 +315,7 @@ export class Db {
     const sqlite = await openSqlite(path);
 
     try {
+      // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see openAsync.
       sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
 
       const db = new Db(sqlite, path);
