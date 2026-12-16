@@ -1,7 +1,7 @@
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrateSync } from 'drizzle-orm/sqlite-core';
+import { migrateAsync, migrateSync } from 'drizzle-orm/sqlite-core';
 import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
@@ -10,10 +10,13 @@ import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
+import { openTurso, TursoSqliteProxy } from './turso-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
 type QueryOrm = Omit<StudyOrm, 'transaction'>;
+
+const initialLibrary = Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url));
 
 // SQLite retains DDL source text. Line endings outside quoted values and identifiers are whitespace.
 function schemaSqlText(value: string): string {
@@ -27,6 +30,24 @@ function schemaSqlText(value: string): string {
       ? token.replaceAll('\r\n', '\n')
       : token
   );
+}
+
+/** One codec set for both engines; `ids` fills generated identities in inserts. */
+function libraryCodecs(ids: ReplicaIds) {
+  return {
+    ...bunSQLiteCodecs,
+    integer: {
+      ...bunSQLiteCodecs.integer,
+      normalizeParam: (value: unknown) => (value === generatedId ? ids.next(Date.now()) : value)
+    },
+    'integer:boolean': {
+      ...bunSQLiteCodecs['integer:boolean'],
+      // Database returns integer columns as bigint, including boolean storage.
+      normalize: (value: unknown) => value === 1n || value === 1
+    },
+    // Binary columns read as the driver's plain bytes, matching their declared type.
+    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
+  };
 }
 
 function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
@@ -44,21 +65,7 @@ export class Db {
   private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
-  private readonly codecs = {
-    ...bunSQLiteCodecs,
-    integer: {
-      ...bunSQLiteCodecs.integer,
-      normalizeParam: (value: unknown) =>
-        value === generatedId ? this.ids.next(Date.now()) : value
-    },
-    'integer:boolean': {
-      ...bunSQLiteCodecs['integer:boolean'],
-      // Database returns integer columns as bigint, including boolean storage.
-      normalize: (value: unknown) => value === 1n || value === 1
-    },
-    // Binary columns read as the driver's plain bytes, matching their declared type.
-    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
-  };
+  private readonly codecs = libraryCodecs(this.ids);
   private closed = false;
 
   private constructor(sqlite: Sqlite, path: string) {
@@ -84,6 +91,62 @@ export class Db {
     return Db.serveAsync(await Db.openSnapshot(path));
   }
 
+  /**
+   * True when the library holds a sync binding, or Turso has already opened it (its `-info`
+   * file exists). Reads without writing; Bun never opens a file Turso has taken over.
+   */
+  static async isSynced(path: string): Promise<boolean> {
+    if (path === ':memory:') return false;
+
+    if (await Bun.file(path + '-info').exists()) return true;
+
+    if (!(await Bun.file(path).exists())) return false;
+
+    const sqlite = await openSqlite(path, 'readonly');
+
+    try {
+      return (
+        sqlite
+          .query<SqliteRow, []>(
+            "SELECT 1 FROM sqlite_schema WHERE name = 'sync_binding' AND EXISTS (SELECT 1 FROM sync_binding)"
+          )
+          .get() !== null
+      );
+    } finally {
+      sqlite.close();
+    }
+  }
+
+  /** The library on the Turso sync engine, migrated. With no remote it never touches the network. */
+  static async openSynced(path: string) {
+    await preparePrivateFile(path, initialLibrary);
+
+    const client = await openTurso(path);
+
+    try {
+      const ids = ReplicaIds.standalone();
+      const proxy = new TursoSqliteProxy(client);
+      const orm = asyncDrizzle(proxy, { relations: databaseRelations, codecs: libraryCodecs(ids) });
+
+      observeIdentityInserts(orm._.session.dialect, ids);
+      // Table rebuilds need foreign keys off outside the migrator's transaction, as on Bun.
+      await proxy.run('PRAGMA foreign_keys = OFF', []);
+      await migrateAsync(migrations, orm);
+      await proxy.run('PRAGMA foreign_keys = ON', []);
+
+      const high = (await proxy.get('SELECT max(seq) AS high FROM sqlite_sequence', [], 'object'))
+        ?.high;
+
+      if (typeof high === 'bigint') ids.observe(high);
+
+      return { orm, close: () => client.close() };
+    } catch (error) {
+      await client.close();
+
+      throw error;
+    }
+  }
+
   /** Give async repositories exclusive use of the connection with the same codecs. */
   private static async serveAsync(db: Db, check = async () => {}) {
     try {
@@ -105,11 +168,7 @@ export class Db {
   }
 
   static async open(path: string): Promise<Db> {
-    if (path !== ':memory:')
-      await preparePrivateFile(
-        path,
-        Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
-      );
+    if (path !== ':memory:') await preparePrivateFile(path, initialLibrary);
 
     return Db.connect(path, (db) => {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.

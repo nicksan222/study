@@ -66,9 +66,9 @@ function configureSqliteRuntime(): Promise<void> {
   })());
 }
 
-type RowMode = 'array' | 'object';
+export type RowMode = 'array' | 'object';
 
-type Row = SqliteBinding[] | SqliteRow;
+export type Row = SqliteBinding[] | SqliteRow;
 
 /** Drizzle maps positional rows for typed queries and returns named columns for raw SQL. */
 export class LocalSqliteProxy implements SqliteProxyExecutors<{ changes: number }> {
