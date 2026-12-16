@@ -176,23 +176,17 @@ export function isSeeder(value: unknown): value is Seeder {
   return typeof value === 'object' && value !== null && seederBrand in value;
 }
 
+function reference<Optional extends boolean>(optional: Optional) {
+  return <To extends SQLiteTable, M extends object>(
+    table: To,
+    columns: M,
+    { values = {}, state, claims = false }: ReferenceOptions<To> = {}
+  ): Reference<To, M, Optional> => ({ table, columns, optional, values, state, claims });
+}
+
 const builder: ReferenceBuilder<SQLiteTable> = {
-  required: (table, columns, { values = {}, state, claims = false } = {}) => ({
-    table,
-    columns,
-    optional: false,
-    values,
-    state,
-    claims
-  }),
-  optional: (table, columns, { values = {}, state, claims = false } = {}) => ({
-    table,
-    columns,
-    optional: true,
-    values,
-    state,
-    claims
-  })
+  required: reference(false),
+  optional: reference(true)
 };
 
 const registry: Seeder[] = [];
