@@ -102,19 +102,25 @@ export class Db {
         Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
       );
 
+    return Db.connect(path, (db) => {
+      // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
+      db.sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
+      migrateSync(migrations, db.database._.session);
+      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
+      db.sqlite.exec(
+        'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
+      );
+    });
+  }
+
+  /** Opens a connection, lets `setup` prepare it and resumes generated IDs past stored rows. */
+  private static async connect(path: string, setup: (db: Db) => void): Promise<Db> {
     const sqlite = await openSqlite(path);
 
     try {
       const db = new Db(sqlite, path);
 
-      // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
-      sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
-      migrateSync(migrations, db.database._.session);
-      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
-      sqlite.exec(
-        'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
-      );
-
+      setup(db);
       db.observeIds();
 
       return db;
@@ -304,22 +310,10 @@ export class Db {
   static async openSnapshot(path: string): Promise<Db> {
     await Db.validateSnapshot(path);
 
-    const sqlite = await openSqlite(path);
-
-    try {
+    return Db.connect(path, (db) =>
       // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see openAsync.
-      sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
-
-      const db = new Db(sqlite, path);
-
-      db.observeIds();
-
-      return db;
-    } catch (error) {
-      sqlite.close(true);
-
-      throw error;
-    }
+      db.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;')
+    );
   }
 
   private observeIds(): void {
