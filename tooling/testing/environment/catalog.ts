@@ -16,5 +16,5 @@ export const testVariables = {
   STUDY_VOICE_REGRESSION_DIRECTORY:
     'Directory holding the two transcribe.cpp issue 252 WAV attachments for the Parakeet regression.',
   TURSO_PLATFORM_TOKEN:
-    'Turso Platform API token for exactly one organization; remote tests create and delete databases there.'
+    'Turso Platform API token; remote tests create and delete databases in its personal organization.'
 } as const;
