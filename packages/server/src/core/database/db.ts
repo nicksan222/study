@@ -38,7 +38,6 @@ function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
 }
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
-
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
@@ -73,12 +72,22 @@ export class Db {
     observeIdentityInserts(this.database._.session.dialect, this.ids);
   }
 
-  /** Give async repositories exclusive use of a local connection with the same codecs. */
-  static async openAsync(path: string, purpose: 'library' | 'snapshot') {
-    const db = purpose === 'snapshot' ? await Db.openSnapshot(path) : await Db.open(path);
+  /** The library connection, migrated and validated, behind the async Drizzle interface. */
+  static async openLibrary(path: string) {
+    return Db.serveAsync(await Db.open(path), async () => {
+      if (path !== ':memory:') await Db.validateSnapshot(path);
+    });
+  }
 
+  /** A validated snapshot behind the async Drizzle interface, for inspecting a backup. */
+  static async openSnapshotAsync(path: string) {
+    return Db.serveAsync(await Db.openSnapshot(path));
+  }
+
+  /** Give async repositories exclusive use of the connection with the same codecs. */
+  private static async serveAsync(db: Db, check = async () => {}) {
     try {
-      if (purpose === 'library' && path !== ':memory:') await Db.validateSnapshot(path);
+      await check();
 
       const orm = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
         relations: databaseRelations,
@@ -311,7 +320,7 @@ export class Db {
     await Db.validateSnapshot(path);
 
     return Db.connect(path, (db) =>
-      // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see openAsync.
+      // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see open.
       db.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;')
     );
   }

@@ -23,6 +23,6 @@ export abstract class SqliteStrategy {
 /** Local SQLite never starts replication, including when inspecting a backup. */
 export class LocalSqlite extends SqliteStrategy {
   open(path: string): Promise<SqliteHandle> {
-    return Db.openAsync(path, 'library');
+    return Db.openLibrary(path);
   }
 }

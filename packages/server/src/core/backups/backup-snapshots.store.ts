@@ -15,7 +15,7 @@ export async function inspectSnapshot<T>(
   path: string,
   work: (tx: Transaction) => T | Promise<T>
 ): Promise<T> {
-  const local = await Db.openAsync(path, 'snapshot');
+  const local = await Db.openSnapshotAsync(path);
 
   try {
     const result = await local.orm.transaction((tx) =>
