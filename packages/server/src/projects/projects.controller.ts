@@ -50,10 +50,10 @@ export class ProjectsController implements ContractImplementation<'projects'> {
   }
 
   addNote(@Input() input: ProjectNoteInput) {
-    this.projects.addNote(input);
+    return this.projects.addNote(input);
   }
 
   removeNote(@Input() input: ProjectNoteInput) {
-    this.projects.removeNote(input);
+    return this.projects.removeNote(input);
   }
 }

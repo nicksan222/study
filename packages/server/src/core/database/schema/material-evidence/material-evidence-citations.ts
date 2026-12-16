@@ -1,7 +1,7 @@
 import type { MaterialVersionId } from '../../../../api/ids.ts';
 import { exactCitationColumns, exactCitationConstraints } from '../../exact-content-input.ts';
-import { check, defineTable, integer, sql } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql } from '../shared.ts';
 import { material_evidence_inputs } from './material-evidence-inputs.ts';
 
 export const material_evidence_citations = defineTable({

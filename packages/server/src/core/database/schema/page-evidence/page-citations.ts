@@ -1,8 +1,7 @@
 import type { PageVersionId } from '../../../../api/ids.ts';
-import { validAnchor } from '../../anchor-validity.ts';
 import { exactCitationColumns, exactCitationConstraints } from '../../exact-content-input.ts';
-import { check, defineTable, integer, sql } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, validAnchor } from '../shared.ts';
 import { page_inputs } from './page-inputs.ts';
 
 export const page_citations = defineTable({

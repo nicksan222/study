@@ -1,14 +1,6 @@
 import type { PageId, PageVersionId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  index,
-  integer,
-  primaryKey,
-  sql
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, foreignKey, index, integer, primaryKey, sql } from '../shared.ts';
 import { page_versions } from './page-versions.ts';
 
 export const page_version_parents = defineTable({

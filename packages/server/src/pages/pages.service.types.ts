@@ -38,22 +38,16 @@ export type TransformFailure = {
 
 /** Note operations that coordinate captured note context for page generation and proposals. */
 export interface NotePageWork {
-  notebookNote(id: NoteId): Note;
-  generateStudyNotes(input: StudyNotesRequest): TransformSnapshot | Promise<TransformSnapshot>;
-  requestPageTransform(input: TransformRequest): TransformSnapshot | Promise<TransformSnapshot>;
-  retryPageTransform(input: TransformRetry): TransformSnapshot | Promise<TransformSnapshot>;
-  applyPageProposal(input: ApplyProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
-  keepPageProposal(input: KeepProposalInput): ProposalOutcome | Promise<ProposalOutcome>;
-  pageTransformContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
-  studyNotesContext(input: TransformKey): PageTransformContext | Promise<PageTransformContext>;
-  publishPageTransform(
-    input: TransformPublication,
-    owner?: AgentRunOwner
-  ): PageVersionId | Promise<PageVersionId>;
-  publishStudyNotes(
-    input: TransformPublication,
-    owner?: AgentRunOwner
-  ): PageVersionId | Promise<PageVersionId>;
+  notebookNote(id: NoteId): Promise<Note>;
+  generateStudyNotes(input: StudyNotesRequest): Promise<TransformSnapshot>;
+  requestPageTransform(input: TransformRequest): Promise<TransformSnapshot>;
+  retryPageTransform(input: TransformRetry): Promise<TransformSnapshot>;
+  applyPageProposal(input: ApplyProposalInput): Promise<ProposalOutcome>;
+  keepPageProposal(input: KeepProposalInput): Promise<ProposalOutcome>;
+  pageTransformContext(input: TransformKey): Promise<PageTransformContext>;
+  studyNotesContext(input: TransformKey): Promise<PageTransformContext>;
+  publishPageTransform(input: TransformPublication, owner?: AgentRunOwner): Promise<PageVersionId>;
+  publishStudyNotes(input: TransformPublication, owner?: AgentRunOwner): Promise<PageVersionId>;
 }
 
 export type PageResult = { page: Page; replayed: boolean };

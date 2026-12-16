@@ -1,5 +1,5 @@
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, integer, text } from '../shared.ts';
 import { role } from './shared.ts';
 
 /** Fixed rate-limit windows keyed by workflow and optional rate-limit key. */

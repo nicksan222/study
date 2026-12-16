@@ -1,6 +1,6 @@
-import { defineTable, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
+import { defineTable, text } from '../shared.ts';
 import { material_history_members } from './material-history-members.ts';
 import { material_history_prunes } from './material-history-prunes.ts';
 

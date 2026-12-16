@@ -1,14 +1,12 @@
 import type { NoteId } from '../../../../api/ids.ts';
 import { noteModes } from '../../../../notes/entities/note-mode.entity.ts';
-import { entityId } from '../../columns.ts';
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_title_source } from '../codes/codes-title-source.ts';
+import { check, defineTable, entityId, integer, sql, text, uniqueIndex } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 
 export const notes = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'note',
   description: 'Notes and their titles',
   textColumns: ['title']

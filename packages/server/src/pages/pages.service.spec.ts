@@ -58,11 +58,11 @@ describe('PagesService', () => {
   test('creates, saves, lists and reads Page versions, retaining a conflicting save', async () => {
     const { pages, clock } = await open();
     const input = standalone('Cells');
-    const page = pages.create(input);
+    const page = await pages.create(input);
 
-    expect(pages.create(input)).toStrictEqual(page);
+    expect(await pages.create(input)).toStrictEqual(page);
     expect(page.version).not.toBeNull();
-    expect(pages.get({ id: page.id })).toStrictEqual(page);
+    expect(await pages.get({ id: page.id })).toStrictEqual(page);
 
     clock.adjust(10);
     const save = {
@@ -71,39 +71,40 @@ describe('PagesService', () => {
       key: crypto.randomUUID(),
       document: document([paragraph('alpha revised')])
     };
-    const saved = pages.save(save);
+    const saved = await pages.save(save);
 
     expect(saved).toMatchObject({ outcome: 'saved', replayed: false });
-    expect(pages.save(save)).toMatchObject({ outcome: 'saved', replayed: true });
+    expect(await pages.save(save)).toMatchObject({ outcome: 'saved', replayed: true });
     expect(
-      pages.save({ ...save, key: crypto.randomUUID(), expectedVersionId: page.version!.id })
+      await pages.save({ ...save, key: crypto.randomUUID(), expectedVersionId: page.version!.id })
     ).toMatchObject({
       outcome: 'conflict',
       replayed: false,
       currentVersionId: saved.submittedVersionId
     });
 
-    const latest = pages.version({ id: saved.submittedVersionId });
+    const latest = await pages.version({ id: saved.submittedVersionId });
 
     expect(latest.document.blocks.map((block) => block.text)).toStrictEqual(['alpha revised']);
-    const allVersions = pages.versions({ pageId: page.id, limit: 10 }).items;
-    const firstVersions = pages.versions({ pageId: page.id, limit: 1 });
+    const allVersions = (await pages.versions({ pageId: page.id, limit: 10 })).items;
+    const firstVersions = await pages.versions({ pageId: page.id, limit: 1 });
 
     expect(allVersions).toHaveLength(3);
     expect(firstVersions.items).toStrictEqual(allVersions.slice(0, 1));
     expect(
-      pages.versions({ pageId: page.id, limit: 10, cursor: firstVersions.nextCursor! })
+      await pages.versions({ pageId: page.id, limit: 10, cursor: firstVersions.nextCursor! })
     ).toEqual({ items: allVersions.slice(1), nextCursor: null });
-    expect(pages.list({ limit: 10, archived: false }).items.map((item) => item.id)).toStrictEqual([
-      page.id
-    ]);
-    expect(pages.count({ archived: false })).toBe(1n);
+    expect(
+      (await pages.list({ limit: 10, archived: false })).items.map((item) => item.id)
+    ).toStrictEqual([page.id]);
+    expect(await pages.count({ archived: false })).toBe(1n);
   });
 
   test('captures one merge request per intent and rejects a changed intent under its key', async () => {
     const { pages } = await open();
-    const versions = ['First', 'Second'].map(
-      (title) => pages.create(standalone(title)).version!.id
+    const versions = await Array.fromAsync(
+      ['First', 'Second'],
+      async (title) => (await pages.create(standalone(title))).version!.id
     );
     const input = {
       key: crypto.randomUUID(),
@@ -112,14 +113,14 @@ describe('PagesService', () => {
       instruction: '',
       language: 'english' as const
     };
-    const request = pages.merge(input);
+    const request = await pages.merge(input);
 
-    expect(pages.merge(input)).toStrictEqual(request);
-    expect(pages.merges({}).map((item) => item.id)).toContain(request.id);
-    expect(() => pages.merge({ ...input, title: 'Other' })).toThrow(
+    expect(await pages.merge(input)).toStrictEqual(request);
+    expect((await pages.merges({})).map((item) => item.id)).toContain(request.id);
+    await expect(pages.merge({ ...input, title: 'Other' })).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
-    expect(pages.transform({ requestId: request.id })).toMatchObject({
+    expect(await pages.transform({ requestId: request.id })).toMatchObject({
       id: request.id,
       resultVersionId: null
     });

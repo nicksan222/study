@@ -1,5 +1,5 @@
-import { check, defineTable, index, integer, primaryKey, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, index, integer, primaryKey, sql, text } from '../shared.ts';
 import { role } from './shared.ts';
 import { workflow_instances } from './workflow-instances.ts';
 

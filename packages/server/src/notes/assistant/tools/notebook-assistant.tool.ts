@@ -74,15 +74,15 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNoteContext(_input: z.infer<typeof noInput>, context: AssistantToolContext) {
+  async readNoteContext(_input: z.infer<typeof noInput>, context: AssistantToolContext) {
     const noteId = this.runs.scope(context);
-    const note = this.notes.notebookNote(noteId);
+    const note = await this.notes.notebookNote(noteId);
 
     return {
       title: note.title,
-      notes: this.notes.thread({ noteId, limit: 30 }),
-      pages: summaries(this.pages.list({ noteId, limit: 100, archived: false })),
-      sources: this.sources.noteSources({ noteId, limit: 100 })
+      notes: await this.notes.thread({ noteId, limit: 30 }),
+      pages: summaries(await this.pages.list({ noteId, limit: 100, archived: false })),
+      sources: await this.sources.noteSources({ noteId, limit: 100 })
     };
   }
 
@@ -93,8 +93,11 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  noteHistory(input: z.infer<typeof history>, context: AssistantToolContext): ThreadPage {
-    const noteId = this.notebook(context);
+  async noteHistory(
+    input: z.infer<typeof history>,
+    context: AssistantToolContext
+  ): Promise<ThreadPage> {
+    const noteId = await this.notebook(context);
 
     return this.notes.thread({ ...input, noteId });
   }
@@ -107,8 +110,11 @@ export class NotebookAssistantTools {
     mutates: true,
     ...wiki
   })
-  editNoteMessage(input: z.infer<typeof edit>, context: AssistantToolContext): ChatMessage {
-    return this.notes.editNoteNote(this.notebook(context), input);
+  async editNoteMessage(
+    input: z.infer<typeof edit>,
+    context: AssistantToolContext
+  ): Promise<ChatMessage> {
+    return this.notes.editNoteNote(await this.notebook(context), input);
   }
 
   @AssistantTool({
@@ -118,10 +124,13 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  listNotePages(input: z.infer<typeof pageList>, context: AssistantToolContext): PageSummaries {
-    const noteId = this.notebook(context);
+  async listNotePages(
+    input: z.infer<typeof pageList>,
+    context: AssistantToolContext
+  ): Promise<PageSummaries> {
+    const noteId = await this.notebook(context);
 
-    return summaries(this.pages.list({ ...input, noteId, archived: false }));
+    return summaries(await this.pages.list({ ...input, noteId, archived: false }));
   }
 
   @AssistantTool({
@@ -131,8 +140,8 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNotePage({ id }: z.infer<typeof pageKey>, context: AssistantToolContext) {
-    const page = this.pages.get({ id, noteId: this.notebook(context) });
+  async readNotePage({ id }: z.infer<typeof pageKey>, context: AssistantToolContext) {
+    const page = await this.pages.get({ id, noteId: await this.notebook(context) });
 
     return {
       id: page.id,
@@ -150,8 +159,11 @@ export class NotebookAssistantTools {
     mutates: true,
     ...wiki
   })
-  saveNotePage(input: z.infer<typeof saveSchema>, context: AssistantToolContext): EditOutcome {
-    return this.pages.saveInNote(this.notebook(context), input);
+  async saveNotePage(
+    input: z.infer<typeof saveSchema>,
+    context: AssistantToolContext
+  ): Promise<EditOutcome> {
+    return this.pages.saveInNote(await this.notebook(context), input);
   }
 
   @AssistantTool({
@@ -162,8 +174,11 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  listNoteSources(input: z.infer<typeof sourceList>, context: AssistantToolContext): NoteSource[] {
-    return this.sources.noteSources({ ...input, noteId: this.notebook(context) });
+  async listNoteSources(
+    input: z.infer<typeof sourceList>,
+    context: AssistantToolContext
+  ): Promise<NoteSource[]> {
+    return this.sources.noteSources({ ...input, noteId: await this.notebook(context) });
   }
 
   @AssistantTool({
@@ -174,18 +189,21 @@ export class NotebookAssistantTools {
     mutates: false,
     ...wiki
   })
-  readNoteSource(
+  async readNoteSource(
     { id }: z.infer<typeof sourceKey>,
     context: AssistantToolContext
-  ): ExactExtraction | null {
-    return this.sources.noteSourceExtraction({ noteId: this.notebook(context), sourceId: id });
+  ): Promise<ExactExtraction | null> {
+    return this.sources.noteSourceExtraction({
+      noteId: await this.notebook(context),
+      sourceId: id
+    });
   }
 
   /** The scoped notebook, checked to still exist. */
-  private notebook(context: AssistantToolContext) {
+  private async notebook(context: AssistantToolContext) {
     const noteId = this.runs.scope(context);
 
-    this.notes.notebookNote(noteId);
+    await this.notes.notebookNote(noteId);
 
     return noteId;
   }

@@ -1,7 +1,7 @@
 import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
-import { defineTable, foreignKey, integer, primaryKey } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
+import { defineTable, foreignKey, integer, primaryKey } from '../shared.ts';
 import { source_snapshots } from './source-snapshots.ts';
 
 /** Sources owns exact extraction publication identities independently of Material projections. */

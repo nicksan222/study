@@ -1,9 +1,8 @@
 import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { codes_extractor_kind } from '../codes/codes-extractor-kind.ts';
+import { check, defineTable, entityId, index, integer, sql, text } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 
 export const content_snapshots = defineTable({ role: 'contributes', entity: 'passage' })(

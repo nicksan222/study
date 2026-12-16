@@ -1,16 +1,17 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Require synchronous callbacks at server transaction boundaries.                    │
+ * │ @file Keep transaction callbacks attached to the transaction that runs them.             │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Transaction callbacks must finish before the SQLite transaction closes. The rule follows │
+ * │ Live transactions await their callback before committing, so Promise work must be        │
+ * │ awaited or returned. Snapshot transactions on `Db` stay synchronous. The rule follows    │
  * │ database handles through constructor injection, typed arguments and local aliases.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   this.database.transaction(changes, (tx) => this.repository.save(tx, note));            │
+ * │   await this.database.transaction(changes, async (tx) => this.repository.save(tx, n));   │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   this.database.transaction(changes, async (tx) => this.repository.save(tx, note));      │
+ * │   this.database.transaction(changes, (tx) => this.repository.load(tx).then(save));       │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -27,7 +28,7 @@ import {
 import { walk } from '../syntax.ts';
 
 const message =
-  'Transaction callbacks must execute synchronously; run Promise work outside the transaction.';
+  'Await database work inside live transactions and keep snapshot transactions synchronous.';
 
 const boundaries = new Set(['transaction', 'read', 'snapshot']);
 
@@ -293,7 +294,14 @@ export default defineRule({
 
         const callback = callbackTarget(context, node.arguments.at(-1));
 
-        if (callback?.async || deferred(callback?.body))
+        // The synchronous Db.transaction takes only the callback. Live transactions
+        // take a dependency list first and await the callback before committing.
+        const snapshot =
+          property(node.callee) === 'transaction' &&
+          node.arguments.length === 1 &&
+          !context.filename.replaceAll('\\', '/').endsWith('/core/database/database.service.ts');
+
+        if ((snapshot && callback?.async) || deferred(callback?.body))
           context.report({ node: callback, message });
       },
       ReturnStatement(node) {

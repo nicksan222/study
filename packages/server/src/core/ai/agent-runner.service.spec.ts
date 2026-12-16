@@ -155,6 +155,67 @@ describe('AgentRunner model calls', () => {
     expect(model.lastCall?.options.abortSignal?.aborted).toBe(true);
   });
 
+  test.each(['text-delta', 'complete'] as const)(
+    'rejects the run when persisting %s fails asynchronously',
+    async (rejectedEvent) => {
+      await using app = await openAgentRunner([TextAgent]);
+      const { runner, model } = app;
+      const failure = new StudyError('cancelled', 'Progress owner retired');
+      const started = Promise.withResolvers<void>();
+      const writing = Promise.withResolvers<void>();
+
+      model.reply('Progress is recorded.');
+      void writing.promise.catch(() => {});
+
+      const result = runner.run(
+        TextAgent,
+        { question: 'Define terms.' },
+        {
+          observe({ event }) {
+            if (event.type !== rejectedEvent) return;
+
+            started.resolve();
+
+            return writing.promise;
+          }
+        }
+      );
+
+      await Promise.all([
+        expect(result).rejects.toBe(failure),
+        started.promise.then(() => writing.reject(failure))
+      ]);
+
+      if (rejectedEvent === 'text-delta')
+        expect(model.lastCall?.options.abortSignal?.aborted).toBe(true);
+    }
+  );
+
+  test('keeps the original failure when the final progress update is rejected', async () => {
+    await using app = await openAgentRunner([TextAgent]);
+    const { runner, model } = app;
+    let failed = false;
+
+    model.reply(providerError(503));
+
+    await expect(
+      runner.run(
+        TextAgent,
+        { question: 'Define terms.' },
+        {
+          async observe({ event }) {
+            if (event.type !== 'failed') return;
+
+            failed = true;
+
+            throw new StudyError('cancelled', 'Progress owner retired');
+          }
+        }
+      )
+    ).rejects.toMatchObject({ kind: 'transient' });
+    expect(failed).toBe(true);
+  });
+
   test('sends PDF and image file parts in the user message', async () => {
     await using app = await openAgentRunner([ReadingAgent]);
     const { runner, model } = app;

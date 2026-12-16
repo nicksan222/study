@@ -1,6 +1,6 @@
 import { executionEventCorrelationId } from '../../execution-event-sql.ts';
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, index, integer, sql, text } from '../shared.ts';
 import { role } from './shared.ts';
 
 /**

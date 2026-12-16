@@ -19,8 +19,8 @@ export class UsageService {
     private readonly clock: Clock
   ) {}
 
-  record(round: UsageRound): void {
-    this.usage.record({
+  async record(round: UsageRound): Promise<void> {
+    await this.usage.record({
       ...normalizeUsage(round.usage),
       id: crypto.randomUUID(),
       runId: round.runId,
@@ -31,12 +31,12 @@ export class UsageService {
     });
   }
 
-  report(query: UsageQuery): UsageReport {
+  async report(query: UsageQuery): Promise<UsageReport> {
     if (!Number.isSafeInteger(query.days) || query.days < 1 || query.days > 366)
       throw new StudyError('invalid_input', 'Usage window must be between 1 and 366 days');
 
     const generatedAt = this.clock.now();
 
-    return { generatedAt, ...this.usage.report(query, generatedAt - query.days * dayMs) };
+    return { generatedAt, ...(await this.usage.report(query, generatedAt - query.days * dayMs)) };
   }
 }

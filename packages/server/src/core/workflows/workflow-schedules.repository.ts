@@ -60,15 +60,15 @@ function values(save: WorkflowScheduleSave, existing: ScheduleRow | undefined) {
 /** Revision-checked schedule definitions and fenced leases held by due workers. */
 @Injectable()
 export class WorkflowSchedulesRepository {
-  save(tx: Transaction, save: WorkflowScheduleSave): WorkflowScheduleRecord | null {
-    const existing = this.row(tx, save.id);
+  async save(tx: Transaction, save: WorkflowScheduleSave): Promise<WorkflowScheduleRecord | null> {
+    const existing = await this.row(tx, save.id);
     const revision = existing ? int(existing.revision) : null;
 
     if (revision !== save.expectRevision) return null;
 
     const data = values(save, existing);
 
-    const row = tx.orm
+    const row = await tx.orm
       .insert(workflow_schedules)
       .values(data)
       .onConflictDoUpdate({ target: workflow_schedules.id, set: data })
@@ -78,34 +78,36 @@ export class WorkflowSchedulesRepository {
     return row ? schedule(row) : null;
   }
 
-  get(tx: Transaction, id: string): WorkflowScheduleRecord | null {
-    const row = this.row(tx, id);
+  async get(tx: Transaction, id: string): Promise<WorkflowScheduleRecord | null> {
+    const row = await this.row(tx, id);
 
     return row ? schedule(row) : null;
   }
 
-  list(tx: Transaction, query: WorkflowScheduleQuery): WorkflowScheduleRecord[] {
-    return tx.orm
-      .select()
-      .from(workflow_schedules)
-      .where(
-        and(
-          query.workflow === undefined
-            ? undefined
-            : eq(workflow_schedules.workflow, query.workflow),
-          query.declared === undefined
-            ? undefined
-            : eq(workflow_schedules.declared, Number(query.declared))
+  async list(tx: Transaction, query: WorkflowScheduleQuery): Promise<WorkflowScheduleRecord[]> {
+    return (
+      await tx.orm
+        .select()
+        .from(workflow_schedules)
+        .where(
+          and(
+            query.workflow === undefined
+              ? undefined
+              : eq(workflow_schedules.workflow, query.workflow),
+            query.declared === undefined
+              ? undefined
+              : eq(workflow_schedules.declared, Number(query.declared))
+          )
         )
-      )
-      .all()
+        .all()
+    )
       .map(schedule)
       .sort((a, b) => compare(a.id, b.id))
       .slice(query.offset, query.offset + query.limit);
   }
 
-  delete(tx: Transaction, id: string, revision?: number): boolean {
-    const deleted = tx.orm
+  async delete(tx: Transaction, id: string, revision?: number): Promise<boolean> {
+    const deleted = await tx.orm
       .delete(workflow_schedules)
       .where(
         and(
@@ -119,19 +121,24 @@ export class WorkflowSchedulesRepository {
     return deleted !== undefined;
   }
 
-  claim(tx: Transaction, request: WorkflowScheduleClaimRequest): WorkflowScheduleRecord[] {
+  async claim(
+    tx: Transaction,
+    request: WorkflowScheduleClaimRequest
+  ): Promise<WorkflowScheduleRecord[]> {
     const targets = new Set(request.workflows);
-    const due = tx.orm
-      .select()
-      .from(workflow_schedules)
-      .where(
-        and(
-          eq(workflow_schedules.paused, 0),
-          isNotNull(workflow_schedules.wake_at),
-          lte(workflow_schedules.wake_at, request.now)
+    const due = (
+      await tx.orm
+        .select()
+        .from(workflow_schedules)
+        .where(
+          and(
+            eq(workflow_schedules.paused, 0),
+            isNotNull(workflow_schedules.wake_at),
+            lte(workflow_schedules.wake_at, request.now)
+          )
         )
-      )
-      .all()
+        .all()
+    )
       .map(schedule)
       .filter(
         (record) =>
@@ -142,7 +149,7 @@ export class WorkflowSchedulesRepository {
       .slice(0, request.limit);
 
     for (const record of due) {
-      tx.orm
+      await tx.orm
         .update(workflow_schedules)
         .set({
           lease_token: request.token,
@@ -158,8 +165,13 @@ export class WorkflowSchedulesRepository {
     return due;
   }
 
-  write(tx: Transaction, id: string, token: string, write: WorkflowScheduleWrite): boolean {
-    const updated = tx.orm
+  async write(
+    tx: Transaction,
+    id: string,
+    token: string,
+    write: WorkflowScheduleWrite
+  ): Promise<boolean> {
+    const updated = await tx.orm
       .update(workflow_schedules)
       .set({
         state: encode(write.state),
@@ -175,7 +187,7 @@ export class WorkflowSchedulesRepository {
     return updated !== undefined;
   }
 
-  private row(tx: Transaction, id: string): ScheduleRow | undefined {
+  private async row(tx: Transaction, id: string): Promise<ScheduleRow | undefined> {
     return tx.orm.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
   }
 }

@@ -1,7 +1,7 @@
 import type { VersionId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, primaryKey, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { message_versions } from '../notes/message-versions.ts';
+import { check, defineTable, integer, primaryKey, sql, text } from '../shared.ts';
 
 /** Intent is recorded before execution; results survive generation retries and reanswers. */
 export const assistant_tool_receipts = defineTable({

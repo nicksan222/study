@@ -3,15 +3,14 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from './files.ts';
 import { projects } from './schema.ts';
-import { LocalSqlite } from './sqlite-strategy.service.ts';
-import type { SqliteStrategy } from './sqlite-strategy.service.ts';
+import { LocalSqlite } from './sqlite-driver.ts';
 
-test('plain SQLite serves the same repositories without a sync capability', async () => {
-  const driver: SqliteStrategy = new LocalSqlite();
+const driver = new LocalSqlite();
+
+test('plain SQLite serves the same repositories through the async interface', async () => {
   const local = await driver.open(':memory:');
 
   try {
-    expect(local.sync).toBeUndefined();
     const row = await local.orm.transaction(async (tx) =>
       tx
         .insert(projects)
@@ -33,7 +32,6 @@ test('plain SQLite serves the same repositories without a sync capability', asyn
 test('plain SQLite rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
-  const driver = new LocalSqlite();
   const local = await driver.open(path);
 
   try {

@@ -18,8 +18,8 @@ test('creates a page for a notebook and refuses an assistant chat as its owner',
   module.useLogger(false);
   await module.init();
   const notes = module.get(NotesService);
-  const notebook = notes.create({ title: 'Biology' });
-  const chat = notes.noteAssistant({ noteId: notebook.id });
+  const notebook = await notes.create({ title: 'Biology' });
+  const chat = await notes.noteAssistant({ noteId: notebook.id });
   const draft = {
     createKey: crypto.randomUUID(),
     title: 'Mitosis',
@@ -53,6 +53,6 @@ test('creates a page for a notebook and refuses an assistant chat as its owner',
     callTool(module, 'create_page', { ...draft, noteId: notebook.id.toString() })
   ).resolves.toMatchObject({ title: 'Mitosis' });
   expect(
-    module.get(PagesService).list({ noteId: notebook.id, limit: 10, archived: false }).items
+    (await module.get(PagesService).list({ noteId: notebook.id, limit: 10, archived: false })).items
   ).toMatchObject([{ title: 'Mitosis' }]);
 });

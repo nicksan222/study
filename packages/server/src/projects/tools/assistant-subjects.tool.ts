@@ -29,7 +29,7 @@ export class AssistantSubjectsTools {
     examples: ['What subjects do I have?'],
     limits: 'At most 100 per page. Never invent IDs; ask which subject when names are ambiguous.'
   })
-  listSubjects(input: z.infer<typeof projectPageInputSchema>): ProjectPage {
+  async listSubjects(input: z.infer<typeof projectPageInputSchema>): Promise<ProjectPage> {
     return this.projects.list(input);
   }
 
@@ -42,7 +42,7 @@ export class AssistantSubjectsTools {
     examples: ['When is my biology exam?'],
     limits: 'Read IDs from list_subjects. Does not return the subject’s materials or notes.'
   })
-  readSubject({ id }: z.infer<typeof projectIdInputSchema>): Project {
+  async readSubject({ id }: z.infer<typeof projectIdInputSchema>): Promise<Project> {
     return this.projects.get(id);
   }
 
@@ -57,7 +57,7 @@ export class AssistantSubjectsTools {
     limits:
       'Name must be nonempty and at most 100 characters. Reuses an exact name so retrying does not create duplicates. Does not generate study content.'
   })
-  createSubject(input: z.infer<typeof createProjectInputSchema>): Project {
+  async createSubject(input: z.infer<typeof createProjectInputSchema>): Promise<Project> {
     return this.projects.ensure(input);
   }
 
@@ -70,7 +70,7 @@ export class AssistantSubjectsTools {
     examples: ['Rename Biology to Molecular Biology.'],
     limits: 'Resolve the exact ID first. Does not change linked content.'
   })
-  renameSubject(input: z.infer<typeof renameProjectInputSchema>): Project {
+  async renameSubject(input: z.infer<typeof renameProjectInputSchema>): Promise<Project> {
     return this.projects.rename(input);
   }
 
@@ -84,7 +84,7 @@ export class AssistantSubjectsTools {
     limits:
       'Use a valid YYYY-MM-DD date or null to clear. Clarify an ambiguous date. Does not create calendar events or notifications.'
   })
-  setSubjectExam(input: z.infer<typeof setExamInputSchema>): Project {
+  async setSubjectExam(input: z.infer<typeof setExamInputSchema>): Promise<Project> {
     return this.projects.setExam(input);
   }
 
@@ -98,7 +98,7 @@ export class AssistantSubjectsTools {
     limits:
       'Use the schema’s supported icon variants and colors; read current state and preserve unspecified choices.'
   })
-  setSubjectIcon(input: z.infer<typeof setProjectIconInputSchema>): Project {
+  async setSubjectIcon(input: z.infer<typeof setProjectIconInputSchema>): Promise<Project> {
     return this.projects.setIcon(input);
   }
 }

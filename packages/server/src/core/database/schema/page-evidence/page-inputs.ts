@@ -1,18 +1,18 @@
 import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
+import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
+import { message_versions } from '../notes/message-versions.ts';
+import { page_versions } from '../pages/page-versions.ts';
 import {
   check,
   defineTable,
+  entityId,
   foreignKey,
   integer,
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
-import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
-import { message_versions } from '../notes/message-versions.ts';
-import { page_versions } from '../pages/page-versions.ts';
+} from '../shared.ts';
 import { source_extraction_revisions } from '../source-processing/source-extraction-revisions.ts';
 import { source_snapshots } from '../source-processing/source-snapshots.ts';
 import { page_generation_requests } from './page-generation-requests.ts';

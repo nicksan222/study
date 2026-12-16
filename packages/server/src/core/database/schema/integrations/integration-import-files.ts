@@ -1,7 +1,7 @@
 import type { SourceId } from '../../../../api/ids.ts';
 import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
-import { defineTable, integer, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, integer, primaryKey, text } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 import { integration_imports } from './integration-imports.ts';
 

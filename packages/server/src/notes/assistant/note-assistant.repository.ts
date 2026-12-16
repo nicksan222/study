@@ -43,88 +43,101 @@ const compactionCharacters = 120000;
 /** Assistant chat identities, compacted memory and durable tool receipts. */
 @Injectable()
 export class NoteAssistantRepository {
-  latestChat(tx: Transaction): NoteId | null {
+  async latestChat(tx: Transaction): Promise<NoteId | null> {
     return (
-      tx.orm
+      (
+        await tx.orm
+          .select({ id: notes.id })
+          .from(notes)
+          .where(and(eq(notes.mode, NoteMode.Assistant), isNull(notes.assistant_for_note_id)))
+          .orderBy(desc(notes.id))
+          .get()
+      )?.id ?? null
+    );
+  }
+
+  async bindScope(tx: Transaction, chat: NoteId, scope: NoteId): Promise<void> {
+    await tx.orm
+      .update(notes)
+      .set({ assistant_for_note_id: scope })
+      .where(eq(notes.id, chat))
+      .run();
+  }
+
+  async chatStart(tx: Transaction, key: string): Promise<NoteId | null> {
+    return (
+      (
+        await tx.orm
+          .select({ id: assistant_chat_starts.note_id })
+          .from(assistant_chat_starts)
+          .where(eq(assistant_chat_starts.key, key))
+          .get()
+      )?.id ?? null
+    );
+  }
+
+  async retainChatStart(tx: Transaction, key: string, noteId: NoteId): Promise<void> {
+    await tx.orm.insert(assistant_chat_starts).values({ key, note_id: noteId }).run();
+  }
+
+  async chats(tx: Transaction, { limit, before }: AssistantChatsInput): Promise<NoteId[]> {
+    return (
+      await tx.orm
         .select({ id: notes.id })
         .from(notes)
-        .where(and(eq(notes.mode, NoteMode.Assistant), isNull(notes.assistant_for_note_id)))
-        .orderBy(desc(notes.id))
-        .get()?.id ?? null
-    );
-  }
-
-  bindScope(tx: Transaction, chat: NoteId, scope: NoteId): void {
-    tx.orm.update(notes).set({ assistant_for_note_id: scope }).where(eq(notes.id, chat)).run();
-  }
-
-  chatStart(tx: Transaction, key: string): NoteId | null {
-    return (
-      tx.orm
-        .select({ id: assistant_chat_starts.note_id })
-        .from(assistant_chat_starts)
-        .where(eq(assistant_chat_starts.key, key))
-        .get()?.id ?? null
-    );
-  }
-
-  retainChatStart(tx: Transaction, key: string, noteId: NoteId): void {
-    tx.orm.insert(assistant_chat_starts).values({ key, note_id: noteId }).run();
-  }
-
-  chats(tx: Transaction, { limit, before }: AssistantChatsInput): NoteId[] {
-    return tx.orm
-      .select({ id: notes.id })
-      .from(notes)
-      .where(
-        and(
-          eq(notes.mode, NoteMode.Assistant),
-          isNull(notes.assistant_for_note_id),
-          before === undefined ? undefined : lt(notes.id, before)
+        .where(
+          and(
+            eq(notes.mode, NoteMode.Assistant),
+            isNull(notes.assistant_for_note_id),
+            before === undefined ? undefined : lt(notes.id, before)
+          )
         )
-      )
-      .orderBy(desc(notes.id))
-      .limit(limit)
-      .all()
-      .map((row) => row.id);
+        .orderBy(desc(notes.id))
+        .limit(limit)
+        .all()
+    ).map((row) => row.id);
   }
 
   /** The latest complete, visible answer of a chat. */
-  latestAnswer(tx: Transaction, noteId: NoteId): string | null {
+  async latestAnswer(tx: Transaction, noteId: NoteId): Promise<string | null> {
     return (
-      tx.orm
-        .select({ text: message_versions.text })
-        .from(messages)
-        .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
-        .where(
-          and(
-            eq(messages.note_id, noteId),
-            eq(messages.role, 'assistant'),
-            isNull(messages.archived_at),
-            eq(message_versions.status, 'complete')
+      (
+        await tx.orm
+          .select({ text: message_versions.text })
+          .from(messages)
+          .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
+          .where(
+            and(
+              eq(messages.note_id, noteId),
+              eq(messages.role, 'assistant'),
+              isNull(messages.archived_at),
+              eq(message_versions.status, 'complete')
+            )
           )
-        )
-        .orderBy(desc(messages.id))
-        .limit(1)
-        .get()?.text ?? null
+          .orderBy(desc(messages.id))
+          .limit(1)
+          .get()
+      )?.text ?? null
     );
   }
 
-  latestMessage(tx: Transaction, noteId: NoteId): MessageId | null {
+  async latestMessage(tx: Transaction, noteId: NoteId): Promise<MessageId | null> {
     return (
-      tx.orm
-        .select({ id: messages.id })
-        .from(messages)
-        .where(eq(messages.note_id, noteId))
-        .orderBy(desc(messages.id))
-        .limit(1)
-        .get()?.id ?? null
+      (
+        await tx.orm
+          .select({ id: messages.id })
+          .from(messages)
+          .where(eq(messages.note_id, noteId))
+          .orderBy(desc(messages.id))
+          .limit(1)
+          .get()
+      )?.id ?? null
     );
   }
 
   /** Memory matching `where`, and the condition and size of complete turns it does not cover. */
-  unsummarized(tx: Transaction, noteId: NoteId, where?: SQL, through?: SQL) {
-    const stored = tx.orm
+  async unsummarized(tx: Transaction, noteId: NoteId, where?: SQL, through?: SQL) {
+    const stored = await tx.orm
       .select()
       .from(assistant_memory)
       .where(and(eq(assistant_memory.note_id, noteId), where))
@@ -143,7 +156,7 @@ export class NoteAssistantRepository {
       through,
       memory ? gt(messages.id, memory.throughMessageId) : undefined
     );
-    const count = tx.orm
+    const count = await tx.orm
       .select({ characters: sql<number>`coalesce(sum(length(${message_versions.text})), 0)` })
       .from(messages)
       .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
@@ -154,14 +167,14 @@ export class NoteAssistantRepository {
   }
 
   /** The oldest unsummarized complete turns before `throughMessageId`, bounded for one call. */
-  compaction(tx: Transaction, noteId: NoteId, throughMessageId: MessageId) {
-    const { memory, characters, condition } = this.unsummarized(
+  async compaction(tx: Transaction, noteId: NoteId, throughMessageId: MessageId) {
+    const { memory, characters, condition } = await this.unsummarized(
       tx,
       noteId,
       lt(assistant_memory.through_message_id, throughMessageId),
       lte(messages.id, throughMessageId)
     );
-    const rows = tx.orm
+    const rows = await tx.orm
       .select({ messageId: messages.id, role: messages.role, text: message_versions.text })
       .from(messages)
       .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
@@ -186,8 +199,8 @@ export class NoteAssistantRepository {
     return { memory, characters, messages: prefix };
   }
 
-  saveMemory(tx: Transaction, input: AssistantMemory): void {
-    const boundary = tx.orm
+  async saveMemory(tx: Transaction, input: AssistantMemory): Promise<void> {
+    const boundary = await tx.orm
       .select({ id: messages.id })
       .from(messages)
       .where(and(eq(messages.id, input.throughMessageId), eq(messages.note_id, input.noteId)))
@@ -202,7 +215,7 @@ export class NoteAssistantRepository {
       updated_at_ms: input.updatedAtMs
     };
 
-    tx.orm
+    await tx.orm
       .insert(assistant_memory)
       .values(values)
       .onConflictDoUpdate({
@@ -213,8 +226,8 @@ export class NoteAssistantRepository {
       .run();
   }
 
-  retainIntent(tx: Transaction, input: AssistantToolIntent): StoredReceipt {
-    tx.orm
+  async retainIntent(tx: Transaction, input: AssistantToolIntent): Promise<StoredReceipt> {
+    await tx.orm
       .insert(assistant_tool_receipts)
       .values({
         version_id: input.versionId,
@@ -225,7 +238,7 @@ export class NoteAssistantRepository {
       .onConflictDoNothing()
       .run();
 
-    const row = tx.orm.select().from(assistant_tool_receipts).where(this.key(input)).get();
+    const row = await tx.orm.select().from(assistant_tool_receipts).where(this.key(input)).get();
 
     if (!row) throw featureErrors.internalFailure('Tool intent was not retained');
 
@@ -234,8 +247,8 @@ export class NoteAssistantRepository {
       : { input: decodeJson(row.input), result: decodeJson(row.result) };
   }
 
-  complete(tx: Transaction, input: AssistantToolResult): JsonValue {
-    const row = tx.orm
+  async complete(tx: Transaction, input: AssistantToolResult): Promise<JsonValue> {
+    const row = await tx.orm
       .update(assistant_tool_receipts)
       .set({ result: JSON.stringify(input.result) })
       .where(this.key(input))

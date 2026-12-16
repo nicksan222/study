@@ -1,8 +1,8 @@
 import type { MaterialId } from '../../../../api/ids.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_generation_requests } from '../material-versions/material-generation-requests.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
+import { defineTable, integer, text } from '../shared.ts';
 import { material_deletion_members } from './material-deletion-members.ts';
 import { material_deletions } from './material-deletions.ts';
 

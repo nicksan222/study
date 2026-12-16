@@ -23,8 +23,8 @@ test('backups reject sources whose original bytes disagree with the recorded dig
     projectId: null
   });
 
-  const { intact, backups } = await expectRejectedBackup(app, (tx) => {
-    tx.orm.run(
+  const { intact, backups } = await expectRejectedBackup(app, async (tx) => {
+    await tx.orm.run(
       sql`UPDATE source_blobs SET bytes = ${encode('two')} WHERE source_id = ${source.id}`
     );
   });

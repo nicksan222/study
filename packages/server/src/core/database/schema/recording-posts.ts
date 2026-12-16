@@ -1,9 +1,8 @@
 import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '../../../api/ids.ts';
-import { bytes } from '../columns.ts';
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { notes } from './notes/notes.ts';
 import { recordings } from './notes/recordings.ts';
+import { bytes, check, defineTable, integer, sql, text, uniqueIndex } from './shared.ts';
 import { projects } from './sources/projects.ts';
 
 /** Immutable recording input and a durable publication receipt; execution belongs to Workflow. */

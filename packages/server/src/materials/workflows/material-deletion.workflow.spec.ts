@@ -19,8 +19,8 @@ test('deletion requires the previewed token and completes through its workflow',
   await using app = await createTestApp();
   const materials = app.get(MaterialsService);
   const retirement = app.get(MaterialRetirementService);
-  const material = materials.create({ title: 'Doomed', content: flashcards, publish: true });
-  const kept = materials.create({ title: 'Kept', content: flashcards, publish: true });
+  const material = await materials.create({ title: 'Doomed', content: flashcards, publish: true });
+  const kept = await materials.create({ title: 'Kept', content: flashcards, publish: true });
   const preview = await retirement.previewDeletion({ materialId: material.id });
 
   await expect(
@@ -37,19 +37,19 @@ test('deletion requires the previewed token and completes through its workflow',
   await expect(
     retirement.requestDeletion({ materialId: material.id, token: preview.token })
   ).resolves.toEqual(requested);
-  expect(() => materials.version({ id: material.version.id })).toThrow(
+  await expect(materials.version({ id: material.version.id })).rejects.toThrow(
     expect.objectContaining({ kind: 'not_found' })
   );
-  expect(() => materials.createVersion({ materialId: material.id, content: flashcards })).toThrow(
-    expect.objectContaining({ kind: 'not_found' })
-  );
+  await expect(
+    materials.createVersion({ materialId: material.id, content: flashcards })
+  ).rejects.toThrow(expect.objectContaining({ kind: 'not_found' }));
   await app.get(OutboxDispatcher).dispatch();
   const control = app.get(WorkflowControlService);
   const runs = await control.list({ workflow: 'materials.deletion' });
 
   expect(runs).toHaveLength(1);
   await Promise.all(runs.map((run) => control.result(run.id)));
-  expect(retirement.deletion({ materialId: material.id }).status).toBe('completed');
-  expect(materials.count({ archived: false })).toBe(1n);
-  expect(materials.get({ id: kept.id }).title).toBe('Kept');
+  expect((await retirement.deletion({ materialId: material.id })).status).toBe('completed');
+  expect(await materials.count({ archived: false })).toBe(1n);
+  expect((await materials.get({ id: kept.id })).title).toBe('Kept');
 });

@@ -1,9 +1,9 @@
 import type { MessageId, NoteId } from '../../../api/ids.ts';
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { message_parts } from './notes/message-parts.ts';
 import { messages } from './notes/messages.ts';
 import { notes } from './notes/notes.ts';
+import { check, defineTable, integer, sql, text, uniqueIndex } from './shared.ts';
 import { sources } from './sources/sources.ts';
 
 // The message ID is historical: deleting a message must not permit a second publication.

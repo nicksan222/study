@@ -26,6 +26,7 @@ import {
   sql,
   workflowEvents
 } from '#core/database/index';
+import { filterAsync } from '#core/database/sequential';
 import { jsonDigest } from '#core/workflows/schema-json.service';
 
 import type { ContentSnapshotId, SourceId } from '../../api/ids.ts';
@@ -45,9 +46,9 @@ export class SourceRetirementRepository {
   constructor(private readonly sources: SourcesRepository) {}
 
   /** Every correlation whose events or runs carry this source's content. */
-  retirementCorrelations(tx: Transaction, id: SourceId): string[] {
-    return tx.orm
-      .all<{ id: string }>(
+  async retirementCorrelations(tx: Transaction, id: SourceId): Promise<string[]> {
+    return (
+      await tx.orm.all<{ id: string }>(
         sql`
           SELECT request_id AS id FROM source_processing WHERE source_id=${id}
           UNION SELECT published_request_id FROM source_processing WHERE source_id=${id} AND published_request_id IS NOT NULL
@@ -59,15 +60,16 @@ export class SourceRetirementRepository {
             AND CAST(json_extract(input,'$.event.sourceId') AS TEXT)=${String(id)}
         `
       )
+    )
       .map((row) => row.id)
       .filter((value): value is string => typeof value === 'string' && value.length > 0);
   }
 
-  private deletionBlockers(tx: Transaction, id: SourceId): DeletionBlocker[] {
+  private async deletionBlockers(tx: Transaction, id: SourceId): Promise<DeletionBlocker[]> {
     const blockedBy: DeletionBlocker[] = [];
 
     if (
-      tx.orm.get(sql`SELECT 1 FROM (
+      await tx.orm.get(sql`SELECT 1 FROM (
         SELECT body.source_id FROM citations c JOIN content_snapshots body ON body.id=c.document_id WHERE body.source_id IS NOT NULL
         UNION ALL SELECT source_id FROM note_context_sources
         UNION ALL SELECT source_id FROM note_reply_sources
@@ -79,7 +81,7 @@ export class SourceRetirementRepository {
       blockedBy.push('exact_inputs');
 
     if (
-      tx.orm
+      await tx.orm
         .select({ documentId: document_assets.document_id })
         .from(document_assets)
         .innerJoin(content_snapshots, eq(content_snapshots.id, document_assets.document_id))
@@ -96,14 +98,14 @@ export class SourceRetirementRepository {
     return blockedBy;
   }
 
-  deletionPreview(tx: Transaction, id: SourceId): SourceDeletionPreview {
-    const source = this.sources.require(tx, id);
-    const revisions = tx.orm
+  async deletionPreview(tx: Transaction, id: SourceId): Promise<SourceDeletionPreview> {
+    const source = await this.sources.require(tx, id);
+    const revisions = await tx.orm
       .select({ n: count().mapWith(BigInt) })
       .from(source_snapshots)
       .where(eq(source_snapshots.source_id, id))
       .get();
-    const extractions = tx.orm
+    const extractions = await tx.orm
       .select({ n: count().mapWith(BigInt) })
       .from(source_extraction_revisions)
       .where(eq(source_extraction_revisions.source_id, id))
@@ -114,27 +116,27 @@ export class SourceRetirementRepository {
       name: source.name,
       revisionCount: revisions?.n ?? 0n,
       extractionCount: extractions?.n ?? 0n,
-      blockedBy: this.deletionBlockers(tx, id),
+      blockedBy: await this.deletionBlockers(tx, id),
       retainedCopies: 'authored_outputs_and_raw_note_records'
     };
   }
 
-  delete(tx: Transaction, id: SourceId): boolean {
-    if (this.deletionBlockers(tx, id).length)
+  async delete(tx: Transaction, id: SourceId): Promise<boolean> {
+    if ((await this.deletionBlockers(tx, id)).length)
       throw featureErrors.invalidInput('Exact evidence or image assets retain this source');
 
-    tx.orm
+    await tx.orm
       .delete(source_extraction_revisions)
       .where(eq(source_extraction_revisions.source_id, id))
       .run();
-    tx.orm.delete(content_snapshots).where(eq(content_snapshots.source_id, id)).run();
-    tx.orm.delete(note_sources).where(eq(note_sources.source_id, id)).run();
+    await tx.orm.delete(content_snapshots).where(eq(content_snapshots.source_id, id)).run();
+    await tx.orm.delete(note_sources).where(eq(note_sources.source_id, id)).run();
 
-    return tx.orm.delete(sources).where(eq(sources.id, id)).run().changes !== 0;
+    return (await tx.orm.delete(sources).where(eq(sources.id, id)).run()).changes !== 0;
   }
 
-  private pinned(tx: Transaction, snapshotId: ContentSnapshotId): boolean {
-    return !!tx.orm.get(sql`SELECT 1 FROM (
+  private async pinned(tx: Transaction, snapshotId: ContentSnapshotId): Promise<boolean> {
+    return !!(await tx.orm.get(sql`SELECT 1 FROM (
       SELECT snapshot_id FROM note_context_sources
       UNION ALL SELECT snapshot_id FROM note_reply_sources
       UNION ALL SELECT source_snapshot_id FROM page_inputs
@@ -142,15 +144,15 @@ export class SourceRetirementRepository {
       UNION ALL SELECT source_snapshot_id FROM learning_practice_inputs
       UNION ALL SELECT document_id FROM source_processing
       UNION ALL SELECT document_id FROM citations
-    ) WHERE snapshot_id=${snapshotId} LIMIT 1`);
+    ) WHERE snapshot_id=${snapshotId} LIMIT 1`));
   }
 
-  historyPreview(tx: Transaction, input: SourceHistoryInput): SourceHistoryPreview {
-    const source = tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
+  async historyPreview(tx: Transaction, input: SourceHistoryInput): Promise<SourceHistoryPreview> {
+    const source = await tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
 
     if (!source) throw featureErrors.sourceNotFound();
 
-    const current = tx.orm
+    const current = await tx.orm
       .select()
       .from(source_processing)
       .where(eq(source_processing.source_id, input.sourceId))
@@ -161,7 +163,7 @@ export class SourceRetirementRepository {
       .where(eq(source_extraction_revisions.source_id, input.sourceId))
       .orderBy(desc(source_extraction_revisions.snapshot_id))
       .limit(input.keepLatest);
-    const candidates = this.sources
+    const candidates = await this.sources
       .extractionHistoryQuery(tx)
       .where(
         and(
@@ -181,19 +183,23 @@ export class SourceRetirementRepository {
       ...(input.snapshotId === undefined ? {} : { snapshotId: input.snapshotId }),
       name: source.name,
       candidates,
-      blockedSnapshotIds: candidates
-        .filter((item) => this.pinned(tx, item.snapshotId))
-        .map((item) => item.snapshotId),
+      blockedSnapshotIds: (
+        await filterAsync(candidates, async (item) => this.pinned(tx, item.snapshotId))
+      ).map((item) => item.snapshotId),
       semantics: 'retire_extractions_keep_original_revisions' as const
     };
 
     return { ...value, token: jsonDigest({ value, current }) };
   }
 
-  retireExtractions(tx: Transaction, sourceId: SourceId, ids: readonly ContentSnapshotId[]): void {
+  async retireExtractions(
+    tx: Transaction,
+    sourceId: SourceId,
+    ids: readonly ContentSnapshotId[]
+  ): Promise<void> {
     if (!ids.length) return;
 
-    tx.orm
+    await tx.orm
       .delete(source_extraction_revisions)
       .where(
         and(
@@ -202,21 +208,21 @@ export class SourceRetirementRepository {
         )
       )
       .run();
-    tx.orm
+    await tx.orm
       .delete(content_snapshots)
       .where(inArray(content_snapshots.id, [...ids]))
       .run();
   }
 
   /** Completed captures that own a retired output, or the before text of a correction. */
-  extractionCorrelations(
+  async extractionCorrelations(
     tx: Transaction,
     sourceId: SourceId,
     snapshotIds: readonly ContentSnapshotId[]
-  ): ExtractionCorrelations {
+  ): Promise<ExtractionCorrelations> {
     if (!snapshotIds.length) return { ids: [], inputIds: [] };
 
-    const events = tx.orm
+    const events = await tx.orm
       .select({ id: workflowEvents.correlationId, type: workflowEvents.type })
       .from(workflowEvents)
       .where(

@@ -1,5 +1,5 @@
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, index, integer, sql, text } from '../shared.ts';
 
 /** Transactional outbox; rows are retained so delivery survives process restarts. */
 export const workflowEvents = defineTable({

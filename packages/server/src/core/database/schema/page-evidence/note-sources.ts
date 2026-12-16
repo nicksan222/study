@@ -1,7 +1,7 @@
 import type { NoteId, SourceId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, primaryKey, sql, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
+import { check, defineTable, integer, primaryKey, sql, uniqueIndex } from '../shared.ts';
 import { sources } from '../sources/sources.ts';
 
 export const note_sources = defineTable({ role: 'contributes', entity: 'source' })(

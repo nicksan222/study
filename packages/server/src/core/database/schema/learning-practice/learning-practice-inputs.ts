@@ -3,9 +3,9 @@ import {
   exactContentInputColumns,
   exactContentInputConstraints
 } from '../../exact-content-input.ts';
-import { check, defineTable, index, integer, primaryKey, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
+import { check, defineTable, index, integer, primaryKey, sql, text } from '../shared.ts';
 import { source_extraction_revisions } from '../source-processing/source-extraction-revisions.ts';
 import { learning_practice_slots } from './learning-practice-slots.ts';
 

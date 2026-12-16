@@ -1,5 +1,5 @@
-import { defineTable, primaryKey, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, primaryKey, text } from '../shared.ts';
 
 /** Content-free fences survive payload scrubbing and duplicate event delivery. */
 export const workflow_retired_correlations = defineTable({

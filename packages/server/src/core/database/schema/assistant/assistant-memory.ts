@@ -1,8 +1,8 @@
 import type { MessageId, NoteId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { messages } from '../notes/messages.ts';
 import { notes } from '../notes/notes.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
 
 export const assistant_memory = defineTable({
   role: 'internal',

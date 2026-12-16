@@ -49,7 +49,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<void> {
     const event = eventOf(input) as GenerationRequested;
-    const request = this.pages.transform({ requestId: event.requestId });
+    const request = await this.pages.transform({ requestId: event.requestId });
 
     if (
       event.causationId !== null ||
@@ -85,8 +85,8 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
 
     if (published.ok) return;
 
-    await ctx.step('record-authored-generation-failure', () => {
-      this.pages.failTransform({
+    await ctx.step('record-authored-generation-failure', async () => {
+      await this.pages.failTransform({
         requestId: request.id,
         eventId: event.eventId,
         errorKind: published.kind
@@ -96,11 +96,11 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
     throw featureErrors.fromFailure(published.kind, published.message);
   }
 
-  private publish(
+  private async publish(
     request: TransformSnapshot,
     publication: TransformPublication,
     owner: AgentRunOwner
-  ): PageVersionId | Promise<PageVersionId> {
+  ): Promise<PageVersionId> {
     if (request.studyNotes) return this.pages.notes().publishStudyNotes(publication, owner);
 
     return request.merge
@@ -108,11 +108,11 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
       : this.pages.notes().publishPageTransform(publication, owner);
   }
 
-  private context(
+  private async context(
     request: TransformSnapshot,
     eventId: string
-  ): PageTransformContext | Promise<PageTransformContext> {
-    const current = this.pages.transform({ requestId: request.id });
+  ): Promise<PageTransformContext> {
+    const current = await this.pages.transform({ requestId: request.id });
 
     if (transformInactive(current, eventId))
       throw featureErrors.cancelled('Page generation request is inactive');
@@ -166,7 +166,7 @@ export class TransformWorkflow implements WorkflowRunner<OutboxInput, void> {
       { signal, maxRetries: 0, searchSources: (query) => catalog.search(query) }
     );
 
-    if (transformInactive(this.pages.transform({ requestId: request.id }), event.eventId))
+    if (transformInactive(await this.pages.transform({ requestId: request.id }), event.eventId))
       throw featureErrors.cancelled('Page generation request is inactive');
 
     try {

@@ -20,9 +20,9 @@ type StepOutcome =
   | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
 
 /** Runs `work`, recording a non-retryable `StudyError` once; anything else retries the step. */
-function outcome(work: () => IntegrationImport): StepOutcome {
+async function outcome(work: () => Promise<IntegrationImport>): Promise<StepOutcome> {
   try {
-    const state = work();
+    const state = await work();
 
     return {
       ok: true,
@@ -61,7 +61,10 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
     const event = eventOf(input) as OutboxEventOf<'IntegrationImportRequested'>;
     const attempt = { id: event.importId, attempt: event.attempt };
     let key: string | undefined;
-    const fenced = async (name: string, work: (owner: AgentRunOwner) => IntegrationImport) => {
+    const fenced = async (
+      name: string,
+      work: (owner: AgentRunOwner) => Promise<IntegrationImport>
+    ) => {
       const result = await ctx.step(name, (step: WorkflowStepContext) =>
         outcome(() => work({ instanceId: ctx.workflowId, step: name, attempt: step.attempt }))
       );
@@ -72,7 +75,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
     };
 
     try {
-      const pending = await fenced('reserve-destinations', (owner) =>
+      const pending = await fenced('reserve-destinations', async (owner) =>
         this.integrations.reserveImport({ ...attempt, owner })
       );
 
@@ -81,7 +84,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
       for (const item of pending) {
         key = item;
         const publication = { ...attempt, key: item };
-        const published = await fenced(`publish/${item}`, (owner) =>
+        const published = await fenced(`publish/${item}`, async (owner) =>
           this.integrations.publishImportItem({ ...publication, owner })
         );
 
@@ -90,7 +93,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
         key = undefined;
       }
 
-      await fenced('finish-import', (owner) =>
+      await fenced('finish-import', async (owner) =>
         this.integrations.settleImport({ ...attempt, errorKind: null, owner })
       );
 
@@ -99,8 +102,8 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
       const errorKind = failureKind(error);
       const failedKey = key;
 
-      await ctx.step('settle-failure', () => {
-        this.integrations.settleImport({
+      await ctx.step('settle-failure', async () => {
+        await this.integrations.settleImport({
           ...attempt,
           errorKind,
           ...(failedKey === undefined ? {} : { key: failedKey })

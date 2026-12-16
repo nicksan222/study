@@ -242,7 +242,7 @@ test('the metadata wrapper may construct tables without exposing raw factories',
     {
       'packages/server/src/core/database/table.ts':
         "import { sqliteTable, SQLiteTable } from 'drizzle-orm/sqlite-core';",
-      'packages/server/src/core/database/schema-builder.ts':
+      'packages/server/src/core/database/schema/shared.ts':
         "export { integer, text } from 'drizzle-orm/sqlite-core';",
       'packages/server/src/core/database/unwrapped.ts':
         "import { sqliteTable } from 'drizzle-orm/sqlite-core';"

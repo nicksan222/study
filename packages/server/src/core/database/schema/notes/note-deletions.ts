@@ -1,6 +1,6 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
 
 /** Durable content-free deletion barrier; deliberately outlives the note row. */
 export const note_deletions = defineTable({ role: 'contributes', entity: 'note' })(

@@ -1,19 +1,20 @@
 import type { MaterialId, MaterialVersionId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
-import { materialKinds, materialOperations } from '../../material-kinds.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
   desc,
+  entityId,
   foreignKey,
   index,
   integer,
+  materialKinds,
+  materialOperations,
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { material_generation_requests } from './material-generation-requests.ts';
 import { materials } from './materials.ts';
 

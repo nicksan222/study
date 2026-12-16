@@ -1,7 +1,7 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
+import { defineTable, integer, text } from '../shared.ts';
 
 export const assistant_chat_starts = defineTable({
   role: 'internal',

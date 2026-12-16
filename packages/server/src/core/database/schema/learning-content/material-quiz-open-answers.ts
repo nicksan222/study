@@ -1,6 +1,6 @@
 import type { QuizQuestionId } from '../../../../api/ids.ts';
-import { check, defineTable, foreignKey, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, foreignKey, integer, sql, text } from '../shared.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';
 
 export const material_quiz_open_answers = defineTable({ role: 'contributes', entity: 'question' })(

@@ -57,14 +57,14 @@ function distinctNoteIds(noteIds: readonly NoteId[]): NoteId[] {
 @Injectable()
 export class NoteMergeRepository {
   /** Creates the merged note once per intent, archiving the originals; a replay returns it. */
-  merge(
+  async merge(
     tx: Transaction,
     { noteIds, intentKey }: MergeNotesInput,
     now: bigint
-  ): { id: NoteId; created: boolean } {
+  ): Promise<{ id: NoteId; created: boolean }> {
     const ids = distinctNoteIds(noteIds);
     const intent = JSON.stringify(ids.map(String));
-    const receipt = tx.orm
+    const receipt = await tx.orm
       .select()
       .from(note_merges)
       .where(eq(note_merges.intent_key, intentKey))
@@ -76,18 +76,20 @@ export class NoteMergeRepository {
       return { id: receipt.note_id, created: false };
     }
 
-    const originals = tx.orm.select().from(notes).where(inArray(notes.id, ids)).all();
+    const originals = await tx.orm.select().from(notes).where(inArray(notes.id, ids)).all();
 
     if (originals.length !== ids.length) throw featureErrors.notFound('Note not found');
 
     if (originals.some((row) => row.mode !== NoteMode.Notebook || row.archived_at !== null))
       throw featureErrors.invalidInput('Only active notebook notes can be merged');
 
-    if (tx.orm.select().from(note_deletions).where(inArray(note_deletions.note_id, ids)).get())
+    if (
+      await tx.orm.select().from(note_deletions).where(inArray(note_deletions.note_id, ids)).get()
+    )
       throw featureErrors.invalidInput('Note deletion is in progress');
 
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(page_transform_requests)
         .where(
@@ -112,7 +114,7 @@ export class NoteMergeRepository {
     if (selections.length > 20)
       throw featureErrors.invalidInput('Too many selected inputs to merge');
 
-    const created = tx.orm
+    const created = await tx.orm
       .insert(notes)
       .values({
         title: [...originals.map((row) => row.title).join(' · ')].slice(0, 200).join(''),
@@ -124,19 +126,19 @@ export class NoteMergeRepository {
       .returning()
       .get();
 
-    for (const link of tx.orm
+    for (const link of await tx.orm
       .select()
       .from(project_notes)
       .where(inArray(project_notes.note_id, ids))
       .all())
-      tx.orm
+      await tx.orm
         .insert(project_notes)
         .values({ ...link, note_id: created.id })
         .onConflictDoNothing()
         .run();
 
-    tx.orm.update(notes).set({ archived_at: now }).where(inArray(notes.id, ids)).run();
-    tx.orm
+    await tx.orm.update(notes).set({ archived_at: now }).where(inArray(notes.id, ids)).run();
+    await tx.orm
       .insert(note_merges)
       .values({ intent_key: intentKey, note_ids: intent, note_id: created.id })
       .run();
@@ -145,36 +147,37 @@ export class NoteMergeRepository {
   }
 
   /** Page, source and material links of the notes, in note and position order. */
-  links(tx: Transaction, ids: readonly NoteId[]): MergedLinks {
+  async links(tx: Transaction, ids: readonly NoteId[]): Promise<MergedLinks> {
     return {
-      pages: tx.orm
+      pages: await tx.orm
         .select({ id: note_pages.page_id, archivedAt: note_pages.archived_at })
         .from(note_pages)
         .where(inArray(note_pages.note_id, [...ids]))
         .orderBy(asc(note_pages.note_id), asc(note_pages.position))
         .all(),
-      sources: tx.orm
+      sources: await tx.orm
         .select({ id: note_sources.source_id, archivedAt: note_sources.archived_at })
         .from(note_sources)
         .where(inArray(note_sources.note_id, [...ids]))
         .orderBy(asc(note_sources.note_id), asc(note_sources.position))
         .all(),
-      materials: tx.orm
-        .select({ id: note_materials.material_id })
-        .from(note_materials)
-        .where(inArray(note_materials.note_id, [...ids]))
-        .orderBy(asc(note_materials.note_id), asc(note_materials.position))
-        .all()
-        .map((row) => row.id)
+      materials: (
+        await tx.orm
+          .select({ id: note_materials.material_id })
+          .from(note_materials)
+          .where(inArray(note_materials.note_id, [...ids]))
+          .orderBy(asc(note_materials.note_id), asc(note_materials.position))
+          .all()
+      ).map((row) => row.id)
     };
   }
 
   /** Copies every message, part and version of the notes into the target, remapping links. */
-  copyMessages(tx: Transaction, input: MessageCopyInput): void {
+  async copyMessages(tx: Transaction, input: MessageCopyInput): Promise<void> {
     const recordingIds = new Map(
       input.recordingCopies.map((row) => [row.originalId, row.copiedId])
     );
-    const rows = tx.orm
+    const rows = await tx.orm
       .select()
       .from(messages)
       .where(inArray(messages.note_id, [...input.noteIds]))
@@ -184,7 +187,7 @@ export class NoteMergeRepository {
 
     for (const row of rows) {
       const { id, ...values } = row;
-      const created = tx.orm
+      const created = await tx.orm
         .insert(messages)
         .values({
           ...values,
@@ -200,26 +203,26 @@ export class NoteMergeRepository {
         .get();
 
       copies.messages.set(id, created.id);
-      this.copyParts(tx, id, created.id, copies.parts);
-      this.copyVersions(tx, id, created.id, copies.versions);
+      await this.copyParts(tx, id, created.id, copies.parts);
+      await this.copyVersions(tx, id, created.id, copies.versions);
     }
 
-    this.copyLinks(tx, rows, copies);
-    this.copyQuestions(tx, copies);
+    await this.copyLinks(tx, rows, copies);
+    await this.copyQuestions(tx, copies);
   }
 
-  private copyParts(
+  private async copyParts(
     tx: Transaction,
     originalId: MessageId,
     copiedId: MessageId,
     parts: Copies['parts']
-  ): void {
-    for (const { id, ...part } of tx.orm
+  ): Promise<void> {
+    for (const { id, ...part } of await tx.orm
       .select()
       .from(message_parts)
       .where(eq(message_parts.message_id, originalId))
       .all()) {
-      const copy = tx.orm
+      const copy = await tx.orm
         .insert(message_parts)
         .values({ ...part, message_id: copiedId })
         .returning()
@@ -229,13 +232,13 @@ export class NoteMergeRepository {
     }
   }
 
-  private copyVersions(
+  private async copyVersions(
     tx: Transaction,
     originalId: MessageId,
     copiedId: MessageId,
     versions: Copies['versions']
-  ): void {
-    for (const { id, ...version } of tx.orm
+  ): Promise<void> {
+    for (const { id, ...version } of await tx.orm
       .select()
       .from(message_versions)
       .where(eq(message_versions.message_id, originalId))
@@ -244,7 +247,7 @@ export class NoteMergeRepository {
       if (version.status === 'pending' || version.status === 'writing')
         throw featureErrors.invalidInput('Wait for note work to finish before merging');
 
-      const copy = tx.orm
+      const copy = await tx.orm
         .insert(message_versions)
         .values({
           ...version,
@@ -257,33 +260,37 @@ export class NoteMergeRepository {
 
       versions.set(id, copy.id);
 
-      const title = tx.orm
+      const title = await tx.orm
         .select()
         .from(message_section_titles)
         .where(eq(message_section_titles.version_id, id))
         .get();
 
       if (title)
-        tx.orm
+        await tx.orm
           .insert(message_section_titles)
           .values({ version_id: copy.id, title: title.title })
           .run();
 
-      for (const citation of tx.orm
+      for (const citation of await tx.orm
         .select()
         .from(citations)
         .where(eq(citations.version_id, id))
         .all())
-        tx.orm
+        await tx.orm
           .insert(citations)
           .values({ ...citation, version_id: copy.id })
           .run();
     }
   }
 
-  private copyLinks(tx: Transaction, rows: readonly MessageRow[], copies: Copies): void {
+  private async copyLinks(
+    tx: Transaction,
+    rows: readonly MessageRow[],
+    copies: Copies
+  ): Promise<void> {
     for (const row of rows) {
-      tx.orm
+      await tx.orm
         .update(messages)
         .set({
           reply_to: remapped(row.reply_to, copies.messages),
@@ -294,13 +301,13 @@ export class NoteMergeRepository {
         .where(eq(messages.id, copied(row.id, copies.messages)))
         .run();
 
-      for (const version of tx.orm
+      for (const version of await tx.orm
         .select()
         .from(message_versions)
         .where(eq(message_versions.message_id, row.id))
         .all())
         if (version.based_on !== null)
-          tx.orm
+          await tx.orm
             .update(message_versions)
             .set({ based_on: copies.versions.get(version.based_on) ?? version.based_on })
             .where(eq(message_versions.id, copied(version.id, copies.versions)))
@@ -308,9 +315,9 @@ export class NoteMergeRepository {
     }
   }
 
-  private copyQuestions(tx: Transaction, copies: Copies): void {
+  private async copyQuestions(tx: Transaction, copies: Copies): Promise<void> {
     for (const [original, copy] of copies.versions) {
-      const answer = tx.orm
+      const answer = await tx.orm
         .select()
         .from(note_question_answers)
         .where(eq(note_question_answers.version_id, original))
@@ -321,7 +328,7 @@ export class NoteMergeRepository {
         copies.versions.has(answer.answer_version_id) &&
         copies.messages.has(answer.answer_message_id)
       )
-        tx.orm
+        await tx.orm
           .insert(note_question_answers)
           .values({
             ...answer,

@@ -1,9 +1,9 @@
 import type { NoteId, PageId } from '../../../../api/ids.ts';
 import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
-import { defineTable, integer, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
 import { pages } from '../pages/pages.ts';
+import { defineTable, integer, text } from '../shared.ts';
 import { integration_imports } from './integration-imports.ts';
 
 /** Content identities survive deletion of destinations, preventing silent resurrection. */

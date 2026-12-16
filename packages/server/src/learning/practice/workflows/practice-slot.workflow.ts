@@ -53,39 +53,38 @@ export class PracticeSlotWorkflow implements WorkflowRunner<OutboxInput, boolean
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<boolean> {
     const event = eventOf(input) as SlotEvent;
     const requested = await ctx
-      .step('request-practice-material', () => outcome(() => this.request(event)))
+      .step('request-practice-material', () => outcome(async () => this.request(event)))
       .catch(exhausted);
 
     return settled<boolean>(requested);
   }
 
-  private request(event: SlotEvent): boolean {
-    const slot = this.learning.practiceSlot(event.slotId);
+  private async request(event: SlotEvent): Promise<boolean> {
+    const slot = await this.learning.practiceSlot(event.slotId);
     const attempt = event.generationAttempt;
 
     if (!currentSlot(slot, event)) return false;
 
-    this.materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
+    await this.materials.openGenerationScope({ scopeId: slot.epoch, projectId: slot.projectId });
 
     const generationEventId = attempt === 0 ? slot.slotId : `${slot.slotId}/retry/${attempt}`;
     // A replay or retry reuses the request captured by the first attempt.
     const captured =
-      this.materials
-        .activeMaterialGenerations({ projectId: slot.projectId })
-        .find((request) => request.id === slot.slotId) ??
-      (attempt === 0 ? undefined : this.captured(slot.slotId));
+      (await this.materials.activeMaterialGenerations({ projectId: slot.projectId })).find(
+        (request) => request.id === slot.slotId
+      ) ?? (attempt === 0 ? undefined : await this.captured(slot.slotId));
     const request: MaterialGenerationInput = captured
       ? capturedRequest(captured)
       : {
           projectId: slot.projectId,
-          title: this.learning.practiceQuestionTitle(),
+          title: await this.learning.practiceQuestionTitle(),
           kind: 'quiz',
           inputs: slot.inputs,
           scopeId: slot.epoch,
           questionSpec: { count: 1, kind: slot.kind }
         };
 
-    this.materials.requestMaterialGenerationAttemptOnce({
+    await this.materials.requestMaterialGenerationAttemptOnce({
       requestId: slot.slotId,
       generationEventId,
       request
@@ -94,7 +93,7 @@ export class PracticeSlotWorkflow implements WorkflowRunner<OutboxInput, boolean
     return true;
   }
 
-  private captured(requestId: string): MaterialGenerationSnapshot | undefined {
+  private async captured(requestId: string): Promise<MaterialGenerationSnapshot | undefined> {
     try {
       return this.materials.materialGeneration({ requestId, verifyOnly: true });
     } catch (error) {

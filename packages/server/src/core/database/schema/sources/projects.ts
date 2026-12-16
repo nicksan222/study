@@ -1,13 +1,11 @@
 import type { ProjectId } from '../../../../api/ids.ts';
 import type { ProjectIcon } from '../../../../projects/entities/project.entity.ts';
 import { automaticProjectIcon } from '../../../../projects/entities/project.entity.ts';
-import { entityId } from '../../columns.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, entityId, integer, sql, text } from '../shared.ts';
 
 export const projects = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'project',
   description: 'Projects and their names',
   textColumns: ['name']

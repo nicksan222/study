@@ -17,7 +17,7 @@ for (const truth of [true, false])
   for (const feedbackTiming of ['end', 'immediate'] as const)
     test(`${truth ? 'true' : 'false'} statements with ${feedbackTiming} feedback validate, resume and review both verdicts`, async () => {
       const { learning, materials } = await openLearningApp();
-      const material = materials.create({
+      const material = await materials.create({
         title: 'Energy',
         publish: true,
         content: {
@@ -41,11 +41,13 @@ for (const truth of [true, false])
 
       for (const format of ['aid_json', 'csv'] as const)
         expect(
-          decoder.decode(materials.exportMaterialVersion({ id: material.version.id, format }).bytes)
+          decoder.decode(
+            (await materials.exportMaterialVersion({ id: material.version.id, format })).bytes
+          )
         ).toContain('true_false');
 
       for (const correct of [true, false]) {
-        const attempt = learning.startQuiz({
+        const attempt = await learning.startQuiz({
           versionId: material.version.id,
           configuration: { ...defaultQuizSettings, questionKind: 'true_false', feedbackTiming }
         });
@@ -69,15 +71,15 @@ for (const truth of [true, false])
           { type: 'choice' as const, choiceIds: question.choices.map((choice) => choice.id) },
           { type: 'choice' as const, choiceIds: [999999n as QuizChoiceId] }
         ])
-          expect(() =>
+          await expect(
             learning.answerQuestion({ attemptId: attempt.id, questionId: question.id, answer })
-          ).toThrow(invalid);
+          ).rejects.toThrow(invalid);
 
         const choiceIds = [
           question.choices.find((choice) => choice.text === (correct === truth ? 'true' : 'false'))!
             .id
         ];
-        const saved = learning.answerQuestion({
+        const saved = await learning.answerQuestion({
           attemptId: attempt.id,
           questionId: question.id,
           answer: { type: 'choice', choiceIds }
@@ -94,11 +96,11 @@ for (const truth of [true, false])
             ? [{ score: Number(correct), text: null, explanation }]
             : []
         );
-        const resumed = learning.attempt({ attemptId: attempt.id });
+        const resumed = await learning.attempt({ attemptId: attempt.id });
 
         expect(resumed).toStrictEqual(saved);
         expect(resumed.questions[0]?.answer).toStrictEqual({ type: 'choice', choiceIds });
-        const finished = learning.finishQuiz({ attemptId: attempt.id });
+        const finished = await learning.finishQuiz({ attemptId: attempt.id });
 
         expect(finished.scoring.score).toBe(Number(correct));
         const result = finished.questions[0]!;
@@ -109,15 +111,13 @@ for (const truth of [true, false])
           truth ? 'true' : 'false'
         );
         expect(result.explanation).toBe(explanation);
-        expect(learning.attempt({ attemptId: attempt.id })).toStrictEqual(finished);
+        expect(await learning.attempt({ attemptId: attempt.id })).toStrictEqual(finished);
         expect(
-          learning
-            .attempts({ materialId: material.id, limit: 50 })
-            .items.some(
-              (item) => item.attempt.id === attempt.id && item.attempt.status === 'completed'
-            )
+          (await learning.attempts({ materialId: material.id, limit: 50 })).items.some(
+            (item) => item.attempt.id === attempt.id && item.attempt.status === 'completed'
+          )
         ).toBe(true);
-        expect(learning.materialProgress({ materialIds: [material.id] })).toStrictEqual([
+        expect(await learning.materialProgress({ materialIds: [material.id] })).toStrictEqual([
           {
             materialId: material.id,
             items: 2,
@@ -130,7 +130,7 @@ for (const truth of [true, false])
 
 test('blank recall persists, hides answers, filters kinds and settles a grade after completion', async () => {
   const { database, learning, materials, write, foreignKeys, submitted } = await openLearningApp();
-  const material = materials.create({
+  const material = await materials.create({
     title: 'Cell recall',
     publish: true,
     content: {
@@ -151,11 +151,11 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
       ]
     }
   });
-  const blank = questions(materials.version({ id: material.version.id }))[0];
+  const blank = questions(await materials.version({ id: material.version.id }))[0];
 
   expect(blank).toMatchObject({ kind: 'fill_blank', referenceAnswer: 'mitochondrion' });
   const configuration = { ...defaultQuizSettings, questionKind: 'fill_blank' as const };
-  const attempt = learning.startQuiz({ versionId: material.version.id, configuration });
+  const attempt = await learning.startQuiz({ versionId: material.version.id, configuration });
 
   expect(attempt.questions).toHaveLength(1);
   const question = attempt.questions[0]!;
@@ -163,32 +163,32 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
   expect(question.kind).toBe('fill_blank');
   expect(question).not.toHaveProperty('referenceAnswer');
   expect(question).not.toHaveProperty('explanation');
-  expect(() =>
+  await expect(
     learning.answerQuestion({
       attemptId: attempt.id,
       questionId: question.id,
       answer: { type: 'choice', choiceIds: [] }
     })
-  ).toThrow(invalid);
-  learning.answerQuestion({
+  ).rejects.toThrow(invalid);
+  await learning.answerQuestion({
     attemptId: attempt.id,
     questionId: question.id,
     answer: { type: 'open', answer: 'mitochondrion' }
   });
-  expect(learning.attempt({ attemptId: attempt.id }).questions[0]?.answer).toStrictEqual({
+  expect((await learning.attempt({ attemptId: attempt.id })).questions[0]?.answer).toStrictEqual({
     type: 'open',
     answer: 'mitochondrion'
   });
-  const [event] = submitted();
+  const [event] = await submitted();
 
   assert(event, 'missing submission');
 
-  expect(learning.gradingSnapshot(event)).toMatchObject({
+  expect(await learning.gradingSnapshot(event)).toMatchObject({
     referenceAnswer: 'mitochondrion',
     learnerAnswer: 'mitochondrion'
   });
-  expect(learning.finishQuiz({ attemptId: attempt.id }).scoring.complete).toBe(false);
-  const publishGrade = (score: number, feedback: string) =>
+  expect((await learning.finishQuiz({ attemptId: attempt.id })).scoring.complete).toBe(false);
+  const publishGrade = async (score: number, feedback: string) =>
     learning.publishGrade({
       attemptId: attempt.id,
       questionId: question.id,
@@ -197,40 +197,42 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
       feedback
     });
 
-  publishGrade(1, 'Correct.');
-  expect(learning.attempt({ attemptId: attempt.id })).toMatchObject({
+  await publishGrade(1, 'Correct.');
+  expect(await learning.attempt({ attemptId: attempt.id })).toMatchObject({
     status: 'completed',
     scoring: { score: 1 },
     questions: [{ kind: 'fill_blank', referenceAnswer: 'mitochondrion', feedback: 'Correct.' }]
   });
-  publishGrade(0, 'Changed.');
-  expect(learning.attempt({ attemptId: attempt.id })).toMatchObject({
+  await publishGrade(0, 'Changed.');
+  expect(await learning.attempt({ attemptId: attempt.id })).toMatchObject({
     status: 'completed',
     scoring: { score: 1 }
   });
-  expect(
+  await expect(
     write((orm) =>
       orm
         .update(s.material_quiz_responses)
         .set({ score: 0 })
         .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
         .run()
-    )
-  ).toThrow();
-  const openQuiz = learning.startQuiz({
+    )()
+  ).rejects.toThrow();
+  const openQuiz = await learning.startQuiz({
     versionId: material.version.id,
     configuration: { ...configuration, questionKind: 'open' }
   });
 
   expect(openQuiz.questions.map((item) => item.kind)).toStrictEqual(['open']);
-  expect(foreignKeys()).toStrictEqual([]);
+  expect(await foreignKeys()).toStrictEqual([]);
   expect(
-    database.read((tx) =>
-      tx.orm
-        .select()
-        .from(s.material_quiz_responses)
-        .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
-        .get()
+    (
+      await database.read(async (tx) =>
+        tx.orm
+          .select()
+          .from(s.material_quiz_responses)
+          .where(eq(s.material_quiz_responses.attempt_id, attempt.id))
+          .get()
+      )
     )?.question_kind
   ).toBe('fill_blank');
 });

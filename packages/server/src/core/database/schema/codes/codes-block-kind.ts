@@ -1,6 +1,6 @@
 import { blockKinds } from '../../../../sources/entities/document.entity.ts';
-import { defineTable, text } from '../../schema-builder.ts';
 import { defineReferenceData } from '../../seeder.ts';
+import { defineTable, text } from '../shared.ts';
 
 export const codes_block_kind = defineTable({
   role: 'internal',

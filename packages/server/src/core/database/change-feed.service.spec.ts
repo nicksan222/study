@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { ChangeFeedService } from './change-feed.service.ts';
-import type { ChangeHint } from './change-feed.types.ts';
+import type { ChangeHint } from './database.types.ts';
 
 test('one failing listener cannot stop the remaining listeners from receiving hints', async () => {
   const module = await Test.createTestingModule({ providers: [ChangeFeedService] }).compile();

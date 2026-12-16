@@ -29,7 +29,7 @@ export class MaterialGenerationPublicationRepository {
     private readonly citations: MaterialCitationsRepository
   ) {}
 
-  publishGeneration(
+  async publishGeneration(
     tx: Transaction,
     input: z.output<typeof materialGenerationPublicationSchema> & {
       inputSnapshots: readonly z.output<typeof resolvedContentInputSchema>[];
@@ -56,7 +56,7 @@ export class MaterialGenerationPublicationRepository {
       .digest('hex');
 
     const row = materialResource.of(
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_generation_requests)
         .where(eq(s.material_generation_requests.id, value.requestId))
@@ -70,9 +70,9 @@ export class MaterialGenerationPublicationRepository {
       return { versionId: row.result_version_id, event: null };
     }
 
-    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
+    const request = materialResource.of(await this.generation.readGeneration(tx, value.requestId));
 
-    this.generation.assertReady(tx, request);
+    await this.generation.assertReady(tx, request);
 
     this.assertGenerationContent(request, value);
 
@@ -80,11 +80,11 @@ export class MaterialGenerationPublicationRepository {
       resolveGenerationCitation(request, citation, input.inputSnapshots)
     );
 
-    const event = this.generation.assertGenerationEvent(tx, request, value.generationEventId);
+    const event = await this.generation.assertGenerationEvent(tx, request, value.generationEventId);
 
-    const result = this.createGenerationOutput(tx, request, value, resolved);
+    const result = await this.createGenerationOutput(tx, request, value, resolved);
 
-    tx.orm
+    await tx.orm
       .update(s.material_generation_requests)
       .set({
         result_version_id: result.versionId,
@@ -99,7 +99,7 @@ export class MaterialGenerationPublicationRepository {
     };
   }
 
-  private createGenerationOutput(
+  private async createGenerationOutput(
     tx: Transaction,
     request: MaterialGenerationSnapshot,
     value: z.output<typeof materialGenerationPublicationSchema>,
@@ -113,13 +113,13 @@ export class MaterialGenerationPublicationRepository {
       publish: false
     };
 
-    const material = this.writes.createMaterial(tx, {
+    const material = await this.writes.createMaterial(tx, {
       ...versionInput,
       projectId: request.projectId,
       title: request.autoTitle ? materialResource.of(value.title) : request.title
     });
 
-    tx.orm
+    await tx.orm
       .update(s.material_versions)
       .set({
         creator: 'agent',
@@ -129,9 +129,9 @@ export class MaterialGenerationPublicationRepository {
       .where(eq(s.material_versions.id, material.version.id))
       .run();
 
-    this.citations.setCitations(tx, { id: material.version.id, citations: resolved });
+    await this.citations.setCitations(tx, { id: material.version.id, citations: resolved });
 
-    this.writes.publish(tx, material.version.id);
+    await this.writes.publish(tx, material.version.id);
 
     return { versionId: material.version.id, materialId: material.id };
   }

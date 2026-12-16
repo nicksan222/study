@@ -16,7 +16,7 @@ export class AuthController implements ContractImplementation<'auth'> {
   }
 
   saveApiKey(@Input(new ApiKeyInputPipe()) input: ApiKeyInput) {
-    this.auth.saveApiKey(input);
+    return this.auth.saveApiKey(input);
   }
 
   status() {
@@ -36,6 +36,6 @@ export class AuthController implements ContractImplementation<'auth'> {
   }
 
   signOut() {
-    this.auth.signOut();
+    return this.auth.signOut();
   }
 }

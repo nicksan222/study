@@ -1,6 +1,6 @@
 import type { NoteId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, sql, text, uniqueIndex } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text, uniqueIndex } from '../shared.ts';
 import { notes } from './notes.ts';
 
 /** Captured context has no execution state; replies use the same request identity. */

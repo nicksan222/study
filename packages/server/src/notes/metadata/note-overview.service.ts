@@ -21,19 +21,22 @@ export class NoteOverviewService {
   ) {}
 
   /** A page of the note's unfinished background work, newest first. */
-  noteWork(input: NoteWorkInput): NoteWorkPage {
-    return this.database.read((tx) => {
-      if (!this.repository.note(tx, input.noteId) || noteDeleting(tx, input.noteId))
+  async noteWork(input: NoteWorkInput): Promise<NoteWorkPage> {
+    return this.database.read(async (tx) => {
+      if (!(await this.repository.note(tx, input.noteId)) || (await noteDeleting(tx, input.noteId)))
         throw featureErrors.notFound('Note is unavailable');
 
-      const rows = this.repository.workItems(tx, input.noteId, input.limit + 1, input.before);
+      const rows = await this.repository.workItems(tx, input.noteId, input.limit + 1, input.before);
       const more = rows.length > input.limit;
 
       if (more) rows.pop();
 
-      const items = rows.map(({ executionId, ...item }) => ({
+      const items = await Array.fromAsync(rows, async ({ executionId, ...item }) => ({
         ...item,
-        execution: this.workflows.executionInTransaction(tx, executionIdSchema.parse(executionId))
+        execution: await this.workflows.executionInTransaction(
+          tx,
+          executionIdSchema.parse(executionId)
+        )
       }));
 
       if (!more) return { items, next: null };
@@ -44,10 +47,10 @@ export class NoteOverviewService {
     });
   }
 
-  noteSummaries(): NoteSummaries {
+  async noteSummaries(): Promise<NoteSummaries> {
     return {
-      items: this.database.read((tx) =>
-        this.repository.summaries(tx).map(({ text, ...row }) => ({
+      items: await this.database.read(async (tx) =>
+        (await this.repository.summaries(tx)).map(({ text, ...row }) => ({
           ...row,
           excerpt: text === null ? null : noteExcerpt(text),
           running: row.activity !== 'idle'

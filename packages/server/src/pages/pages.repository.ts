@@ -22,10 +22,10 @@ function pageMembership(ctx: StoreContext) {
   const orm = ctx.orm;
   const reads = pageReads(ctx);
 
-  function assertInNote({ id, noteId }: { id: PageId; noteId?: NoteId }) {
+  async function assertInNote({ id, noteId }: { id: PageId; noteId?: NoteId }) {
     if (
       noteId !== undefined &&
-      !orm
+      !(await orm
         .select({ id: s.note_pages.page_id })
         .from(s.note_pages)
         .where(
@@ -35,13 +35,13 @@ function pageMembership(ctx: StoreContext) {
             sql`${s.note_pages.archived_at} IS NULL`
           )
         )
-        .get()
+        .get())
     )
       throw featureErrors.pageOutsideNote();
   }
 
-  function archiveNote(v: { pageId: PageId; noteId: NoteId; archivedAt: bigint | null }) {
-    const changed = orm
+  async function archiveNote(v: { pageId: PageId; noteId: NoteId; archivedAt: bigint | null }) {
+    const changed = await orm
       .update(s.note_pages)
       .set({ archived_at: v.archivedAt })
       .where(
@@ -70,30 +70,31 @@ function pageMembership(ctx: StoreContext) {
       throw featureErrors.invalidInput('Backup annotation identity is inconsistent');
   }
 
-  function validateBackup() {
+  async function validateBackup() {
     if (
-      orm.get(
+      await orm.get(
         sql`SELECT 1 FROM note_context_pages c JOIN page_retirements r ON r.version_id=c.version_id LIMIT 1`
       )
     )
       throw featureErrors.invalidInput('Captured authored input has been retired');
 
-    for (const row of orm.select().from(s.page_transform_requests).all()) transformSnapshot(row);
+    for (const row of await orm.select().from(s.page_transform_requests).all())
+      transformSnapshot(row);
 
-    for (const row of orm.select().from(s.page_versions).all())
+    for (const row of await orm.select().from(s.page_versions).all())
       if (
-        !orm
+        !(await orm
           .select()
           .from(s.page_retirements)
           .where(eq(s.page_retirements.version_id, row.id))
-          .get()
+          .get())
       )
-        reads.version(row.id);
+        await reads.version(row.id);
 
-    for (const row of orm.select().from(s.page_annotation_revisions).all())
+    for (const row of await orm.select().from(s.page_annotation_revisions).all())
       assertAnnotationRecord(row);
 
-    for (const row of orm.select().from(s.page_citation_assessments).all())
+    for (const row of await orm.select().from(s.page_citation_assessments).all())
       parseStored(c.assessmentSchema, row.payload);
 
     return true;

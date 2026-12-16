@@ -21,7 +21,7 @@ export class MaterialBackupRepository {
     private readonly evidence: MaterialExactInputsRepository
   ) {}
 
-  backupValidation(tx: Transaction) {
+  async backupValidation(tx: Transaction) {
     const pendingDeletions = tx.orm
       .select({ operationId: s.material_deletions.operation_id })
       .from(s.material_deletions)
@@ -31,14 +31,14 @@ export class MaterialBackupRepository {
       .from(s.material_history_prunes)
       .where(ne(s.material_history_prunes.status, 'completed'));
 
-    if (pendingDeletions.unionAll(pendingPrunes).limit(1).get())
+    if (await pendingDeletions.unionAll(pendingPrunes).limit(1).get())
       throw featureErrors.invalidInput('Backup requires completed learning cleanup');
 
-    for (const row of tx.orm.select().from(s.material_generation_requests).all())
+    for (const row of await tx.orm.select().from(s.material_generation_requests).all())
       if (row.payload !== '{}') parseStored(materialGenerationPayloadSchema, row.payload);
 
     const result = [];
-    const versions = tx.orm
+    const versions = await tx.orm
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .where(retainedMaterialVersion(tx))
@@ -46,9 +46,9 @@ export class MaterialBackupRepository {
       .all();
 
     for (const { id } of versions) {
-      const version = materialVersionDetailSchema.parse(this.reads.readVersion(tx, id));
+      const version = materialVersionDetailSchema.parse(await this.reads.readVersion(tx, id));
 
-      result.push({ inputs: version.inputs, citations: this.evidence.citations(tx, id) });
+      result.push({ inputs: version.inputs, citations: await this.evidence.citations(tx, id) });
     }
 
     return result;

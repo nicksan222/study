@@ -85,9 +85,13 @@ async function requestNoteTransform(
   { notes, notePages, pages }: Opened,
   edit: boolean
 ): Promise<{ request: TransformSnapshot; prompt: string; baseVersionId: PageVersionId }> {
-  const note = notes.create({ title: 'Lecture' });
+  const note = await notes.create({ title: 'Lecture' });
 
-  notes.saveBody({ noteId: note.id, text: 'Remember the cell cycle', expectedVersionId: null });
+  await notes.saveBody({
+    noteId: note.id,
+    text: 'Remember the cell cycle',
+    expectedVersionId: null
+  });
   const page = await pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
@@ -96,7 +100,7 @@ async function requestNoteTransform(
     noteId: note.id,
     document: document([paragraph('mitosis has phases')])
   });
-  const captured = notes.captureNoteContext({
+  const captured = await notes.captureNoteContext({
     noteId: note.id,
     intentKey: crypto.randomUUID(),
     instruction: 'Tidy it',
@@ -141,19 +145,19 @@ test('backup validation rejects a malformed stored page citation target', async 
     citations: [{ marker: 1, input, anchor: { type: 'authored' }, target: null, quote: 'Mitosis' }]
   });
 
-  const { intact, backups } = await expectRejectedBackup(app, (tx) => {
+  const { intact, backups } = await expectRejectedBackup(app, async (tx) => {
     // Simulate damaged stored data while preserving the backup's exact trigger schema.
-    const trigger = tx.orm.get<{ sql: string }>(
+    const trigger = (await tx.orm.get<{ sql: string }>(
       sql`SELECT sql FROM sqlite_master WHERE name='page_citations_update' AND type='trigger'`
-    )!;
+    ))!;
 
-    tx.orm.run(sql`DROP TRIGGER page_citations_update`);
-    tx.orm
+    await tx.orm.run(sql`DROP TRIGGER page_citations_update`);
+    await tx.orm
       .update(page_citations)
       .set({ target: '{}' })
       .where(eq(page_citations.version_id, cited.version!.id))
       .run();
-    tx.orm.run(sql.raw(trigger.sql));
+    await tx.orm.run(sql.raw(trigger.sql));
   });
 
   expect(backups).toStrictEqual([{ ...intact, schemaCompatible: true }]);
@@ -163,10 +167,14 @@ describe('note-driven Pages', () => {
   test('publishes study notes from a captured notebook through Pages', async () => {
     const response = Promise.withResolvers<FakeAnswer>();
     const { model, app, notes, notePages, pages, projects } = await open(() => response.promise);
-    const biology = projects.create({ name: 'Biology' });
-    const note = notes.create({ title: 'Cells', project: biology.id });
+    const biology = await projects.create({ name: 'Biology' });
+    const note = await notes.create({ title: 'Cells', project: biology.id });
 
-    notes.saveBody({ noteId: note.id, text: 'Ribosomes build proteins', expectedVersionId: null });
+    await notes.saveBody({
+      noteId: note.id,
+      text: 'Ribosomes build proteins',
+      expectedVersionId: null
+    });
     const evidence = await app.client.notes.captureStudyEvidence({
       noteId: note.id,
       projectId: biology.id
@@ -184,7 +192,7 @@ describe('note-driven Pages', () => {
     try {
       request = await pages.generateStudyNotes(input);
 
-      expect(() => notes.delete({ id: note.id })).toThrow(
+      await expect(notes.delete({ id: note.id })).rejects.toThrow(
         expect.objectContaining({ kind: 'invalid_input', resource: 'note_practice_evidence' })
       );
       expect((await pages.generateStudyNotes(input)).id).toBe(request.id);
@@ -210,14 +218,14 @@ describe('note-driven Pages', () => {
     expect((await pages.get({ id: version.pageId })).projectIds).toStrictEqual([biology.id]);
     await expect(pages.count({ projectId: biology.id })).resolves.toBe(1n);
     await expect(pages.count({ projectId: biology.id, archived: true })).resolves.toBe(0n);
-    expect(() =>
+    await expect(
       notes.captureStudyEvidence({
-        noteId: notes.create({ title: 'Empty' }).id,
+        noteId: (await notes.create({ title: 'Empty' })).id,
         projectId: biology.id
       })
-    ).toThrow(invalid);
+    ).rejects.toThrow(invalid);
     expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
-    expect(notes.delete({ id: note.id })).toMatchObject({ status: 'pending' });
+    expect(await notes.delete({ id: note.id })).toMatchObject({ status: 'pending' });
   });
 
   test('publishes a note-driven page transform as a new Page in the note', async () => {

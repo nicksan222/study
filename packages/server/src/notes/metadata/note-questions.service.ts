@@ -42,15 +42,15 @@ export class NoteQuestionsService {
     private readonly settings: SettingsService
   ) {}
 
-  questionSnapshot(input: QuestionVersionInput): QuestionSnapshot {
-    return this.database.read((tx) => {
-      const { row, version } = this.current(tx, input);
+  async questionSnapshot(input: QuestionVersionInput): Promise<QuestionSnapshot> {
+    return this.database.read(async (tx) => {
+      const { row, version } = await this.current(tx, input);
 
       return {
         text: version.text,
         manual: row.question_origin === 'manual',
         kind: row.question_kind,
-        scheduled: this.repository.eventExists(
+        scheduled: await this.repository.eventExists(
           tx,
           correlationOf(input.messageId, input.expectedActiveVersionId)
         )
@@ -62,13 +62,13 @@ export class NoteQuestionsService {
    * Records an automatic classification unless the student classified the note. Answers it
    * when it is a question and the workspace answers questions automatically.
    */
-  publishQuestion(input: QuestionVersionInput & QuestionClassification): boolean {
-    const published = this.database.transaction(changes, (tx) => {
-      const { row } = this.current(tx, input);
+  async publishQuestion(input: QuestionVersionInput & QuestionClassification): Promise<boolean> {
+    const published = await this.database.transaction(changes, async (tx) => {
+      const { row } = await this.current(tx, input);
 
       if (row.question_origin === 'manual') return false;
 
-      this.repository.classifyQuestion(tx, input, 'automatic');
+      await this.repository.classifyQuestion(tx, input, 'automatic');
 
       return true;
     });
@@ -76,14 +76,14 @@ export class NoteQuestionsService {
     return (
       published &&
       input.kind === 'question' &&
-      this.database.read((tx) => this.settings.workspacePreferencesInTransaction(tx))
+      (await this.database.read((tx) => this.settings.workspacePreferencesInTransaction(tx)))
         .autoAnswerQuestions
     );
   }
 
   /** Schedules replay-safe detection only when the saved note is eligible. */
-  scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false): void {
-    if (this.repository.note(tx, message.noteId)?.mode === NoteMode.Assistant) return;
+  async scheduleQuestion(tx: Transaction, message: ChatMessage, reclassify = false): Promise<void> {
+    if ((await this.repository.note(tx, message.noteId))?.mode === NoteMode.Assistant) return;
 
     const versionId = message.activeVersionId;
 
@@ -91,9 +91,9 @@ export class NoteQuestionsService {
 
     const correlationId = correlationOf(message.id, versionId);
 
-    if (!reclassify && this.repository.eventExists(tx, correlationId)) return;
+    if (!reclassify && (await this.repository.eventExists(tx, correlationId))) return;
 
-    this.outbox.emit(tx, {
+    await this.outbox.emit(tx, {
       type: 'NoteQuestionRequested',
       eventId: reclassify ? crypto.randomUUID() : correlationId,
       causationId: null,
@@ -106,8 +106,8 @@ export class NoteQuestionsService {
     });
   }
 
-  private current(tx: Transaction, input: QuestionVersionInput): QuestionVersion {
-    const found = this.repository.questionVersion(tx, input);
+  private async current(tx: Transaction, input: QuestionVersionInput): Promise<QuestionVersion> {
+    const found = await this.repository.questionVersion(tx, input);
 
     if (!found) throw featureErrors.invalidInput('Question version is unavailable');
 

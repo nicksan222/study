@@ -1,7 +1,6 @@
 import type { RecordingId } from '../../../../api/ids.ts';
-import { entityId } from '../../columns.ts';
-import { defineTable, index, integer } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { defineTable, entityId, index, integer } from '../shared.ts';
 import { notes } from './notes.ts';
 import { noteReference } from './shared.ts';
 

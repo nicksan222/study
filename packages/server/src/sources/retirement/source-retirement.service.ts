@@ -31,14 +31,14 @@ export class SourceRetirementService {
     private readonly control: WorkflowControlService
   ) {}
 
-  previewHistory(input: SourceHistoryInput): SourceHistoryPreview {
+  previewHistory(input: SourceHistoryInput): Promise<SourceHistoryPreview> {
     return this.database.read((tx) => this.repository.historyPreview(tx, input));
   }
 
   /** Retires unpinned extractions confirmed by a preview token and stops the runs that captured them. */
   async retireHistory(input: SourceHistoryRetire): Promise<SourceHistoryPreview> {
-    const { preview, runs } = this.database.transaction(['sources'], (tx) => {
-      const preview = this.repository.historyPreview(tx, input);
+    const { preview, runs } = await this.database.transaction(['sources'], async (tx) => {
+      const preview = await this.repository.historyPreview(tx, input);
 
       if (preview.token !== input.token)
         throw featureErrors.invalidInput('Source history preview changed');
@@ -47,20 +47,24 @@ export class SourceRetirementService {
         throw featureErrors.invalidInput('Exact evidence retains source extraction history');
 
       const snapshotIds = preview.candidates.map((item) => item.snapshotId);
-      const correlations = this.repository.extractionCorrelations(tx, input.sourceId, snapshotIds);
+      const correlations = await this.repository.extractionCorrelations(
+        tx,
+        input.sourceId,
+        snapshotIds
+      );
       const runs = [
-        ...this.retirement.retire(tx, correlations.ids, publicationEvents),
-        ...this.retirement.retire(tx, correlations.inputIds, ['SourceCorrectionRequested'])
+        ...(await this.retirement.retire(tx, correlations.ids, publicationEvents)),
+        ...(await this.retirement.retire(tx, correlations.inputIds, ['SourceCorrectionRequested']))
       ];
 
-      this.retirement.scrub(tx, correlations.ids);
-      this.retirement.scrubCorrectionInputs(tx, correlations.inputIds);
-      this.repository.retireExtractions(tx, input.sourceId, snapshotIds);
+      await this.retirement.scrub(tx, correlations.ids);
+      await this.retirement.scrubCorrectionInputs(tx, correlations.inputIds);
+      await this.repository.retireExtractions(tx, input.sourceId, snapshotIds);
 
       if (snapshotIds.length) {
         const eventId = crypto.randomUUID();
 
-        this.outbox.emit(tx, {
+        await this.outbox.emit(tx, {
           type: 'SourceHistoryPruned',
           eventId,
           causationId: null,
@@ -80,26 +84,26 @@ export class SourceRetirementService {
     return preview;
   }
 
-  previewDeletion({ id }: SourceIdInput): SourceDeletionPreview {
+  previewDeletion({ id }: SourceIdInput): Promise<SourceDeletionPreview> {
     return this.database.read((tx) => this.repository.deletionPreview(tx, id));
   }
 
   /** Deletes the source with its revisions and extractions, retiring every run that carried them. */
   async delete({ id }: SourceIdInput): Promise<boolean> {
-    const runs = this.database.transaction(['sources'], (tx) => {
-      const correlations = this.repository.retirementCorrelations(tx, id);
+    const runs = await this.database.transaction(['sources'], async (tx) => {
+      const correlations = await this.repository.retirementCorrelations(tx, id);
 
-      if (!this.repository.delete(tx, id)) return null;
+      if (!(await this.repository.delete(tx, id))) return null;
 
-      const runs = this.retirement.retire(tx, correlations, [
+      const runs = await this.retirement.retire(tx, correlations, [
         ...publicationEvents,
         'SourceProjectChanged'
       ]);
 
-      this.retirement.scrub(tx, correlations);
+      await this.retirement.scrub(tx, correlations);
       const eventId = crypto.randomUUID();
 
-      this.outbox.emit(tx, {
+      await this.outbox.emit(tx, {
         type: 'SourceDeleted',
         eventId,
         causationId: null,

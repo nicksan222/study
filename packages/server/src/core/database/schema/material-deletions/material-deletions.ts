@@ -1,7 +1,6 @@
 import type { MaterialId } from '../../../../api/ids.ts';
-import { cleanupAttemptColumns } from '../../column-types.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, cleanupAttemptColumns, defineTable, integer, sql, text } from '../shared.ts';
 
 /** Content-free barrier and exact cleanup attempt; independent of content lifetimes. */
 export const material_deletions = defineTable({ role: 'contributes', entity: 'material' })(

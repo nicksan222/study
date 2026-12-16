@@ -11,6 +11,11 @@ Bundled with the app
 - packages/ui/assets/icons/: Lucide icons, ISC license
   (packages/ui/assets/icons/LICENSE).
 
+- Built-in themes seeded by packages/server/drizzle adapt these palettes: Catppuccin,
+  MIT license (.github/LICENSE-CATPPUCCIN); Nord, MIT license (.github/LICENSE-NORD);
+  Rosé Pine, MIT license (.github/LICENSE-ROSE-PINE); Tokyo Night, Apache License 2.0
+  (.github/LICENSE-TOKYONIGHT); T3 Code, MIT license (.github/LICENSE-T3CODE).
+
 - React-PDF: MIT license. PDF.js: Apache License 2.0. The app bundles both
   licenses in pdf-assets/, along with the notices for PDF.js fonts and decoders.
 

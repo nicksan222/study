@@ -58,26 +58,28 @@ test('retains a staged note’s exact files and isolates repeated previews with 
     const second = preview('Second');
     const firstPlan = plan('First');
 
-    database.transaction(['integrations'], (tx) => {
-      imports.stage(
+    await database.transaction(['integrations'], async (tx) => {
+      await imports.stage(
         tx,
         { state: first, plan: firstPlan, fingerprints: { 'Cells.md': 'first' } },
         1
       );
-      imports.stage(
+      await imports.stage(
         tx,
         { state: second, plan: plan('Second'), fingerprints: { 'Cells.md': 'second' } },
         2
       );
     });
 
-    expect(database.read((tx) => imports.states(tx, 1))).toStrictEqual([second]);
-    expect(database.read((tx) => imports.content(tx, first.id, 'Cells.md'))).toStrictEqual({
+    expect(await database.read((tx) => imports.states(tx, 1))).toStrictEqual([second]);
+    expect(await database.read((tx) => imports.content(tx, first.id, 'Cells.md'))).toStrictEqual({
       note: firstPlan.notes[0],
       fingerprint: 'first',
       files: firstPlan.files.slice(0, 2).map((file) => ({ ...file, sourceId: null }))
     });
-    expect(database.read((tx) => imports.content(tx, first.id, 'No note.md'))).toBeUndefined();
+    expect(
+      await database.read((tx) => imports.content(tx, first.id, 'No note.md'))
+    ).toBeUndefined();
   } finally {
     await module.close();
   }
@@ -98,24 +100,24 @@ test('updates a receipt fingerprint while keeping the original import identity',
     const identity = 'provider-item-identity';
     const destination = { noteId: null, pageId: null };
 
-    database.transaction(['integrations'], (tx) => {
-      imports.stage(
+    await database.transaction(['integrations'], async (tx) => {
+      await imports.stage(
         tx,
         { state: first, plan: plan('First'), fingerprints: { 'Cells.md': 'first' } },
         1
       );
-      imports.stage(
+      await imports.stage(
         tx,
         { state: second, plan: plan('Second'), fingerprints: { 'Cells.md': 'second' } },
         2
       );
-      imports.retainReceipt(tx, {
+      await imports.retainReceipt(tx, {
         ...destination,
         identity,
         importId: first.id,
         fingerprint: 'first'
       });
-      imports.retainReceipt(tx, {
+      await imports.retainReceipt(tx, {
         ...destination,
         identity,
         importId: second.id,
@@ -123,7 +125,7 @@ test('updates a receipt fingerprint while keeping the original import identity',
       });
     });
 
-    expect(database.read((tx) => imports.receipt(tx, identity))).toStrictEqual({
+    expect(await database.read((tx) => imports.receipt(tx, identity))).toStrictEqual({
       ...destination,
       identity,
       importId: first.id,

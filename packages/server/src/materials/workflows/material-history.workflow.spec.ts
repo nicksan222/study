@@ -44,14 +44,14 @@ test('previews UTF-8 bytes for each selected quiz body column', async () => {
       }
     ]
   } satisfies MaterialContentInput;
-  const material = materials.create({
+  const material = await materials.create({
     title: 'Mixed quiz',
     content,
     language: 'it',
     publish: true
   });
 
-  materials.createVersion({ materialId: material.id, content, publish: true });
+  await materials.createVersion({ materialId: material.id, content, publish: true });
 
   const preview = await app.get(MaterialRetirementService).previewHistoryPrune({
     materialId: material.id,
@@ -72,12 +72,12 @@ test('prunes the exact previewed history and retains the latest published conten
   await using app = await createTestApp();
   const materials = app.get(MaterialsService);
   const retirement = app.get(MaterialRetirementService);
-  const material = materials.create({
+  const material = await materials.create({
     title: 'Cell energy',
     content: cards,
     publish: true
   });
-  const latest = materials.createVersion({
+  const latest = await materials.createVersion({
     materialId: material.id,
     content: cards,
     publish: true
@@ -102,19 +102,19 @@ test('prunes the exact previewed history and retains the latest published conten
 
   expect(runs).toHaveLength(1);
   await control.result(runs[0]!.id);
-  expect(retirement.historyPrune({ operationId })).toMatchObject({
+  expect(await retirement.historyPrune({ operationId })).toMatchObject({
     status: 'completed',
     candidateIds: [material.version.id]
   });
-  expect(materials.versions({ materialId: material.id, limit: 10 }).items).toMatchObject([
+  expect((await materials.versions({ materialId: material.id, limit: 10 })).items).toMatchObject([
     { id: latest.id, status: 'published' },
     { id: material.version.id, availability: 'unavailable' }
   ]);
-  expect(materials.version({ id: latest.id })).toMatchObject({ content: cards });
+  expect(await materials.version({ id: latest.id })).toMatchObject({ content: cards });
   expect(
-    app
+    await app
       .get(DatabaseService)
-      .read((tx) =>
+      .read(async (tx) =>
         tx.orm
           .select()
           .from(material_flashcard_entries)

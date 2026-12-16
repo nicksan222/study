@@ -1,7 +1,7 @@
 import type { VersionId } from '../../../../api/ids.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, text } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { message_versions } from './message-versions.ts';
 
 /** Generated navigation metadata is version-bound and removed with its content. */

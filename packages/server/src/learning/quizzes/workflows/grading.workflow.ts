@@ -35,7 +35,7 @@ export class GradingWorkflow implements WorkflowRunner<OutboxInput, unknown> {
     const graded = await ctx
       .step('grade-answer', ({ signal }) =>
         outcome(async () => {
-          const snapshot = this.learning.gradingSnapshot(event);
+          const snapshot = await this.learning.gradingSnapshot(event);
           const output = await this.agents.run(
             LearningGradeAgent,
             {
@@ -48,7 +48,7 @@ export class GradingWorkflow implements WorkflowRunner<OutboxInput, unknown> {
             { maxRetries: 0, signal }
           );
 
-          this.learning.gradingSnapshot(event);
+          await this.learning.gradingSnapshot(event);
 
           return output;
         })
@@ -57,9 +57,9 @@ export class GradingWorkflow implements WorkflowRunner<OutboxInput, unknown> {
     const grade = settled<GradeOutput>(graded);
     const published = await ctx
       .step('publish-grade', () =>
-        outcome(() =>
+        outcome(async () =>
           jsonSafe(
-            this.learning.publishGrade({
+            await this.learning.publishGrade({
               attemptId: event.attemptId,
               questionId: event.questionId,
               expectedAnswerHash: event.answerHash,

@@ -76,7 +76,7 @@ export class NotesController implements ContractImplementation<'notes'> {
   }
 
   setItemArchived(@Input() input: NotesInput<'setItemArchived'>) {
-    this.notes.setItemArchived(input);
+    return this.notes.setItemArchived(input);
   }
 
   noteSelection(@Input() input: NotesInput<'noteSelection'>) {

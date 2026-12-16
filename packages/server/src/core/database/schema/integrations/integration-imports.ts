@@ -1,7 +1,7 @@
 import type { ProjectId } from '../../../../api/ids.ts';
 import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
-import { check, defineTable, index, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, index, integer, sql, text } from '../shared.ts';
 import { projects } from '../sources/projects.ts';
 
 /** Validated immutable transfer input and durable import progress; Workflow owns execution. */

@@ -26,7 +26,7 @@ export class AssistantThemesTools {
     examples: ['Which themes can I use?'],
     limits: 'Returns theme metadata, at most 100 entries per page.'
   })
-  listThemes(input: z.infer<typeof themePageInputSchema>): ThemePage {
+  async listThemes(input: z.infer<typeof themePageInputSchema>): Promise<ThemePage> {
     return this.themes.list(input);
   }
 
@@ -39,7 +39,7 @@ export class AssistantThemesTools {
     examples: ['What colors does my theme use?'],
     limits: 'Use a theme ID from list_themes. Does not select the theme.'
   })
-  readTheme({ id }: z.infer<typeof themeIdInputSchema>): ThemeFile {
+  async readTheme({ id }: z.infer<typeof themeIdInputSchema>): Promise<ThemeFile> {
     return this.themes.theme(id);
   }
 
@@ -52,7 +52,7 @@ export class AssistantThemesTools {
     examples: ['Which theme is active?'],
     limits: 'Light, dark and system appearance are separate general settings.'
   })
-  selectedTheme(): string | null {
+  async selectedTheme(): Promise<string | null> {
     return this.themes.selectedTheme();
   }
 
@@ -65,8 +65,8 @@ export class AssistantThemesTools {
     examples: ['Switch to my Ocean theme.'],
     limits: 'Read available IDs first. Does not change light/dark/system mode.'
   })
-  selectTheme(input: z.infer<typeof selectThemeInputSchema>): boolean {
-    this.themes.select(input);
+  async selectTheme(input: z.infer<typeof selectThemeInputSchema>): Promise<boolean> {
+    await this.themes.select(input);
 
     return true;
   }
@@ -81,7 +81,7 @@ export class AssistantThemesTools {
     limits:
       'Read an existing theme first and preserve unrelated tokens. Built-in themes cannot be overwritten; use a new custom ID.'
   })
-  saveTheme(theme: ThemeFile): ThemeFile {
+  async saveTheme(theme: ThemeFile): Promise<ThemeFile> {
     return this.themes.save({ json: serializeTheme(theme) });
   }
 
@@ -94,8 +94,8 @@ export class AssistantThemesTools {
     examples: ['Delete my Ocean theme.'],
     limits: 'Resolve its exact ID first. Built-in themes cannot be deleted. Deletion is permanent.'
   })
-  deleteTheme(input: z.infer<typeof themeIdInputSchema>): boolean {
-    this.themes.delete(input);
+  async deleteTheme(input: z.infer<typeof themeIdInputSchema>): Promise<boolean> {
+    await this.themes.delete(input);
 
     return true;
   }

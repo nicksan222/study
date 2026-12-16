@@ -1,4 +1,5 @@
 import type { MaterialCardId, MaterialId, MaterialVersionId } from '../../../../api/ids.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
@@ -9,8 +10,7 @@ import {
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
 import { material_card_identities } from './material-card-identities.ts';
 import { material_flashcard_versions } from './material-flashcard-versions.ts';
 

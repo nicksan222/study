@@ -115,6 +115,7 @@ export const lint = {
     'study/no-lossy-ids': 'error',
     'study/decode-persisted-json': 'error',
     'study/parameterized-sql': 'error',
+    'study/turso-compatible-sql': 'error',
     'study/no-non-null-query-results': 'error',
     'study/synchronous-transactions': 'error',
     'study/transaction-no-io': 'error',

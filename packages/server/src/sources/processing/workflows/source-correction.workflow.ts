@@ -27,9 +27,9 @@ export class SourceCorrectionWorkflow implements WorkflowRunner<OutboxInput, str
     const event = eventOf(input) as OutboxEventOf<'SourceCorrectionRequested'>;
     const corrected = await ctx
       .step('correct-source', () =>
-        outcome(() => {
-          this.publication.assertCurrent(event, String(event.documentId));
-          const { document } = this.sources.sourceDocument(event.sourceId);
+        outcome(async () => {
+          await this.publication.assertCurrent(event, String(event.documentId));
+          const { document } = await this.sources.sourceDocument(event.sourceId);
           const block = document.blocks[event.ordinal];
 
           if (block?.text !== event.before)

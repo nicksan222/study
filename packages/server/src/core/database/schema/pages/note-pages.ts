@@ -1,15 +1,7 @@
 import type { NoteId, PageId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  index,
-  integer,
-  primaryKey,
-  sql,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
+import { check, defineTable, index, integer, primaryKey, sql, uniqueIndex } from '../shared.ts';
 import { pages } from './pages.ts';
 
 export const note_pages = defineTable({ role: 'contributes', entity: 'page' })(

@@ -44,7 +44,7 @@ export interface AiPreferences {
   /** The selected model id for a tier, or undefined for the built-in default. */
   selectedKey(
     tier: ModelTier
-  ): { provider: InferenceKeyProvider; model: string; key: string } | undefined;
+  ): Promise<{ provider: InferenceKeyProvider; model: string; key: string } | undefined>;
   modelFor(tier: ModelTier): Promise<string | undefined>;
   agentRule(key: AgentRuleKey): Promise<string>;
   language(): Promise<Language>;

@@ -1,11 +1,11 @@
 import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '../../../api/ids.ts';
 import type { BlockId } from '../../../sources/entities/document.entity.ts';
-import { check, defineTable, index, integer, primaryKey, sql, text } from '../schema-builder.ts';
-import type { AnySQLiteColumn } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { content_snapshots } from './content-snapshots/content-snapshots.ts';
 import { message_versions } from './notes/message-versions.ts';
 import { page_versions } from './pages/page-versions.ts';
+import { check, defineTable, index, integer, primaryKey, sql, text } from './shared.ts';
+import type { AnySQLiteColumn } from './shared.ts';
 import { sources } from './sources/sources.ts';
 
 export const citations = defineTable({ role: 'contributes', entity: 'message' })(

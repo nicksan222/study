@@ -1,5 +1,5 @@
-import { check, defineTable, primaryKey, sql, text } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
+import { check, defineTable, primaryKey, sql, text } from './shared.ts';
 
 export const preferences = defineTable({
   role: 'internal',

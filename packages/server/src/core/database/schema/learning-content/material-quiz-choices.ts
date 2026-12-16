@@ -1,16 +1,16 @@
 import type { QuizChoiceId, QuizQuestionId } from '../../../../api/ids.ts';
-import { sqliteBoolean } from '../../column-types.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
+  entityId,
   foreignKey,
   integer,
   sql,
+  sqliteBoolean,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
 import { material_quiz_questions } from './material-quiz-questions.ts';
 
 export const material_quiz_choices = defineTable({ role: 'contributes', entity: 'question' })(

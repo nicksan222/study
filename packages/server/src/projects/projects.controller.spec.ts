@@ -17,13 +17,13 @@ test('deletes only the project identified by the request', async () => {
   await module.init();
 
   const controller = module.get(ProjectsController);
-  const first = controller.create({ name: 'Physics' });
-  const second = controller.create({ name: 'Chemistry' });
+  const first = await controller.create({ name: 'Physics' });
+  const second = await controller.create({ name: 'Chemistry' });
 
-  expect(controller.delete({ id: first.id })).toBe(true);
-  expect(controller.delete({ id: first.id })).toBe(false);
-  expect(controller.find({ id: first.id })).toBeNull();
-  expect(controller.list({ limit: 10 }).items).toStrictEqual([second]);
+  expect(await controller.delete({ id: first.id })).toBe(true);
+  expect(await controller.delete({ id: first.id })).toBe(false);
+  expect(await controller.find({ id: first.id })).toBeNull();
+  expect((await controller.list({ limit: 10 })).items).toStrictEqual([second]);
 });
 
 test('an unreadable row fails its reads until the fault is lifted', async () => {
@@ -31,7 +31,7 @@ test('an unreadable row fails its reads until the fault is lifted', async () => 
   const project = await app.client.projects.create({ name: 'Biology' });
 
   {
-    using _fault = app.failRowReads('projects', project.id);
+    await using _fault = await app.failRowReads('projects', project.id);
 
     await expect(app.client.projects.list({ limit: 10 })).rejects.toBeDefined();
   }

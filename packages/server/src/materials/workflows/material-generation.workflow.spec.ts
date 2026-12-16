@@ -38,11 +38,11 @@ test('publishes a cited version for the request', async () => {
   expectReview(opened, content);
 
   const runs = await settle(app);
-  const settled = generation(materials, request);
+  const settled = await generation(materials, request);
 
   expect(runs).toStrictEqual([{ status: 'fulfilled', value: String(settled.resultVersionId) }]);
   expect(settled).toMatchObject({ errorKind: null, cancelled: false });
-  expect(app.get(WorkflowsService).agentProgress({ correlationId: request.id })).toEqual(
+  expect(await app.get(WorkflowsService).agentProgress({ correlationId: request.id })).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         status: 'completed',
@@ -51,11 +51,11 @@ test('publishes a cited version for the request', async () => {
     ])
   );
 
-  const version = materials.version({ id: settled.resultVersionId! });
+  const version = await materials.version({ id: settled.resultVersionId! });
 
   expect(version).toStrictEqual(materialVersionDetailSchema.parse(version));
   expect(version.content).toMatchObject(content);
-  expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
+  expect((await materials.citations({ id: version.id, limit: 10 })).items).toMatchObject([
     { quote: evidence }
   ]);
   expectModelPrompts(opened);
@@ -71,13 +71,13 @@ test('publishes a cited quiz', async () => {
 
   expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
 
-  const settled = generation(materials, request);
+  const settled = await generation(materials, request);
 
   expect(settled.questionSpec).toStrictEqual(questionSpec);
-  const version = materials.version({ id: settled.resultVersionId! });
+  const version = await materials.version({ id: settled.resultVersionId! });
 
   expect(version.content).toMatchObject(singleChoiceQuiz);
-  expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
+  expect((await materials.citations({ id: version.id, limit: 10 })).items).toMatchObject([
     { quote: evidence }
   ]);
   expectModelPrompts(opened);
@@ -93,10 +93,12 @@ test('publishes flashcards cited from a notebook', async () => {
 
   expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
 
-  const version = materials.version({ id: generation(materials, request).resultVersionId! });
+  const version = await materials.version({
+    id: (await generation(materials, request)).resultVersionId!
+  });
 
   expect(version.inputs).toStrictEqual(request.inputs);
-  expect(materials.citations({ id: version.id, limit: 10 }).items).toMatchObject([
+  expect((await materials.citations({ id: version.id, limit: 10 })).items).toMatchObject([
     { input: request.inputs[0], quote: evidence }
   ]);
   expectModelPrompts(opened);
@@ -112,11 +114,11 @@ test('names the published material with the title written alongside it', async (
 
   expect(await settle(app)).toMatchObject([{ status: 'fulfilled' }]);
 
-  const settled = generation(materials, request);
-  const version = materials.version({ id: settled.resultVersionId! });
+  const settled = await generation(materials, request);
+  const version = await materials.version({ id: settled.resultVersionId! });
 
   expect(settled.autoTitle).toBe(true);
-  expect(materials.get({ id: version.material_id }).title).toBe('Mitosis outcomes');
+  expect((await materials.get({ id: version.material_id })).title).toBe('Mitosis outcomes');
   expectModelPrompts(opened);
 });
 
@@ -133,7 +135,7 @@ test('fails as invalid input when a quiz breaks its requested settings', async (
   expectCandidate(opened, singleChoiceQuiz, { title: 'Mitosis' });
 
   expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
-  expect(generation(materials, request)).toMatchObject({
+  expect(await generation(materials, request)).toMatchObject({
     quizConfig,
     errorKind: 'invalid_input',
     resultVersionId: null

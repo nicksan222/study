@@ -11,7 +11,6 @@ import {
   sql,
   workflowEvents,
   workflowReceipts,
-  workflow_instances,
   workflow_retired_correlations
 } from '../database/index.ts';
 import type { Delivery, StoredEvent } from './outbox.types.ts';
@@ -21,9 +20,13 @@ export type { Delivery, StoredEvent } from './outbox.types.ts';
 /** Outbox events and their delivery receipts. */
 @Injectable()
 export class OutboxRepository {
-  isRetired(tx: Transaction, correlationId: string, type: WorkflowEventType): boolean {
+  async isRetired(
+    tx: Transaction,
+    correlationId: string,
+    type: WorkflowEventType
+  ): Promise<boolean> {
     return (
-      tx.orm
+      (await tx.orm
         .select({ id: workflow_retired_correlations.correlation_id })
         .from(workflow_retired_correlations)
         .where(
@@ -32,12 +35,17 @@ export class OutboxRepository {
             eq(workflow_retired_correlations.event_type, type)
           )
         )
-        .get() !== undefined
+        .get()) !== undefined
     );
   }
 
-  append(tx: Transaction, event: WorkflowEvent, payload: string, createdAt: number): void {
-    tx.orm
+  async append(
+    tx: Transaction,
+    event: WorkflowEvent,
+    payload: string,
+    createdAt: number
+  ): Promise<void> {
+    await tx.orm
       .insert(workflowEvents)
       .values({
         eventId: event.eventId,
@@ -56,13 +64,13 @@ export class OutboxRepository {
    * Events of `type` below `maxDepth`, in commit order, that have no receipt for `delivery` and
    * whose correlation has not retired the type.
    */
-  pending(
+  async pending(
     tx: Transaction,
     type: WorkflowEventType,
     delivery: Delivery,
     maxDepth: number,
     limit: number
-  ): StoredEvent[] {
+  ): Promise<StoredEvent[]> {
     const retiredCorrelation = tx.orm
       .select({ correlationId: workflow_retired_correlations.correlation_id })
       .from(workflow_retired_correlations)
@@ -104,14 +112,14 @@ export class OutboxRepository {
       .all();
   }
 
-  receipt(
+  async receipt(
     tx: Transaction,
     event: WorkflowEvent,
     delivery: Delivery,
     executionId: string,
     createdAt: number
-  ): void {
-    tx.orm
+  ): Promise<void> {
+    await tx.orm
       .insert(workflowReceipts)
       .values({
         eventId: event.eventId,
@@ -123,15 +131,5 @@ export class OutboxRepository {
       })
       .onConflictDoNothing()
       .run();
-  }
-
-  hasInstance(tx: Transaction, id: string): boolean {
-    return (
-      tx.orm
-        .select({ id: workflow_instances.id })
-        .from(workflow_instances)
-        .where(eq(workflow_instances.id, id))
-        .get() !== undefined
-    );
   }
 }

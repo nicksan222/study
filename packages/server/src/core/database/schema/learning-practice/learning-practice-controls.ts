@@ -1,7 +1,6 @@
 import type { ProjectId } from '../../../../api/ids.ts';
-import { sqliteBoolean } from '../../column-types.ts';
-import { check, defineTable, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, integer, sql, sqliteBoolean, text } from '../shared.ts';
 import { projects } from '../sources/projects.ts';
 
 export const learning_practice_controls = defineTable({

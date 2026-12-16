@@ -1,21 +1,20 @@
 import type { MaterialVersionId, QuizQuestionId } from '../../../../api/ids.ts';
 import type { MatchingPairs } from '../../../../materials/entities/matching-pair.entity.ts';
-import { entityId } from '../../columns.ts';
+import { defineSeeder } from '../../seeder.ts';
 import {
   check,
   defineTable,
+  entityId,
   foreignKey,
   integer,
   sql,
   text,
   uniqueIndex
-} from '../../schema-builder.ts';
-import { defineSeeder } from '../../seeder.ts';
+} from '../shared.ts';
 import { material_quiz_versions } from './material-quiz-versions.ts';
 
 export const material_quiz_questions = defineTable({
   role: 'entity',
-  projection: 'feature',
   kind: 'question',
   description: 'Published quiz prompts and choices',
   textColumns: ['prompt']

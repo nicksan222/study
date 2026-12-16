@@ -5,6 +5,8 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
 import { CryptoHasher } from 'bun';
 
+import { someAsync } from '#core/database/sequential';
+
 import { StudyError } from '../../api/errors.ts';
 import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
 import { Clock } from '../clock/clock.service.ts';
@@ -165,12 +167,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
         let full = true;
 
         while (full && !this.abort.signal.aborted) {
-          const started: Promise<unknown>[] = [];
-
-          full = this.database.transaction(['workflows'], (tx) =>
-            this.triggers.some((trigger) => this.start(tx, trigger, started))
+          full = await this.database.transaction(['workflows'], (tx) =>
+            someAsync(this.triggers, (trigger) => this.start(tx, trigger))
           );
-          await this.settle(started);
         }
 
         for (const handler of this.handlers) await this.handle(handler);
@@ -181,13 +180,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     }
   }
 
-  private async settle(started: readonly Promise<unknown>[]): Promise<void> {
-    for (const result of await Promise.allSettled(started))
-      if (result.status === 'rejected')
-        this.logger.error('Starting a triggered workflow failed', result.reason);
-  }
-
-  private pending(tx: Transaction, subscription: Subscription): StoredEvent[] {
+  private pending(tx: Transaction, subscription: Subscription): Promise<StoredEvent[]> {
     return this.events.pending(tx, subscription.event, subscription, maxDepth, this.batchSize);
   }
 
@@ -206,15 +199,20 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     }
   }
 
-  private receipt(tx: Transaction, event: WorkflowEvent, subscription: Subscription, id: string) {
-    this.events.receipt(tx, event, subscription, id, this.clock.now());
+  private async receipt(
+    tx: Transaction,
+    event: WorkflowEvent,
+    subscription: Subscription,
+    id: string
+  ) {
+    await this.events.receipt(tx, event, subscription, id, this.clock.now());
   }
 
   /**
    * Starts the trigger's workflow for one batch of pending events. Returns whether a full batch
    * was delivered, meaning more may be waiting; an event that cannot start stays pending.
    */
-  private start(tx: Transaction, trigger: Trigger, started: Promise<unknown>[]): boolean {
+  private async start(tx: Transaction, trigger: Trigger): Promise<boolean> {
     if (trigger.enabled) {
       const enabled: unknown = trigger.enabled(trigger.instance);
 
@@ -224,7 +222,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       if (!enabled) return false;
     }
 
-    const rows = this.pending(tx, trigger);
+    const rows = await this.pending(tx, trigger);
 
     let delivered = 0;
 
@@ -236,13 +234,15 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
       const id = triggeredExecutionId(event, trigger);
       const input: OutboxInput = { event: encodeEvent(event) };
 
-      // The store writes through `tx` before `start` first awaits, so the instance commits
-      // with its receipt; the returned promise settles after commit and reports failures.
-      started.push(this.client.start(trigger.workflow, input, { id, transaction: tx }));
+      // Wait for the nested savepoint before recording delivery in the outer transaction.
+      try {
+        await this.client.start(trigger.workflow, input, { id, transaction: tx });
+      } catch (error) {
+        this.logger.error('Starting a triggered workflow failed', error);
+        continue;
+      }
 
-      if (!this.events.hasInstance(tx, id)) continue;
-
-      this.receipt(tx, event, trigger, id);
+      await this.receipt(tx, event, trigger, id);
       delivered++;
     }
 
@@ -262,7 +262,7 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
     let readNextBatch: boolean;
 
     do {
-      const rows = this.database.read((tx) => this.pending(tx, handler));
+      const rows = await this.database.read((tx) => this.pending(tx, handler));
       let delivered = false;
 
       for (const row of rows) {
@@ -282,7 +282,9 @@ export class OutboxDispatcher implements OnApplicationBootstrap, OnModuleDestroy
 
         const id = triggeredExecutionId(event, handler);
 
-        this.database.transaction(['workflows'], (tx) => this.receipt(tx, event, handler, id));
+        await this.database.transaction(['workflows'], (tx) =>
+          this.receipt(tx, event, handler, id)
+        );
         this.failures.delete(retry);
         delivered = true;
       }

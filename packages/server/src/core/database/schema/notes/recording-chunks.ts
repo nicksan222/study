@@ -1,8 +1,7 @@
 import type { RecordingId } from '../../../../api/ids.ts';
-import { bytes, entityId } from '../../columns.ts';
-import { check, defineTable, integer, sql, uniqueIndex } from '../../schema-builder.ts';
-import type { AnySQLiteColumn } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { bytes, check, defineTable, entityId, integer, sql, uniqueIndex } from '../shared.ts';
+import type { AnySQLiteColumn } from '../shared.ts';
 import { recordings } from './recordings.ts';
 
 export const recording_chunks = defineTable({

@@ -1,7 +1,7 @@
 import type { MaterialVersionId } from '../../../../api/ids.ts';
-import { check, defineTable, foreignKey, integer, sql, text } from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
+import { check, defineTable, foreignKey, integer, sql, text } from '../shared.ts';
 
 export const material_quiz_versions = defineTable({ role: 'contributes', entity: 'material' })(
   'material_quiz_versions',

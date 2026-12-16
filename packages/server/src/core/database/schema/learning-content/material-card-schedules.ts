@@ -1,15 +1,6 @@
 import type { MaterialCardId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  index,
-  integer,
-  real,
-  sql,
-  text
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, foreignKey, index, integer, real, sql, text } from '../shared.ts';
 import { material_card_identities } from './material-card-identities.ts';
 
 export const material_card_schedules = defineTable({

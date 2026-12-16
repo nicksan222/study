@@ -1,14 +1,6 @@
 import type { MaterialId, MaterialVersionId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  index,
-  integer,
-  primaryKey,
-  sql
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
+import { check, defineTable, foreignKey, index, integer, primaryKey, sql } from '../shared.ts';
 import { material_versions } from './material-versions.ts';
 
 export const material_version_parents = defineTable({

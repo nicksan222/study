@@ -51,22 +51,28 @@ export function transformSnapshot(row: typeof requests.$inferSelect): TransformS
 export class PageTransformsRepository {
   constructor(private readonly clock: Clock) {}
 
-  transform({ orm }: Transaction, { requestId }: TransformKey): TransformSnapshot {
-    const row = orm.select().from(requests).where(eq(requests.id, requestId)).get();
+  async transform({ orm }: Transaction, { requestId }: TransformKey): Promise<TransformSnapshot> {
+    const row = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (!row) throw featureErrors.pageGenerationUnavailable();
 
     return transformSnapshot(row);
   }
 
-  findTransform({ orm }: Transaction, { requestId }: TransformKey): TransformSnapshot | null {
-    const row = orm.select().from(requests).where(eq(requests.id, requestId)).get();
+  async findTransform(
+    { orm }: Transaction,
+    { requestId }: TransformKey
+  ): Promise<TransformSnapshot | null> {
+    const row = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
     return row === undefined ? null : transformSnapshot(row);
   }
 
-  retireNoteRequests({ orm }: Transaction, v: { noteId: NoteId; contextIds: readonly string[] }) {
-    const rows = orm
+  async retireNoteRequests(
+    { orm }: Transaction,
+    v: { noteId: NoteId; contextIds: readonly string[] }
+  ) {
+    const rows = await orm
       .select()
       .from(requests)
       .where(
@@ -76,7 +82,7 @@ export class PageTransformsRepository {
 
     for (const row of rows)
       if (row.result_version_id === null)
-        orm
+        await orm
           .update(requests)
           .set({ cancelled: true, error_kind: 'cancelled' })
           .where(eq(requests.id, row.id))
@@ -85,18 +91,18 @@ export class PageTransformsRepository {
     return rows.map((row) => row.id);
   }
 
-  requestTransform(tx: Transaction, input: TransformIntent) {
+  async requestTransform(tx: Transaction, input: TransformIntent) {
     const { orm } = tx;
     const value = transformIntentSchema.parse(input);
     const requestId = `document/${value.contextRequestId}`;
     const hash = intentHash(transformIntentSchema, value);
-    const existing = orm.select().from(requests).where(eq(requests.id, requestId)).get();
+    const existing = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (existing && existing.intent_hash !== hash)
       throw featureErrors.invalidInput('Page request already has another intent');
 
     if (!existing)
-      orm
+      await orm
         .insert(requests)
         .values({
           id: requestId,
@@ -110,17 +116,20 @@ export class PageTransformsRepository {
         })
         .run();
 
-    return { created: !existing, request: this.transform(tx, { requestId }) };
+    return { created: !existing, request: await this.transform(tx, { requestId }) };
   }
 
-  finishTransform(tx: Transaction, value: TransformPublication & { versionId: PageVersionId }) {
+  async finishTransform(
+    tx: Transaction,
+    value: TransformPublication & { versionId: PageVersionId }
+  ) {
     const { orm } = tx;
-    const existing = this.transform(tx, value);
+    const existing = await this.transform(tx, value);
     const hash = intentHash(c.transformPublicationSchema, {
       ...value,
       citations: [...value.citations].sort((a, b) => a.marker - b.marker)
     });
-    const committed = orm
+    const committed = await orm
       .select({ hash: requests.result_hash })
       .from(requests)
       .where(eq(requests.id, value.requestId))
@@ -135,7 +144,7 @@ export class PageTransformsRepository {
     if (existing.resultVersionId !== null && existing.resultVersionId !== value.versionId)
       throw featureErrors.invalidInput('Page generation already published');
 
-    orm
+    await orm
       .update(requests)
       .set({
         result_version_id: value.versionId,
@@ -149,13 +158,13 @@ export class PageTransformsRepository {
     return this.transform(tx, value);
   }
 
-  changeTransform(tx: Transaction, value: TransformChange) {
+  async changeTransform(tx: Transaction, value: TransformChange) {
     const { orm } = tx;
-    const existing = this.transform(tx, value);
+    const existing = await this.transform(tx, value);
 
     if (existing.resultVersionId !== null) return existing;
 
-    orm
+    await orm
       .update(requests)
       .set({
         event_id: value.eventId ?? existing.eventId,
@@ -168,7 +177,7 @@ export class PageTransformsRepository {
     return this.transform(tx, value);
   }
 
-  merges(
+  async merges(
     { orm }: Transaction,
     { projectId, studyNotes, pending, offset, limit }: TransformMergeQuery
   ) {
@@ -182,34 +191,35 @@ export class PageTransformsRepository {
         : sql`json_extract(${requests.request}, ${requestKey + '.projectId'}) = ${String(projectId)}`
     );
 
-    return orm
-      .select()
-      .from(requests)
-      .where(
-        and(
-          scope,
-          pending
-            ? isNull(requests.result_version_id)
-            : sql`${requests.result_version_id} IS NOT NULL`
+    return (
+      await orm
+        .select()
+        .from(requests)
+        .where(
+          and(
+            scope,
+            pending
+              ? isNull(requests.result_version_id)
+              : sql`${requests.result_version_id} IS NOT NULL`
+          )
         )
-      )
-      .orderBy(desc(requests.created_at), desc(requests.id))
-      .offset(offset)
-      .limit(limit)
-      .all()
-      .map(transformSnapshot);
+        .orderBy(desc(requests.created_at), desc(requests.id))
+        .offset(offset)
+        .limit(limit)
+        .all()
+    ).map(transformSnapshot);
   }
 
-  bodyCorrelations({ orm }: Transaction, ids: readonly PageVersionId[]) {
+  async bodyCorrelations({ orm }: Transaction, ids: readonly PageVersionId[]) {
     return ids.length
-      ? orm
-          .all<{ id: string }>(
+      ? (
+          await orm.all<{ id: string }>(
             sql`
               SELECT id FROM page_transform_requests WHERE result_version_id IN ${ids}
               UNION SELECT id FROM page_generation_requests WHERE result_version_id IN ${ids}
             `
           )
-          .map((row) => row.id)
+        ).map((row) => row.id)
       : [];
   }
 }

@@ -74,9 +74,10 @@ export async function open(
   onTestFinished(() => app.close());
 
   const materials = app.get(MaterialsService);
-  const project = app.get(ProjectsService).create({ name: 'Biology' });
-  const input = options.from === 'note' ? noteInput(app, project.id) : pageInput(app, project.id);
-  const request = materials.requestMaterialGeneration({
+  const project = await app.get(ProjectsService).create({ name: 'Biology' });
+  const input =
+    options.from === 'note' ? await noteInput(app, project.id) : await pageInput(app, project.id);
+  const request = await materials.requestMaterialGeneration({
     projectId: project.id,
     title: 'Cell division',
     kind: options.kind ?? 'flashcards',
@@ -85,15 +86,15 @@ export async function open(
     questionSpec: options.questionSpec,
     quizConfig: options.quizConfig
   });
-  const history = materials.materialGenerationHistory({ requestId: request.id });
+  const history = await materials.materialGenerationHistory({ requestId: request.id });
   const task = materialGenerationTask(request);
 
   return { model, prompts, app, materials, request, history, task };
 }
 
-function pageInput(app: TestApp, projectId: ProjectId): ContentInput {
+async function pageInput(app: TestApp, projectId: ProjectId): Promise<ContentInput> {
   const pages = app.get(PagesService);
-  const page = pages.create({
+  const page = await pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
     citations: [],
@@ -109,16 +110,16 @@ function pageInput(app: TestApp, projectId: ProjectId): ContentInput {
     }
   });
 
-  pages.attachProject({ pageId: page.id, projectId });
+  await pages.attachProject({ pageId: page.id, projectId });
 
   return { kind: 'page', versionId: page.version!.id };
 }
 
-function noteInput(app: TestApp, projectId: ProjectId): ContentInput {
+async function noteInput(app: TestApp, projectId: ProjectId): Promise<ContentInput> {
   const notes = app.get(NotesService);
-  const note = notes.create({ project: projectId, title: 'Biology notebook' });
+  const note = await notes.create({ project: projectId, title: 'Biology notebook' });
 
-  notes.saveBody({ noteId: note.id, text: evidence, expectedVersionId: null });
+  await notes.saveBody({ noteId: note.id, text: evidence, expectedVersionId: null });
 
   return notes.captureStudyEvidence({ noteId: note.id, projectId });
 }
@@ -173,9 +174,9 @@ export async function settle(app: TestApp) {
   return Promise.allSettled(runs.map((run) => control.result(run.id)));
 }
 
-export function generation(
+export async function generation(
   materials: MaterialsService,
   request: { id: string }
-): MaterialGenerationSnapshot {
+): Promise<MaterialGenerationSnapshot> {
   return materials.materialGeneration({ requestId: request.id, verifyOnly: true });
 }

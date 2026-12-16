@@ -1,15 +1,7 @@
 import type { MaterialId, MaterialVersionId } from '../../../../api/ids.ts';
-import {
-  check,
-  defineTable,
-  foreignKey,
-  index,
-  integer,
-  sql,
-  uniqueIndex
-} from '../../schema-builder.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
+import { check, defineTable, foreignKey, index, integer, sql, uniqueIndex } from '../shared.ts';
 import { flashcardsKind } from './shared.ts';
 
 export const material_flashcard_versions = defineTable({ role: 'contributes', entity: 'material' })(

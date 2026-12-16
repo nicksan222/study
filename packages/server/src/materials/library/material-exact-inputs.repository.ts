@@ -4,10 +4,10 @@ import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
+/** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
+import { contentInputColumns } from '#core/database/exact-content-input';
 import { and, asc, eq } from '#core/database/index';
 import * as s from '#core/database/index';
-/** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
-import { contentInputColumns } from '#core/database/learning-content';
 import { stringify } from '#core/workflows/schema-json.service';
 
 import type { MaterialVersionId } from '../../api/ids.ts';
@@ -40,7 +40,7 @@ function ownerFilter(owner: MaterialInputOwner) {
 
 @Injectable()
 export class MaterialExactInputsRepository {
-  private rows(tx: Transaction, owner: MaterialInputOwner) {
+  private async rows(tx: Transaction, owner: MaterialInputOwner) {
     return tx.orm
       .select()
       .from(s.material_evidence_inputs)
@@ -49,16 +49,20 @@ export class MaterialExactInputsRepository {
       .all();
   }
 
-  inputs(tx: Transaction, owner: MaterialInputOwner) {
-    return this.rows(tx, owner).map(materialInputValue);
+  async inputs(tx: Transaction, owner: MaterialInputOwner) {
+    return (await this.rows(tx, owner)).map(materialInputValue);
   }
 
-  insertInputs(tx: Transaction, owner: MaterialInputOwner, references: readonly ContentInput[]) {
+  async insertInputs(
+    tx: Transaction,
+    owner: MaterialInputOwner,
+    references: readonly ContentInput[]
+  ) {
     if (new Set(references.map(contentInputKey)).size !== references.length)
       throw featureErrors.invalidInput('Duplicate exact learning inputs');
 
     for (const [position, input] of references.entries())
-      tx.orm
+      await tx.orm
         .insert(s.material_evidence_inputs)
         .values({
           version_id: owner.kind === 'version' ? owner.id : null,
@@ -69,8 +73,8 @@ export class MaterialExactInputsRepository {
         .run();
   }
 
-  citationValue(tx: Transaction, row: typeof s.material_evidence_citations.$inferSelect) {
-    const reference = tx.orm
+  async citationValue(tx: Transaction, row: typeof s.material_evidence_citations.$inferSelect) {
+    const reference = await tx.orm
       .select()
       .from(s.material_evidence_inputs)
       .where(
@@ -92,23 +96,25 @@ export class MaterialExactInputsRepository {
     });
   }
 
-  citations(tx: Transaction, versionId: MaterialVersionId) {
-    return tx.orm
-      .select()
-      .from(s.material_evidence_citations)
-      .where(eq(s.material_evidence_citations.version_id, versionId))
-      .orderBy(asc(s.material_evidence_citations.marker))
-      .all()
-      .map((row) => this.citationValue(tx, row));
+  async citations(tx: Transaction, versionId: MaterialVersionId) {
+    return await Array.fromAsync(
+      await tx.orm
+        .select()
+        .from(s.material_evidence_citations)
+        .where(eq(s.material_evidence_citations.version_id, versionId))
+        .orderBy(asc(s.material_evidence_citations.marker))
+        .all(),
+      async (row) => this.citationValue(tx, row)
+    );
   }
 
-  replaceCitations(
+  async replaceCitations(
     tx: Transaction,
     versionId: MaterialVersionId,
     values: readonly z.output<typeof materialCitationSchema>[]
   ) {
     const references = new Map(
-      this.rows(tx, { kind: 'version', id: versionId }).map((row) => [
+      (await this.rows(tx, { kind: 'version', id: versionId })).map((row) => [
         contentInputKey(materialInputValue(row)),
         row.id
       ])
@@ -117,7 +123,7 @@ export class MaterialExactInputsRepository {
     if (new Set(values.map((value) => value.marker)).size !== values.length)
       throw featureErrors.invalidInput('Duplicate learning citation markers');
 
-    tx.orm
+    await tx.orm
       .delete(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, versionId))
       .run();
@@ -130,7 +136,7 @@ export class MaterialExactInputsRepository {
 
       const encoded = JSON.parse(stringify(materialCitationSchema.parse(value)));
 
-      tx.orm
+      await tx.orm
         .insert(s.material_evidence_citations)
         .values({
           version_id: versionId,
@@ -146,7 +152,7 @@ export class MaterialExactInputsRepository {
     return this.citations(tx, versionId);
   }
 
-  releaseInputs(tx: Transaction, owner: MaterialInputOwner) {
-    tx.orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
+  async releaseInputs(tx: Transaction, owner: MaterialInputOwner) {
+    await tx.orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
   }
 }

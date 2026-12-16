@@ -1,8 +1,8 @@
 import type { NoteId, PageVersionId } from '../../../api/ids.ts';
-import { check, defineTable, index, integer, sql, text } from '../schema-builder.ts';
 import { defineSeeder } from '../seeder.ts';
 import { notes } from './notes/notes.ts';
 import { page_versions } from './pages/page-versions.ts';
+import { check, defineTable, index, integer, sql, text } from './shared.ts';
 
 /** Durable authored work intent. Publication receipts live in the authored version owner. */
 export const page_transform_requests = defineTable({

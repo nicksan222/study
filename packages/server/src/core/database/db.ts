@@ -4,14 +4,12 @@ import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
-import { PrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
-import type { SqliteConnection } from './sqlite-connection.ts';
-import { LocalSqliteProxy } from './sqlite-proxy.ts';
-import { openSqlite } from './sqlite-runtime.ts';
-import type { Sqlite } from './sqlite-runtime.ts';
+import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
+import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -31,8 +29,8 @@ function schemaSqlText(value: string): string {
   );
 }
 
-function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'): number {
-  const value = sqlite.query(`PRAGMA ${name}`).get()?.[name];
+function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
+  const value = sqlite.query<SqliteRow, []>(`PRAGMA ${name}`).get()?.[name];
 
   if (typeof value !== 'bigint') throw new TypeError(`Invalid SQLite ${name}`);
 
@@ -40,11 +38,10 @@ function pageMetric(sqlite: SqliteConnection, name: 'page_size' | 'page_count'):
 }
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
-
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: SqliteConnection;
+  private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
   private readonly codecs = {
@@ -62,9 +59,7 @@ export class Db {
     // Binary columns read as the driver's plain bytes, matching their declared type.
     blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
   };
-  private transactionActive = false;
   private closed = false;
-  private readonly root: QueryOrm;
 
   private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
@@ -75,19 +70,24 @@ export class Db {
       codecs: this.codecs
     });
     observeIdentityInserts(this.database._.session.dialect, this.ids);
-    this.root = guardTransaction(
-      this.database,
-      () => !this.transactionActive && !this.closed,
-      'root database unavailable during transaction; use its transaction capability'
-    );
   }
 
-  /** Give async repositories exclusive use of a local connection with the same codecs. */
-  static async openAsync(path: string, purpose: 'library' | 'snapshot') {
-    const db = purpose === 'snapshot' ? await Db.openSnapshot(path) : await Db.open(path);
+  /** The library connection, migrated and validated, behind the async Drizzle interface. */
+  static async openLibrary(path: string) {
+    return Db.serveAsync(await Db.open(path), async () => {
+      if (path !== ':memory:') await Db.validateSnapshot(path);
+    });
+  }
 
+  /** A validated snapshot behind the async Drizzle interface, for inspecting a backup. */
+  static async openSnapshotAsync(path: string) {
+    return Db.serveAsync(await Db.openSnapshot(path));
+  }
+
+  /** Give async repositories exclusive use of the connection with the same codecs. */
+  private static async serveAsync(db: Db, check = async () => {}) {
     try {
-      if (purpose === 'library' && path !== ':memory:') await Db.validateSnapshot(path);
+      await check();
 
       const orm = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
         relations: databaseRelations,
@@ -106,23 +106,30 @@ export class Db {
 
   static async open(path: string): Promise<Db> {
     if (path !== ':memory:')
-      await PrivateFile.prepare(
+      await preparePrivateFile(
         path,
         Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
       );
 
+    return Db.connect(path, (db) => {
+      // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
+      db.sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
+      migrateSync(migrations, db.database._.session);
+      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
+      db.sqlite.exec(
+        'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
+      );
+    });
+  }
+
+  /** Opens a connection, lets `setup` prepare it and resumes generated IDs past stored rows. */
+  private static async connect(path: string, setup: (db: Db) => void): Promise<Db> {
     const sqlite = await openSqlite(path);
 
     try {
       const db = new Db(sqlite, path);
 
-      // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
-      sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
-      migrateSync(migrations, db.database._.session);
-      sqlite.exec(
-        'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
-      );
-
+      setup(db);
       db.observeIds();
 
       return db;
@@ -135,10 +142,10 @@ export class Db {
 
   /** Flush an exclusively owned file before replacement, without updating its schema. */
   static async checkpointFile(path: string): Promise<void> {
-    const sqlite: SqliteConnection = await openSqlite(path);
+    const sqlite: Sqlite = await openSqlite(path);
 
     try {
-      const result = sqlite.query('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      const result = sqlite.query<SqliteRow, []>('PRAGMA wal_checkpoint(TRUNCATE)').get();
 
       if (result?.busy !== 0n) throw new Error('Database checkpoint is busy');
     } finally {
@@ -179,14 +186,16 @@ export class Db {
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
   contentIdentity(): string {
-    return this.transaction((tx) => tx.contentIdentity());
+    this.assertActive();
+
+    return this.sqlite.transaction(() => this.readContentIdentity()).deferred();
   }
 
   private readContentIdentity(): string {
     const hash = new CryptoHasher('sha256').update(this.schemaIdentity());
 
     const tables = this.sqlite
-      .query(
+      .query<SqliteRow, []>(
         "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
       )
       .all();
@@ -276,6 +285,7 @@ export class Db {
     try {
       const reference = await Db.supportedSnapshotSchema();
 
+      // oxlint-disable-next-line study/turso-compatible-sql -- Hardens reading an untrusted local snapshot file.
       sqlite.exec('PRAGMA trusted_schema = OFF;');
 
       if (candidate.schemaSqlIdentity() !== reference.sql)
@@ -286,13 +296,15 @@ export class Db {
       if (candidate.schemaIdentity() !== expected)
         throw new TypeError('Unsupported snapshot schema');
 
+      // oxlint-disable-next-line study/turso-compatible-sql -- Restores the local snapshot file's defaults.
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
-      const integrity = candidate.sqlite.query('PRAGMA integrity_check').all();
+      const integrity = candidate.sqlite.query<SqliteRow, []>('PRAGMA integrity_check').all();
 
       if (
         integrity.length !== 1 ||
         integrity[0]?.integrity_check !== 'ok' ||
+        // oxlint-disable-next-line study/turso-compatible-sql -- Validates a local SQLite snapshot file.
         sqlite.prepare('PRAGMA foreign_key_check').all().length
       )
         throw new TypeError('Invalid snapshot integrity');
@@ -307,25 +319,16 @@ export class Db {
   static async openSnapshot(path: string): Promise<Db> {
     await Db.validateSnapshot(path);
 
-    const sqlite = await openSqlite(path);
-
-    try {
-      sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
-
-      const db = new Db(sqlite, path);
-
-      db.observeIds();
-
-      return db;
-    } catch (error) {
-      sqlite.close(true);
-
-      throw error;
-    }
+    return Db.connect(path, (db) =>
+      // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see open.
+      db.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;')
+    );
   }
 
   private observeIds(): void {
-    const high = this.sqlite.query('SELECT max(seq) AS high FROM sqlite_sequence').get()?.high;
+    const high = this.sqlite
+      .query<SqliteRow, []>('SELECT max(seq) AS high FROM sqlite_sequence')
+      .get()?.high;
 
     if (typeof high === 'bigint') this.ids.observe(high);
   }
@@ -333,30 +336,25 @@ export class Db {
   get orm(): QueryOrm {
     this.assertActive();
 
-    return this.root;
+    return this.database;
   }
 
+  /** One immediate transaction; seeding and tests use it, the application uses DatabaseService. */
   transaction<T>(work: (tx: DbTransaction) => T): T {
     this.assertActive();
 
-    if (isAsyncFunction(work)) throw new TypeError('transaction callback must be synchronous');
+    let result!: T;
 
-    this.transactionActive = true;
+    this.database.transaction(
+      (orm) => {
+        result = work({ orm });
 
-    try {
-      let result!: T;
+        if (isThenable(result)) throw new TypeError('transaction callback must be synchronous');
+      },
+      { behavior: 'immediate' }
+    );
 
-      this.database.transaction(
-        (tx) => {
-          result = runTransaction(tx, this.sqlite, () => this.readContentIdentity(), work);
-        },
-        { behavior: 'immediate' }
-      );
-
-      return result;
-    } finally {
-      this.transactionActive = false;
-    }
+    return result;
   }
 
   /** Executes connection-local SQL outside a transaction. */
@@ -374,137 +372,20 @@ export class Db {
 
   private assertActive(): void {
     if (this.closed) throw new Error('Database has closed');
-
-    if (this.transactionActive)
-      throw new Error(
-        'root database unavailable during transaction; use its transaction capability'
-      );
   }
 }
 
-/** A transaction-scoped database capability, invalid after its callback returns. */
+/** The query interface inside one `Db` transaction. */
 export interface DbTransaction {
   readonly orm: QueryOrm;
-  exec(statement: string): void;
-  contentIdentity(): string;
-  transaction<T>(work: (tx: DbTransaction) => T): T;
 }
 
-// Plain rows outlive their query; method-bearing objects retain execution authority.
-function isQueryResult(value: object): boolean {
-  if (Array.isArray(value) || ArrayBuffer.isView(value)) return true;
+function isThenable(value: unknown): boolean {
+  if (value instanceof Promise) value.catch(() => {});
 
-  const prototype = Object.getPrototypeOf(value);
-
-  if (prototype !== Object.prototype && prototype !== null) return false;
-
-  return Object.values(value).every((member) => typeof member !== 'function');
-}
-
-function guardTransaction<T extends object>(
-  value: T,
-  active: () => boolean,
-  message = 'transaction scope has ended'
-): T {
-  const wrapped = new WeakMap<object, object>();
-  const guard = (item: unknown, queryNamespace = false): unknown => {
-    if ((typeof item !== 'object' || item === null) && typeof item !== 'function') return item;
-
-    if (!queryNamespace && isQueryResult(item)) return item;
-
-    const object = item as object;
-    const existing = wrapped.get(object);
-
-    if (existing) return existing;
-
-    const proxy = new Proxy(object, {
-      get(target, key) {
-        if (!active()) throw new Error(message);
-
-        if (key === 'transaction') throw new TypeError('Use the database transaction capability');
-
-        const member = Reflect.get(target, key, target);
-
-        if (typeof member === 'function')
-          return (...args: unknown[]) => {
-            if (!active()) throw new Error(message);
-
-            return guard(Reflect.apply(member, target, args));
-          };
-
-        // The relational query namespace is a plain object containing live builders.
-        return guard(member, key === 'query');
-      }
-    });
-
-    wrapped.set(object, proxy);
-
-    return proxy;
-  };
-
-  return guard(value) as T;
-}
-
-function isAsyncFunction(work: Function): boolean {
-  return Object.prototype.toString.call(work) === '[object AsyncFunction]';
-}
-
-function runTransaction<T>(
-  orm: StudyOrm,
-  sqlite: SqliteConnection,
-  identity: () => string,
-  work: (tx: DbTransaction) => T
-): T {
-  if (isAsyncFunction(work)) throw new TypeError('transaction callback must be synchronous');
-
-  let active = true;
-  const guarded = guardTransaction(orm, () => active);
-  const view: DbTransaction = {
-    get orm() {
-      if (!active) throw new Error('transaction scope has ended');
-
-      return guarded;
-    },
-    exec: (statement) => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      sqlite.exec(statement);
-    },
-    contentIdentity: () => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      return identity();
-    },
-    transaction: <A>(nested: (tx: DbTransaction) => A): A => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      if (isAsyncFunction(nested)) throw new TypeError('transaction callback must be synchronous');
-
-      let result!: A;
-
-      orm.transaction((tx) => {
-        result = runTransaction(tx, sqlite, identity, nested);
-      });
-
-      return result;
-    }
-  };
-
-  try {
-    const value = work(view);
-
-    if (
-      value !== null &&
-      (typeof value === 'object' || typeof value === 'function') &&
-      typeof (value as { then?: unknown }).then === 'function'
-    ) {
-      if (value instanceof Promise) value.catch(() => {});
-
-      throw new TypeError('transaction callback must be synchronous');
-    }
-
-    return value;
-  } finally {
-    active = false;
-  }
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
 }

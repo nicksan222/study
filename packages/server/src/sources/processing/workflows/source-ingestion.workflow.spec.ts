@@ -65,26 +65,26 @@ test('fences a superseded request and only publishes the current revision', asyn
   const database = module.get(DatabaseService);
   const sources = module.get(SourcesService);
   const workflows = module.get(WorkflowClient);
-  const source = sources.create({
+  const source = await sources.create({
     name: 'cells.txt',
     bytes: bytes('Old capture'),
     projectId: null
   });
-  const replaced = sources.replaceSource({
+  const replaced = await sources.replaceSource({
     id: source.id,
     name: source.name,
     bytes: bytes('Revised capture'),
     expectedRevision: 1
   });
-  const events = database
-    .read((tx) =>
+  const events = (
+    await database.read((tx) =>
       tx.orm
         .select()
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'SourceProcessingRequested'))
         .all()
     )
-    .map(({ payload }) => JSON.parse(payload));
+  ).map(({ payload }) => JSON.parse(payload));
   const current = events.find((event) => event.requestId === replaced.requestId);
   const stale = events.find((event) => event.requestId !== replaced.requestId);
 
@@ -94,10 +94,10 @@ test('fences a superseded request and only publishes the current revision', asyn
     status: 'failed',
     cause: { message: 'Source processing is stale' }
   });
-  expect(sources.currentExtraction({ id: source.id })).toBeNull();
+  expect(await sources.currentExtraction({ id: source.id })).toBeNull();
 
   const output = await workflows.startAndWait(SourceIngestionWorkflow, { event: current });
-  const extraction = sources.currentExtraction({ id: source.id })!;
+  const extraction = (await sources.currentExtraction({ id: source.id }))!;
 
   expect(output).toBe(String(extraction.snapshotId));
   expect(extraction).toMatchObject({
@@ -105,7 +105,7 @@ test('fences a superseded request and only publishes the current revision', asyn
     document: { blocks: [{ text: 'Revised capture' }] }
   });
   expect(
-    database.read((tx) =>
+    await database.read((tx) =>
       tx.orm
         .select()
         .from(workflowEvents)
@@ -119,8 +119,8 @@ test('empty content fails once and keeps the original bytes', async () => {
   await using app = await createTestApp();
   const sources = app.get(SourcesService);
   const created = [
-    sources.create({ name: 'blank.txt', bytes: bytes(' \n\t'), projectId: null }),
-    sources.create({ name: 'empty.html', bytes: bytes('<main></main>'), projectId: null })
+    await sources.create({ name: 'blank.txt', bytes: bytes(' \n\t'), projectId: null }),
+    await sources.create({ name: 'empty.html', bytes: bytes('<main></main>'), projectId: null })
   ];
   const runs = await settleSourceIngestion(app);
 
@@ -132,9 +132,11 @@ test('empty content fails once and keeps the original bytes', async () => {
     );
 
   for (const source of created) {
-    expect(sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
-    expect(sources.currentExtraction({ id: source.id })).toBeNull();
-    expect(sources.sourceExport({ id: source.id }).bytes.byteLength).toBe(Number(source.sizeBytes));
+    expect(await sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
+    expect(await sources.currentExtraction({ id: source.id })).toBeNull();
+    expect((await sources.sourceExport({ id: source.id })).bytes.byteLength).toBe(
+      Number(source.sizeBytes)
+    );
   }
 });
 
@@ -142,14 +144,14 @@ test('unsupported audio keeps the original recording and emits one failure notic
   await using app = await createTestApp();
   const sources = app.get(SourcesService);
   const recording = bytes('RIFF0000WAVE');
-  const source = sources.create({ name: 'lecture.wav', bytes: recording, projectId: null });
+  const source = await sources.create({ name: 'lecture.wav', bytes: recording, projectId: null });
 
   expect(source.kind).toBe('audio');
   expect(await settleSourceIngestion(app)).toMatchObject([{ status: 'rejected' }]);
-  expect(sources.currentExtraction({ id: source.id })).toBeNull();
-  expect(sources.sourceExport({ id: source.id }).bytes).toStrictEqual(recording);
-  expect(sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
-  expect(sourceEventCount(app, 'SourceIndexed', source.id)).toBe(0);
+  expect(await sources.currentExtraction({ id: source.id })).toBeNull();
+  expect((await sources.sourceExport({ id: source.id })).bytes).toStrictEqual(recording);
+  expect(await sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
+  expect(await sourceEventCount(app, 'SourceIndexed', source.id)).toBe(0);
 });
 
 test('links are fetched once and decoded from the fetched page', async () => {
@@ -159,7 +161,7 @@ test('links are fetched once and decoded from the fetched page', async () => {
     .start()
     .always('page', { body: '<main><h1>Page</h1><p>Text</p></main>' });
   const url = new URL('/page', site.url).href;
-  const source = sources.addLink({ url, projectId: null });
+  const source = await sources.addLink({ url, projectId: null });
 
   expect(source).toMatchObject({ kind: 'link', origin: 'web', uri: url });
   const [run] = await settleSourceIngestion(app);
@@ -167,6 +169,6 @@ test('links are fetched once and decoded from the fetched page', async () => {
   expect(run?.status).toBe('fulfilled');
   expect(site.requests('page').map(({ path }) => path)).toStrictEqual(['/page']);
   expect(
-    sources.currentExtraction({ id: source.id })?.document.blocks.map((block) => block.text)
+    (await sources.currentExtraction({ id: source.id }))?.document.blocks.map((block) => block.text)
   ).toStrictEqual(['Page', 'Text']);
 });
