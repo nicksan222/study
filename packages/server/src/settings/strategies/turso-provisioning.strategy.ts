@@ -3,21 +3,35 @@ import { createClient } from '@tursodatabase/api';
 import type { TursoClientError, TursoConfig } from '@tursodatabase/api';
 import { z } from 'zod';
 
-import * as featureErrors from '../errors.ts';
 import {
   DatabaseProvider,
   DatabaseProvisioningStrategy
 } from './database-provisioning.strategy.ts';
 
-/** Builds Turso Platform API clients; tests point them at a local platform. */
+/** Calls the Turso Platform API; tests point `baseUrl` at a local platform. */
 @Injectable()
 export class TursoPlatform {
+  baseUrl = 'https://api.turso.tech/v1/';
+
   client(config: Omit<TursoConfig, 'baseUrl'>) {
-    return createClient(config);
+    return createClient({ ...config, baseUrl: this.baseUrl });
+  }
+
+  /** The API answers with a bare array; `organizations.list()` expects `{ organizations }` and reads none. */
+  async organizations(token: string): Promise<unknown> {
+    const response = await fetch(new URL('organizations', this.baseUrl), {
+      headers: { authorization: `Bearer ${token}` }
+    });
+
+    return response.ok ? response.json() : Promise.reject(response);
   }
 }
 
-const organization = z.object({ slug: z.string().regex(/^[a-z0-9-]+$/) });
+/** Study databases live in the account's personal organization. */
+const personal = z
+  .array(z.object({ slug: z.string().regex(/^[a-z0-9-]+$/), type: z.string() }))
+  .transform((organizations) => organizations.find(({ type }) => type === 'personal')?.slug)
+  .pipe(z.string());
 
 const created = z.object({
   name: z.string(),
@@ -43,15 +57,8 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
   }
 
   protected override async connect(platformKey: string) {
-    // Memberships are account-wide; the client only needs some slug to be constructed.
-    const account = this.platform.client({ token: platformKey, org: 'memberships' });
-    const memberships = await this.call(() => account.organizations.list());
-    const [membership] = memberships;
-
-    if (!membership || memberships.length !== 1)
-      throw featureErrors.invalidConfiguration('A single Turso organization is required');
-
-    const { slug } = this.parse(organization, membership);
+    const organizations = await this.call(() => this.platform.organizations(platformKey));
+    const slug = this.parse(personal, organizations);
     const { databases } = this.platform.client({ token: platformKey, org: slug });
 
     return {
@@ -64,8 +71,11 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
   /**
    * The client reports JSON error bodies as `TursoClientError` and other error bodies by message.
    * The package declares that class without exporting it at runtime, so it is recognized by name.
+   * A failed organization listing rejects with its response.
    */
   protected override statusOf(error: unknown) {
+    if (error instanceof Response) return error.status;
+
     if (error instanceof Error && error.name === 'TursoClientError')
       return (error as TursoClientError).status;
 

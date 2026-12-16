@@ -18,7 +18,7 @@ export const tursoPlatform = defineStub({
     organizations: {
       method: 'GET',
       path: '/v1/organizations',
-      response: z.object({ organizations: z.array(z.object({ slug: z.string() })) })
+      response: z.array(z.object({ slug: z.string(), type: z.string() }))
     },
     lookup: {
       method: 'GET',

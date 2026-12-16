@@ -1,4 +1,3 @@
-import { createClient } from '@tursodatabase/api';
 import { expect, test } from 'vite-plus/test';
 
 import { tursoPlatform } from './turso-platform.stub.ts';
@@ -8,7 +7,12 @@ const databaseName = 'study-alex';
 
 const hostname = 'study-alex-school.turso.io';
 
-const organizations = { body: { organizations: [{ slug: 'school' }] } };
+const organizations = {
+  body: [
+    { slug: 'team', type: 'team' },
+    { slug: 'school', type: 'personal' }
+  ]
+};
 
 const created = { Name: databaseName, Hostname: hostname, group: 'default' };
 
@@ -22,8 +26,7 @@ type Platform = ReturnType<typeof tursoPlatform.start>;
 function provision(platform: Platform, confirmedHostname?: string) {
   const local = new TursoPlatform();
 
-  local.client = (config) =>
-    createClient({ ...config, baseUrl: new URL('/v1/', platform.url).href });
+  local.baseUrl = new URL('/v1/', platform.url).href;
 
   return new TursoProvisioningStrategy(local).provision('platform-key', 'Alex', confirmedHostname);
 }
@@ -110,13 +113,13 @@ test('does not recreate a missing confirmed database or claim a concurrent creat
   expect(platform.requests('token')).toHaveLength(0);
 });
 
-test('refuses ambiguous organizations and untrusted database destinations', async () => {
-  await using ambiguous = tursoPlatform
+test('refuses accounts without a personal organization and untrusted database destinations', async () => {
+  await using teams = tursoPlatform
     .start()
-    .once('organizations', { body: { organizations: [{ slug: 'first' }, { slug: 'second' }] } });
+    .once('organizations', { body: [{ slug: 'team', type: 'team' }] });
 
-  await expect(provision(ambiguous)).rejects.toMatchObject({ kind: 'config' });
-  expect(calls(ambiguous)).toStrictEqual(['organizations']);
+  await expect(provision(teams)).rejects.toMatchObject({ kind: 'config' });
+  expect(calls(teams)).toStrictEqual(['organizations']);
 
   for (const invalid of [
     { Hostname: 'example.org' },
@@ -145,6 +148,12 @@ test('does not expose failed platform responses or interpret errors as missing d
     message: expect.not.stringContaining('platform-key')
   });
   expect(calls(platform)).toStrictEqual(['organizations', 'lookup']);
+
+  await using unlisted = tursoPlatform
+    .start()
+    .once('organizations', new Response('platform-key', { status: 503 }));
+
+  await expect(provision(unlisted)).rejects.toMatchObject({ kind: 'transient' });
 });
 
 test('rejects malformed or echoed platform credentials', async () => {
