@@ -59,6 +59,14 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'env',
+          environment: 'node',
+          include: ['packages/env/src/**/*.spec.ts'],
+          testTimeout: testPolicy.tests.unit
+        }
+      },
+      {
+        test: {
           name: 'theme',
           environment: 'node',
           include: ['packages/theme/src/**/*.spec.ts'],

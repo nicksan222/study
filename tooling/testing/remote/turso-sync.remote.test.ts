@@ -10,10 +10,10 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { requireEnvironment } from '@study/env';
 import type { StudyClient } from '@study/server/api';
 import { createTestApp } from '@study/server/testing';
 import { temporaryDirectory } from '@study/server/testing/support';
-import { requireEnvironment } from '@study/tooling/testing/environment';
 import { createClient } from '@tursodatabase/api';
 import { connect } from '@tursodatabase/sync';
 import type { Database } from '@tursodatabase/sync';

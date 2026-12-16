@@ -1,33 +1,32 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep test environment variables in one typed catalog.                              │
+ * │ @file Keep every environment variable in one typed catalog.                              │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Prevents a catalog that the harness cannot type, and tests that read a catalogued        │
- * │ variable directly and so skip its early, explained failure.                              │
+ * │ Prevents a catalog that @study/env cannot type, and code that reads a catalogued         │
+ * │ variable directly and so skips its early, explained failure.                             │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // tooling/testing/environment/catalog.ts                                              │
- * │   export const testVariables = { TOKEN: 'What to set it to.' } as const;                 │
+ * │   // packages/env/src/catalog.ts                                                         │
+ * │   export const variables = { TOKEN: 'What to set it to.' } as const;                     │
  * │   const { TOKEN } = requireEnvironment('TOKEN');                                         │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   const token = process.env.TOKEN;                                                       │
- * │   export const testVariables = { b: '', A: `${value}` };                                 │
+ * │   export const variables = { b: '', A: `${value}` };                                     │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { testVariables } from '@study/tooling/testing/environment';
+import { variables } from '@study/env';
 import { defineRule } from 'vite-plus/lint/plugins';
 
 import { propertyName } from '../syntax.ts';
 
-const catalogued = new Set(Object.keys(testVariables));
+const catalogued = new Set(Object.keys(variables));
 
 const variableName = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 
-const shape =
-  'The test environment catalog is one `export const testVariables = { ... } as const;`.';
+const shape = 'The environment catalog is one `export const variables = { ... } as const;`.';
 
 function isEnvironment(node: any) {
   return (
@@ -48,7 +47,7 @@ function isConstObject(node: any) {
   );
 }
 
-/** The object literal of `export const testVariables = { ... } as const`, the file's only statement. */
+/** The object literal of `export const variables = { ... } as const`, the file's only statement. */
 function catalogObject(program: any) {
   if (program.body.length !== 1) return null;
 
@@ -59,7 +58,7 @@ function catalogObject(program: any) {
 
   const [{ id, init }] = declaration.declarations;
 
-  return id.name === 'testVariables' && isConstObject(init) ? init.expression : null;
+  return id.name === 'variables' && isConstObject(init) ? init.expression : null;
 }
 
 const isDescription = (value: any) =>
@@ -82,7 +81,10 @@ function checkCatalog(context: any, program: any) {
     const name = entryName(entry);
 
     if (!name)
-      context.report({ node: entry, message: 'Name each test variable in UPPER_SNAKE_CASE.' });
+      context.report({
+        node: entry,
+        message: 'Name each environment variable in UPPER_SNAKE_CASE.'
+      });
     else if (name <= previous)
       context.report({ node: entry, message: `List ${name} in alphabetical order.` });
     else previous = name;
@@ -90,7 +92,7 @@ function checkCatalog(context: any, program: any) {
     if (!isDescription(entry.value))
       context.report({
         node: entry,
-        message: 'Describe each test variable with a non-empty string literal.'
+        message: 'Describe each environment variable with a non-empty string literal.'
       });
   }
 }
@@ -114,15 +116,15 @@ export default defineRule({
   create(context) {
     const path = context.filename.replaceAll('\\', '/');
 
-    if (path.endsWith('/tooling/testing/environment/catalog.ts'))
+    if (path.endsWith('/packages/env/src/catalog.ts'))
       return { Program: (program: any) => checkCatalog(context, program) };
 
-    if (path.endsWith('/tooling/testing/environment.ts')) return {};
+    if (path.includes('/packages/env/src/')) return {};
 
     const report = (node: any, name: string) =>
       context.report({
         node,
-        message: `Read ${name} with requireEnvironment or optionalEnvironment from @study/tooling/testing/environment.`
+        message: `Read ${name} with requireEnvironment or optionalEnvironment from @study/env.`
       });
 
     return {

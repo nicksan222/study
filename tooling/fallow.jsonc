@@ -112,6 +112,10 @@
         ]
       },
       {
+        "name": "env",
+        "patterns": ["packages/env/src/**"]
+      },
+      {
         "name": "theme",
         "patterns": ["packages/theme/src/**"]
       },
@@ -167,6 +171,10 @@
         "allow": ["theme"]
       },
       {
+        "from": "env",
+        "allow": []
+      },
+      {
         "from": "theme",
         "allow": []
       },
@@ -206,6 +214,7 @@
         "from": "tests",
         "allow": [
           "tests",
+          "env",
           "contracts",
           "theme",
           "localization",
@@ -223,6 +232,7 @@
         "from": "tooling",
         "allow": [
           "tests",
+          "env",
           "contracts",
           "theme",
           "localization",

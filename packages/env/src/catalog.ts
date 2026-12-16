@@ -1,16 +1,16 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Lists every environment variable a test may require.                               │
+ * │ @file Lists every environment variable Study code reads.                                 │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Names each variable once and says what a developer or CI must set it to.               │
+ * │ - Names each variable once and says who sets it and to what.                             │
  * │                                                                                          │
  * │ Boundaries:                                                                              │
- * │ Pure data: tests read these only through `@study/tooling/testing/environment`.           │
+ * │ Pure data: code reads these only through `@study/env`.                                   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-export const testVariables = {
+export const variables = {
   STUDY_VOICE_MODELS_DIR:
     'Directory of prepared speech model assets; run `bun run voice:fixtures` to fill it.',
   STUDY_VOICE_REGRESSION_DIRECTORY:

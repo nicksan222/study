@@ -226,6 +226,7 @@ test('CI gate groups cover the full check, including the packaged runtime', asyn
   assert.sameMembers(
     shared.filter((task) => !task.endsWith('#typecheck')),
     [
+      '@study/env#test',
       '@study/localization#test',
       '@study/theme#test',
       '@study/ui#test',

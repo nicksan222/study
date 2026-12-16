@@ -1,4 +1,5 @@
 const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
+  env: [],
   icons: [],
   localization: [],
   theme: [],
