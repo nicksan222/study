@@ -5,15 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
+import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { StudyError } from '../../api/errors.ts';
 import { backupScopeSchema } from '../../system/entities/backup.entity.ts';
 import type { BackupScope } from '../../system/entities/backup.entity.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { DatabaseConnection } from '../database/database-connection.service.ts';
+import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { eq, projects, sql } from '../database/index.ts';
-import { LiveDatabase } from '../database/live-database.ts';
-import { LocalSqlite } from '../database/sqlite-strategy.service.ts';
 import { decodeArtifact, encodeArtifact } from './backup-artifact.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
@@ -56,24 +54,16 @@ class Content {
 }
 
 async function open(path: string) {
-  const db = await LiveDatabase.open(path, new LocalSqlite());
   const module = await Test.createTestingModule({
-    imports: [DiscoveryModule],
-    providers: [
-      { provide: DatabaseConnection, useValue: { db } },
-      Clock,
-      ScopeOwner,
-      Content,
-      BackupSnapshotsRepository,
-      BackupsService
-    ]
+    imports: [DiscoveryModule, DatabaseTestingModule.forRoot(path)],
+    providers: [ScopeOwner, Content, BackupsService]
   }).compile();
 
   module.useLogger(false);
   await module.init();
 
   return {
-    db,
+    db: module.get(DatabaseService),
     module,
     snapshots: module.get(BackupSnapshotsRepository),
     backups: module.get(BackupsService),
@@ -92,7 +82,6 @@ describe('BackupsService', () => {
 
   afterEach(async () => {
     await app.module.close();
-    await app.db.close();
     await removeDatabase(path);
   });
 
@@ -114,11 +103,13 @@ describe('BackupsService', () => {
 
   it('keeps deleted IDs reserved without exporting deleted text', async () => {
     const name = 'private-' + crypto.randomUUID();
-    const row = await app.db.transaction((tx) =>
+    const row = await app.db.transaction([], (tx) =>
       tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).returning().get()
     );
 
-    await app.db.transaction((tx) => tx.orm.delete(projects).where(eq(projects.id, row.id)).run());
+    await app.db.transaction([], (tx) =>
+      tx.orm.delete(projects).where(eq(projects.id, row.id)).run()
+    );
     const manifest = await app.backups.create();
     const artifact = decodeArtifact(Uint8Array.fromBase64(await app.backups.read(manifest.id)));
 
@@ -208,7 +199,6 @@ describe('BackupsService', () => {
       acknowledgeReplacement: true
     });
     await app.module.close();
-    await app.db.close();
     await Bun.write(path + '.backups/restore.sqlite', 'damaged snapshot');
     await activatePendingRestore(path);
     app = await open(path);
@@ -222,12 +212,12 @@ describe('BackupsService', () => {
   });
 
   it('accepts a previewed restore and applies it before the next open', async () => {
-    await app.db.transaction((tx) =>
+    await app.db.transaction([], (tx) =>
       tx.orm.insert(projects).values({ name: 'Backed up', created_at: 1n, updated_at: 1n }).run()
     );
     const manifest = await app.backups.create();
 
-    await app.db.transaction((tx) =>
+    await app.db.transaction([], (tx) =>
       tx.orm
         .insert(projects)
         .values({ name: 'Created after backup', created_at: 2n, updated_at: 2n })
@@ -249,7 +239,6 @@ describe('BackupsService', () => {
     await expect(app.backups.create()).rejects.toMatchObject({ kind: 'invalid_input' });
 
     await app.module.close();
-    await app.db.close();
     await activatePendingRestore(path);
 
     for (const suffix of ['-wal', '-shm'])
@@ -263,7 +252,9 @@ describe('BackupsService', () => {
       recoveryCopy: true
     });
     expect(
-      await app.db.transaction((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
+      await app.db.transaction([], (tx) =>
+        tx.orm.select({ name: projects.name }).from(projects).all()
+      )
     ).toEqual([{ name: 'Backed up' }]);
     await withSnapshot(path + '.backups/recovery.sqlite', (recovery) => {
       expect(recovery.contentIdentity()).toBe(preRestoreIdentity);

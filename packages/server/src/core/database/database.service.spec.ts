@@ -6,6 +6,7 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import type { ChangeHint } from './change-feed.types.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
+import { LocalSqlite, SqliteStrategy } from './live-database.ts';
 import { projects } from './schema.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
@@ -84,4 +85,36 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
   } finally {
     await module.close();
   }
+});
+
+test('Nest opens the library through a local SQLite provider and closes it on shutdown', async () => {
+  class LibraryDriver extends LocalSqlite {
+    opens = 0;
+
+    override open(...args: Parameters<LocalSqlite['open']>) {
+      this.opens++;
+
+      return super.open(...args);
+    }
+  }
+
+  const driver = new LibraryDriver();
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()]
+  })
+    .overrideProvider(SqliteStrategy)
+    .useValue(driver)
+    .compile();
+
+  await module.init();
+  const database = module.get(DatabaseService);
+
+  try {
+    await database.read((tx) => tx.orm.select().from(projects).all());
+    expect(driver.opens).toBe(1);
+  } finally {
+    await module.close();
+  }
+
+  await expect(database.read(() => true)).rejects.toThrow('unavailable');
 });

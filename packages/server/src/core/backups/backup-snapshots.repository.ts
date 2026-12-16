@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 
 import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
-import { DatabaseConnection } from '../database/database-connection.service.ts';
+import { DatabaseService } from '../database/database.service.ts';
 import { temporaryDirectory } from '../database/files.ts';
 import { snapshotIdentity } from './backup-snapshots.store.ts';
 
 /** Snapshot operations on the live database. */
 @Injectable()
 export class BackupSnapshotsRepository {
-  constructor(private readonly connection: DatabaseConnection) {}
+  constructor(private readonly database: DatabaseService) {}
 
   get path(): string {
-    return this.connection.db.path;
+    return this.database.path;
   }
 
   async current<T>(read: (path: string) => Promise<T>): Promise<T> {
@@ -29,6 +29,6 @@ export class BackupSnapshotsRepository {
 
   /** Copies the live database to `path`; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
-    return this.connection.db.copy(path, maximumBytes);
+    return this.database.copy(path, maximumBytes);
   }
 }

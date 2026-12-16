@@ -1,44 +1,89 @@
-import { Injectable } from '@nestjs/common';
-import type { OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
 import { allDependencies } from '../../api/protocol.ts';
 import type { DependencyScope } from '../../api/protocol.ts';
-import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
+import { activatePendingRestore, appliedRestoreGeneration } from '../backups/restore-activation.ts';
+import { STUDY_OPTIONS } from '../config/study-options.ts';
+import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
-import { DatabaseConnection } from './database-connection.service.ts';
 import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
-import type { LiveDatabase, LiveTransaction } from './live-database.ts';
+import { LiveDatabase, SqliteStrategy } from './live-database.ts';
+import type { LiveTransaction } from './live-database.ts';
+import { OwnershipService } from './ownership.service.ts';
+import type { DatabaseLease } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
 
-export type { Transaction, TransactionWork } from './database.types.ts';
 export type { RevisionSnapshot } from './revision.repository.ts';
 
+export type { Transaction, TransactionWork } from './database.types.ts';
+
 /**
- * The one library connection. Operations run one at a time. Every successful transaction that
- * writes advances the revision of each scope it names in the same commit; hints are published
- * only after the outer commit.
+ * The one library connection, whichever driver serves it. Operations run one at a time. Every
+ * successful transaction that writes advances the revision of each scope it names in the same
+ * commit; hints are published only after the outer commit.
  */
 @Injectable()
-export class DatabaseService implements OnModuleInit {
+export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
+  private opened?: { db: LiveDatabase; lease: DatabaseLease };
+
   constructor(
-    private readonly connection: DatabaseConnection,
+    @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
+    private readonly ownership: OwnershipService,
+    private readonly driver: SqliteStrategy,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
 
   private get db(): LiveDatabase {
-    return this.connection.db;
+    if (!this.opened) throw new Error('Database connection is unavailable');
+
+    return this.opened.db;
+  }
+
+  /** The library file this application holds the lease on. */
+  get path(): string {
+    return this.db.path;
   }
 
   /** A restored file carries counters a client may already have seen; its token fences them. */
   async onModuleInit(): Promise<void> {
-    const db = await this.connection.open();
+    const lease = await this.ownership.acquire(this.options.databasePath);
 
-    await db.transaction((tx) => this.revisionRepository.seed(tx));
-    const restored = await appliedRestoreGeneration(db.path);
+    try {
+      // An accepted restore can replace the file while the lease is held and SQLite is closed.
+      await activatePendingRestore(lease.path);
+      this.opened = { db: await LiveDatabase.open(lease.path, this.driver), lease };
+    } catch (error) {
+      await lease.release();
+
+      throw error;
+    }
+
+    await this.db.transaction((tx) => this.revisionRepository.seed(tx));
+    const restored = await appliedRestoreGeneration(this.path);
 
     if (restored !== undefined) await this.rotateRevisionGeneration(restored);
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    if (!this.opened) return;
+
+    const { db, lease } = this.opened;
+
+    this.opened = undefined;
+
+    try {
+      await db.close();
+    } finally {
+      await lease.release();
+    }
+  }
+
+  /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
+  copy(path: string, maximumBytes: number): Promise<void> {
+    return this.db.copy(path, maximumBytes);
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
