@@ -123,7 +123,7 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       connect: os.account.connect.handler(async ({ input }) =>
         app
           .get(DatabaseService)
-          .transaction([], (tx) =>
+          .transaction(['auth'], (tx) =>
             app.get(AuthRepository).saveAccount(tx, { ...input, sharing: true })
           )
       )
