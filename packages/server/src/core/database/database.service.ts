@@ -18,7 +18,7 @@ import type {
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { SqliteStrategy } from './sqlite-driver.ts';
-import type { LocalDatabase, SqliteHandle } from './sqlite-driver.ts';
+import type { LocalDatabase, SqliteHandle, SyncRemote } from './sqlite-driver.ts';
 import { inTransaction } from './transaction-scope.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
 
@@ -154,6 +154,30 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     });
 
     if (changed) this.feed.publish(allDependencies);
+  }
+
+  /**
+   * Exchanges the library with `remote` and publishes the scopes the pulled changes touched.
+   * False, without touching the network, when the library is not open on the sync engine.
+   */
+  async replicate(remote: SyncRemote): Promise<boolean> {
+    const changed = await this.exclusive(async (orm) => {
+      const replica = this.opened?.handle.replica;
+
+      if (!replica) return undefined;
+
+      const revisions = () =>
+        orm.transaction((tx) => inTransaction(tx, (db) => this.revisionRepository.read(db)));
+      const before = await revisions();
+
+      await replica.exchange(remote);
+
+      return changedRevisionScopes(before, await revisions());
+    });
+
+    if (changed?.length) this.feed.publish(changed);
+
+    return changed !== undefined;
   }
 
   private exclusive<T>(work: (orm: LocalDatabase) => Promise<T>): Promise<T> {

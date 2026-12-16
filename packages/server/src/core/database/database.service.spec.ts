@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { syncServer } from '../../../test/testing/support/index.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
@@ -182,5 +183,59 @@ test('copy writes the committed library and refuses copies past the size bound',
     await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
   } finally {
     await module.close();
+  }
+});
+
+test('replicating publishes the scopes a pull changed, and needs the sync engine', async () => {
+  await using remote = await syncServer();
+  await using dir = await temporaryDirectory('study-replicate-');
+  const sync = { url: remote.url, token: '' };
+  const device = async (name: string) => {
+    const path = `${dir.path}/${name}.db`;
+
+    await (await Db.openSynced(path)).close();
+
+    const module = await Test.createTestingModule({
+      imports: [DatabaseTestingModule.forRoot(path)]
+    }).compile();
+
+    await module.init();
+
+    return Object.assign(module.get(DatabaseService), {
+      hints: module.get(ChangeFeedService),
+      [Symbol.asyncDispose]: () => module.close()
+    });
+  };
+  await using laptop = await device('laptop');
+  await using phone = await device('phone');
+  const observed: ChangeHint[] = [];
+  const project = (name: string) =>
+    laptop.transaction(['projects'], (tx) =>
+      tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).run()
+    );
+
+  await project('Cells');
+
+  for (const database of [laptop, phone, laptop]) expect(await database.replicate(sync)).toBe(true);
+
+  phone.hints.subscribe((change) => observed.push(change));
+  await project('DNA');
+  await laptop.replicate(sync);
+  await phone.replicate(sync);
+
+  expect(observed).toEqual([['projects']]);
+  expect(
+    await phone.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
+  ).toEqual([{ name: 'Cells' }, { name: 'DNA' }]);
+
+  const local = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()]
+  }).compile();
+
+  try {
+    await local.init();
+    expect(await local.get(DatabaseService).replicate(sync)).toBe(false);
+  } finally {
+    await local.close();
   }
 });
