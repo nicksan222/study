@@ -1,4 +1,5 @@
 import type { ContentSnapshotId, SourceId, PageVersionId } from '../../api/ids.ts';
+import type { ContentInput } from '../../api/inputs.ts';
 import { page_versions } from './schema/pages/page-versions.ts';
 import { check, foreignKey, integer, primaryKey, sql, text } from './schema/shared.ts';
 import type { AnySQLiteColumn } from './schema/shared.ts';
@@ -14,6 +15,17 @@ export function exactContentInputColumns() {
     source_id: integer().$type<SourceId>(),
     source_revision: integer().$type<bigint>(),
     source_snapshot_id: integer().$type<ContentSnapshotId>()
+  };
+}
+
+/** Maps an exact readable content reference to its normalized columns. */
+export function contentInputColumns(input: ContentInput) {
+  return {
+    page_version_id: input.kind === 'page' ? input.versionId : null,
+    note_context_id: input.kind === 'note' ? input.contextId : null,
+    source_id: input.kind === 'source' ? input.sourceId : null,
+    source_revision: input.kind === 'source' ? input.revision : null,
+    source_snapshot_id: input.kind === 'source' ? input.snapshotId : null
   };
 }
 

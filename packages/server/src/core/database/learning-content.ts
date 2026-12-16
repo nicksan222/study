@@ -1,24 +1,12 @@
 import { asc, eq, getTableColumns } from 'drizzle-orm';
 
 import type { MaterialVersionId } from '../../api/ids.ts';
-import type { ContentInput } from '../../api/inputs.ts';
 import type { Transaction } from './database.service.ts';
 import {
   material_quiz_choices as choices,
   material_quiz_open_answers as answers,
   material_quiz_questions as questions
 } from './schema.ts';
-
-/** Maps an exact readable content reference to its normalized columns. */
-export function contentInputColumns(input: ContentInput) {
-  return {
-    page_version_id: input.kind === 'page' ? input.versionId : null,
-    note_context_id: input.kind === 'note' ? input.contextId : null,
-    source_id: input.kind === 'source' ? input.sourceId : null,
-    source_revision: input.kind === 'source' ? input.revision : null,
-    source_snapshot_id: input.kind === 'source' ? input.snapshotId : null
-  };
-}
 
 /** Reads the authored choices of a version in their order within each question. */
 export async function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId) {

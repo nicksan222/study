@@ -4,9 +4,9 @@ import type { QuizSettings } from '@study/server/api';
 import { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
+import { contentInputColumns } from '#core/database/exact-content-input';
 import { and, desc, eq, inArray, sql } from '#core/database/index';
 import * as s from '#core/database/index';
-import { contentInputColumns } from '#core/database/learning-content';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
 import type { ErrorKind } from '../../api/errors.ts';

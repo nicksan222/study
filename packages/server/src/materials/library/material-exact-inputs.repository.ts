@@ -4,10 +4,10 @@ import { Injectable } from '@nestjs/common';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
+/** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
+import { contentInputColumns } from '#core/database/exact-content-input';
 import { and, asc, eq } from '#core/database/index';
 import * as s from '#core/database/index';
-/** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
-import { contentInputColumns } from '#core/database/learning-content';
 import { stringify } from '#core/workflows/schema-json.service';
 
 import type { MaterialVersionId } from '../../api/ids.ts';
