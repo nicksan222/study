@@ -12,7 +12,6 @@ export type { SQL, SQLWrapper } from 'drizzle-orm';
 export {
   integer,
   text,
-  blob,
   real,
   index,
   uniqueIndex,
