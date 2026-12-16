@@ -16,6 +16,7 @@ import {
   TursoPlatform,
   TursoProvisioningStrategy
 } from './strategies/turso-provisioning.strategy.ts';
+import { SyncModule } from './sync/sync.module.ts';
 import { ThemesModule } from './themes/themes.module.ts';
 import { AssistantThemesTools } from './themes/tools/assistant-themes.tool.ts';
 import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
@@ -23,7 +24,7 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
 /** Global so model work everywhere reads the user's choices through `AI_PREFERENCES`. */
 @Global()
 @Module({
-  imports: [DiscoveryModule, AuthAccountModule, ChatGptModule, ThemesModule],
+  imports: [DiscoveryModule, AuthAccountModule, ChatGptModule, ThemesModule, SyncModule],
   controllers: [SettingsController],
   providers: [
     SettingsService,
@@ -37,7 +38,7 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
     AssistantSettingsTools,
     { provide: AI_PREFERENCES, useExisting: SettingsService }
   ],
-  exports: [SettingsService, AI_PREFERENCES]
+  exports: [SettingsService, DatabaseProvisioningService, AI_PREFERENCES]
 })
 export class SettingsModule {}
 

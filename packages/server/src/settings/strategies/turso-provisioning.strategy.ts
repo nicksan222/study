@@ -25,6 +25,11 @@ export class TursoPlatform {
 
     return response.ok ? response.json() : Promise.reject(response);
   }
+
+  /** Where a library replicates with the database served at `hostname`. */
+  syncUrl(hostname: string): string {
+    return `turso://${hostname}`;
+  }
 }
 
 /** Study databases live in the account's personal organization. */
@@ -85,6 +90,6 @@ export class TursoProvisioningStrategy extends DatabaseProvisioningStrategy {
   }
 
   protected override url(hostname: string) {
-    return `turso://${hostname}`;
+    return this.platform.syncUrl(hostname);
   }
 }

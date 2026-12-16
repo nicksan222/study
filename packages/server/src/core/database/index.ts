@@ -118,6 +118,7 @@ export {
   source_recording_imports,
   source_snapshots,
   sources,
+  syncBinding,
   themes,
   workflow_agent_runs,
   workflow_instances,

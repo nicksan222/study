@@ -8,6 +8,7 @@ import { pagesContract } from '../pages/pages.contract.ts';
 import { projectsContract } from '../projects/projects.contract.ts';
 import { recordingsContract } from '../recordings/recordings.contract.ts';
 import { settingsContract } from '../settings/settings.contract.ts';
+import { syncContract } from '../settings/sync/sync.contract.ts';
 import { themesContract } from '../settings/themes/themes.contract.ts';
 import { sourcesContract } from '../sources/sources.contract.ts';
 import { systemContract } from '../system/system.contract.ts';
@@ -25,6 +26,7 @@ export const contract = {
   recordings: recordingsContract,
   settings: settingsContract,
   sources: sourcesContract,
+  sync: syncContract,
   system: systemContract,
   themes: themesContract,
   voice: voiceContract,
