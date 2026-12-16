@@ -21,7 +21,7 @@ export class NoteDeletionWorkflow implements WorkflowRunner<OutboxInput, void> {
     const { noteId, attempt } = eventOf(input) as OutboxEventOf<'NoteDeletionRequested'>;
 
     try {
-      const executions = await ctx.step('retire', () =>
+      const executions = await ctx.step('retire', async () =>
         this.deletions.noteDeletionExecutions(noteId)
       );
 
@@ -33,14 +33,14 @@ export class NoteDeletionWorkflow implements WorkflowRunner<OutboxInput, void> {
           })
         );
       });
-      await ctx.step('finish', () => {
-        this.deletions.finishNoteDeletion({ noteId, attempt });
+      await ctx.step('finish', async () => {
+        await this.deletions.finishNoteDeletion({ noteId, attempt });
       });
     } catch (error) {
       const kind = error instanceof StudyError ? errorKindSchema.parse(error.kind) : 'internal';
 
-      await ctx.step('fail', () => {
-        this.deletions.failNoteDeletion({ noteId, attempt, errorKind: kind });
+      await ctx.step('fail', async () => {
+        await this.deletions.failNoteDeletion({ noteId, attempt, errorKind: kind });
       });
     }
   }

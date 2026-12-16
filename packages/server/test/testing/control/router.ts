@@ -25,12 +25,12 @@ import type { TestApp, TestClock } from '../create-test-app.ts';
 import { emptyGenerationHistory, generationTestPlan } from './agents.ts';
 import { controlContract } from './contract.ts';
 
-function studyNotebook(app: TestApp, title: string) {
-  const project = app.get(ProjectsService).create({ name: 'Cell biology' });
+async function studyNotebook(app: TestApp, title: string) {
+  const project = await app.get(ProjectsService).create({ name: 'Cell biology' });
   const notes = app.get(NotesService);
-  const note = notes.createUntitledNote({ project: project.id });
+  const note = await notes.createUntitledNote({ project: project.id });
 
-  return { note: notes.rename({ id: note.id, title }), project };
+  return { note: await notes.rename({ id: note.id, title }), project };
 }
 
 /** Holds every claim of durable work while paused. */
@@ -52,7 +52,7 @@ async function finishRetries(app: TestApp, clock: TestClock, id: string, signal?
   const store = app.get(SqliteWorkflowStore);
   const owner = new AbortController();
   const lifetime = signal ? AbortSignal.any([signal, owner.signal]) : owner.signal;
-  const changes = app.get(ChangeStreamService).open(lifetime);
+  const changes = await app.get(ChangeStreamService).open(lifetime);
 
   try {
     while (!signal?.aborted) {
@@ -79,11 +79,11 @@ async function finishRetries(app: TestApp, clock: TestClock, id: string, signal?
 /** The control router of `app`, whose writes go straight to its services. */
 export function controlRouter(app: TestApp, clock: TestClock) {
   const os = implement(controlContract).$context<Record<never, never>>();
-  const faults = new Map<number, Disposable>();
+  const faults = new Map<number, AsyncDisposable>();
   const workers = workerGate(app);
   let faultSequence = 0;
 
-  const holdFault = (fault: Disposable) => {
+  const holdFault = (fault: AsyncDisposable) => {
     faultSequence += 1;
     faults.set(faultSequence, fault);
 
@@ -92,8 +92,11 @@ export function controlRouter(app: TestApp, clock: TestClock) {
 
   const materials = () => app.get(MaterialsService);
 
-  const published = (requestId: string) => {
-    const { resultVersionId } = materials().materialGeneration({ requestId, verifyOnly: true });
+  const published = async (requestId: string) => {
+    const { resultVersionId } = await materials().materialGeneration({
+      requestId,
+      verifyOnly: true
+    });
 
     if (!resultVersionId) throw new Error('Material is not published');
 
@@ -117,23 +120,23 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       )
     },
     account: {
-      connect: os.account.connect.handler(({ input }) =>
+      connect: os.account.connect.handler(async ({ input }) =>
         app
           .get(DatabaseService)
-          .transaction(['auth'], (tx) =>
+          .transaction([], (tx) =>
             app.get(AuthRepository).saveAccount(tx, { ...input, sharing: true })
           )
       )
     },
     faults: {
-      failRowReads: os.faults.failRowReads.handler(({ input }) =>
-        holdFault(app.failRowReads(input.table, input.id))
+      failRowReads: os.faults.failRowReads.handler(async ({ input }) =>
+        holdFault(await app.failRowReads(input.table, input.id))
       ),
-      rejectWorkspacePreferenceWrites: os.faults.rejectWorkspacePreferenceWrites.handler(() =>
-        holdFault(app.rejectWorkspacePreferenceWrites())
+      rejectWorkspacePreferenceWrites: os.faults.rejectWorkspacePreferenceWrites.handler(async () =>
+        holdFault(await app.rejectWorkspacePreferenceWrites())
       ),
-      release: os.faults.release.handler(({ input }) => {
-        faults.get(input.fault)?.[Symbol.dispose]();
+      release: os.faults.release.handler(async ({ input }) => {
+        await faults.get(input.fault)?.[Symbol.asyncDispose]();
         faults.delete(input.fault);
       })
     },
@@ -142,11 +145,11 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       resume: os.workers.resume.handler(() => workers.resume())
     },
     notes: {
-      notebook: os.notes.notebook.handler(({ input }) => studyNotebook(app, input.title)),
-      studyNotesInput: os.notes.studyNotesInput.handler(({ input }) => {
+      notebook: os.notes.notebook.handler(async ({ input }) => studyNotebook(app, input.title)),
+      studyNotesInput: os.notes.studyNotesInput.handler(async ({ input }) => {
         const { noteId, projectId, title, instruction } = input;
         const key = crypto.randomUUID();
-        const evidence = app.get(NotesService).captureStudyEvidence({ noteId, projectId });
+        const evidence = await app.get(NotesService).captureStudyEvidence({ noteId, projectId });
         const request: TransformSnapshot = {
           id: 'expected-transform',
           eventId: 'expected-transform',
@@ -169,7 +172,7 @@ export function controlRouter(app: TestApp, clock: TestClock) {
           }
         };
         const notePages = app.get(NotePagesService);
-        const context = app
+        const context = await app
           .get(DatabaseService)
           .read((tx) => notePages['studyNotesContextIn'](tx, request));
 
@@ -177,13 +180,13 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       })
     },
     materials: {
-      fixture: os.materials.fixture.handler(({ input: { text } }) => {
-        const { project, note } = studyNotebook(app, 'Cell division lecture');
-        const message = app.get(NotesService).postMessage({ noteId: note.id, text });
+      fixture: os.materials.fixture.handler(async ({ input: { text } }) => {
+        const { project, note } = await studyNotebook(app, 'Cell division lecture');
+        const message = await app.get(NotesService).postMessage({ noteId: note.id, text });
 
         if (!message.activeVersionId) throw new Error('Fixture note has no saved version');
 
-        const page = app.get(PagesService).create({
+        const page = await app.get(PagesService).create({
           createKey: crypto.randomUUID(),
           projectId: project.id,
           noteId: note.id,
@@ -215,24 +218,26 @@ export function controlRouter(app: TestApp, clock: TestClock) {
           input: { kind: 'page' as const, versionId: page.version.id }
         };
       }),
-      request: os.materials.request.handler(({ input: { requestId, request } }) =>
+      request: os.materials.request.handler(async ({ input: { requestId, request } }) =>
         materials().requestMaterialGenerationAttemptOnce({
           requestId,
           generationEventId: requestId,
           request
         })
       ),
-      snapshot: os.materials.snapshot.handler(({ input: { requestId } }) =>
+      snapshot: os.materials.snapshot.handler(async ({ input: { requestId } }) =>
         materials().materialGeneration({ requestId, verifyOnly: true })
       ),
-      executions: os.materials.executions.handler(({ input: { requestId } }) =>
+      executions: os.materials.executions.handler(async ({ input: { requestId } }) =>
         app.get(WorkflowsService).executions({ correlationId: requestId, limit: 30 })
       ),
-      published: os.materials.published.handler(({ input: { requestId } }) => published(requestId)),
-      citations: os.materials.citations.handler(({ input: { id } }) =>
+      published: os.materials.published.handler(async ({ input: { requestId } }) =>
+        published(requestId)
+      ),
+      citations: os.materials.citations.handler(async ({ input: { id } }) =>
         materials().citations({ id, limit: 100 })
       ),
-      active: os.materials.active.handler(({ input: { projectId } }) =>
+      active: os.materials.active.handler(async ({ input: { projectId } }) =>
         materials().activeMaterialGenerations({ projectId })
       ),
       contextInputs: os.materials.contextInputs.handler(({ input }) => {
@@ -280,22 +285,22 @@ export function controlRouter(app: TestApp, clock: TestClock) {
       })
     },
     settings: {
-      app: os.settings.app.handler(({ input }) => {
+      app: os.settings.app.handler(async ({ input }) => {
         const settings = app.get(SettingsService);
 
-        settings.saveAppSettings({ ...settings.appSettings(), ...input });
+        await settings.saveAppSettings({ ...(await settings.appSettings()), ...input });
 
         return settings.appSettings();
       }),
-      quiz: os.settings.quiz.handler(({ input }) => {
-        app.get(SettingsService).saveQuizSettings(input);
+      quiz: os.settings.quiz.handler(async ({ input }) => {
+        await app.get(SettingsService).saveQuizSettings(input);
       })
     },
     usage: {
-      record: os.usage.record.handler(({ input }) => {
+      record: os.usage.record.handler(async ({ input }) => {
         const usage = app.get(UsageRepository);
 
-        for (const record of input) usage.record(record);
+        for (const record of input) await usage.record(record);
       })
     }
   });

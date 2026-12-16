@@ -24,25 +24,25 @@ describe('SettingsController', () => {
   afterEach(() => module?.close());
 
   test('saves one model tier and leaves the other tiers intact', async () => {
-    const before = controller.llmSettings();
+    const before = await controller.llmSettings();
     const setup = { provider: LlmProvider.CHAT_GPT, model: LlmModel.SOL };
 
     await controller.saveModelTier({ tier: 'tiny', setup });
 
-    expect(controller.llmSettings()).toEqual({ ...before, tiny: setup });
+    expect(await controller.llmSettings()).toEqual({ ...before, tiny: setup });
   });
 
-  test('reports usage scoped to the requested provider', () => {
+  test('reports usage scoped to the requested provider', async () => {
     const usage = module.get(UsageService);
 
-    usage.record({
+    await usage.record({
       provider: 'chatgpt',
       agent: 'tutor',
       model: 'gpt-6-luna',
       runId: 'first-run',
       usage: { inputTokens: 25, outputTokens: 4 }
     });
-    usage.record({
+    await usage.record({
       provider: 'anthropic',
       agent: 'tutor',
       model: 'claude-haiku-5',
@@ -50,7 +50,7 @@ describe('SettingsController', () => {
       usage: { inputTokens: 300, outputTokens: 50 }
     });
 
-    expect(controller.usage({ days: 1, provider: 'chatgpt' })).toMatchObject({
+    expect(await controller.usage({ days: 1, provider: 'chatgpt' })).toMatchObject({
       totals: { requests: 1, runs: 1, input: 25, output: 4 },
       models: [{ key: 'gpt-6-luna', provider: 'chatgpt' }]
     });
@@ -70,7 +70,7 @@ describe('SettingsController over oRPC', () => {
     const preferences = await app.client.settings.workspacePreferences({});
 
     {
-      using _fault = app.rejectWorkspacePreferenceWrites();
+      await using _fault = await app.rejectWorkspacePreferenceWrites();
 
       await expect(app.client.settings.saveWorkspacePreferences(preferences)).rejects.toBeDefined();
     }
@@ -88,9 +88,9 @@ describe('SettingsController over oRPC', () => {
     await expect(client.settings.saveReviewSettings({ newCardsPerDay: -1 })).rejects.toMatchObject({
       kind: 'invalid_input'
     });
-    app
+    await app
       .get(DatabaseService)
-      .transaction([], (tx) =>
+      .transaction([], async (tx) =>
         tx.orm.run(
           sql`CREATE TRIGGER reject_review BEFORE INSERT ON preferences WHEN NEW.scope = 'review' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
         )

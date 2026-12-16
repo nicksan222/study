@@ -24,8 +24,8 @@ const meta = {
 test('practice starts idempotently with two captured pending slots', async () => {
   const { app, database, learning, materials, projects, events } = await openLearningApp();
   const pages = app.get(PagesService);
-  const project = projects.create({ name: 'Practice' });
-  const doc = pages.create({
+  const project = await projects.create({ name: 'Practice' });
+  const doc = await pages.create({
     createKey: crypto.randomUUID(),
     inputs: [],
     citations: [],
@@ -38,37 +38,40 @@ test('practice starts idempotently with two captured pending slots', async () =>
     }
   });
 
-  pages.attachProject({ pageId: doc.id, projectId: project.id });
+  await pages.attachProject({ pageId: doc.id, projectId: project.id });
   const inputs = [{ kind: 'page' as const, versionId: doc.version!.id }];
-  const first = learning.startPractice({ projectId: project.id, inputs });
-  const second = learning.startPractice({ projectId: project.id, inputs });
+  const first = await learning.startPractice({ projectId: project.id, inputs });
+  const second = await learning.startPractice({ projectId: project.id, inputs });
   const slotId = first.slots[0]!.slotId;
 
   expect(first.epoch).toBe(second.epoch);
-  database.transaction(['learning'], (tx) =>
+  await database.transaction(['learning'], async (tx) =>
     tx.orm
       .update(s.learning_practice_slots)
       .set({ failure_kind: 'config' })
       .where(eq(s.learning_practice_slots.id, slotId))
       .run()
   );
-  expect(learning.practice({ projectId: project.id }).slots[0]).toMatchObject({
+  expect((await learning.practice({ projectId: project.id })).slots[0]).toMatchObject({
     status: 'failed',
     failureKind: 'config'
   });
-  expect(learning.retryPracticeQuestion({ slotId })).toMatchObject({ status: 'pending', slotId });
-  learning.retryPracticeQuestion({ slotId });
+  expect(await learning.retryPracticeQuestion({ slotId })).toMatchObject({
+    status: 'pending',
+    slotId
+  });
+  await learning.retryPracticeQuestion({ slotId });
   expect(first.slots.map((slot) => slot.kind)).toStrictEqual(['choice', 'choice']);
   expect(first.slots.map((slot) => slot.slotId)).toStrictEqual(
     second.slots.map((slot) => slot.slotId)
   );
-  expect(events('PracticeSlotRequested')).toHaveLength(3);
-  expect(learning.stopPractice({ projectId: project.id })).toMatchObject({
+  expect(await events('PracticeSlotRequested')).toHaveLength(3);
+  expect(await learning.stopPractice({ projectId: project.id })).toMatchObject({
     enabled: false,
     slots: []
   });
-  materials.openGenerationScope({ scopeId: first.epoch!, projectId: project.id });
-  expect(() =>
+  await materials.openGenerationScope({ scopeId: first.epoch!, projectId: project.id });
+  await expect(
     materials.requestMaterialGenerationAttemptOnce({
       requestId: slotId,
       generationEventId: slotId,
@@ -81,8 +84,8 @@ test('practice starts idempotently with two captured pending slots', async () =>
         questionSpec: { count: 1, kind: 'choice' }
       }
     })
-  ).toThrow(invalid);
-  const restarted = learning.startPractice({ projectId: project.id, inputs });
+  ).rejects.toThrow(invalid);
+  const restarted = await learning.startPractice({ projectId: project.id, inputs });
 
   expect(restarted.epoch).not.toBe(first.epoch);
   expect(restarted.slots).toHaveLength(2);

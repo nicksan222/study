@@ -124,7 +124,7 @@ export class VoiceService implements OnModuleDestroy {
     return this.exclusive('transcribing', async () => {
       if ((await models.status()).state !== 'ready') throw featureErrors.modelUnavailable();
 
-      const { filterSilence, denoise } = this.settings.voiceSettings();
+      const { filterSilence, denoise } = await this.settings.voiceSettings();
       const timeout = AbortSignal.timeout(recognitionTimeoutMs);
       const recognition = this.speech.transcribe(
         this.strategy.input({ samples, filterSilence, denoise: denoise ?? false }, (index) =>

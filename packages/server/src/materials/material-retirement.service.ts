@@ -42,11 +42,11 @@ const retiredEventTypes: readonly WorkflowEventType[] = [
 ];
 
 const noLearning: MaterialLearningParticipant = {
-  inspectMaterialHistory: () => ({ token: '', requestIds: [] }),
-  prepareMaterialHistory: () => [],
-  scrubMaterialHistory: () => undefined,
-  prepareMaterialDeletion: () => [],
-  scrubMaterialDeletion: () => undefined
+  inspectMaterialHistory: async () => ({ token: '', requestIds: [] }),
+  prepareMaterialHistory: async () => [],
+  scrubMaterialHistory: async () => undefined,
+  prepareMaterialDeletion: async () => [],
+  scrubMaterialDeletion: async () => undefined
 };
 
 /** Marks the provider that retires learning state within a material transaction. */
@@ -86,16 +86,18 @@ export class MaterialRetirementService implements OnModuleInit {
   // History pruning
 
   previewHistoryPrune(scope: HistoryScope): Promise<HistoryPreview> {
-    return Promise.try(() => this.database.read((tx) => this.historyPreview(tx, scope)));
+    return Promise.try(async () =>
+      this.database.read(async (tx) => this.historyPreview(tx, scope))
+    );
   }
 
   requestHistoryPrune(input: RequestHistoryPrune): Promise<HistoryPrune> {
-    return Promise.try(() =>
-      this.database.transaction(changes, (tx) => {
-        if (this.history.findMaterialHistory(tx, input) !== undefined)
+    return Promise.try(async () =>
+      this.database.transaction(changes, async (tx) => {
+        if ((await this.history.findMaterialHistory(tx, input)) !== undefined)
           return this.history.accept(tx, input);
 
-        const current = this.historyPreview(tx, input);
+        const current = await this.historyPreview(tx, input);
 
         if (
           current.token !== input.token ||
@@ -103,83 +105,91 @@ export class MaterialRetirementService implements OnModuleInit {
         )
           throw featureErrors.invalidInput('History preview changed');
 
-        const state = this.history.accept(tx, input);
+        const state = await this.history.accept(tx, input);
 
-        this.generation.prepare(tx, {
+        await this.generation.prepare(tx, {
           kind: 'history',
           id: state.operationId,
           versionIds: state.candidateIds
         });
-        this.history.retain(tx, {
+        await this.history.retain(tx, {
           operationId: state.operationId,
-          requestIds: this.history.materialHistoryPublication(tx, state.candidateIds),
+          requestIds: await this.history.materialHistoryPublication(tx, state.candidateIds),
           kind: 'publication'
         });
-        this.history.retain(tx, {
+        await this.history.retain(tx, {
           operationId: state.operationId,
-          requestIds: this.learning.inspectMaterialHistory(tx, state.candidateIds).requestIds,
+          requestIds: (await this.learning.inspectMaterialHistory(tx, state.candidateIds))
+            .requestIds,
           kind: 'learning'
         });
-        this.learning.prepareMaterialHistory(tx, state.candidateIds);
-        this.retirement.retire(tx, this.historyRequests(tx, state.operationId), retiredEventTypes);
-        this.emitHistory(tx, state);
+        await this.learning.prepareMaterialHistory(tx, state.candidateIds);
+        await this.retirement.retire(
+          tx,
+          await this.historyRequests(tx, state.operationId),
+          retiredEventTypes
+        );
+        await this.emitHistory(tx, state);
 
         return state;
       })
     );
   }
 
-  historyPrune(input: { operationId: string }): HistoryPrune {
-    return this.database.read((tx) => this.history.materialHistory(tx, input.operationId));
+  async historyPrune(input: { operationId: string }): Promise<HistoryPrune> {
+    return this.database.read(async (tx) => this.history.materialHistory(tx, input.operationId));
   }
 
-  retryHistoryPrune(input: { operationId: string }): HistoryPrune {
-    return this.database.transaction(changes, (tx) => {
-      const prior = this.history.materialHistory(tx, input.operationId);
-      const state = this.history.retry(tx, {
+  async retryHistoryPrune(input: { operationId: string }): Promise<HistoryPrune> {
+    return this.database.transaction(changes, async (tx) => {
+      const prior = await this.history.materialHistory(tx, input.operationId);
+      const state = await this.history.retry(tx, {
         ...input,
-        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
+        pendingTerminal: await this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
 
-      if (state.attempt !== prior.attempt) this.emitHistory(tx, state);
+      if (state.attempt !== prior.attempt) await this.emitHistory(tx, state);
 
       return state;
     });
   }
 
   /** Retires the work of a prune; the returned runs are terminated after commit. */
-  materialHistoryExecutions(operationId: string): string[] {
-    return this.database.transaction(changes, (tx) =>
-      this.retirement.retire(tx, this.historyRequests(tx, operationId), retiredEventTypes)
+  async materialHistoryExecutions(operationId: string): Promise<string[]> {
+    return this.database.transaction(changes, async (tx) =>
+      this.retirement.retire(tx, await this.historyRequests(tx, operationId), retiredEventTypes)
     );
   }
 
-  finishMaterialHistory(input: { operationId: string; attempt: number }): HistoryPrune {
-    return this.database.transaction(changes, (tx) => {
-      const state = this.history.materialHistory(tx, input.operationId);
+  async finishMaterialHistory(input: {
+    operationId: string;
+    attempt: number;
+  }): Promise<HistoryPrune> {
+    return this.database.transaction(changes, async (tx) => {
+      const state = await this.history.materialHistory(tx, input.operationId);
 
       if (state.status === 'completed' || state.attempt !== input.attempt) return state;
 
-      this.generation.scrub(tx, { kind: 'history', id: input.operationId });
-      this.learning.scrubMaterialHistory(tx, state.candidateIds);
-      this.history.scrub(tx, input);
-      this.retirement.scrub(tx, this.historyRequests(tx, input.operationId));
+      await this.generation.scrub(tx, { kind: 'history', id: input.operationId });
+      await this.learning.scrubMaterialHistory(tx, state.candidateIds);
+      await this.history.scrub(tx, input);
+      await this.retirement.scrub(tx, await this.historyRequests(tx, input.operationId));
 
       return this.history.settle(tx, { ...input, errorKind: null });
     });
   }
 
-  failMaterialHistory(input: {
+  async failMaterialHistory(input: {
     operationId: string;
     attempt: number;
     errorKind: ErrorKind;
-  }): HistoryPrune {
-    return this.database.transaction(changes, (tx) => this.history.settle(tx, input));
+  }): Promise<HistoryPrune> {
+    return this.database.transaction(changes, async (tx) => this.history.settle(tx, input));
   }
 
-  private historyPreview(tx: Transaction, scope: HistoryScope): HistoryPreview {
-    const base = this.history.materialHistoryPreview(tx, scope);
-    const learning = this.learning.inspectMaterialHistory(tx, base.candidateIds);
+  private async historyPreview(tx: Transaction, scope: HistoryScope): Promise<HistoryPreview> {
+    const base = await this.history.materialHistoryPreview(tx, scope);
+    const learning = await this.learning.inspectMaterialHistory(tx, base.candidateIds);
 
     return {
       ...base,
@@ -188,12 +198,12 @@ export class MaterialRetirementService implements OnModuleInit {
     };
   }
 
-  private historyRequests(tx: Transaction, operationId: string): string[] {
-    return [...this.history.materialHistoryOwnership(tx, { operationId })];
+  private async historyRequests(tx: Transaction, operationId: string): Promise<string[]> {
+    return [...(await this.history.materialHistoryOwnership(tx, { operationId }))];
   }
 
-  private emitHistory(tx: Transaction, state: HistoryPrune) {
-    this.outbox.emit(tx, {
+  private async emitHistory(tx: Transaction, state: HistoryPrune) {
+    await this.outbox.emit(tx, {
       type: 'MaterialHistoryPruneRequested',
       eventId: `${state.operationId}/${state.attempt}`,
       causationId: null,
@@ -208,22 +218,27 @@ export class MaterialRetirementService implements OnModuleInit {
   // Deletion
 
   previewDeletion(input: { materialId: MaterialId }): Promise<MaterialDeletionPreview> {
-    return Promise.try(() =>
-      this.database.read((tx) => this.deletionPreview(tx, input.materialId))
+    return Promise.try(async () =>
+      this.database.read(async (tx) => this.deletionPreview(tx, input.materialId))
     );
   }
 
   requestDeletion(input: RequestMaterialDeletion): Promise<MaterialDeletion> {
-    return Promise.try(() =>
-      this.database.transaction(changes, (tx) => {
-        const prior = this.deletions.findMaterialDeletion(tx, input.materialId);
+    return Promise.try(async () =>
+      this.database.transaction(changes, async (tx) => {
+        const prior = await this.deletions.findMaterialDeletion(tx, input.materialId);
 
-        if (prior === undefined && this.deletionPreview(tx, input.materialId).token !== input.token)
+        if (
+          prior === undefined &&
+          (await this.deletionPreview(tx, input.materialId)).token !== input.token
+        )
           throw featureErrors.invalidInput('Deletion preview changed');
 
         const base =
-          prior === undefined ? this.deletions.materialDeletionPreview(tx, input.materialId) : null;
-        const status = this.deletions.accept(tx, {
+          prior === undefined
+            ? await this.deletions.materialDeletionPreview(tx, input.materialId)
+            : null;
+        const status = await this.deletions.accept(tx, {
           ...input,
           token: base?.token ?? input.token,
           operationId: crypto.randomUUID()
@@ -231,77 +246,88 @@ export class MaterialRetirementService implements OnModuleInit {
 
         if (prior !== undefined) return status;
 
-        this.generation.prepare(tx, { kind: 'deletion', id: status.materialId });
-        this.deletionOwnership.retain(tx, {
+        await this.generation.prepare(tx, { kind: 'deletion', id: status.materialId });
+        await this.deletionOwnership.retain(tx, {
           deletionId: status.materialId,
-          requestIds: this.learning.prepareMaterialDeletion(tx, status.materialIds),
+          requestIds: await this.learning.prepareMaterialDeletion(tx, status.materialIds),
           kind: 'learning'
         });
-        this.deletionOwnership.retain(tx, {
+        await this.deletionOwnership.retain(tx, {
           deletionId: status.materialId,
-          requestIds: this.deletionOwnership.materialDeletionOwnership(tx, status.materialId)
-            .publicationIds,
+          requestIds: (
+            await this.deletionOwnership.materialDeletionOwnership(tx, status.materialId)
+          ).publicationIds,
           kind: 'publication'
         });
-        this.retirement.retire(tx, this.deletionRequests(tx, status.materialId), retiredEventTypes);
-        this.emitDeletion(tx, status);
+        await this.retirement.retire(
+          tx,
+          await this.deletionRequests(tx, status.materialId),
+          retiredEventTypes
+        );
+        await this.emitDeletion(tx, status);
 
         return status;
       })
     );
   }
 
-  deletion(input: { materialId: MaterialId }): MaterialDeletion {
-    return this.database.read((tx) => this.deletions.materialDeletion(tx, input.materialId));
+  async deletion(input: { materialId: MaterialId }): Promise<MaterialDeletion> {
+    return this.database.read(async (tx) => this.deletions.materialDeletion(tx, input.materialId));
   }
 
-  retryDeletion(input: { materialId: MaterialId }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const prior = this.deletions.materialDeletion(tx, input.materialId);
-      const status = this.deletions.retry(tx, {
+  async retryDeletion(input: { materialId: MaterialId }): Promise<MaterialDeletion> {
+    return this.database.transaction(changes, async (tx) => {
+      const prior = await this.deletions.materialDeletion(tx, input.materialId);
+      const status = await this.deletions.retry(tx, {
         materialId: input.materialId,
-        pendingTerminal: this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
+        pendingTerminal: await this.repository.attemptTerminal(tx, prior.operationId, prior.attempt)
       });
 
-      if (status.attempt !== prior.attempt) this.emitDeletion(tx, status);
+      if (status.attempt !== prior.attempt) await this.emitDeletion(tx, status);
 
       return status;
     });
   }
 
   /** Retires the work of a deletion; the returned runs are terminated after commit. */
-  materialDeletionExecutions(materialId: MaterialId): string[] {
-    return this.database.transaction(changes, (tx) =>
-      this.retirement.retire(tx, this.deletionRequests(tx, materialId), retiredEventTypes)
+  async materialDeletionExecutions(materialId: MaterialId): Promise<string[]> {
+    return this.database.transaction(changes, async (tx) =>
+      this.retirement.retire(tx, await this.deletionRequests(tx, materialId), retiredEventTypes)
     );
   }
 
-  finishMaterialDeletion(input: { materialId: MaterialId; attempt: number }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) => {
-      const status = this.deletions.materialDeletion(tx, input.materialId);
+  async finishMaterialDeletion(input: {
+    materialId: MaterialId;
+    attempt: number;
+  }): Promise<MaterialDeletion> {
+    return this.database.transaction(changes, async (tx) => {
+      const status = await this.deletions.materialDeletion(tx, input.materialId);
 
       if (status.status === 'completed' || status.attempt !== input.attempt) return status;
 
-      this.generation.scrub(tx, { kind: 'deletion', id: status.materialId });
-      this.learning.scrubMaterialDeletion(tx, status.materialIds);
-      this.deletions.scrub(tx, status.materialId);
-      this.retirement.scrub(tx, this.deletionRequests(tx, status.materialId));
+      await this.generation.scrub(tx, { kind: 'deletion', id: status.materialId });
+      await this.learning.scrubMaterialDeletion(tx, status.materialIds);
+      await this.deletions.scrub(tx, status.materialId);
+      await this.retirement.scrub(tx, await this.deletionRequests(tx, status.materialId));
 
       return this.deletions.settle(tx, { ...input, errorKind: null });
     });
   }
 
-  failMaterialDeletion(input: {
+  async failMaterialDeletion(input: {
     materialId: MaterialId;
     attempt: number;
     errorKind: ErrorKind;
-  }): MaterialDeletion {
-    return this.database.transaction(changes, (tx) => this.deletions.settle(tx, input));
+  }): Promise<MaterialDeletion> {
+    return this.database.transaction(changes, async (tx) => this.deletions.settle(tx, input));
   }
 
-  private deletionPreview(tx: Transaction, materialId: MaterialId): MaterialDeletionPreview {
-    const base = this.deletions.materialDeletionPreview(tx, materialId);
-    const learning = this.learning.inspectMaterialHistory(tx, base.versionIds);
+  private async deletionPreview(
+    tx: Transaction,
+    materialId: MaterialId
+  ): Promise<MaterialDeletionPreview> {
+    const base = await this.deletions.materialDeletionPreview(tx, materialId);
+    const learning = await this.learning.inspectMaterialHistory(tx, base.versionIds);
 
     return {
       ...base,
@@ -310,12 +336,12 @@ export class MaterialRetirementService implements OnModuleInit {
     };
   }
 
-  private deletionRequests(tx: Transaction, materialId: MaterialId): string[] {
-    return [...this.deletionOwnership.materialDeletionOwnership(tx, materialId).requestIds];
+  private async deletionRequests(tx: Transaction, materialId: MaterialId): Promise<string[]> {
+    return [...(await this.deletionOwnership.materialDeletionOwnership(tx, materialId)).requestIds];
   }
 
-  private emitDeletion(tx: Transaction, status: MaterialDeletion) {
-    this.outbox.emit(tx, {
+  private async emitDeletion(tx: Transaction, status: MaterialDeletion) {
+    await this.outbox.emit(tx, {
       type: 'MaterialDeletionRequested',
       eventId: `${status.operationId}/${status.attempt}`,
       causationId: null,

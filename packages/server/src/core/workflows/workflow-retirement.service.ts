@@ -38,9 +38,9 @@ export class WorkflowRetirementService {
    * unretired run. Call it in the transaction that publishes the step's result, so a cancelled,
    * retried or retired attempt cannot commit output.
    */
-  assertActive(tx: Transaction, owner: AgentRunOwner): void {
+  async assertActive(tx: Transaction, owner: AgentRunOwner): Promise<void> {
     const { instanceId, step, attempt } = ownerSchema.parse(owner);
-    const state = this.runs.step(tx, instanceId, step);
+    const state = await this.runs.step(tx, instanceId, step);
 
     if (
       state?.status !== 'running' ||
@@ -59,17 +59,17 @@ export class WorkflowRetirementService {
    * and the runs they started are fenced. Returns every retired run of the correlations, which
    * the caller terminates after commit with `WorkflowControlService.terminate`.
    */
-  retire(
+  async retire(
     tx: Transaction,
     correlationIds: readonly string[],
     eventTypes: readonly WorkflowEventType[]
-  ): string[] {
+  ): Promise<string[]> {
     const ids = correlationsSchema.parse(correlationIds);
     const types = eventTypesSchema.parse(eventTypes);
 
     if (!ids.length) return [];
 
-    for (const id of ids) this.runs.retire(tx, id, types);
+    for (const id of ids) await this.runs.retire(tx, id, types);
 
     return this.runs.retiredRuns(tx, ids);
   }
@@ -79,16 +79,16 @@ export class WorkflowRetirementService {
    * journals and agent output. Terminate the runs `retire` returned and await their results
    * first, so a finishing run cannot write content back.
    */
-  scrub(tx: Transaction, correlationIds: readonly string[]): void {
+  async scrub(tx: Transaction, correlationIds: readonly string[]): Promise<void> {
     const ids = correlationsSchema.parse(correlationIds);
 
-    if (ids.length) this.runs.erase(tx, ids);
+    if (ids.length) await this.runs.erase(tx, ids);
   }
 
   /** Like `scrub`, limited to the learner text carried by correction requests. */
-  scrubCorrectionInputs(tx: Transaction, correlationIds: readonly string[]): void {
+  async scrubCorrectionInputs(tx: Transaction, correlationIds: readonly string[]): Promise<void> {
     const ids = correlationsSchema.parse(correlationIds);
 
-    if (ids.length) this.runs.erase(tx, ids, ['SourceCorrectionRequested']);
+    if (ids.length) await this.runs.erase(tx, ids, ['SourceCorrectionRequested']);
   }
 }

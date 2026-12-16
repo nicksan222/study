@@ -86,7 +86,11 @@ function sameReceiptCitation(
 export class ReplyPublicationRepository {
   constructor(private readonly state: ReplyStateRepository) {}
 
-  publish(tx: Transaction, timestamp: bigint, input: PublishReplyInput & { language: Locale }) {
+  async publish(
+    tx: Transaction,
+    timestamp: bigint,
+    input: PublishReplyInput & { language: Locale }
+  ) {
     const invalid = (): never => {
       throw featureErrors.invalidInput('invalid reply publication');
     };
@@ -110,7 +114,7 @@ export class ReplyPublicationRepository {
       note,
       target,
       version
-    } = this.state.replyContext(tx, input.requestId);
+    } = await this.state.replyContext(tx, input.requestId);
 
     validatePublicationInput();
 
@@ -164,7 +168,7 @@ export class ReplyPublicationRepository {
     const saved = parseStored(publishedReplySchema, row.snapshot);
     const publishedText = answerPublicationText(snapshot, input);
 
-    function selectedCitation(citation: ReplyCitation) {
+    async function selectedCitation(citation: ReplyCitation) {
       const selected = snapshot.context?.inputs.find(
         (item) =>
           citation.input !== undefined &&
@@ -178,7 +182,7 @@ export class ReplyPublicationRepository {
 
       const excerpt = citationExcerpt(selected, citation);
 
-      const document = tx.orm
+      const document = await tx.orm
         .select()
         .from(content_snapshots)
         .where(eq(content_snapshots.id, citation.documentId))
@@ -205,7 +209,7 @@ export class ReplyPublicationRepository {
       };
     }
 
-    function attachmentCitation(citation: ReplyCitation) {
+    async function attachmentCitation(citation: ReplyCitation) {
       if (
         citation.input.kind !== 'source' ||
         citation.sourceId !== citation.input.sourceId ||
@@ -225,13 +229,13 @@ export class ReplyPublicationRepository {
             part.snapshotId === citation.input.snapshotId
         );
 
-      const source = tx.orm
+      const source = await tx.orm
         .select()
         .from(sources)
         .where(and(eq(sources.id, citation.sourceId)))
         .get();
 
-      const document = tx.orm
+      const document = await tx.orm
         .select()
         .from(content_snapshots)
         .where(
@@ -242,7 +246,7 @@ export class ReplyPublicationRepository {
         )
         .get();
 
-      const block = tx.orm
+      const block = await tx.orm
         .select()
         .from(blocks)
         .where(
@@ -274,21 +278,21 @@ export class ReplyPublicationRepository {
       };
     }
 
-    const validated = input.citations.map((citation) =>
+    const validated = await Array.fromAsync(input.citations, async (citation) =>
       citation.selectedRange !== undefined
-        ? selectedCitation(citation)
-        : attachmentCitation(citation)
+        ? await selectedCitation(citation)
+        : await attachmentCitation(citation)
     );
 
-    function assertPublicationAttachments() {
+    async function assertPublicationAttachments() {
       for (const item of snapshot.messages.flatMap((message) => message.attachments)) {
         if (
-          !tx.orm
+          !(await tx.orm
             .select()
             .from(sources)
             .where(and(eq(sources.id, item.sourceId)))
-            .get() ||
-          !tx.orm
+            .get()) ||
+          !(await tx.orm
             .select()
             .from(content_snapshots)
             .where(
@@ -297,14 +301,14 @@ export class ReplyPublicationRepository {
                 eq(content_snapshots.source_id, item.sourceId)
               )
             )
-            .get()
+            .get())
         )
           invalid();
       }
     }
 
-    function assertPublicationReplay() {
-      const existing = tx.orm
+    async function assertPublicationReplay() {
+      const existing = await tx.orm
         .select()
         .from(citations)
         .where(eq(citations.version_id, row.version_id))
@@ -323,7 +327,7 @@ export class ReplyPublicationRepository {
     }
 
     if (version!.status === 'complete') {
-      assertPublicationReplay();
+      await assertPublicationReplay();
 
       return row.version_id;
     }
@@ -343,33 +347,33 @@ export class ReplyPublicationRepository {
         invalid();
     }
 
-    assertPublicationAttachments();
+    await assertPublicationAttachments();
 
-    tx.orm
+    await tx.orm
       .update(message_versions)
       .set({ text: publishedText, status: 'complete' })
       .where(eq(message_versions.id, row.version_id))
       .run();
 
-    selectCompletedAnswer();
+    await selectCompletedAnswer();
 
     /** Selects completed answers and conversions only when their selection policy permits it. */
-    function selectCompletedAnswer() {
+    async function selectCompletedAnswer() {
       if (
         snapshot.generation?.questionVersionId ||
         (snapshot.generation?.conversion &&
           target!.active_version_id === snapshot.generation.conversion.baseVersionId)
       )
-        tx.orm
+        await tx.orm
           .update(messages)
           .set({ active_version_id: row.version_id })
           .where(eq(messages.id, target!.id))
           .run();
     }
 
-    for (const citation of validated) tx.orm.insert(citations).values(citation).run();
+    for (const citation of validated) await tx.orm.insert(citations).values(citation).run();
 
-    tx.orm
+    await tx.orm
       .update(note_reply_requests)
       .set({
         snapshot: stringify({
@@ -380,7 +384,7 @@ export class ReplyPublicationRepository {
       })
       .where(eq(note_reply_requests.request_id, row.request_id))
       .run();
-    tx.orm
+    await tx.orm
       .update(notes)
       .set({
         updated_at: timestamp,

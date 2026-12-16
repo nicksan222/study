@@ -36,18 +36,19 @@ test('rejects stale corrections and preserves the original extraction when corre
   const sources = module.get(SourcesService);
   const workflows = module.get(WorkflowClient);
   const bytes = new TextEncoder().encode('Cells and tisssues\n\nCell membranes');
-  const source = sources.create({ name: 'cells.txt', bytes, projectId: null });
-  const requested = database.read((tx) =>
-    tx.orm
-      .select()
-      .from(workflowEvents)
-      .where(eq(workflowEvents.type, 'SourceProcessingRequested'))
-      .get()!
+  const source = await sources.create({ name: 'cells.txt', bytes, projectId: null });
+  const requested = await database.read(
+    async (tx) =>
+      (await tx.orm
+        .select()
+        .from(workflowEvents)
+        .where(eq(workflowEvents.type, 'SourceProcessingRequested'))
+        .get())!
   );
   const event = module.get(OutboxService).decode(requested.payload) as SourcePublicationRequested;
 
   const original = decodeText({ bytes, kind: 'text', mime: 'text/plain' });
-  const documentId = sources.publishSourceDocument({ event, document: original });
+  const documentId = await sources.publishSourceDocument({ event, document: original });
 
   const input = {
     id: source.id,
@@ -58,21 +59,22 @@ test('rejects stale corrections and preserves the original extraction when corre
   };
   const invalid = expect.objectContaining({ kind: 'invalid_input' });
 
-  expect(() => sources.correctBlock({ ...input, before: 'Other' })).toThrow(invalid);
-  sources.correctBlock(input);
-  expect(() => sources.correctBlock(input)).toThrow(invalid);
+  await expect(sources.correctBlock({ ...input, before: 'Other' })).rejects.toThrow(invalid);
+  await sources.correctBlock(input);
+  await expect(sources.correctBlock(input)).rejects.toThrow(invalid);
 
-  const correction = database.read((tx) =>
-    tx.orm
-      .select()
-      .from(workflowEvents)
-      .where(eq(workflowEvents.type, 'SourceCorrectionRequested'))
-      .get()!
+  const correction = await database.read(
+    async (tx) =>
+      (await tx.orm
+        .select()
+        .from(workflowEvents)
+        .where(eq(workflowEvents.type, 'SourceCorrectionRequested'))
+        .get())!
   );
   const result = await workflows.startAndWait(SourceCorrectionWorkflow, {
     event: JSON.parse(correction.payload)
   });
-  const current = sources.currentExtraction({ id: source.id })!;
+  const current = (await sources.currentExtraction({ id: source.id }))!;
 
   expect(result).toBe(String(current.snapshotId));
   expect(current.snapshotId).not.toBe(documentId);
@@ -86,7 +88,8 @@ test('rejects stale corrections and preserves the original extraction when corre
   });
   expect(current.document.blocks[1]).toStrictEqual(original.blocks[1]);
   expect(
-    sources.extraction({ sourceId: source.id, snapshotId: documentId, revision: 1n }).document
+    (await sources.extraction({ sourceId: source.id, snapshotId: documentId, revision: 1n }))
+      .document
   ).toStrictEqual(original);
-  expect(() => sources.correctBlock(input)).toThrow(invalid);
+  await expect(sources.correctBlock(input)).rejects.toThrow(invalid);
 });

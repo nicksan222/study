@@ -36,8 +36,8 @@ test.each(['provider construction', 'application bootstrap'] as const)(
             if (phase === 'provider construction') throw failure;
 
             return {
-              onApplicationBootstrap() {
-                database.revisions();
+              async onApplicationBootstrap() {
+                await database.revisions();
 
                 throw failure;
               }
@@ -59,7 +59,7 @@ test.each(['provider construction', 'application bootstrap'] as const)(
     const server = await start(StorageModule);
 
     try {
-      expect(server.app.get(DatabaseService).revisions().generation).toBeTruthy();
+      expect((await server.app.get(DatabaseService).revisions()).generation).toBeTruthy();
     } finally {
       await server.close();
     }

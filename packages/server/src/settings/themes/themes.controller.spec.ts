@@ -19,14 +19,17 @@ test('clearing the theme selection leaves the theme available', async () => {
   const controller = module.get(ThemesController);
   const theme = { version: 1, id: 'reading', name: 'Reading' };
 
-  controller.importTheme({ json: JSON.stringify(theme) });
-  controller.select({ id: theme.id });
-  expect(controller.selectedTheme()).toBe(theme.id);
+  await controller.importTheme({ json: JSON.stringify(theme) });
+  await controller.select({ id: theme.id });
+  expect(await controller.selectedTheme()).toBe(theme.id);
 
-  controller.select({ id: null });
+  await controller.select({ id: null });
 
-  expect(controller.selectedTheme()).toBeNull();
-  expect(controller.list({ limit: 100 }).items).toContainEqual({ ...theme, builtin: false });
+  expect(await controller.selectedTheme()).toBeNull();
+  expect((await controller.list({ limit: 100 })).items).toContainEqual({
+    ...theme,
+    builtin: false
+  });
 });
 
 test('procedures are served over RPC with typed failures', async () => {

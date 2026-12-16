@@ -23,7 +23,7 @@ export class MaterialHistoryWorkflow implements WorkflowRunner<OutboxInput, void
     ) as OutboxEventOf<'MaterialHistoryPruneRequested'>;
 
     try {
-      const executions = await ctx.step('retire', () =>
+      const executions = await ctx.step('retire', async () =>
         this.retirement.materialHistoryExecutions(operationId)
       );
 
@@ -35,14 +35,14 @@ export class MaterialHistoryWorkflow implements WorkflowRunner<OutboxInput, void
           })
         );
       });
-      await ctx.step('finish', () => {
-        this.retirement.finishMaterialHistory({ operationId, attempt });
+      await ctx.step('finish', async () => {
+        await this.retirement.finishMaterialHistory({ operationId, attempt });
       });
     } catch (error) {
       const kind = error instanceof StudyError ? errorKindSchema.parse(error.kind) : 'internal';
 
-      await ctx.step('fail', () => {
-        this.retirement.failMaterialHistory({ operationId, attempt, errorKind: kind });
+      await ctx.step('fail', async () => {
+        await this.retirement.failMaterialHistory({ operationId, attempt, errorKind: kind });
       });
     }
   }

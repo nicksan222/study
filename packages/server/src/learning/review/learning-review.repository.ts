@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from '#core/database/index';
+import { and, asc, count, desc, eq, gt, isNull, lt, lte, or, sql } from '#core/database/index';
 import * as s from '#core/database/index';
 import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
 import type { Memory } from '#core/scheduling/review-scheduler.service';
@@ -35,10 +35,14 @@ export class LearningReviewRepository {
     private readonly quizzes: LearningRepository
   ) {}
 
-  private cardSnapshot(tx: Transaction, versionId: MaterialVersionId, cardId: MaterialCardId) {
-    this.quizzes.published(tx, versionId, 'flashcards');
+  private async cardSnapshot(
+    tx: Transaction,
+    versionId: MaterialVersionId,
+    cardId: MaterialCardId
+  ) {
+    await this.quizzes.published(tx, versionId, 'flashcards');
 
-    const entry = tx.orm
+    const entry = await tx.orm
       .select()
       .from(s.material_flashcard_entries)
       .where(
@@ -55,8 +59,8 @@ export class LearningReviewRepository {
   }
 
   /** Scheduling belongs to the stable card identity, not to its versioned content. */
-  private cardMemory(tx: Transaction, cardId: MaterialCardId, at: bigint): Memory {
-    const schedule = tx.orm
+  private async cardMemory(tx: Transaction, cardId: MaterialCardId, at: bigint): Promise<Memory> {
+    const schedule = await tx.orm
       .select()
       .from(s.material_card_schedules)
       .where(eq(s.material_card_schedules.card_id, cardId))
@@ -79,15 +83,15 @@ export class LearningReviewRepository {
   }
 
   /** Schedules and records a review against its published snapshot. */
-  reviewCard(
+  async reviewCard(
     tx: Transaction,
     versionId: MaterialVersionId,
     cardId: MaterialCardId,
     rating: LearningRating,
     at: bigint = this.clock.unixSeconds()
-  ): ReviewedCard {
-    const snapshot = this.cardSnapshot(tx, versionId, cardId);
-    const before = this.cardMemory(tx, cardId, at);
+  ): Promise<ReviewedCard> {
+    const snapshot = await this.cardSnapshot(tx, versionId, cardId);
+    const before = await this.cardMemory(tx, cardId, at);
 
     if (before.lastReview !== null && at < before.lastReview)
       invalid('review precedes previous review');
@@ -107,14 +111,14 @@ export class LearningReviewRepository {
       state: scheduleStateNames[next.state]
     };
 
-    tx.orm
+    await tx.orm
       .insert(s.material_card_schedules)
       .values(values)
       .onConflictDoUpdate({ target: s.material_card_schedules.card_id, set: values })
       .run();
 
     const review = learningRow.of(
-      tx.orm
+      await tx.orm
         .insert(s.material_card_reviews)
         .values({
           card_id: cardId,
@@ -130,10 +134,10 @@ export class LearningReviewRepository {
     return { snapshot, schedule: values, review };
   }
 
-  reviewHistory(tx: Transaction, input: ReviewHistoryInput): ReviewHistoryPage {
-    this.cardSnapshot(tx, input.versionId, input.cardId);
+  async reviewHistory(tx: Transaction, input: ReviewHistoryInput): Promise<ReviewHistoryPage> {
+    await this.cardSnapshot(tx, input.versionId, input.cardId);
 
-    const rows = tx.orm
+    const rows = await tx.orm
       .select({ review: s.material_card_reviews, snapshot: s.material_flashcard_entries })
       .from(s.material_card_reviews)
       .innerJoin(
@@ -156,14 +160,14 @@ export class LearningReviewRepository {
     return cursorPage(rows, input.limit, (row) => row.review.id);
   }
 
-  private eligible(tx: Transaction, input: Eligibility) {
-    const scope = this.quizzes.projectMaterialScope(tx, input.projectId);
+  private async eligible(tx: Transaction, input: Eligibility) {
+    const scope = await this.quizzes.projectMaterialScope(tx, input.projectId);
     const midnight = new Date(this.clock.now());
 
     midnight.setHours(0, 0, 0, 0);
 
     const since = BigInt(Math.floor(midnight.getTime() / 1000));
-    const count = tx.orm.get<{ n: bigint }>(
+    const count = await tx.orm.get<{ n: bigint }>(
       sql`SELECT count(*) AS n FROM (SELECT min(reviewed_at) AS first FROM material_card_reviews GROUP BY card_id) WHERE first >= ${since}`
     );
     const allowance = Math.max(0, input.newCardsPerDay - Number(count?.n ?? 0));
@@ -192,7 +196,7 @@ export class LearningReviewRepository {
     ];
   }
 
-  private eligibleCards(tx: Transaction, input: Eligibility & Pick<DueCardsInput, 'cursor'>) {
+  private async eligibleCards(tx: Transaction, input: Eligibility & Pick<DueCardsInput, 'cursor'>) {
     const afterCursor = input.cursor
       ? or(
           gt(dueAt, input.cursor.due),
@@ -203,28 +207,35 @@ export class LearningReviewRepository {
         )
       : undefined;
 
-    return tx.orm
-      .select({
-        snapshot: s.material_flashcard_entries,
-        schedule: s.material_card_schedules,
-        due: dueAt
-      })
-      .from(s.material_flashcard_entries)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_flashcard_entries.version_id)
-      )
-      .innerJoin(s.materials, eq(s.materials.id, s.material_versions.material_id))
-      .leftJoin(
-        s.material_card_schedules,
-        eq(s.material_card_schedules.card_id, s.material_flashcard_entries.card_id)
-      )
-      .where(and(...this.eligible(tx, input), afterCursor));
+    return {
+      query: tx.orm
+        .select({
+          snapshot: s.material_flashcard_entries,
+          schedule: s.material_card_schedules,
+          due: dueAt
+        })
+        .from(s.material_flashcard_entries)
+        .innerJoin(
+          s.material_versions,
+          eq(s.material_versions.id, s.material_flashcard_entries.version_id)
+        )
+        .innerJoin(s.materials, eq(s.materials.id, s.material_versions.material_id))
+        .leftJoin(
+          s.material_card_schedules,
+          eq(s.material_card_schedules.card_id, s.material_flashcard_entries.card_id)
+        )
+        .where(and(...(await this.eligible(tx, input)), afterCursor))
+    };
   }
 
-  dueCards(tx: Transaction, input: DueCardsInput & { newCardsPerDay: number }): DueCardsPage {
+  async dueCards(
+    tx: Transaction,
+    input: DueCardsInput & { newCardsPerDay: number }
+  ): Promise<DueCardsPage> {
     return cursorPage(
-      this.eligibleCards(tx, input)
+      await (
+        await this.eligibleCards(tx, input)
+      ).query
         .orderBy(asc(dueAt), asc(s.material_flashcard_entries.card_id))
         .limit(input.limit + 1)
         .all(),
@@ -233,33 +244,37 @@ export class LearningReviewRepository {
     );
   }
 
-  private dueCount(tx: Transaction, input: Eligibility): number {
-    return Number(
-      tx.orm.get<{ n: number }>(sql`SELECT count(*) AS n FROM (${this.eligibleCards(tx, input)})`)
-        ?.n ?? 0
-    );
+  private async dueCount(tx: Transaction, input: Eligibility): Promise<number> {
+    const { query } = await this.eligibleCards(tx, input);
+    const result = await tx.orm.select({ total: count() }).from(query.as('eligible_cards')).get();
+
+    return result?.total ?? 0;
   }
 
-  private lastStudiedAt(tx: Transaction, projectId: ProjectId): bigint | null {
-    const scope = this.quizzes.projectMaterialScope(tx, projectId);
-    const reviewed = tx.orm
-      .select({ at: sql<bigint | null>`max(${s.material_card_reviews.reviewed_at})` })
-      .from(s.material_card_reviews)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_card_reviews.version_id)
-      )
-      .where(scope)
-      .get()?.at;
-    const finished = tx.orm
-      .select({ at: sql<bigint | null>`max(${s.material_quiz_attempts.finished_at})` })
-      .from(s.material_quiz_attempts)
-      .innerJoin(
-        s.material_versions,
-        eq(s.material_versions.id, s.material_quiz_attempts.version_id)
-      )
-      .where(and(scope, eq(s.material_quiz_attempts.status, 'completed')))
-      .get()?.at;
+  private async lastStudiedAt(tx: Transaction, projectId: ProjectId): Promise<bigint | null> {
+    const scope = await this.quizzes.projectMaterialScope(tx, projectId);
+    const reviewed = (
+      await tx.orm
+        .select({ at: sql<bigint | null>`max(${s.material_card_reviews.reviewed_at})` })
+        .from(s.material_card_reviews)
+        .innerJoin(
+          s.material_versions,
+          eq(s.material_versions.id, s.material_card_reviews.version_id)
+        )
+        .where(scope)
+        .get()
+    )?.at;
+    const finished = (
+      await tx.orm
+        .select({ at: sql<bigint | null>`max(${s.material_quiz_attempts.finished_at})` })
+        .from(s.material_quiz_attempts)
+        .innerJoin(
+          s.material_versions,
+          eq(s.material_versions.id, s.material_quiz_attempts.version_id)
+        )
+        .where(and(scope, eq(s.material_quiz_attempts.status, 'completed')))
+        .get()
+    )?.at;
 
     return [reviewed, finished]
       .filter((at) => at != null)
@@ -267,8 +282,8 @@ export class LearningReviewRepository {
       .reduce<bigint | null>((latest, at) => (latest !== null && latest > at ? latest : at), null);
   }
 
-  private retry(tx: Transaction, projectId: ProjectId): StudySummary['retry'] {
-    const latest = tx.orm
+  private async retry(tx: Transaction, projectId: ProjectId): Promise<StudySummary['retry']> {
+    const latest = await tx.orm
       .select({
         id: s.material_quiz_attempts.id,
         materialId: s.materials.id,
@@ -282,7 +297,7 @@ export class LearningReviewRepository {
       .innerJoin(s.materials, eq(s.materials.id, s.material_versions.material_id))
       .where(
         and(
-          this.quizzes.projectMaterialScope(tx, projectId),
+          await this.quizzes.projectMaterialScope(tx, projectId),
           eq(s.material_quiz_attempts.status, 'completed'),
           isNull(s.materials.archived_at)
         )
@@ -292,7 +307,7 @@ export class LearningReviewRepository {
 
     if (!latest) return null;
 
-    const view = this.quizzes.attemptView(tx, latest.id);
+    const view = await this.quizzes.attemptView(tx, latest.id);
     const score = view.status === 'completed' ? view.scoring.score : null;
 
     return score !== null && score < 1
@@ -301,24 +316,31 @@ export class LearningReviewRepository {
   }
 
   /** Cards due today, the latest study activity and the latest quiz worth retrying. */
-  studySummary(tx: Transaction, projectId: ProjectId, newCardsPerDay: number): StudySummary {
+  async studySummary(
+    tx: Transaction,
+    projectId: ProjectId,
+    newCardsPerDay: number
+  ): Promise<StudySummary> {
     const endOfToday = new Date(this.clock.now());
 
     endOfToday.setHours(24, 0, 0, 0);
 
     return {
-      dueToday: this.dueCount(tx, {
+      dueToday: await this.dueCount(tx, {
         projectId,
         newCardsPerDay,
         before: BigInt(Math.floor(endOfToday.getTime() / 1000) - 1)
       }),
-      lastStudiedAt: this.lastStudiedAt(tx, projectId),
-      retry: this.retry(tx, projectId)
+      lastStudiedAt: await this.lastStudiedAt(tx, projectId),
+      retry: await this.retry(tx, projectId)
     };
   }
 
-  private lastAttempt(tx: Transaction, materialId: MaterialId): MaterialProgress['lastAttempt'] {
-    const row = tx.orm
+  private async lastAttempt(
+    tx: Transaction,
+    materialId: MaterialId
+  ): Promise<MaterialProgress['lastAttempt']> {
+    const row = await tx.orm
       .select({ id: s.material_quiz_attempts.id })
       .from(s.material_quiz_attempts)
       .innerJoin(
@@ -336,7 +358,7 @@ export class LearningReviewRepository {
 
     if (!row) return null;
 
-    const attempt = this.quizzes.attemptView(tx, row.id);
+    const attempt = await this.quizzes.attemptView(tx, row.id);
 
     if (attempt.status !== 'completed') return null;
 
@@ -347,12 +369,12 @@ export class LearningReviewRepository {
   }
 
   /** Compact progress of one material's latest published version. */
-  materialProgress(
+  async materialProgress(
     tx: Transaction,
     materialId: MaterialId,
     newCardsPerDay: number
-  ): MaterialProgress {
-    const version = tx.orm
+  ): Promise<MaterialProgress> {
+    const version = await tx.orm
       .select({ id: s.material_versions.id, kind: s.material_versions.kind })
       .from(s.material_versions)
       .where(
@@ -367,7 +389,7 @@ export class LearningReviewRepository {
     if (!version) return { materialId, items: 0, lastAttempt: null, dueCards: 0 };
 
     if (version.kind === 'quiz') {
-      const questions = tx.orm
+      const questions = await tx.orm
         .select({ n: sql<number>`count(*)` })
         .from(s.material_quiz_questions)
         .where(eq(s.material_quiz_questions.version_id, version.id))
@@ -376,12 +398,12 @@ export class LearningReviewRepository {
       return {
         materialId,
         items: Number(questions?.n ?? 0),
-        lastAttempt: this.lastAttempt(tx, materialId),
+        lastAttempt: await this.lastAttempt(tx, materialId),
         dueCards: 0
       };
     }
 
-    const cards = tx.orm
+    const cards = await tx.orm
       .select({ n: sql<number>`count(*)` })
       .from(s.material_flashcard_entries)
       .where(eq(s.material_flashcard_entries.version_id, version.id))
@@ -391,7 +413,7 @@ export class LearningReviewRepository {
       materialId,
       items: Number(cards?.n ?? 0),
       lastAttempt: null,
-      dueCards: this.dueCount(tx, { materialId, newCardsPerDay })
+      dueCards: await this.dueCount(tx, { materialId, newCardsPerDay })
     };
   }
 }

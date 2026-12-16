@@ -32,11 +32,11 @@ async function settle(app: TestApp) {
   return Promise.allSettled(runs.map((run) => control.resultOf(run.id, recordingPostSchema)));
 }
 
-function count(app: TestApp, table: string): number {
+async function count(app: TestApp, table: string): Promise<number> {
   return app
     .get(DatabaseService)
-    .read((tx) =>
-      Number(tx.orm.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`))[0]!.n)
+    .read(async (tx) =>
+      Number((await tx.orm.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)))[0]!.n)
     );
 }
 
@@ -47,11 +47,11 @@ afterEach(async () => {
 describe('RecordingPostWorkflow', () => {
   test('imports the recording as a source and attaches it to the note once', async () => {
     const { app, recordings, notes } = await open();
-    const note = notes.create({ title: 'Lecture' });
-    const recording = recordings.create(note.id);
+    const note = await notes.create({ title: 'Lecture' });
+    const recording = await recordings.create(note.id);
 
-    recordings.append({ id: recording.id, samples: [-32768, 0, 32767] });
-    const post = recordings.postRecording({
+    await recordings.append({ id: recording.id, samples: [-32768, 0, 32767] });
+    const post = await recordings.postRecording({
       note: note.id,
       recording: recording.id,
       name: 'lecture.wav'
@@ -63,32 +63,34 @@ describe('RecordingPostWorkflow', () => {
       sourceId: expect.any(BigInt),
       messageId: expect.any(BigInt)
     });
-    const finished = recordings.recordingPost({ requestId: post.requestId });
+    const finished = await recordings.recordingPost({ requestId: post.requestId });
 
-    expect(app.get(SourcesService).get({ id: finished.sourceId! })).toMatchObject({
+    expect(await app.get(SourcesService).get({ id: finished.sourceId! })).toMatchObject({
       kind: 'audio',
       origin: 'recording'
     });
-    expect(count(app, 'sources')).toBe(1);
-    expect(recordings.list({ limit: 10 }).items).toHaveLength(0);
+    expect(await count(app, 'sources')).toBe(1);
+    expect((await recordings.list({ limit: 10 })).items).toHaveLength(0);
 
     const reopened = await app.reopen();
 
     apps.push(reopened);
     await settle(reopened);
-    expect(count(reopened, 'sources')).toBe(1);
+    expect(await count(reopened, 'sources')).toBe(1);
     const reopenedRecordings = reopened.get(RecordingsService);
 
-    expect(reopenedRecordings.recordingPost({ requestId: post.requestId })).toStrictEqual(finished);
-    const target = reopened.get(NotesService).create({ title: 'Merged' });
-    const copies = reopened
+    expect(await reopenedRecordings.recordingPost({ requestId: post.requestId })).toStrictEqual(
+      finished
+    );
+    const target = await reopened.get(NotesService).create({ title: 'Merged' });
+    const copies = await reopened
       .get(DatabaseService)
       .transaction(['recordings'], (tx) =>
         reopenedRecordings.copyNotes(tx, { noteIds: [note.id], targetNoteId: target.id })
       );
 
     expect(copies).toStrictEqual([{ originalId: recording.id, copiedId: expect.any(BigInt) }]);
-    expect(reopenedRecordings.get(copies[0]!.copiedId)).toMatchObject({
+    expect(await reopenedRecordings.get(copies[0]!.copiedId)).toMatchObject({
       noteId: target.id,
       samples: 3n
     });
@@ -96,7 +98,7 @@ describe('RecordingPostWorkflow', () => {
 
   test('replays a committed audio capture across restart and rejects changed bytes', async () => {
     const { app, notes } = await open();
-    const note = notes.create({ title: 'Recorded evidence' });
+    const note = await notes.create({ title: 'Recorded evidence' });
     const captured = encodeRecordingWav([encodePcm([1, 2, 3])]);
     const input = {
       noteId: note.id,
@@ -106,26 +108,28 @@ describe('RecordingPostWorkflow', () => {
       bytes: captured,
       durationMs: 0
     };
-    const first = app.get(SourcesService).importRecording(input);
+    const first = await app.get(SourcesService).importRecording(input);
     const reopened = await app.reopen();
 
     apps.push(reopened);
     const sources = reopened.get(SourcesService);
     const changed = encodeRecordingWav([encodePcm([1, -2, 3])]);
 
-    expect(sources.importRecording(input)).toStrictEqual(first);
-    expect(() => sources.importRecording({ ...input, bytes: changed })).toThrow(
+    expect(await sources.importRecording(input)).toStrictEqual(first);
+    await expect(sources.importRecording({ ...input, bytes: changed })).rejects.toThrow(
       expect.objectContaining({
         kind: 'invalid_input',
         message: 'recording request differs from its receipt'
       })
     );
-    expect(sources.sourceExport({ id: first.id }).bytes).toStrictEqual(captured);
-    expect(count(reopened, 'sources')).toBe(1);
+    expect((await sources.sourceExport({ id: first.id })).bytes).toStrictEqual(captured);
+    expect(await count(reopened, 'sources')).toBe(1);
     expect(
-      reopened.get(DatabaseService).read((tx) =>
-        tx.orm.get<{ total: bigint }>(sql`SELECT count(*) AS total FROM workflow_events
+      (
+        await reopened.get(DatabaseService).read(async (tx) =>
+          tx.orm.get<{ total: bigint }>(sql`SELECT count(*) AS total FROM workflow_events
           WHERE type = 'SourceProcessingRequested' AND correlation_id = ${input.requestId}`)
+        )
       )?.total
     ).toBe(1n);
   });

@@ -15,6 +15,7 @@ import {
   workflowEvents,
   message_parts
 } from '#core/database/index';
+import { someAsync } from '#core/database/sequence.service';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
 import type { VersionId } from '../../api/ids.ts';
@@ -37,8 +38,8 @@ import {
 export class ReplyStateRepository {
   constructor(private readonly attachments: ReplyAttachmentsRepository) {}
 
-  replyContext(tx: Transaction, requestId: string) {
-    const row = tx.orm
+  async replyContext(tx: Transaction, requestId: string) {
+    const row = await tx.orm
       .select()
       .from(note_reply_requests)
       .where(eq(note_reply_requests.request_id, requestId))
@@ -48,11 +49,15 @@ export class ReplyStateRepository {
 
     const result = parseStored(replySnapshotSchema, row.snapshot);
 
-    const note = tx.orm.select().from(notes).where(eq(notes.id, row.note_id)).get();
+    const note = await tx.orm.select().from(notes).where(eq(notes.id, row.note_id)).get();
 
-    const target = tx.orm.select().from(messages).where(eq(messages.id, result.messageId)).get();
+    const target = await tx.orm
+      .select()
+      .from(messages)
+      .where(eq(messages.id, result.messageId))
+      .get();
 
-    const version = tx.orm
+    const version = await tx.orm
       .select()
       .from(message_versions)
       .where(eq(message_versions.id, row.version_id))
@@ -62,8 +67,8 @@ export class ReplyStateRepository {
   }
 
   /** Rejects stale selections and unavailable evidence before returning an actionable capture. */
-  readReplySnapshot(tx: Transaction, input: ReplySnapshotInput) {
-    const { row, result, note, target, version } = this.replyContext(tx, input.requestId);
+  async readReplySnapshot(tx: Transaction, input: ReplySnapshotInput) {
+    const { row, result, note, target, version } = await this.replyContext(tx, input.requestId);
 
     if (
       !note ||
@@ -73,13 +78,13 @@ export class ReplyStateRepository {
     )
       throw featureErrors.invalidInput('reply request is stale');
 
-    this.attachments.assertReplySources(tx, result);
-    this.attachments.assertSnapshotAttachments(tx, result);
+    await this.attachments.assertReplySources(tx, result);
+    await this.attachments.assertSnapshotAttachments(tx, result);
 
     return result;
   }
 
-  discardPending(
+  async discardPending(
     tx: Transaction,
     message: typeof messages.$inferSelect,
     version: typeof message_versions.$inferSelect,
@@ -88,7 +93,7 @@ export class ReplyStateRepository {
     const completed =
       (version.based_on === null
         ? undefined
-        : tx.orm
+        : await tx.orm
             .select()
             .from(message_versions)
             .where(
@@ -99,37 +104,37 @@ export class ReplyStateRepository {
               )
             )
             .get()) ??
-      tx.orm
+      (await tx.orm
         .select()
         .from(message_versions)
         .where(
           and(eq(message_versions.message_id, message.id), eq(message_versions.status, 'complete'))
         )
         .orderBy(desc(message_versions.number), desc(message_versions.id))
-        .get();
+        .get());
 
     if (completed) {
       if (message.active_version_id === version.id)
-        tx.orm
+        await tx.orm
           .update(messages)
           .set({ active_version_id: completed.id })
           .where(eq(messages.id, message.id))
           .run();
 
-      tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
+      await tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
     } else if (preserveShell) {
-      tx.orm
+      await tx.orm
         .update(messages)
         .set({ active_version_id: null })
         .where(eq(messages.id, message.id))
         .run();
-      tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
-    } else tx.orm.delete(messages).where(eq(messages.id, message.id)).run();
+      await tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
+    } else await tx.orm.delete(messages).where(eq(messages.id, message.id)).run();
   }
 
   /** A conversion retry keeps its request ID but assigns a new generation event. */
-  assertReplyEvent(tx: Transaction, requestId: string, eventId: string): void {
-    const current = tx.orm
+  async assertReplyEvent(tx: Transaction, requestId: string, eventId: string): Promise<void> {
+    const current = await tx.orm
       .select({ id: workflowEvents.eventId })
       .from(workflowEvents)
       .where(
@@ -146,12 +151,12 @@ export class ReplyStateRepository {
       throw featureErrors.cancelled('Reply request has a newer generation event');
   }
 
-  pendingVersions(
+  async pendingVersions(
     tx: Transaction,
     noteId: typeof notes.$inferSelect.id,
     messageId?: typeof messages.$inferSelect.id
   ) {
-    const pending = tx.orm
+    const pending = await tx.orm
       .select({ message: messages, version: message_versions })
       .from(messages)
       .innerJoin(message_versions, eq(message_versions.message_id, messages.id))
@@ -170,8 +175,8 @@ export class ReplyStateRepository {
     return pending;
   }
 
-  sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput) {
-    const snapshot = this.readReplySnapshot(tx, input);
+  async sealReplyAttachments(tx: Transaction, input: ReplySnapshotInput) {
+    const snapshot = await this.readReplySnapshot(tx, input);
 
     if (!snapshot.pendingAttachments?.length) return snapshot;
 
@@ -181,13 +186,13 @@ export class ReplyStateRepository {
     }));
 
     for (const part of snapshot.pendingAttachments) {
-      const state = tx.orm
+      const state = await tx.orm
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, part.sourceId))
         .get();
 
-      const document = this.attachments.attachmentDocument(tx, state, part.sourceId);
+      const document = await this.attachments.attachmentDocument(tx, state, part.sourceId);
 
       const message = messages.find((item) => item.messageId === part.messageId);
 
@@ -211,7 +216,7 @@ export class ReplyStateRepository {
     }
 
     for (const message of messages) {
-      const order = tx.orm
+      const order = await tx.orm
         .select()
         .from(message_parts)
         .where(eq(message_parts.message_id, message.messageId))
@@ -229,23 +234,23 @@ export class ReplyStateRepository {
 
     const sealed = { ...rest, messages };
 
-    tx.orm
+    await tx.orm
       .update(note_reply_requests)
       .set({ snapshot: stringify(sealed) })
       .where(eq(note_reply_requests.request_id, input.requestId))
       .run();
 
-    this.attachments.retainReplySources(tx, sealed);
+    await this.attachments.retainReplySources(tx, sealed);
 
     return sealed;
   }
 
-  replyAttachmentWaitKeys(tx: Transaction, input: ReplySnapshotInput) {
-    const snapshot = this.readReplySnapshot(tx, input);
+  async replyAttachmentWaitKeys(tx: Transaction, input: ReplySnapshotInput) {
+    const snapshot = await this.readReplySnapshot(tx, input);
 
     const pending = snapshot.pendingAttachments ?? [];
-    const waiting = pending.some((part) => {
-      const state = tx.orm
+    const waiting = await someAsync(pending, async (part) => {
+      const state = await tx.orm
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, part.sourceId))
@@ -265,16 +270,18 @@ export class ReplyStateRepository {
     ];
   }
 
-  versionForTarget(tx: Transaction, input: ReplyVersionInput) {
-    return tx.orm
-      .select({ version: message_versions })
-      .from(message_versions)
-      .innerJoin(messages, eq(messages.id, message_versions.message_id))
-      .where(replyTargetPredicate(input))
-      .get()?.version;
+  async versionForTarget(tx: Transaction, input: ReplyVersionInput) {
+    return (
+      await tx.orm
+        .select({ version: message_versions })
+        .from(message_versions)
+        .innerJoin(messages, eq(messages.id, message_versions.message_id))
+        .where(replyTargetPredicate(input))
+        .get()
+    )?.version;
   }
 
-  requestForVersion(tx: Transaction, versionId: VersionId) {
+  async requestForVersion(tx: Transaction, versionId: VersionId) {
     return tx.orm
       .select()
       .from(note_reply_requests)
@@ -282,7 +289,7 @@ export class ReplyStateRepository {
       .get();
   }
 
-  requestById(tx: Transaction, requestId: string) {
+  async requestById(tx: Transaction, requestId: string) {
     return tx.orm
       .select()
       .from(note_reply_requests)
@@ -290,17 +297,21 @@ export class ReplyStateRepository {
       .get();
   }
 
-  setConversionStatus(tx: Transaction, versionId: VersionId, status: 'pending' | 'failed') {
-    tx.orm.update(message_versions).set({ status }).where(eq(message_versions.id, versionId)).run();
+  async setConversionStatus(tx: Transaction, versionId: VersionId, status: 'pending' | 'failed') {
+    await tx.orm
+      .update(message_versions)
+      .set({ status })
+      .where(eq(message_versions.id, versionId))
+      .run();
   }
 
-  retainQuestionAnswer(
+  async retainQuestionAnswer(
     tx: Transaction,
     versionId: VersionId,
     answer: ReplyRequest,
     guard: boolean
   ) {
-    tx.orm
+    await tx.orm
       .insert(note_question_answers)
       .values({
         version_id: versionId,
@@ -313,7 +324,7 @@ export class ReplyStateRepository {
       .run();
   }
 
-  answerForVersion(tx: Transaction, versionId: VersionId) {
+  async answerForVersion(tx: Transaction, versionId: VersionId) {
     return tx.orm
       .select()
       .from(note_question_answers)
@@ -321,7 +332,7 @@ export class ReplyStateRepository {
       .get();
   }
 
-  answerForRequest(tx: Transaction, requestId: string) {
+  async answerForRequest(tx: Transaction, requestId: string) {
     return tx.orm
       .select()
       .from(note_question_answers)
@@ -329,8 +340,8 @@ export class ReplyStateRepository {
       .get();
   }
 
-  retainedConversion(tx: Transaction, input: ConvertMessageInput) {
-    const versions = tx.orm
+  async retainedConversion(tx: Transaction, input: ConvertMessageInput) {
+    const versions = await tx.orm
       .select({ status: message_versions.status, snapshot: note_reply_requests.snapshot })
       .from(message_versions)
       .innerJoin(note_reply_requests, eq(note_reply_requests.version_id, message_versions.id))

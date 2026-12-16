@@ -53,17 +53,17 @@ test('retires older history bodies and deletes a Page with a matching preview to
   await module.init();
   const pages = module.get(PagesService);
   const retirement = module.get(PageRetirementService);
-  const page = pages.create(standalone('History'));
+  const page = await pages.create(standalone('History'));
 
   clock.adjust(10);
-  pages.save({
+  await pages.save({
     pageId: page.id,
     expectedVersionId: page.version!.id,
     key: crypto.randomUUID(),
     document: document([paragraph('alpha second')])
   });
 
-  const preview = retirement.previewHistory({ pageId: page.id, keepLatest: 1 });
+  const preview = await retirement.previewHistory({ pageId: page.id, keepLatest: 1 });
 
   expect(preview.versionIds).toStrictEqual([page.version!.id]);
   await expect(
@@ -73,8 +73,10 @@ test('retires older history bodies and deletes a Page with a matching preview to
     await retirement.retireHistory({ pageId: page.id, keepLatest: 1, token: preview.token })
   ).toMatchObject({ versionIds: [page.version!.id] });
 
-  const deletion = retirement.previewDeletion({ id: page.id });
+  const deletion = await retirement.previewDeletion({ id: page.id });
 
   await retirement.delete({ pageId: page.id, token: deletion.token });
-  expect(() => pages.get({ id: page.id })).toThrow(expect.objectContaining({ kind: 'not_found' }));
+  await expect(pages.get({ id: page.id })).rejects.toThrow(
+    expect.objectContaining({ kind: 'not_found' })
+  );
 });

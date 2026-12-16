@@ -50,7 +50,7 @@ export class AssistantToolInterceptor implements NestInterceptor {
 
     if (key === null) return run();
 
-    const intent = this.assistant.retainAssistantTool({ ...key, input });
+    const intent = await this.assistant.retainAssistantTool({ ...key, input });
 
     if (sortedJson(intent.input) !== sortedJson(input))
       throw featureErrors.invalidInput(

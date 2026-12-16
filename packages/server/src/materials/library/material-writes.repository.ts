@@ -33,19 +33,19 @@ export class MaterialWritesRepository {
     private readonly clock: Clock
   ) {}
 
-  assertProject(tx: Transaction, id: ProjectId) {
-    materialResource.of(tx.orm.select().from(s.projects).where(eq(s.projects.id, id)).get());
+  async assertProject(tx: Transaction, id: ProjectId) {
+    materialResource.of(await tx.orm.select().from(s.projects).where(eq(s.projects.id, id)).get());
   }
 
-  assertNote(tx: Transaction, id: NoteId) {
-    materialResource.of(tx.orm.select().from(s.notes).where(eq(s.notes.id, id)).get());
+  async assertNote(tx: Transaction, id: NoteId) {
+    materialResource.of(await tx.orm.select().from(s.notes).where(eq(s.notes.id, id)).get());
   }
 
-  assertMembership(tx: Transaction, projectId: ProjectId, materialId: MaterialId) {
-    this.assertProject(tx, projectId);
+  async assertMembership(tx: Transaction, projectId: ProjectId, materialId: MaterialId) {
+    await this.assertProject(tx, projectId);
 
     if (
-      !tx.orm
+      !(await tx.orm
         .select()
         .from(s.project_materials)
         .where(
@@ -54,12 +54,12 @@ export class MaterialWritesRepository {
             eq(s.project_materials.material_id, materialId)
           )
         )
-        .get()
+        .get())
     )
       throw featureErrors.invalidInput('Material is outside the collection scope');
   }
 
-  private insertLinks(
+  private async insertLinks(
     tx: Transaction,
     version: typeof s.material_versions.$inferSelect,
     links: { inputs?: readonly ContentInput[]; parents?: readonly MaterialVersionId[] }
@@ -70,7 +70,7 @@ export class MaterialWritesRepository {
       throw featureErrors.invalidInput('Duplicate version ancestry');
 
     for (const id of parents) {
-      const parent = this.reads.versionRow(tx, id);
+      const parent = await this.reads.versionRow(tx, id);
 
       if (
         parent.id === version.id ||
@@ -81,32 +81,32 @@ export class MaterialWritesRepository {
           'Ancestry requires a published version of the same learning artifact'
         );
 
-      tx.orm
+      await tx.orm
         .insert(s.material_version_parents)
         .values({ version_id: version.id, parent_version_id: id, material_id: version.material_id })
         .run();
     }
 
-    this.exact.insertInputs(tx, { kind: 'version', id: version.id }, links.inputs ?? []);
+    await this.exact.insertInputs(tx, { kind: 'version', id: version.id }, links.inputs ?? []);
   }
 
-  private insertVersion(
+  private async insertVersion(
     tx: Transaction,
     materialId: MaterialId,
     input: z.output<typeof createMaterialVersionInputSchema>
   ) {
-    const material = this.reads.materialRow(tx, materialId);
+    const material = await this.reads.materialRow(tx, materialId);
 
     if (material.kind !== input.content.kind)
       throw featureErrors.invalidInput('Version kind must match material');
 
-    const last = tx.orm
+    const last = await tx.orm
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.material_id, materialId))
       .orderBy(desc(s.material_versions.number))
       .get();
-    const version = tx.orm
+    const version = await tx.orm
       .insert(s.material_versions)
       .values({
         material_id: materialId,
@@ -121,13 +121,13 @@ export class MaterialWritesRepository {
       .returning()
       .get();
 
-    this.insertLinks(tx, version, input);
+    await this.insertLinks(tx, version, input);
 
-    this.content.insertContent(tx, version, input.content);
+    await this.content.insertContent(tx, version, input.content);
 
-    if (input.publish !== false) this.publish(tx, version.id);
+    if (input.publish !== false) await this.publish(tx, version.id);
 
-    tx.orm
+    await tx.orm
       .update(s.materials)
       .set({ updated_at: this.clock.unixSeconds() })
       .where(eq(s.materials.id, materialId))
@@ -136,47 +136,47 @@ export class MaterialWritesRepository {
     return version.id;
   }
 
-  publish(tx: Transaction, id: MaterialVersionId) {
-    const version = this.reads.versionRow(tx, id, true);
+  async publish(tx: Transaction, id: MaterialVersionId) {
+    const version = await this.reads.versionRow(tx, id, true);
 
     if (version.status !== 'draft')
       throw featureErrors.invalidInput('Published versions are immutable');
 
     // Decode the canonical content again so a draft cannot publish a stale projection.
-    this.reads.readVersion(tx, id);
+    await this.reads.readVersion(tx, id);
 
     // Recheck ownership and archive state at publication even for an older draft.
-    const parents = tx.orm
+    const parents = await tx.orm
       .select()
       .from(s.material_version_parents)
       .where(eq(s.material_version_parents.version_id, id))
       .all();
 
     for (const targetId of parents.map((p) => p.parent_version_id)) {
-      const target = this.reads.versionRow(tx, targetId);
+      const target = await this.reads.versionRow(tx, targetId);
 
-      this.reads.materialRow(tx, target.material_id);
+      await this.reads.materialRow(tx, target.material_id);
     }
 
-    tx.orm
+    await tx.orm
       .update(s.material_versions)
       .set({ status: 'published', published_at: this.clock.unixSeconds() })
       .where(eq(s.material_versions.id, id))
       .run();
-    tx.orm
+    await tx.orm
       .update(s.materials)
       .set({ updated_at: this.clock.unixSeconds() })
       .where(eq(s.materials.id, version.material_id))
       .run();
   }
 
-  private attachMaterial(tx: Transaction, noteId: NoteId, materialId: MaterialId) {
-    this.reads.materialRow(tx, materialId, true);
+  private async attachMaterial(tx: Transaction, noteId: NoteId, materialId: MaterialId) {
+    await this.reads.materialRow(tx, materialId, true);
 
-    this.assertNote(tx, noteId);
+    await this.assertNote(tx, noteId);
 
     if (
-      tx.orm
+      await tx.orm
         .select()
         .from(s.note_materials)
         .where(
@@ -186,14 +186,14 @@ export class MaterialWritesRepository {
     )
       return;
 
-    const last = tx.orm
+    const last = await tx.orm
       .select()
       .from(s.note_materials)
       .where(eq(s.note_materials.note_id, noteId))
       .orderBy(desc(s.note_materials.position))
       .get();
 
-    tx.orm
+    await tx.orm
       .insert(s.note_materials)
       .values({
         note_id: noteId,
@@ -203,16 +203,16 @@ export class MaterialWritesRepository {
       .run();
   }
 
-  private insertMaterial(
+  private async insertMaterial(
     tx: Transaction,
     input: z.output<typeof createMaterialInputSchema>
-  ): MaterialDetailDto {
-    if (input.projectId !== undefined) this.assertProject(tx, input.projectId);
+  ): Promise<MaterialDetailDto> {
+    if (input.projectId !== undefined) await this.assertProject(tx, input.projectId);
 
-    if (input.noteId !== undefined) this.assertNote(tx, input.noteId);
+    if (input.noteId !== undefined) await this.assertNote(tx, input.noteId);
 
     const timestamp = this.clock.unixSeconds();
-    const row = tx.orm
+    const row = await tx.orm
       .insert(s.materials)
       .values({
         kind: input.content.kind,
@@ -224,55 +224,57 @@ export class MaterialWritesRepository {
       .get();
 
     if (input.projectId !== undefined)
-      tx.orm
+      await tx.orm
         .insert(s.project_materials)
         .values({ project_id: input.projectId, material_id: row.id })
         .run();
 
-    this.insertVersion(tx, row.id, input);
+    await this.insertVersion(tx, row.id, input);
 
-    if (input.noteId !== undefined) this.attachMaterial(tx, input.noteId, row.id);
+    if (input.noteId !== undefined) await this.attachMaterial(tx, input.noteId, row.id);
 
-    return materialResource.of(this.reads.readMaterial(tx, row.id));
+    return materialResource.of(await this.reads.readMaterial(tx, row.id));
   }
 
-  createMaterial(tx: Transaction, input: z.output<typeof createMaterialInputSchema>) {
-    return materialIntegrity(() => this.insertMaterial(tx, createMaterialInputSchema.parse(input)));
+  async createMaterial(tx: Transaction, input: z.output<typeof createMaterialInputSchema>) {
+    return materialIntegrity(async () =>
+      this.insertMaterial(tx, createMaterialInputSchema.parse(input))
+    );
   }
 
-  setArchived(tx: Transaction, id: MaterialId, archived: boolean) {
-    return materialIntegrity(() => {
-      this.reads.materialRow(tx, id);
+  async setArchived(tx: Transaction, id: MaterialId, archived: boolean) {
+    return materialIntegrity(async () => {
+      await this.reads.materialRow(tx, id);
       const timestamp = this.clock.unixSeconds();
 
-      tx.orm
+      await tx.orm
         .update(s.materials)
         .set({ archived_at: archived ? timestamp : null, updated_at: timestamp })
         .where(eq(s.materials.id, id))
         .run();
 
-      return materialResource.of(this.reads.readMaterial(tx, id));
+      return materialResource.of(await this.reads.readMaterial(tx, id));
     });
   }
 
-  createVersion(tx: Transaction, value: CreateMaterialVersionInput) {
-    return materialIntegrity(() =>
+  async createVersion(tx: Transaction, value: CreateMaterialVersionInput) {
+    return materialIntegrity(async () =>
       materialResource.of(
-        this.reads.readVersion(tx, this.insertVersion(tx, value.materialId, value))
+        await this.reads.readVersion(tx, await this.insertVersion(tx, value.materialId, value))
       )
     );
   }
 
-  publishVersion(tx: Transaction, value: { id: MaterialVersionId }) {
-    return materialIntegrity(() => {
-      this.publish(tx, value.id);
+  async publishVersion(tx: Transaction, value: { id: MaterialVersionId }) {
+    return materialIntegrity(async () => {
+      await this.publish(tx, value.id);
 
-      return materialResource.of(this.reads.readVersion(tx, value.id));
+      return materialResource.of(await this.reads.readVersion(tx, value.id));
     });
   }
 
-  attach(tx: Transaction, value: AttachMaterialInput) {
-    materialIntegrity(() => this.attachMaterial(tx, value.noteId, value.materialId));
+  async attach(tx: Transaction, value: AttachMaterialInput) {
+    await materialIntegrity(async () => this.attachMaterial(tx, value.noteId, value.materialId));
 
     return value;
   }

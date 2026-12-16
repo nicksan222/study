@@ -35,14 +35,14 @@ export class NoteReplyGenerationService {
     snapshot: ReplySnapshot,
     mode: NoteMode,
     options: AgentRunOptions,
-    verify: () => void
+    verify: () => Promise<void>
   ): Promise<PublishReplyInput> {
     const { requestId } = snapshot;
     const generation = snapshot.generation;
     const prefs = snapshot.context?.preferences;
     const preferences: RunPreferences = {
       ...prefs,
-      detail: prefs?.detail ?? this.settings.workspacePreferences().defaultAiDetail
+      detail: prefs?.detail ?? (await this.settings.workspacePreferences()).defaultAiDetail
     };
     const language =
       preferences.language === undefined ? undefined : replyLanguages[preferences.language];
@@ -50,8 +50,8 @@ export class NoteReplyGenerationService {
 
     if (generation?.conversion) {
       const text = await this.convert(snapshot, generation.conversion, {
-        generate: (agent, input) => {
-          verify();
+        generate: async (agent, input) => {
+          await verify();
 
           return this.agents.run(agent, input, run);
         }
@@ -63,22 +63,26 @@ export class NoteReplyGenerationService {
     if (mode === NoteMode.Assistant) {
       const memory = await this.assistant.prepareContext(snapshot, options.signal);
 
-      verify();
+      await verify();
       const text = await this.assistant.reply(snapshot, memory, run);
 
       return { requestId, text, citations: [] };
     }
 
-    return this.generateWithEvidence(snapshot, preferences, run);
+    return this.generateWithEvidence(snapshot, preferences, run, verify);
   }
 
   private async generateWithEvidence(
     snapshot: ReplySnapshot,
     preferences: RunPreferences,
-    run: AgentRunOptions
+    run: AgentRunOptions,
+    verify: () => Promise<void>
   ): Promise<PublishReplyInput> {
     const { requestId, generation } = snapshot;
-    const evidence = this.captureEvidence(snapshot);
+    const evidence = await this.captureEvidence(snapshot);
+
+    await verify();
+
     const messages = snapshot.messages.map(({ role, text }) => ({ role, content: text }));
     const agentOptions = { ...run, searchSources: evidence.search, maxSteps: 5 };
     const origin = generation?.origin;
@@ -119,7 +123,7 @@ export class NoteReplyGenerationService {
     return { requestId, text, citations };
   }
 
-  private captureEvidence(snapshot: ReplySnapshot) {
+  private async captureEvidence(snapshot: ReplySnapshot) {
     const evidence = createEvidenceCatalog<Reference>([]);
 
     for (const input of snapshot.context?.inputs ?? [])
@@ -138,7 +142,7 @@ export class NoteReplyGenerationService {
 
     for (const part of snapshot.messages.flatMap(({ attachments }) => attachments)) {
       const { sourceId, sourceName, revision, snapshotId } = part;
-      const { document } = this.sources.extraction({ sourceId, revision, snapshotId });
+      const { document } = await this.sources.extraction({ sourceId, revision, snapshotId });
 
       evidence.addDocument({
         key: `${sourceId}:${revision}:${snapshotId}`,
@@ -197,11 +201,11 @@ export class NoteReplyGenerationService {
 
   private async convertPdf(attachment: Attachment, strategyId: string, context: ConversionContext) {
     const { sourceId, revision, snapshotId } = attachment;
-    const original = this.sources.exportRevision({ sourceId, revision });
+    const original = await this.sources.exportRevision({ sourceId, revision });
 
     if (original.mime !== 'application/pdf') return undefined;
 
-    const { document } = this.sources.extraction({ sourceId, revision, snapshotId });
+    const { document } = await this.sources.extraction({ sourceId, revision, snapshotId });
 
     return documentText(
       document.meta.provider === strategyId

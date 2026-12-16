@@ -1,4 +1,5 @@
 import { CryptoHasher } from 'bun';
+import { QueryPromise } from 'drizzle-orm';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
@@ -401,14 +402,21 @@ function isQueryResult(value: object): boolean {
   return Object.values(value).every((member) => typeof member !== 'function');
 }
 
-function guardTransaction<T extends object>(
+export function guardTransaction<T extends object>(
   value: T,
   active: () => boolean,
-  message = 'transaction scope has ended'
+  message = 'transaction scope has ended',
+  track?: (operation: Promise<unknown>) => void
 ): T {
   const wrapped = new WeakMap<object, object>();
   const guard = (item: unknown, queryNamespace = false): unknown => {
     if ((typeof item !== 'object' || item === null) && typeof item !== 'function') return item;
+
+    if (item instanceof Promise) {
+      track?.(item);
+
+      return item;
+    }
 
     if (!queryNamespace && isQueryResult(item)) return item;
 
@@ -428,6 +436,15 @@ function guardTransaction<T extends object>(
         if (typeof member === 'function')
           return (...args: unknown[]) => {
             if (!active()) throw new Error(message);
+
+            if (key === 'then' && track && member === QueryPromise.prototype.then) {
+              // Track the statement before attaching the await resolver or other continuation.
+              const statement = (target as QueryPromise<unknown>).execute();
+
+              track(statement);
+
+              return Reflect.apply(statement.then, statement, args);
+            }
 
             return guard(Reflect.apply(member, target, args));
           };

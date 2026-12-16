@@ -6,10 +6,10 @@ import { SettingsService } from '../../settings/settings.service.ts';
 test('daily allowance limits new cards and review schedules persist', async () => {
   const { app, learning, materials, projects } = await openLearningApp();
   const settings = app.get(SettingsService);
-  const project = projects.create({ name: 'P' });
+  const project = await projects.create({ name: 'P' });
 
-  settings.saveReviewSettings({ newCardsPerDay: 1 });
-  const material = materials.create({
+  await settings.saveReviewSettings({ newCardsPerDay: 1 });
+  const material = await materials.create({
     title: 'Deck',
     projectId: project.id,
     publish: true,
@@ -22,37 +22,39 @@ test('daily allowance limits new cards and review schedules persist', async () =
     }
   });
   const version = material.version;
-  const due = () => learning.dueCards({ projectId: project.id, limit: 10 }).items.length;
-  const dueCards = () => learning.materialProgress({ materialIds: [material.id] })[0]?.dueCards;
-  const page = learning.dueCards({ projectId: project.id, limit: 10 });
+  const due = async () =>
+    (await learning.dueCards({ projectId: project.id, limit: 10 })).items.length;
+  const dueCards = async () =>
+    (await learning.materialProgress({ materialIds: [material.id] }))[0]?.dueCards;
+  const page = await learning.dueCards({ projectId: project.id, limit: 10 });
 
   expect(page.items).toHaveLength(1);
-  expect(learning.studySummary({ projectId: project.id })).toStrictEqual({
+  expect(await learning.studySummary({ projectId: project.id })).toStrictEqual({
     dueToday: 1,
     lastStudiedAt: null,
     retry: null
   });
-  settings.saveReviewSettings({ newCardsPerDay: 2 });
-  expect(due()).toBe(2);
-  expect(dueCards()).toBe(2);
-  materials.archive({ id: material.id });
-  expect(dueCards()).toBe(0);
-  materials.unarchive({ id: material.id });
-  settings.saveReviewSettings({ newCardsPerDay: 1 });
-  expect(learning.materialProgress({ materialIds: [material.id] })).toStrictEqual([
+  await settings.saveReviewSettings({ newCardsPerDay: 2 });
+  expect(await due()).toBe(2);
+  expect(await dueCards()).toBe(2);
+  await materials.archive({ id: material.id });
+  expect(await dueCards()).toBe(0);
+  await materials.unarchive({ id: material.id });
+  await settings.saveReviewSettings({ newCardsPerDay: 1 });
+  expect(await learning.materialProgress({ materialIds: [material.id] })).toStrictEqual([
     { materialId: material.id, items: 2, lastAttempt: null, dueCards: 1 }
   ]);
   const cardId = page.items[0]!.snapshot.card_id;
 
-  expect(learning.reviewCard({ versionId: version.id, cardId, rating: 'good' }).schedule.reps).toBe(
-    1n
-  );
-  expect(learning.reviewHistory({ versionId: version.id, cardId, limit: 10 }).items).toHaveLength(
-    1
-  );
-  expect(due()).toBe(0);
-  expect(dueCards()).toBe(0);
-  const studied = learning.studySummary({ projectId: project.id });
+  expect(
+    (await learning.reviewCard({ versionId: version.id, cardId, rating: 'good' })).schedule.reps
+  ).toBe(1n);
+  expect(
+    (await learning.reviewHistory({ versionId: version.id, cardId, limit: 10 })).items
+  ).toHaveLength(1);
+  expect(await due()).toBe(0);
+  expect(await dueCards()).toBe(0);
+  const studied = await learning.studySummary({ projectId: project.id });
 
   expect(studied.dueToday).toBe(0);
   expect(studied.lastStudiedAt).not.toBeNull();

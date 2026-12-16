@@ -21,13 +21,13 @@ test('reports reconciled usage by provider and excludes rounds outside the reque
     const usage = module.get(UsageService);
     const round = { runId: 'run', agent: 'review', model: 'model', provider: 'chatgpt' };
 
-    usage.record({ ...round, usage: { inputTokens: 100 } });
+    await usage.record({ ...round, usage: { inputTokens: 100 } });
     time = 2 * 86_400_000;
-    usage.record({ ...round, usage: { inputTokens: 3, cachedInputTokens: 10 } });
-    usage.record({ ...round, usage: { outputTokens: 8, reasoningTokens: 2 } });
-    usage.record({ ...round, provider: 'other', usage: { inputTokens: 9 } });
+    await usage.record({ ...round, usage: { inputTokens: 3, cachedInputTokens: 10 } });
+    await usage.record({ ...round, usage: { outputTokens: 8, reasoningTokens: 2 } });
+    await usage.record({ ...round, provider: 'other', usage: { inputTokens: 9 } });
 
-    const report = usage.report({ days: 1, provider: 'chatgpt' });
+    const report = await usage.report({ days: 1, provider: 'chatgpt' });
 
     expect(report.generatedAt).toBe(time);
     expect(report.totals).toMatchObject({
@@ -41,7 +41,7 @@ test('reports reconciled usage by provider and excludes rounds outside the reque
     });
     expect(report.providers).toEqual(['chatgpt', 'other']);
     expect(report.models).toEqual([expect.objectContaining({ key: 'model', provider: 'chatgpt' })]);
-    expect(() => usage.report({ days: 0 })).toThrow('Usage window');
+    await expect(usage.report({ days: 0 })).rejects.toThrow('Usage window');
   } finally {
     await module.close();
   }

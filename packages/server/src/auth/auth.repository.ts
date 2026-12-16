@@ -32,77 +32,78 @@ const accountSchema = z.object({
 /** Private credential rows; they never leave the process and never enter a backup. */
 @Injectable()
 export class AuthRepository {
-  account(tx: Transaction): ChatGptAccount | undefined {
-    const value = this.value(tx, accountScope, accountKey);
+  async account(tx: Transaction): Promise<ChatGptAccount | undefined> {
+    const value = await this.value(tx, accountScope, accountKey);
 
     return value === undefined ? undefined : accountSchema.parse(value);
   }
 
-  saveAccount(tx: Transaction, account: ChatGptAccount): void {
-    this.put(tx, accountScope, accountKey, accountSchema.parse(account));
+  async saveAccount(tx: Transaction, account: ChatGptAccount): Promise<void> {
+    await this.put(tx, accountScope, accountKey, accountSchema.parse(account));
   }
 
-  deleteAccount(tx: Transaction): void {
-    tx.orm
+  async deleteAccount(tx: Transaction): Promise<void> {
+    await tx.orm
       .delete(preferences)
       .where(and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey)))
       .run();
   }
 
   /** The stable identity OpenAI sees for this installation, created on first use. */
-  ensureHostId(tx: Transaction): string {
-    const saved = this.value(tx, accountScope, hostIdKey);
+  async ensureHostId(tx: Transaction): Promise<string> {
+    const saved = await this.value(tx, accountScope, hostIdKey);
 
     if (saved !== undefined) return z.string().parse(saved);
 
     const hostId = `urn:uuid:${crypto.randomUUID()}`;
 
-    this.put(tx, accountScope, hostIdKey, hostId);
+    await this.put(tx, accountScope, hostIdKey, hostId);
 
     return hostId;
   }
 
-  apiKeys(tx: Transaction): Record<string, string> {
+  async apiKeys(tx: Transaction): Promise<Record<string, string>> {
+    const rows = await tx.orm
+      .select()
+      .from(preferences)
+      .where(eq(preferences.scope, providerScope))
+      .all();
+
     return Object.fromEntries(
-      tx.orm
-        .select()
-        .from(preferences)
-        .where(eq(preferences.scope, providerScope))
-        .all()
-        .map((row) => [row.key, z.string().parse(JSON.parse(row.value))])
+      rows.map((row) => [row.key, z.string().parse(JSON.parse(row.value))])
     );
   }
 
   /** A null key removes the provider's key. */
-  saveApiKey(tx: Transaction, provider: string, apiKey: string | null): void {
+  async saveApiKey(tx: Transaction, provider: string, apiKey: string | null): Promise<void> {
     if (apiKey === null)
-      tx.orm
+      await tx.orm
         .delete(preferences)
         .where(and(eq(preferences.scope, providerScope), eq(preferences.key, provider)))
         .run();
-    else this.put(tx, providerScope, provider, apiKey);
+    else await this.put(tx, providerScope, provider, apiKey);
   }
 
-  hasCredentials(tx: Transaction): boolean {
-    return (
-      tx.orm
-        .select({ key: preferences.key })
-        .from(preferences)
-        .where(inArray(preferences.scope, [accountScope, providerScope]))
-        .limit(1)
-        .get() !== undefined
-    );
+  async hasCredentials(tx: Transaction): Promise<boolean> {
+    const row = await tx.orm
+      .select({ key: preferences.key })
+      .from(preferences)
+      .where(inArray(preferences.scope, [accountScope, providerScope]))
+      .limit(1)
+      .get();
+
+    return row !== undefined;
   }
 
-  deleteCredentials(tx: Transaction): void {
-    tx.orm
+  async deleteCredentials(tx: Transaction): Promise<void> {
+    await tx.orm
       .delete(preferences)
       .where(inArray(preferences.scope, [accountScope, providerScope]))
       .run();
   }
 
-  private value(tx: Transaction, scope: string, key: string): unknown {
-    const row = tx.orm
+  private async value(tx: Transaction, scope: string, key: string): Promise<unknown> {
+    const row = await tx.orm
       .select({ value: preferences.value })
       .from(preferences)
       .where(and(eq(preferences.scope, scope), eq(preferences.key, key)))
@@ -111,10 +112,10 @@ export class AuthRepository {
     return row === undefined ? undefined : JSON.parse(row.value);
   }
 
-  private put(tx: Transaction, scope: string, key: string, value: unknown): void {
+  private async put(tx: Transaction, scope: string, key: string, value: unknown): Promise<void> {
     const encoded = JSON.stringify(value);
 
-    tx.orm
+    await tx.orm
       .insert(preferences)
       .values({ scope, key, value: encoded })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value: encoded } })

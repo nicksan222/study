@@ -79,8 +79,8 @@ function execution(row: ExecutionRow): Execution {
 /** Workflow runs read as public executions; every method runs inside the caller's transaction. */
 @Injectable()
 export class WorkflowsRepository {
-  execution(tx: Transaction, id: ExecutionId): Execution {
-    const row = tx.orm
+  async execution(tx: Transaction, id: ExecutionId): Promise<Execution> {
+    const row = await tx.orm
       .select(columns)
       .from(workflow_instances)
       .where(eq(workflow_instances.id, executionIdSchema.parse(id)))
@@ -92,23 +92,24 @@ export class WorkflowsRepository {
   }
 
   /** Newest first, filtered before the limit applies. */
-  executions(tx: Transaction, input: ExecutionsInput): Execution[] {
+  async executions(tx: Transaction, input: ExecutionsInput): Promise<Execution[]> {
     const { workflows, correlationId, eventId, before, limit } = input;
 
-    return tx.orm
-      .select(columns)
-      .from(workflow_instances)
-      .where(
-        and(
-          workflows === undefined ? undefined : inArray(workflow_instances.workflow, workflows),
-          correlationId === undefined ? undefined : eq(correlationOf, correlationId),
-          eventId === undefined ? undefined : eq(eventOf, eventId),
-          executionsBefore(before)
+    return (
+      await tx.orm
+        .select(columns)
+        .from(workflow_instances)
+        .where(
+          and(
+            workflows === undefined ? undefined : inArray(workflow_instances.workflow, workflows),
+            correlationId === undefined ? undefined : eq(correlationOf, correlationId),
+            eventId === undefined ? undefined : eq(eventOf, eventId),
+            executionsBefore(before)
+          )
         )
-      )
-      .orderBy(...executionOrder)
-      .limit(limit)
-      .all()
-      .map(execution);
+        .orderBy(...executionOrder)
+        .limit(limit)
+        .all()
+    ).map(execution);
   }
 }

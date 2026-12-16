@@ -37,12 +37,16 @@ test('resumes an interrupted candidate and publishes exactly one version and eve
   const result = await control.result(runs[0]!.id);
 
   const materials = resumed.get(MaterialsService);
-  const version = materials.version({ id: generation(materials, request).resultVersionId! });
+  const version = await materials.version({
+    id: (await generation(materials, request)).resultVersionId!
+  });
 
   expect(result).toBe(String(version.id));
-  expect(materials.versions({ materialId: version.material_id, limit: 10 }).items).toHaveLength(1);
   expect(
-    resumed.get(DatabaseService).read((tx) =>
+    (await materials.versions({ materialId: version.material_id, limit: 10 })).items
+  ).toHaveLength(1);
+  expect(
+    await resumed.get(DatabaseService).read(async (tx) =>
       tx.orm.all(sql`SELECT event_id FROM workflow_events
       WHERE type = 'MaterialPublished' AND correlation_id = ${request.id}`)
     )
@@ -69,9 +73,9 @@ test('stops without publishing when the request is cancelled mid-run', async () 
   const stale = { instanceId: run!.id, step: 'publish', attempt: 1 };
   const cancelled = expect.objectContaining({ kind: 'cancelled' });
 
-  expect(() => materials.publishMaterialGeneration(publication, stale)).toThrow(cancelled);
+  await expect(materials.publishMaterialGeneration(publication, stale)).rejects.toThrow(cancelled);
 
-  const progress = app.get(WorkflowsService).agentProgress({ correlationId: request.id });
+  const progress = await app.get(WorkflowsService).agentProgress({ correlationId: request.id });
   const root = progress.find((run) => run.trace?.purpose === 'material');
 
   expect(root).toMatchObject({ status: 'running', trace: { parentRunId: null } });
@@ -99,11 +103,13 @@ test('stops without publishing when the request is cancelled mid-run', async () 
   await materials.cancelMaterialGeneration({ requestId: request.id });
   const interrupted = { instanceId: run!.id, step: 'candidate-0', attempt: 1 };
 
-  expect(() => materials.publishMaterialGeneration(publication, interrupted)).toThrow(cancelled);
+  await expect(materials.publishMaterialGeneration(publication, interrupted)).rejects.toThrow(
+    cancelled
+  );
   candidate.release();
   await settling;
 
-  expect(generation(materials, request)).toMatchObject({
+  expect(await generation(materials, request)).toMatchObject({
     cancelled: true,
     resultVersionId: null
   });
@@ -117,7 +123,7 @@ test('records a failed step and publishes after a retry', async () => {
   expectCandidate(opened, { kind: 'flashcards', cards: [{ front: 'Uncited', back: 'Nothing' }] });
 
   expect(await settle(app)).toMatchObject([{ status: 'rejected' }]);
-  expect(generation(materials, request)).toMatchObject({
+  expect(await generation(materials, request)).toMatchObject({
     errorKind: 'invalid_input',
     resultVersionId: null
   });
@@ -126,9 +132,9 @@ test('records a failed step and publishes after a retry', async () => {
 
   expectCandidate(opened, content);
   expectReview(opened, content);
-  materials.retryMaterialGeneration({ requestId: request.id, retryId: crypto.randomUUID() });
+  await materials.retryMaterialGeneration({ requestId: request.id, retryId: crypto.randomUUID() });
   await settle(app);
 
-  expect(generation(materials, request).resultVersionId).not.toBeNull();
+  expect((await generation(materials, request)).resultVersionId).not.toBeNull();
   expectModelPrompts(opened);
 });

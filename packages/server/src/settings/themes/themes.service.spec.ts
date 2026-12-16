@@ -31,27 +31,27 @@ describe('ThemesService', () => {
     const module = await open();
     const themes = module.get(ThemesService);
 
-    module
+    await module
       .get(DatabaseService)
-      .transaction(['themes'], (tx) => tx.orm.run(sql`DELETE FROM themes`));
-    expect(() => themes.theme('missing')).toThrow(NotFoundException);
-    themes.importTheme({ json: json('a') });
-    themes.importTheme({ json: json('b') });
-    expect(() => themes.importTheme({ json: json('a') })).toThrow(ConflictException);
-    expect(() => themes.importTheme({ json: json('bad').replace(' red ', 'nonsense') })).toThrow(
-      expect.objectContaining(invalid)
-    );
-    expect(themes.save({ json: json('a', 'Changed') }).name).toBe('Changed');
+      .transaction(['themes'], async (tx) => tx.orm.run(sql`DELETE FROM themes`));
+    await expect(themes.theme('missing')).rejects.toThrow(NotFoundException);
+    await themes.importTheme({ json: json('a') });
+    await themes.importTheme({ json: json('b') });
+    await expect(themes.importTheme({ json: json('a') })).rejects.toThrow(ConflictException);
+    await expect(
+      themes.importTheme({ json: json('bad').replace(' red ', 'nonsense') })
+    ).rejects.toThrow(expect.objectContaining(invalid));
+    expect((await themes.save({ json: json('a', 'Changed') })).name).toBe('Changed');
 
-    const page = themes.list({ limit: 1 });
+    const page = await themes.list({ limit: 1 });
 
     expect(page.items[0]).toMatchObject({ id: 'a', name: 'Changed', builtin: false });
     expect(page.next).toBe('a');
-    expect(themes.list({ limit: 1, before: 'a' })).toMatchObject({
+    expect(await themes.list({ limit: 1, before: 'a' })).toMatchObject({
       items: [{ id: 'b' }],
       next: null
     });
-    expect(themes.theme('a').colors?.primary).toBe('red');
+    expect((await themes.theme('a')).colors?.primary).toBe('red');
   });
 
   test('deleting the selected theme clears the selection in the same transaction', async () => {
@@ -59,21 +59,21 @@ describe('ThemesService', () => {
     const themes = module.get(ThemesService);
     const database = module.get(DatabaseService);
 
-    themes.importTheme({ json: json('a') });
-    themes.select({ id: 'a' });
-    expect(() => themes.select({ id: 'missing' })).toThrow(NotFoundException);
-    expect(themes.selectedTheme()).toBe('a');
-    database.transaction([], (tx) =>
+    await themes.importTheme({ json: json('a') });
+    await themes.select({ id: 'a' });
+    await expect(themes.select({ id: 'missing' })).rejects.toThrow(NotFoundException);
+    expect(await themes.selectedTheme()).toBe('a');
+    await database.transaction([], async (tx) =>
       tx.orm.run(
         sql`CREATE TRIGGER reject_selection BEFORE UPDATE ON preferences WHEN NEW.scope = 'theme' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
       )
     );
-    expect(() => themes.delete({ id: 'a' })).toThrow();
-    expect(themes.theme('a').id).toBe('a');
-    expect(themes.selectedTheme()).toBe('a');
-    database.transaction([], (tx) => tx.orm.run(sql`DROP TRIGGER reject_selection`));
-    themes.delete({ id: 'a' });
-    expect(themes.selectedTheme()).toBeNull();
+    await expect(themes.delete({ id: 'a' })).rejects.toThrow();
+    expect((await themes.theme('a')).id).toBe('a');
+    expect(await themes.selectedTheme()).toBe('a');
+    await database.transaction([], async (tx) => tx.orm.run(sql`DROP TRIGGER reject_selection`));
+    await themes.delete({ id: 'a' });
+    expect(await themes.selectedTheme()).toBeNull();
   });
 
   test('built-in themes are read-only and stored themes must match their identity', async () => {
@@ -81,15 +81,19 @@ describe('ThemesService', () => {
     const themes = module.get(ThemesService);
     const database = module.get(DatabaseService);
 
-    themes.importTheme({ json: json('b') });
-    database.transaction([], (tx) => tx.orm.run(sql`UPDATE themes SET builtin = 1 WHERE id = 'b'`));
-    expect(themes.list({ limit: 100 }).items.find((theme) => theme.id === 'b')?.builtin).toBe(true);
-    expect(() => themes.save({ json: json('b') })).toThrow(ConflictException);
-    expect(() => themes.delete({ id: 'b' })).toThrow(BadRequestException);
-    expect(database.read((tx) => themes.validateBackup(tx))).toBe(true);
-    database.transaction([], (tx) =>
+    await themes.importTheme({ json: json('b') });
+    await database.transaction([], async (tx) =>
+      tx.orm.run(sql`UPDATE themes SET builtin = 1 WHERE id = 'b'`)
+    );
+    expect(
+      (await themes.list({ limit: 100 })).items.find((theme) => theme.id === 'b')?.builtin
+    ).toBe(true);
+    await expect(themes.save({ json: json('b') })).rejects.toThrow(ConflictException);
+    await expect(themes.delete({ id: 'b' })).rejects.toThrow(BadRequestException);
+    expect(await database.read((tx) => themes.validateBackup(tx))).toBe(true);
+    await database.transaction([], async (tx) =>
       tx.orm.run(sql`UPDATE themes SET definition = json_set(definition, '$.id', 'c')`)
     );
-    expect(database.read((tx) => themes.validateBackup(tx))).toBe(false);
+    expect(await database.read((tx) => themes.validateBackup(tx))).toBe(false);
   });
 });

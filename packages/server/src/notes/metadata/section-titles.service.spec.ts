@@ -34,21 +34,23 @@ describe('SectionTitlesService', () => {
 
   afterEach(async () => module.close());
 
-  test('preserves undispatched and cancelled requests and renews completed requests without a title', () => {
-    const message = database.transaction(['notes'], (tx) => savedSection(tx, 'Cells divide.'));
+  test('preserves undispatched and cancelled requests and renews completed requests without a title', async () => {
+    const message = await database.transaction(['notes'], (tx) =>
+      savedSection(tx, 'Cells divide.')
+    );
     const versionId = versionIdSchema.parse(message.activeVersionId);
     const input = { messageId: message.id, expectedActiveVersionId: versionId };
     const correlationId = `section-title/${message.id}/${versionId}`;
-    const schedule = () =>
+    const schedule = async () =>
       database.transaction(['notes'], (tx) => titles.scheduleSectionTitle(tx, message));
-    const eventIds = () => titles.sectionTitleSnapshot(input).requestEventIds;
+    const eventIds = async () => (await titles.sectionTitleSnapshot(input)).requestEventIds;
 
-    schedule();
-    schedule();
-    expect(eventIds()).toStrictEqual([correlationId]);
+    await schedule();
+    await schedule();
+    expect(await eventIds()).toStrictEqual([correlationId]);
 
-    database.transaction([], (tx) => {
-      tx.orm
+    await database.transaction([], async (tx) => {
+      await tx.orm
         .insert(workflow_instances)
         .values({
           id: 'section-run',
@@ -63,41 +65,43 @@ describe('SectionTitlesService', () => {
         .run();
     });
 
-    schedule();
-    expect(eventIds()).toStrictEqual([correlationId]);
+    await schedule();
+    expect(await eventIds()).toStrictEqual([correlationId]);
 
-    database.transaction([], (tx) => {
-      tx.orm
+    await database.transaction([], async (tx) => {
+      await tx.orm
         .update(workflow_instances)
         .set({ status: 'completed' })
         .where(eq(workflow_instances.id, 'section-run'))
         .run();
     });
 
-    schedule();
-    expect(eventIds()).toStrictEqual([correlationId, `${correlationId}/2`]);
+    await schedule();
+    expect(await eventIds()).toStrictEqual([correlationId, `${correlationId}/2`]);
   });
 
-  test('keeps the first title for a version and refuses publication after that version is no longer active', () => {
-    const message = database.transaction(['notes'], (tx) => savedSection(tx, 'Cells divide.'));
+  test('keeps the first title for a version and refuses publication after that version is no longer active', async () => {
+    const message = await database.transaction(['notes'], (tx) =>
+      savedSection(tx, 'Cells divide.')
+    );
     const input = {
       messageId: message.id,
       expectedActiveVersionId: versionIdSchema.parse(message.activeVersionId)
     };
 
-    titles.publishSectionTitle({ ...input, title: '  Mitosis  ' });
-    titles.publishSectionTitle({ ...input, title: 'Second attempt' });
-    expect(titles.sectionTitleSnapshot(input)).toMatchObject({ title: 'Mitosis' });
+    await titles.publishSectionTitle({ ...input, title: '  Mitosis  ' });
+    await titles.publishSectionTitle({ ...input, title: 'Second attempt' });
+    expect(await titles.sectionTitleSnapshot(input)).toMatchObject({ title: 'Mitosis' });
 
-    database.transaction(['notes'], (tx) => {
-      tx.orm
+    await database.transaction(['notes'], async (tx) => {
+      await tx.orm
         .update(messages)
         .set({ active_version_id: null })
         .where(eq(messages.id, message.id))
         .run();
     });
 
-    expect(() => titles.publishSectionTitle({ ...input, title: 'Stale' })).toThrow(
+    await expect(titles.publishSectionTitle({ ...input, title: 'Stale' })).rejects.toThrow(
       expect.objectContaining({ kind: 'invalid_input' })
     );
   });

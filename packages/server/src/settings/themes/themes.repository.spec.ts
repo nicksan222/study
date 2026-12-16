@@ -19,18 +19,18 @@ test('replaces an invalid stored selection without changing other preferences', 
   const repository = module.get(ThemesRepository);
   const otherPreference = { scope: 'workspace', key: 'selected', value: '"workspace"' };
 
-  database.transaction([], (tx) =>
+  await database.transaction([], (tx) =>
     tx.orm
       .insert(preferences)
       .values([otherPreference, { scope: 'theme', key: 'selected', value: 'true' }])
       .run()
   );
-  expect(database.read((tx) => repository.selected(tx))).toBeNull();
+  expect(await database.read((tx) => repository.selected(tx))).toBeNull();
 
-  database.transaction([], (tx) => repository.select(tx, 'reading'));
+  await database.transaction([], (tx) => repository.select(tx, 'reading'));
 
-  expect(database.read((tx) => repository.selected(tx))).toBe('reading');
-  expect(database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
+  expect(await database.read((tx) => repository.selected(tx))).toBe('reading');
+  expect(await database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
     otherPreference
   );
 });

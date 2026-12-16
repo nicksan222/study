@@ -4,28 +4,30 @@ import type { OnApplicationShutdown } from '@nestjs/common';
 import { activatePendingRestore } from '../backups/restore-activation.ts';
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
-import { Db } from './db.ts';
+import { LiveDatabase } from './live-database.ts';
 import { OwnershipService } from './ownership.service.ts';
 import type { DatabaseLease } from './ownership.service.ts';
+import { SqliteStrategy } from './sqlite-strategy.service.ts';
 
 /** Owns the live connection and its exclusive file lease for one Nest application. */
 @Injectable()
 export class DatabaseConnection implements OnApplicationShutdown {
-  private opened?: { db: Db; lease: DatabaseLease };
+  private opened?: { db: LiveDatabase; lease: DatabaseLease };
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
-    private readonly ownership: OwnershipService
+    private readonly ownership: OwnershipService,
+    private readonly driver: SqliteStrategy
   ) {}
 
-  get db(): Db {
+  get db(): LiveDatabase {
     if (!this.opened) throw new Error('Database connection is unavailable');
 
     return this.opened.db;
   }
 
   /** Called during module initialization, once Nest can run shutdown hooks on failure. */
-  async open(): Promise<Db> {
+  async open(): Promise<LiveDatabase> {
     if (this.opened) return this.opened.db;
 
     const lease = await this.ownership.acquire(this.options.databasePath);
@@ -33,7 +35,7 @@ export class DatabaseConnection implements OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
-      const db = await Db.open(lease.path);
+      const db = await LiveDatabase.open(lease.path, this.driver);
 
       this.opened = { db, lease };
 
@@ -46,16 +48,17 @@ export class DatabaseConnection implements OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
-    const opened = this.opened;
+    if (!this.opened) return;
 
-    if (!opened) return;
+    const { lease } = this.opened;
+    const db: LiveDatabase = this.opened.db;
 
     this.opened = undefined;
 
     try {
-      opened.db.close();
+      await db.close();
     } finally {
-      await opened.lease.release();
+      await lease.release();
     }
   }
 }

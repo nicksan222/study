@@ -51,7 +51,7 @@ const invalid = expect.objectContaining({ kind: 'invalid_input' });
 describe('note authoring', () => {
   test('pages unfinished note work with matching execution timestamps', async () => {
     const { notes, database } = await open();
-    const note = notes.create({ title: 'Draft' });
+    const note = await notes.create({ title: 'Draft' });
     const createdAtMs = 1_000_000;
     const executions = ['older', 'newer'].map((id) => ({
       id,
@@ -66,13 +66,15 @@ describe('note authoring', () => {
       })
     }));
 
-    database.transaction([], (tx) => tx.orm.insert(workflow_instances).values(executions).run());
+    await database.transaction([], (tx) =>
+      tx.orm.insert(workflow_instances).values(executions).run()
+    );
 
-    const first = notes.noteWork({ noteId: note.id, limit: 1 });
+    const first = await notes.noteWork({ noteId: note.id, limit: 1 });
 
     expect(first.items.map((item) => item.execution.id)).toStrictEqual(['newer']);
     expect(first.next).toStrictEqual({ id: 'newer', createdAtMs: BigInt(createdAtMs) });
-    const last = notes.noteWork({ noteId: note.id, limit: 1, before: first.next! });
+    const last = await notes.noteWork({ noteId: note.id, limit: 1, before: first.next! });
 
     expect(last.items.map((item) => item.execution.id)).toStrictEqual(['older']);
     expect(last.next).toBeNull();
@@ -80,9 +82,9 @@ describe('note authoring', () => {
 
   test('generates a title for the captured history and skips stale requests', async () => {
     const { app, model, notes, settle } = await open();
-    const note = notes.create({ title: 'Draft' });
+    const note = await notes.create({ title: 'Draft' });
 
-    notes.postMessage({
+    await notes.postMessage({
       noteId: note.id,
       text: 'How do cells divide?',
       format: 'document',
@@ -101,7 +103,7 @@ describe('note authoring', () => {
       return generation.promise;
     });
 
-    const request = notes.requestTitle({ noteId: note.id });
+    const request = await notes.requestTitle({ noteId: note.id });
 
     expect(request.noteId).toBe(note.id);
     await app.get(OutboxDispatcher).dispatch();
@@ -109,7 +111,7 @@ describe('note authoring', () => {
     try {
       await called.promise;
       expect(model.lastCall?.lastUserMessage).toBe(prompt);
-      expect(notes.noteWork({ noteId: note.id, limit: 10 })).toStrictEqual({
+      expect(await notes.noteWork({ noteId: note.id, limit: 10 })).toStrictEqual({
         items: [
           expect.objectContaining({
             kind: 'title',
@@ -125,44 +127,46 @@ describe('note authoring', () => {
     }
 
     expect(await settle('notes.title')).toBe(1);
-    expect(notes.noteWork({ noteId: note.id, limit: 10 }).items).toStrictEqual([]);
-    expect(notes.get({ id: note.id })).toMatchObject({
+    expect((await notes.noteWork({ noteId: note.id, limit: 10 })).items).toStrictEqual([]);
+    expect(await notes.get({ id: note.id })).toMatchObject({
       title: 'Cell Division',
       titleSource: 'generated'
     });
 
-    notes.requestTitle({ noteId: note.id });
-    notes.rename({ id: note.id, title: 'Mine' });
+    await notes.requestTitle({ noteId: note.id });
+    await notes.rename({ id: note.id, title: 'Mine' });
     expect(await settle('notes.title')).toBe(2);
-    expect(notes.get({ id: note.id })).toMatchObject({ title: 'Mine', titleSource: 'user' });
-    expect(() => notes.publishTitle({ requestId: request.requestId, title: 'Late' })).toThrow(
-      invalid
-    );
+    expect(await notes.get({ id: note.id })).toMatchObject({ title: 'Mine', titleSource: 'user' });
+    await expect(
+      notes.publishTitle({ requestId: request.requestId, title: 'Late' })
+    ).rejects.toThrow(invalid);
     expect(model.calls).toHaveLength(1);
   });
 
   test('requests one automatic title per provisional revision', async () => {
     const { app, notes, database } = await open();
     const titles = app.get(NoteTitlesService);
-    const note = notes.createUntitledNote({});
-    const named = notes.create({ title: 'Named' });
+    const note = await notes.createUntitledNote({});
+    const named = await notes.create({ title: 'Named' });
 
-    notes.postMessage({ noteId: note.id, text: 'Photosynthesis', requestReply: false });
-    notes.postMessage({ noteId: named.id, text: 'Respiration', requestReply: false });
-    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, named.id));
-    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
-    database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
+    await notes.postMessage({ noteId: note.id, text: 'Photosynthesis', requestReply: false });
+    await notes.postMessage({ noteId: named.id, text: 'Respiration', requestReply: false });
+    await database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, named.id));
+    await database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
+    await database.transaction(['notes'], (tx) => titles.scheduleAutomaticTitle(tx, note.id));
 
-    const events = () =>
-      database.read((tx) =>
-        tx.orm
-          .select()
-          .from(workflowEvents)
-          .where(eq(workflowEvents.type, 'NoteTitleRequested'))
-          .all()
+    const events = async () =>
+      (
+        await database.read((tx) =>
+          tx.orm
+            .select()
+            .from(workflowEvents)
+            .where(eq(workflowEvents.type, 'NoteTitleRequested'))
+            .all()
+        )
       ).length;
 
-    expect(events()).toBe(1);
+    expect(await events()).toBe(1);
   });
 
   test.each([false, true])(
@@ -173,10 +177,10 @@ describe('note authoring', () => {
       const text = 'Cellular division starts with DNA replication.';
 
       await app.client.settings.saveWorkspacePreferences({ ...preferences, autoTitleNotes: true });
-      const note = notes.createUntitledNote({
+      const note = await notes.createUntitledNote({
         initialMessage: notebookBody ? { text, notebookBody: true } : { text }
       });
-      const events = database.read((tx) =>
+      const events = await database.read((tx) =>
         tx.orm
           .select()
           .from(workflowEvents)
@@ -185,7 +189,7 @@ describe('note authoring', () => {
       );
 
       expect(events).toHaveLength(1);
-      expect(notes.titleSnapshot({ requestId: events[0]!.correlationId })).toMatchObject({
+      expect(await notes.titleSnapshot({ requestId: events[0]!.correlationId })).toMatchObject({
         noteId: note.id,
         messages: [{ role: 'user', text }]
       });
@@ -206,18 +210,18 @@ describe('note authoring', () => {
     );
     const { app, notes, database, settle } = await open(model);
     const questions = app.get(NoteQuestionsService);
-    const note = notes.create({ title: 'Biology' });
-    const message = notes.postMessage({
+    const note = await notes.create({ title: 'Biology' });
+    const message = await notes.postMessage({
       noteId: note.id,
       text: 'How do cells divide?',
       requestReply: false
     });
 
-    database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
-    database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
+    await database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
+    await database.transaction(['notes'], (tx) => questions.scheduleQuestion(tx, message));
     expect(await settle('notes.question')).toBe(1);
     expect(await settle('notes.section-title')).toBe(1);
-    expect(notes.message({ id: message.id }).question).toMatchObject({
+    expect((await notes.message({ id: message.id })).question).toMatchObject({
       kind: 'question',
       origin: 'automatic',
       versionId: message.activeVersionId
@@ -225,7 +229,7 @@ describe('note authoring', () => {
 
     const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
 
-    expect(notes.questionSnapshot(version)).toMatchObject({
+    expect(await notes.questionSnapshot(version)).toMatchObject({
       text: 'How do cells divide?',
       manual: false,
       kind: 'question',
@@ -243,25 +247,25 @@ describe('note authoring', () => {
     );
     const { app, notes, database, settle } = await open(model);
     const sections = app.get(SectionTitlesService);
-    const note = notes.create({ title: 'Biology' });
-    const message = notes.postMessage({
+    const note = await notes.create({ title: 'Biology' });
+    const message = await notes.postMessage({
       noteId: note.id,
       text: 'Mitosis splits one nucleus into two.',
       requestReply: false
     });
     const version = { messageId: message.id, expectedActiveVersionId: message.activeVersionId! };
 
-    database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
+    await database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
     expect(await settle('notes.section-title')).toBe(1);
     expect(await settle('notes.question')).toBe(1);
-    expect(notes.sectionTitleSnapshot(version)).toMatchObject({
+    expect(await notes.sectionTitleSnapshot(version)).toMatchObject({
       title: 'Mitosis',
       requestEventIds: [`section-title/${message.id}/${message.activeVersionId}`]
     });
 
-    database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
-    expect(notes.sectionTitleSnapshot(version).requestEventIds).toHaveLength(1);
-    expect(() => notes.publishSectionTitle({ ...version, title: ' ' })).toThrow(invalid);
+    await database.transaction(['notes'], (tx) => sections.scheduleSectionTitle(tx, message));
+    expect((await notes.sectionTitleSnapshot(version)).requestEventIds).toHaveLength(1);
+    await expect(notes.publishSectionTitle({ ...version, title: ' ' })).rejects.toThrow(invalid);
     expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([
       JSON.stringify({ text: 'Mitosis splits one nucleus into two.' }),
       JSON.stringify({ text: 'Mitosis splits one nucleus into two.' })
@@ -271,14 +275,14 @@ describe('note authoring', () => {
   test('summarizes notes and validates backups', async () => {
     const { app, notes, database } = await open();
     const validator = app.get(NoteBackupService);
-    const note = notes.create({ title: 'Chemistry' });
+    const note = await notes.create({ title: 'Chemistry' });
 
-    notes.postMessage({
+    await notes.postMessage({
       noteId: note.id,
       text: '# Atoms\n\nMatter is **made** of atoms.',
       requestReply: false
     });
-    expect(notes.noteSummaries().items).toStrictEqual([
+    expect((await notes.noteSummaries()).items).toStrictEqual([
       expect.objectContaining({
         id: note.id,
         generatedPageCount: 0n,
@@ -287,12 +291,12 @@ describe('note authoring', () => {
       })
     ]);
     expect(noteExcerpt('   ')).toBeNull();
-    const validate = () => database.read((tx) => validator.validateBackup(tx));
+    const validate = async () => database.read((tx) => validator.validateBackup(tx));
 
-    expect(validate()).toBe(true);
+    expect(await validate()).toBe(true);
 
-    notes.delete({ id: note.id });
-    expect(database.read((tx) => tx.orm.select().from(note_deletions).all())).toHaveLength(1);
-    expect(validate).toThrow(invalid);
+    await notes.delete({ id: note.id });
+    expect(await database.read((tx) => tx.orm.select().from(note_deletions).all())).toHaveLength(1);
+    await expect(validate()).rejects.toThrow(invalid);
   });
 });

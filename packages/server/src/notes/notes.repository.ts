@@ -64,8 +64,11 @@ export function selectedMessages(tx: Transaction) {
     );
 }
 
-export function readNotebookBody(tx: Transaction, noteId: NoteId): NoteMessageSnapshot | undefined {
-  const row = selectedMessages(tx)
+export async function readNotebookBody(
+  tx: Transaction,
+  noteId: NoteId
+): Promise<NoteMessageSnapshot | undefined> {
+  const row = await selectedMessages(tx)
     .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, notebookBodyCaptureKey)))
     .get();
 
@@ -82,19 +85,19 @@ export function readNotebookBody(tx: Transaction, noteId: NoteId): NoteMessageSn
   };
 }
 
-export function noteDeleting(tx: Transaction, id: NoteId): boolean {
+export async function noteDeleting(tx: Transaction, id: NoteId): Promise<boolean> {
   return (
-    tx.orm
+    (await tx.orm
       .select({ id: note_deletions.note_id })
       .from(note_deletions)
       .where(eq(note_deletions.note_id, id))
-      .get() !== undefined
+      .get()) !== undefined
   );
 }
 
-export function generationRetired(tx: Transaction, requestId: string): boolean {
+export async function generationRetired(tx: Transaction, requestId: string): Promise<boolean> {
   return (
-    tx.orm
+    (await tx.orm
       .select({ id: workflow_retired_correlations.correlation_id })
       .from(workflow_retired_correlations)
       .where(
@@ -103,7 +106,7 @@ export function generationRetired(tx: Transaction, requestId: string): boolean {
           eq(workflow_retired_correlations.event_type, 'NoteGenerationRequested')
         )
       )
-      .get() !== undefined
+      .get()) !== undefined
   );
 }
 
@@ -187,68 +190,78 @@ export class NotesRepository {
     };
   }
 
-  find(tx: Transaction, id: NoteId): Note | null {
-    const row = tx.orm.select().from(notes).where(eq(notes.id, id)).get();
+  async find(tx: Transaction, id: NoteId): Promise<Note | null> {
+    const row = await tx.orm.select().from(notes).where(eq(notes.id, id)).get();
 
-    return row ? this.presentRow(tx, row) : null;
+    return row ? await this.presentRow(tx, row) : null;
   }
 
-  requireNote(tx: Transaction, id: NoteId): Note {
-    return this.required(this.find(tx, id));
+  async requireNote(tx: Transaction, id: NoteId): Promise<Note> {
+    return this.required(await this.find(tx, id));
   }
 
-  mode(tx: Transaction, id: NoteId): NoteMode | null {
+  async mode(tx: Transaction, id: NoteId): Promise<NoteMode | null> {
     return (
-      tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get()?.mode ?? null
+      (await tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get())?.mode ??
+      null
     );
   }
 
-  requireNotebook(tx: Transaction, id: NoteId): Note {
-    if (this.mode(tx, id) !== NoteMode.Notebook)
+  async requireNotebook(tx: Transaction, id: NoteId): Promise<Note> {
+    if ((await this.mode(tx, id)) !== NoteMode.Notebook)
       throw featureErrors.notFound('Notebook note not found');
 
     return this.requireNote(tx, id);
   }
 
-  assistantChild(tx: Transaction, id: NoteId): NoteId | null {
+  async assistantChild(tx: Transaction, id: NoteId): Promise<NoteId | null> {
     return (
-      tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.assistant_for_note_id, id)).get()
-        ?.id ?? null
+      (
+        await tx.orm
+          .select({ id: notes.id })
+          .from(notes)
+          .where(eq(notes.assistant_for_note_id, id))
+          .get()
+      )?.id ?? null
     );
   }
 
-  assistantScope(tx: Transaction, id: NoteId): NoteId | null {
+  async assistantScope(tx: Transaction, id: NoteId): Promise<NoteId | null> {
     return (
-      tx.orm
-        .select({ scope: notes.assistant_for_note_id })
-        .from(notes)
-        .where(eq(notes.id, id))
-        .get()?.scope ?? null
+      (
+        await tx.orm
+          .select({ scope: notes.assistant_for_note_id })
+          .from(notes)
+          .where(eq(notes.id, id))
+          .get()
+      )?.scope ?? null
     );
   }
 
-  projectExists(tx: Transaction, id: ProjectId): boolean {
+  async projectExists(tx: Transaction, id: ProjectId): Promise<boolean> {
     return (
-      tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get() !==
+      (await tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get()) !==
       undefined
     );
   }
 
-  count(tx: Transaction, project: ProjectId | null | undefined): bigint {
+  async count(tx: Transaction, project: ProjectId | null | undefined): Promise<bigint> {
     return (
-      tx.orm
-        .select({ count: sql<bigint>`count(*)` })
-        .from(notes)
-        .where(and(eq(notes.mode, NoteMode.Notebook), projectMembership(project)))
-        .get()?.count ?? 0n
+      (
+        await tx.orm
+          .select({ count: sql<bigint>`count(*)` })
+          .from(notes)
+          .where(and(eq(notes.mode, NoteMode.Notebook), projectMembership(project)))
+          .get()
+      )?.count ?? 0n
     );
   }
 
   /** Notebook notes, most recently updated first. */
-  list(tx: Transaction, input: NotePageInput): NotePage {
+  async list(tx: Transaction, input: NotePageInput): Promise<NotePage> {
     const { before, limit } = input;
 
-    const rows = tx.orm
+    const rows = await tx.orm
       .select()
       .from(notes)
       .where(
@@ -270,7 +283,7 @@ export class NotesRepository {
     if (rows.length === 0) return { items: [], next: null };
 
     const visible = rows.slice(0, limit);
-    const links = tx.orm
+    const links = await tx.orm
       .select()
       .from(project_notes)
       .where(
@@ -298,8 +311,12 @@ export class NotesRepository {
     };
   }
 
-  findNotebookByTitle(tx: Transaction, title: string, project: ProjectId | null): Note | null {
-    const row = tx.orm
+  async findNotebookByTitle(
+    tx: Transaction,
+    title: string,
+    project: ProjectId | null
+  ): Promise<Note | null> {
+    const row = await tx.orm
       .select()
       .from(notes)
       .where(
@@ -314,11 +331,11 @@ export class NotesRepository {
       .limit(1)
       .get();
 
-    return row ? this.presentRow(tx, row) : null;
+    return row ? await this.presentRow(tx, row) : null;
   }
 
   /** An untouched provisional notebook that a new untitled note may take over. */
-  reusableDraft(tx: Transaction): NoteRow | undefined {
+  async reusableDraft(tx: Transaction): Promise<NoteRow | undefined> {
     return tx.orm
       .select()
       .from(notes)
@@ -339,29 +356,29 @@ export class NotesRepository {
       .get();
   }
 
-  setProject(tx: Transaction, id: NoteId, project: ProjectId | undefined): void {
-    tx.orm.delete(project_notes).where(eq(project_notes.note_id, id)).run();
+  async setProject(tx: Transaction, id: NoteId, project: ProjectId | undefined): Promise<void> {
+    await tx.orm.delete(project_notes).where(eq(project_notes.note_id, id)).run();
 
     if (project !== undefined)
-      tx.orm.insert(project_notes).values({ project_id: project, note_id: id }).run();
+      await tx.orm.insert(project_notes).values({ project_id: project, note_id: id }).run();
   }
 
-  retitle(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note {
-    const row = tx.orm
+  async retitle(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Promise<Note> {
+    const row = await tx.orm
       .update(notes)
       .set({ title, updated_at: timestamp })
       .where(eq(notes.id, id))
       .returning()
       .get();
 
-    return this.required(row ? this.presentRow(tx, row) : null);
+    return this.required(row ? await this.presentRow(tx, row) : null);
   }
 
-  insert(
+  async insert(
     tx: Transaction,
     input: { title: string; titleSource: 'user' | 'provisional'; mode: NoteMode },
     timestamp: bigint
-  ): NoteRow {
+  ): Promise<NoteRow> {
     return tx.orm
       .insert(notes)
       .values({
@@ -375,19 +392,20 @@ export class NotesRepository {
       .get();
   }
 
-  presentRow(tx: Transaction, row: NoteRow): Note {
-    const projectIds = tx.orm
-      .select({ id: project_notes.project_id })
-      .from(project_notes)
-      .where(eq(project_notes.note_id, row.id))
-      .all()
-      .map((link) => link.id);
+  async presentRow(tx: Transaction, row: NoteRow): Promise<Note> {
+    const projectIds = (
+      await tx.orm
+        .select({ id: project_notes.project_id })
+        .from(project_notes)
+        .where(eq(project_notes.note_id, row.id))
+        .all()
+    ).map((link) => link.id);
 
     return this.present(row, projectIds);
   }
 
-  rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Note {
-    const row = tx.orm
+  async rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Promise<Note> {
+    const row = await tx.orm
       .update(notes)
       .set({
         title,
@@ -399,31 +417,31 @@ export class NotesRepository {
       .returning()
       .get();
 
-    return this.required(row ? this.presentRow(tx, row) : null);
+    return this.required(row ? await this.presentRow(tx, row) : null);
   }
 
-  touch(tx: Transaction, id: NoteId, timestamp: bigint): void {
-    tx.orm
+  async touch(tx: Transaction, id: NoteId, timestamp: bigint): Promise<void> {
+    await tx.orm
       .update(notes)
       .set({ updated_at: timestamp, context_revision: sql`${notes.context_revision} + 1` })
       .where(eq(notes.id, id))
       .run();
   }
 
-  message(tx: Transaction, id: MessageId): ChatMessage | null {
-    const m = tx.orm.select().from(messages).where(eq(messages.id, id)).get();
+  async message(tx: Transaction, id: MessageId): Promise<ChatMessage | null> {
+    const m = await tx.orm.select().from(messages).where(eq(messages.id, id)).get();
 
     if (!m) return null;
 
     const sectionTitle =
       m.active_version_id === null
         ? undefined
-        : tx.orm
+        : await tx.orm
             .select()
             .from(message_section_titles)
             .where(eq(message_section_titles.version_id, m.active_version_id))
             .get();
-    const question = this.question(tx, m);
+    const question = await this.question(tx, m);
 
     return {
       ...(question ? { question } : {}),
@@ -443,53 +461,55 @@ export class NotesRepository {
       format: m.format,
       description: m.description,
       createdAt: m.created_at,
-      versions: tx.orm
-        .select()
-        .from(message_versions)
-        .where(eq(message_versions.message_id, id))
-        .orderBy(asc(message_versions.number), asc(message_versions.id))
-        .all()
-        .map((v, index) => ({
-          id: v.id,
-          number: BigInt(index + 1),
-          origin: v.origin,
-          status: v.status,
-          ...(v.status === 'failed' && v.generation_request_id !== null
-            ? { generationRequestId: v.generation_request_id }
-            : {}),
-          text: v.text,
-          basedOn: v.based_on,
-          instruction: v.instruction,
-          createdAt: v.created_at
-        })),
-      parts: tx.orm
-        .select()
-        .from(message_parts)
-        .where(
-          and(
-            eq(message_parts.message_id, id),
-            sql`NOT EXISTS (SELECT 1 FROM note_sources archived_source
+      versions: (
+        await tx.orm
+          .select()
+          .from(message_versions)
+          .where(eq(message_versions.message_id, id))
+          .orderBy(asc(message_versions.number), asc(message_versions.id))
+          .all()
+      ).map((v, index) => ({
+        id: v.id,
+        number: BigInt(index + 1),
+        origin: v.origin,
+        status: v.status,
+        ...(v.status === 'failed' && v.generation_request_id !== null
+          ? { generationRequestId: v.generation_request_id }
+          : {}),
+        text: v.text,
+        basedOn: v.based_on,
+        instruction: v.instruction,
+        createdAt: v.created_at
+      })),
+      parts: (
+        await tx.orm
+          .select()
+          .from(message_parts)
+          .where(
+            and(
+              eq(message_parts.message_id, id),
+              sql`NOT EXISTS (SELECT 1 FROM note_sources archived_source
               WHERE archived_source.note_id=${m.note_id}
               AND archived_source.source_id=${message_parts.source_id}
               AND archived_source.archived_at IS NOT NULL)`
+            )
           )
-        )
-        .orderBy(asc(message_parts.ordinal))
-        .all()
-        .map((p) => ({
-          id: p.id,
-          sourceId: p.source_id,
-          sourceName: p.source_name,
-          sourceKind: p.source_kind
-        })),
-      citations: m.active_version_id === null ? [] : this.citations(tx, m.active_version_id)
+          .orderBy(asc(message_parts.ordinal))
+          .all()
+      ).map((p) => ({
+        id: p.id,
+        sourceId: p.source_id,
+        sourceName: p.source_name,
+        sourceKind: p.source_kind
+      })),
+      citations: m.active_version_id === null ? [] : await this.citations(tx, m.active_version_id)
     };
   }
 
-  private question(tx: Transaction, m: typeof messages.$inferSelect) {
+  private async question(tx: Transaction, m: typeof messages.$inferSelect) {
     if (!m.question_kind || !m.question_origin || !m.question_version_id) return undefined;
 
-    const answer = tx.orm
+    const answer = await tx.orm
       .select({
         answerMessageId: note_question_answers.answer_message_id,
         answerVersionId: note_question_answers.answer_version_id,
@@ -513,44 +533,47 @@ export class NotesRepository {
     return { ...question, ...receipt, answerArchived: archivedAt !== null };
   }
 
-  citations(tx: Transaction, versionId: VersionId): MessageCitation[] {
-    return tx.orm
-      .select()
-      .from(citations)
-      .where(eq(citations.version_id, versionId))
-      .orderBy(asc(citations.marker))
-      .all()
-      .map(citation);
+  async citations(tx: Transaction, versionId: VersionId): Promise<MessageCitation[]> {
+    return (
+      await tx.orm
+        .select()
+        .from(citations)
+        .where(eq(citations.version_id, versionId))
+        .orderBy(asc(citations.marker))
+        .all()
+    ).map(citation);
   }
 
   /** Message ids of one thread page, oldest first. */
-  threadIds(
+  async threadIds(
     tx: Transaction,
     input: { noteId: NoteId; threadRoot?: PartId; limit: number; before?: MessageId }
-  ): MessageId[] {
-    return tx.orm
-      .select({ id: messages.id })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.note_id, input.noteId),
-          activeMessageCondition(),
-          input.threadRoot === undefined
-            ? isNull(messages.thread_root)
-            : eq(messages.thread_root, input.threadRoot),
-          input.before === undefined ? undefined : lt(messages.id, input.before)
+  ): Promise<MessageId[]> {
+    return (
+      await tx.orm
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.note_id, input.noteId),
+            activeMessageCondition(),
+            input.threadRoot === undefined
+              ? isNull(messages.thread_root)
+              : eq(messages.thread_root, input.threadRoot),
+            input.before === undefined ? undefined : lt(messages.id, input.before)
+          )
         )
-      )
-      .orderBy(desc(messages.id))
-      .limit(input.limit)
-      .all()
+        .orderBy(desc(messages.id))
+        .limit(input.limit)
+        .all()
+    )
       .reverse()
       .map((row) => row.id);
   }
 
   /** A thread root is a visible attachment of a top-level message in the same note. */
-  isThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): boolean {
-    const root = tx.orm
+  async isThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): Promise<boolean> {
+    const root = await tx.orm
       .select({
         noteId: messages.note_id,
         threadRoot: messages.thread_root,
@@ -571,17 +594,23 @@ export class NotesRepository {
     );
   }
 
-  capturedMessage(tx: Transaction, noteId: NoteId, captureKey: string): MessageId | null {
+  async capturedMessage(
+    tx: Transaction,
+    noteId: NoteId,
+    captureKey: string
+  ): Promise<MessageId | null> {
     return (
-      tx.orm
-        .select({ id: messages.id })
-        .from(messages)
-        .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, captureKey)))
-        .get()?.id ?? null
+      (
+        await tx.orm
+          .select({ id: messages.id })
+          .from(messages)
+          .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, captureKey)))
+          .get()
+      )?.id ?? null
     );
   }
 
-  attachment(tx: Transaction, id: SourceId) {
+  async attachment(tx: Transaction, id: SourceId) {
     return tx.orm
       .select({ id: sources.id, name: sources.name, kind: sources.kind })
       .from(sources)
@@ -589,19 +618,19 @@ export class NotesRepository {
       .get();
   }
 
-  insertMessage(tx: Transaction, values: typeof messages.$inferInsert): MessageId {
-    return tx.orm.insert(messages).values(values).returning({ id: messages.id }).get().id;
+  async insertMessage(tx: Transaction, values: typeof messages.$inferInsert): Promise<MessageId> {
+    return (await tx.orm.insert(messages).values(values).returning({ id: messages.id }).get()).id;
   }
 
   /** Inserts a version and makes it the message's active version. */
-  insertSelectedVersion(tx: Transaction, values: VersionInsert): VersionId {
-    const version = tx.orm
+  async insertSelectedVersion(tx: Transaction, values: VersionInsert): Promise<VersionId> {
+    const version = await tx.orm
       .insert(message_versions)
       .values(values)
       .returning({ id: message_versions.id })
       .get();
 
-    tx.orm
+    await tx.orm
       .update(messages)
       .set({ active_version_id: version.id })
       .where(eq(messages.id, values.message_id))
@@ -610,23 +639,25 @@ export class NotesRepository {
     return version.id;
   }
 
-  insertVersion(tx: Transaction, values: VersionInsert): VersionId {
-    return tx.orm
-      .insert(message_versions)
-      .values(values)
-      .returning({ id: message_versions.id })
-      .get().id;
+  async insertVersion(tx: Transaction, values: VersionInsert): Promise<VersionId> {
+    return (
+      await tx.orm
+        .insert(message_versions)
+        .values(values)
+        .returning({ id: message_versions.id })
+        .get()
+    ).id;
   }
 
-  insertPart(
+  async insertPart(
     tx: Transaction,
     values: {
       messageId: MessageId;
       ordinal: number;
       source: { id: SourceId; name: string; kind: typeof sources.$inferSelect.kind };
     }
-  ): void {
-    tx.orm
+  ): Promise<void> {
+    await tx.orm
       .insert(message_parts)
       .values({
         message_id: values.messageId,
@@ -639,9 +670,13 @@ export class NotesRepository {
   }
 
   /** Copies citations onto `versionId`, numbered from 1 in the given order. */
-  copyCitations(tx: Transaction, versionId: VersionId, kept: readonly MessageCitation[]): void {
+  async copyCitations(
+    tx: Transaction,
+    versionId: VersionId,
+    kept: readonly MessageCitation[]
+  ): Promise<void> {
     for (const [index, value] of kept.entries())
-      tx.orm
+      await tx.orm
         .insert(citations)
         .values({
           version_id: versionId,
@@ -660,123 +695,132 @@ export class NotesRepository {
         .run();
   }
 
-  updateMessage(
+  async updateMessage(
     tx: Transaction,
     id: MessageId,
     values: Partial<typeof messages.$inferInsert>
-  ): void {
-    tx.orm.update(messages).set(values).where(eq(messages.id, id)).run();
+  ): Promise<void> {
+    await tx.orm.update(messages).set(values).where(eq(messages.id, id)).run();
   }
 
-  deleteVersion(tx: Transaction, messageId: MessageId, versionId: VersionId): void {
-    tx.orm
+  async deleteVersion(tx: Transaction, messageId: MessageId, versionId: VersionId): Promise<void> {
+    await tx.orm
       .delete(message_versions)
       .where(and(eq(message_versions.id, versionId), eq(message_versions.message_id, messageId)))
       .run();
   }
 
-  deleteMessage(tx: Transaction, id: MessageId): void {
-    tx.orm.delete(messages).where(eq(messages.id, id)).run();
+  async deleteMessage(tx: Transaction, id: MessageId): Promise<void> {
+    await tx.orm.delete(messages).where(eq(messages.id, id)).run();
   }
 
-  latestVersionNumber(tx: Transaction, messageId: MessageId): bigint {
+  async latestVersionNumber(tx: Transaction, messageId: MessageId): Promise<bigint> {
     return (
-      tx.orm
-        .select({ number: message_versions.number })
-        .from(message_versions)
-        .where(eq(message_versions.message_id, messageId))
-        .orderBy(desc(message_versions.number), desc(message_versions.id))
-        .limit(1)
-        .get()?.number ?? 0n
+      (
+        await tx.orm
+          .select({ number: message_versions.number })
+          .from(message_versions)
+          .where(eq(message_versions.message_id, messageId))
+          .orderBy(desc(message_versions.number), desc(message_versions.id))
+          .limit(1)
+          .get()
+      )?.number ?? 0n
     );
   }
 
   /** The note's visible top-level authored text, joined into one body. */
-  notebookBodyFallback(tx: Transaction, noteId: NoteId): string {
-    return selectedMessages(tx)
-      .where(
-        and(
-          eq(messages.note_id, noteId),
-          eq(messages.role, 'user'),
-          activeMessageCondition(),
-          isNull(messages.thread_root),
-          eq(message_versions.status, 'complete')
+  async notebookBodyFallback(tx: Transaction, noteId: NoteId): Promise<string> {
+    return (
+      await selectedMessages(tx)
+        .where(
+          and(
+            eq(messages.note_id, noteId),
+            eq(messages.role, 'user'),
+            activeMessageCondition(),
+            isNull(messages.thread_root),
+            eq(message_versions.status, 'complete')
+          )
         )
-      )
-      .orderBy(asc(messages.id))
-      .all()
+        .orderBy(asc(messages.id))
+        .all()
+    )
       .map(({ version }) => version?.text ?? '')
       .filter((text) => text.trim())
       .join('\n\n');
   }
 
-  archivedItems(tx: Transaction, noteId: NoteId): ArchivedNoteItem[] {
-    const archivedMessages = tx.orm
-      .select({ message: messages, text: message_versions.text })
-      .from(messages)
-      .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id))
-      .where(and(eq(messages.note_id, noteId), isNotNull(messages.archived_at)))
-      .orderBy(desc(messages.archived_at), desc(messages.id))
-      .all()
-      .map(({ message, text }): ArchivedNoteItem => ({
-        target: { kind: 'message', id: message.id },
-        name: message.description ?? text?.slice(0, 120) ?? '',
-        archivedAt: message.archived_at!
-      }));
-    const archivedPages = tx.orm
-      .select({ link: note_pages, name: pages.title })
-      .from(note_pages)
-      .innerJoin(pages, eq(pages.id, note_pages.page_id))
-      .where(
-        and(
-          eq(note_pages.note_id, noteId),
-          isNotNull(note_pages.archived_at),
-          sql`NOT EXISTS (SELECT 1 FROM ${page_deletions} d WHERE d.page_id=${note_pages.page_id})`
+  async archivedItems(tx: Transaction, noteId: NoteId): Promise<ArchivedNoteItem[]> {
+    const archivedMessages = (
+      await tx.orm
+        .select({ message: messages, text: message_versions.text })
+        .from(messages)
+        .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id))
+        .where(and(eq(messages.note_id, noteId), isNotNull(messages.archived_at)))
+        .orderBy(desc(messages.archived_at), desc(messages.id))
+        .all()
+    ).map(({ message, text }): ArchivedNoteItem => ({
+      target: { kind: 'message', id: message.id },
+      name: message.description ?? text?.slice(0, 120) ?? '',
+      archivedAt: message.archived_at!
+    }));
+    const archivedPages = (
+      await tx.orm
+        .select({ link: note_pages, name: pages.title })
+        .from(note_pages)
+        .innerJoin(pages, eq(pages.id, note_pages.page_id))
+        .where(
+          and(
+            eq(note_pages.note_id, noteId),
+            isNotNull(note_pages.archived_at),
+            sql`NOT EXISTS (SELECT 1 FROM ${page_deletions} d WHERE d.page_id=${note_pages.page_id})`
+          )
         )
-      )
-      .orderBy(desc(note_pages.archived_at), desc(note_pages.page_id))
-      .all()
-      .map(({ link, name }): ArchivedNoteItem => ({
-        target: { kind: 'page', id: link.page_id },
-        name,
-        archivedAt: link.archived_at!
-      }));
-    const archivedSources = tx.orm
-      .select({ link: note_sources, name: sources.name })
-      .from(note_sources)
-      .innerJoin(sources, eq(sources.id, note_sources.source_id))
-      .where(and(eq(note_sources.note_id, noteId), isNotNull(note_sources.archived_at)))
-      .orderBy(desc(note_sources.archived_at), desc(note_sources.source_id))
-      .all()
-      .map(({ link, name }): ArchivedNoteItem => ({
-        target: { kind: 'source', id: link.source_id },
-        name,
-        archivedAt: link.archived_at!
-      }));
+        .orderBy(desc(note_pages.archived_at), desc(note_pages.page_id))
+        .all()
+    ).map(({ link, name }): ArchivedNoteItem => ({
+      target: { kind: 'page', id: link.page_id },
+      name,
+      archivedAt: link.archived_at!
+    }));
+    const archivedSources = (
+      await tx.orm
+        .select({ link: note_sources, name: sources.name })
+        .from(note_sources)
+        .innerJoin(sources, eq(sources.id, note_sources.source_id))
+        .where(and(eq(note_sources.note_id, noteId), isNotNull(note_sources.archived_at)))
+        .orderBy(desc(note_sources.archived_at), desc(note_sources.source_id))
+        .all()
+    ).map(({ link, name }): ArchivedNoteItem => ({
+      target: { kind: 'source', id: link.source_id },
+      name,
+      archivedAt: link.archived_at!
+    }));
 
     return [...archivedMessages, ...archivedPages, ...archivedSources].sort((a, b) =>
       a.archivedAt > b.archivedAt ? -1 : a.archivedAt < b.archivedAt ? 1 : 0
     );
   }
 
-  setMessageArchived(
+  async setMessageArchived(
     tx: Transaction,
     noteId: NoteId,
     id: MessageId,
     archivedAt: bigint | null
-  ): boolean {
+  ): Promise<boolean> {
     return (
-      tx.orm
-        .update(messages)
-        .set({ archived_at: archivedAt })
-        .where(and(eq(messages.id, id), eq(messages.note_id, noteId)))
-        .run().changes !== 0
+      (
+        await tx.orm
+          .update(messages)
+          .set({ archived_at: archivedAt })
+          .where(and(eq(messages.id, id), eq(messages.note_id, noteId)))
+          .run()
+      ).changes !== 0
     );
   }
 
   /** Archiving changes what the note's context and selection may refer to. */
-  bumpArchiveRevisions(tx: Transaction, noteId: NoteId, timestamp: bigint): void {
-    tx.orm
+  async bumpArchiveRevisions(tx: Transaction, noteId: NoteId, timestamp: bigint): Promise<void> {
+    await tx.orm
       .update(notes)
       .set({
         context_revision: sql`${notes.context_revision} + 1`,
@@ -787,8 +831,8 @@ export class NotesRepository {
       .run();
   }
 
-  selection(tx: Transaction, noteId: NoteId): NoteSelection | null {
-    const row = tx.orm
+  async selection(tx: Transaction, noteId: NoteId): Promise<NoteSelection | null> {
+    const row = await tx.orm
       .select({ revision: notes.selection_revision, selection: notes.selection })
       .from(notes)
       .where(eq(notes.id, noteId))
@@ -802,16 +846,16 @@ export class NotesRepository {
       : null;
   }
 
-  updateSelection(tx: Transaction, noteId: NoteId, value: NoteSelection): void {
-    tx.orm
+  async updateSelection(tx: Transaction, noteId: NoteId, value: NoteSelection): Promise<void> {
+    await tx.orm
       .update(notes)
       .set({ selection_revision: value.revision, selection: stringify(value.targets) })
       .where(eq(notes.id, noteId))
       .run();
   }
 
-  deletion(tx: Transaction, noteId: NoteId): NoteDeletion | null {
-    const row = tx.orm
+  async deletion(tx: Transaction, noteId: NoteId): Promise<NoteDeletion | null> {
+    const row = await tx.orm
       .select()
       .from(note_deletions)
       .where(eq(note_deletions.note_id, noteId))
@@ -829,8 +873,13 @@ export class NotesRepository {
       : null;
   }
 
-  acceptDeletion(tx: Transaction, noteId: NoteId, operationId: string, timestamp: bigint): void {
-    tx.orm
+  async acceptDeletion(
+    tx: Transaction,
+    noteId: NoteId,
+    operationId: string,
+    timestamp: bigint
+  ): Promise<void> {
+    await tx.orm
       .insert(note_deletions)
       .values({
         note_id: noteId,
@@ -841,33 +890,33 @@ export class NotesRepository {
       .run();
   }
 
-  updateDeletion(
+  async updateDeletion(
     tx: Transaction,
     noteId: NoteId,
     values: Partial<typeof note_deletions.$inferInsert>
-  ): void {
-    tx.orm.update(note_deletions).set(values).where(eq(note_deletions.note_id, noteId)).run();
+  ): Promise<void> {
+    await tx.orm.update(note_deletions).set(values).where(eq(note_deletions.note_id, noteId)).run();
   }
 
   /** Captured run contexts and workflow correlations that belong to the note. */
-  deletionOwnership(
+  async deletionOwnership(
     tx: Transaction,
     noteId: NoteId
-  ): { contextIds: string[]; correlations: string[] } {
+  ): Promise<{ contextIds: string[]; correlations: string[] }> {
     const contextId = sql`${note_run_contexts}.${sql.identifier(note_run_contexts.request_id.name)}`;
-    const contexts = tx.orm
+    const contexts = await tx.orm
       .select({
         id: note_run_contexts.request_id,
         retained: sql`EXISTS (
           SELECT 1 FROM material_evidence_inputs i
           LEFT JOIN material_generation_requests r ON r.id=i.request_id
           WHERE i.note_context_id=${contextId} AND (i.version_id IS NOT NULL OR r.cancelled=0)
-          UNION ALL
+        ) OR EXISTS (
           SELECT 1 FROM learning_practice_inputs i
           JOIN learning_practice_slots p ON p.id=i.slot_id
           JOIN learning_practice_controls c ON c.project_id=p.project_id AND c.epoch=p.epoch
           WHERE i.note_context_id=${contextId} AND p.status IN ('pending','ready') AND c.enabled=1
-          UNION ALL
+        ) OR EXISTS (
           SELECT 1 FROM page_transform_requests r JOIN json_each(r.request, '$.studyNotes.inputs') j
           WHERE r.cancelled=0 AND r.result_version_id IS NULL AND json_extract(j.value, '$.kind')='note'
             AND json_extract(j.value, '$.contextId')=${contextId}
@@ -889,38 +938,44 @@ export class NotesRepository {
 
     const contextIds = contexts.map(({ id }) => id);
 
-    const events = tx.orm
-      .select({ correlationId: workflowEvents.correlationId })
-      .from(workflowEvents)
-      .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`)
-      .all()
-      .map((row) => row.correlationId);
+    const events = (
+      await tx.orm
+        .select({ correlationId: workflowEvents.correlationId })
+        .from(workflowEvents)
+        .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`)
+        .all()
+    ).map((row) => row.correlationId);
 
     return { contextIds, correlations: [...new Set([...contextIds, ...events])] };
   }
 
-  retainCorrelations(tx: Transaction, noteId: NoteId, correlations: readonly string[]): void {
+  async retainCorrelations(
+    tx: Transaction,
+    noteId: NoteId,
+    correlations: readonly string[]
+  ): Promise<void> {
     for (const id of correlations)
-      tx.orm
+      await tx.orm
         .insert(note_deletion_correlations)
         .values({ correlation_id: id, note_id: noteId })
         .onConflictDoNothing()
         .run();
   }
 
-  deletionCorrelations(tx: Transaction, noteId: NoteId): string[] {
-    return tx.orm
-      .select({ id: note_deletion_correlations.correlation_id })
-      .from(note_deletion_correlations)
-      .where(eq(note_deletion_correlations.note_id, noteId))
-      .all()
-      .map((row) => row.id);
+  async deletionCorrelations(tx: Transaction, noteId: NoteId): Promise<string[]> {
+    return (
+      await tx.orm
+        .select({ id: note_deletion_correlations.correlation_id })
+        .from(note_deletion_correlations)
+        .where(eq(note_deletion_correlations.note_id, noteId))
+        .all()
+    ).map((row) => row.id);
   }
 
   /** Records captured intents as retired by deletion and removes their captured context. */
-  retireCaptures(tx: Transaction, contextIds: readonly string[]): void {
+  async retireCaptures(tx: Transaction, contextIds: readonly string[]): Promise<void> {
     for (const id of contextIds) {
-      tx.orm
+      await tx.orm
         .insert(note_retired_intents)
         .select(
           tx.orm
@@ -936,11 +991,11 @@ export class NotesRepository {
         .onConflictDoNothing()
         .run();
 
-      tx.orm.delete(note_run_contexts).where(eq(note_run_contexts.request_id, id)).run();
+      await tx.orm.delete(note_run_contexts).where(eq(note_run_contexts.request_id, id)).run();
     }
   }
 
-  removeNote(tx: Transaction, id: NoteId): void {
-    tx.orm.delete(notes).where(eq(notes.id, id)).run();
+  async removeNote(tx: Transaction, id: NoteId): Promise<void> {
+    await tx.orm.delete(notes).where(eq(notes.id, id)).run();
   }
 }

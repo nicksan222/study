@@ -72,8 +72,8 @@ export class SystemService {
     return this.backups.discardRecovery();
   }
 
-  health(): Health {
-    this.database.read((tx) => this.repository.ping(tx));
+  async health(): Promise<Health> {
+    await this.database.read((tx) => this.repository.ping(tx));
 
     return { protocolVersion: 1, workersRunning: this.workersRunning(), testMode: false };
   }
@@ -88,7 +88,7 @@ export class SystemService {
     throw featureErrors.unsupported('Workers run for the whole life of the process');
   }
 
-  backupScope(tx: Transaction): BackupScope {
+  backupScope(tx: Transaction): Promise<BackupScope> {
     return this.repository.backupScope(tx);
   }
 
@@ -97,7 +97,7 @@ export class SystemService {
   }
 
   /** Committed change scopes, until `signal` aborts. */
-  changes(signal?: AbortSignal): AsyncGenerator<Change, void, void> {
+  changes(signal?: AbortSignal): Promise<AsyncGenerator<Change, void, void>> {
     return this.changeStream.open(signal);
   }
 

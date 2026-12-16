@@ -27,7 +27,7 @@ export class MaterialGenerationRequestsRepository {
     private readonly exact: MaterialExactInputsRepository
   ) {}
 
-  requestGenerationOnce(
+  async requestGenerationOnce(
     tx: Transaction,
     value: {
       requestId: string;
@@ -36,7 +36,7 @@ export class MaterialGenerationRequestsRepository {
   ) {
     const request = materialGenerationInputSchema.parse(value.request);
 
-    const existing = this.generation.readGeneration(tx, value.requestId);
+    const existing = await this.generation.readGeneration(tx, value.requestId);
 
     if (existing) {
       const canonical = (input: typeof request) => ({
@@ -58,12 +58,12 @@ export class MaterialGenerationRequestsRepository {
     }
 
     return {
-      request: this.requestGeneration(tx, { requestId: value.requestId, request }),
+      request: await this.requestGeneration(tx, { requestId: value.requestId, request }),
       created: true
     };
   }
 
-  requestGeneration(
+  async requestGeneration(
     tx: Transaction,
     value: {
       requestId: string;
@@ -72,9 +72,9 @@ export class MaterialGenerationRequestsRepository {
   ) {
     const request = materialGenerationInputSchema.parse(value.request);
 
-    this.generation.assertActiveScope(tx, request);
+    await this.generation.assertActiveScope(tx, request);
 
-    tx.orm
+    await tx.orm
       .insert(s.material_generation_requests)
       .values({
         id: value.requestId,
@@ -84,24 +84,24 @@ export class MaterialGenerationRequestsRepository {
       })
       .run();
 
-    this.exact.insertInputs(tx, { kind: 'request', id: value.requestId }, request.inputs);
+    await this.exact.insertInputs(tx, { kind: 'request', id: value.requestId }, request.inputs);
 
     return { id: value.requestId, ...request };
   }
 
-  prepareGenerationRetry(tx: Transaction, value: { requestId: string; retryId: string }) {
-    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
+  async prepareGenerationRetry(tx: Transaction, value: { requestId: string; retryId: string }) {
+    const request = materialResource.of(await this.generation.readGeneration(tx, value.requestId));
 
     if (request.resultVersionId === null) this.generation.assertNotCancelled(request);
 
-    const existing = tx.orm
+    const existing = await tx.orm
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, value.retryId))
       .get();
 
     if (existing) {
-      this.generation.assertGenerationEvent(tx, request, value.retryId);
+      await this.generation.assertGenerationEvent(tx, request, value.retryId);
 
       if (value.retryId === value.requestId)
         throw featureErrors.invalidInput('Retry key is the original request');
@@ -111,12 +111,12 @@ export class MaterialGenerationRequestsRepository {
 
     if (request.resultVersionId !== null) return { request, created: false };
 
-    this.generation.assertReady(tx, request);
+    await this.generation.assertReady(tx, request);
 
     return { request, created: true };
   }
 
-  prepareGenerationFailure(
+  async prepareGenerationFailure(
     tx: Transaction,
     value: {
       requestId: string;
@@ -124,13 +124,13 @@ export class MaterialGenerationRequestsRepository {
       errorKind: ErrorKind;
     }
   ) {
-    const request = materialResource.of(this.generation.readGeneration(tx, value.requestId));
+    const request = materialResource.of(await this.generation.readGeneration(tx, value.requestId));
 
-    const event = this.generation.assertGenerationEvent(tx, request, value.generationEventId);
+    const event = await this.generation.assertGenerationEvent(tx, request, value.generationEventId);
 
     const failureId = `material-generation-failed/${new Bun.CryptoHasher('sha256').update(value.generationEventId).digest('hex')}`;
 
-    const row = tx.orm
+    const row = await tx.orm
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, failureId))

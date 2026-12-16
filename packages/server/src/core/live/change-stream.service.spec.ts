@@ -14,7 +14,7 @@ test('subscribes before the first read and releases a waiting read on cancellati
 
   try {
     await module.init();
-    const changes = module.get(ChangeStreamService).open(stop.signal);
+    const changes = await module.get(ChangeStreamService).open(stop.signal);
 
     module.get(ChangeFeedService).publish(['notes']);
     await expect(changes.next()).resolves.toEqual({ done: false, value: ['notes'] });

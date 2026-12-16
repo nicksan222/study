@@ -29,17 +29,17 @@ export class WorkflowsService {
     private readonly retirement: WorkflowRetirementService
   ) {}
 
-  agentProgress(input: AgentProgressInput): AgentProgress[] {
+  agentProgress(input: AgentProgressInput): Promise<AgentProgress[]> {
     return this.progress.snapshot(input);
   }
 
-  execution(id: ExecutionId): Execution {
+  execution(id: ExecutionId): Promise<Execution> {
     return this.database.read((tx) => this.repository.execution(tx, id));
   }
 
-  executions(input: ExecutionsInput): ExecutionsPage {
-    return this.database.read((tx) => {
-      const items = this.repository.executions(tx, { ...input, limit: input.limit + 1 });
+  async executions(input: ExecutionsInput): Promise<ExecutionsPage> {
+    return this.database.read(async (tx) => {
+      const items = await this.repository.executions(tx, { ...input, limit: input.limit + 1 });
 
       if (items.length <= input.limit) return { items, next: null };
 
@@ -52,7 +52,7 @@ export class WorkflowsService {
 
   /** `safe` cancels cooperatively and compensates; `unsafe` stops the run where it is. */
   async cancelExecution({ id, mode }: CancelExecutionInput): Promise<Execution> {
-    const execution = this.execution(id);
+    const execution = await this.execution(id);
 
     if (!execution.canCancel) throw featureErrors.invalidInput();
 
@@ -61,18 +61,22 @@ export class WorkflowsService {
     return this.execution(id);
   }
 
-  executionInTransaction(tx: Transaction, id: ExecutionId): Execution {
+  executionInTransaction(tx: Transaction, id: ExecutionId): Promise<Execution> {
     return this.repository.execution(tx, id);
   }
 
   /** Every run started for a correlation, or for one of its events, newest first. */
-  correlatedExecutions(tx: Transaction, correlationId: string, eventId?: string): Execution[] {
+  async correlatedExecutions(
+    tx: Transaction,
+    correlationId: string,
+    eventId?: string
+  ): Promise<Execution[]> {
     const rows: Execution[] = [];
 
     let before: ExecutionsInput['before'];
 
     for (;;) {
-      const page = this.repository.executions(tx, {
+      const page = await this.repository.executions(tx, {
         correlationId,
         eventId,
         before,
@@ -96,18 +100,18 @@ export class WorkflowsService {
     tx: Transaction,
     ids: readonly string[],
     eventTypes: readonly WorkflowEvent['type'][]
-  ): string[] {
+  ): Promise<string[]> {
     return this.retirement.retire(tx, ids, eventTypes);
   }
 
-  scrubRetiredCorrelations(tx: Transaction, ids: readonly string[]): void {
-    this.retirement.scrub(tx, ids);
+  async scrubRetiredCorrelations(tx: Transaction, ids: readonly string[]): Promise<void> {
+    await this.retirement.scrub(tx, ids);
   }
 
   /** Cooperatively cancels the cancellable runs of `workflow` started for `requestId`. */
   async cancelCorrelatedExecutions(requestId: string, workflow: string): Promise<void> {
-    const runs = this.database.read((tx) =>
-      this.correlatedExecutions(tx, requestId).filter(
+    const runs = await this.database.read(async (tx) =>
+      (await this.correlatedExecutions(tx, requestId)).filter(
         (run) => run.workflow === workflow && run.canCancel
       )
     );

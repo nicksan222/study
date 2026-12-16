@@ -18,13 +18,13 @@ export class OutboxService {
     private readonly clock: Clock
   ) {}
 
-  emit(tx: Transaction, event: WorkflowEvent): void {
+  async emit(tx: Transaction, event: WorkflowEvent): Promise<void> {
     const payload = JSON.stringify(encodeEvent(event));
 
-    if (this.events.isRetired(tx, event.correlationId, event.type))
+    if (await this.events.isRetired(tx, event.correlationId, event.type))
       throw new StudyError('cancelled', 'Workflow correlation has been retired');
 
-    tx.transaction(['workflows'], (inner) =>
+    await tx.transaction(['workflows'], (inner) =>
       this.events.append(inner, event, payload, this.clock.now())
     );
   }

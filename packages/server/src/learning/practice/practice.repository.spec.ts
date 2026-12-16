@@ -27,38 +27,40 @@ test('retry fences out prior generation failures and stopping the session fences
     await module.init();
     const database = module.get(DatabaseService);
     const practice = module.get(PracticeRepository);
-    const { projectId, slotId, epoch } = database.transaction(
+    const { projectId, slotId, epoch } = await database.transaction(
       ['projects', 'pages', 'learning'],
-      (tx) => {
-        const { id } = tx.orm
+      async (tx) => {
+        const { id } = (await tx.orm
           .insert(projects)
           .values({ name: 'Practice', created_at: 0n, updated_at: 0n })
           .returning()
-          .get()!;
+          .get())!;
 
-        const inputs = [projectPageInput(module, tx, id)];
-        const [slotId] = practice.startPractice(tx, id, inputs);
+        const inputs = [await projectPageInput(module, tx, id)];
+        const [slotId] = await practice.startPractice(tx, id, inputs);
 
-        return { projectId: id, slotId: slotId!, epoch: practice.control(tx, id)!.epoch };
+        return { projectId: id, slotId: slotId!, epoch: (await practice.control(tx, id))!.epoch };
       }
     );
-    const fail = (generationEventId: string) =>
-      database.transaction(['learning'], (tx) =>
+    const fail = async (generationEventId: string) =>
+      database.transaction(['learning'], async (tx) =>
         practice.failPractice(tx, { slotId, projectId, generationEventId, errorKind: 'auth' })
       );
-    const retry = () =>
-      database.transaction(['learning'], (tx) => practice.retryPractice(tx, slotId));
+    const retry = async () =>
+      database.transaction(['learning'], async (tx) => practice.retryPractice(tx, slotId));
 
-    expect(fail(slotId)).toBe(true);
-    expect(retry()).toMatchObject({ requested: true, slot: { generationAttempt: 1n } });
-    expect(fail(slotId)).toBe(false);
-    expect(retry()).toMatchObject({ requested: false });
-    expect(fail(`${slotId}/retry/1`)).toBe(true);
+    expect(await fail(slotId)).toBe(true);
+    expect(await retry()).toMatchObject({ requested: true, slot: { generationAttempt: 1n } });
+    expect(await fail(slotId)).toBe(false);
+    expect(await retry()).toMatchObject({ requested: false });
+    expect(await fail(`${slotId}/retry/1`)).toBe(true);
 
-    database.transaction(['learning'], (tx) => practice.stopPractice(tx, projectId, epoch));
+    await database.transaction(['learning'], async (tx) =>
+      practice.stopPractice(tx, projectId, epoch)
+    );
 
-    expect(fail(`${slotId}/retry/1`)).toBe(false);
-    expect(database.read((tx) => practice.practice(tx, projectId))).toMatchObject({
+    expect(await fail(`${slotId}/retry/1`)).toBe(false);
+    expect(await database.read(async (tx) => practice.practice(tx, projectId))).toMatchObject({
       enabled: false,
       slots: []
     });

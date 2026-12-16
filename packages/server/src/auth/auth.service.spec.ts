@@ -48,7 +48,7 @@ describe('AuthService', () => {
   });
 
   test('starts signed out and refuses to rotate a token nobody saved', async () => {
-    expect(auth.status()).toStrictEqual({ signedIn: false, email: null, sharing: false });
+    expect(await auth.status()).toStrictEqual({ signedIn: false, email: null, sharing: false });
     expect(await auth.account()).toBeNull();
     await expect(auth.saveRefresh(account, 'next')).rejects.toMatchObject({
       kind: 'invalid_input'
@@ -56,7 +56,7 @@ describe('AuthService', () => {
   });
 
   test('cancelling only affects the pending attempt and closes its listener', async () => {
-    const attempt = auth.startSignIn({ reconsent: false });
+    const attempt = await auth.startSignIn({ reconsent: false });
     const redirect = new URL(new URL(attempt.url).searchParams.get('redirect_uri') ?? '');
     const finishing = auth.finishSignIn({ attemptId: attempt.attemptId });
 
@@ -72,8 +72,17 @@ describe('AuthService', () => {
     await expect(fetch(redirect)).rejects.toThrow();
   });
 
+  test('sign-out cancels a sign-in still saving its host identity', async () => {
+    const starting = auth.startSignIn({ reconsent: false });
+    const signOut = auth.signOut();
+
+    await expect(starting).rejects.toMatchObject({ kind: 'cancelled' });
+    await signOut;
+    expect((await auth.status()).signedIn).toBe(false);
+  });
+
   test('closing the Nest context cancels a pending attempt', async () => {
-    const attempt = auth.startSignIn({ reconsent: false });
+    const attempt = await auth.startSignIn({ reconsent: false });
     const finishing = auth.finishSignIn({ attemptId: attempt.attemptId }).then(
       () => undefined,
       (error: unknown) => error
@@ -85,9 +94,9 @@ describe('AuthService', () => {
   });
 
   test('commits the account and advances the auth revision when sign-in finishes', async () => {
-    const attempt = auth.startSignIn({ callbackUrl: 'http://127.0.0.1:49152/auth/callback' });
+    const attempt = await auth.startSignIn({ callbackUrl: 'http://127.0.0.1:49152/auth/callback' });
     const authorization = new URL(attempt.url);
-    const revision = database.revisions().scopes.auth ?? 0n;
+    const revision = (await database.revisions()).scopes.auth ?? 0n;
     const claims = {
       iss: authorization.origin,
       aud: account.clientId,
@@ -121,46 +130,49 @@ describe('AuthService', () => {
       email: account.email,
       sharing: true
     });
-    expect(database.read((tx) => repository.account(tx))).toStrictEqual(account);
-    expect(database.revisions().scopes.auth).toBe(revision + 1n);
+    expect(await database.read((tx) => repository.account(tx))).toStrictEqual(account);
+    expect((await database.revisions()).scopes.auth).toBe(revision + 1n);
   });
 
   test('a saved account rotates idempotently and signs out', async () => {
-    database.transaction([], (tx) => repository.saveAccount(tx, account));
+    await database.transaction([], (tx) => repository.saveAccount(tx, account));
     await auth.saveRefresh(account, 'rotated');
     await auth.saveRefresh(account, 'rotated');
     await expect(auth.saveRefresh(account, 'other')).rejects.toMatchObject({
       kind: 'invalid_input'
     });
     expect((await auth.account())?.refreshToken).toBe('rotated');
-    auth.signOut();
-    expect(auth.status().signedIn).toBe(false);
+    await auth.signOut();
+    expect((await auth.status()).signedIn).toBe(false);
   });
 
-  test('a failed sign-out keeps the account', () => {
-    database.transaction([], (tx) => repository.saveAccount(tx, account));
-    database.transaction([], (tx) =>
+  test('a failed sign-out keeps the account', async () => {
+    await database.transaction([], (tx) => repository.saveAccount(tx, account));
+    const before = (await database.revisions()).scopes.auth;
+
+    await database.transaction([], (tx) =>
       tx.orm.run(
         sql`CREATE TRIGGER keep_account BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'kept'); END`
       )
     );
-    expect(() => auth.signOut()).toThrow();
-    expect(auth.status().signedIn).toBe(true);
+    await expect(auth.signOut()).rejects.toThrow();
+    expect((await auth.status()).signedIn).toBe(true);
+    expect((await database.revisions()).scopes.auth).toBe(before);
   });
 
-  test('API keys are stored privately and never enter a backup', () => {
-    auth.saveApiKey({ provider: 'anthropic', apiKey: 'secret' });
-    expect(auth.apiKey('anthropic')).toBe('secret');
-    expect(auth.providers().find((provider) => provider.id === 'anthropic')).toStrictEqual({
+  test('API keys are stored privately and never enter a backup', async () => {
+    await auth.saveApiKey({ provider: 'anthropic', apiKey: 'secret' });
+    expect(await auth.apiKey('anthropic')).toBe('secret');
+    expect((await auth.providers()).find((provider) => provider.id === 'anthropic')).toStrictEqual({
       id: 'anthropic',
       name: 'Anthropic',
       configured: true
     });
-    expect(database.read((tx) => auth.validateBackup(tx))).toBe(false);
-    database.transaction([], (tx) => auth.sanitizeBackup(tx));
-    expect(database.read((tx) => auth.validateBackup(tx))).toBe(true);
-    auth.saveApiKey({ provider: 'google', apiKey: 'key' });
-    auth.saveApiKey({ provider: 'google', apiKey: null });
-    expect(() => auth.apiKey('google')).toThrow(expect.objectContaining({ kind: 'auth' }));
+    expect(await database.read((tx) => auth.validateBackup(tx))).toBe(false);
+    await database.transaction([], (tx) => auth.sanitizeBackup(tx));
+    expect(await database.read((tx) => auth.validateBackup(tx))).toBe(true);
+    await auth.saveApiKey({ provider: 'google', apiKey: 'key' });
+    await auth.saveApiKey({ provider: 'google', apiKey: null });
+    await expect(auth.apiKey('google')).rejects.toThrow(expect.objectContaining({ kind: 'auth' }));
   });
 });

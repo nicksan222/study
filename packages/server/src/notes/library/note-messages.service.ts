@@ -75,56 +75,57 @@ export class NoteMessagesService {
     private readonly recordingPosts: NoteRecordingPostsRepository
   ) {}
 
-  message(input: MessageIdInput): ChatMessage {
+  async message(input: MessageIdInput): Promise<ChatMessage> {
     return this.database.read((tx) => this.requireMessage(tx, input.id));
   }
 
-  thread(input: ThreadInput): ThreadPage {
-    return this.database.read((tx) => {
-      this.repository.requireNote(tx, input.noteId);
+  async thread(input: ThreadInput): Promise<ThreadPage> {
+    return this.database.read(async (tx) => {
+      await this.repository.requireNote(tx, input.noteId);
 
-      if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
+      if (input.threadRoot !== undefined)
+        await this.assertThreadRoot(tx, input.noteId, input.threadRoot);
 
-      const ids = this.repository.threadIds(tx, { ...input, limit: input.limit + 1 });
+      const ids = await this.repository.threadIds(tx, { ...input, limit: input.limit + 1 });
       const more = ids.length > input.limit;
 
       if (more) ids.shift();
 
-      const items = ids.map((id) => this.requireMessage(tx, id));
+      const items = await Array.fromAsync(ids, (id) => this.requireMessage(tx, id));
 
-      for (const message of items) this.sectionTitles.scheduleSectionTitle(tx, message);
+      for (const message of items) await this.sectionTitles.scheduleSectionTitle(tx, message);
 
       return { items, next: more ? ids[0]! : null };
     });
   }
 
-  postMessage(input: PostMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.postMessageInTransaction(tx, input);
+  async postMessage(input: PostMessageInput): Promise<ChatMessage> {
+    return this.database.transaction(changes, async (tx) => {
+      const message = await this.postMessageInTransaction(tx, input);
       const mentioned = [...input.text.matchAll(/(?:^|\s)(@[\p{L}\p{M}\p{N}_]+)/gu)].some(
         (match) => match[1]!.toLowerCase() === mentionLabel('assistant')
       );
 
       if (input.requestReply ?? mentioned)
-        this.replies.requestReply(tx, { noteId: input.noteId, threadRoot: input.threadRoot });
+        await this.replies.requestReply(tx, { noteId: input.noteId, threadRoot: input.threadRoot });
 
-      this.replies.automaticConversion(tx, message);
+      await this.replies.automaticConversion(tx, message);
 
-      if (this.settings.workspacePreferencesInTransaction(tx).autoTitleNotes)
-        this.titles.scheduleAutomaticTitle(tx, input.noteId);
+      if ((await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes)
+        await this.titles.scheduleAutomaticTitle(tx, input.noteId);
 
-      return this.requireMessage(tx, message.id);
+      return await this.requireMessage(tx, message.id);
     });
   }
 
-  updateMessageDescription(input: UpdateMessageDescriptionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.requireMessage(tx, input.messageId);
+  async updateMessageDescription(input: UpdateMessageDescriptionInput): Promise<ChatMessage> {
+    return this.database.transaction(changes, async (tx) => {
+      const message = await this.requireMessage(tx, input.messageId);
 
       if (message.role !== 'user')
         throw featureErrors.invalidInput('Only user notes have editable descriptions');
 
-      if (noteDeleting(tx, message.noteId))
+      if (await noteDeleting(tx, message.noteId))
         throw featureErrors.invalidInput('Note is being deleted');
 
       const description = input.description?.trim() || null;
@@ -133,33 +134,33 @@ export class NoteMessagesService {
       if (current !== input.expectedDescription && current !== description)
         throw featureErrors.invalidInput('Message description changed');
 
-      this.repository.updateMessage(tx, message.id, { description });
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+      await this.repository.updateMessage(tx, message.id, { description });
+      await this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-      return this.requireMessage(tx, message.id);
+      return await this.requireMessage(tx, message.id);
     });
   }
 
-  editMessage(input: EditMessageInput): ChatMessage {
+  editMessage(input: EditMessageInput): Promise<ChatMessage> {
     return this.database.transaction(changes, (tx) => this.editInTransaction(tx, input));
   }
 
-  deleteMessage(input: MessageIdInput): boolean {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.repository.message(tx, input.id);
+  async deleteMessage(input: MessageIdInput): Promise<boolean> {
+    return this.database.transaction(changes, async (tx) => {
+      const message = await this.repository.message(tx, input.id);
 
       if (!message) return false;
 
-      this.repository.deleteMessage(tx, message.id);
-      this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+      await this.repository.deleteMessage(tx, message.id);
+      await this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
       return true;
     });
   }
 
-  deleteMessageVersion(input: SetActiveVersionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const { message, version } = this.storedVersion(tx, input, true);
+  async deleteMessageVersion(input: SetActiveVersionInput): Promise<ChatMessage> {
+    return this.database.transaction(changes, async (tx) => {
+      const { message, version } = await this.storedVersion(tx, input, true);
       const remaining = message.versions.filter(
         (v) => v.id !== version.id && v.status === 'complete'
       );
@@ -168,31 +169,31 @@ export class NoteMessagesService {
       if (!last) throw featureErrors.invalidInput('Delete the item to remove its final version');
 
       if (message.activeVersionId === version.id)
-        this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
+        await this.repository.updateMessage(tx, message.id, questionSelection(message, last.id));
 
-      this.repository.deleteVersion(tx, message.id, version.id);
+      await this.repository.deleteVersion(tx, message.id, version.id);
 
       return this.finishVersionSelection(tx, message);
     });
   }
 
-  setActiveVersion(input: SetActiveVersionInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const { message, version } = this.storedVersion(tx, input, false);
+  async setActiveVersion(input: SetActiveVersionInput): Promise<ChatMessage> {
+    return this.database.transaction(changes, async (tx) => {
+      const { message, version } = await this.storedVersion(tx, input, false);
 
       if (message.activeVersionId === version.id) return message;
 
-      this.repository.updateMessage(tx, message.id, questionSelection(message, version.id));
+      await this.repository.updateMessage(tx, message.id, questionSelection(message, version.id));
 
       return this.finishVersionSelection(tx, message);
     });
   }
 
-  messageVersionCitations(input: ReplyVersionInput): MessageVersionCitations {
-    return this.database.read((tx) => {
-      if (noteDeleting(tx, input.noteId)) throw featureErrors.notFound('Note is unavailable');
+  async messageVersionCitations(input: ReplyVersionInput): Promise<MessageVersionCitations> {
+    return this.database.read(async (tx) => {
+      if (await noteDeleting(tx, input.noteId)) throw featureErrors.notFound('Note is unavailable');
 
-      const message = this.requireMessage(tx, input.messageId);
+      const message = await this.requireMessage(tx, input.messageId);
 
       if (
         message.noteId !== input.noteId ||
@@ -200,13 +201,13 @@ export class NoteMessagesService {
       )
         throw featureErrors.notFound('message version not found');
 
-      return { ...input, citations: this.repository.citations(tx, input.versionId) };
+      return { ...input, citations: await this.repository.citations(tx, input.versionId) };
     });
   }
 
-  editNoteNote(noteId: NoteId, input: EditMessageInput): ChatMessage {
-    return this.database.transaction(changes, (tx) => {
-      const message = this.requireMessage(tx, input.messageId);
+  async editNoteNote(noteId: NoteId, input: EditMessageInput): Promise<ChatMessage> {
+    return this.database.transaction(changes, async (tx) => {
+      const message = await this.requireMessage(tx, input.messageId);
 
       if (message.noteId !== noteId) throw featureErrors.notFound('message not found');
 
@@ -214,13 +215,13 @@ export class NoteMessagesService {
     });
   }
 
-  postRecordingMessage(input: RecordingMessageInput): MessageId {
-    return this.database.transaction(changes, (tx) => {
-      const existing = this.recordingPosts.prepare(tx, input);
+  async postRecordingMessage(input: RecordingMessageInput): Promise<MessageId> {
+    return this.database.transaction(changes, async (tx) => {
+      const existing = await this.recordingPosts.prepare(tx, input);
 
       if (existing !== null) return existing;
 
-      const message = this.postMessageInTransaction(tx, {
+      const message = await this.postMessageInTransaction(tx, {
         noteId: input.noteId,
         text: '',
         sourceIds: [input.sourceId]
@@ -230,13 +231,14 @@ export class NoteMessagesService {
     });
   }
 
-  postMessageInTransaction(tx: Transaction, input: PostMessageInput): ChatMessage {
-    this.repository.requireNote(tx, input.noteId);
-    const replay = this.capturedReplay(tx, input);
+  async postMessageInTransaction(tx: Transaction, input: PostMessageInput): Promise<ChatMessage> {
+    await this.repository.requireNote(tx, input.noteId);
+    const replay = await this.capturedReplay(tx, input);
 
     if (replay) return replay;
 
-    if (input.threadRoot !== undefined) this.assertThreadRoot(tx, input.noteId, input.threadRoot);
+    if (input.threadRoot !== undefined)
+      await this.assertThreadRoot(tx, input.noteId, input.threadRoot);
 
     const sourceIds = input.sourceIds ?? [];
     const body = textOf(input.text, sourceIds.length > 0);
@@ -244,15 +246,15 @@ export class NoteMessagesService {
     if (new Set(sourceIds).size !== sourceIds.length)
       throw featureErrors.invalidInput('duplicate attachment');
 
-    const attachments = sourceIds.map((id) => {
-      const attachment = this.repository.attachment(tx, id);
+    const attachments = await Array.fromAsync(sourceIds, async (id) => {
+      const attachment = await this.repository.attachment(tx, id);
 
       if (!attachment) throw featureErrors.notFound('attachment not found');
 
       return attachment;
     });
     const timestamp = this.clock.unixSeconds();
-    const messageId = this.repository.insertMessage(tx, {
+    const messageId = await this.repository.insertMessage(tx, {
       note_id: input.noteId,
       role: 'user',
       capture_key: input.captureKey ?? null,
@@ -261,7 +263,7 @@ export class NoteMessagesService {
       created_at: timestamp
     });
 
-    this.repository.insertSelectedVersion(tx, {
+    await this.repository.insertSelectedVersion(tx, {
       message_id: messageId,
       number: 1n,
       origin: 'typed',
@@ -271,23 +273,23 @@ export class NoteMessagesService {
     });
 
     for (const [ordinal, source] of attachments.entries())
-      this.repository.insertPart(tx, { messageId, ordinal, source });
+      await this.repository.insertPart(tx, { messageId, ordinal, source });
 
-    this.repository.touch(tx, input.noteId, timestamp);
+    await this.repository.touch(tx, input.noteId, timestamp);
 
-    const message = this.requireMessage(tx, messageId);
+    const message = await this.requireMessage(tx, messageId);
 
-    this.questions.scheduleQuestion(tx, message);
-    this.sectionTitles.scheduleSectionTitle(tx, message);
+    await this.questions.scheduleQuestion(tx, message);
+    await this.sectionTitles.scheduleSectionTitle(tx, message);
 
     for (const sourceId of sourceIds)
-      this.sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
+      await this.sources.attachInTransaction(tx, { noteId: input.noteId, sourceId });
 
     return message;
   }
 
-  private requireMessage(tx: Transaction, id: MessageId): ChatMessage {
-    const message = this.repository.message(tx, id);
+  private async requireMessage(tx: Transaction, id: MessageId): Promise<ChatMessage> {
+    const message = await this.repository.message(tx, id);
 
     if (!message) throw featureErrors.notFound('message not found');
 
@@ -303,13 +305,20 @@ export class NoteMessagesService {
       throw featureErrors.invalidInput('capture key already belongs to another note');
   }
 
-  private assertThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): void {
-    if (!this.repository.isThreadRoot(tx, noteId, threadRoot))
+  private async assertThreadRoot(
+    tx: Transaction,
+    noteId: NoteId,
+    threadRoot: PartId
+  ): Promise<void> {
+    if (!(await this.repository.isThreadRoot(tx, noteId, threadRoot)))
       throw featureErrors.invalidInput('invalid thread root');
   }
 
   /** A repeated capture returns the message it created; a conflicting one is rejected. */
-  private capturedReplay(tx: Transaction, input: PostMessageInput): ChatMessage | null {
+  private async capturedReplay(
+    tx: Transaction,
+    input: PostMessageInput
+  ): Promise<ChatMessage | null> {
     if (input.captureKey === undefined) return null;
 
     if (input.captureKey === notebookBodyCaptureKey)
@@ -318,19 +327,19 @@ export class NoteMessagesService {
     if (input.requestReply !== false || (input.sourceIds?.length ?? 0) > 0)
       throw featureErrors.invalidInput('capture keys require a text-only note');
 
-    const id = this.repository.capturedMessage(tx, input.noteId, input.captureKey);
+    const id = await this.repository.capturedMessage(tx, input.noteId, input.captureKey);
 
     if (id === null) return null;
 
-    const existing = this.requireMessage(tx, id);
+    const existing = await this.requireMessage(tx, id);
 
     this.assertCaptureMatches(existing, input);
 
     return existing;
   }
 
-  private editInTransaction(tx: Transaction, input: EditMessageInput): ChatMessage {
-    const message = this.requireMessage(tx, input.messageId);
+  private async editInTransaction(tx: Transaction, input: EditMessageInput): Promise<ChatMessage> {
+    const message = await this.requireMessage(tx, input.messageId);
 
     if (
       input.expectedActiveVersionId !== undefined &&
@@ -344,9 +353,9 @@ export class NoteMessagesService {
 
     validateCitations(kept);
     const timestamp = this.clock.unixSeconds();
-    const versionId = this.repository.insertVersion(tx, {
+    const versionId = await this.repository.insertVersion(tx, {
       message_id: message.id,
-      number: this.repository.latestVersionNumber(tx, message.id) + 1n,
+      number: (await this.repository.latestVersionNumber(tx, message.id)) + 1n,
       origin: 'edited',
       status: 'complete',
       text: renumberCitations(
@@ -358,24 +367,24 @@ export class NoteMessagesService {
       created_at: timestamp
     });
 
-    this.repository.copyCitations(tx, versionId, kept);
-    this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
-    this.repository.touch(tx, message.noteId, timestamp);
+    await this.repository.copyCitations(tx, versionId, kept);
+    await this.repository.updateMessage(tx, message.id, questionSelection(message, versionId));
+    await this.repository.touch(tx, message.noteId, timestamp);
 
-    const updated = this.requireMessage(tx, message.id);
+    const updated = await this.requireMessage(tx, message.id);
 
-    this.questions.scheduleQuestion(tx, updated);
-    this.sectionTitles.scheduleSectionTitle(tx, updated);
+    await this.questions.scheduleQuestion(tx, updated);
+    await this.sectionTitles.scheduleSectionTitle(tx, updated);
 
     return updated;
   }
 
-  private storedVersion(
+  private async storedVersion(
     tx: Transaction,
     input: SetActiveVersionInput,
     allowFailedConversion: boolean
   ) {
-    const message = this.requireMessage(tx, input.messageId);
+    const message = await this.requireMessage(tx, input.messageId);
     const version = message.versions.find((v) => v.id === input.versionId);
 
     if (
@@ -390,14 +399,14 @@ export class NoteMessagesService {
     return { message, version };
   }
 
-  private finishVersionSelection(tx: Transaction, message: ChatMessage) {
-    this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
+  private async finishVersionSelection(tx: Transaction, message: ChatMessage) {
+    await this.repository.touch(tx, message.noteId, this.clock.unixSeconds());
 
-    const updated = this.requireMessage(tx, message.id);
+    const updated = await this.requireMessage(tx, message.id);
 
     if (updated.activeVersionId !== message.activeVersionId) {
-      this.questions.scheduleQuestion(tx, updated, true);
-      this.sectionTitles.scheduleSectionTitle(tx, updated);
+      await this.questions.scheduleQuestion(tx, updated, true);
+      await this.sectionTitles.scheduleSectionTitle(tx, updated);
     }
 
     return updated;

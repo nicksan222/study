@@ -62,68 +62,78 @@ export class LearningService implements BackupHooks {
     private readonly settings: SettingsService
   ) {}
 
-  validateBackup(tx: Transaction): boolean {
-    this.practiceSlots.validateSlots(tx);
+  async validateBackup(tx: Transaction): Promise<boolean> {
+    await this.practiceSlots.validateSlots(tx);
 
     return true;
   }
 
   // Practice
 
-  practice(input: PracticeInput): Practice {
-    return this.database.read((tx) => this.practiceSlots.practice(tx, input.projectId));
+  async practice(input: PracticeInput): Promise<Practice> {
+    return this.database.read(async (tx) => this.practiceSlots.practice(tx, input.projectId));
   }
 
-  startPractice(input: StartPracticeInput): Practice {
-    return this.database.transaction(changes, (tx) => {
-      this.materials.validateContentInputsInTransaction(tx, input.inputs, input.projectId, true);
-      const ids = this.practiceSlots.startPractice(tx, input.projectId, input.inputs);
-      const result = this.practiceSlots.practice(tx, input.projectId);
+  async startPractice(input: StartPracticeInput): Promise<Practice> {
+    return this.database.transaction(changes, async (tx) => {
+      await this.materials.validateContentInputsInTransaction(
+        tx,
+        input.inputs,
+        input.projectId,
+        true
+      );
+      const ids = await this.practiceSlots.startPractice(tx, input.projectId, input.inputs);
+      const result = await this.practiceSlots.practice(tx, input.projectId);
 
       if (result.epoch !== null)
-        for (const id of ids) this.requestSlot(tx, id, input.projectId, result.epoch);
+        for (const id of ids) await this.requestSlot(tx, id, input.projectId, result.epoch);
 
       return result;
     });
   }
 
-  stopPractice(input: PracticeInput): Practice {
-    return this.database.transaction(changes, (tx) => {
-      const current = this.practiceSlots.control(tx, input.projectId);
+  async stopPractice(input: PracticeInput): Promise<Practice> {
+    return this.database.transaction(changes, async (tx) => {
+      const current = await this.practiceSlots.control(tx, input.projectId);
 
       if (current?.enabled) {
-        this.materials.closeGenerationScopeInTransaction(tx, {
+        await this.materials.closeGenerationScopeInTransaction(tx, {
           scopeId: current.epoch,
           projectId: input.projectId
         });
-        this.practiceSlots.stopPractice(tx, input.projectId, current.epoch);
+        await this.practiceSlots.stopPractice(tx, input.projectId, current.epoch);
       }
 
       return this.practiceSlots.practice(tx, input.projectId);
     });
   }
 
-  answerPracticeQuestion(input: AnswerPracticeQuestionInput): QuizAttempt {
-    return this.database.transaction(changes, (tx) => {
-      const result = this.practiceSlots.answerPractice(tx, input.slotId, input.answer);
+  async answerPracticeQuestion(input: AnswerPracticeQuestionInput): Promise<QuizAttempt> {
+    return this.database.transaction(changes, async (tx) => {
+      const result = await this.practiceSlots.answerPractice(tx, input.slotId, input.answer);
 
       if (result.slotId !== null) {
         if (input.answer.type === 'open')
-          this.emitAnswerSubmitted(tx, result.attempt.id, result.questionId, input.answer.answer);
+          await this.emitAnswerSubmitted(
+            tx,
+            result.attempt.id,
+            result.questionId,
+            input.answer.answer
+          );
 
-        this.requestSlot(tx, result.slotId, result.projectId, result.epoch);
+        await this.requestSlot(tx, result.slotId, result.projectId, result.epoch);
       }
 
       return result.attempt;
     });
   }
 
-  retryPracticeQuestion(input: RetryPracticeQuestionInput): PracticeSlot {
-    return this.database.transaction(changes, (tx) => {
-      const { slot, requested } = this.practiceSlots.retryPractice(tx, input.slotId);
+  async retryPracticeQuestion(input: RetryPracticeQuestionInput): Promise<PracticeSlot> {
+    return this.database.transaction(changes, async (tx) => {
+      const { slot, requested } = await this.practiceSlots.retryPractice(tx, input.slotId);
 
       if (requested)
-        this.requestSlot(
+        await this.requestSlot(
           tx,
           slot.slotId,
           slot.projectId,
@@ -136,116 +146,127 @@ export class LearningService implements BackupHooks {
   }
 
   /** The title of a generated practice question, in the app language. */
-  practiceQuestionTitle(): string {
-    return this.database.read((tx) => text(this.settings.appLanguage(tx), 'PracticeQuestionTitle'));
+  async practiceQuestionTitle(): Promise<string> {
+    return this.database.read(async (tx) =>
+      text(await this.settings.appLanguage(tx), 'PracticeQuestionTitle')
+    );
   }
 
   /** The slot while its practice session runs. */
-  practiceSlot(slotId: string): PracticeSlot | null {
-    return this.database.read((tx) => this.practiceSlots.activeSlot(tx, slotId));
+  async practiceSlot(slotId: string): Promise<PracticeSlot | null> {
+    return this.database.read(async (tx) => this.practiceSlots.activeSlot(tx, slotId));
   }
 
   /** Starts the attempt for a slot's published question; null when the slot is gone or stopped. */
-  publishPracticeSlot(input: PublishPracticeSlotInput): QuizAttempt | null {
-    return this.database.transaction(changes, (tx) =>
+  async publishPracticeSlot(input: PublishPracticeSlotInput): Promise<QuizAttempt | null> {
+    return this.database.transaction(changes, async (tx) =>
       this.practiceSlots.publishPractice(
         tx,
         input.slotId,
         input.versionId,
-        this.settings.quizSettingsInTransaction(tx).feedbackTiming
+        (await this.settings.quizSettingsInTransaction(tx)).feedbackTiming
       )
     );
   }
 
   /** Records a failed generation attempt on its slot; false for an inactive attempt. */
-  failPracticeSlot(input: PracticeSlotFailure): boolean {
-    return this.database.transaction(changes, (tx) => this.practiceSlots.failPractice(tx, input));
+  async failPracticeSlot(input: PracticeSlotFailure): Promise<boolean> {
+    return this.database.transaction(changes, async (tx) =>
+      this.practiceSlots.failPractice(tx, input)
+    );
   }
 
   // Quizzes
 
-  attempt(input: AttemptInput): QuizAttempt {
-    return this.database.read((tx) => this.repository.attemptView(tx, input.attemptId));
+  async attempt(input: AttemptInput): Promise<QuizAttempt> {
+    return this.database.read(async (tx) => this.repository.attemptView(tx, input.attemptId));
   }
 
-  answerQuestion(input: AnswerQuestionInput): QuizAttemptInProgress {
-    return this.database.transaction(changes, (tx) => {
-      const result = this.repository.answerQuestion(tx, input);
+  async answerQuestion(input: AnswerQuestionInput): Promise<QuizAttemptInProgress> {
+    return this.database.transaction(changes, async (tx) => {
+      const result = await this.repository.answerQuestion(tx, input);
 
       if (input.answer.type === 'open')
-        this.emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
+        await this.emitAnswerSubmitted(tx, input.attemptId, input.questionId, input.answer.answer);
 
       return result;
     });
   }
 
-  finishQuiz(input: AttemptInput): QuizAttemptCompleted {
-    return this.database.transaction(changes, (tx) =>
+  async finishQuiz(input: AttemptInput): Promise<QuizAttemptCompleted> {
+    return this.database.transaction(changes, async (tx) =>
       this.repository.finishQuiz(tx, input.attemptId)
     );
   }
 
-  startQuiz(input: StartQuizInput): QuizAttemptInProgress {
-    return this.database.transaction(changes, (tx) => this.repository.startQuiz(tx, input));
+  async startQuiz(input: StartQuizInput): Promise<QuizAttemptInProgress> {
+    return this.database.transaction(changes, async (tx) => this.repository.startQuiz(tx, input));
   }
 
-  attempts(input: AttemptsInput): AttemptsPage {
-    return this.database.read((tx) => this.repository.attempts(tx, input));
+  async attempts(input: AttemptsInput): Promise<AttemptsPage> {
+    return this.database.read(async (tx) => this.repository.attempts(tx, input));
   }
 
   /** What grading needs for the submission, while it is the question's latest answer. */
-  gradingSnapshot(event: SubmittedAnswer): GradingSnapshot {
-    return this.database.read((tx) => this.repository.gradingSnapshot(tx, event));
+  async gradingSnapshot(event: SubmittedAnswer): Promise<GradingSnapshot> {
+    return this.database.read(async (tx) => this.repository.gradingSnapshot(tx, event));
   }
 
-  publishGrade(input: PublishGradeInput): QuizAttempt {
-    return this.database.transaction(changes, (tx) => this.repository.publishGrade(tx, input));
+  async publishGrade(input: PublishGradeInput): Promise<QuizAttempt> {
+    return this.database.transaction(changes, async (tx) =>
+      this.repository.publishGrade(tx, input)
+    );
   }
 
   // Reviews
 
-  reviewCard(input: ReviewCardInput): ReviewedCard {
-    return this.database.transaction(changes, (tx) =>
+  async reviewCard(input: ReviewCardInput): Promise<ReviewedCard> {
+    return this.database.transaction(changes, async (tx) =>
       this.reviews.reviewCard(tx, input.versionId, input.cardId, input.rating)
     );
   }
 
-  dueCards(input: DueCardsInput): DueCardsPage {
-    return this.database.read((tx) =>
-      this.reviews.dueCards(tx, { ...input, ...this.settings.reviewSettingsInTransaction(tx) })
+  async dueCards(input: DueCardsInput): Promise<DueCardsPage> {
+    return this.database.read(async (tx) =>
+      this.reviews.dueCards(tx, {
+        ...input,
+        ...(await this.settings.reviewSettingsInTransaction(tx))
+      })
     );
   }
 
-  studySummary(input: StudySummaryInput): StudySummary {
-    return this.database.read((tx) =>
+  async studySummary(input: StudySummaryInput): Promise<StudySummary> {
+    return this.database.read(async (tx) =>
       this.reviews.studySummary(
         tx,
         input.projectId,
-        this.settings.reviewSettingsInTransaction(tx).newCardsPerDay
+        (await this.settings.reviewSettingsInTransaction(tx)).newCardsPerDay
       )
     );
   }
 
-  materialProgress(input: MaterialProgressInput): MaterialProgress[] {
-    return this.database.read((tx) => {
-      const { newCardsPerDay } = this.settings.reviewSettingsInTransaction(tx);
+  async materialProgress(input: MaterialProgressInput): Promise<MaterialProgress[]> {
+    return this.database.read(async (tx) => {
+      const { newCardsPerDay } = await this.settings.reviewSettingsInTransaction(tx);
 
-      return input.materialIds.map((id) => this.reviews.materialProgress(tx, id, newCardsPerDay));
+      return await Array.fromAsync(input.materialIds, async (id) =>
+        this.reviews.materialProgress(tx, id, newCardsPerDay)
+      );
     });
   }
 
-  reviewHistory(input: ReviewHistoryInput): ReviewHistoryPage {
-    return this.database.read((tx) => this.reviews.reviewHistory(tx, input));
+  async reviewHistory(input: ReviewHistoryInput): Promise<ReviewHistoryPage> {
+    return this.database.read(async (tx) => this.reviews.reviewHistory(tx, input));
   }
 
-  private requestSlot(
+  private async requestSlot(
     tx: Transaction,
     slotId: string,
     projectId: ProjectId,
     epoch: string,
     generationAttempt = 0
-  ): void {
-    this.outbox.emit(tx, {
+  ): Promise<void> {
+    await this.outbox.emit(tx, {
       type: 'PracticeSlotRequested',
       eventId: crypto.randomUUID(),
       causationId: null,
@@ -260,15 +281,15 @@ export class LearningService implements BackupHooks {
   }
 
   /** Queues durable grading for an open answer committed in the same transaction. */
-  private emitAnswerSubmitted(
+  private async emitAnswerSubmitted(
     tx: Transaction,
     attemptId: QuizAttemptId,
     questionId: QuizQuestionId,
     answer: string
-  ): void {
+  ): Promise<void> {
     const eventId = crypto.randomUUID();
 
-    this.outbox.emit(tx, {
+    await this.outbox.emit(tx, {
       type: 'QuizAnswerSubmitted',
       eventId,
       correlationId: eventId,

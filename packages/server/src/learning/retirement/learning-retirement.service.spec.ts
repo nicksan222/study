@@ -20,12 +20,16 @@ const quiz = {
 
 test('material pruning includes attempts on the selected versions through the Learning participant', async () => {
   const { app, learning, materials } = await openLearningApp();
-  const material = materials.create({ title: 'Cell energy', content: quiz, publish: true });
-  const latest = materials.createVersion({ materialId: material.id, content: quiz, publish: true });
+  const material = await materials.create({ title: 'Cell energy', content: quiz, publish: true });
+  const latest = await materials.createVersion({
+    materialId: material.id,
+    content: quiz,
+    publish: true
+  });
   const scope = { materialId: material.id, policy: { keepLatest: 1 } };
   const initial = await app.client.materials.previewHistoryPrune(scope);
-  const oldAttempt = learning.startQuiz({ versionId: material.version.id });
-  const keptAttempt = learning.startQuiz({ versionId: latest.id });
+  const oldAttempt = await learning.startQuiz({ versionId: material.version.id });
+  const keptAttempt = await learning.startQuiz({ versionId: latest.id });
   const operationId = crypto.randomUUID();
 
   await expect(
@@ -53,8 +57,8 @@ test('material pruning includes attempts on the selected versions through the Le
   assert(run, 'missing material history workflow');
   await control.result(run.id);
 
-  expect(() => learning.attempt({ attemptId: oldAttempt.id })).toThrow(
+  await expect(learning.attempt({ attemptId: oldAttempt.id })).rejects.toThrow(
     expect.objectContaining({ kind: 'not_found' })
   );
-  expect(learning.attempt({ attemptId: keptAttempt.id }).id).toBe(keptAttempt.id);
+  expect((await learning.attempt({ attemptId: keptAttempt.id })).id).toBe(keptAttempt.id);
 });

@@ -45,8 +45,8 @@ async function open(rows: readonly Run[]) {
   await module.init();
   const database = module.get(DatabaseService);
 
-  database.transaction(['workflows'], (tx) => {
-    for (const row of rows) tx.orm.insert(workflow_instances).values(row).run();
+  await database.transaction(['workflows'], async (tx) => {
+    for (const row of rows) await tx.orm.insert(workflow_instances).values(row).run();
   });
 
   return {
@@ -72,7 +72,7 @@ describe('WorkflowsService', () => {
         })
       )
     );
-    const page = workflows.executions({
+    const page = await workflows.executions({
       correlationId: 'source-request',
       workflows: ['sources.ingestion', 'sources.correction'],
       limit: 1
@@ -96,8 +96,8 @@ describe('WorkflowsService', () => {
 
   test('runs admitted in the same millisecond list and page newest admission first', async () => {
     const { workflows } = await open(['c4', 'a1', 'f9', 'b2', 'e7'].map((value) => run(value)));
-    const first = workflows.executions({ limit: 2 });
-    const rest = workflows.executions({ limit: 10, before: first.next! });
+    const first = await workflows.executions({ limit: 2 });
+    const rest = await workflows.executions({ limit: 10, before: first.next! });
 
     expect(ids(first.items)).toStrictEqual(['e7', 'b2']);
     expect(ids(rest.items)).toStrictEqual(['f9', 'a1', 'c4']);
@@ -117,37 +117,37 @@ describe('WorkflowsService', () => {
       run('staged', { status: 'suspended', custom_status: '"drafting"' }),
       run('stopping', { status: 'running', cancel_requested: 1 })
     ]);
-    const view = (value: string) => {
+    const view = async (value: string) => {
       const { status, outcome, failureKind, configurationWaitReason, canCancel } =
-        workflows.execution(id(value));
+        await workflows.execution(id(value));
 
       return { status, outcome, failureKind, configurationWaitReason, canCancel };
     };
 
-    expect(view('queued')).toStrictEqual({
+    expect(await view('queued')).toStrictEqual({
       status: 'queued',
       outcome: null,
       failureKind: null,
       configurationWaitReason: null,
       canCancel: true
     });
-    expect(view('done')).toStrictEqual({
+    expect(await view('done')).toStrictEqual({
       status: 'completed',
       outcome: 'success',
       failureKind: null,
       configurationWaitReason: null,
       canCancel: false
     });
-    expect(view('failed')).toMatchObject({ outcome: 'failure', failureKind: 'internal' });
-    expect(view('refused')).toMatchObject({ outcome: 'failure', failureKind: 'auth' });
-    expect(view('waiting')).toMatchObject({
+    expect(await view('failed')).toMatchObject({ outcome: 'failure', failureKind: 'internal' });
+    expect(await view('refused')).toMatchObject({ outcome: 'failure', failureKind: 'auth' });
+    expect(await view('waiting')).toMatchObject({
       status: 'suspended',
       configurationWaitReason: 'auth',
       canCancel: true
     });
-    expect(view('staged').configurationWaitReason).toBeNull();
-    expect(view('stopping')).toMatchObject({ status: 'cancelling', canCancel: false });
-    expect(() => workflows.execution(id('missing'))).toThrow(
+    expect((await view('staged')).configurationWaitReason).toBeNull();
+    expect(await view('stopping')).toMatchObject({ status: 'cancelling', canCancel: false });
+    await expect(workflows.execution(id('missing'))).rejects.toThrow(
       expect.objectContaining({ kind: 'not_found' })
     );
   });
@@ -161,7 +161,7 @@ describe('WorkflowsService', () => {
     ]);
 
     expect(
-      ids(database.read((tx) => workflows.correlatedExecutions(tx, 'operation')))
+      ids(await database.read((tx) => workflows.correlatedExecutions(tx, 'operation')))
     ).toStrictEqual(['d', 'c', 'b', 'a']);
   });
 
@@ -173,7 +173,7 @@ describe('WorkflowsService', () => {
       run('earliest', { input, created_at: 4, updated_at: 4 }),
       run('other-attempt', { input: event('operation', 'operation/2') })
     ]);
-    const items = database.read((tx) =>
+    const items = await database.read((tx) =>
       workflows.correlatedExecutions(tx, 'operation', 'operation/1')
     );
 

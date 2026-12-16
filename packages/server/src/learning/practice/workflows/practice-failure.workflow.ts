@@ -23,7 +23,7 @@ export class PracticeFailureWorkflow implements WorkflowRunner<OutboxInput, bool
 
     const failed = await ctx
       .step('fail-practice-slot', () =>
-        outcome(() =>
+        outcome(async () =>
           this.learning.failPracticeSlot({
             slotId: event.requestId,
             projectId,

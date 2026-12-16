@@ -38,64 +38,66 @@ export class RecordingsService {
     private readonly clock: Clock
   ) {}
 
-  create(noteId: NoteId): RecordingView {
-    return this.database.transaction(changes, (tx) => {
-      if (!this.repository.noteExists(tx, noteId)) throw featureErrors.notFound();
+  async create(noteId: NoteId): Promise<RecordingView> {
+    return this.database.transaction(changes, async (tx) => {
+      if (!(await this.repository.noteExists(tx, noteId))) throw featureErrors.notFound();
 
-      const id = this.repository.create(tx, noteId, this.clock.unixSeconds());
+      const id = await this.repository.create(tx, noteId, this.clock.unixSeconds());
 
-      return this.required(this.repository.view(tx, id));
+      return this.required(await this.repository.view(tx, id));
     });
   }
 
-  append({ id, samples }: AppendRecordingInput): void {
-    this.database.transaction(changes, (tx) => {
-      const current = this.mutable(tx, id);
+  async append({ id, samples }: AppendRecordingInput): Promise<void> {
+    await this.database.transaction(changes, async (tx) => {
+      const current = await this.mutable(tx, id);
 
       if (current.samples + BigInt(samples.length) > BigInt(MAX_RECORDING_SAMPLES))
         throw featureErrors.invalidInput('Recording is too large');
 
-      this.repository.appendChunk(tx, id, encodePcm(samples), this.clock.unixSeconds());
+      await this.repository.appendChunk(tx, id, encodePcm(samples), this.clock.unixSeconds());
     });
   }
 
-  get(id: RecordingId): RecordingView {
-    return this.database.read((tx) => this.required(this.repository.view(tx, id)));
+  async get(id: RecordingId): Promise<RecordingView> {
+    return this.database.read(async (tx) => this.required(await this.repository.view(tx, id)));
   }
 
   /** Recordings still open for dictation, newest first. */
-  list(input: RecordingPageInput): RecordingPage {
+  list(input: RecordingPageInput): Promise<RecordingPage> {
     return this.database.read((tx) => this.repository.listOpen(tx, input));
   }
 
-  delete(id: RecordingId): boolean {
-    return this.database.transaction(changes, (tx) => {
-      if (!this.repository.row(tx, id)) return false;
+  async delete(id: RecordingId): Promise<boolean> {
+    return this.database.transaction(changes, async (tx) => {
+      if (!(await this.repository.row(tx, id))) return false;
 
-      this.mutable(tx, id);
+      await this.mutable(tx, id);
 
       return this.repository.delete(tx, id);
     });
   }
 
-  recordingPost({ requestId }: RecordingPostInput): RecordingPost {
-    return this.database.read((tx) => this.required(this.repository.postOf(tx, requestId)));
+  async recordingPost({ requestId }: RecordingPostInput): Promise<RecordingPost> {
+    return this.database.read(async (tx) =>
+      this.required(await this.repository.postOf(tx, requestId))
+    );
   }
 
   /**
    * Freezes the recording and requests its publication. Posting the same recording again with
    * the same name returns the original post.
    */
-  postRecording(input: PostRecordingInput): RecordingPost {
+  async postRecording(input: PostRecordingInput): Promise<RecordingPost> {
     const name = input.name.trim();
 
-    return this.database.transaction(changes, (tx) => {
-      const recording = this.required(this.repository.view(tx, input.recording));
+    return this.database.transaction(changes, async (tx) => {
+      const recording = this.required(await this.repository.view(tx, input.recording));
 
       if (recording.noteId !== input.note)
         throw featureErrors.invalidInput('Recording belongs to another note');
 
-      const existing = this.repository.postForRecording(tx, input.recording);
+      const existing = await this.repository.postForRecording(tx, input.recording);
 
       if (existing) {
         const { name: capturedName, ...post } = existing;
@@ -106,20 +108,20 @@ export class RecordingsService {
         return post;
       }
 
-      this.mutable(tx, input.recording);
+      await this.mutable(tx, input.recording);
       const requestId = crypto.randomUUID();
 
-      this.repository.capture(tx, {
+      await this.repository.capture(tx, {
         requestId,
         recordingId: input.recording,
         noteId: input.note,
         projectId: null,
         name,
-        wav: encodeRecordingWav(this.repository.chunks(tx, input.recording)),
+        wav: encodeRecordingWav(await this.repository.chunks(tx, input.recording)),
         durationMs: BigInt(Math.round(Number(recording.samples) / 16)),
         createdAt: this.clock.unixSeconds()
       });
-      this.outbox.emit(tx, {
+      await this.outbox.emit(tx, {
         type: 'RecordingPostRequested',
         eventId: requestId,
         requestId,
@@ -132,66 +134,72 @@ export class RecordingsService {
         depth: 0
       });
 
-      return this.required(this.repository.postOf(tx, requestId));
+      return this.required(await this.repository.postOf(tx, requestId));
     });
   }
 
-  recordingPostSnapshot({ requestId }: RecordingPostInput): RecordingPostSnapshot {
-    return this.database.read((tx) => {
-      const post = this.required(this.repository.postSnapshot(tx, requestId));
+  async recordingPostSnapshot({ requestId }: RecordingPostInput): Promise<RecordingPostSnapshot> {
+    return this.database.read(async (tx) => {
+      const post = this.required(await this.repository.postSnapshot(tx, requestId));
 
-      this.requirePostNote(tx, post.noteId);
+      await this.requirePostNote(tx, post.noteId);
 
       return { ...post, durationMs: Number(post.durationMs) };
     });
   }
 
   /** Records where the post landed; a repeat with the same result is accepted. */
-  finishRecordingPost(input: FinishRecordingPostInput): RecordingPost {
-    return this.database.transaction(changes, (tx) => {
-      const current = this.required(this.repository.postOf(tx, input.requestId));
+  async finishRecordingPost(input: FinishRecordingPostInput): Promise<RecordingPost> {
+    return this.database.transaction(changes, async (tx) => {
+      const current = this.required(await this.repository.postOf(tx, input.requestId));
 
-      this.requirePostNote(tx, current.noteId);
+      await this.requirePostNote(tx, current.noteId);
 
       if (current.messageId !== null) {
         if (current.messageId !== input.messageId || current.sourceId !== input.sourceId)
           throw featureErrors.invalidInput('Recording result differs');
-      } else this.repository.finish(tx, input.requestId, input.sourceId, input.messageId);
+      } else await this.repository.finish(tx, input.requestId, input.sourceId, input.messageId);
 
-      return this.required(this.repository.postOf(tx, input.requestId));
+      return this.required(await this.repository.postOf(tx, input.requestId));
     });
   }
 
   /** Copies the recordings of merged notes to `targetNoteId` as sealed snapshots. */
-  copyNotes(tx: Transaction, { noteIds, targetNoteId }: CopyRecordingsInput): RecordingCopy[] {
-    return this.repository.recordingsOf(tx, noteIds).map((original) => {
-      const post = this.repository.postForRecording(tx, original.id);
+  async copyNotes(
+    tx: Transaction,
+    { noteIds, targetNoteId }: CopyRecordingsInput
+  ): Promise<RecordingCopy[]> {
+    return await Array.fromAsync(
+      await this.repository.recordingsOf(tx, noteIds),
+      async (original) => {
+        const post = await this.repository.postForRecording(tx, original.id);
 
-      if (original.sealed_at === null && post?.messageId == null)
-        throw featureErrors.invalidInput('Finish or discard recordings before merging notes');
+        if (original.sealed_at === null && post?.messageId == null)
+          throw featureErrors.invalidInput('Finish or discard recordings before merging notes');
 
-      return {
-        originalId: original.id,
-        copiedId: this.repository.copy(tx, original, targetNoteId)
-      };
-    });
+        return {
+          originalId: original.id,
+          copiedId: await this.repository.copy(tx, original, targetNoteId)
+        };
+      }
+    );
   }
 
-  private requirePostNote(tx: Transaction, noteId: NoteId): void {
-    if (!this.repository.noteExists(tx, noteId))
+  private async requirePostNote(tx: Transaction, noteId: NoteId): Promise<void> {
+    if (!(await this.repository.noteExists(tx, noteId)))
       throw featureErrors.invalidInput('Recording note is unavailable');
   }
 
   /** A recording that can still change: not sealed by a merge and not captured for posting. */
-  private mutable(tx: Transaction, id: RecordingId): RecordingView {
-    const row = this.required(this.repository.row(tx, id));
+  private async mutable(tx: Transaction, id: RecordingId): Promise<RecordingView> {
+    const row = this.required(await this.repository.row(tx, id));
 
     if (row.sealed_at !== null) throw featureErrors.invalidInput('Recording is sealed');
 
-    if (this.repository.postForRecording(tx, id))
+    if (await this.repository.postForRecording(tx, id))
       throw featureErrors.invalidInput('Recording has been captured for posting');
 
-    return this.required(this.repository.view(tx, id));
+    return this.required(await this.repository.view(tx, id));
   }
 
   private required<T>(value: T | undefined): T {

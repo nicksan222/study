@@ -27,11 +27,11 @@ export class PracticePublicationWorkflow implements WorkflowRunner<OutboxInput, 
     const published = await ctx
       .step('publish-practice-slot', () =>
         outcome(
-          () =>
-            this.learning.publishPracticeSlot({
+          async () =>
+            (await this.learning.publishPracticeSlot({
               slotId: slotId.data,
               versionId: event.materialVersionId
-            }) !== null
+            })) !== null
         )
       )
       .catch(exhausted);

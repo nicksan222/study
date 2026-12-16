@@ -14,8 +14,8 @@ import * as featureErrors from '../errors.ts';
 export class MaterialDeletionOwnershipRepository {
   constructor(private readonly outbox: OutboxService) {}
 
-  materialDeletionOwnership(tx: Transaction, id: MaterialId) {
-    const members = tx.orm
+  async materialDeletionOwnership(tx: Transaction, id: MaterialId) {
+    const members = await tx.orm
       .select({ materialId: s.material_deletion_members.material_id })
       .from(s.material_deletion_members)
       .where(eq(s.material_deletion_members.deletion_id, id))
@@ -23,11 +23,13 @@ export class MaterialDeletionOwnershipRepository {
     const materialIds = new Set(members.map((member) => member.materialId));
 
     return {
-      publicationIds: tx.orm
-        .select()
-        .from(s.workflowEvents)
-        .where(inArray(s.workflowEvents.type, ['MaterialPublished']))
-        .all()
+      publicationIds: (
+        await tx.orm
+          .select()
+          .from(s.workflowEvents)
+          .where(inArray(s.workflowEvents.type, ['MaterialPublished']))
+          .all()
+      )
         .filter((e) => {
           if (e.payload === '{}') return false;
 
@@ -36,16 +38,17 @@ export class MaterialDeletionOwnershipRepository {
           return p.type === 'MaterialPublished' && materialIds.has(p.materialId);
         })
         .map((e) => e.correlationId),
-      requestIds: tx.orm
-        .select()
-        .from(s.material_deletion_requests)
-        .where(eq(s.material_deletion_requests.deletion_id, id))
-        .all()
-        .map((r) => r.request_id)
+      requestIds: (
+        await tx.orm
+          .select()
+          .from(s.material_deletion_requests)
+          .where(eq(s.material_deletion_requests.deletion_id, id))
+          .all()
+      ).map((r) => r.request_id)
     };
   }
 
-  retain(
+  async retain(
     tx: Transaction,
     {
       deletionId,
@@ -58,7 +61,7 @@ export class MaterialDeletionOwnershipRepository {
     }
   ) {
     for (const requestId of requestIds) {
-      const prior = tx.orm
+      const prior = await tx.orm
         .select()
         .from(s.material_deletion_requests)
         .where(eq(s.material_deletion_requests.request_id, requestId))
@@ -71,7 +74,7 @@ export class MaterialDeletionOwnershipRepository {
       // Each participant resolves its own persisted rows under that owner.
       if (prior) continue;
 
-      tx.orm
+      await tx.orm
         .insert(s.material_deletion_requests)
         .values({ request_id: requestId, deletion_id: deletionId, kind })
         .onConflictDoNothing()

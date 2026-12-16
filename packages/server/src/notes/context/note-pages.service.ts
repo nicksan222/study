@@ -15,6 +15,7 @@ import type {
 
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
+import { everyAsync } from '#core/database/sequence.service';
 import { OutboxDispatcher, triggeredExecutionId } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
@@ -74,47 +75,50 @@ export class NotePagesService implements NotePageWork {
     private readonly dispatcher: OutboxDispatcher
   ) {}
 
-  notebookNote(id: NoteId): Note {
+  notebookNote(id: NoteId): Promise<Note> {
     return this.database.read((tx) => this.repository.requireNotebook(tx, id));
   }
 
-  generateStudyNotes(input: StudyNotesRequest): TransformSnapshot {
-    return this.database.transaction(pageChanges, (tx) => {
-      const { created, request } = this.pages.requestStudyNotesInTransaction(tx, input);
+  async generateStudyNotes(input: StudyNotesRequest): Promise<TransformSnapshot> {
+    return this.database.transaction(pageChanges, async (tx) => {
+      const { created, request } = await this.pages.requestStudyNotesInTransaction(tx, input);
 
-      if (created) this.studyNotesContextIn(tx, request, true);
+      if (created) await this.studyNotesContextIn(tx, request, true);
 
       return request;
     });
   }
 
-  studyNotesContext(input: TransformKey): PageTransformContext {
-    return this.database.read((tx) =>
-      this.studyNotesContextIn(tx, this.pages.transformInTransaction(tx, input))
+  async studyNotesContext(input: TransformKey): Promise<PageTransformContext> {
+    return this.database.read(async (tx) =>
+      this.studyNotesContextIn(tx, await this.pages.transformInTransaction(tx, input))
     );
   }
 
   /** Publishes generated study notes; `owner` fences the write to a live workflow attempt. */
-  publishStudyNotes(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
+  async publishStudyNotes(
+    input: TransformPublication,
+    owner?: AgentRunOwner
+  ): Promise<PageVersionId> {
     return this.publishTransform(input, owner, (tx, request) =>
       this.studyNotesContextIn(tx, request)
     );
   }
 
-  requestPageTransform(input: TransformRequest): TransformSnapshot {
-    return this.database.transaction(pageChanges, (tx) =>
+  async requestPageTransform(input: TransformRequest): Promise<TransformSnapshot> {
+    return this.database.transaction(pageChanges, async (tx) =>
       this.pages.requestTransformInTransaction(
         tx,
-        this.context.readCapturedContext(tx, input.contextRequestId),
+        await this.context.readCapturedContext(tx, input.contextRequestId),
         input
       )
     );
   }
 
-  pageTransformContext(input: TransformKey): PageTransformContext {
-    return this.database.read((tx) => {
-      const request = this.pages.transformInTransaction(tx, input);
-      const context = this.context.readCapturedContext(tx, request.contextRequestId);
+  async pageTransformContext(input: TransformKey): Promise<PageTransformContext> {
+    return this.database.read(async (tx) => {
+      const request = await this.pages.transformInTransaction(tx, input);
+      const context = await this.context.readCapturedContext(tx, request.contextRequestId);
 
       if (request.cancelled || context.instruction !== request.instruction)
         throw featureErrors.cancelled('Page generation is unavailable');
@@ -124,82 +128,88 @@ export class NotePagesService implements NotePageWork {
   }
 
   /** Publishes a note-driven page; `owner` fences the write to a live workflow attempt. */
-  publishPageTransform(input: TransformPublication, owner?: AgentRunOwner): PageVersionId {
+  async publishPageTransform(
+    input: TransformPublication,
+    owner?: AgentRunOwner
+  ): Promise<PageVersionId> {
     return this.publishTransform(input, owner, (tx, request) =>
       this.context.readCapturedContext(tx, request.contextRequestId)
     );
   }
 
-  private publishTransform(
+  private async publishTransform(
     input: TransformPublication,
     owner: AgentRunOwner | undefined,
-    readContext: (tx: Transaction, request: TransformSnapshot) => PageTransformContext
+    readContext: (tx: Transaction, request: TransformSnapshot) => Promise<PageTransformContext>
   ) {
-    return this.database.transaction(pageChanges, (tx) => {
-      if (owner) this.retirement.assertActive(tx, owner);
+    return this.database.transaction(pageChanges, async (tx) => {
+      if (owner) await this.retirement.assertActive(tx, owner);
 
-      const request = this.pages.transformInTransaction(tx, input);
-      const context = request.resultVersionId === null ? readContext(tx, request) : undefined;
+      const request = await this.pages.transformInTransaction(tx, input);
+      const context = request.resultVersionId === null ? await readContext(tx, request) : undefined;
 
       return this.pages.publishTransformInTransaction(tx, context, input);
     });
   }
 
-  retryPageTransform(input: TransformRetry): TransformSnapshot {
-    return this.database.transaction(pageChanges, (tx) => {
-      const request = this.pages.transformInTransaction(tx, input);
+  async retryPageTransform(input: TransformRetry): Promise<TransformSnapshot> {
+    return this.database.transaction(pageChanges, async (tx) => {
+      const request = await this.pages.transformInTransaction(tx, input);
 
       if (request.resultVersionId === null)
-        this.context.readCapturedContext(tx, request.contextRequestId);
+        await this.context.readCapturedContext(tx, request.contextRequestId);
 
       return this.pages.retryTransformInTransaction(tx, input);
     });
   }
 
-  applyPageProposal(input: ApplyProposalInput): ProposalOutcome {
-    return this.database.transaction(pageChanges, (tx) => {
-      const replay = this.pages.findProposalReceiptInTransaction(tx, {
+  async applyPageProposal(input: ApplyProposalInput): Promise<ProposalOutcome> {
+    return this.database.transaction(pageChanges, async (tx) => {
+      const replay = await this.pages.findProposalReceiptInTransaction(tx, {
         ...input,
         operation: 'apply'
       });
 
       if (replay) return replay;
 
-      const request = this.activeProposalRequest(tx, input);
+      const request = await this.activeProposalRequest(tx, input);
       let relevantValid = true;
 
       if (request) {
-        const context = this.context.readCapturedContext(tx, request.contextRequestId);
+        const context = await this.context.readCapturedContext(tx, request.contextRequestId);
 
         relevantValid =
-          context.inputs.every((item) => this.context.inputIsCurrent(tx, item.input)) &&
-          this.context.contextValidity(tx, request.contextRequestId);
+          (await everyAsync(context.inputs, async (item) =>
+            this.context.inputIsCurrent(tx, item.input)
+          )) && (await this.context.contextValidity(tx, request.contextRequestId));
       }
 
       return this.pages.applyProposalInTransaction(tx, input, relevantValid);
     });
   }
 
-  keepPageProposal(input: KeepProposalInput): ProposalOutcome {
-    return this.database.transaction(pageChanges, (tx) => {
-      const replay = this.pages.findProposalReceiptInTransaction(tx, {
+  async keepPageProposal(input: KeepProposalInput): Promise<ProposalOutcome> {
+    return this.database.transaction(pageChanges, async (tx) => {
+      const replay = await this.pages.findProposalReceiptInTransaction(tx, {
         ...input,
         operation: 'keep'
       });
 
       if (replay) return replay;
 
-      const request = this.activeProposalRequest(tx, input);
+      const request = await this.activeProposalRequest(tx, input);
 
-      if (request) this.context.readCapturedContext(tx, request.contextRequestId);
+      if (request) await this.context.readCapturedContext(tx, request.contextRequestId);
 
       return this.pages.keepProposalInTransaction(tx, input);
     });
   }
 
   /** Captures the note's context for a field suggestion, announcing it once per intent. */
-  requestTransformSuggestion(input: TransformSuggestionInput): TransformSuggestionRequested {
-    return this.database.transaction(['notes'], (tx) => {
+  async requestTransformSuggestion(
+    input: TransformSuggestionInput
+  ): Promise<TransformSuggestionRequested> {
+    return this.database.transaction(['notes'], async (tx) => {
       const capture = {
         noteId: input.noteId,
         additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
@@ -207,8 +217,8 @@ export class NotePagesService implements NotePageWork {
         instruction: '',
         preferences: { language: input.language }
       };
-      const existing = this.context.findIntent(tx, capture);
-      const context = this.context.captureContext(tx, capture, crypto.randomUUID());
+      const existing = await this.context.findIntent(tx, capture);
+      const context = await this.context.captureContext(tx, capture, crypto.randomUUID());
       const event: TransformSuggestionRequested = {
         type: 'TransformSuggestionRequested',
         eventId: `suggest/${context.requestId}`,
@@ -222,7 +232,7 @@ export class NotePagesService implements NotePageWork {
         language: input.language
       };
 
-      if (!existing) this.outbox.emit(tx, event);
+      if (!existing) await this.outbox.emit(tx, event);
 
       return event;
     });
@@ -233,13 +243,13 @@ export class NotePagesService implements NotePageWork {
    * submits a transformation, and fails when the note's evidence changed while it ran.
    */
   async suggestTransformField(input: TransformSuggestionInput): Promise<string> {
-    const event = this.requestTransformSuggestion(input);
-    const context = this.context.noteContext({ requestId: event.contextRequestId });
+    const event = await this.requestTransformSuggestion(input);
+    const context = await this.context.noteContext({ requestId: event.contextRequestId });
     const id = triggeredExecutionId(event, transformSuggestionSubscription);
 
     await this.dispatcher.dispatch();
     const suggestion = await this.control.result<string>(id);
-    const current = this.context.captureNoteContext({
+    const current = await this.context.captureNoteContext({
       noteId: input.noteId,
       additionalNoteIds: input.additionalNoteIds?.length ? input.additionalNoteIds : undefined,
       instruction: '',
@@ -254,15 +264,15 @@ export class NotePagesService implements NotePageWork {
   }
 
   /** Pins the authored text of a whole notebook in a subject as study evidence. */
-  captureStudyEvidence(input: CaptureStudyEvidenceInput): NoteStudyEvidence {
-    return this.database.transaction(['notes'], (tx) => {
+  async captureStudyEvidence(input: CaptureStudyEvidenceInput): Promise<NoteStudyEvidence> {
+    return this.database.transaction(['notes'], async (tx) => {
       const contextId = crypto.randomUUID();
-      const note = this.repository.requireNote(tx, input.noteId);
+      const note = await this.repository.requireNote(tx, input.noteId);
 
       if (!note.projectIds.includes(input.projectId))
         throw featureErrors.invalidInput('Select a whole notebook in the requested subject');
 
-      const snapshot = this.context.capture(tx, {
+      const snapshot = await this.context.capture(tx, {
         noteId: input.noteId,
         requestId: contextId,
         intentKey: `study-evidence/${contextId}`,
@@ -280,12 +290,12 @@ export class NotePagesService implements NotePageWork {
   }
 
   /** The captured authored text of `input` as one document of paragraphs. */
-  studyEvidenceInTransaction(
+  async studyEvidenceInTransaction(
     tx: Transaction,
     input: NoteStudyEvidence,
     project?: ProjectId
-  ): ResolvedContentInput {
-    const { note, messages } = this.studyContext(tx, input, project);
+  ): Promise<ResolvedContentInput> {
+    const { note, messages } = await this.studyContext(tx, input, project);
     const blocks = messages.map((message) =>
       createBlock(
         { type: 'paragraph', inlines: [{ type: 'text', text: message.text, marks: [] }] },
@@ -315,20 +325,20 @@ export class NotePagesService implements NotePageWork {
     };
   }
 
-  private activeProposalRequest(
+  private async activeProposalRequest(
     tx: Transaction,
     input: ApplyProposalInput | KeepProposalInput
-  ): TransformSnapshot | null {
-    const request = this.pages.findTransformInTransaction(tx, input);
+  ): Promise<TransformSnapshot | null> {
+    const request = await this.pages.findTransformInTransaction(tx, input);
 
     if (request?.cancelled) throw featureErrors.cancelled('Proposal generation is unavailable');
 
     return request;
   }
 
-  private studyContext(tx: Transaction, input: NoteStudyEvidence, project?: ProjectId) {
-    const context = this.context.readCapturedContext(tx, input.contextId);
-    const note = this.repository.requireNote(tx, context.noteId);
+  private async studyContext(tx: Transaction, input: NoteStudyEvidence, project?: ProjectId) {
+    const context = await this.context.readCapturedContext(tx, input.contextId);
+    const note = await this.repository.requireNote(tx, context.noteId);
 
     if (
       context.intentKey !== `study-evidence/${input.contextId}` ||
@@ -345,11 +355,11 @@ export class NotePagesService implements NotePageWork {
     };
   }
 
-  private studyNotesContextIn(
+  private async studyNotesContextIn(
     tx: Transaction,
     request: TransformSnapshot,
     admitting = false
-  ): PageTransformContext {
+  ): Promise<PageTransformContext> {
     const settings = request.studyNotes;
 
     if (!settings) throw featureErrors.invalidInput('Study notes request expected');
@@ -359,9 +369,9 @@ export class NotePagesService implements NotePageWork {
 
     for (const input of settings.inputs) {
       if (input.kind === 'note') {
-        for (const message of this.studyContext(tx, input, settings.projectId).messages)
+        for (const message of (await this.studyContext(tx, input, settings.projectId)).messages)
           messagesByVersion.set(message.versionId, message);
-      } else inputs.push(this.fullDocument(tx, input, settings.projectId, admitting));
+      } else inputs.push(await this.fullDocument(tx, input, settings.projectId, admitting));
     }
 
     const messages = [...messagesByVersion.values()];
@@ -393,13 +403,13 @@ export class NotePagesService implements NotePageWork {
     };
   }
 
-  private fullDocument(
+  private async fullDocument(
     tx: Transaction,
     input: DocumentInput,
     projectId: ProjectId,
     admitting: boolean
-  ): ContextInput {
-    const exact = this.exactDocument(tx, input, projectId, admitting);
+  ): Promise<ContextInput> {
+    const exact = await this.exactDocument(tx, input, projectId, admitting);
     const excerpts = this.pages.wholeDocumentExcerpts(exact.document);
 
     if (!excerpts.length) throw featureErrors.invalidInput('Study evidence has no text');
@@ -415,21 +425,21 @@ export class NotePagesService implements NotePageWork {
     };
   }
 
-  private exactDocument(
+  private async exactDocument(
     tx: Transaction,
     input: DocumentInput,
     projectId: ProjectId,
     admitting: boolean
   ) {
     if (input.kind === 'source') {
-      if (!this.sources.belongsToProjectInTransaction(tx, input.sourceId, projectId))
+      if (!(await this.sources.belongsToProjectInTransaction(tx, input.sourceId, projectId)))
         throw featureErrors.invalidInput('Material is outside the requested subject');
 
-      return { ...this.sources.extractionInTransaction(tx, input), pageId: null };
+      return { ...(await this.sources.extractionInTransaction(tx, input)), pageId: null };
     }
 
-    const version = this.pages.versionInTransaction(tx, input.versionId);
-    const page = this.pages.pageInTransaction(tx, { id: version.pageId });
+    const version = await this.pages.versionInTransaction(tx, input.versionId);
+    const page = await this.pages.pageInTransaction(tx, { id: version.pageId });
 
     if (
       version.status !== 'published' ||

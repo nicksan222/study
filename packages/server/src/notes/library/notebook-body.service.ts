@@ -21,24 +21,24 @@ export class NotebookBodyService {
     private readonly clock: Clock
   ) {}
 
-  body({ noteId }: NoteBodyInput): NoteBody {
-    return this.database.read((tx) => {
-      const { text, versionId } = this.current(tx, noteId);
+  async body({ noteId }: NoteBodyInput): Promise<NoteBody> {
+    return this.database.read(async (tx) => {
+      const { text, versionId } = await this.current(tx, noteId);
 
       return { text, versionId };
     });
   }
 
-  save(input: SaveNoteBodyInput): NoteBody {
+  save(input: SaveNoteBodyInput): Promise<NoteBody> {
     return this.database.transaction(['notes'], (tx) => this.saveInTransaction(tx, input));
   }
 
-  saveInTransaction(
+  async saveInTransaction(
     tx: Transaction,
     input: SaveNoteBodyInput,
     requireStoredVersion = false
-  ): NoteBody {
-    const current = this.current(tx, input.noteId);
+  ): Promise<NoteBody> {
+    const current = await this.current(tx, input.noteId);
 
     if (current.text === input.text && (!requireStoredVersion || current.versionId !== null))
       return { text: current.text, versionId: current.versionId };
@@ -49,15 +49,15 @@ export class NotebookBodyService {
     const timestamp = this.clock.unixSeconds();
     const messageId =
       current.messageId ??
-      this.repository.insertMessage(tx, {
+      (await this.repository.insertMessage(tx, {
         note_id: input.noteId,
         role: 'user',
         capture_key: notebookBodyCaptureKey,
         created_at: timestamp
-      });
-    const versionId = this.repository.insertSelectedVersion(tx, {
+      }));
+    const versionId = await this.repository.insertSelectedVersion(tx, {
       message_id: messageId,
-      number: this.repository.latestVersionNumber(tx, messageId) + 1n,
+      number: (await this.repository.latestVersionNumber(tx, messageId)) + 1n,
       origin: current.versionId === null ? 'typed' : 'edited',
       status: 'complete',
       text: input.text,
@@ -65,20 +65,21 @@ export class NotebookBodyService {
       created_at: timestamp
     });
 
-    this.repository.touch(tx, input.noteId, timestamp);
+    await this.repository.touch(tx, input.noteId, timestamp);
 
     return { text: input.text, versionId };
   }
 
-  mergeInTransaction(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId) {
-    const bodies = noteIds
-      .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-      .map((noteId) => this.current(tx, noteId));
+  async mergeInTransaction(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId) {
+    const bodies = await Array.fromAsync(
+      noteIds.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      async (noteId) => this.current(tx, noteId)
+    );
 
     if (bodies.every((body) => body.versionId === null)) return;
 
     // Copied messages can already contain this text. Preserve an edited source as a stored body.
-    this.saveInTransaction(
+    await this.saveInTransaction(
       tx,
       {
         noteId: targetNoteId,
@@ -92,20 +93,20 @@ export class NotebookBodyService {
     );
   }
 
-  private current(tx: Transaction, noteId: NoteId) {
-    const mode = this.repository.mode(tx, noteId);
+  private async current(tx: Transaction, noteId: NoteId) {
+    const mode = await this.repository.mode(tx, noteId);
 
-    if (mode === null || noteDeleting(tx, noteId))
+    if (mode === null || (await noteDeleting(tx, noteId)))
       throw featureErrors.notFound('Note is unavailable');
 
     if (mode !== NoteMode.Notebook) throw featureErrors.notFound('Notebook note not found');
 
-    const stored = readNotebookBody(tx, noteId);
+    const stored = await readNotebookBody(tx, noteId);
 
     return {
       messageId: stored?.messageId ?? null,
       versionId: stored?.versionId ?? null,
-      text: stored?.text ?? this.repository.notebookBodyFallback(tx, noteId)
+      text: stored?.text ?? (await this.repository.notebookBodyFallback(tx, noteId))
     };
   }
 }

@@ -31,8 +31,8 @@ import type {
 /** Staged imports, their notes and files, and publication receipts; every method takes the caller's transaction. */
 @Injectable()
 export class IntegrationsRepository {
-  state(tx: Transaction, id: IntegrationImportId): IntegrationImport | undefined {
-    const row = tx.orm
+  async state(tx: Transaction, id: IntegrationImportId): Promise<IntegrationImport | undefined> {
+    const row = await tx.orm
       .select({ state: integration_imports.state })
       .from(integration_imports)
       .where(eq(integration_imports.id, id))
@@ -42,18 +42,23 @@ export class IntegrationsRepository {
   }
 
   /** Most recently staged imports first. */
-  states(tx: Transaction, limit: number): IntegrationImport[] {
-    return tx.orm
-      .select({ state: integration_imports.state })
-      .from(integration_imports)
-      .orderBy(desc(integration_imports.created_at), desc(integration_imports.id))
-      .limit(limit)
-      .all()
-      .map((row) => parseStored(integrationImportSchema, row.state));
+  async states(tx: Transaction, limit: number): Promise<IntegrationImport[]> {
+    return (
+      await tx.orm
+        .select({ state: integration_imports.state })
+        .from(integration_imports)
+        .orderBy(desc(integration_imports.created_at), desc(integration_imports.id))
+        .limit(limit)
+        .all()
+    ).map((row) => parseStored(integrationImportSchema, row.state));
   }
 
-  stage(tx: Transaction, { state, plan, fingerprints }: StagedImport, createdAt: number): void {
-    tx.orm
+  async stage(
+    tx: Transaction,
+    { state, plan, fingerprints }: StagedImport,
+    createdAt: number
+  ): Promise<void> {
+    await tx.orm
       .insert(integration_imports)
       .values({
         id: state.id,
@@ -66,7 +71,7 @@ export class IntegrationsRepository {
       .run();
 
     for (const note of plan.notes)
-      tx.orm
+      await tx.orm
         .insert(integration_import_notes)
         .values({
           import_id: state.id,
@@ -77,32 +82,38 @@ export class IntegrationsRepository {
         .run();
 
     for (const file of plan.files)
-      tx.orm
+      await tx.orm
         .insert(integration_import_files)
         .values({ import_id: state.id, path: file.path, content: file.content })
         .run();
   }
 
   /** Saves progress. The state keeps its chosen project; the column follows only a live project. */
-  progress(tx: Transaction, state: IntegrationImport): void {
+  async progress(tx: Transaction, state: IntegrationImport): Promise<void> {
     const projectId =
       state.projectId === null
         ? null
-        : (tx.orm
-            .select({ id: projects.id })
-            .from(projects)
-            .where(eq(projects.id, state.projectId))
-            .get()?.id ?? null);
+        : ((
+            await tx.orm
+              .select({ id: projects.id })
+              .from(projects)
+              .where(eq(projects.id, state.projectId))
+              .get()
+          )?.id ?? null);
 
-    tx.orm
+    await tx.orm
       .update(integration_imports)
       .set({ state: stringify(state), project_id: projectId })
       .where(eq(integration_imports.id, state.id))
       .run();
   }
 
-  note(tx: Transaction, id: IntegrationImportId, key: string): StagedNote | undefined {
-    const row = tx.orm
+  async note(
+    tx: Transaction,
+    id: IntegrationImportId,
+    key: string
+  ): Promise<StagedNote | undefined> {
+    const row = await tx.orm
       .select()
       .from(integration_import_notes)
       .where(and(eq(integration_import_notes.import_id, id), eq(integration_import_notes.key, key)))
@@ -116,12 +127,16 @@ export class IntegrationsRepository {
     );
   }
 
-  content(tx: Transaction, id: IntegrationImportId, key: string): StagedContent | undefined {
-    const staged = this.note(tx, id, key);
+  async content(
+    tx: Transaction,
+    id: IntegrationImportId,
+    key: string
+  ): Promise<StagedContent | undefined> {
+    const staged = await this.note(tx, id, key);
 
     if (!staged) return undefined;
 
-    const files = tx.orm
+    const files = await tx.orm
       .select()
       .from(integration_import_files)
       .where(
@@ -142,8 +157,13 @@ export class IntegrationsRepository {
     };
   }
 
-  retainSource(tx: Transaction, id: IntegrationImportId, path: string, sourceId: SourceId): void {
-    tx.orm
+  async retainSource(
+    tx: Transaction,
+    id: IntegrationImportId,
+    path: string,
+    sourceId: SourceId
+  ): Promise<void> {
+    await tx.orm
       .update(integration_import_files)
       .set({ source_id: sourceId })
       .where(
@@ -152,8 +172,8 @@ export class IntegrationsRepository {
       .run();
   }
 
-  receipt(tx: Transaction, identity: string): IntegrationReceipt | undefined {
-    const row = tx.orm
+  async receipt(tx: Transaction, identity: string): Promise<IntegrationReceipt | undefined> {
+    const row = await tx.orm
       .select()
       .from(integration_receipts)
       .where(eq(integration_receipts.identity, identity))
@@ -171,8 +191,8 @@ export class IntegrationsRepository {
   }
 
   /** Records a receipt; an existing identity keeps its note and import and takes the new page and fingerprint. */
-  retainReceipt(tx: Transaction, receipt: IntegrationReceipt): void {
-    tx.orm
+  async retainReceipt(tx: Transaction, receipt: IntegrationReceipt): Promise<void> {
+    await tx.orm
       .insert(integration_receipts)
       .values({
         identity: receipt.identity,

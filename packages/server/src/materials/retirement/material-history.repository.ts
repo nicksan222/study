@@ -29,9 +29,9 @@ export class MaterialHistoryRepository {
     private readonly reads: MaterialReadsRepository
   ) {}
 
-  materialHistory(tx: Transaction, operationId: string) {
+  async materialHistory(tx: Transaction, operationId: string) {
     const row = materialResource.of(
-      tx.orm
+      await tx.orm
         .select()
         .from(s.material_history_prunes)
         .where(eq(s.material_history_prunes.operation_id, operationId))
@@ -50,13 +50,13 @@ export class MaterialHistoryRepository {
     };
   }
 
-  materialHistoryPreview(
+  async materialHistoryPreview(
     tx: Transaction,
     { materialId, policy }: z.output<typeof h.historyScopeSchema>
   ) {
-    this.reads.materialRow(tx, materialId);
+    await this.reads.materialRow(tx, materialId);
 
-    const versions = tx.orm
+    const versions = await tx.orm
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.material_id, materialId))
@@ -64,16 +64,17 @@ export class MaterialHistoryRepository {
       .all();
 
     const pruned = new Set(
-      tx.orm
-        .select({ versionId: s.material_history_members.version_id })
-        .from(s.material_versions)
-        .innerJoin(
-          s.material_history_members,
-          eq(s.material_history_members.version_id, s.material_versions.id)
-        )
-        .where(eq(s.material_versions.material_id, materialId))
-        .all()
-        .map((row) => row.versionId)
+      (
+        await tx.orm
+          .select({ versionId: s.material_history_members.version_id })
+          .from(s.material_versions)
+          .innerJoin(
+            s.material_history_members,
+            eq(s.material_history_members.version_id, s.material_versions.id)
+          )
+          .where(eq(s.material_versions.material_id, materialId))
+          .all()
+      ).map((row) => row.versionId)
     );
 
     const retained = versions.filter((v) => !pruned.has(v.id));
@@ -99,37 +100,40 @@ export class MaterialHistoryRepository {
       .slice(0, 100)
       .map((v) => v.id);
 
-    const references = tx.orm
-      .select()
-      .from(s.material_version_parents)
-      .where(inArray(s.material_version_parents.parent_version_id, candidateIds))
-      .all()
-      .map((row) => ({
-        versionId: row.parent_version_id,
-        dependentVersionId: row.version_id,
-        relationship: 'parent' as const
-      }));
+    const references = (
+      await tx.orm
+        .select()
+        .from(s.material_version_parents)
+        .where(inArray(s.material_version_parents.parent_version_id, candidateIds))
+        .all()
+    ).map((row) => ({
+      versionId: row.parent_version_id,
+      dependentVersionId: row.version_id,
+      relationship: 'parent' as const
+    }));
     const outputs = versions
       .filter((v) => candidateIds.includes(v.id) && v.generation_request_id !== null)
       .map((v) => v.generation_request_id!);
 
-    const requests = tx.orm
+    const requests = await tx.orm
       .select()
       .from(s.material_generation_requests)
       .where(inArray(s.material_generation_requests.id, outputs))
       .all();
 
-    const publications = this.historyPublications(tx, candidateIds);
+    const publications = await this.historyPublications(tx, candidateIds);
 
-    const citations = tx.orm
+    const citations = await tx.orm
       .select()
       .from(s.material_evidence_citations)
       .where(inArray(s.material_evidence_citations.version_id, candidateIds))
       .all();
 
-    const bodies = candidateIds.map((id) => this.reads.readVersion(tx, id));
+    const bodies = await Array.fromAsync(candidateIds, async (id) =>
+      this.reads.readVersion(tx, id)
+    );
 
-    const removedBodyBytes = historyBodyBytes(tx, candidateIds);
+    const removedBodyBytes = await historyBodyBytes(tx, candidateIds);
 
     const value = {
       materialId,
@@ -156,18 +160,18 @@ export class MaterialHistoryRepository {
     };
   }
 
-  findMaterialHistory(tx: Transaction, { operationId }: HistoryOperationKey) {
-    return tx.orm
+  async findMaterialHistory(tx: Transaction, { operationId }: HistoryOperationKey) {
+    return (await tx.orm
       .select()
       .from(s.material_history_prunes)
       .where(eq(s.material_history_prunes.operation_id, operationId))
-      .get()
-      ? this.materialHistory(tx, operationId)
+      .get())
+      ? await this.materialHistory(tx, operationId)
       : undefined;
   }
 
-  accept(tx: Transaction, input: z.output<typeof h.requestHistoryPruneSchema>) {
-    const prior = tx.orm
+  async accept(tx: Transaction, input: z.output<typeof h.requestHistoryPruneSchema>) {
+    const prior = await tx.orm
       .select()
       .from(s.material_history_prunes)
       .where(eq(s.material_history_prunes.operation_id, input.operationId))
@@ -185,9 +189,9 @@ export class MaterialHistoryRepository {
       return this.materialHistory(tx, input.operationId);
     }
 
-    this.reads.materialRow(tx, input.materialId);
+    await this.reads.materialRow(tx, input.materialId);
 
-    tx.orm
+    await tx.orm
       .insert(s.material_history_prunes)
       .values({
         operation_id: input.operationId,
@@ -201,7 +205,7 @@ export class MaterialHistoryRepository {
       .run();
 
     for (const versionId of input.candidateIds)
-      tx.orm
+      await tx.orm
         .insert(s.material_history_members)
         .values({ version_id: versionId, operation_id: input.operationId })
         .run();
@@ -209,7 +213,7 @@ export class MaterialHistoryRepository {
     return this.materialHistory(tx, input.operationId);
   }
 
-  retain(
+  async retain(
     tx: Transaction,
     {
       operationId,
@@ -221,20 +225,20 @@ export class MaterialHistoryRepository {
     }
   ) {
     for (const requestId of requestIds) {
-      const stored = tx.orm
+      const stored = await tx.orm
         .select()
         .from(s.material_history_requests)
         .where(eq(s.material_history_requests.request_id, requestId))
         .get();
 
       if (stored && stored.operation_id !== operationId) {
-        if (this.materialHistory(tx, stored.operation_id).status !== 'completed')
+        if ((await this.materialHistory(tx, stored.operation_id)).status !== 'completed')
           throw featureErrors.invalidInput('History cleanup overlaps an active operation');
 
         continue;
       }
 
-      tx.orm
+      await tx.orm
         .insert(s.material_history_requests)
         .values({ operation_id: operationId, request_id: requestId, kind })
         .onConflictDoNothing()
@@ -242,12 +246,12 @@ export class MaterialHistoryRepository {
     }
   }
 
-  scrub(tx: Transaction, { operationId }: HistoryOperationKey) {
-    const ids = this.materialHistory(tx, operationId).candidateIds;
+  async scrub(tx: Transaction, { operationId }: HistoryOperationKey) {
+    const ids = (await this.materialHistory(tx, operationId)).candidateIds;
 
     for (const id of ids) {
-      this.content.removeContent(tx, id);
-      tx.orm
+      await this.content.removeContent(tx, id);
+      await tx.orm
         .update(s.material_versions)
         .set({ instruction: null, language: null })
         .where(eq(s.material_versions.id, id))
@@ -255,14 +259,14 @@ export class MaterialHistoryRepository {
     }
   }
 
-  retry(
+  async retry(
     tx: Transaction,
     { operationId, pendingTerminal }: HistoryOperationKey & { pendingTerminal: boolean }
   ) {
-    const stored = this.materialHistory(tx, operationId);
+    const stored = await this.materialHistory(tx, operationId);
 
     if (stored.status === 'failed' || (stored.status === 'pending' && pendingTerminal))
-      tx.orm
+      await tx.orm
         .update(s.material_history_prunes)
         .set({ status: 'pending', error_kind: null, attempt: stored.attempt + 1 })
         .where(eq(s.material_history_prunes.operation_id, operationId))
@@ -271,7 +275,7 @@ export class MaterialHistoryRepository {
     return this.materialHistory(tx, operationId);
   }
 
-  settle(
+  async settle(
     tx: Transaction,
     {
       operationId,
@@ -279,11 +283,11 @@ export class MaterialHistoryRepository {
       errorKind
     }: HistoryOperationKey & { attempt: number; errorKind: ErrorKind | null }
   ) {
-    const stored = this.materialHistory(tx, operationId);
+    const stored = await this.materialHistory(tx, operationId);
 
     if (stored.status === 'completed' || stored.attempt !== attempt) return stored;
 
-    tx.orm
+    await tx.orm
       .update(s.material_history_prunes)
       .set({
         status: errorKind === null ? 'completed' : 'failed',
@@ -301,31 +305,39 @@ export class MaterialHistoryRepository {
     return this.materialHistory(tx, operationId);
   }
 
-  materialHistoryOwnership(tx: Transaction, { operationId }: HistoryOperationKey) {
-    return tx.orm
-      .select()
-      .from(s.material_history_requests)
-      .where(eq(s.material_history_requests.operation_id, operationId))
-      .all()
-      .map((r) => r.request_id);
+  async materialHistoryOwnership(tx: Transaction, { operationId }: HistoryOperationKey) {
+    return (
+      await tx.orm
+        .select()
+        .from(s.material_history_requests)
+        .where(eq(s.material_history_requests.operation_id, operationId))
+        .all()
+    ).map((r) => r.request_id);
   }
 
-  materialHistoryPublication(tx: Transaction, ids: z.output<typeof h.historyVersionIdsSchema>) {
-    return this.historyPublications(tx, ids).map((row) => row.correlationId);
+  async materialHistoryPublication(
+    tx: Transaction,
+    ids: z.output<typeof h.historyVersionIdsSchema>
+  ) {
+    return (await this.historyPublications(tx, ids)).map((row) => row.correlationId);
   }
 
-  private historyPublications(tx: Transaction, ids: z.output<typeof h.historyVersionIdsSchema>) {
-    return tx.orm
-      .select()
-      .from(s.workflowEvents)
-      .where(eq(s.workflowEvents.type, 'MaterialPublished'))
-      .all()
-      .filter((row) => {
-        if (row.payload === '{}') return false;
+  private async historyPublications(
+    tx: Transaction,
+    ids: z.output<typeof h.historyVersionIdsSchema>
+  ) {
+    return (
+      await tx.orm
+        .select()
+        .from(s.workflowEvents)
+        .where(eq(s.workflowEvents.type, 'MaterialPublished'))
+        .all()
+    ).filter((row) => {
+      if (row.payload === '{}') return false;
 
-        const event = this.outbox.decode(row.payload);
+      const event = this.outbox.decode(row.payload);
 
-        return event.type === 'MaterialPublished' && ids.includes(event.materialVersionId);
-      });
+      return event.type === 'MaterialPublished' && ids.includes(event.materialVersionId);
+    });
   }
 }

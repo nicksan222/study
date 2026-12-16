@@ -10,7 +10,7 @@ import { MaterialReadsRepository } from '../../src/materials/library/material-re
 import { MaterialWritesRepository } from '../../src/materials/library/material-writes.repository.ts';
 import { PagesRepository } from '../../src/pages/pages.repository.ts';
 
-export function publishedMaterial(
+export async function publishedMaterial(
   module: TestingModule,
   tx: Transaction,
   input: CreateMaterialInput
@@ -18,13 +18,13 @@ export function publishedMaterial(
   return module.get(MaterialWritesRepository).createMaterial(tx, { ...input, publish: true });
 }
 
-export function projectPageInput(
+export async function projectPageInput(
   module: TestingModule,
   tx: Transaction,
   projectId: ProjectId
-): ContentInput {
+): Promise<ContentInput> {
   const pages = module.get(PagesRepository).on(tx);
-  const page = pages.create({
+  const page = await pages.create({
     createKey: crypto.randomUUID(),
     title: 'Practice evidence',
     inputs: [],
@@ -50,7 +50,7 @@ export function projectPageInput(
     }
   });
 
-  pages.attachProject({ pageId: page.id, projectId });
+  await pages.attachProject({ pageId: page.id, projectId });
 
   return { kind: 'page', versionId: page.version!.id };
 }

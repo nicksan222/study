@@ -1,11 +1,13 @@
 import type { DependencyScope } from '../../api/protocol.ts';
-import type { DbTransaction } from './db.ts';
+import type { LiveTransaction } from './live-database.ts';
 
-/** A synchronous transaction capability; it expires when its callback returns. */
+export type TransactionWork<T> = (tx: Transaction) => T | Promise<T>;
+
+/** A transaction capability expires when its callback settles. */
 export interface Transaction {
-  readonly orm: DbTransaction['orm'];
+  readonly orm: LiveTransaction['orm'];
   /** A savepoint whose committed writes also advance `changes`. */
-  transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T;
+  transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T>;
 }
 
 export type Tracking = { rolledBackChanges: bigint };

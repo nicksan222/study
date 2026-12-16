@@ -106,16 +106,16 @@ export class ModelSettingsService {
   saveModelTier(input: SaveModelTierInput): Promise<Saved> {
     const { tier, setup } = parseSetting(saveModelTierSchema, input, 'Invalid model selection');
 
-    return this.withAccount((account) =>
-      this.write((tx) => {
-        const current = this.savedLlmSettings(tx);
+    return this.withAccount(async (account) =>
+      this.write(async (tx) => {
+        const current = await this.savedLlmSettings(tx);
 
         this.selection.validateChoice(
           setup,
           current[tier],
-          this.visibleCatalog(tx, account).catalog
+          (await this.visibleCatalog(tx, account)).catalog
         );
-        this.repository.replace(tx, 'llm', {
+        await this.repository.replace(tx, 'llm', {
           ...current,
           [tier]: setup
         });
@@ -129,9 +129,9 @@ export class ModelSettingsService {
 
     const account = (await this.session.accountKey()) ?? null;
 
-    return this.database.read((tx) => {
-      const { recommendations, dismissed } = this.visibleCatalog(tx, account);
-      const settings = this.savedLlmSettings(tx);
+    return this.database.read(async (tx) => {
+      const { recommendations, dismissed } = await this.visibleCatalog(tx, account);
+      const settings = await this.savedLlmSettings(tx);
       const open = (notice: ModelUpdate) =>
         this.selection.isCurrent(settings, notice) &&
         !dismissed.some((entry) => sameNotice(entry, notice));
@@ -141,10 +141,10 @@ export class ModelSettingsService {
   }
 
   modelCatalog(): Promise<ModelCatalogView> {
-    return this.withAccount((account) =>
-      this.database.read((tx) => {
-        const { catalog, recommendations, suggestions } = this.visibleCatalog(tx, account);
-        const settings = this.savedLlmSettings(tx);
+    return this.withAccount(async (account) =>
+      this.database.read(async (tx) => {
+        const { catalog, recommendations, suggestions } = await this.visibleCatalog(tx, account);
+        const settings = await this.savedLlmSettings(tx);
 
         return {
           models: catalog,
@@ -170,30 +170,30 @@ export class ModelSettingsService {
     return this.updateModel(input, false);
   }
 
-  llmSettings(): LlmSettings {
+  llmSettings(): Promise<LlmSettings> {
     return this.database.read((tx) => this.savedLlmSettings(tx));
   }
 
   saveLlmSettings(input: LlmSettings): Promise<Saved> {
     const value = parseSetting(llmSettingsSchema, input, 'Invalid settings');
 
-    return this.withAccount((account) =>
-      this.write((tx) => {
-        const catalog = this.visibleCatalog(tx, account).catalog;
-        const current = this.savedLlmSettings(tx);
+    return this.withAccount(async (account) =>
+      this.write(async (tx) => {
+        const catalog = (await this.visibleCatalog(tx, account)).catalog;
+        const current = await this.savedLlmSettings(tx);
 
         for (const tier of modelTiers)
           this.selection.validateChoice(value[tier], current[tier], catalog);
 
-        this.repository.replace(tx, 'llm', value);
+        await this.repository.replace(tx, 'llm', value);
       })
     );
   }
 
   /** The configured model for a tier; a choice that becomes unavailable is a `config` error. */
-  model(tier: ModelTier, requiredProvider?: LlmProvider): ModelSelection {
+  async model(tier: ModelTier, requiredProvider?: LlmProvider): Promise<ModelSelection> {
     try {
-      const selection = this.selection.select(this.llmSettings(), tier, requiredProvider);
+      const selection = this.selection.select(await this.llmSettings(), tier, requiredProvider);
 
       if (typeof selection.provider === 'string') this.auth.requireProvider(selection.provider);
 
@@ -208,47 +208,47 @@ export class ModelSettingsService {
     }
   }
 
-  selectedKey(tier: ModelTier) {
-    const { provider, model } = this.llmSettings()[tier];
+  async selectedKey(tier: ModelTier) {
+    const { provider, model } = (await this.llmSettings())[tier];
 
     if (!isInferenceKeyProvider(provider)) return undefined;
 
     if (typeof model !== 'string')
       throw featureErrors.invalidConfiguration('Select a model in settings');
 
-    return { provider, model, key: this.auth.apiKey(provider) };
+    return { provider, model, key: await this.auth.apiKey(provider) };
   }
 
-  modelFor(tier: ModelTier): Promise<string | undefined> {
+  async modelFor(tier: ModelTier): Promise<string | undefined> {
     return Promise.resolve(
-      this.selection.select(this.llmSettings(), tier, LlmProvider.CHAT_GPT).modelId
+      this.selection.select(await this.llmSettings(), tier, LlmProvider.CHAT_GPT).modelId
     );
   }
 
-  private write(run: (tx: Transaction) => void): Saved {
-    this.database.transaction(['settings'], run);
+  private async write(run: (tx: Transaction) => Promise<void>): Promise<Saved> {
+    await this.database.transaction(['settings'], run);
 
     return {};
   }
 
-  private savedLlmSettings(tx: Transaction): LlmSettings {
-    return this.selection.restore(this.repository.preference(tx, 'llm'));
+  private async savedLlmSettings(tx: Transaction): Promise<LlmSettings> {
+    return this.selection.restore(await this.repository.preference(tx, 'llm'));
   }
 
-  private visibleCatalog(tx: Transaction, account: string | null): CatalogSnapshot {
-    return accountCatalog(this.repository.catalogSnapshot(tx), account);
+  private async visibleCatalog(tx: Transaction, account: string | null): Promise<CatalogSnapshot> {
+    return accountCatalog(await this.repository.catalogSnapshot(tx), account);
   }
 
-  private async withAccount<T>(run: (account: string | null) => T): Promise<T> {
+  private async withAccount<T>(run: (account: string | null) => Promise<T>): Promise<T> {
     return run((await this.session.accountKey()) ?? null);
   }
 
   private updateModel(notice: ModelUpdate, apply: boolean): Promise<Saved> {
-    return this.withAccount((account) =>
-      this.write((tx) => {
-        const stored = this.repository.catalogSnapshot(tx);
+    return this.withAccount(async (account) =>
+      this.write(async (tx) => {
+        const stored = await this.repository.catalogSnapshot(tx);
         const snapshot = accountCatalog(stored, account);
-        const settings = this.savedLlmSettings(tx);
+        const settings = await this.savedLlmSettings(tx);
         const current = this.selection.select(settings, notice.tier);
 
         if (apply && current.provider === notice.provider && current.modelId === notice.model)
@@ -266,12 +266,12 @@ export class ModelSettingsService {
         }
 
         if (apply)
-          this.repository.replace(tx, 'llm', {
+          await this.repository.replace(tx, 'llm', {
             ...settings,
             [notice.tier]: { provider: notice.provider, model: notice.model }
           });
         else
-          this.repository.saveCatalogSnapshot(tx, {
+          await this.repository.saveCatalogSnapshot(tx, {
             ...stored,
             dismissed: [...stored.dismissed, notice]
           });
@@ -294,7 +294,7 @@ export class ModelSettingsService {
         recommend: (id) => recommendChatGptModel(matchingChat, id)
       });
 
-    this.recordCatalogs(catalogs, providers, currentAccount);
+    await this.recordCatalogs(catalogs, providers, currentAccount);
 
     return { apiAvailable: !!api, chatAvailable: !currentAccount || !!matchingChat };
   }
@@ -314,20 +314,20 @@ export class ModelSettingsService {
     return { api, chat };
   }
 
-  private recordCatalogs(
+  private async recordCatalogs(
     catalogs: ReadonlyMap<string, ProviderCatalog>,
     providers: readonly (readonly [string, ProviderCatalog])[],
     currentAccount: string | null
-  ): void {
-    this.write((tx) =>
+  ): Promise<void> {
+    await this.write(async (tx) =>
       this.saveRefresh(tx, {
         catalog: Object.fromEntries(
           [...catalogs].map(([id, catalog]) => [id, [...catalog.models]])
         ),
         recommendations: this.catalogRecommendations(
-          this.savedLlmSettings(tx),
+          await this.savedLlmSettings(tx),
           catalogs,
-          this.repository.catalogSnapshot(tx).identities ?? {}
+          (await this.repository.catalogSnapshot(tx)).identities ?? {}
         ),
         suggestions: Object.fromEntries(
           providers.map(([provider, catalog]) => [provider, tierDefaults(catalog)])
@@ -397,10 +397,10 @@ export class ModelSettingsService {
   }
 
   /** Merges a refresh into the snapshot, keeping offers the new catalog does not contradict. */
-  private saveRefresh(tx: Transaction, refresh: CatalogRefresh): void {
-    const stored = this.repository.catalogSnapshot(tx);
+  private async saveRefresh(tx: Transaction, refresh: CatalogRefresh): Promise<void> {
+    const stored = await this.repository.catalogSnapshot(tx);
     const previous = accountCatalog(stored, refresh.chatAccount);
-    const settings = this.savedLlmSettings(tx);
+    const settings = await this.savedLlmSettings(tx);
     const candidates = [
       ...refresh.recommendations,
       ...this.newlySuggested(settings, previous.catalog, refresh.suggestions).filter(
@@ -434,6 +434,6 @@ export class ModelSettingsService {
     };
 
     if (JSON.stringify(stored) !== JSON.stringify(next))
-      this.repository.saveCatalogSnapshot(tx, next);
+      await this.repository.saveCatalogSnapshot(tx, next);
   }
 }

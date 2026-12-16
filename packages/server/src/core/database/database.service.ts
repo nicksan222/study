@@ -6,29 +6,28 @@ import type { DependencyScope } from '../../api/protocol.ts';
 import { appliedRestoreGeneration } from '../backups/restore-activation.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import { DatabaseConnection } from './database-connection.service.ts';
-import type { Tracking, Transaction } from './database.types.ts';
-import type { Db, DbTransaction } from './db.ts';
+import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
+import type { LiveDatabase, LiveTransaction } from './live-database.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
 
-export type { Transaction } from './database.types.ts';
+export type { Transaction, TransactionWork } from './database.types.ts';
 export type { RevisionSnapshot } from './revision.repository.ts';
 
 /**
- * The one SQLite connection. Every successful transaction that writes advances the revision of
- * each scope it names in the same commit; hints are published only after the outer commit.
+ * The one library connection. Operations run one at a time. Every successful transaction that
+ * writes advances the revision of each scope it names in the same commit; hints are published
+ * only after the outer commit.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit {
-  private readonly tracking: Tracking = { rolledBackChanges: 0n };
-
   constructor(
     private readonly connection: DatabaseConnection,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
 
-  private get db(): Db {
+  private get db(): LiveDatabase {
     return this.connection.db;
   }
 
@@ -36,108 +35,95 @@ export class DatabaseService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     const db = await this.connection.open();
 
-    db.transaction((tx) => this.revisionRepository.seed(tx));
+    await db.transaction((tx) => this.revisionRepository.seed(tx));
     const restored = await appliedRestoreGeneration(db.path);
 
-    if (restored !== undefined) this.rotateRevisionGeneration(restored);
+    if (restored !== undefined) await this.rotateRevisionGeneration(restored);
   }
 
-  transaction<T>(changes: readonly DependencyScope[], work: (tx: Transaction) => T): T {
-    const before = this.revisions();
-    const result = this.db.transaction((db) => this.runTracked(db, changes, work));
-    const after = this.revisions();
-    const changed = changedRevisionScopes(before, after);
+  async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
+    const { result, changed } = await this.db.transaction(async (db) => {
+      const before = await this.revisionRepository.read(db);
+      const result = await this.runTracked(db, changes, work, { rolledBackChanges: 0n });
+      const after = await this.revisionRepository.read(db);
+
+      return { result, changed: changedRevisionScopes(before, after) };
+    });
 
     if (changed.length > 0) this.feed.publish(changed);
 
     return result;
   }
 
-  /** A read-only transaction. */
-  read<T>(work: (tx: Transaction) => T): T {
+  read<T>(work: TransactionWork<T>): Promise<T> {
     return this.transaction([], work);
   }
 
-  /** A synchronous consistent read and its revisions share one SQLite snapshot. */
-  snapshot<T>(work: (tx: Transaction) => T): {
+  /** A consistent read and its revisions share one SQLite snapshot. */
+  snapshot<T>(work: TransactionWork<T>): Promise<{
     readonly value: T;
     readonly revisions: RevisionSnapshot;
-  } {
-    return this.db.transaction((db) => {
-      const value = this.synchronous(work(this.capability(db)));
+  }> {
+    return this.db.transaction(async (db) => {
+      const value = await work(this.capability(db, { rolledBackChanges: 0n }));
 
-      return { value, revisions: this.revisionRepository.read(db) };
+      return { value, revisions: await this.revisionRepository.read(db) };
     });
   }
 
-  revisions(): RevisionSnapshot {
+  revisions(): Promise<RevisionSnapshot> {
     return this.db.transaction((tx) => this.revisionRepository.read(tx));
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */
-  rotateRevisionGeneration(generation: string = crypto.randomUUID()): void {
-    if (this.revisions().generation === generation) return;
+  async rotateRevisionGeneration(generation: string = crypto.randomUUID()): Promise<void> {
+    const changed = await this.db.transaction(async (tx) => {
+      if ((await this.revisionRepository.read(tx)).generation === generation) return false;
 
-    this.db.transaction((tx) => this.revisionRepository.rotate(tx, generation));
-    this.feed.publish(allDependencies);
+      await this.revisionRepository.rotate(tx, generation);
+
+      return true;
+    });
+
+    if (changed) this.feed.publish(allDependencies);
   }
 
-  private runTracked<T>(
-    db: DbTransaction,
+  private async runTracked<T>(
+    db: LiveTransaction,
     changes: readonly DependencyScope[],
-    work: (tx: Transaction) => T
-  ): T {
-    if (Object.prototype.toString.call(work) === '[object AsyncFunction]')
-      throw new TypeError('transaction callback must be synchronous');
-
-    const before = this.revisionRepository.totalChanges(db);
-    const ignoredBefore = this.tracking.rolledBackChanges;
+    work: TransactionWork<T>,
+    tracking: Tracking
+  ): Promise<T> {
+    const before = await this.revisionRepository.totalChanges(db);
+    const ignoredBefore = tracking.rolledBackChanges;
 
     try {
-      const result = this.synchronous(work(this.capability(db)));
+      const result = await work(this.capability(db, tracking));
 
       // total_changes includes rolled-back savepoints; exclude them before deciding whether this
       // transaction changed persistent state.
       if (
-        this.revisionRepository.totalChanges(db) - before >
-        this.tracking.rolledBackChanges - ignoredBefore
+        (await this.revisionRepository.totalChanges(db)) - before >
+        tracking.rolledBackChanges - ignoredBefore
       )
-        this.revisionRepository.advance(db, changes);
+        await this.revisionRepository.advance(db, changes);
 
       return result;
     } catch (error) {
-      this.tracking.rolledBackChanges +=
-        this.revisionRepository.totalChanges(db) -
-        before -
-        (this.tracking.rolledBackChanges - ignoredBefore);
+      tracking.rolledBackChanges =
+        ignoredBefore + (await this.revisionRepository.totalChanges(db)) - before;
 
       throw error;
     }
   }
 
-  private capability(db: DbTransaction): Transaction {
+  private capability(db: LiveTransaction, tracking: Tracking): Transaction {
     return {
       get orm() {
         return db.orm;
       },
       transaction: (changes, work) =>
-        db.transaction((nested) => this.runTracked(nested, changes, work))
+        db.transaction((nested) => this.runTracked(nested, changes, work, tracking))
     };
-  }
-
-  /** Throws when a transaction callback returned a thenable instead of its result. */
-  private synchronous<T>(value: T): T {
-    if (
-      value !== null &&
-      (typeof value === 'object' || typeof value === 'function') &&
-      'then' in value &&
-      typeof value.then === 'function'
-    ) {
-      if (value instanceof Promise) value.catch(() => {});
-
-      throw new TypeError('transaction callback must be synchronous');
-    }
-
-    return value;
   }
 }

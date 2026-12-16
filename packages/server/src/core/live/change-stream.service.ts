@@ -19,38 +19,38 @@ export class ChangeStreamService {
   ) {}
 
   /** Subscribes before returning, so no commit after this call is missed. */
-  open(signal?: AbortSignal): AsyncGenerator<Change, void, void> {
+  async open(signal?: AbortSignal): Promise<AsyncGenerator<Change, void, void>> {
     const queue: Change[] = [];
     let wake: (() => void) | undefined;
-    let observed = this.database.revisions();
+    let observed = await this.database.revisions();
     const push = (change: Change) => {
       queue.push(change);
       wake?.();
     };
-    const reconcile = () => {
-      const current = this.database.revisions();
+    const reconcile = async () => {
+      const current = await this.database.revisions();
       const changed = changedRevisionScopes(observed, current);
 
       observed = current;
 
       return changed;
     };
-    const unsubscribe = this.feed.subscribe((change) => {
+    const unsubscribe = this.feed.subscribe(async (change) => {
       if (change === 'external') return push(change);
 
       let missed: DependencyScope[] = [];
 
       try {
-        missed = reconcile().filter((scope) => !change.includes(scope));
+        missed = (await reconcile()).filter((scope) => !change.includes(scope));
       } catch {
         /* The next comparison rereads committed revisions. */
       }
 
       push([...change, ...missed] as [DependencyScope, ...DependencyScope[]]);
     });
-    const timer = setInterval(() => {
+    const timer = setInterval(async () => {
       try {
-        const changed = reconcile();
+        const changed = await reconcile();
 
         if (changed.length > 0) push(changed as [DependencyScope, ...DependencyScope[]]);
       } catch {

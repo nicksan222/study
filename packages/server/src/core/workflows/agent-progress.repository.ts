@@ -129,9 +129,17 @@ function interrupted(tools: string, at: bigint): string {
 @Injectable()
 export class AgentProgressRepository {
   /** Replaces the observation's run with a fresh running one owned by `owner`. */
-  start(tx: Transaction, owner: AgentRunOwner, value: AgentObservation, at: bigint): void {
-    tx.orm.delete(workflow_agent_runs).where(eq(workflow_agent_runs.run_id, value.runId)).run();
-    tx.orm
+  async start(
+    tx: Transaction,
+    owner: AgentRunOwner,
+    value: AgentObservation,
+    at: bigint
+  ): Promise<void> {
+    await tx.orm
+      .delete(workflow_agent_runs)
+      .where(eq(workflow_agent_runs.run_id, value.runId))
+      .run();
+    await tx.orm
       .insert(workflow_agent_runs)
       .values({
         run_id: value.runId,
@@ -149,7 +157,7 @@ export class AgentProgressRepository {
       .run();
   }
 
-  find(tx: Transaction, runId: string): AgentRunRow | undefined {
+  async find(tx: Transaction, runId: string): Promise<AgentRunRow | undefined> {
     return tx.orm
       .select()
       .from(workflow_agent_runs)
@@ -157,14 +165,14 @@ export class AgentProgressRepository {
       .get();
   }
 
-  update(
+  async update(
     tx: Transaction,
     row: AgentRunRow,
     event: AgentRunUpdate,
     phase: AgentRunRow['phase'] | undefined,
     at: bigint
-  ): void {
-    tx.orm
+  ): Promise<void> {
+    await tx.orm
       .update(workflow_agent_runs)
       .set({ ...changes(row, event, at), ...(phase ? { phase } : {}) })
       .where(eq(workflow_agent_runs.run_id, row.run_id))
@@ -172,15 +180,15 @@ export class AgentProgressRepository {
   }
 
   /** Cancels every running run and its running tool calls, keeping their output. */
-  interruptRunning(tx: Transaction, at: bigint): void {
-    const rows = tx.orm
+  async interruptRunning(tx: Transaction, at: bigint): Promise<void> {
+    const rows = await tx.orm
       .select()
       .from(workflow_agent_runs)
       .where(eq(workflow_agent_runs.status, 'running'))
       .all();
 
     for (const row of rows)
-      tx.orm
+      await tx.orm
         .update(workflow_agent_runs)
         .set({
           ...changes(row, { type: 'failed', kind: 'cancelled' }, at),
@@ -191,8 +199,8 @@ export class AgentProgressRepository {
   }
 
   /** The newest runs of one workflow run, or of every run started for a correlation, oldest first. */
-  read(tx: Transaction, input: AgentProgressInput): AgentRunRecord[] {
-    const rows = tx.orm
+  async read(tx: Transaction, input: AgentProgressInput): Promise<AgentRunRecord[]> {
+    const rows = await tx.orm
       .select({ run: workflow_agent_runs, instance: workflow_instances })
       .from(workflow_agent_runs)
       .innerJoin(workflow_instances, eq(workflow_agent_runs.instance_id, workflow_instances.id))
@@ -209,9 +217,11 @@ export class AgentProgressRepository {
       .limit(agentProgressLimit)
       .all();
     const usage = new Map(
-      this.usage(
-        tx,
-        rows.map(({ run }) => run.run_id)
+      (
+        await this.usage(
+          tx,
+          rows.map(({ run }) => run.run_id)
+        )
       ).map(({ runId, ...counts }) => [runId, counts] as const)
     );
 
@@ -222,7 +232,7 @@ export class AgentProgressRepository {
     }));
   }
 
-  private usage(tx: Transaction, runIds: readonly string[]) {
+  private async usage(tx: Transaction, runIds: readonly string[]) {
     if (!runIds.length) return [];
 
     return tx.orm

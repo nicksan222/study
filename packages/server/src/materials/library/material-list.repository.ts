@@ -20,8 +20,8 @@ export class MaterialListRepository {
     private readonly writes: MaterialWritesRepository
   ) {}
 
-  private filtersFor(tx: Transaction, input: MaterialCountInput) {
-    if (input.projectId !== undefined) this.writes.assertProject(tx, input.projectId);
+  private async filtersFor(tx: Transaction, input: MaterialCountInput) {
+    if (input.projectId !== undefined) await this.writes.assertProject(tx, input.projectId);
 
     return [
       inArray(s.materials.kind, ['quiz', 'flashcards']),
@@ -39,25 +39,25 @@ export class MaterialListRepository {
     ];
   }
 
-  list(tx: Transaction, input: MaterialListInput) {
-    const filters = this.filtersFor(tx, input);
+  async list(tx: Transaction, input: MaterialListInput) {
+    const filters = await this.filtersFor(tx, input);
 
     if (input.cursor !== undefined) {
-      this.reads.materialRow(tx, input.cursor);
+      await this.reads.materialRow(tx, input.cursor);
 
       if (input.projectId !== undefined)
-        this.writes.assertMembership(tx, input.projectId, input.cursor);
+        await this.writes.assertMembership(tx, input.projectId, input.cursor);
     }
 
     let ids: MaterialId[];
 
     if (input.noteId !== undefined) {
-      this.writes.assertNote(tx, input.noteId);
+      await this.writes.assertNote(tx, input.noteId);
       const cursor =
         input.cursor === undefined
           ? undefined
           : materialResource.of(
-              tx.orm
+              await tx.orm
                 .select()
                 .from(s.note_materials)
                 .where(
@@ -69,53 +69,58 @@ export class MaterialListRepository {
                 .get()
             );
 
-      ids = tx.orm
-        .select({ id: s.materials.id })
-        .from(s.materials)
-        .innerJoin(s.note_materials, eq(s.materials.id, s.note_materials.material_id))
-        .where(
-          and(
-            ...filters,
-            eq(s.note_materials.note_id, input.noteId),
-            cursor ? gt(s.note_materials.position, cursor.position) : undefined
+      ids = (
+        await tx.orm
+          .select({ id: s.materials.id })
+          .from(s.materials)
+          .innerJoin(s.note_materials, eq(s.materials.id, s.note_materials.material_id))
+          .where(
+            and(
+              ...filters,
+              eq(s.note_materials.note_id, input.noteId),
+              cursor ? gt(s.note_materials.position, cursor.position) : undefined
+            )
           )
-        )
-        .orderBy(asc(s.note_materials.position))
-        .limit(input.limit + 1)
-        .all()
-        .map((row) => row.id);
+          .orderBy(asc(s.note_materials.position))
+          .limit(input.limit + 1)
+          .all()
+      ).map((row) => row.id);
     } else
-      ids = tx.orm
-        .select({ id: s.materials.id })
-        .from(s.materials)
-        .where(
-          and(...filters, input.cursor === undefined ? undefined : lt(s.materials.id, input.cursor))
-        )
-        .orderBy(desc(s.materials.id))
-        .limit(input.limit + 1)
-        .all()
-        .map((row) => row.id);
+      ids = (
+        await tx.orm
+          .select({ id: s.materials.id })
+          .from(s.materials)
+          .where(
+            and(
+              ...filters,
+              input.cursor === undefined ? undefined : lt(s.materials.id, input.cursor)
+            )
+          )
+          .orderBy(desc(s.materials.id))
+          .limit(input.limit + 1)
+          .all()
+      ).map((row) => row.id);
 
     const page = ids.slice(0, input.limit);
 
     return {
-      items: this.reads.readMaterialSummaries(tx, page),
+      items: await this.reads.readMaterialSummaries(tx, page),
       nextCursor: ids.length > input.limit ? page.at(-1)! : null
     };
   }
 
-  count(tx: Transaction, input: MaterialCountInput) {
-    const filters = this.filtersFor(tx, input);
+  async count(tx: Transaction, input: MaterialCountInput) {
+    const filters = await this.filtersFor(tx, input);
 
     if (input.noteId !== undefined) {
-      this.writes.assertNote(tx, input.noteId);
+      await this.writes.assertNote(tx, input.noteId);
       filters.push(
         sql`EXISTS(SELECT 1 FROM note_materials n WHERE n.material_id=${s.materials.id} AND n.note_id=${input.noteId})`
       );
     }
 
     return materialResource.of(
-      tx.orm
+      await tx.orm
         .select({ count: sql<bigint>`count(*)` })
         .from(s.materials)
         .where(and(...filters))

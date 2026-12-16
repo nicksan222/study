@@ -60,8 +60,8 @@ async function settle(app: TestApp) {
 }
 
 /** Captures a merge of two standalone Pages and returns the exact prompt it sends. */
-function requestMerge(pages: PagesService) {
-  const originals = ['First', 'Second'].map((title) =>
+async function requestMerge(pages: PagesService) {
+  const originals = await Array.fromAsync(['First', 'Second'], async (title) =>
     pages.create({
       createKey: crypto.randomUUID(),
       inputs: [],
@@ -70,14 +70,17 @@ function requestMerge(pages: PagesService) {
       document: document([paragraph('alpha selected')])
     })
   );
-  const request = pages.merge({
+  const request = await pages.merge({
     key: crypto.randomUUID(),
     title: 'Combined',
     versions: originals.map((page) => page.version!.id),
     instruction: '',
     language: 'english'
   });
-  const { prompt } = pageTransformPrompt(request, pages.mergeContext({ requestId: request.id }));
+  const { prompt } = pageTransformPrompt(
+    request,
+    await pages.mergeContext({ requestId: request.id })
+  );
 
   return { originals, request, prompt };
 }
@@ -93,21 +96,22 @@ describe('TransformWorkflow', () => {
       { object: merged }
     ]);
     const { app, pages } = await open(model);
-    const { originals, request, prompt } = requestMerge(pages);
+    const { originals, request, prompt } = await requestMerge(pages);
 
     const [run] = await settle(app);
-    const settled = pages.transform({ requestId: request.id });
+    const settled = await pages.transform({ requestId: request.id });
 
     expect(run).toMatchObject({ status: 'fulfilled' });
     expect(settled).toMatchObject({ errorKind: null, cancelled: false });
     expect(settled.resultVersionId).not.toBeNull();
 
-    const version = pages.version({ id: settled.resultVersionId! });
+    const version = await pages.version({ id: settled.resultVersionId! });
 
     expect(version.document.blocks.map((block) => block.text)).toStrictEqual(['alpha merged [1]']);
     expect(version.citations).toHaveLength(1);
 
-    for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).not.toBeNull();
+    for (const page of originals)
+      expect((await pages.get({ id: page.id })).archivedAt).not.toBeNull();
 
     expect(model.calls).toHaveLength(2);
     expect(model.calls[0]?.lastUserMessage).toBe(prompt);
@@ -119,17 +123,17 @@ describe('TransformWorkflow', () => {
       { object: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] } }
     ]);
     const { app, pages } = await open(model);
-    const { originals, request, prompt } = requestMerge(pages);
+    const { originals, request, prompt } = await requestMerge(pages);
 
     const [run] = await settle(app);
 
     expect(run).toMatchObject({ status: 'rejected' });
-    expect(pages.transform({ requestId: request.id })).toMatchObject({
+    expect(await pages.transform({ requestId: request.id })).toMatchObject({
       errorKind: 'invalid_input',
       resultVersionId: null
     });
 
-    for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
+    for (const page of originals) expect((await pages.get({ id: page.id })).archivedAt).toBeNull();
 
     expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
   });
@@ -139,7 +143,7 @@ describe('TransformWorkflow', () => {
       { object: { ...merged, notes: [{ ...merged.notes[0]!, blockOrdinals: [5] }] } }
     ]);
     const { app, pages } = await open(model);
-    const { originals, request, prompt } = requestMerge(pages);
+    const { originals, request, prompt } = await requestMerge(pages);
 
     await settle(app);
 
@@ -152,21 +156,21 @@ describe('TransformWorkflow', () => {
       citations: []
     };
 
-    expect(() =>
+    await expect(
       pages.publishMerge(publication, {
         instanceId: run!.id,
         step: 'publish-authored-document',
         attempt: 1
       })
-    ).toThrow(
+    ).rejects.toThrow(
       expect.objectContaining({
         kind: 'cancelled',
         message: 'Workflow publication attempt is inactive'
       })
     );
-    expect(pages.transform({ requestId: request.id }).resultVersionId).toBeNull();
+    expect((await pages.transform({ requestId: request.id })).resultVersionId).toBeNull();
 
-    for (const page of originals) expect(pages.get({ id: page.id }).archivedAt).toBeNull();
+    for (const page of originals) expect((await pages.get({ id: page.id })).archivedAt).toBeNull();
 
     expect(model.calls.map(({ lastUserMessage }) => lastUserMessage)).toEqual([prompt]);
   });

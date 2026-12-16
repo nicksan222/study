@@ -113,7 +113,7 @@ export class IntegrationsService {
     return this.planning.providers();
   }
 
-  previewImport(input: PreviewIntegrationInput): IntegrationImport {
+  async previewImport(input: PreviewIntegrationInput): Promise<IntegrationImport> {
     const { providerId, sourceKey, plan } = this.planning.preview(input);
     const fingerprints = importFingerprints(plan);
     const state: IntegrationImport = {
@@ -134,19 +134,19 @@ export class IntegrationsService {
       }))
     };
 
-    return this.database.transaction(changes, (tx) => {
-      this.repository.stage(tx, { state, plan, fingerprints }, this.clock.now());
+    return this.database.transaction(changes, async (tx) => {
+      await this.repository.stage(tx, { state, plan, fingerprints }, this.clock.now());
 
       return state;
     });
   }
 
   /** Confirms a preview with its destination and exclusions; repeating the same request is accepted. */
-  startImport(input: StartIntegrationImportInput): IntegrationImport {
+  async startImport(input: StartIntegrationImportInput): Promise<IntegrationImport> {
     const { id, projectId = null, excludedKeys } = input;
     const excluded = new Set(excludedKeys);
 
-    return this.changeImport(id, (tx, state) => {
+    return this.changeImport(id, async (tx, state) => {
       if (excludedKeys.some((key) => !state.items.some((item) => item.key === key)))
         throw featureErrors.invalidInput('Unknown excluded import item');
 
@@ -173,31 +173,31 @@ export class IntegrationsService {
     });
   }
 
-  import({ id }: IntegrationImportKey): IntegrationImport {
-    return this.database.read((tx) => this.required(this.repository.state(tx, id)));
+  async import({ id }: IntegrationImportKey): Promise<IntegrationImport> {
+    return this.database.read(async (tx) => this.required(await this.repository.state(tx, id)));
   }
 
   /** Most recently previewed imports first. */
-  imports({ limit }: IntegrationImportsInput): IntegrationImport[] {
+  async imports({ limit }: IntegrationImportsInput): Promise<IntegrationImport[]> {
     return this.database.read((tx) => this.repository.states(tx, limit));
   }
 
-  cancelImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.changeImport(id, (tx, state) => {
+  async cancelImport({ id }: IntegrationImportKey): Promise<IntegrationImport> {
+    return this.changeImport(id, async (tx, state) => {
       if (state.status !== 'preview' && state.status !== 'running' && state.status !== 'failed')
         return state;
 
       const next: IntegrationImport = { ...state, status: 'cancelled' };
 
-      this.repository.progress(tx, next);
+      await this.repository.progress(tx, next);
 
       return next;
     });
   }
 
   /** Requests a new attempt of a failed or cancelled import; failed items are tried again. */
-  retryImport({ id }: IntegrationImportKey): IntegrationImport {
-    return this.changeImport(id, (tx, state) => {
+  async retryImport({ id }: IntegrationImportKey): Promise<IntegrationImport> {
+    return this.changeImport(id, async (tx, state) => {
       if ((state.status !== 'failed' && state.status !== 'cancelled') || state.attempt === 0)
         throw featureErrors.invalidInput('Import is not retryable');
 
@@ -217,24 +217,24 @@ export class IntegrationsService {
    * Reserves a destination note for every pending item, then marks items whose receipt shows
    * they were already published as unchanged or in conflict.
    */
-  reserveImport(input: FencedImportAttempt): IntegrationImport {
-    return this.advance(input, (tx, state) => {
-      const reserved = this.reserveDestinations(tx, state);
+  async reserveImport(input: FencedImportAttempt): Promise<IntegrationImport> {
+    return this.advance(input, async (tx, state) => {
+      const reserved = await this.reserveDestinations(tx, state);
 
       return {
         ...reserved,
-        items: reserved.items.map((item) => {
+        items: await Array.fromAsync(reserved.items, async (item) => {
           if (item.status !== 'pending') return item;
 
-          const staged = this.repository.note(tx, reserved.id, item.key);
-          const receipt = this.repository.receipt(tx, identity(reserved, item.key));
+          const staged = await this.repository.note(tx, reserved.id, item.key);
+          const receipt = await this.repository.receipt(tx, identity(reserved, item.key));
 
           if (!staged || !receipt) throw featureErrors.importReservationUnavailable();
 
           const expected = resolvedFingerprint(reserved, staged.note, staged.fingerprint);
 
           if (receipt.importId === reserved.id && receipt.noteId) {
-            this.repository.retainReceipt(tx, { ...receipt, fingerprint: expected });
+            await this.repository.retainReceipt(tx, { ...receipt, fingerprint: expected });
 
             return item;
           }
@@ -249,39 +249,39 @@ export class IntegrationsService {
   }
 
   /** Publishes one note's files, attachment message and page with its receipt in one commit. */
-  publishImportItem(input: ImportItemPublication): IntegrationImport {
-    return this.advance(input, (tx, state) => {
+  async publishImportItem(input: ImportItemPublication): Promise<IntegrationImport> {
+    return this.advance(input, async (tx, state) => {
       const item = state.items.find((entry) => entry.key === input.key);
 
       if (!item || item.status !== 'pending') return state;
 
       if (!item.noteId) throw featureErrors.invalidInput('Import destination is unavailable');
 
-      const content = this.repository.content(tx, state.id, input.key);
+      const content = await this.repository.content(tx, state.id, input.key);
 
       if (!content) throw featureErrors.importContentUnavailable();
 
-      const sources = content.files.map((file) => {
+      const sources = await Array.fromAsync(content.files, async (file) => {
         const source = file.sourceId
-          ? this.sources.sourceInTransaction(tx, file.sourceId)
-          : this.sources.createImportedInTransaction(tx, {
+          ? await this.sources.sourceInTransaction(tx, file.sourceId)
+          : await this.sources.createImportedInTransaction(tx, {
               name: file.path.split('/').at(-1)!,
               bytes: Uint8Array.fromBase64(file.content),
               projectId: state.projectId
             });
 
-        this.repository.retainSource(tx, state.id, file.path, source.id);
+        await this.repository.retainSource(tx, state.id, file.path, source.id);
 
         return source;
       });
 
-      this.notes.postMessageInTransaction(tx, {
+      await this.notes.postMessageInTransaction(tx, {
         noteId: item.noteId,
         text: '',
         sourceIds: sources.map((source) => source.id),
         requestReply: false
       });
-      const page = this.pages.createInTransaction(tx, {
+      const page = await this.pages.createInTransaction(tx, {
         createKey: `integration:${state.id}:${hash(input.key)}`,
         title: content.note.title,
         document: this.conversion.decodeImportedMarkdown(
@@ -298,7 +298,7 @@ export class IntegrationsService {
         ...(state.projectId === null ? {} : { projectId: state.projectId })
       });
 
-      this.repository.retainReceipt(tx, {
+      await this.repository.retainReceipt(tx, {
         identity: identity(state, input.key),
         fingerprint: resolvedFingerprint(state, content.note, content.fingerprint),
         importId: state.id,
@@ -316,7 +316,7 @@ export class IntegrationsService {
   }
 
   /** Completes a running attempt, or fails it and the item that was being published. */
-  settleImport(input: ImportSettlement): IntegrationImport {
+  async settleImport(input: ImportSettlement): Promise<IntegrationImport> {
     return this.advance(input, (_tx, state) => ({
       ...state,
       status: input.errorKind ? 'failed' : 'completed',
@@ -327,18 +327,21 @@ export class IntegrationsService {
     }));
   }
 
-  private changeImport(
+  private async changeImport(
     id: IntegrationImportId,
-    update: (tx: Transaction, state: IntegrationImport) => IntegrationImport
-  ): IntegrationImport {
-    return this.database.transaction(changes, (tx) =>
-      update(tx, this.required(this.repository.state(tx, id)))
+    update: (
+      tx: Transaction,
+      state: IntegrationImport
+    ) => IntegrationImport | Promise<IntegrationImport>
+  ): Promise<IntegrationImport> {
+    return this.database.transaction(changes, async (tx) =>
+      update(tx, this.required(await this.repository.state(tx, id)))
     );
   }
 
-  private request(tx: Transaction, state: IntegrationImport): IntegrationImport {
-    this.repository.progress(tx, state);
-    this.outbox.emit(tx, {
+  private async request(tx: Transaction, state: IntegrationImport): Promise<IntegrationImport> {
+    await this.repository.progress(tx, state);
+    await this.outbox.emit(tx, {
       type: 'IntegrationImportRequested',
       eventId: crypto.randomUUID(),
       causationId: null,
@@ -353,41 +356,47 @@ export class IntegrationsService {
   }
 
   /** Applies `change` only while `input` is the running attempt; a fenced step must still own it. */
-  private advance(
+  private async advance(
     input: ImportAttempt & { readonly owner?: AgentRunOwner },
-    change: (tx: Transaction, state: IntegrationImport) => IntegrationImport
-  ): IntegrationImport {
-    return this.database.transaction(publication, (tx) => {
-      const state = this.required(this.repository.state(tx, input.id));
+    change: (
+      tx: Transaction,
+      state: IntegrationImport
+    ) => IntegrationImport | Promise<IntegrationImport>
+  ): Promise<IntegrationImport> {
+    return this.database.transaction(publication, async (tx) => {
+      const state = this.required(await this.repository.state(tx, input.id));
 
       if (state.status !== 'running' || state.attempt !== input.attempt) return state;
 
-      if (input.owner) this.retirement.assertActive(tx, input.owner);
+      if (input.owner) await this.retirement.assertActive(tx, input.owner);
 
-      const next = change(tx, state);
+      const next = await change(tx, state);
 
-      this.repository.progress(tx, next);
+      await this.repository.progress(tx, next);
 
       return next;
     });
   }
 
-  private reserveDestinations(tx: Transaction, state: IntegrationImport): IntegrationImport {
+  private async reserveDestinations(
+    tx: Transaction,
+    state: IntegrationImport
+  ): Promise<IntegrationImport> {
     return {
       ...state,
-      items: state.items.map((item) => {
+      items: await Array.fromAsync(state.items, async (item) => {
         if (item.status !== 'pending') return item;
 
-        const receipt = this.repository.receipt(tx, identity(state, item.key));
+        const receipt = await this.repository.receipt(tx, identity(state, item.key));
 
         if (receipt) return { ...item, noteId: receipt.noteId };
 
-        const note = this.notes.createNoteInTransaction(tx, {
+        const note = await this.notes.createNoteInTransaction(tx, {
           title: item.title,
           ...(state.projectId === null ? {} : { project: state.projectId })
         });
 
-        this.repository.retainReceipt(tx, {
+        await this.repository.retainReceipt(tx, {
           identity: identity(state, item.key),
           fingerprint: '',
           importId: state.id,

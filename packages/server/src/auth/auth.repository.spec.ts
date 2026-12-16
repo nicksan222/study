@@ -32,32 +32,32 @@ describe('AuthRepository', () => {
 
   afterEach(() => module?.close());
 
-  test('keeps the installation identity when the account is removed', () => {
-    const hostId = database.transaction([], (tx) => repository.ensureHostId(tx));
+  test('keeps the installation identity when the account is removed', async () => {
+    const hostId = await database.transaction([], (tx) => repository.ensureHostId(tx));
 
     expect(hostId).toMatch(/^urn:uuid:/);
-    database.transaction([], (tx) => repository.saveAccount(tx, account));
+    await database.transaction([], (tx) => repository.saveAccount(tx, account));
 
-    expect(database.read((tx) => repository.account(tx))).toStrictEqual(account);
-    database.transaction([], (tx) => repository.deleteAccount(tx));
-    expect(database.read((tx) => repository.account(tx))).toBeUndefined();
-    expect(database.transaction([], (tx) => repository.ensureHostId(tx))).toBe(hostId);
+    expect(await database.read((tx) => repository.account(tx))).toStrictEqual(account);
+    await database.transaction([], (tx) => repository.deleteAccount(tx));
+    expect(await database.read((tx) => repository.account(tx))).toBeUndefined();
+    expect(await database.transaction([], (tx) => repository.ensureHostId(tx))).toBe(hostId);
   });
 
-  test('removes credentials without removing unrelated preferences', () => {
+  test('removes credentials without removing unrelated preferences', async () => {
     const preference = { scope: 'workspace', key: 'test-preference', value: 'true' };
 
-    database.transaction([], (tx) => {
-      tx.orm.insert(preferences).values(preference).run();
-      repository.saveAccount(tx, account);
-      repository.saveApiKey(tx, 'anthropic', 'secret');
+    await database.transaction([], async (tx) => {
+      await tx.orm.insert(preferences).values(preference).run();
+      await repository.saveAccount(tx, account);
+      await repository.saveApiKey(tx, 'anthropic', 'secret');
     });
-    expect(database.read((tx) => repository.hasCredentials(tx))).toBe(true);
+    expect(await database.read((tx) => repository.hasCredentials(tx))).toBe(true);
 
-    database.transaction([], (tx) => repository.deleteCredentials(tx));
+    await database.transaction([], (tx) => repository.deleteCredentials(tx));
 
-    expect(database.read((tx) => repository.hasCredentials(tx))).toBe(false);
-    expect(database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
+    expect(await database.read((tx) => repository.hasCredentials(tx))).toBe(false);
+    expect(await database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
       preference
     );
   });

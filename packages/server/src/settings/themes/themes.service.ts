@@ -20,47 +20,47 @@ export class ThemesService {
     private readonly repository: ThemesRepository
   ) {}
 
-  list(input: ThemePageInput): ThemePage {
+  list(input: ThemePageInput): Promise<ThemePage> {
     return this.database.read((tx) => this.repository.page(tx, input));
   }
 
-  theme(id: string): ThemeFile {
+  theme(id: string): Promise<ThemeFile> {
     return this.database.read((tx) => this.repository.theme(tx, id));
   }
 
-  selectedTheme(): string | null {
+  selectedTheme(): Promise<string | null> {
     return this.database.read((tx) => this.repository.selected(tx));
   }
 
-  importTheme({ json }: ThemeJsonInput): ThemeFile {
+  async importTheme({ json }: ThemeJsonInput): Promise<ThemeFile> {
     const theme = this.parse(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, false));
   }
 
-  save({ json }: ThemeJsonInput): ThemeFile {
+  async save({ json }: ThemeJsonInput): Promise<ThemeFile> {
     const theme = this.parse(json);
 
     return this.database.transaction(['themes'], (tx) => this.repository.save(tx, theme, true));
   }
 
-  delete({ id }: ThemeIdInput): void {
-    this.database.transaction(['themes'], (tx) => {
-      this.repository.delete(tx, id);
+  async delete({ id }: ThemeIdInput): Promise<void> {
+    await this.database.transaction(['themes'], async (tx) => {
+      await this.repository.delete(tx, id);
 
-      if (this.repository.selected(tx) === id) this.repository.select(tx, null);
+      if ((await this.repository.selected(tx)) === id) await this.repository.select(tx, null);
     });
   }
 
-  select({ id }: SelectThemeInput): void {
-    this.database.transaction(['themes'], (tx) => {
-      if (id !== null) this.repository.theme(tx, id);
+  async select({ id }: SelectThemeInput): Promise<void> {
+    await this.database.transaction(['themes'], async (tx) => {
+      if (id !== null) await this.repository.theme(tx, id);
 
-      this.repository.select(tx, id);
+      await this.repository.select(tx, id);
     });
   }
 
-  validateBackup(tx: Transaction): boolean {
+  validateBackup(tx: Transaction): Promise<boolean> {
     return this.repository.valid(tx);
   }
 

@@ -60,14 +60,16 @@ test('transcribes a PDF with the preferred conversion strategy', async () => {
   });
   const sources = app.get(SourcesService);
 
-  const source = sources.create({ name: 'cells.pdf', bytes: original, projectId: null });
+  const source = await sources.create({ name: 'cells.pdf', bytes: original, projectId: null });
   const [run] = await settleSourceIngestion(app);
 
   expect(run?.status).toBe('fulfilled');
   expect(
-    sources
-      .currentExtraction({ id: source.id })
-      ?.document.blocks.map((block) => [block.kind, block.text, block.anchor])
+    (await sources.currentExtraction({ id: source.id }))?.document.blocks.map((block) => [
+      block.kind,
+      block.text,
+      block.anchor
+    ])
   ).toStrictEqual([
     ['heading', 'Cells', { type: 'page', page: 1 }],
     ['paragraph', 'Mitosis divides the nucleus.', { type: 'page', page: 2 }]
@@ -84,12 +86,12 @@ test('transcribes an image with the vision agent', async () => {
   });
   const sources = app.get(SourcesService);
 
-  const source = sources.create({ name: 'board.png', bytes: png, projectId: null });
+  const source = await sources.create({ name: 'board.png', bytes: png, projectId: null });
   const [run] = await settleSourceIngestion(app);
 
   expect(source.kind).toBe('image');
   expect(run?.status).toBe('fulfilled');
-  expect(sources.currentExtraction({ id: source.id })?.document).toMatchObject({
+  expect((await sources.currentExtraction({ id: source.id }))?.document).toMatchObject({
     blocks: [{ kind: 'list_item', text: 'Prophase', anchor: { type: 'page', page: 1 } }],
     meta: { extractor: 'vision', pageCount: 1, provider: 'chatgpt' }
   });
@@ -115,21 +117,23 @@ test('resumes image transcription after a committed configuration change without
         )
       )
   );
-  const source = sources.create({ name: 'cells.png', bytes: png, projectId: null });
+  const source = await sources.create({ name: 'cells.png', bytes: png, projectId: null });
   const suspended = await waiting;
 
-  expect(sources.currentExtraction({ id: source.id })).toBeNull();
-  expect(sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(0);
+  expect(await sources.currentExtraction({ id: source.id })).toBeNull();
+  expect(await sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(0);
   const settings = app.get(SettingsService);
 
-  settings.saveWorkspacePreferences({
-    ...settings.workspacePreferences(),
+  await settings.saveWorkspacePreferences({
+    ...(await settings.workspacePreferences()),
     textConversionStrategy: 'vision'
   });
   await app.get(WorkflowControlService).result(suspended.id);
-  expect(sources.currentExtraction({ id: source.id })?.document.blocks[0]?.text).toBe('Cells');
-  expect(sourceEventCount(app, 'SourceIndexed', source.id)).toBe(1);
-  expect(sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(0);
+  expect((await sources.currentExtraction({ id: source.id }))?.document.blocks[0]?.text).toBe(
+    'Cells'
+  );
+  expect(await sourceEventCount(app, 'SourceIndexed', source.id)).toBe(1);
+  expect(await sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(0);
 });
 
 test('a PDF fails without a model call when the preferred strategy is unavailable', async () => {
@@ -140,17 +144,17 @@ test('a PDF fails without a model call when the preferred strategy is unavailabl
   const sources = app.get(SourcesService);
   const settings = app.get(SettingsService);
 
-  settings.saveWorkspacePreferences({
-    ...settings.workspacePreferences(),
+  await settings.saveWorkspacePreferences({
+    ...(await settings.workspacePreferences()),
     textConversionStrategy: 'missing'
   });
-  const source = sources.create({ name: 'cells.pdf', bytes: await pdf(), projectId: null });
+  const source = await sources.create({ name: 'cells.pdf', bytes: await pdf(), projectId: null });
   const [run] = await settleSourceIngestion(app);
 
   expect(run?.status === 'rejected' && String(run.reason)).toContain(
     'Conversion strategy is unavailable'
   );
-  expect(sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
-  expect(sources.currentExtraction({ id: source.id })).toBeNull();
+  expect(await sourceEventCount(app, 'SourceProcessingFailed', source.id)).toBe(1);
+  expect(await sources.currentExtraction({ id: source.id })).toBeNull();
   expect(model.calls).toHaveLength(0);
 });

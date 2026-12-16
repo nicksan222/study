@@ -57,11 +57,11 @@ const eventIdOf = executionEventId(workflow_instances.input);
 /** Title, question, section title and overview rows of notes; every method runs inside the caller's transaction. */
 @Injectable()
 export class NoteAuthoringRepository {
-  note(tx: Transaction, id: NoteId): NoteRow | undefined {
+  async note(tx: Transaction, id: NoteId): Promise<NoteRow | undefined> {
     return tx.orm.select().from(notes).where(eq(notes.id, id)).get();
   }
 
-  titleEvent(tx: Transaction, requestId: string): StoredEventRow | undefined {
+  async titleEvent(tx: Transaction, requestId: string): Promise<StoredEventRow | undefined> {
     return tx.orm
       .select()
       .from(workflowEvents)
@@ -74,24 +74,26 @@ export class NoteAuthoringRepository {
       .get();
   }
 
-  latestTitleEvent(tx: Transaction, noteId: NoteId): string | undefined {
-    return tx.orm
-      .select({ eventId: workflowEvents.eventId })
-      .from(workflowEvents)
-      .where(
-        and(
-          eq(workflowEvents.type, 'NoteTitleRequested'),
-          sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`
+  async latestTitleEvent(tx: Transaction, noteId: NoteId): Promise<string | undefined> {
+    return (
+      await tx.orm
+        .select({ eventId: workflowEvents.eventId })
+        .from(workflowEvents)
+        .where(
+          and(
+            eq(workflowEvents.type, 'NoteTitleRequested'),
+            sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`
+          )
         )
-      )
-      .orderBy(desc(sql`rowid`))
-      .limit(1)
-      .get()?.eventId;
+        .orderBy(desc(sql`rowid`))
+        .limit(1)
+        .get()
+    )?.eventId;
   }
 
-  titleRequested(tx: Transaction, noteId: NoteId, contextRevision: bigint): boolean {
+  async titleRequested(tx: Transaction, noteId: NoteId, contextRevision: bigint): Promise<boolean> {
     return (
-      tx.orm
+      (await tx.orm
         .select({ eventId: workflowEvents.eventId })
         .from(workflowEvents)
         .where(
@@ -101,55 +103,63 @@ export class NoteAuthoringRepository {
             sql`json_extract(${workflowEvents.payload}, '$.contextRevision') = ${String(contextRevision)}`
           )
         )
-        .get() !== undefined
+        .get()) !== undefined
     );
   }
 
-  setGeneratedTitle(tx: Transaction, id: NoteId, title: string, timestamp: bigint): void {
-    tx.orm
+  async setGeneratedTitle(
+    tx: Transaction,
+    id: NoteId,
+    title: string,
+    timestamp: bigint
+  ): Promise<void> {
+    await tx.orm
       .update(notes)
       .set({ title, title_source: 'generated', updated_at: timestamp })
       .where(eq(notes.id, id))
       .run();
   }
 
-  eventExists(tx: Transaction, eventId: string): boolean {
+  async eventExists(tx: Transaction, eventId: string): Promise<boolean> {
     return (
-      tx.orm
+      (await tx.orm
         .select({ eventId: workflowEvents.eventId })
         .from(workflowEvents)
         .where(eq(workflowEvents.eventId, eventId))
-        .get() !== undefined
+        .get()) !== undefined
     );
   }
 
   /** The user's text note version, when it is still the one a question refers to. */
-  questionVersion(tx: Transaction, input: QuestionVersionInput): QuestionVersion | undefined {
-    const row = tx.orm
+  async questionVersion(
+    tx: Transaction,
+    input: QuestionVersionInput
+  ): Promise<QuestionVersion | undefined> {
+    const row = await tx.orm
       .select()
       .from(messages)
       .where(and(eq(messages.id, input.messageId), activeMessageCondition()))
       .get();
 
-    if (row?.role !== 'user' || row.format !== 'text' || noteDeleting(tx, row.note_id))
+    if (row?.role !== 'user' || row.format !== 'text' || (await noteDeleting(tx, row.note_id)))
       return undefined;
 
-    const version = this.version(tx, input.expectedActiveVersionId);
+    const version = await this.version(tx, input.expectedActiveVersionId);
 
     if (version?.message_id !== row.id || version.status !== 'complete') return undefined;
 
-    if (row.active_version_id !== version.id && !this.isAnswerSelection(tx, row, version))
+    if (row.active_version_id !== version.id && !(await this.isAnswerSelection(tx, row, version)))
       return undefined;
 
     return { row, version };
   }
 
-  classifyQuestion(
+  async classifyQuestion(
     tx: Transaction,
     input: QuestionVersionInput & QuestionClassification,
     origin: 'automatic' | 'manual'
-  ): void {
-    tx.orm
+  ): Promise<void> {
+    await tx.orm
       .update(messages)
       .set({
         question_kind: input.kind,
@@ -161,11 +171,11 @@ export class NoteAuthoringRepository {
   }
 
   /** The active text section of an available notebook, when `versionId` is still active. */
-  sectionVersion(
+  async sectionVersion(
     tx: Transaction,
     messageId: MessageId,
     versionId: VersionId
-  ): SectionVersion | undefined {
+  ): Promise<SectionVersion | undefined> {
     return tx.orm
       .select({ message: messages, version: message_versions })
       .from(messages)
@@ -188,46 +198,54 @@ export class NoteAuthoringRepository {
       .get();
   }
 
-  sectionTitle(tx: Transaction, versionId: VersionId): string | null {
+  async sectionTitle(tx: Transaction, versionId: VersionId): Promise<string | null> {
     return (
-      tx.orm
-        .select({ title: message_section_titles.title })
-        .from(message_section_titles)
-        .where(eq(message_section_titles.version_id, versionId))
-        .get()?.title ?? null
+      (
+        await tx.orm
+          .select({ title: message_section_titles.title })
+          .from(message_section_titles)
+          .where(eq(message_section_titles.version_id, versionId))
+          .get()
+      )?.title ?? null
     );
   }
 
-  insertSectionTitle(tx: Transaction, versionId: VersionId, title: string): void {
-    tx.orm
+  async insertSectionTitle(tx: Transaction, versionId: VersionId, title: string): Promise<void> {
+    await tx.orm
       .insert(message_section_titles)
       .values({ version_id: versionId, title })
       .onConflictDoNothing({ target: message_section_titles.version_id })
       .run();
   }
 
-  eventIds(tx: Transaction, type: StoredEventRow['type'], correlationId: string): string[] {
-    return tx.orm
-      .select({ id: workflowEvents.eventId })
-      .from(workflowEvents)
-      .where(and(eq(workflowEvents.type, type), eq(workflowEvents.correlationId, correlationId)))
-      .orderBy(sql`rowid`)
-      .all()
-      .map((row) => row.id);
+  async eventIds(
+    tx: Transaction,
+    type: StoredEventRow['type'],
+    correlationId: string
+  ): Promise<string[]> {
+    return (
+      await tx.orm
+        .select({ id: workflowEvents.eventId })
+        .from(workflowEvents)
+        .where(and(eq(workflowEvents.type, type), eq(workflowEvents.correlationId, correlationId)))
+        .orderBy(sql`rowid`)
+        .all()
+    ).map((row) => row.id);
   }
 
   /** Statuses of the runs an event started. */
-  runStatuses(tx: Transaction, correlationId: string, eventId: string): string[] {
-    return tx.orm
-      .select({ status: workflow_instances.status })
-      .from(workflow_instances)
-      .where(and(eq(eventCorrelation, correlationId), eq(eventIdOf, eventId)))
-      .all()
-      .map((row) => row.status);
+  async runStatuses(tx: Transaction, correlationId: string, eventId: string): Promise<string[]> {
+    return (
+      await tx.orm
+        .select({ status: workflow_instances.status })
+        .from(workflow_instances)
+        .where(and(eq(eventCorrelation, correlationId), eq(eventIdOf, eventId)))
+        .all()
+    ).map((row) => row.status);
   }
 
   /** Every note with its published page count, current background work and opening text. */
-  summaries(tx: Transaction): SummaryRow[] {
+  async summaries(tx: Transaction): Promise<SummaryRow[]> {
     const generatedPageCount = sql<bigint>`(
       SELECT count(*) FROM note_pages sd
       JOIN pages d ON d.id = sd.page_id
@@ -277,7 +295,12 @@ export class NoteAuthoringRepository {
   }
 
   /** A note's unfinished runs, newest first, each with the request that owns it. */
-  workItems(tx: Transaction, noteId: NoteId, limit: number, before?: ExecutionCursor): WorkRow[] {
+  async workItems(
+    tx: Transaction,
+    noteId: NoteId,
+    limit: number,
+    before?: ExecutionCursor
+  ): Promise<WorkRow[]> {
     const event = (path: string) =>
       sql`json_extract(${workflow_instances.input}, ${`$.event.${path}`})`;
     const transform = sql`EXISTS (
@@ -343,54 +366,54 @@ export class NoteAuthoringRepository {
   }
 
   /** Whether a note deletion has not finished cleaning up. */
-  deletionPending(tx: Transaction): boolean {
+  async deletionPending(tx: Transaction): Promise<boolean> {
     return (
-      tx.orm
+      (await tx.orm
         .select({ id: note_deletions.note_id })
         .from(note_deletions)
         .where(sql`${note_deletions.status} != 'completed'`)
         .limit(1)
-        .get() !== undefined
+        .get()) !== undefined
     );
   }
 
-  selections(tx: Transaction): string[] {
-    return tx.orm
-      .select({ selection: notes.selection })
-      .from(notes)
-      .all()
-      .map((row) => row.selection);
+  async selections(tx: Transaction): Promise<string[]> {
+    return (await tx.orm.select({ selection: notes.selection }).from(notes).all()).map(
+      (row) => row.selection
+    );
   }
 
-  runContexts(tx: Transaction): RunContextRow[] {
+  async runContexts(tx: Transaction): Promise<RunContextRow[]> {
     return tx.orm.select().from(note_run_contexts).all();
   }
 
-  replyRequests(tx: Transaction): ReplyRequestRow[] {
+  async replyRequests(tx: Transaction): Promise<ReplyRequestRow[]> {
     return tx.orm.select().from(note_reply_requests).all();
   }
 
-  anchors(tx: Transaction): string[] {
-    return tx.orm
-      .select({ anchor: citations.anchor })
-      .from(citations)
-      .all()
-      .map((row) => row.anchor);
+  async anchors(tx: Transaction): Promise<string[]> {
+    return (await tx.orm.select({ anchor: citations.anchor }).from(citations).all()).map(
+      (row) => row.anchor
+    );
   }
 
-  messageVersion(tx: Transaction, id: VersionId): VersionRow | undefined {
+  async messageVersion(tx: Transaction, id: VersionId): Promise<VersionRow | undefined> {
     return this.version(tx, id);
   }
 
-  private version(tx: Transaction, id: VersionId): VersionRow | undefined {
+  private async version(tx: Transaction, id: VersionId): Promise<VersionRow | undefined> {
     return tx.orm.select().from(message_versions).where(eq(message_versions.id, id)).get();
   }
 
   /** A question whose active version is an answer based on the asked version. */
-  private isAnswerSelection(tx: Transaction, row: MessageRow, version: VersionRow): boolean {
+  private async isAnswerSelection(
+    tx: Transaction,
+    row: MessageRow,
+    version: VersionRow
+  ): Promise<boolean> {
     if (row.question_version_id !== version.id || row.active_version_id === null) return false;
 
-    const active = this.version(tx, row.active_version_id);
+    const active = await this.version(tx, row.active_version_id);
 
     return (
       active?.message_id === row.id && active.origin === 'answer' && active.based_on === version.id

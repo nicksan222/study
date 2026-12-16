@@ -168,13 +168,15 @@ describe('ModelSettingsService', () => {
       chatAvailable: true
     });
     await settings.saveLlmSettings(selection);
-    expect(settings.llmSettings()).toStrictEqual(selection);
-    expect(() => settings.model('tiny')).toThrow(expect.objectContaining({ kind: 'config' }));
-    expect(settings.model('medium')).toStrictEqual({
+    expect(await settings.llmSettings()).toStrictEqual(selection);
+    await expect(settings.model('tiny')).rejects.toThrow(
+      expect.objectContaining({ kind: 'config' })
+    );
+    expect(await settings.model('medium')).toStrictEqual({
       provider: 'anthropic',
       modelId: 'claude-sonnet-5-5'
     });
-    expect(settings.model('medium', LlmProvider.CHAT_GPT)).toStrictEqual({
+    expect(await settings.model('medium', LlmProvider.CHAT_GPT)).toStrictEqual({
       provider: LlmProvider.CHAT_GPT,
       modelId: 'gpt-6.1-sol'
     });
@@ -193,7 +195,7 @@ describe('ModelSettingsService', () => {
     await expect(
       settings.saveModelTier({ tier: 'smart', setup: selection.medium })
     ).rejects.toMatchObject(invalid);
-    expect(settings.llmSettings()).toStrictEqual(selection);
+    expect(await settings.llmSettings()).toStrictEqual(selection);
   });
 
   test('a refresh keeps the selection pinned and applies only the current recommendation', async () => {
@@ -215,11 +217,11 @@ describe('ModelSettingsService', () => {
 
     catalogs.account = 'account-1';
     await settings.saveLlmSettings({
-      ...settings.llmSettings(),
+      ...(await settings.llmSettings()),
       smart: { provider: LlmProvider.CHAT_GPT, model: LlmModel.LUNA }
     });
     await refresh(notice.model);
-    expect(settings.model('medium')).toMatchObject({ modelId: notice.previousModel });
+    expect(await settings.model('medium')).toMatchObject({ modelId: notice.previousModel });
     expect(await settings.modelUpdates()).toEqual([notice]);
     await settings.dismissModelUpdate(notice);
     await close();
@@ -239,7 +241,7 @@ describe('ModelSettingsService', () => {
 
     await refresh(accepted.model);
     await settings.applyModelUpdate(accepted);
-    expect(settings.model('medium')).toMatchObject({ modelId: accepted.model });
+    expect(await settings.model('medium')).toMatchObject({ modelId: accepted.model });
     expect(await settings.modelUpdates()).toEqual([]);
   });
 
@@ -252,7 +254,7 @@ describe('ModelSettingsService', () => {
     catalogs.api = { anthropic: { models: [previousModel] } };
     await settings.refreshModelCatalog();
     await settings.saveLlmSettings({
-      ...settings.llmSettings(),
+      ...(await settings.llmSettings()),
       tiny: { provider: 'anthropic', model: previousModel }
     });
     catalogs.api = { anthropic: { models: [model, previousModel], suggestions: { tiny: model } } };
@@ -261,6 +263,6 @@ describe('ModelSettingsService', () => {
     expect(await settings.modelUpdates()).toEqual([
       { provider: 'anthropic', tier: 'tiny', model, previousModel }
     ]);
-    expect(settings.llmSettings().tiny.model).toBe(previousModel);
+    expect((await settings.llmSettings()).tiny.model).toBe(previousModel);
   });
 });

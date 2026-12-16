@@ -39,16 +39,16 @@ test('rolls back both the Page version and its creation receipt if the transacti
     }
   };
 
-  expect(() =>
-    database.transaction(['pages'], (tx) => {
-      repository.on(tx).create(input);
+  await expect(
+    database.transaction(['pages'], async (tx) => {
+      await repository.on(tx).create(input);
 
       throw new Error('Cancel the database write');
     })
-  ).toThrow('Cancel the database write');
-  expect(database.read((tx) => repository.on(tx).count({ archived: false }))).toBe(0n);
+  ).rejects.toThrow('Cancel the database write');
+  expect(await database.read((tx) => repository.on(tx).count({ archived: false }))).toBe(0n);
 
-  const committed = database.transaction(['pages'], (tx) =>
+  const committed = await database.transaction(['pages'], (tx) =>
     repository.on(tx).create({ ...input, title: 'Committed' })
   );
 

@@ -36,45 +36,47 @@ function totals(row: TotalsRow | undefined): UsageTotals {
 export class UsageRepository {
   constructor(private readonly database: DatabaseService) {}
 
-  record(record: UsageRecord): void {
-    this.database.transaction(['settings'], (tx) => {
-      tx.orm.insert(aiUsage).values(record).onConflictDoNothing().run();
+  async record(record: UsageRecord): Promise<void> {
+    await this.database.transaction(['settings'], async (tx) => {
+      await tx.orm.insert(aiUsage).values(record).onConflictDoNothing().run();
     });
   }
 
-  report(query: UsageQuery, since: number) {
+  async report(query: UsageQuery, since: number) {
     const filter: SQL = query.provider
       ? sql`${aiUsage.timestamp} >= ${since} AND ${aiUsage.provider} = ${query.provider}`
       : sql`${aiUsage.timestamp} >= ${since}`;
 
-    return this.database.read((tx) => {
-      const grouped = (column: typeof aiUsage.model | typeof aiUsage.agent): UsageBreakdown[] =>
-        tx.orm
-          .all<TotalsRow & { key: string; provider: string }>(
+    return this.database.read(async (tx) => {
+      const grouped = async (
+        column: typeof aiUsage.model | typeof aiUsage.agent
+      ): Promise<UsageBreakdown[]> =>
+        (
+          await tx.orm.all<TotalsRow & { key: string; provider: string }>(
             sql`SELECT ${column} AS key, ${aiUsage.provider} AS provider, ${totalsColumns}
               FROM ${aiUsage} WHERE ${filter}
               GROUP BY ${column}, ${aiUsage.provider} ORDER BY key, provider`
           )
-          .map((row) => ({ key: row.key, provider: row.provider, ...totals(row) }));
+        ).map((row) => ({ key: row.key, provider: row.provider, ...totals(row) }));
 
       return {
         totals: totals(
-          tx.orm.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ${aiUsage} WHERE ${filter}`)
+          await tx.orm.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ${aiUsage} WHERE ${filter}`)
         ),
-        providers: tx.orm
-          .all<{ provider: string }>(
+        providers: (
+          await tx.orm.all<{ provider: string }>(
             sql`SELECT DISTINCT ${aiUsage.provider} AS provider FROM ${aiUsage}
               WHERE ${aiUsage.timestamp} >= ${since} ORDER BY provider`
           )
-          .map((row) => row.provider),
-        models: grouped(aiUsage.model),
-        agents: grouped(aiUsage.agent),
-        days: tx.orm
-          .all<TotalsRow & { key: string }>(
+        ).map((row) => row.provider),
+        models: await grouped(aiUsage.model),
+        agents: await grouped(aiUsage.agent),
+        days: (
+          await tx.orm.all<TotalsRow & { key: string }>(
             sql`SELECT strftime('%Y-%m-%d', ${aiUsage.timestamp} / 1000, 'unixepoch') AS key,
               ${totalsColumns} FROM ${aiUsage} WHERE ${filter} GROUP BY key ORDER BY key`
           )
-          .map((row) => ({ key: row.key, ...totals(row) }))
+        ).map((row) => ({ key: row.key, ...totals(row) }))
       };
     });
   }

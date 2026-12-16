@@ -27,7 +27,7 @@ test('requires a new history confirmation when the processing request changes', 
   const database = module.get(DatabaseService);
   const repository = module.get(SourcesRepository);
   const retirement = module.get(SourceRetirementService);
-  const source = database.transaction(['sources'], (tx) =>
+  const source = await database.transaction(['sources'], (tx) =>
     repository.create(
       tx,
       {
@@ -44,9 +44,11 @@ test('requires a new history confirmation when the processing request changes', 
     )
   );
   const input = { sourceId: source.id, keepLatest: 1 };
-  const previous = retirement.previewHistory(input);
+  const previous = await retirement.previewHistory(input);
 
-  database.transaction(['sources'], (tx) => repository.setRequest(tx, source.id, 'new-request'));
+  await database.transaction(['sources'], (tx) =>
+    repository.setRequest(tx, source.id, 'new-request')
+  );
 
   await expect(retirement.retireHistory({ ...input, token: previous.token })).rejects.toMatchObject(
     {
@@ -55,14 +57,14 @@ test('requires a new history confirmation when the processing request changes', 
     }
   );
 
-  const current = retirement.previewHistory(input);
+  const current = await retirement.previewHistory(input);
 
   expect(current.token).not.toBe(previous.token);
   await expect(retirement.retireHistory({ ...input, token: current.token })).resolves.toStrictEqual(
     current
   );
   expect(
-    database.read((tx) =>
+    await database.read((tx) =>
       tx.orm
         .select()
         .from(workflowEvents)
@@ -70,33 +72,33 @@ test('requires a new history confirmation when the processing request changes', 
         .all()
     )
   ).toStrictEqual([]);
-  expect(database.read((tx) => repository.requireProcessing(tx, source.id).requestId)).toBe(
-    'new-request'
-  );
+  expect(
+    await database.read(async (tx) => (await repository.requireProcessing(tx, source.id)).requestId)
+  ).toBe('new-request');
 });
 
 test('retires unpinned history after a matching preview', async () => {
   await using app = await createTestApp();
   const sources = app.get(SourcesService);
   const retirement = app.get(SourceRetirementService);
-  const source = sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
+  const source = await sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
 
   await settleSourceIngestion(app);
-  sources.requestProcessing({ id: source.id, expectedRevision: 1 });
-  expect(() => sources.requestProcessing({ id: source.id, expectedRevision: 2 })).toThrow(
+  await sources.requestProcessing({ id: source.id, expectedRevision: 1 });
+  await expect(sources.requestProcessing({ id: source.id, expectedRevision: 2 })).rejects.toThrow(
     expect.objectContaining({ kind: 'invalid_input' })
   );
   await settleSourceIngestion(app);
-  const preview = retirement.previewHistory({ sourceId: source.id, keepLatest: 1 });
+  const preview = await retirement.previewHistory({ sourceId: source.id, keepLatest: 1 });
 
   expect(preview.candidates).toHaveLength(1);
   await expect(
     retirement.retireHistory({ ...preview, token: '0'.repeat(64) })
   ).rejects.toMatchObject({ kind: 'invalid_input' });
   await retirement.retireHistory(preview);
-  expect(sources.extractions({ sourceId: source.id, limit: 10 }).items).toHaveLength(1);
+  expect((await sources.extractions({ sourceId: source.id, limit: 10 })).items).toHaveLength(1);
   expect(
-    retirement.previewHistory({ sourceId: source.id, keepLatest: 1 }).candidates
+    (await retirement.previewHistory({ sourceId: source.id, keepLatest: 1 })).candidates
   ).toStrictEqual([]);
 });
 
@@ -105,10 +107,10 @@ test('keeps an older extraction and its original bytes when a page retains exact
   const sources = app.get(SourcesService);
   const retirement = app.get(SourceRetirementService);
   const captured = bytes('Original evidence');
-  const source = sources.create({ name: 'evidence.txt', bytes: captured, projectId: null });
+  const source = await sources.create({ name: 'evidence.txt', bytes: captured, projectId: null });
 
   await settleSourceIngestion(app);
-  const original = sources.currentExtraction({ id: source.id })!;
+  const original = (await sources.currentExtraction({ id: source.id }))!;
   const input = {
     sourceId: source.id,
     revision: original.revision,
@@ -120,18 +122,20 @@ test('keeps an older extraction and its original bytes when a page retains exact
     title: 'Evidence page'
   });
 
-  sources.replaceSource({
+  await sources.replaceSource({
     id: source.id,
     expectedRevision: 1,
     name: source.name,
     bytes: bytes('Replacement')
   });
   await settleSourceIngestion(app);
-  const history = retirement.previewHistory({ sourceId: source.id, keepLatest: 1 });
+  const history = await retirement.previewHistory({ sourceId: source.id, keepLatest: 1 });
 
   expect(history.blockedSnapshotIds).toStrictEqual([original.snapshotId]);
   expect(history.candidates).toMatchObject([{ snapshotId: original.snapshotId }]);
-  expect(retirement.previewDeletion({ id: source.id }).blockedBy).toStrictEqual(['exact_inputs']);
+  expect((await retirement.previewDeletion({ id: source.id })).blockedBy).toStrictEqual([
+    'exact_inputs'
+  ]);
   await expect(retirement.retireHistory(history)).rejects.toMatchObject({
     kind: 'invalid_input'
   });
@@ -139,21 +143,21 @@ test('keeps an older extraction and its original bytes when a page retains exact
     kind: 'invalid_input'
   });
 
-  expect(sources.extraction(input)).toStrictEqual(original);
-  expect(sources.exportRevision(input).bytes).toStrictEqual(captured);
+  expect(await sources.extraction(input)).toStrictEqual(original);
+  expect((await sources.exportRevision(input)).bytes).toStrictEqual(captured);
   expect((await app.client.pages.get({ id: page.id })).version?.id).toBe(page.version?.id);
-  expect(sourceEventCount(app, 'SourceHistoryPruned', source.id)).toBe(0);
-  expect(sourceEventCount(app, 'SourceDeleted', source.id)).toBe(0);
+  expect(await sourceEventCount(app, 'SourceHistoryPruned', source.id)).toBe(0);
+  expect(await sourceEventCount(app, 'SourceDeleted', source.id)).toBe(0);
 });
 
 test('deletes a source with its revisions after previewing what goes', async () => {
   await using app = await createTestApp();
   const sources = app.get(SourcesService);
   const retirement = app.get(SourceRetirementService);
-  const source = sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
+  const source = await sources.create({ name: 'a.txt', bytes: bytes('One'), projectId: null });
 
   await settleSourceIngestion(app);
-  expect(retirement.previewDeletion({ id: source.id })).toMatchObject({
+  expect(await retirement.previewDeletion({ id: source.id })).toMatchObject({
     name: 'a.txt',
     revisionCount: 1n,
     extractionCount: 1n,
@@ -161,8 +165,8 @@ test('deletes a source with its revisions after previewing what goes', async () 
   });
   expect(await retirement.delete({ id: source.id })).toBe(true);
   expect(await retirement.delete({ id: source.id })).toBe(false);
-  expect(sources.find({ id: source.id })).toBeNull();
-  expect(sourceEventCount(app, 'SourceDeleted', source.id)).toBe(1);
+  expect(await sources.find({ id: source.id })).toBeNull();
+  expect(await sourceEventCount(app, 'SourceDeleted', source.id)).toBe(1);
 });
 
 test('an authored page with a managed image retains its source', async () => {

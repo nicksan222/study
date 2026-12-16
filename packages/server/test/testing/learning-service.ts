@@ -20,15 +20,16 @@ export function learningApp(app: TestApp) {
   const database = app.get(DatabaseService);
   const outbox = app.get(OutboxService);
   /** Committed workflow events of one type, oldest first. */
-  const events = (type: string) =>
-    database
-      .read((tx) =>
+  const events = async (type: string) =>
+    (
+      await database.read((tx) =>
         tx.orm
           .select()
           .from(workflowEvents)
           .orderBy(sql`rowid`)
           .all()
       )
+    )
       .filter((row) => row.type === type)
       .map((row) => outbox.decode(row.payload));
 
@@ -41,18 +42,20 @@ export function learningApp(app: TestApp) {
     projects: app.get(ProjectsService),
     events,
     /** Submitted answers, oldest first. */
-    submitted() {
-      return events('QuizAnswerSubmitted').filter((event) => event.type === 'QuizAnswerSubmitted');
+    async submitted() {
+      return (await events('QuizAnswerSubmitted')).filter(
+        (event) => event.type === 'QuizAnswerSubmitted'
+      );
     },
-    exec(statement: string) {
-      database.transaction(['learning'], (tx) => tx.orm.run(sql.raw(statement)));
+    async exec(statement: string) {
+      await database.transaction(['learning'], async (tx) => tx.orm.run(sql.raw(statement)));
     },
     /** Runs a write directly against the learning tables, as a damaged or hostile client would. */
     write(work: (orm: Transaction['orm']) => unknown) {
-      return () => database.transaction(['learning'], (tx) => work(tx.orm));
+      return async () => database.transaction(['learning'], (tx) => work(tx.orm));
     },
-    foreignKeys() {
-      return database.read((tx) => tx.orm.all(sql`PRAGMA foreign_key_check`));
+    async foreignKeys() {
+      return database.read(async (tx) => tx.orm.all(sql`PRAGMA foreign_key_check`));
     }
   };
 }
