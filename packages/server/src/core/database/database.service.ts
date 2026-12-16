@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 
 import { allDependencies } from '../../api/protocol.ts';
 import type { DependencyScope } from '../../api/protocol.ts';
@@ -8,25 +9,29 @@ import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
-import { LiveDatabase, SqliteStrategy } from './live-database.ts';
-import type { LiveTransaction } from './live-database.ts';
 import { OwnershipService } from './ownership.service.ts';
 import type { DatabaseLease } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import type { RevisionSnapshot } from './revision.repository.ts';
+import { SqliteStrategy } from './sqlite-driver.ts';
+import type { LocalDatabase, SqliteHandle } from './sqlite-driver.ts';
+import { inTransaction } from './transaction-scope.ts';
+import type { LiveTransaction } from './transaction-scope.ts';
 
 export type { RevisionSnapshot } from './revision.repository.ts';
 
 export type { Transaction, TransactionWork } from './database.types.ts';
 
 /**
- * The one library connection, whichever driver serves it. Operations run one at a time. Every
+ * The one library connection, whichever driver serves it. Operations run one at a time, so a
+ * backup, pull or shutdown cannot split a transaction. Every
  * successful transaction that writes advances the revision of each scope it names in the same
  * commit; hints are published only after the outer commit.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
-  private opened?: { db: LiveDatabase; lease: DatabaseLease };
+  private opened?: { handle: SqliteHandle; lease: DatabaseLease };
+  private idle = Promise.resolve();
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
@@ -36,15 +41,11 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     private readonly revisionRepository: RevisionRepository
   ) {}
 
-  private get db(): LiveDatabase {
-    if (!this.opened) throw new Error('Database connection is unavailable');
-
-    return this.opened.db;
-  }
-
   /** The library file this application holds the lease on. */
   get path(): string {
-    return this.db.path;
+    if (!this.opened) throw new Error('Database connection is unavailable');
+
+    return this.opened.lease.path;
   }
 
   /** A restored file carries counters a client may already have seen; its token fences them. */
@@ -54,14 +55,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
-      this.opened = { db: await LiveDatabase.open(lease.path, this.driver), lease };
+      this.opened = { handle: await this.driver.open(lease.path), lease };
     } catch (error) {
       await lease.release();
 
       throw error;
     }
 
-    await this.db.transaction((tx) => this.revisionRepository.seed(tx));
+    await this.live((tx) => this.revisionRepository.seed(tx));
     const restored = await appliedRestoreGeneration(this.path);
 
     if (restored !== undefined) await this.rotateRevisionGeneration(restored);
@@ -70,12 +71,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
     if (!this.opened) return;
 
-    const { db, lease } = this.opened;
+    const { handle, lease } = this.opened;
+    const idle = this.idle;
 
     this.opened = undefined;
 
     try {
-      await db.close();
+      await idle;
+      await handle.close();
     } finally {
       await lease.release();
     }
@@ -83,11 +86,29 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
-    return this.db.copy(path, maximumBytes);
+    return this.exclusive(async (orm) => {
+      const pages = await orm.get<{ bytes: number | bigint }>(
+        sql`SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()`
+      );
+
+      if (Number(pages?.bytes ?? 0) > maximumBytes)
+        throw new RangeError('Snapshot exceeds size bound');
+
+      await Bun.file(path)
+        .delete()
+        .catch(() => {});
+      await orm.run(sql`VACUUM INTO ${path}`);
+
+      if (Bun.file(path).size > maximumBytes) {
+        await Bun.file(path).delete();
+
+        throw new RangeError('Snapshot exceeds size bound');
+      }
+    });
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
-    const { result, changed } = await this.db.transaction(async (db) => {
+    const { result, changed } = await this.live(async (db) => {
       const before = await this.revisionRepository.read(db);
       const result = await this.runTracked(db, changes, work, { rolledBackChanges: 0n });
       const after = await this.revisionRepository.read(db);
@@ -109,7 +130,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     readonly value: T;
     readonly revisions: RevisionSnapshot;
   }> {
-    return this.db.transaction(async (db) => {
+    return this.live(async (db) => {
       const value = await work(this.capability(db, { rolledBackChanges: 0n }));
 
       return { value, revisions: await this.revisionRepository.read(db) };
@@ -117,12 +138,12 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   revisions(): Promise<RevisionSnapshot> {
-    return this.db.transaction((tx) => this.revisionRepository.read(tx));
+    return this.live((tx) => this.revisionRepository.read(tx));
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */
   async rotateRevisionGeneration(generation: string = crypto.randomUUID()): Promise<void> {
-    const changed = await this.db.transaction(async (tx) => {
+    const changed = await this.live(async (tx) => {
       if ((await this.revisionRepository.read(tx)).generation === generation) return false;
 
       await this.revisionRepository.rotate(tx, generation);
@@ -131,6 +152,27 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     });
 
     if (changed) this.feed.publish(allDependencies);
+  }
+
+  private exclusive<T>(work: (orm: LocalDatabase) => Promise<T>): Promise<T> {
+    const handle = this.opened?.handle;
+
+    if (!handle) return Promise.reject(new Error('Database connection is unavailable'));
+
+    const result = this.idle.then(() => work(handle.orm));
+
+    this.idle = result.then(
+      () => {},
+      () => {}
+    );
+
+    return result;
+  }
+
+  private live<T>(work: (tx: LiveTransaction) => T | Promise<T>): Promise<T> {
+    return this.exclusive((orm) =>
+      orm.transaction((tx) => inTransaction(tx, work), { behavior: 'immediate' })
+    );
   }
 
   private async runTracked<T>(

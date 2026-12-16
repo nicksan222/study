@@ -6,8 +6,10 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import type { ChangeHint } from './change-feed.types.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
-import { LocalSqlite, SqliteStrategy } from './live-database.ts';
+import { Db } from './db.ts';
+import { temporaryDirectory } from './files.ts';
 import { projects } from './schema.ts';
+import { LocalSqlite, SqliteStrategy } from './sqlite-driver.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -117,4 +119,67 @@ test('Nest opens the library through a local SQLite provider and closes it on sh
   }
 
   await expect(database.read(() => true)).rejects.toThrow('unavailable');
+});
+
+test('unfinished savepoints roll back before the next reader enters', async () => {
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()]
+  }).compile();
+  const entered = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+
+  try {
+    await module.init();
+    const db = module.get(DatabaseService);
+    const transaction = db.read((tx) => {
+      void tx.transaction([], async (nested) => {
+        await nested.orm
+          .insert(projects)
+          .values({ name: 'Unfinished', created_at: 1n, updated_at: 1n });
+        entered.resolve();
+        await finish.promise;
+      });
+    });
+    const read = db.read((tx) => tx.orm.select().from(projects).all());
+
+    await entered.promise;
+    finish.resolve();
+    await expect(transaction).rejects.toThrow('active nested scope');
+    expect(await read).toEqual([]);
+  } finally {
+    finish.resolve();
+    await module.close();
+  }
+});
+
+test('copy writes the committed library and refuses copies past the size bound', async () => {
+  await using directory = await temporaryDirectory('study-copy-');
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()]
+  }).compile();
+  const copy = directory.path + '/copy.sqlite';
+
+  try {
+    await module.init();
+    const db = module.get(DatabaseService);
+
+    await db.transaction(['projects'], (tx) =>
+      tx.orm.insert(projects).values({ name: 'Copied', created_at: 1n, updated_at: 1n }).run()
+    );
+    await db.copy(copy, 64 * 1024 * 1024);
+
+    const copied = await Db.openSnapshot(copy);
+
+    try {
+      expect(copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+        { name: 'Copied' }
+      ]);
+    } finally {
+      copied.close();
+    }
+
+    await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
+  } finally {
+    await module.close();
+  }
 });

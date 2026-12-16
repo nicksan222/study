@@ -1,43 +1,29 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { Db } from './db.ts';
-import { temporaryDirectory } from './files.ts';
-import { LiveDatabase, LocalSqlite } from './live-database.ts';
-import type { LiveTransaction } from './live-database.ts';
 import { projects } from './schema.ts';
+import { LocalSqlite } from './sqlite-driver.ts';
+import { inTransaction } from './transaction-scope.ts';
+import type { LiveTransaction } from './transaction-scope.ts';
 
-const driver = new LocalSqlite();
+const open = async () => {
+  const handle = await new LocalSqlite().open(':memory:');
 
-test('unfinished savepoints roll back before the next reader enters', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
-  const entered = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
+  return {
+    transaction: <T>(work: (tx: LiveTransaction) => T | Promise<T>) =>
+      handle.orm.transaction((tx) => inTransaction(tx, work), { behavior: 'immediate' }),
+    close: () => handle.close()
+  };
+};
 
-  try {
-    const transaction = db.transaction((tx) => {
-      void tx.transaction(async (nested) => {
-        await nested.orm
-          .insert(projects)
-          .values({ name: 'Unfinished', created_at: 1n, updated_at: 1n });
-        entered.resolve();
-        await finish.promise;
-      });
-    });
-    const read = db.transaction((tx) => tx.orm.select().from(projects).all());
+const names = (tx: LiveTransaction) =>
+  tx.orm.select({ name: projects.name }).from(projects).orderBy(projects.name).all();
 
-    await entered.promise;
-    finish.resolve();
-    await expect(transaction).rejects.toThrow('unfinished database operations');
-    expect(await read).toEqual([]);
-  } finally {
-    finish.resolve();
-    await db.close();
-  }
-});
+const project = (tx: LiveTransaction, name: string) =>
+  tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).run();
 
 test('a query started with then must finish before the transaction returns', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
+  const db = await open();
 
   try {
     await expect(
@@ -55,7 +41,7 @@ test('a query started with then must finish before the transaction returns', asy
 });
 
 test('a nested savepoint excludes sibling transactions and captured parent queries', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
+  const db = await open();
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
 
@@ -90,14 +76,8 @@ test('a nested savepoint excludes sibling transactions and captured parent queri
   }
 });
 
-const names = (tx: LiveTransaction) =>
-  tx.orm.select({ name: projects.name }).from(projects).orderBy(projects.name).all();
-
-const project = (tx: LiveTransaction, name: string) =>
-  tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).run();
-
 test('savepoints return their value, roll back alone when caught and with their parent', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
+  const db = await open();
 
   try {
     const value = await db.transaction(async (tx) => {
@@ -133,7 +113,7 @@ test('savepoints return their value, roll back alone when caught and with their 
 });
 
 test('a scope and everything reached through it expire when its callback settles', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
+  const db = await open();
 
   try {
     const escaped = await db.transaction(async (tx) => {
@@ -172,7 +152,7 @@ test('a scope and everything reached through it expire when its callback settles
 });
 
 test('the ORM transaction method cannot open a scope beside the capability', async () => {
-  const db = await LiveDatabase.open(':memory:', driver);
+  const db = await open();
 
   try {
     await db.transaction((tx) => {
@@ -181,67 +161,4 @@ test('the ORM transaction method cannot open a scope beside the capability', asy
   } finally {
     await db.close();
   }
-});
-
-test('copy writes the committed library and refuses copies past the size bound', async () => {
-  await using directory = await temporaryDirectory('study-copy-');
-  const db = await LiveDatabase.open(directory.path + '/library.db', driver);
-  const copy = directory.path + '/copy.sqlite';
-
-  try {
-    await db.transaction((tx) =>
-      tx.orm.insert(projects).values({ name: 'Copied', created_at: 1n, updated_at: 1n }).run()
-    );
-    await db.copy(copy, 64 * 1024 * 1024);
-
-    const copied = await Db.openSnapshot(copy);
-
-    try {
-      expect(copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
-        { name: 'Copied' }
-      ]);
-    } finally {
-      copied.close();
-    }
-
-    await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
-  } finally {
-    await db.close();
-  }
-});
-
-test('plain SQLite serves the same repositories through the async interface', async () => {
-  const local = await driver.open(':memory:');
-
-  try {
-    const row = await local.orm.transaction(async (tx) =>
-      tx
-        .insert(projects)
-        .values({ name: 'Local', created_at: 1n, updated_at: 1n })
-        .returning()
-        .get()
-    );
-
-    expect(row?.id).toBeGreaterThan(BigInt(Number.MAX_SAFE_INTEGER));
-    expect(await local.orm.select().from(projects).get()).toEqual(row);
-    expect(await local.orm.select().from(projects).all()).toEqual([row]);
-    expect(await local.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Local' }]);
-    expect(await local.orm.get(sql`SELECT name FROM projects`)).toEqual({ name: 'Local' });
-  } finally {
-    await local.close();
-  }
-});
-
-test('plain SQLite rejects a migrated library with a missing constraint', async () => {
-  await using dir = await temporaryDirectory('study-local-');
-  const path = dir.path + '/library.db';
-  const local = await driver.open(path);
-
-  try {
-    await local.orm.run(sql`DROP INDEX blocks_document_id_ordinal_unique`);
-  } finally {
-    await local.close();
-  }
-
-  await expect(driver.open(path)).rejects.toThrow('Unsupported snapshot schema');
 });

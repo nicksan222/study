@@ -1,5 +1,5 @@
 import type { DependencyScope } from '../../api/protocol.ts';
-import type { LiveTransaction } from './live-database.ts';
+import type { LiveTransaction } from './transaction-scope.ts';
 
 export type TransactionWork<T> = (tx: Transaction) => T | Promise<T>;
 

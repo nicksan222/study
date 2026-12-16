@@ -1,7 +1,7 @@
 import type { Transaction } from '../database/database.service.ts';
 import { Db, sql } from '../database/index.ts';
-import { inTransaction } from '../database/live-database.ts';
-import type { LiveTransaction } from '../database/live-database.ts';
+import { inTransaction } from '../database/transaction-scope.ts';
+import type { LiveTransaction } from '../database/transaction-scope.ts';
 
 function snapshotTransaction(db: LiveTransaction): Transaction {
   return {
