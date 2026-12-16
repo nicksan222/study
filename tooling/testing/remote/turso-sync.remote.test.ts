@@ -28,15 +28,15 @@ interface Remote {
   authToken: string;
 }
 
-/** A new database in the token's only organization, deleted when the test finishes. */
+/** A new database in the token owner's personal organization, deleted when the test finishes. */
 async function tursoDatabase(onTestFinished: TestContext['onTestFinished']) {
-  const [organization, ...others] = await createClient({
-    token,
-    org: 'memberships'
-  }).organizations.list();
+  const organizations = await createClient({ token, org: 'memberships' }).organizations.list();
+  const organization = organizations.find(({ type }) => type === 'personal');
 
-  if (!organization || others.length > 0)
-    throw new Error('TURSO_PLATFORM_TOKEN must belong to exactly one organization');
+  if (!organization)
+    throw new Error(
+      `TURSO_PLATFORM_TOKEN has no personal organization (found: ${organizations.map(({ slug }) => slug).join(', ') || 'none'})`
+    );
 
   const { databases } = createClient({ token, org: organization.slug });
   const name = `study-e2e-${crypto.randomUUID().slice(0, 8)}`;
