@@ -6,7 +6,7 @@ import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import { and, asc, desc, eq, inArray, lt, sql } from '#core/database/index';
 import * as s from '#core/database/index';
-import { quizReferenceAnswers, quizVersionChoices } from '#core/database/learning-content';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { jsonDigest } from '#core/workflows/schema-json.service';
 

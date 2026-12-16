@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 import type { Transaction } from '#core/database/database.service';
 import { eq, and, asc, desc, sql, inArray } from '#core/database/index';
 import * as s from '#core/database/index';
-import { quizReferenceAnswers, quizVersionChoices } from '#core/database/learning-content';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
 
 import { materialVersionIdSchema } from '../../api/ids.ts';
 import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '../../api/ids.ts';

@@ -19,11 +19,9 @@ export async function quizVersionChoices(tx: Transaction, versionId: MaterialVer
     .all();
 }
 
-export async function quizReferenceAnswers(
-  store: Pick<Transaction, 'orm'>,
-  versionId: MaterialVersionId
-) {
-  const rows = await store.orm
+/** Reads the reference answer of each open question of a version. */
+export async function quizReferenceAnswers(tx: Transaction, versionId: MaterialVersionId) {
+  const rows = await tx.orm
     .select({ questionId: answers.question_id, reference: answers.reference_answer })
     .from(answers)
     .innerJoin(questions, eq(questions.id, answers.question_id))
