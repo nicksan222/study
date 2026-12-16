@@ -6,6 +6,7 @@ import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
+import { replayLibrary, setAsidePath, setAsidePlainLibrary } from './library-takeover.ts';
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
@@ -137,6 +138,9 @@ export class Db {
 
     if (await Bun.file(path + '-info').exists()) return true;
 
+    // A takeover a crash interrupted resumes from the file it set aside.
+    if (await Bun.file(setAsidePath(path)).exists()) return true;
+
     if (!(await Bun.file(path).exists())) return false;
 
     const sqlite = await openSqlite(path, 'readonly');
@@ -160,7 +164,9 @@ export class Db {
    * when its replica exchanges with a remote.
    */
   static async openSynced(path: string) {
-    await preparePrivateFile(path, initialLibrary);
+    const plain = await setAsidePlainLibrary(path);
+
+    await preparePrivateFile(path);
 
     const { client, replica } = await openTurso(path);
 
@@ -172,6 +178,9 @@ export class Db {
       observeIdentityInserts(orm._.session.dialect, ids);
       // Table rebuilds need foreign keys off outside the migrator's transaction, as on Bun.
       await proxy.run('PRAGMA foreign_keys = OFF', []);
+
+      if (plain) await replayLibrary(plain, proxy);
+
       await migrateAsync(migrations, orm);
       await proxy.run('PRAGMA foreign_keys = ON', []);
 
@@ -190,6 +199,8 @@ export class Db {
         ?.high;
 
       if (typeof high === 'bigint') ids.observe(high);
+
+      if (plain) await Bun.file(plain).delete();
 
       return { orm, replica, close: () => client.close() };
     } catch (error) {

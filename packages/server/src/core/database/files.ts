@@ -15,12 +15,15 @@ async function isSymbolicLink(path: string): Promise<boolean> {
   return posix && (await $`test -L ${path}`.nothrow().quiet()).exitCode === 0;
 }
 
-/** Creates a missing database file from `initial` and restricts it to its owner; a symbolic link is refused. */
-export async function preparePrivateFile(path: string, initial: BunFile): Promise<void> {
+/** Creates a missing database file, from `initial` when given, owner-only; a symbolic link is refused. */
+export async function preparePrivateFile(path: string, initial?: BunFile): Promise<void> {
   if (await isSymbolicLink(path)) throw new Error('Database path must not be a symbolic link');
 
-  if (!(await Bun.file(path).exists()))
-    await publishPrivateFile(path, (await initial.exists()) ? initial : '', '-n');
+  if (!(await Bun.file(path).exists())) {
+    const seed = initial && (await initial.exists()) ? initial : '';
+
+    await publishPrivateFile(path, seed, '-n');
+  }
 
   await restrictToOwner(path);
 }

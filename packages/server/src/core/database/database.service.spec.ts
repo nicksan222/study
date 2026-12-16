@@ -186,7 +186,7 @@ test('copy writes the committed library and refuses copies past the size bound',
   }
 });
 
-test('replicating publishes the scopes a pull changed, once a bound library reopens', async () => {
+test('a plain library keeps its data once bound, and publishes the scopes a pull changed', async () => {
   await using remote = await syncServer();
   await using dir = await temporaryDirectory('study-replicate-');
   const sync = { url: remote.url, token: '' };
@@ -209,12 +209,15 @@ test('replicating publishes the scopes a pull changed, once a bound library reop
   await using laptop = await device('laptop', true);
   await using phone = await device('phone', false);
   const observed: ChangeHint[] = [];
-  const project = (name: string) =>
-    laptop.transaction(['projects'], (tx) =>
+  const project = (name: string, database = laptop) =>
+    database.transaction(['projects'], (tx) =>
       tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).run()
     );
+  const names = (database: DatabaseService) =>
+    database.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all());
 
   await project('Cells');
+  await project('Atoms', phone);
   expect(await phone.replicate(sync)).toBe(false);
   await phone.transaction(['settings'], (tx) =>
     tx.orm
@@ -232,7 +235,11 @@ test('replicating publishes the scopes a pull changed, once a bound library reop
   await phone.replicate(sync);
 
   expect(observed).toEqual([['projects']]);
-  expect(
-    await phone.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
-  ).toEqual([{ name: 'Cells' }, { name: 'DNA' }]);
+
+  for (const database of [laptop, phone])
+    expect((await names(database)).map(({ name }) => name).toSorted()).toEqual([
+      'Atoms',
+      'Cells',
+      'DNA'
+    ]);
 });
