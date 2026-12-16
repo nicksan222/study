@@ -1,13 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import type { DependencyScope } from '../../api/protocol.ts';
+import type { RevisionSnapshot } from './database.types.ts';
 import { eq, gt, sql } from './index.ts';
-import type { RevisionSnapshot } from './revision.types.ts';
 import { reactiveGeneration } from './schema/reactive-revisions/reactive-generation.ts';
 import { reactiveRevisions } from './schema/reactive-revisions/reactive-revisions.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
-
-export type { RevisionSnapshot } from './revision.types.ts';
 
 /** Persists live-query revision counters in the transaction that changes the data. */
 @Injectable()

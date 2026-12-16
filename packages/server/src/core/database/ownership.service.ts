@@ -3,9 +3,7 @@ import { CryptoHasher, listen } from 'bun';
 import type { SocketHandler } from 'bun';
 
 import { StudyError } from '../../api/errors.ts';
-import type { CanonicalPath, DatabaseLease } from './ownership.types.ts';
-
-export type { DatabaseLease } from './ownership.types.ts';
+import type { CanonicalPath, DatabaseLease } from './database.types.ts';
 
 /**
  * Exclusive process-lifetime ownership of a database path. Kernel-held bindings release on

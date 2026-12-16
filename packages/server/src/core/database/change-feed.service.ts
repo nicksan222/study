@@ -3,8 +3,7 @@ import type { OnApplicationShutdown } from '@nestjs/common';
 
 import { allDependencies } from '../../api/protocol.ts';
 import type { DependencyScope } from '../../api/protocol.ts';
-import type { ChangeHint } from './change-feed.types.ts';
-import type { RevisionSnapshot } from './revision.types.ts';
+import type { ChangeHint, RevisionSnapshot } from './database.types.ts';
 
 export function changedRevisionScopes(
   before: RevisionSnapshot,

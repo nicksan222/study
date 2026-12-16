@@ -3,9 +3,9 @@ import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
-import type { ChangeHint } from './change-feed.types.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
+import type { ChangeHint } from './database.types.ts';
 import { Db } from './db.ts';
 import { temporaryDirectory } from './files.ts';
 import { projects } from './schema.ts';

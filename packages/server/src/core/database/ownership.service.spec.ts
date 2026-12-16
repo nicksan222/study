@@ -6,7 +6,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vite-plu
 import { spawnScopedProcess } from '../../../test/testing/support/process.ts';
 import { temporaryTestDirectory } from '../../../test/testing/support/resources.ts';
 import { StudyError } from '../../api/errors.ts';
-import { DatabaseLease, OwnershipService } from './ownership.service.ts';
+import type { DatabaseLease } from './database.types.ts';
+import { OwnershipService } from './ownership.service.ts';
 
 let ownership: OwnershipService;
 

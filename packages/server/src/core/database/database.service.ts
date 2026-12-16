@@ -8,17 +8,19 @@ import { activatePendingRestore, appliedRestoreGeneration } from '../backups/res
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
-import type { Tracking, Transaction, TransactionWork } from './database.types.ts';
+import type {
+  DatabaseLease,
+  RevisionSnapshot,
+  Tracking,
+  Transaction,
+  TransactionWork
+} from './database.types.ts';
 import { OwnershipService } from './ownership.service.ts';
-import type { DatabaseLease } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import type { RevisionSnapshot } from './revision.repository.ts';
 import { SqliteStrategy } from './sqlite-driver.ts';
 import type { LocalDatabase, SqliteHandle } from './sqlite-driver.ts';
 import { inTransaction } from './transaction-scope.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
-
-export type { RevisionSnapshot } from './revision.repository.ts';
 
 export type { Transaction, TransactionWork } from './database.types.ts';
 
