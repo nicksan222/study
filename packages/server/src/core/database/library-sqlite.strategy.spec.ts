@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { Db } from './db.ts';
 import { temporaryDirectory } from './files.ts';
 import { LibrarySqlite } from './library-sqlite.strategy.ts';
 import { projects, syncBinding } from './schema.ts';
@@ -53,4 +54,15 @@ test('a library with a sync binding reopens on Turso, offline, with the same row
       await synced.close();
     }
   }
+});
+
+test('a library from before sync bindings opens locally', async () => {
+  await using dir = await temporaryDirectory('study-sync-');
+  const path = dir.path + '/library.db';
+  const old = new Bun.SQL(`sqlite://${path}`);
+
+  await old`CREATE TABLE projects (id integer PRIMARY KEY)`;
+  await old.close();
+
+  expect(await Db.isSynced(path)).toBe(false);
 });

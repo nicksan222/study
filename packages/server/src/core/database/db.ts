@@ -105,13 +105,14 @@ export class Db {
     const sqlite = await openSqlite(path, 'readonly');
 
     try {
-      return (
-        sqlite
-          .query<SqliteRow, []>(
-            "SELECT 1 FROM sqlite_schema WHERE name = 'sync_binding' AND EXISTS (SELECT 1 FROM sync_binding)"
-          )
-          .get() !== null
-      );
+      // A library from before sync bindings has no table to read; SQLite rejects naming it.
+      const bindable = sqlite
+        .query<SqliteRow, []>(
+          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sync_binding'"
+        )
+        .get();
+
+      return bindable !== null && sqlite.query('SELECT 1 FROM sync_binding').get() !== null;
     } finally {
       sqlite.close();
     }
