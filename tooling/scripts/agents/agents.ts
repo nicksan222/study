@@ -5,6 +5,7 @@
  * session, reuse or create the owned workspace, start only missing roles, then release
  * the lock before attaching. Plugin actions additionally prove their socket and workspace.
  */
+import { inheritedEnvironment } from '@study/env';
 import { $ } from 'bun';
 
 import { openLockFile } from '../development/file-lock.ts';
@@ -771,7 +772,7 @@ const exists = (path: string) => Bun.file(path).exists();
 function systemHost(): Host {
   return {
     repo: Bun.fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, ''),
-    env: { ...Bun.env },
+    env: inheritedEnvironment(),
     inContainer: async () => (await exists('/.dockerenv')) || (await exists('/run/.containerenv')),
     print: (line) => console.log(line),
     warn: (line) => console.error(line),

@@ -81,6 +81,7 @@ choices in those two files.
 | `@study/server/api`   | `packages/server/src/api` | Browser-safe entry point for feature DTOs, schemas and oRPC     |
 | `@study/server`       | `packages/server`         | NestJS services, oRPC controllers, SQLite and durable workflows |
 | `@study/localization` | `packages/localization`   | English and Italian copy and formatting                         |
+| `@study/env`          | `packages/env`            | Typed catalog and the only reads of environment variables       |
 | `@study/ui`           | `packages/ui`             | Shared React presentation primitives; no application data       |
 | `study-desktop`       | `apps/desktop/src-tauri`  | Native Tauri host and private server process transport          |
 | `@study/client`       | `packages/client`         | Shared React frontend for browser and desktop                   |

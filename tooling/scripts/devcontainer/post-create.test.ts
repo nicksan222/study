@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 import type { UnitTestContext } from '@study/tooling/testing/unit';
 /** Run the container setup against an isolated HOME, checkout and fake tools. */
@@ -35,7 +36,7 @@ case "$(basename "$0") $*" in ${fail || 'never'}) exit 1 ;; esac
     setup(env: Record<string, string> = {}) {
       const result = spawnTestProcessSync([process.execPath, copied], {
         env: {
-          PATH: `${root}/bin:${Bun.env.PATH}`,
+          PATH: `${root}/bin:${optionalEnvironment('PATH')}`,
           HOME: home,
           GIT_CONFIG_NOSYSTEM: '1',
           ...env

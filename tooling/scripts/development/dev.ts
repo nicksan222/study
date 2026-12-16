@@ -1,3 +1,4 @@
+import { inheritedEnvironment, setEnvironment } from '@study/env';
 import { $ } from 'bun';
 import { createServer } from 'vite-plus';
 import type { ViteDevServer } from 'vite-plus';
@@ -28,7 +29,7 @@ await $`mkdir -p ${Bun.fileURLToPath(new URL('.', Bun.pathToFileURL(database)))}
 
 const server = Bun.spawn([process.execPath, 'src/main.ts'], {
   cwd: `${root}/packages/server`,
-  env: { ...process.env, STUDY_DATABASE: database },
+  env: inheritedEnvironment({ STUDY_DATABASE: database }),
   stdin: 'pipe',
   stdout: 'pipe',
   stderr: 'inherit'
@@ -77,7 +78,7 @@ const close = () =>
   })());
 
 try {
-  process.env.STUDY_SERVER_URL = await announcedUrl();
+  setEnvironment('STUDY_SERVER_URL', await announcedUrl());
   web = await createServer({
     // Watch mode must not observe Vite's disposable bundled configuration files.
     configLoader: 'native',

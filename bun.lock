@@ -5,6 +5,7 @@
     "": {
       "name": "study-workspace",
       "devDependencies": {
+        "@study/env": "*",
         "@study/tooling": "*",
         "@stylistic/eslint-plugin": "5.10.0",
         "@tailwindcss/vite": "4.3.5",
@@ -63,6 +64,7 @@
       "devDependencies": {
         "@axe-core/playwright": "4.14.0",
         "@orpc/server": "1.17.3",
+        "@study/env": "*",
         "@study/tooling": "*",
         "@testing-library/jest-dom": "7.0.1",
         "@testing-library/react": "16.3.3",
@@ -113,6 +115,7 @@
         "@orpc/openapi": "1.17.3",
         "@orpc/server": "1.17.3",
         "@orpc/zod": "1.17.3",
+        "@study/env": "*",
         "@study/localization": "*",
         "@study/theme": "*",
         "@tursodatabase/api": "2.0.6",

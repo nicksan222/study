@@ -8,6 +8,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { optionalEnvironment } from '@study/env';
 import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
@@ -76,7 +77,7 @@ export const sharedClient = defineConfig({
  */
 export function studyApp(configUrl: string, options: UserConfig = {}): UserConfig {
   const app = (path: string) => Bun.fileURLToPath(new URL(path, configUrl));
-  const proxy = studyRpcProxy(process.env.STUDY_SERVER_URL ?? 'http://127.0.0.1:5201');
+  const proxy = studyRpcProxy(optionalEnvironment('STUDY_SERVER_URL') ?? 'http://127.0.0.1:5201');
 
   const preset = mergeConfig(sharedClient, {
     resolve: { alias: [{ find: 'study:backend', replacement: app('backend.ts') }] },

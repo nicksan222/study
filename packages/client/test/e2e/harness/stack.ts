@@ -1,3 +1,4 @@
+import { setEnvironment } from '@study/env';
 import { Appearance, Language, defaultAppearancePreferences } from '@study/server/api';
 import type { AppSettings, StudyClient } from '@study/server/api';
 import { createTestResources, temporaryDirectory } from '@study/server/testing/support';
@@ -82,7 +83,7 @@ export async function openWebStack(options: StackOptions = {}) {
 
   await configureJourney(client, options);
   // Journeys run the app under test's own build and configuration against their server.
-  process.env.STUDY_SERVER_URL = app.url;
+  setEnvironment('STUDY_SERVER_URL', app.url);
   const web = await preview({
     configFile: `${appUnderTest}/vite.config.ts`,
     preview: { port: 0 }

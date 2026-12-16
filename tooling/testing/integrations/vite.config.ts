@@ -10,6 +10,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { optionalEnvironment } from '@study/env';
 import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'vite-plus';
 
@@ -25,7 +26,7 @@ export default defineConfig({
     ],
     include: ['tooling/testing/integrations/providers/**/*.integration.test.ts'],
     pool: 'forks',
-    maxWorkers: testPolicy.workers[process.env.CI ? 'ci' : 'local'],
+    maxWorkers: testPolicy.workers[optionalEnvironment('CI') ? 'ci' : 'local'],
     testTimeout: testPolicy.tests.integration,
     hookTimeout: testPolicy.hookTimeout
   }

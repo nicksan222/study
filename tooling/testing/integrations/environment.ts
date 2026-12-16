@@ -10,6 +10,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { inheritedEnvironment, optionalEnvironment } from '@study/env';
 import {
   createTestResources,
   spawnScopedProcess,
@@ -112,7 +113,7 @@ export async function runIntegrationTests(
   ) => {
     await using child = spawnScopedProcess(['docker', ...args], {
       cwd: options.cwd ?? root,
-      env: process.env,
+      env: inheritedEnvironment(),
       stdin: 'ignore',
       stdout: options.visible ? 'inherit' : 'pipe',
       stderr: options.visible ? 'inherit' : 'pipe',
@@ -157,8 +158,8 @@ export async function runIntegrationTests(
       'build',
       '--load',
       '--quiet',
-      ...(process.env.SSL_CERT_FILE
-        ? ['--secret', `id=trusted_ca,src=${process.env.SSL_CERT_FILE}`]
+      ...(optionalEnvironment('SSL_CERT_FILE')
+        ? ['--secret', `id=trusted_ca,src=${optionalEnvironment('SSL_CERT_FILE')}`]
         : []),
       '--file',
       'tooling/testing/integrations/Dockerfile',

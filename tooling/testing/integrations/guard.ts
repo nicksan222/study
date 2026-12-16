@@ -10,6 +10,8 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { optionalEnvironment } from '@study/env';
+
 import { integrationFixtures } from './fixtures.ts';
 
 /** Real provider software may only run in a disposable integration container. */
@@ -17,7 +19,7 @@ export async function requireIntegrationContainer(provider: string) {
   if (
     !process.versions.bun ||
     process.platform !== 'linux' ||
-    process.env.STUDY_INTEGRATION_ENVIRONMENT !== 'true' ||
+    optionalEnvironment('STUDY_INTEGRATION_ENVIRONMENT') !== 'true' ||
     !integrationFixtures[provider] ||
     !(await Bun.file(integrationFixtures[provider]!.executable).exists())
   )

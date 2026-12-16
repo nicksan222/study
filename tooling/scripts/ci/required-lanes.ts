@@ -4,6 +4,7 @@
  *
  * Usage: `RESULTS='${{ toJSON(needs) }}' bun tooling/scripts/ci/required-lanes.ts`
  */
+/* oxlint-disable study/environment -- CI runs this before `bun install`, so @study/env is not available yet. */
 import { appendCommandFile } from './actions';
 
 export const lanes: Readonly<Record<string, string>> = {

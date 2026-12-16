@@ -5,6 +5,7 @@
  *
  * Usage: `PACKAGES='xvfb xauth' OPTIMIZE_DEPENDENCIES=false bun tooling/scripts/ci/setup-runner.ts`
  */
+/* oxlint-disable study/environment -- CI runs this before `bun install`, so @study/env is not available yet. */
 import { $ } from 'bun';
 
 import { appendCommandFile, keyValueLines } from './actions';

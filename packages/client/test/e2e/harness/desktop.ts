@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { catalogs } from '@study/localization';
 import { temporaryDirectory } from '@study/server/testing/support';
 import { remote } from 'webdriverio';
@@ -49,14 +50,13 @@ const port = listener.port;
 listener.stop();
 
 const app = Bun.spawn([executable], {
-  env: {
-    ...process.env,
+  env: inheritedEnvironment({
     TAURI_WEBDRIVER_PORT: String(port),
     STUDY_MODEL_UPDATE_NOTICES: '0',
     STUDY_DATABASE: `${directory.path}/study.sqlite`,
     XDG_DATA_HOME: `${directory.path}/xdg-data`,
     WEBVIEW2_USER_DATA_FOLDER: `${directory.path}/webview`
-  },
+  }),
   stdout: 'inherit',
   stderr: 'inherit'
 });

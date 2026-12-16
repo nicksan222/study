@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 import type { UnitTestContext } from '@study/tooling/testing/unit';
 /** Drive the launcher against an isolated checkout and a recording fake Herdr. */
@@ -91,7 +92,7 @@ async function checkout({ temporaryDirectory }: Fixtures, config = fleetToml()) 
 
   const host: Host = {
     repo,
-    env: { PATH: `${root}/bin:${Bun.env.PATH}` },
+    env: { PATH: `${root}/bin:${optionalEnvironment('PATH')}` },
     inContainer: async () => true,
     print: (line) => output.push(line),
     warn: (line) => output.push(`! ${line}`),

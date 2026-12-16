@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { Db, sql } from '@study/server/testing/seed';
 import { projects, source_blobs, sources, page_versions } from '@study/server/testing/seed';
 import { test } from '@study/tooling/testing/unit';
@@ -145,7 +146,7 @@ test('bun seed honors STUDY_DATABASE and help leaves its target untouched', asyn
 }) => {
   const location = await testDatabase({ temporaryDirectory, onTestFinished });
   const { path } = location;
-  const env = { ...Bun.env, STUDY_DATABASE: path };
+  const env = inheritedEnvironment({ STUDY_DATABASE: path });
   const cwd = Bun.fileURLToPath(new URL('../../../', import.meta.url));
 
   const help = spawnTestProcessSync(['bun', 'seed', '--help'], { env, cwd });

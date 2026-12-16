@@ -1,6 +1,11 @@
 import { afterEach, expect, test } from 'vite-plus/test';
 
-import { optionalEnvironment, requireEnvironment } from './index.ts';
+import {
+  inheritedEnvironment,
+  optionalEnvironment,
+  requireEnvironment,
+  setEnvironment
+} from './index.ts';
 
 const saved = { ...Bun.env };
 
@@ -41,4 +46,25 @@ test('an optional variable that is empty reads as unset', () => {
   Bun.env.STUDY_VOICE_REGRESSION_DIRECTORY = '/wav';
 
   expect(optionalEnvironment('STUDY_VOICE_REGRESSION_DIRECTORY')).toBe('/wav');
+});
+
+test('setting a variable to undefined removes it', () => {
+  setEnvironment('E2E_UPDATE', 'workflow/name');
+
+  expect(optionalEnvironment('E2E_UPDATE')).toBe('workflow/name');
+
+  setEnvironment('E2E_UPDATE', undefined);
+
+  expect('E2E_UPDATE' in Bun.env).toBe(false);
+});
+
+test('a child environment inherits this process and applies overrides', () => {
+  setEnvironment('CI', 'true');
+  setEnvironment('E2E_UPDATE', 'workflow/name');
+
+  const child = inheritedEnvironment({ CI: undefined, EXTRA_SETTING: 'on' });
+
+  expect(child).toMatchObject({ E2E_UPDATE: 'workflow/name', EXTRA_SETTING: 'on' });
+  expect('CI' in child).toBe(false);
+  expect(Bun.env.CI).toBe('true');
 });

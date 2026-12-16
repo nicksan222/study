@@ -269,6 +269,7 @@
         "tooling/scripts/release/prepare-runtime.ts",
         "packages/server/src/**",
         "packages/server/drizzle/**",
+        "packages/env/src/**",
         "packages/localization/src/**",
         "packages/theme/src/**"
       ]

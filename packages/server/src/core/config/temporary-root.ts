@@ -1,4 +1,11 @@
 /** The OS directory for transient server files. */
+import { optionalEnvironment } from '@study/env';
+
 export function temporaryRoot(): string {
-  return Bun.env.TMPDIR ?? Bun.env.TEMP ?? Bun.env.TMP ?? '/tmp';
+  return (
+    optionalEnvironment('TMPDIR') ??
+    optionalEnvironment('TEMP') ??
+    optionalEnvironment('TMP') ??
+    '/tmp'
+  );
 }

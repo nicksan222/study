@@ -192,7 +192,7 @@
       },
       {
         "from": "server-core",
-        "allow": ["contracts", "localization", "theme"]
+        "allow": ["env", "contracts", "localization", "theme"]
       },
       {
         "from": "server-features",
@@ -200,7 +200,7 @@
       },
       {
         "from": "server-app",
-        "allow": ["server-core", "server-features", "contracts", "localization", "theme"]
+        "allow": ["env", "server-core", "server-features", "contracts", "localization", "theme"]
       },
       {
         "from": "client",

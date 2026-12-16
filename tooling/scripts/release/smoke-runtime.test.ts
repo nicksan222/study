@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert, UnitTestContext } from '@study/tooling/testing/unit';
 import { $ } from 'bun';
@@ -34,12 +35,11 @@ async function smoke(
   await Bun.write(`${runtime}/bun`, fakeBun);
   await $`chmod +x ${runtime}/bun`;
 
-  const environment = {
-    ...Bun.env,
+  const environment = inheritedEnvironment({
     TEST_SPEECH_RESULT: JSON.stringify(speech),
     TEST_SPEECH_EXIT: String(speechExit),
     TEST_EXTRA_STDOUT: extraStdout
-  };
+  });
 
   return await smokeRuntime(runtime, environment).catch((error: unknown) => error);
 }

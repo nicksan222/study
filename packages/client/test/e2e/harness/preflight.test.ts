@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { spawnScopedProcess } from '@study/server/testing/support';
 import type { JSONReport, JSONReportSpec, JSONReportSuite } from 'playwright/types/testReporter';
 import { test } from 'vite-plus/test';
@@ -44,11 +45,10 @@ async function fixture(
       await using child = spawnScopedProcess(
         ['bun', '--bun', 'playwright', 'test', '--config', config, ...flags],
         {
-          env: {
-            ...process.env,
+          env: inheritedEnvironment({
             E2E_UPDATE: scope,
             PLAYWRIGHT_BROWSERS_PATH: `${directory}/no-browsers`
-          },
+          }),
           stdout: 'pipe',
           stderr: 'pipe'
         }
@@ -147,7 +147,7 @@ test('native shards partition every journey and distribute settings cases within
       {
         // Journeys run from an app; the desktop app stands for all of them.
         cwd: Bun.fileURLToPath(new URL('../../../../../apps/desktop', import.meta.url)),
-        env: { ...process.env, E2E_UPDATE: undefined, STUDY_E2E_APP: undefined },
+        env: inheritedEnvironment({ E2E_UPDATE: undefined, STUDY_E2E_APP: undefined }),
         stdout: 'pipe',
         stderr: 'pipe'
       }

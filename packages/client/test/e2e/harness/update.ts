@@ -1,3 +1,4 @@
+import { inheritedEnvironment, optionalEnvironment } from '@study/env';
 import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 
 import { safeName, updateEverything } from './identity.ts';
@@ -13,7 +14,7 @@ if (args.length !== 1 || !argument || (!everything && argument.split('/').length
 
 if (!everything) for (const segment of argument.split('/')) safeName(segment);
 
-if (process.env.CI) throw new Error('Baseline updates are forbidden in CI');
+if (optionalEnvironment('CI')) throw new Error('Baseline updates are forbidden in CI');
 
 const scope = everything ? updateEverything : argument;
 
@@ -27,7 +28,7 @@ const baselines = Bun.fileURLToPath(new URL('../baselines/', import.meta.url));
 await using child = spawnScopedProcess(['bun', 'run', 'web:e2e'], {
   timeout: everything ? testPolicy.suiteTimeout * 4 : testPolicy.suiteTimeout,
   cwd: root,
-  env: { ...process.env, E2E_UPDATE: scope, E2E_UPDATE_RUN: updateRun },
+  env: inheritedEnvironment({ E2E_UPDATE: scope, E2E_UPDATE_RUN: updateRun }),
   stdout: 'inherit',
   stderr: 'inherit'
 });
