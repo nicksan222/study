@@ -4,7 +4,7 @@ import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
 import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
-import { PrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
@@ -97,7 +97,7 @@ export class Db {
 
   static async open(path: string): Promise<Db> {
     if (path !== ':memory:')
-      await PrivateFile.prepare(
+      await preparePrivateFile(
         path,
         Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
       );
