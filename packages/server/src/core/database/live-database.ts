@@ -1,7 +1,7 @@
-import { sql } from 'drizzle-orm';
+import { QueryPromise, sql } from 'drizzle-orm';
 import type { SQLiteAsyncDatabase } from 'drizzle-orm/sqlite-core';
 
-import { Db, guardTransaction } from './db.ts';
+import { Db } from './db.ts';
 import type { databaseRelations } from './relations.ts';
 
 export type LocalDatabase = SQLiteAsyncDatabase<
@@ -112,10 +112,8 @@ export async function inTransaction<T>(orm: LocalDatabase, work: Work<T>): Promi
     if (!active) throw new Error('transaction scope has ended');
 
     if (childActive) throw new Error('transaction has an active nested scope');
-
-    return true;
   };
-  const guarded = guardTransaction(orm, assertAvailable, undefined, track);
+  const guarded = guard(orm, assertAvailable, track);
 
   try {
     const result = await work({
@@ -150,4 +148,75 @@ export async function inTransaction<T>(orm: LocalDatabase, work: Work<T>): Promi
 
     if (pending.size) await Promise.allSettled(pending);
   }
+}
+
+// Plain rows outlive their query; method-bearing objects retain execution authority.
+function isQueryResult(value: object): boolean {
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) return true;
+
+  const prototype = Object.getPrototypeOf(value);
+
+  if (prototype !== Object.prototype && prototype !== null) return false;
+
+  return Object.values(value).every((member) => typeof member !== 'function');
+}
+
+/** Wraps every builder reachable from `value` so it checks `assertAvailable` and reports its statement. */
+function guard<T extends object>(
+  value: T,
+  assertAvailable: () => void,
+  track: (operation: Promise<unknown>) => void
+): T {
+  const wrapped = new WeakMap<object, object>();
+  const wrap = (item: unknown, queryNamespace = false): unknown => {
+    if ((typeof item !== 'object' || item === null) && typeof item !== 'function') return item;
+
+    if (item instanceof Promise) {
+      track(item);
+
+      return item;
+    }
+
+    if (!queryNamespace && isQueryResult(item)) return item;
+
+    const object = item as object;
+    const existing = wrapped.get(object);
+
+    if (existing) return existing;
+
+    const proxy = new Proxy(object, {
+      get(target, key) {
+        assertAvailable();
+
+        if (key === 'transaction') throw new TypeError('Use the database transaction capability');
+
+        const member = Reflect.get(target, key, target);
+
+        if (typeof member === 'function')
+          return (...args: unknown[]) => {
+            assertAvailable();
+
+            if (key === 'then' && member === QueryPromise.prototype.then) {
+              // Track the statement before attaching the await resolver or other continuation.
+              const statement = (target as QueryPromise<unknown>).execute();
+
+              track(statement);
+
+              return Reflect.apply(statement.then, statement, args);
+            }
+
+            return wrap(Reflect.apply(member, target, args));
+          };
+
+        // The relational query namespace is a plain object containing live builders.
+        return wrap(member, key === 'query');
+      }
+    });
+
+    wrapped.set(object, proxy);
+
+    return proxy;
+  };
+
+  return wrap(value) as T;
 }

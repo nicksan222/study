@@ -4,7 +4,6 @@ import { Db } from '../../src/core/database/index.ts';
 import type { DbTransaction } from '../../src/core/database/index.ts';
 import {
   material_generation_scopes,
-  projects,
   source_blobs,
   sources
 } from '../../src/core/database/schema.ts';
@@ -75,82 +74,6 @@ async function privateConnection(
   }
 }
 
-async function nestedCommits(
-  { assert: assertions, expect }: Pick<DatabaseContext, 'assert' | 'expect'>,
-  path: string
-) {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(path);
-
-  try {
-    initialize(db);
-    const outside = db.orm;
-    const marker = {};
-
-    assert.strictEqual(
-      db.transaction((outer) => {
-        assert.notStrictEqual(outer.orm, outside);
-        assert.strictEqual(
-          outer.transaction((inner) => {
-            assert.notStrictEqual(inner.orm, outer.orm);
-            insert(inner, 'nested');
-
-            return marker;
-          }),
-          marker
-        );
-
-        return 42;
-      }),
-      42
-    );
-    assert.strictEqual(db.orm, outside);
-    assert.throws(
-      () =>
-        db.transaction((outer) => {
-          insert(outer, 'outer rollback');
-          outer.transaction((inner) => insert(inner, 'nested rollback'));
-
-          throw new Error('stop');
-        }),
-      /stop/
-    );
-    expect(values(db)).toStrictEqual(['nested']);
-  } finally {
-    db.close();
-  }
-}
-
-async function caughtNestedFailure(
-  { assert: assertions, expect }: Pick<DatabaseContext, 'assert' | 'expect'>,
-  path: string
-) {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(path);
-
-  try {
-    initialize(db);
-    db.transaction((outer) => {
-      insert(outer, 'before');
-      assert.throws(
-        () =>
-          outer.transaction((inner) => {
-            insert(inner, 'discarded');
-
-            throw new Error('nested failure');
-          }),
-        /nested failure/
-      );
-      insert(outer, 'after');
-    });
-    expect(values(db)).toStrictEqual(['before', 'after']);
-  } finally {
-    db.close();
-  }
-}
-
 async function rejectedAsyncCallbacks(
   { assert: assertions, expect }: Pick<DatabaseContext, 'assert' | 'expect'>,
   path: string
@@ -161,19 +84,14 @@ async function rejectedAsyncCallbacks(
 
   try {
     initialize(db);
-    let invoked = false;
 
-    assert.throws(
-      () =>
-        db.transaction(async () => {
-          invoked = true;
-        }),
-      TypeError
-    );
-    assert.strictEqual(invoked, false);
-
-    // oxlint-disable-next-line unicorn/no-thenable -- Exercise rejection of thenable transaction callbacks.
-    for (const thenable of [{ then() {} }, Object.assign(() => {}, { then() {} })]) {
+    /* oxlint-disable unicorn/no-thenable -- Exercise rejection of thenable transaction callbacks. */
+    for (const thenable of [
+      Promise.resolve(),
+      { then() {} },
+      Object.assign(() => {}, { then() {} })
+    ]) {
+      /* oxlint-enable unicorn/no-thenable */
       assert.throws(
         () =>
           db.transaction((tx) => {
@@ -189,29 +107,6 @@ async function rejectedAsyncCallbacks(
   } finally {
     db.close();
   }
-}
-
-function assertExpiredCommit(
-  { assert: assertions }: Pick<DatabaseContext, 'assert'>,
-  db: DbTransaction
-) {
-  const assert: DatabaseAssert = assertions;
-
-  assert.throws(() => insert(db, 'late commit write'), /transaction scope has ended/);
-}
-
-function assertExpiredScope(
-  { assert: assertions }: Pick<DatabaseContext, 'assert'>,
-  db: DbTransaction
-) {
-  const assert: DatabaseAssert = assertions;
-
-  assert.throws(() => insert(db, 'late write'), /transaction scope has ended/);
-  assert.throws(() => db.transaction(() => {}), /transaction scope has ended/);
-  assert.throws(
-    () => db.exec("INSERT INTO transaction_test VALUES ('late raw write')"),
-    /transaction scope has ended/
-  );
 }
 
 test('opens a private WAL connection with foreign keys and a busy timeout, and persists across reopen', ({
@@ -244,109 +139,11 @@ test('opens an in-memory database and closes the underlying connection', async (
   assert.throws(() => db.exec('SELECT 1'), /closed/);
 });
 
-test('nested commits return callback values and roll back with the outer transaction', ({
-  createTestDatabase,
-  assert,
-  expect
-}) => fixture({ createTestDatabase }, (path) => nestedCommits({ assert, expect }, path)));
-
-test('a caught nested failure rolls back its savepoint and preserves outer writes', ({
-  createTestDatabase,
-  assert,
-  expect
-}) => fixture({ createTestDatabase }, (path) => caughtNestedFailure({ assert, expect }, path)));
-
-test('rejects native async callbacks before invocation and rolls back thenable callbacks', ({
+test('rolls back promise and thenable transaction callbacks', ({
   createTestDatabase,
   assert,
   expect
 }) => fixture({ createTestDatabase }, (path) => rejectedAsyncCallbacks({ assert, expect }, path)));
-
-async function expiredAsyncScopes({
-  assert: assertions,
-  expect
-}: Pick<DatabaseContext, 'assert' | 'expect'>) {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(':memory:');
-
-  try {
-    initialize(db);
-    let continuation!: Promise<void>;
-
-    assert.throws(
-      () =>
-        db.transaction((tx) => {
-          insert(tx, 'rolled back');
-          continuation = Promise.resolve().then(() => assertExpiredScope({ assert }, tx));
-
-          return continuation;
-        }),
-      TypeError
-    );
-    await continuation;
-    expect(values(db)).toStrictEqual([]);
-    db.transaction((tx) => {
-      continuation = Promise.resolve().then(() => assertExpiredCommit({ assert }, tx));
-      insert(tx, 'committed');
-    });
-    await continuation;
-    expect(values(db)).toStrictEqual(['committed']);
-  } finally {
-    db.close();
-  }
-}
-
-test('expired async scopes cannot use orm, raw SQL, or start transactions', expiredAsyncScopes);
-
-test('relational queries preserve SQLite integers and stay inside their transaction', async ({
-  databases,
-  expect
-}) => {
-  const db = await (await databases()).open();
-  const createdAt = 9007199254740993n;
-  const [relations, find, query, prepared] = db.transaction(({ orm }) => {
-    const project = orm
-      .insert(projects)
-      .values({ name: 'Relational fixture', created_at: 1n, updated_at: 1n })
-      .returning({ id: projects.id })
-      .get();
-    const source = orm
-      .insert(sources)
-      .values({
-        origin: 'attachment',
-        kind: 'text',
-        project_id: project.id,
-        mime: 'text/plain',
-        name: 'relational.txt',
-        size_bytes: 1n,
-        sha256: new Uint8Array(32),
-        created_at: createdAt
-      })
-      .returning({ id: sources.id })
-      .get();
-    const relations = orm.query;
-    const find = relations.sources.findFirst;
-    const query = find({
-      columns: { created_at: true },
-      where: { id: source.id },
-      with: { project: { columns: { name: true } } }
-    });
-    const prepared = query.prepare();
-
-    expect(query.sync()).toStrictEqual({
-      created_at: createdAt,
-      project: { name: 'Relational fixture' }
-    });
-
-    return [relations, find, query, prepared] as const;
-  });
-
-  expect(() => relations.sources.findFirst()).toThrow('transaction scope has ended');
-  expect(() => find()).toThrow('transaction scope has ended');
-  expect(() => query.sync()).toThrow('transaction scope has ended');
-  expect(() => prepared.execute().sync()).toThrow('transaction scope has ended');
-});
 
 test('binary columns read back as plain bytes', async ({ databases, expect }) => {
   const db = await (await databases()).open();
@@ -435,46 +232,6 @@ test('boolean columns retain true and false alongside bigint integers across tra
   });
 });
 
-test('transaction capabilities expire after commit', ({
-  assert: assertions,
-  expect,
-  createTestDatabase
-}: DatabaseContext) => {
-  const assert: DatabaseAssert = assertions;
-
-  return fixture({ createTestDatabase }, async (path) => {
-    const db = await Db.open(path);
-
-    try {
-      initialize(db);
-      let escaped: { orm: typeof db.orm } | undefined;
-      let escapedOrm: typeof db.orm | undefined;
-      let escapedRun: (() => unknown) | undefined;
-
-      db.transaction((tx) => {
-        escaped = tx;
-        escapedOrm = tx.orm;
-        const run = tx.orm.run;
-
-        escapedRun = () => run(sql`INSERT INTO transaction_test VALUES ('late method')`);
-        tx.orm.run(sql`INSERT INTO transaction_test VALUES ('scoped')`);
-      });
-      assert.throws(
-        () => escaped!.orm.run(sql`INSERT INTO transaction_test VALUES ('late')`),
-        /transaction scope has ended/
-      );
-      assert.throws(
-        () => escapedOrm!.run(sql`INSERT INTO transaction_test VALUES ('late')`),
-        /transaction scope has ended/
-      );
-      assert.throws(() => escapedRun!(), /transaction scope has ended/);
-      expect(values(db)).toStrictEqual(['scoped']);
-    } finally {
-      db.close();
-    }
-  });
-});
-
 test('SQLite connections disable SQL extension loading', async ({ assert: assertions }) => {
   const assert: DatabaseAssert = assertions;
 
@@ -482,116 +239,6 @@ test('SQLite connections disable SQL extension loading', async ({ assert: assert
 
   try {
     assert.throws(() => db.orm.get(sql`SELECT load_extension('untrusted')`));
-  } finally {
-    db.close();
-  }
-});
-
-test('root access cannot replace a transaction capability', ({
-  assert: assertions,
-  expect,
-  createTestDatabase
-}: DatabaseContext) => {
-  const assert: DatabaseAssert = assertions;
-
-  return fixture({ createTestDatabase }, async (path) => {
-    const db = await Db.open(path);
-
-    try {
-      initialize(db);
-      const root = db.orm;
-      const writeRoot = () => root.run(sql`INSERT INTO transaction_test VALUES ('root')`);
-
-      db.transaction((tx) => {
-        assert.throws(writeRoot, /transaction capability/);
-        tx.orm.run(sql`INSERT INTO transaction_test VALUES ('scoped')`);
-      });
-      expect(values(db)).toStrictEqual(['scoped']);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-test('ORM-level transactions cannot bypass database capabilities', async ({
-  assert: assertions
-}) => {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(':memory:');
-  let invoked = false;
-  const bypass = (orm: Db['orm']) =>
-    Reflect.apply(Reflect.get(orm, 'transaction'), orm, [
-      () => {
-        invoked = true;
-      }
-    ]);
-
-  try {
-    assert.throws(() => bypass(db.orm), /transaction capability/);
-    db.transaction((tx) => {
-      assert.throws(() => bypass(tx.orm), /transaction capability/);
-    });
-    assert.strictEqual(invoked, false);
-  } finally {
-    db.close();
-  }
-});
-
-test('CTE APIs and builders expire with their transaction capability', async ({
-  assert: assertions,
-  expect
-}) => {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(':memory:');
-  let lateWrite!: () => unknown;
-  let lateQuery!: () => unknown;
-
-  try {
-    db.transaction((tx) => {
-      const scoped = tx.orm.with();
-      const query = scoped
-        .insert(projects)
-        .values({ name: 'late query', created_at: 1n, updated_at: 1n });
-
-      lateWrite = () =>
-        scoped
-          .insert(projects)
-          .values({ name: 'late write', created_at: 1n, updated_at: 1n })
-          .run();
-      lateQuery = () => query.run();
-      scoped.insert(projects).values({ name: 'scoped', created_at: 1n, updated_at: 1n }).run();
-    });
-    assert.throws(lateWrite, /transaction scope has ended/);
-    assert.throws(lateQuery, /transaction scope has ended/);
-    expect(db.orm.select({ name: projects.name }).from(projects).all()).toStrictEqual([
-      { name: 'scoped' }
-    ]);
-  } finally {
-    db.close();
-  }
-});
-
-test('captured root CTE APIs cannot execute inside a transaction', async ({
-  assert: assertions,
-  expect
-}) => {
-  const assert: DatabaseAssert = assertions;
-
-  const db = await Db.open(':memory:');
-
-  try {
-    const outside = db.orm.with();
-
-    db.transaction(() => {
-      assert.throws(
-        () =>
-          outside.insert(projects).values({ name: 'root', created_at: 1n, updated_at: 1n }).run(),
-        /transaction capability/
-      );
-    });
-    expect(db.orm.select({ name: projects.name }).from(projects).all()).toStrictEqual([]);
   } finally {
     db.close();
   }

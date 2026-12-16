@@ -10,15 +10,14 @@ async function exercise(open: (typeof Db)['open']) {
     db.exec('CREATE TABLE web_spec (id INTEGER PRIMARY KEY, value TEXT NOT NULL, flag INTEGER)');
     db.transaction((tx) => {
       tx.orm.run(sql`INSERT INTO web_spec (value, flag) VALUES (${'kept'}, ${true})`);
-
-      expect(() =>
-        tx.transaction((nested) => {
-          nested.orm.run(sql`INSERT INTO web_spec (value) VALUES (${'dropped'})`);
-
-          throw new Error('nested');
-        })
-      ).toThrow('nested');
     });
+    expect(() =>
+      db.transaction((tx) => {
+        tx.orm.run(sql`INSERT INTO web_spec (value) VALUES (${'dropped'})`);
+
+        throw new Error('rolled back');
+      })
+    ).toThrow('rolled back');
 
     const retained = db.orm
       .select({ value: sql<string>`value` })

@@ -1,5 +1,4 @@
 import { CryptoHasher } from 'bun';
-import { QueryPromise } from 'drizzle-orm';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
@@ -63,9 +62,7 @@ export class Db {
     // Binary columns read as the driver's plain bytes, matching their declared type.
     blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
   };
-  private transactionActive = false;
   private closed = false;
-  private readonly root: QueryOrm;
 
   private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
@@ -76,11 +73,6 @@ export class Db {
       codecs: this.codecs
     });
     observeIdentityInserts(this.database._.session.dialect, this.ids);
-    this.root = guardTransaction(
-      this.database,
-      () => !this.transactionActive && !this.closed,
-      'root database unavailable during transaction; use its transaction capability'
-    );
   }
 
   /** Give async repositories exclusive use of a local connection with the same codecs. */
@@ -181,7 +173,9 @@ export class Db {
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
   contentIdentity(): string {
-    return this.transaction((tx) => tx.contentIdentity());
+    this.assertActive();
+
+    return this.sqlite.transaction(() => this.readContentIdentity()).deferred();
   }
 
   private readContentIdentity(): string {
@@ -339,30 +333,25 @@ export class Db {
   get orm(): QueryOrm {
     this.assertActive();
 
-    return this.root;
+    return this.database;
   }
 
+  /** One immediate transaction; seeding and tests use it, the application uses DatabaseService. */
   transaction<T>(work: (tx: DbTransaction) => T): T {
     this.assertActive();
 
-    if (isAsyncFunction(work)) throw new TypeError('transaction callback must be synchronous');
+    let result!: T;
 
-    this.transactionActive = true;
+    this.database.transaction(
+      (orm) => {
+        result = work({ orm });
 
-    try {
-      let result!: T;
+        if (isThenable(result)) throw new TypeError('transaction callback must be synchronous');
+      },
+      { behavior: 'immediate' }
+    );
 
-      this.database.transaction(
-        (tx) => {
-          result = runTransaction(tx, this.sqlite, () => this.readContentIdentity(), work);
-        },
-        { behavior: 'immediate' }
-      );
-
-      return result;
-    } finally {
-      this.transactionActive = false;
-    }
+    return result;
   }
 
   /** Executes connection-local SQL outside a transaction. */
@@ -380,153 +369,20 @@ export class Db {
 
   private assertActive(): void {
     if (this.closed) throw new Error('Database has closed');
-
-    if (this.transactionActive)
-      throw new Error(
-        'root database unavailable during transaction; use its transaction capability'
-      );
   }
 }
 
-/** A transaction-scoped database capability, invalid after its callback returns. */
+/** The query interface inside one `Db` transaction. */
 export interface DbTransaction {
   readonly orm: QueryOrm;
-  exec(statement: string): void;
-  contentIdentity(): string;
-  transaction<T>(work: (tx: DbTransaction) => T): T;
 }
 
-// Plain rows outlive their query; method-bearing objects retain execution authority.
-function isQueryResult(value: object): boolean {
-  if (Array.isArray(value) || ArrayBuffer.isView(value)) return true;
+function isThenable(value: unknown): boolean {
+  if (value instanceof Promise) value.catch(() => {});
 
-  const prototype = Object.getPrototypeOf(value);
-
-  if (prototype !== Object.prototype && prototype !== null) return false;
-
-  return Object.values(value).every((member) => typeof member !== 'function');
-}
-
-export function guardTransaction<T extends object>(
-  value: T,
-  active: () => boolean,
-  message = 'transaction scope has ended',
-  track?: (operation: Promise<unknown>) => void
-): T {
-  const wrapped = new WeakMap<object, object>();
-  const guard = (item: unknown, queryNamespace = false): unknown => {
-    if ((typeof item !== 'object' || item === null) && typeof item !== 'function') return item;
-
-    if (item instanceof Promise) {
-      track?.(item);
-
-      return item;
-    }
-
-    if (!queryNamespace && isQueryResult(item)) return item;
-
-    const object = item as object;
-    const existing = wrapped.get(object);
-
-    if (existing) return existing;
-
-    const proxy = new Proxy(object, {
-      get(target, key) {
-        if (!active()) throw new Error(message);
-
-        if (key === 'transaction') throw new TypeError('Use the database transaction capability');
-
-        const member = Reflect.get(target, key, target);
-
-        if (typeof member === 'function')
-          return (...args: unknown[]) => {
-            if (!active()) throw new Error(message);
-
-            if (key === 'then' && track && member === QueryPromise.prototype.then) {
-              // Track the statement before attaching the await resolver or other continuation.
-              const statement = (target as QueryPromise<unknown>).execute();
-
-              track(statement);
-
-              return Reflect.apply(statement.then, statement, args);
-            }
-
-            return guard(Reflect.apply(member, target, args));
-          };
-
-        // The relational query namespace is a plain object containing live builders.
-        return guard(member, key === 'query');
-      }
-    });
-
-    wrapped.set(object, proxy);
-
-    return proxy;
-  };
-
-  return guard(value) as T;
-}
-
-function isAsyncFunction(work: Function): boolean {
-  return Object.prototype.toString.call(work) === '[object AsyncFunction]';
-}
-
-function runTransaction<T>(
-  orm: StudyOrm,
-  sqlite: SqliteConnection,
-  identity: () => string,
-  work: (tx: DbTransaction) => T
-): T {
-  if (isAsyncFunction(work)) throw new TypeError('transaction callback must be synchronous');
-
-  let active = true;
-  const guarded = guardTransaction(orm, () => active);
-  const view: DbTransaction = {
-    get orm() {
-      if (!active) throw new Error('transaction scope has ended');
-
-      return guarded;
-    },
-    exec: (statement) => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      sqlite.exec(statement);
-    },
-    contentIdentity: () => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      return identity();
-    },
-    transaction: <A>(nested: (tx: DbTransaction) => A): A => {
-      if (!active) throw new Error('transaction scope has ended');
-
-      if (isAsyncFunction(nested)) throw new TypeError('transaction callback must be synchronous');
-
-      let result!: A;
-
-      orm.transaction((tx) => {
-        result = runTransaction(tx, sqlite, identity, nested);
-      });
-
-      return result;
-    }
-  };
-
-  try {
-    const value = work(view);
-
-    if (
-      value !== null &&
-      (typeof value === 'object' || typeof value === 'function') &&
-      typeof (value as { then?: unknown }).then === 'function'
-    ) {
-      if (value instanceof Promise) value.catch(() => {});
-
-      throw new TypeError('transaction callback must be synchronous');
-    }
-
-    return value;
-  } finally {
-    active = false;
-  }
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
 }
