@@ -2,11 +2,10 @@
 import { prepareSpeechFixture, speechRecognitionStrategies } from '@study/server/testing';
 import { $ } from 'bun';
 
+import { requireEnvironment } from '../environment.ts';
 import { withFixtureCacheLock } from './cache-lock.ts';
 
-const directory = Bun.env.STUDY_VOICE_MODELS_DIR;
-
-if (!directory) throw new Error('Set STUDY_VOICE_MODELS_DIR to the recognition fixture cache.');
+const { STUDY_VOICE_MODELS_DIR: directory } = requireEnvironment('STUDY_VOICE_MODELS_DIR');
 
 for (const { model, assets } of speechRecognitionStrategies) {
   const root = `${directory}/${model.id}`;

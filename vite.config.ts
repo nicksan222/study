@@ -84,7 +84,8 @@ export default defineConfig({
           exclude: [
             '**/*.browser.test.ts',
             '**/test-results/**',
-            'tooling/testing/integrations/providers/**'
+            'tooling/testing/integrations/providers/**',
+            'tooling/testing/remote/**'
           ],
           environment: 'node',
           include: [

@@ -19,6 +19,7 @@ export const lanes: Readonly<Record<string, string>> = {
   materials_gallery: '🖼️ Materials review gallery',
   native: '🦀 Desktop & runtime',
   integrations: '🔌 Provider integrations',
+  remote: '🌐 Remote services',
   landing: '🌍 Landing page'
 };
 

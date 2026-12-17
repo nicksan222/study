@@ -2,24 +2,15 @@ import { StudyError } from '@study/server/api';
 import { createTestApp } from '@study/server/testing';
 import type { speechRecognitionStrategies } from '@study/server/testing';
 
+import { requireEnvironment } from '../environment.ts';
 import { localModelPaths } from './local-model-file.ts';
 
 export type SpeechStrategy = (typeof speechRecognitionStrategies)[number];
 
-function requiredModelDirectory() {
-  const directory = Bun.env.STUDY_VOICE_MODELS_DIR;
-
-  if (!directory)
-    throw new Error(
-      'Set STUDY_VOICE_MODELS_DIR to a directory containing the pinned voice assets.'
-    );
-
-  return directory;
-}
+const { STUDY_VOICE_MODELS_DIR: modelsDirectory } = requireEnvironment('STUDY_VOICE_MODELS_DIR');
 
 /** Serves only the strategy's pinned assets from the prepared fixture cache. */
 function pinnedAssetFetch(strategy: SpeechStrategy) {
-  const modelsDirectory = requiredModelDirectory();
   const { model, assets } = strategy;
 
   return async (input: string | URL | Request) => {

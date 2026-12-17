@@ -8,6 +8,7 @@
   },
   "exports": {
     "./development/rpc-proxy": "./scripts/development/rpc-proxy.ts",
+    "./testing/environment": "./testing/environment.ts",
     "./testing/unit": "./testing/unit.ts"
   },
   "scripts": {
@@ -24,6 +25,7 @@
     "@study/server": "*",
     "@study/theme": "*",
     "@stylistic/eslint-plugin": "5.10.0",
+    "@tursodatabase/api": "2.0.6",
     "vite-plus": "1.4.0"
   }
 }

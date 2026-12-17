@@ -101,6 +101,7 @@ export const lint = {
     'study/app-backend': 'error',
     'study/build-artifact-ownership': 'error',
     'study/test-infrastructure': 'error',
+    'study/test-environment': 'error',
     'study/web-e2e-harness': 'error',
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',

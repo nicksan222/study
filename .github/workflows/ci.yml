@@ -337,6 +337,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  remote:
+    name: 🌐 Remote services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        uses: ./.github/actions/setup-javascript
+      - name: 🌐 Run tests against real hosted services
+        run: bun run remote:e2e
+        env:
+          TURSO_PLATFORM_TOKEN: ${{ secrets.TURSO_PLATFORM_TOKEN }}
+      - name: 📎 Retain test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: remote-reports
+          path: tooling/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   landing:
     name: 🌍 Landing page
     runs-on: ubuntu-24.04
@@ -366,6 +388,7 @@ jobs:
         materials_gallery,
         native,
         integrations,
+        remote,
         landing
       ]
     if: ${{ always() }}
