@@ -5,6 +5,8 @@
  * transcripts. It cannot say how much of a user's subscription allowance remains.
  */
 
+import { optionalEnvironment } from '@study/env';
+
 const tokenFields = [
   'input_tokens',
   'output_tokens',
@@ -77,7 +79,7 @@ export const encodedProjectPath = (repo: string) => repo.replaceAll(/[^A-Za-z0-9
 function defaultLogsPath() {
   const repo = Bun.fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
 
-  return `${Bun.env.HOME}/.claude/projects/${encodedProjectPath(repo)}`;
+  return `${optionalEnvironment('HOME')}/.claude/projects/${encodedProjectPath(repo)}`;
 }
 
 /** Milliseconds since the epoch; a timestamp without an offset is UTC. */
@@ -405,7 +407,7 @@ function parseArguments(argv: string[]) {
   if (!Number.isFinite(options.hours) || options.hours <= 0)
     throw new UsageError('argument --hours: hours must be a positive finite number');
 
-  options.logs = options.logs.replace(/^~(?=\/|$)/u, Bun.env.HOME ?? '~');
+  options.logs = options.logs.replace(/^~(?=\/|$)/u, optionalEnvironment('HOME') ?? '~');
 
   return options;
 }

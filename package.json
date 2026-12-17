@@ -90,6 +90,7 @@
     "ci:database": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run check:database --concurrency=2 --continue=dependencies-successful"
   },
   "devDependencies": {
+    "@study/env": "*",
     "@study/tooling": "*",
     "@stylistic/eslint-plugin": "5.10.0",
     "@tailwindcss/vite": "4.3.5",

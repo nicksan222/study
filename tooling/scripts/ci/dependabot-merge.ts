@@ -6,6 +6,7 @@
  *
  * Usage: `BASE_SHA=… HEAD_REF=… PR_URL=… GH_TOKEN=… bun tooling/scripts/ci/dependabot-merge.ts`
  */
+/* oxlint-disable study/environment -- CI runs this before `bun install`, so @study/env is not available yet. */
 import { $ } from 'bun';
 
 const rootManifest =

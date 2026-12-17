@@ -1,4 +1,5 @@
 /** Publish only the validated artifact set produced by release.sh assemble. */
+import { requireEnvironment } from '@study/env';
 import { $ } from 'bun';
 
 export function verifyDraft(
@@ -18,9 +19,12 @@ if (import.meta.main) {
     STUDY_RELEASE_COMMIT: commit,
     STUDY_RELEASE_DRAFT: id,
     GITHUB_REPOSITORY: repo
-  } = Bun.env;
-
-  if (!tag || !commit || !id || !repo) throw new Error('Missing release identity');
+  } = requireEnvironment(
+    'STUDY_RELEASE_TAG',
+    'STUDY_RELEASE_COMMIT',
+    'STUDY_RELEASE_DRAFT',
+    'GITHUB_REPOSITORY'
+  );
 
   const endpoint = `repos/${repo}/releases/${id}`;
   const current = (await $`gh api repos/${repo}/commits/${tag} --jq .sha`.text()).trim();

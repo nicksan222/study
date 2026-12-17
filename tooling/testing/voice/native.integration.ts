@@ -1,8 +1,8 @@
+import { optionalEnvironment } from '@study/env';
 import { MAX_DICTATION_SAMPLES } from '@study/server/api';
 import { denoisePcm, speechRecognitionStrategies } from '@study/server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
-import { optionalEnvironment } from '../environment.ts';
 import { voiceSamplePcm, voiceSamples } from '../fixtures/voice/samples.ts';
 import { openVoiceModel } from './model-fixture.ts';
 import type { VoiceModelFixture } from './model-fixture.ts';

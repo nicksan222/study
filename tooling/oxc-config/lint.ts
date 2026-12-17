@@ -83,6 +83,7 @@ export const lint = {
 
     // Application layout, dependency edges and test harnesses.
     'study/server-layout': 'error',
+    'study/environment': 'error',
     'study/feature-errors': 'error',
     'study/feature-table-writes': 'error',
     'study/server-dependencies': 'error',
@@ -101,7 +102,6 @@ export const lint = {
     'study/app-backend': 'error',
     'study/build-artifact-ownership': 'error',
     'study/test-infrastructure': 'error',
-    'study/test-environment': 'error',
     'study/web-e2e-harness': 'error',
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',

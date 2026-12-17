@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import type { Locator, Page } from 'playwright';
 import type { TestInfo } from 'playwright/test';
 
@@ -10,7 +11,14 @@ import {
   screenshotTolerance
 } from './screenshot-comparison.ts';
 
-export function updateAllowed(workflow: string, name: string, env = process.env): boolean {
+export function updateAllowed(
+  workflow: string,
+  name: string,
+  env: { readonly E2E_UPDATE?: string; readonly CI?: string } = {
+    E2E_UPDATE: optionalEnvironment('E2E_UPDATE'),
+    CI: optionalEnvironment('CI')
+  }
+): boolean {
   if (env.E2E_UPDATE && env.CI) throw new Error('Baseline updates are forbidden in CI');
 
   return (
@@ -56,7 +64,7 @@ export function screenshotAssertions(
 ) {
   const outputDir = info.project.outputDir;
   const reviewDir =
-    process.env.E2E_REVIEW && outputDir
+    optionalEnvironment('E2E_REVIEW') && outputDir
       ? `${outputDir}/review/${safeName(profile)}/${safeName(workflow)}`
       : undefined;
   let count = 0;
@@ -276,8 +284,10 @@ export function screenshotAssertions(
         })
       ]);
 
-      if (updating && process.env.E2E_UPDATE_RUN) {
-        const updateRun = safeName(process.env.E2E_UPDATE_RUN);
+      const run = optionalEnvironment('E2E_UPDATE_RUN');
+
+      if (updating && run) {
+        const updateRun = safeName(run);
 
         // An underscore separates the two kebab-case names without collisions.
         await Bun.write(

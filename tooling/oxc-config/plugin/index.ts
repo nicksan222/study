@@ -12,6 +12,7 @@ import controllerShape from './rules/controller-shape.ts';
 import databaseOwnership from './rules/database-ownership.ts';
 import decodePersistedJson from './rules/decode-persisted-json.ts';
 import dictationBoundary from './rules/dictation-boundary.ts';
+import environment from './rules/environment.ts';
 import executedQuery from './rules/executed-query.ts';
 import featureErrors from './rules/feature-errors.ts';
 import featureTableWrites from './rules/feature-table-writes.ts';
@@ -43,7 +44,6 @@ import sharedUiVariants from './rules/shared-ui-variants.ts';
 import sqlNullComparison from './rules/sql-null-comparison.ts';
 import synchronousTransactions from './rules/synchronous-transactions.ts';
 import tableDefinition from './rules/table-definition.ts';
-import testEnvironment from './rules/test-environment.ts';
 import testGuardAssertions from './rules/test-guard-assertions.ts';
 import testInfrastructure from './rules/test-infrastructure.ts';
 import themeColors from './rules/theme-colors.ts';
@@ -71,6 +71,7 @@ export default definePlugin({
     'decode-persisted-json': decodePersistedJson,
     'dictation-boundary': dictationBoundary,
     'executed-query': executedQuery,
+    environment,
     'feature-errors': featureErrors,
     'feature-table-writes': featureTableWrites,
     'forbidden-packages': forbiddenPackages,
@@ -102,7 +103,6 @@ export default definePlugin({
     'sql-null-comparison': sqlNullComparison,
     'synchronous-transactions': synchronousTransactions,
     'table-definition': tableDefinition,
-    'test-environment': testEnvironment,
     'test-guard-assertions': testGuardAssertions,
     'test-infrastructure': testInfrastructure,
     'theme-colors': themeColors,

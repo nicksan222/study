@@ -1,3 +1,4 @@
+import { inheritedEnvironment, optionalEnvironment } from '@study/env';
 import { spawnScopedProcess, testPolicy } from '@study/server/testing/support';
 import type { FullConfig } from 'playwright/test';
 import type { JSONReport, JSONReportSuite } from 'playwright/types/testReporter';
@@ -20,7 +21,7 @@ async function collect(configFile: string): Promise<Map<string, Journey>> {
     ],
     {
       timeout: testPolicy.processStartupTimeout,
-      env: { ...process.env, E2E_UPDATE: undefined },
+      env: inheritedEnvironment({ E2E_UPDATE: undefined }),
       stdout: 'pipe',
       stderr: 'pipe'
     }
@@ -71,8 +72,9 @@ export default async function setup(config: FullConfig): Promise<void> {
   );
 
   // A scoped update already collected the catalog to resolve its selection.
-  if (!process.env.E2E_UPDATE || process.env.E2E_UPDATE === updateEverything)
-    await collect(config.configFile!);
+  const scope = optionalEnvironment('E2E_UPDATE');
+
+  if (!scope || scope === updateEverything) await collect(config.configFile!);
 }
 
 /** Resolve the exact authored title using native collection rather than parsing source text. */

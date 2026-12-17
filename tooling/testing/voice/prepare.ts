@@ -1,8 +1,8 @@
+import { requireEnvironment } from '@study/env';
 /** Explicitly provisions the native test matrix with integrity-checked production model assets. */
 import { prepareSpeechFixture, speechRecognitionStrategies } from '@study/server/testing';
 import { $ } from 'bun';
 
-import { requireEnvironment } from '../environment.ts';
 import { withFixtureCacheLock } from './cache-lock.ts';
 
 const { STUDY_VOICE_MODELS_DIR: directory } = requireEnvironment('STUDY_VOICE_MODELS_DIR');

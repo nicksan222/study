@@ -93,9 +93,9 @@
     "@study/server#typecheck": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/{icons,localization,theme,ui}/**",
+        "$TURBO_ROOT$/packages/{env,icons,localization,theme,ui}/**",
         "$TURBO_ROOT$/tooling/typescript/**",
-        "!$TURBO_ROOT$/packages/{icons,localization,theme,ui}/**/.turbo/**"
+        "!$TURBO_ROOT$/packages/{env,icons,localization,theme,ui}/**/.turbo/**"
       ]
     },
     "@study/client#typecheck": {
@@ -103,8 +103,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!src/routeTree.gen.ts",
-        "$TURBO_ROOT$/packages/{icons,localization,theme,ui}/**",
-        "!$TURBO_ROOT$/packages/{icons,localization,theme,ui}/**/.turbo/**"
+        "$TURBO_ROOT$/packages/{env,icons,localization,theme,ui}/**",
+        "!$TURBO_ROOT$/packages/{env,icons,localization,theme,ui}/**/.turbo/**"
       ],
       "outputs": ["src/routeTree.gen.ts"]
     },
@@ -134,6 +134,12 @@
       "envMode": "loose"
     },
     "@study/localization#test": {
+      "dependsOn": ["^typecheck"],
+      "cache": true,
+      "envMode": "strict",
+      "outputs": ["test-results/vitest/**"]
+    },
+    "@study/env#test": {
       "dependsOn": ["^typecheck"],
       "cache": true,
       "envMode": "strict",
@@ -243,6 +249,7 @@
     },
     "//#check:shared": {
       "dependsOn": [
+        "@study/env#test",
         "@study/localization#test",
         "@study/theme#test",
         "@study/ui#test",
@@ -262,6 +269,7 @@
         "tooling/scripts/release/prepare-runtime.ts",
         "packages/server/src/**",
         "packages/server/drizzle/**",
+        "packages/env/src/**",
         "packages/localization/src/**",
         "packages/theme/src/**"
       ]

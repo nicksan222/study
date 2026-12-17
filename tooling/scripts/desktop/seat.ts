@@ -7,6 +7,7 @@
  * `swaymsg seat - cursor set|press|release` reaches the app. It speaks the Wayland wire
  * protocol directly, so it needs nothing beyond Bun, and exits when sway does.
  */
+import { optionalEnvironment } from '@study/env';
 import type { Socket } from 'bun';
 
 // Object 1 is wl_display. Client-created object ids only need to be unique on
@@ -124,7 +125,7 @@ function receive(socket: Socket, chunk: Uint8Array) {
 // Connect as a minimal Wayland client using the socket exported by desktop.env.
 // Keeping this connection open keeps the virtual pointer object alive.
 const connection = await Bun.connect({
-  unix: `${Bun.env.XDG_RUNTIME_DIR}/${Bun.env.WAYLAND_DISPLAY}`,
+  unix: `${optionalEnvironment('XDG_RUNTIME_DIR')}/${optionalEnvironment('WAYLAND_DISPLAY')}`,
   socket: {
     data: receive,
     close: () => process.exit(0)

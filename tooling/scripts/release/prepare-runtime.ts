@@ -42,6 +42,7 @@ for (const path of [
   'packages/server/src',
   'packages/server/tsconfig.json',
   'tooling/typescript/server.json',
+  'packages/env/src',
   'packages/localization/src',
   'packages/theme/src'
 ]) {

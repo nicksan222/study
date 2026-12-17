@@ -1,5 +1,6 @@
 import { dlopen, FFIType } from 'bun:ffi';
 
+import { inheritedEnvironment } from '@study/env';
 /**
  * Private desktop bus ownership and bounded process waiting; Linux only.
  *
@@ -233,7 +234,7 @@ function responds(bus: string, budget: number) {
 
   try {
     const result = Bun.spawnSync(busQuery, {
-      env: { ...Bun.env, DBUS_SESSION_BUS_ADDRESS: bus },
+      env: inheritedEnvironment({ DBUS_SESSION_BUS_ADDRESS: bus }),
       stdout: 'ignore',
       stderr: 'ignore',
       timeout: budget

@@ -5,6 +5,7 @@
  * programs; this script connects runtime credentials and configures this workspace.
  * Each setup step below corresponds to one thing a maintainer might need to change.
  */
+/* oxlint-disable study/environment -- This runs before `bun install`, so @study/env is not available yet. */
 import { $ } from 'bun';
 
 type Settings = Record<string, unknown>;

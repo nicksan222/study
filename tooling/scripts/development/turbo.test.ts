@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert, UnitTestContext } from '@study/tooling/testing/unit';
 import { $ } from 'bun';
@@ -90,12 +91,11 @@ async function fixture({
   async function execute(args: string[]) {
     const child = spawnTestProcess(args, {
       cwd: path,
-      env: {
-        ...process.env,
+      env: inheritedEnvironment({
         TURBO_TELEMETRY_DISABLED: '1',
         TURBO_SCM_BASE: 'HEAD',
         TURBO_SCM_HEAD: undefined
-      },
+      }),
       stdout: 'pipe',
       stderr: 'pipe'
     });
@@ -226,6 +226,7 @@ test('CI gate groups cover the full check, including the packaged runtime', asyn
   assert.sameMembers(
     shared.filter((task) => !task.endsWith('#typecheck')),
     [
+      '@study/env#test',
       '@study/localization#test',
       '@study/theme#test',
       '@study/ui#test',
@@ -520,7 +521,11 @@ test.for([
       ],
       {
         cwd: repo.path,
-        env: { ...process.env, CI: 'true', GITHUB_ACTIONS: 'true', TURBO_TELEMETRY_DISABLED: '1' },
+        env: inheritedEnvironment({
+          CI: 'true',
+          GITHUB_ACTIONS: 'true',
+          TURBO_TELEMETRY_DISABLED: '1'
+        }),
         stdout: 'pipe',
         stderr: 'pipe'
       }

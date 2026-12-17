@@ -1,5 +1,6 @@
 import type { LogLevel } from '@nestjs/common';
 import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
+import { optionalEnvironment } from '@study/env';
 import { z } from 'zod';
 
 import { StudyError } from '../../api/errors.ts';
@@ -48,7 +49,14 @@ export function studyConfig(options: StudyOptionsInput) {
   return ConfigModule.forRoot({
     isGlobal: true,
     ignoreEnvFile: true,
-    load: [registerAs(namespace, () => studyOptions(options, Bun.env))]
+    load: [
+      registerAs(namespace, () =>
+        studyOptions(options, {
+          STUDY_DATABASE: optionalEnvironment('STUDY_DATABASE'),
+          STUDY_MODEL_UPDATE_NOTICES: optionalEnvironment('STUDY_MODEL_UPDATE_NOTICES')
+        })
+      )
+    ]
   });
 }
 
@@ -78,5 +86,7 @@ export function studyOptions(
 
 /** Preserve Study's defaults unless the operator supplies Nest's own log-level setting. */
 export function serverLogLevels(): LogLevel[] | undefined {
-  return Bun.env.NEST_LOG_LEVEL?.trim() ? undefined : ['log', 'warn', 'error', 'fatal'];
+  return optionalEnvironment('NEST_LOG_LEVEL')?.trim()
+    ? undefined
+    : ['log', 'warn', 'error', 'fatal'];
 }

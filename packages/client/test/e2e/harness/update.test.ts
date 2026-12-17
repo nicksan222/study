@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { spawnScopedProcess } from '@study/server/testing/support';
 import { test } from 'vite-plus/test';
 
@@ -25,7 +26,7 @@ test('updates find the selected client capture even when invoked from another di
   );
   await using child = spawnScopedProcess(['bun', `${harness}/update.ts`, 'notes/editing'], {
     cwd: harness,
-    env: { ...process.env, CI: undefined },
+    env: inheritedEnvironment({ CI: undefined }),
     stdout: 'pipe',
     stderr: 'pipe'
   });
@@ -60,7 +61,7 @@ test('updater accepts shared safe names and rejects unsafe or unscoped selection
     await using child = spawnScopedProcess(
       [process.execPath, Bun.fileURLToPath(new URL('./update.ts', import.meta.url)), scope],
       {
-        env: { ...process.env, CI: '1' },
+        env: inheritedEnvironment({ CI: '1' }),
         stdout: 'pipe',
         stderr: 'pipe'
       }
@@ -84,7 +85,7 @@ test.for([{ args: ['notes/editing', 'other'] }, { args: ['--all', 'notes'] }])(
   async ({ args }, { expect }) => {
     await using child = spawnScopedProcess(
       [process.execPath, Bun.fileURLToPath(new URL('./update.ts', import.meta.url)), ...args],
-      { env: { ...process.env, CI: '1' }, stdout: 'pipe', stderr: 'pipe' }
+      { env: inheritedEnvironment({ CI: '1' }), stdout: 'pipe', stderr: 'pipe' }
     );
 
     expect(await new Response(child.stderr).text()).toContain(

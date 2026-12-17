@@ -3,6 +3,7 @@
  *
  * Usage: `ARTIFACT_URL=… bun tooling/scripts/ci/gallery-link.ts`
  */
+/* oxlint-disable study/environment -- CI runs this before `bun install`, so @study/env is not available yet. */
 import { appendCommandFile } from './actions';
 
 export function galleryLink(url: string): string {

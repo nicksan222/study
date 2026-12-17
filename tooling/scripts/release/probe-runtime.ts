@@ -1,9 +1,8 @@
 /** Exercises the staged public client and server from the bundled workspace. */
+import { requireEnvironment } from '@study/env';
 import { createStudyClient } from '@study/server/api';
 
-const url = Bun.env.STUDY_PROBE_URL;
-
-if (!url) throw new Error('STUDY_PROBE_URL is required');
+const { STUDY_PROBE_URL: url } = requireEnvironment('STUDY_PROBE_URL');
 
 const client = createStudyClient({ url });
 

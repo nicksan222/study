@@ -1,3 +1,4 @@
+import { optionalEnvironment, setEnvironment } from '@study/env';
 import { temporaryDirectory } from '@study/server/testing/support';
 import { $ } from 'bun';
 
@@ -55,15 +56,15 @@ if (command === 'build') {
 `
   );
   await $`chmod +x ${directory}/docker`.quiet();
-  const previousPath = process.env.PATH;
+  const previousPath = optionalEnvironment('PATH');
 
-  process.env.PATH = `${directory}:${previousPath}`;
+  setEnvironment('PATH', `${directory}:${previousPath}`);
 
   return {
     root,
     directory,
     async [Symbol.asyncDispose]() {
-      process.env.PATH = previousPath;
+      setEnvironment('PATH', previousPath);
       await temporary[Symbol.asyncDispose]();
     }
   };

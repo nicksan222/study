@@ -8,7 +8,6 @@
   },
   "exports": {
     "./development/rpc-proxy": "./scripts/development/rpc-proxy.ts",
-    "./testing/environment": "./testing/environment.ts",
     "./testing/unit": "./testing/unit.ts"
   },
   "scripts": {
@@ -21,6 +20,7 @@
     "@angular-devkit/core": "22.2.7",
     "@angular-devkit/schematics": "22.2.7",
     "@nestjs/schematics": "12.0.17",
+    "@study/env": "*",
     "@study/localization": "*",
     "@study/server": "*",
     "@study/theme": "*",

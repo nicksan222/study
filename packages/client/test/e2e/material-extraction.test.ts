@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import { catalogs } from '@study/localization';
 import { sourceIngestionWorkflow, Language, LlmProvider } from '@study/server/api';
 import type { SourceId } from '@study/server/api';
@@ -9,7 +10,9 @@ import type { BrowserFixtures } from './harness/index.ts';
 const hideExtractionTime = '[role="dialog"] time[datetime] { visibility: hidden !important; }';
 
 test.use({
-  video: process.env.E2E_REVIEW ? { mode: 'on', size: { width: 1440, height: 900 } } : 'off'
+  video: optionalEnvironment('E2E_REVIEW')
+    ? { mode: 'on', size: { width: 1440, height: 900 } }
+    : 'off'
 });
 
 const scan = new URL(

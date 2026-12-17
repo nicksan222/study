@@ -4,6 +4,7 @@
  *
  * Usage: `bun tooling/scripts/release/smoke-runtime.ts target/desktop-runtime`
  */
+import { inheritedEnvironment, optionalEnvironment } from '@study/env';
 import { $ } from 'bun';
 
 const notices = ['NOTICE', 'LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-T3CODE'];
@@ -211,14 +212,14 @@ async function runServer(
 /** Copies the runtime somewhere disposable and exercises it as the desktop host would. */
 export async function smokeRuntime(
   source: string,
-  inherited: Record<string, string | undefined> = Bun.env
+  inherited: Record<string, string | undefined> = inheritedEnvironment()
 ): Promise<void> {
   await auditRuntime(source);
 
   // Git Bash's mktemp returns an MSYS path that native Windows processes cannot open.
   const temporary =
-    process.platform === 'win32' && Bun.env.TEMP
-      ? `${Bun.env.TEMP}/study-${crypto.randomUUID()}`
+    process.platform === 'win32' && optionalEnvironment('TEMP')
+      ? `${optionalEnvironment('TEMP')}/study-${crypto.randomUUID()}`
       : (await $`mktemp -d`.text()).trim();
 
   try {

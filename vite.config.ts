@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import { defineConfig } from 'vite-plus';
 
 import { testPolicy } from './packages/server/test/testing/support/config.ts';
@@ -9,10 +10,10 @@ export default defineConfig({
   fmt,
   lint,
   test: {
-    reporters: process.env.CI
+    reporters: optionalEnvironment('CI')
       ? ['verbose', ['junit', { outputFile: `${process.cwd()}/test-results/vitest/junit.xml` }]]
       : ['verbose'],
-    maxWorkers: testPolicy.workers[process.env.CI ? 'ci' : 'local'],
+    maxWorkers: testPolicy.workers[optionalEnvironment('CI') ? 'ci' : 'local'],
     silent: 'passed-only',
     projects: [
       'packages/client',
@@ -55,6 +56,14 @@ export default defineConfig({
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout
+        }
+      },
+      {
+        test: {
+          name: 'env',
+          environment: 'node',
+          include: ['packages/env/src/**/*.spec.ts'],
+          testTimeout: testPolicy.tests.unit
         }
       },
       {

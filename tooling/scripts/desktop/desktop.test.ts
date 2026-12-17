@@ -1,6 +1,8 @@
 /** Exercise desktop commands with isolated state and real private D-Bus daemons. */
+import { inheritedEnvironment, optionalEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 import type { UnitTestContext } from '@study/tooling/testing/unit';
+import { $ } from 'bun';
 
 import { signalBus } from './lifecycle.ts';
 import type { ProcessHandles } from './lifecycle.ts';
@@ -15,7 +17,11 @@ type Run = UnitTestContext['spawnTestProcessSync'];
 
 type Fixtures = Pick<UnitTestContext, 'temporaryDirectory' | 'spawnTestProcessSync'>;
 
-function command(run: Run, args: string[], options: { cwd?: string; env?: typeof Bun.env } = {}) {
+function command(
+  run: Run,
+  args: string[],
+  options: { cwd?: string; env?: Record<string, string> } = {}
+) {
   const result = run(args, { ...options, stdout: 'pipe', stderr: 'pipe' });
 
   return {
@@ -255,13 +261,18 @@ async function windowRoot(
     Bun.file(`${scripts}../development/file-lock.ts`)
   );
   await Bun.write(`${root}/target/desktop.env`, "export SWAYSOCK='/tmp/managed-sway'\n");
+  // The copied scripts import workspace packages such as @study/env.
+  await $`ln -s ${scripts}../../../node_modules ${root}/node_modules`.quiet();
   await Bun.write(
     `${root}/bin/swaymsg`,
     '#!/bin/sh\ntest "$SWAYSOCK" = /tmp/managed-sway || exit 1\ncat "$SWAY_FIXTURE"\n'
   );
   spawnTestProcessSync(['chmod', '755', `${root}/bin/swaymsg`]);
 
-  const env = { ...Bun.env, PATH: `${root}/bin:${Bun.env.PATH}`, SWAY_FIXTURE: fixture };
+  const env = inheritedEnvironment({
+    PATH: `${root}/bin:${optionalEnvironment('PATH')}`,
+    SWAY_FIXTURE: fixture
+  });
 
   return {
     root,

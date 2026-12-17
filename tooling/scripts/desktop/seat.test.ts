@@ -1,3 +1,4 @@
+import { inheritedEnvironment } from '@study/env';
 import { test } from '@study/tooling/testing/unit';
 
 const script = Bun.fileURLToPath(new URL('./seat.ts', import.meta.url));
@@ -52,7 +53,7 @@ test.runIf(process.platform !== 'win32').for([false, true])(
 
     try {
       const helper = spawnTestProcess([process.execPath, script], {
-        env: { ...Bun.env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: 'wayland-test' },
+        env: inheritedEnvironment({ XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: 'wayland-test' }),
         stdout: 'ignore',
         stderr: 'pipe'
       });

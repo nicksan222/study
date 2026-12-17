@@ -4,7 +4,7 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
-import { requireEnvironment } from '@study/tooling/testing/environment';
+import { requireEnvironment } from '@study/env';
 import { test } from 'vite-plus/test';
 
 import { tursoDatabase } from './turso.ts';

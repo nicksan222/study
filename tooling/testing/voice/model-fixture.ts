@@ -1,8 +1,8 @@
+import { requireEnvironment } from '@study/env';
 import { StudyError } from '@study/server/api';
 import { createTestApp } from '@study/server/testing';
 import type { speechRecognitionStrategies } from '@study/server/testing';
 
-import { requireEnvironment } from '../environment.ts';
 import { localModelPaths } from './local-model-file.ts';
 
 export type SpeechStrategy = (typeof speechRecognitionStrategies)[number];

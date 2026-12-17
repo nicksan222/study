@@ -4,6 +4,7 @@
  *
  * Usage: `bun tooling/scripts/release/smoke-macos-webview.ts path/to/Study.dmg`
  */
+/* oxlint-disable study/environment -- CI runs this before `bun install`, so @study/env is not available yet. */
 import { $ } from 'bun';
 
 const healthy = 'WebView received a healthy server snapshot';

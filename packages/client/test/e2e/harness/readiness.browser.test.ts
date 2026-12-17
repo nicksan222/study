@@ -1,3 +1,5 @@
+import { optionalEnvironment, setEnvironment } from '@study/env';
+
 import { test } from './index.ts';
 import { screenshotAssertions, baselinePath } from './screenshots.ts';
 
@@ -6,13 +8,12 @@ import { screenshotAssertions, baselinePath } from './screenshots.ts';
 let updateScope: string | undefined;
 
 test.beforeEach(() => {
-  updateScope = process.env.E2E_UPDATE;
-  delete process.env.E2E_UPDATE;
+  updateScope = optionalEnvironment('E2E_UPDATE');
+  setEnvironment('E2E_UPDATE', undefined);
 });
 
 test.afterEach(() => {
-  if (updateScope === undefined) delete process.env.E2E_UPDATE;
-  else process.env.E2E_UPDATE = updateScope;
+  setEnvironment('E2E_UPDATE', updateScope);
 });
 
 test('screenshot readiness has a deadline and rejects a stable loading state', async ({
@@ -133,8 +134,8 @@ test('scoped regeneration preserves equivalent PNGs and writes real visual chang
   const workflow = `regeneration-${crypto.randomUUID()}`;
   const name = 'layout';
   const reference = Bun.file(baselinePath('contract', workflow, name));
-  const previousScope = process.env.E2E_UPDATE;
-  const previousCi = process.env.CI;
+  const previousScope = optionalEnvironment('E2E_UPDATE');
+  const previousCi = optionalEnvironment('CI');
   const screenshots = () =>
     screenshotAssertions(page, workflow, info.outputPath('contract'), 'contract', info);
 
@@ -159,8 +160,8 @@ test('scoped regeneration preserves equivalent PNGs and writes real visual chang
     });
 
   try {
-    delete process.env.CI;
-    process.env.E2E_UPDATE = `${workflow}/${name}`;
+    setEnvironment('CI', undefined);
+    setEnvironment('E2E_UPDATE', `${workflow}/${name}`);
     await capture();
     const original = await reference.bytes();
 
@@ -177,11 +178,11 @@ test('scoped regeneration preserves equivalent PNGs and writes real visual chang
       await content.evaluate((element, x) => {
         element.style.transform = `translateX(${x}px)`;
       }, offset);
-      process.env.E2E_UPDATE = `${workflow}/${name}`;
+      setEnvironment('E2E_UPDATE', `${workflow}/${name}`);
       await capture();
       expect(await reference.bytes()).toEqual(original);
 
-      delete process.env.E2E_UPDATE;
+      setEnvironment('E2E_UPDATE', undefined);
       await capture();
     }
 
@@ -191,16 +192,13 @@ test('scoped regeneration preserves equivalent PNGs and writes real visual chang
         'width:2px;height:30px;position:absolute;right:0;top:30px;background:blue';
     });
     await expect(capture()).rejects.toThrow(/pixels .*different/);
-    process.env.E2E_UPDATE = `${workflow}/${name}`;
+    setEnvironment('E2E_UPDATE', `${workflow}/${name}`);
     await capture();
     expect(await reference.bytes()).toEqual(new Uint8Array(await page.screenshot()));
     expect(await reference.bytes()).not.toEqual(original);
   } finally {
-    if (previousScope === undefined) delete process.env.E2E_UPDATE;
-    else process.env.E2E_UPDATE = previousScope;
-
-    if (previousCi === undefined) delete process.env.CI;
-    else process.env.CI = previousCi;
+    setEnvironment('E2E_UPDATE', previousScope);
+    setEnvironment('CI', previousCi);
   }
 });
 

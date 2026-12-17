@@ -1,3 +1,4 @@
+import { optionalEnvironment } from '@study/env';
 import { testPolicy } from '@study/server/testing/support';
 import { defineConfig } from 'playwright/test';
 
@@ -16,9 +17,9 @@ export default defineConfig({
   workers: testPolicy.workers.local,
   timeout: testPolicy.tests.browser,
   expect: { timeout: testPolicy.asyncTimeout },
-  grep: await workflowSelection(import.meta.filename, process.env.E2E_UPDATE),
+  grep: await workflowSelection(import.meta.filename, optionalEnvironment('E2E_UPDATE')),
   outputDir: `${appUnderTest}/test-results/playwright`,
-  preserveOutput: process.env.E2E_REVIEW ? 'always' : 'failures-only',
+  preserveOutput: optionalEnvironment('E2E_REVIEW') ? 'always' : 'failures-only',
   reporter: [
     ['list'],
     ['html', { outputFolder: `${appUnderTest}/test-results/report`, open: 'never' }]
@@ -31,7 +32,7 @@ export default defineConfig({
     deviceScaleFactor: 1,
     reducedMotion: 'reduce',
     launchOptions,
-    trace: process.env.E2E_REVIEW ? 'on' : 'retain-on-failure',
+    trace: optionalEnvironment('E2E_REVIEW') ? 'on' : 'retain-on-failure',
     screenshot: 'only-on-failure'
   }
 });
