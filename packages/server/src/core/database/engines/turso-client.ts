@@ -62,11 +62,9 @@ function integers(params: SqliteBinding[]) {
 }
 
 /** The Turso counterpart of `LocalSqliteProxy`, with the same row shapes. */
-export class TursoSqliteProxy implements SqliteProxyExecutors<{ changes: number }> {
-  constructor(private readonly client: TursoClient) {}
-
-  private async query<T>(sql: string, mode: RowMode, use: (statement: any) => Promise<T>) {
-    const statement = await this.client.prepare(sql);
+export function tursoExecutor(client: TursoClient): SqliteProxyExecutors<{ changes: number }> {
+  async function query<T>(sql: string, mode: RowMode, use: (statement: any) => Promise<T>) {
+    const statement = await client.prepare(sql);
 
     try {
       return await use(statement.raw(mode === 'array'));
@@ -75,24 +73,22 @@ export class TursoSqliteProxy implements SqliteProxyExecutors<{ changes: number 
     }
   }
 
-  async run(sql: string, params: SqliteBinding[]) {
-    const { changes } = await this.query<{ changes: number | bigint }>(sql, 'object', (statement) =>
-      statement.run(...integers(params))
-    );
-
-    return { changes: Number(changes) };
-  }
-
   /** Drizzle's executor contract types rows per call; this returns what it asks for. */
-  async all(sql: string, params: SqliteBinding[], mode: RowMode = 'array'): Promise<any[]> {
-    const rows = await this.query<Row[]>(sql, mode, (statement) =>
-      statement.all(...integers(params))
-    );
+  async function all(sql: string, params: SqliteBinding[], mode: RowMode = 'array') {
+    const rows = await query<Row[]>(sql, mode, (statement) => statement.all(...integers(params)));
 
-    return rows.map(plain);
+    return rows.map(plain) as any[];
   }
 
-  async get(sql: string, params: SqliteBinding[], mode: RowMode = 'array'): Promise<any> {
-    return (await this.all(sql, params, mode))[0];
-  }
+  return {
+    all,
+    get: async (sql, params, mode = 'array') => (await all(sql, params, mode))[0],
+    run: async (sql, params) => {
+      const { changes } = await query<{ changes: number | bigint }>(sql, 'object', (statement) =>
+        statement.run(...integers(params))
+      );
+
+      return { changes: Number(changes) };
+    }
+  };
 }

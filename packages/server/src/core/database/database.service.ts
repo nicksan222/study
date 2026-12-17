@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
@@ -17,6 +17,7 @@ import type {
 } from './database.types.ts';
 import { DatabaseEngine } from './engines/database-engine.ts';
 import type { EngineHandle } from './engines/database-engine.ts';
+import { LibraryReplication } from './engines/library-replication.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { inTransaction } from './transaction-scope.ts';
@@ -30,16 +31,13 @@ export type { Transaction, TransactionWork } from './database.types.ts';
  * successful transaction that writes advances the revision of each scope it names in the same
  * commit; hints are published only after the outer commit.
  *
- * Replication needs no caller: the library exchanges changes with its remote once it opens and
- * after every commit that changed it. A failed exchange is logged and repeated with the next.
+ * Replication needs no caller: it is requested once the library opens and after every commit
+ * that changed it.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
-  private readonly logger = new Logger(DatabaseService.name);
-  private opened?: { handle: EngineHandle; lease: DatabaseLease };
+  private opened?: { handle: EngineHandle; lease: DatabaseLease; replication: LibraryReplication };
   private idle = Promise.resolve();
-  private syncing?: Promise<void>;
-  private stale = false;
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
@@ -63,7 +61,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
-      this.opened = { handle: await this.engine.open(lease.path), lease };
+      this.opened = {
+        handle: await this.engine.open(lease.path),
+        lease,
+        replication: new LibraryReplication(
+          () => this.exclusive((handle) => handle.sync()),
+          () => this.feed.publish(allDependencies)
+        )
+      };
     } catch (error) {
       await lease.release();
 
@@ -75,16 +80,17 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
     if (restored !== undefined) await this.rotateRevisionGeneration(restored);
 
-    this.replicate();
+    this.opened.replication.request();
   }
 
   async onApplicationShutdown(): Promise<void> {
     if (!this.opened) return;
 
-    const { handle, lease } = this.opened;
+    const { handle, lease, replication } = this.opened;
     const idle = this.idle;
 
     this.opened = undefined;
+    replication.stop();
 
     try {
       await idle;
@@ -128,7 +134,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
     if (changed.length > 0) {
       this.feed.publish(changed);
-      this.replicate();
+      this.opened?.replication.request();
     }
 
     return result;
@@ -154,34 +160,11 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return this.live((tx) => this.revisionRepository.read(tx));
   }
 
-  /**
-   * Exchange committed changes with the library's remote and wait for the outcome. Rows that
-   * arrive refresh every cached read. Resolves at once when the engine has no remote.
-   */
-  async sync(): Promise<void> {
-    const { pulled } = await this.exclusive((handle) => handle.sync());
+  /** Exchange changes with the library's remote now; resolves at once when it has none. */
+  sync(): Promise<void> {
+    if (!this.opened) return Promise.reject(new Error('Database connection is unavailable'));
 
-    if (pulled) this.feed.publish(allDependencies);
-  }
-
-  /** One exchange at a time, in the background; changes committed meanwhile ride the next one. */
-  private replicate(): void {
-    if (this.syncing) {
-      this.stale = true;
-
-      return;
-    }
-
-    this.stale = false;
-    this.syncing = this.sync()
-      .catch((error: unknown) => {
-        if (this.opened) this.logger.warn(`Library sync failed: ${String(error)}`);
-      })
-      .finally(() => {
-        this.syncing = undefined;
-
-        if (this.stale && this.opened) this.replicate();
-      });
+    return this.opened.replication.sync();
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */

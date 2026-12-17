@@ -9,7 +9,7 @@ import type { SqliteRow } from '../sqlite-runtime.ts';
 import { ReplicatedEngine } from './database-engine.ts';
 import type { EngineHandle, LibraryDatabase } from './database-engine.ts';
 import { LocalEngine } from './local.engine.ts';
-import { openTurso, TursoSqliteProxy } from './turso-client.ts';
+import { openTurso, tursoExecutor } from './turso-client.ts';
 import type { TursoRemote } from './turso-client.ts';
 
 /** Turso stores its own SQL text and bookkeeping tables, not the migrations' original DDL. */
@@ -95,7 +95,7 @@ export class TursoEngine extends ReplicatedEngine {
     );
 
     try {
-      const { orm, ids } = Db.serve(new TursoSqliteProxy(client));
+      const { orm, ids } = Db.serve(tursoExecutor(client));
 
       // Table rebuilds need foreign keys off outside the migrator's transaction, as locally.
       await orm.run(sql`PRAGMA foreign_keys = OFF`);
