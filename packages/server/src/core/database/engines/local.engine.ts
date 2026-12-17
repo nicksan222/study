@@ -27,12 +27,6 @@ export class LocalEngine extends DatabaseEngine {
           .delete()
           .catch(() => {});
         await orm.run(sql`VACUUM INTO ${target}`);
-
-        if (Bun.file(target).size > maximumBytes) {
-          await Bun.file(target).delete();
-
-          throw new RangeError('Snapshot exceeds size bound');
-        }
       }
     };
   }

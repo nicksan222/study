@@ -5,13 +5,16 @@ import { LibraryReplication } from './library-replication.ts';
 
 /** An exchange the test settles by hand, so every interleaving is deterministic. */
 function remote() {
-  const pending: ReturnType<typeof Promise.withResolvers<SyncResult>>[] = [];
+  const exchanges: ReturnType<typeof Promise.withResolvers<SyncResult>>[] = [];
+  let begun = Promise.withResolvers<void>();
   let refreshed = 0;
   const replication = new LibraryReplication(
     () => {
       const exchange = Promise.withResolvers<SyncResult>();
 
-      pending.push(exchange);
+      exchanges.push(exchange);
+      begun.resolve();
+      begun = Promise.withResolvers<void>();
 
       return exchange.promise;
     },
@@ -20,23 +23,21 @@ function remote() {
 
   return {
     replication,
-    pending,
+    get started() {
+      return exchanges.length;
+    },
     get refreshed() {
       return refreshed;
     },
-    async settle(result: SyncResult | Error) {
-      const exchange = pending.shift()!;
+    /** Settles the running exchange; the returned promise resolves when the next one starts. */
+    settle(result: SyncResult | Error): Promise<void> {
+      const next = begun.promise;
+      const exchange = exchanges.at(-1)!;
 
       if (result instanceof Error) exchange.reject(result);
       else exchange.resolve(result);
 
-      // The replication's own continuation runs after the exchange settles.
-      await exchange.promise.then(
-        () => {},
-        () => {}
-      );
-      await Promise.resolve();
-      await Promise.resolve();
+      return next;
     }
   };
 }
@@ -47,24 +48,26 @@ test('requests made during an exchange are served by exactly one more', async ()
   library.replication.request();
   library.replication.request();
   library.replication.request();
-  expect(library.pending).toHaveLength(1);
+  expect(library.started).toBe(1);
 
   await library.settle({ pulled: false });
-  expect(library.pending).toHaveLength(1);
+  expect(library.started).toBe(2);
 
-  await library.settle({ pulled: false });
-  expect(library.pending).toHaveLength(0);
+  void library.settle({ pulled: false });
+  await library.replication.stop();
+  expect(library.started).toBe(2);
 });
 
 test('only an exchange that pulled rows refreshes readers', async () => {
   const library = remote();
 
   library.replication.request();
+  library.replication.request();
   await library.settle({ pulled: false });
   expect(library.refreshed).toBe(0);
 
-  library.replication.request();
-  await library.settle({ pulled: true });
+  void library.settle({ pulled: true });
+  await library.replication.stop();
   expect(library.refreshed).toBe(1);
 });
 
@@ -72,11 +75,11 @@ test('a failed background exchange is contained and the next request runs', asyn
   const library = remote();
 
   library.replication.request();
+  library.replication.request();
   await library.settle(new Error('Offline'));
 
-  library.replication.request();
-  expect(library.pending).toHaveLength(1);
-  await library.settle({ pulled: true });
+  void library.settle({ pulled: true });
+  await library.replication.stop();
   expect(library.refreshed).toBe(1);
 });
 
@@ -84,7 +87,7 @@ test('an awaited sync reports its failure to the caller', async () => {
   const library = remote();
   const outcome = library.replication.sync();
 
-  await library.settle(new Error('Offline'));
+  void library.settle(new Error('Offline'));
   await expect(outcome).rejects.toThrow('Offline');
 });
 
@@ -93,9 +96,12 @@ test('nothing starts once replication has stopped', async () => {
 
   library.replication.request();
   library.replication.request();
-  library.replication.stop();
-  await library.settle({ pulled: false });
+
+  const stopped = library.replication.stop();
+
+  void library.settle({ pulled: false });
+  await stopped;
 
   library.replication.request();
-  expect(library.pending).toHaveLength(0);
+  expect(library.started).toBe(1);
 });

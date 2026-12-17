@@ -49,8 +49,9 @@ export class LibraryReplication {
       });
   }
 
-  /** No exchange starts after this; one already running is left to the closing connection. */
-  stop(): void {
+  /** No exchange starts after this. Resolves once the one already running has finished. */
+  async stop(): Promise<void> {
     this.stopped = true;
+    await this.running;
   }
 }

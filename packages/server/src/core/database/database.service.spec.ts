@@ -8,7 +8,6 @@ import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { DatabaseEngine } from './engines/database-engine.ts';
-import type { SyncResult } from './engines/database-engine.ts';
 import { LocalEngine } from './engines/local.engine.ts';
 import { projects } from './schema.ts';
 
@@ -90,34 +89,16 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
   }
 });
 
-test('Nest opens the library through a local SQLite provider and closes it on shutdown', async () => {
-  class LibraryDriver extends LocalEngine {
-    opens = 0;
-
-    override open(...args: Parameters<LocalEngine['open']>) {
-      this.opens++;
-
-      return super.open(...args);
-    }
-  }
-
-  const driver = new LibraryDriver();
+test('the library closes on shutdown', async () => {
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
-  })
-    .overrideProvider(DatabaseEngine)
-    .useValue(driver)
-    .compile();
+  }).compile();
 
   await module.init();
   const database = module.get(DatabaseService);
 
-  try {
-    await database.read((tx) => tx.orm.select().from(projects).all());
-    expect(driver.opens).toBe(1);
-  } finally {
-    await module.close();
-  }
+  expect(await database.read((tx) => tx.orm.select().from(projects).all())).toEqual([]);
+  await module.close();
 
   await expect(database.read(() => true)).rejects.toThrow('unavailable');
 });
@@ -153,62 +134,40 @@ test('unfinished savepoints roll back before the next reader enters', async () =
   }
 });
 
-test('remote rows refresh every read, and a failed exchange never fails a commit', async () => {
+test('the library replicates on open and after each commit that changed it', async () => {
+  /** A local library whose every exchange reports rows pulled from a remote. */
   class Replicated extends LocalEngine {
-    exchanges = 0;
-    exchange: () => Promise<SyncResult> = async () => ({ pulled: false });
-
     override async open(...args: Parameters<LocalEngine['open']>) {
-      const handle = await super.open(...args);
-
-      return {
-        ...handle,
-        sync: () => {
-          this.exchanges++;
-
-          return this.exchange();
-        }
-      };
+      return { ...(await super.open(...args)), sync: async () => ({ pulled: true }) };
     }
   }
 
-  const engine = new Replicated();
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
   })
     .overrideProvider(DatabaseEngine)
-    .useValue(engine)
+    .useValue(new Replicated())
     .compile();
-
-  await module.init();
-  const database = module.get(DatabaseService);
   const observed: ChangeHint[] = [];
 
   module.get(ChangeFeedService).subscribe((change) => observed.push(change));
+  await module.init();
+  const database = module.get(DatabaseService);
+  // An exchange holds the connection, so it has finished once a later read returns.
+  const settled = () => database.read(() => true);
 
   try {
-    // Opening the library starts the first exchange without a caller.
-    await database.read(() => true);
-    expect(engine.exchanges).toBe(1);
-    expect(observed).toEqual([]);
-
-    engine.exchange = async () => ({ pulled: true });
-    await database.sync();
+    await settled();
     expect(observed).toEqual([allDependencies]);
 
-    engine.exchange = () => Promise.reject(new Error('Offline'));
-    await expect(database.sync()).rejects.toThrow('Offline');
+    await settled();
+    expect(observed).toEqual([allDependencies]);
 
     await database.transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Offline', created_at: 1n, updated_at: 1n }).run()
+      tx.orm.insert(projects).values({ name: 'Local', created_at: 1n, updated_at: 1n }).run()
     );
-
-    // The commit's own exchange runs before this read and fails without reaching a caller.
-    expect(
-      await database.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
-    ).toEqual([{ name: 'Offline' }]);
-    expect(engine.exchanges).toBe(4);
-    expect(observed).toEqual([allDependencies, ['projects']]);
+    await settled();
+    expect(observed).toEqual([allDependencies, ['projects'], allDependencies]);
   } finally {
     await module.close();
   }

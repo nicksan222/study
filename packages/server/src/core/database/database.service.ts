@@ -89,9 +89,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     const idle = this.idle;
 
     this.opened = undefined;
-    replication.stop();
 
     try {
+      await replication.stop();
       await idle;
       await handle.close();
     } finally {

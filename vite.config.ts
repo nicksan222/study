@@ -29,7 +29,7 @@ export default defineConfig({
             'packages/server/test/app.spec.ts',
             'packages/server/test/testing/support/*.spec.ts'
           ],
-          exclude: ['**/turso-remote.engine.spec.ts'],
+          exclude: ['**/*.remote.spec.ts'],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
           hookTimeout: testPolicy.hookTimeout
@@ -42,9 +42,10 @@ export default defineConfig({
           name: 'remote',
           setupFiles: ['packages/server/test/testing/reflect.ts'],
           environment: 'node',
-          include: ['packages/server/src/core/database/engines/turso-remote.engine.spec.ts'],
+          include: ['packages/server/src/**/*.remote.spec.ts'],
           provide: { tursoPlatformToken: optionalEnvironment('TURSO_PLATFORM_TOKEN') ?? '' },
           pool: 'forks',
+          testTimeout: testPolicy.tests.integration,
           hookTimeout: testPolicy.hookTimeout
         }
       },
