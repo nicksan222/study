@@ -49,6 +49,7 @@
     "@study/localization": "*",
     "@study/theme": "*",
     "@tursodatabase/api": "2.0.6",
+    "@tursodatabase/sync": "0.8.4",
     "ai": "7.1.0",
     "cheerio": "1.2.0",
     "csv-parse": "7.0.3",

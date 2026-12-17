@@ -675,5 +675,14 @@
     "folderMillis": 1797179753000,
     "hash": "5adc3d60f4d4d69d4d57de21efcc88415c377ebb91ee19fed81fa06dc8b0680b",
     "name": "20261213163553_concurrent_note_edits"
+  },
+  {
+    "sql": [
+      "CREATE TABLE `sync_binding` (\n\t`id` integer PRIMARY KEY,\n\t`provider` text NOT NULL,\n\t`url` text NOT NULL,\n\t`token` text NOT NULL,\n\t`database_name` text NOT NULL,\n\tCONSTRAINT \"sync_binding_singleton\" CHECK(id = 1),\n\tCONSTRAINT \"sync_binding_provider\" CHECK(provider IN ('turso'))\n);\n"
+    ],
+    "bps": true,
+    "folderMillis": 1797420177000,
+    "hash": "1108ec7980998a6d025df071efd1c4f35bfce8e4d17acecfaee524660bb85c9c",
+    "name": "20261216112257_library_sync_binding"
   }
 ]

@@ -8,8 +8,9 @@ import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { Db } from './db.ts';
 import { temporaryDirectory } from './files.ts';
+import { LocalSqlite } from './local-sqlite.strategy.ts';
 import { projects } from './schema.ts';
-import { LocalSqlite, SqliteStrategy } from './sqlite-driver.ts';
+import { SqliteStrategy } from './sqlite-driver.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({

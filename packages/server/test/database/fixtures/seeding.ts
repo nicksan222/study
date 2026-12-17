@@ -593,6 +593,9 @@ export async function seedSnapshot(path: string) {
         `Seeding left tables empty:\n${[...failures].map(([table, reason]) => `${table}: ${reason}`).join('\n')}`
       );
 
+    // A seeded sync binding would open the snapshot on Turso.
+    db.exec('DELETE FROM sync_binding');
+
     await db.snapshot(path);
   } finally {
     db.close();

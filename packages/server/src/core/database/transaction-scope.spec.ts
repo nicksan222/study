@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { LocalSqlite } from './local-sqlite.strategy.ts';
 import { projects } from './schema.ts';
-import { LocalSqlite } from './sqlite-driver.ts';
 import { inTransaction } from './transaction-scope.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
 

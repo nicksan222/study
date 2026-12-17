@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from './files.ts';
+import { LocalSqlite } from './local-sqlite.strategy.ts';
 import { projects } from './schema.ts';
-import { LocalSqlite } from './sqlite-driver.ts';
 
 const driver = new LocalSqlite();
 

@@ -1,7 +1,7 @@
 import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrateSync } from 'drizzle-orm/sqlite-core';
+import { migrateAsync, migrateSync } from 'drizzle-orm/sqlite-core';
 import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
@@ -9,11 +9,14 @@ import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
 import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
-import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
+import type { Sqlite, SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
+import { openTurso, TursoSqliteProxy } from './turso-runtime.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
 type QueryOrm = Omit<StudyOrm, 'transaction'>;
+
+const initialLibrary = Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url));
 
 // SQLite retains DDL source text. Line endings outside quoted values and identifiers are whitespace.
 function schemaSqlText(value: string): string {
@@ -29,6 +32,61 @@ function schemaSqlText(value: string): string {
   );
 }
 
+type ReadRows = (sql: string, params: SqliteBinding[]) => Promise<SqliteRow[]>;
+
+/** Turso stores its own SQL text and bookkeeping tables, not the migrations' original DDL. */
+const tursoBookkeeping = String.raw`name NOT LIKE 'turso\_cdc%' ESCAPE '\'
+  AND name NOT LIKE '\_\_turso\_internal\_%' ESCAPE '\'
+  AND name NOT LIKE 'sqlite\_autoindex\_turso\_cdc%' ESCAPE '\'`;
+
+/**
+ * The schema as both engines report it: every object, each table's columns and the applied
+ * migrations. Turso re-renders stored DDL, so this is what a synced library can be checked by.
+ */
+async function schemaStructure(read: ReadRows): Promise<string> {
+  const objects = await read(
+    `SELECT type,name,tbl_name FROM sqlite_schema WHERE ${tursoBookkeeping} ORDER BY type,name`,
+    []
+  );
+  const columns = [];
+
+  for (const object of objects)
+    if (object.type === 'table')
+      columns.push(
+        await read(
+          'SELECT name,upper(type) AS type,"notnull",pk FROM pragma_table_info(?) ORDER BY cid',
+          [object.name as SqliteBinding]
+        )
+      );
+
+  const migrated = await read(
+    'SELECT id,name,hash,created_at FROM __drizzle_migrations ORDER BY id',
+    []
+  );
+
+  return JSON.stringify({ objects, columns, migrated }, (_, value: unknown) =>
+    typeof value === 'bigint' || typeof value === 'number' ? String(value) : value
+  );
+}
+
+/** One codec set for both engines; `ids` fills generated identities in inserts. */
+function libraryCodecs(ids: ReplicaIds) {
+  return {
+    ...bunSQLiteCodecs,
+    integer: {
+      ...bunSQLiteCodecs.integer,
+      normalizeParam: (value: unknown) => (value === generatedId ? ids.next(Date.now()) : value)
+    },
+    'integer:boolean': {
+      ...bunSQLiteCodecs['integer:boolean'],
+      // Database returns integer columns as bigint, including boolean storage.
+      normalize: (value: unknown) => value === 1n || value === 1
+    },
+    // Binary columns read as the driver's plain bytes, matching their declared type.
+    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
+  };
+}
+
 function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
   const value = sqlite.query<SqliteRow, []>(`PRAGMA ${name}`).get()?.[name];
 
@@ -39,26 +97,12 @@ function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
 
 /** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
 export class Db {
-  private static snapshotSchema: { sql: string; identity: string } | undefined;
+  private static snapshotSchema: { sql: string; identity: string; structure: string } | undefined;
   readonly path: string;
   private readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
   private readonly ids = ReplicaIds.standalone();
-  private readonly codecs = {
-    ...bunSQLiteCodecs,
-    integer: {
-      ...bunSQLiteCodecs.integer,
-      normalizeParam: (value: unknown) =>
-        value === generatedId ? this.ids.next(Date.now()) : value
-    },
-    'integer:boolean': {
-      ...bunSQLiteCodecs['integer:boolean'],
-      // Database returns integer columns as bigint, including boolean storage.
-      normalize: (value: unknown) => value === 1n || value === 1
-    },
-    // Binary columns read as the driver's plain bytes, matching their declared type.
-    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
-  };
+  private readonly codecs = libraryCodecs(this.ids);
   private closed = false;
 
   private constructor(sqlite: Sqlite, path: string) {
@@ -84,6 +128,77 @@ export class Db {
     return Db.serveAsync(await Db.openSnapshot(path));
   }
 
+  /**
+   * True when the library holds a sync binding, or Turso has already opened it (its `-info`
+   * file exists). Reads without writing; Bun never opens a file Turso has taken over.
+   */
+  static async isSynced(path: string): Promise<boolean> {
+    if (path === ':memory:') return false;
+
+    if (await Bun.file(path + '-info').exists()) return true;
+
+    if (!(await Bun.file(path).exists())) return false;
+
+    const sqlite = await openSqlite(path, 'readonly');
+
+    try {
+      // A library from before sync bindings has no table to read; SQLite rejects naming it.
+      const bindable = sqlite
+        .query<SqliteRow, []>(
+          "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'sync_binding'"
+        )
+        .get();
+
+      return bindable !== null && sqlite.query('SELECT 1 FROM sync_binding').get() !== null;
+    } finally {
+      sqlite.close();
+    }
+  }
+
+  /**
+   * The library on the Turso sync engine, migrated and validated. With no remote it never
+   * touches the network.
+   */
+  static async openSynced(path: string) {
+    await preparePrivateFile(path, initialLibrary);
+
+    const client = await openTurso(path);
+
+    try {
+      const ids = ReplicaIds.standalone();
+      const proxy = new TursoSqliteProxy(client);
+      const orm = asyncDrizzle(proxy, { relations: databaseRelations, codecs: libraryCodecs(ids) });
+
+      observeIdentityInserts(orm._.session.dialect, ids);
+      // Table rebuilds need foreign keys off outside the migrator's transaction, as on Bun.
+      await proxy.run('PRAGMA foreign_keys = OFF', []);
+      await migrateAsync(migrations, orm);
+      await proxy.run('PRAGMA foreign_keys = ON', []);
+
+      const structure = await schemaStructure((sql, params) => proxy.all(sql, params, 'object'));
+
+      if (structure !== (await Db.supportedSnapshotSchema()).structure)
+        throw new TypeError('Unsupported snapshot schema');
+
+      const integrity = await proxy.all('PRAGMA integrity_check', [], 'object');
+
+      // Turso reports no foreign key violations, so integrity is the remaining check.
+      if (integrity.length !== 1 || integrity[0]?.integrity_check !== 'ok')
+        throw new TypeError('Invalid snapshot integrity');
+
+      const high = (await proxy.get('SELECT max(seq) AS high FROM sqlite_sequence', [], 'object'))
+        ?.high;
+
+      if (typeof high === 'bigint') ids.observe(high);
+
+      return { orm, close: () => client.close() };
+    } catch (error) {
+      await client.close();
+
+      throw error;
+    }
+  }
+
   /** Give async repositories exclusive use of the connection with the same codecs. */
   private static async serveAsync(db: Db, check = async () => {}) {
     try {
@@ -105,11 +220,7 @@ export class Db {
   }
 
   static async open(path: string): Promise<Db> {
-    if (path !== ':memory:')
-      await preparePrivateFile(
-        path,
-        Bun.file(new URL('../../../drizzle/initial.sqlite', import.meta.url))
-      );
+    if (path !== ':memory:') await preparePrivateFile(path, initialLibrary);
 
     return Db.connect(path, (db) => {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
@@ -262,7 +373,10 @@ export class Db {
     try {
       Db.snapshotSchema = {
         sql: reference.schemaSqlIdentity(),
-        identity: reference.schemaIdentity()
+        identity: reference.schemaIdentity(),
+        structure: await schemaStructure(async (sql, params) =>
+          reference.sqlite.prepare<SqliteRow, SqliteBinding[]>(sql).all(...params)
+        )
       };
 
       return Db.snapshotSchema;
