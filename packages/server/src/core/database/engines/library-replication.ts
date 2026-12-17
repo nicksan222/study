@@ -22,11 +22,6 @@ export class LibraryReplication {
     private readonly pulled: () => void
   ) {}
 
-  /** Exchange now and report the outcome to the caller. */
-  async sync(): Promise<void> {
-    if ((await this.exchange()).pulled) this.pulled();
-  }
-
   /** Exchange soon. Never rejects and never delays the caller. */
   request(): void {
     if (this.stopped) return;
@@ -38,7 +33,10 @@ export class LibraryReplication {
     }
 
     this.requested = false;
-    this.running = this.sync()
+    this.running = this.exchange()
+      .then((result) => {
+        if (result.pulled) this.pulled();
+      })
       .catch((error: unknown) => {
         if (!this.stopped) this.logger.warn(`Library sync failed: ${String(error)}`);
       })

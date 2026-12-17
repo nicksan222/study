@@ -26,9 +26,9 @@ export type { Transaction, TransactionWork } from './database.types.ts';
 
 /**
  * The one library connection, whichever engine serves it. Operations run one at a time, so a
- * backup, sync or shutdown cannot split a transaction. Every
- * successful transaction that writes advances the revision of each scope it names in the same
- * commit; hints are published only after the outer commit.
+ * backup, sync or shutdown cannot split a transaction. Every successful transaction that
+ * writes advances the revision of each scope it names in the same commit; hints are published
+ * only after the outer commit.
  *
  * Replication needs no caller: it is requested once the library opens and after every commit
  * that changed it.
@@ -74,10 +74,16 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       throw error;
     }
 
-    await this.live((tx) => this.revisionRepository.seed(tx));
-    const restored = await appliedRestoreGeneration(this.path);
+    try {
+      await this.live((tx) => this.revisionRepository.seed(tx));
+      const restored = await appliedRestoreGeneration(this.path);
 
-    if (restored !== undefined) await this.rotateRevisionGeneration(restored);
+      if (restored !== undefined) await this.rotateRevisionGeneration(restored);
+    } catch (error) {
+      await this.onApplicationShutdown();
+
+      throw error;
+    }
 
     this.opened.replication.request();
   }
@@ -139,13 +145,6 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   revisions(): Promise<RevisionSnapshot> {
     return this.live((tx) => this.revisionRepository.read(tx));
-  }
-
-  /** Exchange changes with the library's remote now; resolves at once when it has none. */
-  sync(): Promise<void> {
-    if (!this.opened) return Promise.reject(new Error('Database connection is unavailable'));
-
-    return this.opened.replication.sync();
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */

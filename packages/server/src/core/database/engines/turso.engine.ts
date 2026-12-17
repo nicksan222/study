@@ -7,7 +7,7 @@ import { temporaryDirectory } from '../files.ts';
 import { syncBinding } from '../schema.ts';
 import { openSqlite } from '../sqlite-runtime.ts';
 import type { SqliteRow } from '../sqlite-runtime.ts';
-import { ReplicatedEngine } from './database-engine.ts';
+import { DatabaseEngine } from './database-engine.ts';
 import type { EngineHandle, LibraryDatabase } from './database-engine.ts';
 import { LocalEngine } from './local.engine.ts';
 import { openTurso, tursoExecutor } from './turso-client.ts';
@@ -51,7 +51,7 @@ async function schemaStructure(orm: LibraryDatabase): Promise<string> {
  * changes and never opens a network connection.
  */
 @Injectable()
-export class TursoEngine extends ReplicatedEngine {
+export class TursoEngine extends DatabaseEngine {
   private reference?: Promise<string>;
 
   constructor(private readonly local: LocalEngine) {

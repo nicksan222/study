@@ -7,7 +7,7 @@ import { LocalEngine } from './local.engine.ts';
 
 const engine = new LocalEngine();
 
-test('plain SQLite rejects a migrated library with a missing constraint', async () => {
+test('the local engine rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
   const local = await engine.open(path);

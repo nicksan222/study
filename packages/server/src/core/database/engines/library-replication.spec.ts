@@ -83,14 +83,6 @@ test('a failed background exchange is contained and the next request runs', asyn
   expect(library.refreshed).toBe(1);
 });
 
-test('an awaited sync reports its failure to the caller', async () => {
-  const library = remote();
-  const outcome = library.replication.sync();
-
-  void library.settle(new Error('Offline'));
-  await expect(outcome).rejects.toThrow('Offline');
-});
-
 test('nothing starts once replication has stopped', async () => {
   const library = remote();
 

@@ -172,3 +172,43 @@ test('the library replicates on open and after each commit that changed it', asy
     await module.close();
   }
 });
+
+test('a library that fails after opening is closed and its lease released', async () => {
+  let closed = false;
+
+  /** A local library whose every transaction fails. */
+  class Broken extends LocalEngine {
+    override async open(...args: Parameters<LocalEngine['open']>) {
+      const handle = await super.open(...args);
+
+      return {
+        ...handle,
+        orm: Object.assign(Object.create(handle.orm) as typeof handle.orm, {
+          transaction: () => Promise.reject(new Error('Broken'))
+        }),
+        close: async () => {
+          await handle.close();
+          closed = true;
+        }
+      };
+    }
+  }
+
+  const options = DatabaseTestingModule.forRoot();
+  const broken = await Test.createTestingModule({ imports: [options] })
+    .overrideProvider(DatabaseEngine)
+    .useValue(new Broken())
+    .compile();
+
+  await expect(broken.init()).rejects.toThrow('Broken');
+  expect(closed).toBe(true);
+
+  const next = await Test.createTestingModule({ imports: [options] }).compile();
+
+  try {
+    await next.init();
+    expect(await next.get(DatabaseService).read(() => true)).toBe(true);
+  } finally {
+    await next.close();
+  }
+});

@@ -33,15 +33,9 @@ export interface EngineHandle {
 }
 
 /**
- * Where the library is stored and how it replicates. Nest provides one engine under this token;
- * `DatabaseService` is its only consumer, so nothing else knows which engine is in use.
+ * Where the library is stored and how it replicates. Nest provides one engine under this token
+ * and only `DatabaseService` injects it, so nothing else knows which engine is in use.
  */
 export abstract class DatabaseEngine {
   abstract open(path: string): Promise<EngineHandle>;
-}
-
-/** An engine that takes over the library files it recognises as its own. */
-export abstract class ReplicatedEngine extends DatabaseEngine {
-  /** True when this engine must open the file. Reads without writing. */
-  abstract serves(path: string): Promise<boolean>;
 }
