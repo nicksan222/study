@@ -7,6 +7,7 @@
  */
 import { optionalEnvironment } from '@study/env';
 import { $ } from 'bun';
+import type { Config } from 'release-it';
 import release from 'release-it';
 
 import { appendCommandFile, keyValueLines } from '../ci/actions';
@@ -47,10 +48,12 @@ if (import.meta.main) {
 
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const { version } = await release({
+  // release-it reads `config` at runtime, but its published `Config` type omits it.
+  const options: Config & { config: string } = {
     increment,
     config: 'tooling/scripts/release/release-it.json'
-  });
+  };
+  const { version } = await release(options);
 
   if (!version) throw new Error('release-it did not choose a version');
 
