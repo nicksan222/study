@@ -15,8 +15,7 @@ import type {
   TransactionWork
 } from './database.types.ts';
 import { DatabaseEngine } from './engines/database-engine.ts';
-import type { EngineHandle } from './engines/database-engine.ts';
-import { LibraryReplication } from './engines/library-replication.ts';
+import type { Library } from './engines/database-engine.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { inTransaction } from './transaction-scope.ts';
@@ -26,16 +25,13 @@ export type { Transaction, TransactionWork } from './database.types.ts';
 
 /**
  * The one library connection, whichever engine serves it. Operations run one at a time, so a
- * backup, sync or shutdown cannot split a transaction. Every successful transaction that
- * writes advances the revision of each scope it names in the same commit; hints are published
- * only after the outer commit.
- *
- * Replication needs no caller: it is requested once the library opens and after every commit
- * that changed it.
+ * backup or shutdown cannot split a transaction. Every successful transaction that writes
+ * advances the revision of each scope it names in the same commit; hints are published only
+ * after the outer commit.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
-  private opened?: { handle: EngineHandle; lease: DatabaseLease; replication: LibraryReplication };
+  private opened?: { library: Library; lease: DatabaseLease };
   private idle = Promise.resolve();
 
   constructor(
@@ -61,12 +57,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
       this.opened = {
-        handle: await this.engine.open(lease.path),
-        lease,
-        replication: new LibraryReplication(
-          () => this.exclusive((handle) => handle.sync()),
-          () => this.feed.publish(allDependencies)
-        )
+        // Rows the engine brings in from elsewhere make every cached read stale.
+        library: await this.engine.open(lease.path, () => this.feed.publish(allDependencies)),
+        lease
       };
     } catch (error) {
       await lease.release();
@@ -84,22 +77,19 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
       throw error;
     }
-
-    this.opened.replication.request();
   }
 
   async onApplicationShutdown(): Promise<void> {
     if (!this.opened) return;
 
-    const { handle, lease, replication } = this.opened;
+    const { library, lease } = this.opened;
     const idle = this.idle;
 
     this.opened = undefined;
 
     try {
-      await replication.stop();
       await idle;
-      await handle.close();
+      await library.close();
     } finally {
       await lease.release();
     }
@@ -107,7 +97,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
-    return this.exclusive((handle) => handle.copy(path, maximumBytes));
+    return this.exclusive((library) => library.copy(path, maximumBytes));
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
@@ -119,10 +109,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       return { result, changed: changedRevisionScopes(before, after) };
     });
 
-    if (changed.length > 0) {
-      this.feed.publish(changed);
-      this.opened?.replication.request();
-    }
+    if (changed.length > 0) this.feed.publish(changed);
 
     return result;
   }
@@ -160,12 +147,12 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     if (changed) this.feed.publish(allDependencies);
   }
 
-  private exclusive<T>(work: (handle: EngineHandle) => Promise<T>): Promise<T> {
-    const handle = this.opened?.handle;
+  private exclusive<T>(work: (library: Library) => Promise<T>): Promise<T> {
+    const library = this.opened?.library;
 
-    if (!handle) return Promise.reject(new Error('Database connection is unavailable'));
+    if (!library) return Promise.reject(new Error('Database connection is unavailable'));
 
-    const result = this.idle.then(() => work(handle));
+    const result = this.idle.then(() => work(library));
 
     this.idle = result.then(
       () => {},

@@ -4,19 +4,17 @@ import { expect, test } from 'vite-plus/test';
 import { temporaryDirectory } from '../files.ts';
 import { projects } from '../schema.ts';
 import type { DatabaseEngine } from './database-engine.ts';
-import { LocalEngine } from './local.engine.ts';
-import { TursoEngine } from './turso.engine.ts';
-
-const local = new LocalEngine();
+import { SqliteEngine } from './sqlite/sqlite.engine.ts';
+import { TursoEngine } from './turso/turso.engine.ts';
 
 const engines: [string, DatabaseEngine][] = [
-  ['local', local],
-  ['turso', new TursoEngine(local)]
+  ['sqlite', new SqliteEngine()],
+  ['turso', new TursoEngine()]
 ];
 
 test.for(engines)('the %s engine serves the library the same way', async ([, engine]) => {
   await using dir = await temporaryDirectory('study-engine-');
-  const library = await engine.open(dir.path + '/library.db');
+  const library = await engine.open(dir.path + '/library.db', () => {});
 
   try {
     const row = await library.orm.transaction(async (tx) =>
@@ -39,10 +37,16 @@ test.for(engines)('the %s engine serves the library the same way', async ([, eng
     expect(await library.orm.get(sql`SELECT name FROM projects WHERE name = ${'None'}`)).toBe(
       undefined
     );
-    expect(
-      await library.orm.get(sql`SELECT x'0102' AS bytes, ${true} AS flag, ${2n ** 60n} AS big`)
-    ).toEqual({ bytes: new Uint8Array([1, 2]), flag: 1n, big: 2n ** 60n });
-    expect(await library.sync()).toEqual({ pulled: false });
+    const raw = await library.orm.get<{ bytes: Uint8Array; flag: bigint; big: bigint }>(
+      sql`SELECT x'0102' AS bytes, ${true} AS flag, ${2n ** 60n} AS big`
+    );
+
+    // Unmapped blobs are bytes on every engine; Turso's are the Node subclass of them.
+    expect({ ...raw, bytes: Array.from(raw?.bytes ?? []) }).toEqual({
+      bytes: [1, 2],
+      flag: 1n,
+      big: 2n ** 60n
+    });
   } finally {
     await library.close();
   }

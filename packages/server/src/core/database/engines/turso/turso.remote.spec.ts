@@ -6,9 +6,8 @@
 
 import { inject, test } from 'vite-plus/test';
 
-import { temporaryDirectory } from '../files.ts';
-import { projects, syncBinding } from '../schema.ts';
-import { LocalEngine } from './local.engine.ts';
+import { temporaryDirectory } from '../../files.ts';
+import { projects, syncBinding } from '../../schema.ts';
 import { tursoDatabase } from './turso-database.fixture.ts';
 import { TursoEngine } from './turso.engine.ts';
 
@@ -39,40 +38,29 @@ test('a Turso database lives exactly as long as the test holds it', async ({ exp
 test('two replicas of one library exchange rows through Turso', async ({ expect }) => {
   await using remote = await tursoDatabase(token);
   await using dir = await temporaryDirectory('study-remote-');
-  const engine = new TursoEngine(new LocalEngine());
-  const replica = async (name: string) => {
-    const handle = await engine.open(`${dir.path}/${name}.db`);
+  const engine = new TursoEngine();
+  const binding = {
+    id: 1,
+    provider: 'turso',
+    url: remote.url,
+    token: remote.authToken,
+    database_name: remote.name
+  } as const;
+  const first = await engine.open(`${dir.path}/first.db`, () => {});
 
-    await handle.orm
-      .insert(syncBinding)
-      .values({
-        id: 1,
-        provider: 'turso',
-        url: remote.url,
-        token: remote.authToken,
-        database_name: remote.name
-      })
-      .run();
+  await first.orm.transaction(async (tx) => {
+    await tx.insert(syncBinding).values(binding).run();
+    await tx.insert(projects).values({ name: 'Shared', created_at: 1n, updated_at: 1n }).run();
+  });
+  // Closing waits for the sync that followed the transaction.
+  await first.close();
 
-    return handle;
-  };
-
-  const first = await replica('first');
-
-  try {
-    await first.orm
-      .insert(projects)
-      .values({ name: 'Shared', created_at: 1n, updated_at: 1n })
-      .run();
-    await first.sync();
-  } finally {
-    await first.close();
-  }
-
-  const second = await replica('second');
+  const pulled = Promise.withResolvers<void>();
+  const second = await engine.open(`${dir.path}/second.db`, pulled.resolve);
 
   try {
-    expect(await second.sync()).toEqual({ pulled: true });
+    await second.orm.transaction((tx) => tx.insert(syncBinding).values(binding).run());
+    await pulled.promise;
     expect(await second.orm.select({ name: projects.name }).from(projects).all()).toEqual([
       { name: 'Shared' }
     ]);

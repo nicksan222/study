@@ -3,8 +3,8 @@ import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateAsync, migrateSync } from 'drizzle-orm/sqlite-core';
 import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
-import type { SqliteProxyExecutors } from 'drizzle-orm/sqlite-proxy';
 
+import type { LibraryDatabase } from './engines/database-engine.ts';
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
@@ -32,8 +32,8 @@ function schemaSqlText(value: string): string {
   );
 }
 
-/** One codec set for both engines; `ids` fills generated identities in inserts. */
-function libraryCodecs(ids: ReplicaIds) {
+/** One codec set for every engine; `ids` fills generated identities in inserts. */
+export function libraryCodecs(ids: ReplicaIds) {
   return {
     ...bunSQLiteCodecs,
     integer: {
@@ -96,23 +96,8 @@ export class Db {
     return preparePrivateFile(path, initialLibrary);
   }
 
-  /**
-   * The async Drizzle interface over any engine's executor, with the library's codecs and
-   * generated identities. Every engine serves its connection through this.
-   */
-  static serve(executor: SqliteProxyExecutors<{ changes: number }>, ids = ReplicaIds.standalone()) {
-    const orm = asyncDrizzle(executor, {
-      relations: databaseRelations,
-      codecs: libraryCodecs(ids)
-    });
-
-    observeIdentityInserts(orm._.session.dialect, ids);
-
-    return { orm, ids };
-  }
-
   /** Apply this build's migrations through an engine's own connection. */
-  static async migrate(orm: ReturnType<typeof Db.serve>['orm']): Promise<void> {
+  static async migrate(orm: LibraryDatabase): Promise<void> {
     await migrateAsync(migrations, orm);
   }
 
@@ -121,7 +106,12 @@ export class Db {
     try {
       await check();
 
-      const { orm } = Db.serve(new LocalSqliteProxy(db.sqlite), db.ids);
+      const orm: LibraryDatabase = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
+        relations: databaseRelations,
+        codecs: db.codecs
+      });
+
+      observeIdentityInserts(orm._.session.dialect, db.ids);
 
       return { orm, close: async () => db.close() };
     } catch (error) {

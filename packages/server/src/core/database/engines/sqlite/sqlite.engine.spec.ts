@@ -1,13 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { temporaryDirectory } from '../files.ts';
-import { projects } from '../schema.ts';
-import { LocalEngine } from './local.engine.ts';
+import { temporaryDirectory } from '../../files.ts';
+import { projects } from '../../schema.ts';
+import { SqliteEngine } from '../sqlite/sqlite.engine.ts';
 
-const engine = new LocalEngine();
+const engine = new SqliteEngine();
 
-test('the local engine rejects a migrated library with a missing constraint', async () => {
+test('the SQLite engine rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
   const local = await engine.open(path);
@@ -21,7 +21,7 @@ test('the local engine rejects a migrated library with a missing constraint', as
   await expect(engine.open(path)).rejects.toThrow('Unsupported snapshot schema');
 });
 
-test('a copy is a library the local engine opens on its own, within the size bound', async () => {
+test('a copy is a library the SQLite engine opens on its own, within the size bound', async () => {
   await using dir = await temporaryDirectory('study-copy-');
   const local = await engine.open(dir.path + '/library.db');
   const target = dir.path + '/copy.sqlite';

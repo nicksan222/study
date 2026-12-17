@@ -8,7 +8,7 @@ import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { DatabaseEngine } from './engines/database-engine.ts';
-import { LocalEngine } from './engines/local.engine.ts';
+import { SqliteEngine } from './engines/sqlite/sqlite.engine.ts';
 import { projects } from './schema.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
@@ -134,11 +134,15 @@ test('unfinished savepoints roll back before the next reader enters', async () =
   }
 });
 
-test('the library replicates on open and after each commit that changed it', async () => {
-  /** A local library whose every exchange reports rows pulled from a remote. */
-  class Replicated extends LocalEngine {
-    override async open(...args: Parameters<LocalEngine['open']>) {
-      return { ...(await super.open(...args)), sync: async () => ({ pulled: true }) };
+test('rows the engine brought in make every cached read stale', async () => {
+  let changed = () => {};
+
+  /** A local library that hands over the engine's signal for rows changed from elsewhere. */
+  class Fed extends DatabaseEngine {
+    open(path: string, signal: () => void) {
+      changed = signal;
+
+      return new SqliteEngine().open(path);
     }
   }
 
@@ -146,28 +150,17 @@ test('the library replicates on open and after each commit that changed it', asy
     imports: [DatabaseTestingModule.forRoot()]
   })
     .overrideProvider(DatabaseEngine)
-    .useValue(new Replicated())
+    .useValue(new Fed())
     .compile();
   const observed: ChangeHint[] = [];
 
   module.get(ChangeFeedService).subscribe((change) => observed.push(change));
   await module.init();
-  const database = module.get(DatabaseService);
-  // An exchange holds the connection, so it has finished once a later read returns.
-  const settled = () => database.read(() => true);
 
   try {
-    await settled();
+    expect(observed).toEqual([]);
+    changed();
     expect(observed).toEqual([allDependencies]);
-
-    await settled();
-    expect(observed).toEqual([allDependencies]);
-
-    await database.transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Local', created_at: 1n, updated_at: 1n }).run()
-    );
-    await settled();
-    expect(observed).toEqual([allDependencies, ['projects'], allDependencies]);
   } finally {
     await module.close();
   }
@@ -177,8 +170,8 @@ test('a library that fails after opening is closed and its lease released', asyn
   let closed = false;
 
   /** A local library whose every transaction fails. */
-  class Broken extends LocalEngine {
-    override async open(...args: Parameters<LocalEngine['open']>) {
+  class Broken extends SqliteEngine {
+    override async open(...args: Parameters<SqliteEngine['open']>) {
       const handle = await super.open(...args);
 
       return {

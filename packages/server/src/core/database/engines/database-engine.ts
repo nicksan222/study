@@ -9,33 +9,28 @@ export type LibraryDatabase = SQLiteAsyncDatabase<
   typeof databaseRelations
 >;
 
-/** What one exchange with the library's remote brought in. */
-export interface SyncResult {
-  /** True when the exchange changed local rows, so cached reads are stale. */
-  readonly pulled: boolean;
-}
-
-/** An open library. Callers use every engine's handle the same way. */
-export interface EngineHandle {
+/** An open library. Callers use every engine's library the same way. */
+export interface Library {
   readonly orm: LibraryDatabase;
-  /**
-   * Exchange committed changes with the library's remote. An engine without a remote answers
-   * that nothing was pulled. The caller keeps transactions out while this runs.
-   */
-  sync(): Promise<SyncResult>;
   /**
    * Write a compact copy of the committed library that the local engine can open on its own.
    * Rejects with a `RangeError` past `maximumBytes`, and as unsupported when the engine cannot
    * produce such a file.
    */
   copy(path: string, maximumBytes: number): Promise<void>;
+  /** Resolves once the engine has finished what it still owed the library, such as a sync. */
   close(): Promise<void>;
 }
 
 /**
- * Where the library is stored and how it replicates. Nest provides one engine under this token
+ * Where the library is stored and how it replicates. An engine wraps one database library and
+ * owns everything about it, replication included. Nest provides one engine under this token
  * and only `DatabaseService` injects it, so nothing else knows which engine is in use.
  */
 export abstract class DatabaseEngine {
-  abstract open(path: string): Promise<EngineHandle>;
+  /**
+   * @param changed Called when the engine itself changed the library's rows, so cached reads
+   *   are stale. Changes made through `orm` are the caller's own and are not reported.
+   */
+  abstract open(path: string, changed: () => void): Promise<Library>;
 }
