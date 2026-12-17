@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { pageVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
-import { contentInputSchema } from '../../api/inputs.ts';
+import { pageVersionIdSchema, projectIdSchema } from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
+
 import { keySchema, pageTitleSchema } from '../entities/page.entity.ts';
 import { TransformPageValidation } from './transform-page.validation.ts';
 

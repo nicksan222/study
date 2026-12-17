@@ -1,4 +1,4 @@
-import type { note_reply_requests, note_run_contexts, workflowEvents } from '#core/database/index';
+import type { note_reply_requests, note_run_contexts, workflowEvents } from '#schema';
 
 import type { NoteSummaries } from '../entities/note-summary.entity.ts';
 import type { NoteWorkKind } from '../entities/note-work.entity.ts';

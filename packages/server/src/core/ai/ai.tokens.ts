@@ -1,9 +1,4 @@
-import type { AgentRuleKey } from '../../settings/entities/agent-rules.entity.ts';
-import type { Language } from '../../settings/entities/app-settings.entity.ts';
-import type {
-  InferenceKeyProvider,
-  ModelTier
-} from '../../settings/entities/llm-settings.entity.ts';
+import type { AgentRuleKey, Language, InferenceKeyProvider, ModelTier } from '#settings/api';
 
 /** A signed-in ChatGPT account whose plan pays for model work. */
 export interface ChatGptAccount {

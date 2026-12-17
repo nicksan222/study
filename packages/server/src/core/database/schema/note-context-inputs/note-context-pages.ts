@@ -1,4 +1,5 @@
-import type { PageVersionId } from '../../../../api/ids.ts';
+import type { PageVersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
 import { page_versions } from '../pages/page-versions.ts';

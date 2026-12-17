@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { StudyError } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import type { PreviewIntegrationInput } from './dto/integration-inputs.dto.ts';
 import type { IntegrationProvider } from './entities/integration-provider.entity.ts';
 import * as featureErrors from './errors.ts';

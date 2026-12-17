@@ -1,12 +1,8 @@
 import { z } from 'zod';
 
-import type { contentCountInputSchema } from '../../api/content-count.ts';
-import {
-  materialIdSchema,
-  materialVersionIdSchema,
-  noteIdSchema,
-  projectIdSchema
-} from '../../api/ids.ts';
+import type { contentCountInputSchema } from '#api/content-count';
+import { materialIdSchema, materialVersionIdSchema, noteIdSchema, projectIdSchema } from '#api/ids';
+
 import { citationMarkerSchema } from '../entities/material-citation.entity.ts';
 
 const limit = z.int().min(1).max(100).default(30);

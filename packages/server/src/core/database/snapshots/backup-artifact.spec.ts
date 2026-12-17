@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { backupManifestSchema, backupScopeSchema } from '../../system/entities/backup.entity.ts';
+import { backupManifestSchema, backupScopeSchema } from '#system/api';
+
 import { decodeArtifact, digest, encodeArtifact } from './backup-artifact.ts';
 
 test('decodes an offset view and rejects a changed payload even when its length matches', () => {

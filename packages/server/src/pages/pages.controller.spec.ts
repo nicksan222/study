@@ -7,14 +7,14 @@ import type { TestApp } from '@study/server/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { page_citations } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import type { PageVersionId } from '#api/ids';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { NotesService } from '#notes';
+import { ProjectsService } from '#projects';
+import { page_citations } from '#schema';
 import { expectRejectedBackup } from '#test/backup-assertions';
 
-import type { PageVersionId } from '../api/ids.ts';
-import { NotesService } from '../notes/notes.service.ts';
-import { ProjectsService } from '../projects/projects.service.ts';
 import { pageTransformPrompt } from './decoders/page-transform-prompt.decoder.ts';
 import type { TransformSnapshot } from './entities/page-transform.entity.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService } from './pages.service.ts';

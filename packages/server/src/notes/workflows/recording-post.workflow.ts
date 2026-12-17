@@ -1,15 +1,15 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { jsonSafe } from '#core/workflows/schema-json.service';
+import { messageIdSchema, sourceIdSchema } from '#api/ids';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { jsonSafe } from '#core/workflows';
+import { RecordingsService } from '#recordings';
+import { SourcesService } from '#sources';
 
-import { messageIdSchema, sourceIdSchema } from '../../api/ids.ts';
-import { NotesService } from '../../notes/notes.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import * as featureErrors from '../errors.ts';
-import { RecordingsService } from '../recordings.service.ts';
+import { NotesService } from '../notes.service.ts';
 
 /**
  * Publishes a posted recording: imports its WAV as a source, attaches it to the note as a

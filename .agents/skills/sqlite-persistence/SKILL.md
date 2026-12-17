@@ -8,7 +8,8 @@ description: Use when working on schema, queries, migrations or data integrity i
 - Start in `packages/server/src/core/database` for the connection, migration and transaction
   APIs. Drizzle owns the schema, including the outbox, dependency revisions and
   durable workflow tables.
-- Put feature queries in private repositories. Feature services coordinate writes through
+- Put feature queries in private repositories. They import tables from `#schema` and the
+  database APIs from `#core/database`. Feature services coordinate writes through
   `DatabaseService` transactions. Await every query and nested savepoint, and keep network
   I/O outside transactions.
 - Bind every parameter. Commit domain writes, dependency revisions and durable outbox

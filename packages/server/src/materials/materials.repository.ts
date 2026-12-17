@@ -3,9 +3,9 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { executionEventCorrelationId, executionEventId } from '#core/database/execution-event-sql';
-import { workflow_instances } from '#core/database/index';
+import { executionEventCorrelationId, executionEventId } from '#core/database';
+import type { Transaction } from '#core/database';
+import { workflow_instances } from '#schema';
 
 import type { CorrelatedRun } from './materials.repository.types.ts';
 

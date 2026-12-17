@@ -1,4 +1,5 @@
-import type { QuizAttemptId, QuizChoiceId, QuizQuestionId } from '../../../../api/ids.ts';
+import type { QuizAttemptId, QuizChoiceId, QuizQuestionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, integer, primaryKey, sql, uniqueIndex } from '../shared.ts';
 import { material_quiz_attempt_questions } from './material-quiz-attempt-questions.ts';

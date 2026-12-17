@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialIdSchema } from '../../api/ids.ts';
+import { materialIdSchema } from '#api/ids';
+
 import { learningTimeSchema } from './learning.entity.ts';
 
 /** What a subject's overview says about studying it: cards due today, recency and a retry. */

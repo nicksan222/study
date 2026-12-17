@@ -8,8 +8,9 @@ import {
   quizChoiceIdSchema,
   quizOrderingItemIdSchema,
   quizQuestionIdSchema
-} from '../../api/ids.ts';
-import { contentInputSchema } from '../../api/inputs.ts';
+} from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
+
 import { matchingPairsSchema } from './matching-pair.entity.ts';
 
 export const materialKindSchema = z.enum(['quiz', 'flashcards']);

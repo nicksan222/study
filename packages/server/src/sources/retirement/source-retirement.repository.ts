@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import {
-  executionEventCorrelationId,
-  executionEventType
-} from '#core/database/execution-event-sql';
+import type { ContentSnapshotId, SourceId } from '#api/ids';
+import { executionEventCorrelationId, executionEventType, filterAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { jsonDigest } from '#core/workflows';
 import {
   content_snapshots,
   document_assets,
@@ -15,11 +14,8 @@ import {
   source_snapshots,
   sources,
   workflowEvents
-} from '#core/database/index';
-import { filterAsync } from '#core/database/sequential';
-import { jsonDigest } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import type { ContentSnapshotId, SourceId } from '../../api/ids.ts';
 import type { SourceHistoryInput } from '../dto/retire-source-history.dto.ts';
 import type { SourceHistoryPreview } from '../entities/source-history.entity.ts';
 import type { SourceDeletionPreview } from '../entities/source.entity.ts';

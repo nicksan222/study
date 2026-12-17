@@ -2,7 +2,7 @@ import { applyDecorators, Controller } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import type { AnySchema, InferSchemaInput, InferSchemaOutput } from '@orpc/contract';
 
-import type { Contract as StudyContract } from '../../api/contract.ts';
+import type { Contract as StudyContract } from '#api/contract';
 
 export const contractFeature = DiscoveryService.createDecorator<keyof StudyContract>();
 

@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { messages, note_recording_posts, notes, sources } from '#core/database/index';
+import type { MessageId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { messages, note_recording_posts, notes, sources } from '#schema';
 
-import type { MessageId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 

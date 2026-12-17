@@ -3,10 +3,9 @@ import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import type { z } from 'zod';
 
 import { AgentRunner } from '#core/ai';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { jsonSafe } from '#core/workflows/schema-json.service';
-import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { jsonSafe, exhausted, outcome, settled } from '#core/workflows';
 
 import { LearningService } from '../../learning.service.ts';
 import { LearningGradeAgent } from '../agents/learning-grade.agent.ts';

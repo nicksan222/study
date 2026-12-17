@@ -1,5 +1,5 @@
-import { contentInputKey } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
+import { contentInputKey } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
 
 /** Fields a generation request rule reads. */
 type GenerationRequest = {

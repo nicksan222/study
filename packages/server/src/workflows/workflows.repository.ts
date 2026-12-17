@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { executionEventCorrelationId, executionEventId } from '#core/database/execution-event-sql';
-import { executionOrder, executionsBefore } from '#core/database/execution-pagination';
-import { workflow_instances } from '#core/database/index';
-import { executionStatus } from '#core/workflows/workflow-engine.module';
+import { errorKindSchema } from '#api/errors';
+import {
+  executionEventCorrelationId,
+  executionEventId,
+  executionOrder,
+  executionsBefore
+} from '#core/database';
+import type { Transaction } from '#core/database';
+import { executionStatus } from '#core/workflows';
+import { workflow_instances } from '#schema';
 
-import { errorKindSchema } from '../api/errors.ts';
 import type { ExecutionsInput } from './dto/execution-page.dto.ts';
 import { configurationWaitReasonSchema } from './entities/configuration-wait.entity.ts';
 import { executionIdSchema, executionSchema } from './entities/execution.entity.ts';

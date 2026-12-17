@@ -1,4 +1,4 @@
-import type { workflow_instances } from '#core/database/index';
+import type { workflow_instances } from '#schema';
 
 type InstanceRow = typeof workflow_instances.$inferSelect;
 

@@ -1,5 +1,6 @@
-import type { ContentSnapshotId, SourceId, PageVersionId } from '../../api/ids.ts';
-import type { ContentInput } from '../../api/inputs.ts';
+import type { ContentSnapshotId, SourceId, PageVersionId } from '#api/ids';
+import type { ContentInput } from '#api/inputs';
+
 import { page_versions } from './schema/pages/page-versions.ts';
 import { check, foreignKey, integer, primaryKey, sql, text } from './schema/shared.ts';
 import type { AnySQLiteColumn } from './schema/shared.ts';

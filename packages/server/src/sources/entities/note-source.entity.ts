@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, noteIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { contentSnapshotIdSchema, noteIdSchema, sourceIdSchema } from '#api/ids';
+
 import { sourceKindSchema } from '../support/sniff.shared.ts';
 
 const sourceLinkSchema = z.object({ noteId: noteIdSchema, sourceId: sourceIdSchema });

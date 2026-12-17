@@ -1,10 +1,10 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 
-import * as s from '#core/database/index';
-import { filterAsync } from '#core/database/sequential';
-import { jsonDigest } from '#core/workflows/schema-json.service';
+import type { PageId, PageVersionId } from '#api/ids';
+import { filterAsync } from '#core/database';
+import { jsonDigest } from '#core/workflows';
+import * as s from '#schema';
 
-import type { PageId, PageVersionId } from '../../api/ids.ts';
 import { invalid, pageReads } from '../content/page-content.repository.ts';
 import type { StoreContext } from '../content/page-content.repository.types.ts';
 

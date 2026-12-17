@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { exportFormatSchema } from '../../api/exports.ts';
-import { conversionStrategyIdSchema } from '../../sources/entities/conversion-strategy.entity.ts';
+import { exportFormatSchema } from '#api/exports';
+import { conversionStrategyIdSchema } from '#sources/api';
 
 export const workspacePreferencesSchema = z.object({
   autosaveIntervalSeconds: z.int().min(1).max(30),

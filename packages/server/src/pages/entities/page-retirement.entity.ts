@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { pageIdSchema, pageVersionIdSchema } from '../../api/ids.ts';
+import { pageIdSchema, pageVersionIdSchema } from '#api/ids';
 
 export const retirementPreviewSchema = z.object({
   pageId: pageIdSchema,

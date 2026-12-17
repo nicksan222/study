@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { noteIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, projectIdSchema } from '#api/ids';
+
 import { projectIconSchema } from '../entities/project.entity.ts';
 import { ProjectInputsValidation } from './project-inputs.validation.ts';
 

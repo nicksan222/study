@@ -1,12 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import type { WorkflowEventType } from '../../api/events.ts';
-import type { Transaction } from '../database/database.service.ts';
-import {
-  executionEventCorrelationId,
-  executionEventType
-} from '../database/execution-event-sql.ts';
+import type { WorkflowEventType } from '#api/events';
+import { executionEventCorrelationId, executionEventType } from '#core/database';
+import type { Transaction } from '#core/database';
 import {
   workflowEvents,
   workflow_agent_runs,
@@ -14,7 +11,8 @@ import {
   workflow_journal,
   workflow_retired_correlations,
   workflow_retired_executions
-} from '../database/index.ts';
+} from '#schema';
+
 import { readRecord, workflowJournalEntrySchema } from './workflow-records.ts';
 import type { StepState } from './workflow-retirement.repository.types.ts';
 

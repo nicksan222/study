@@ -1,4 +1,5 @@
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import * as featureErrors from '../errors.ts';
 import { WebLink } from '../support/web-link.ts';
 import { orStudyError } from './common.decoder.ts';

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { cancelInstallInputSchema } from './dto/cancel-install.dto.ts';
 import { dictationInputSchema } from './dto/transcribe.dto.ts';
 import { transcriptionSchema } from './entities/transcription.entity.ts';

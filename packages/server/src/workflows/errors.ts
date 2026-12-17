@@ -1,4 +1,4 @@
-import { StudyError } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 export function invalidInput() {
   return new StudyError('invalid_input', 'Workflow execution is not cancellable');

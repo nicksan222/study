@@ -8,9 +8,9 @@ import {
   recordingIdSchema,
   sourceIdSchema,
   versionIdSchema
-} from '../../api/ids.ts';
-import { anchorSchema, blockIdSchema } from '../../sources/entities/document.entity.ts';
-import { sourceKindSchema } from '../../sources/support/sniff.shared.ts';
+} from '#api/ids';
+import { anchorSchema, blockIdSchema, sourceKindSchema } from '#sources/api';
+
 import { messageRoleSchema, selectionReferenceSchema } from './note-context.entity.ts';
 import { messageFormatSchema } from './note-mode.entity.ts';
 

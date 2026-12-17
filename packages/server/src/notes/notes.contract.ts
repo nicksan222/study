@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { noteStudyInputSchema } from '../api/inputs.ts';
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { noteStudyInputSchema } from '#api/inputs';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { assistantChatsInputSchema, assistantChatsSchema } from './dto/assistant-chats.dto.ts';
 import {
   assistantAskInputSchema,

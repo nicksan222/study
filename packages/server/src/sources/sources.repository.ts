@@ -2,14 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { CryptoHasher } from 'bun';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '#api/ids';
+import { pageById } from '#core/database';
+import type { Transaction } from '#core/database';
 import {
   blocks,
   content_snapshots,
   note_deletions,
   note_sources,
   notes,
-  pageById,
   project_notes,
   project_sources,
   projects,
@@ -20,9 +21,8 @@ import {
   source_snapshots,
   sources,
   workflowEvents
-} from '#core/database/index';
+} from '#schema';
 
-import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '../api/ids.ts';
 import type {
   ExactExtractionInput,
   ExtractionHistoryInput,

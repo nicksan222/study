@@ -1,4 +1,5 @@
-import type { MaterialVersionId, ProjectId } from '../../../../api/ids.ts';
+import type { MaterialVersionId, ProjectId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { page_versions } from '../pages/page-versions.ts';
 import { project_pages } from '../pages/project-pages.ts';

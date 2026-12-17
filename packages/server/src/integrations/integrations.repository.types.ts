@@ -1,4 +1,5 @@
-import type { NoteId, PageId, SourceId } from '../api/ids.ts';
+import type { NoteId, PageId, SourceId } from '#api/ids';
+
 import type {
   IntegrationImport,
   IntegrationImportId

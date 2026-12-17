@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { materialVersionIdSchema, projectIdSchema, quizAttemptIdSchema } from '../../api/ids.ts';
-import { contentInputSchema } from '../../api/inputs.ts';
+import { errorKindSchema } from '#api/errors';
+import { materialVersionIdSchema, projectIdSchema, quizAttemptIdSchema } from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
 
 export const practiceSlotSchema = z.object({
   slotId: z.uuid(),

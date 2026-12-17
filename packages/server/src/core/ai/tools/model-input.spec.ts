@@ -1,7 +1,8 @@
 import { expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { pageIdSchema } from '../../../api/ids.ts';
+import { pageIdSchema } from '#api/ids';
+
 import { modelInput } from './model-input.ts';
 
 test('round-trips an exact note tool identifier through its model transport schema', () => {

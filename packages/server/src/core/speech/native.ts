@@ -2,7 +2,7 @@
 import { dlopen, FFIType, ptr } from 'bun:ffi';
 import type { Pointer } from 'bun:ffi';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 const { ptr: pointer, i32, u64, void: nothing, cstring } = FFIType;
 

@@ -1,9 +1,9 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { exhausted, outcome, settled } from '#core/workflows';
 
 import { LearningService } from '../../learning.service.ts';
 

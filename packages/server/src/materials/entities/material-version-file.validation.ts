@@ -1,4 +1,4 @@
-import { MAX_EXPORT_BYTES } from '../../api/exports.ts';
+import { MAX_EXPORT_BYTES } from '#api/exports';
 
 /** Rules for exported material version files. */
 export class MaterialVersionFileValidation {

@@ -1,15 +1,19 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { AgentProgressService } from '#core/workflows/agent-progress.service';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
-import { WorkflowConfigurationService } from '#core/workflows/workflow-configuration.service';
-import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import { StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import {
+  AgentProgressService,
+  parseStored,
+  stringify,
+  WorkflowConfigurationService,
+  exhausted,
+  outcome
+} from '#core/workflows';
 
-import { StudyError } from '../../../api/errors.ts';
-import type { ErrorKind } from '../../../api/errors.ts';
 import { publishReplyInputSchema } from '../../dto/reply-inputs.dto.ts';
 import type { ReplySnapshotInput } from '../../dto/reply-inputs.dto.ts';
 import { NoteMode } from '../../entities/note-mode.entity.ts';

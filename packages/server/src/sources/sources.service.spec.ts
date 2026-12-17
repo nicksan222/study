@@ -1,12 +1,12 @@
 import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { sourceIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { NotesService } from '#notes';
+import { ProjectsService } from '#projects';
 
 import { settleSourceIngestion, sourceEventCount } from '../../test/testing/source-workflows.ts';
-import { sourceIdSchema } from '../api/ids.ts';
-import { NotesService } from '../notes/notes.service.ts';
-import { ProjectsService } from '../projects/projects.service.ts';
 import { SourcesService } from './sources.service.ts';
 
 const bytes = (value: string) => new TextEncoder().encode(value);

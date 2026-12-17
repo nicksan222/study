@@ -1,6 +1,6 @@
-import type { note_run_contexts } from '#core/database/index';
+import type { MessageId, PageId, PartId, SourceId } from '#api/ids';
+import type { note_run_contexts } from '#schema';
 
-import type { MessageId, PageId, PartId, SourceId } from '../../api/ids.ts';
 import type { NoteContextIntent, ResolvedSelection } from '../entities/note-context.entity.ts';
 
 export type ContextRow = typeof note_run_contexts.$inferSelect;

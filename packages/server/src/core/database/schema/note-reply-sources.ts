@@ -1,4 +1,5 @@
-import type { ContentSnapshotId, PartId, SourceId } from '../../../api/ids.ts';
+import type { ContentSnapshotId, PartId, SourceId } from '#api/ids';
+
 import { defineSeeder } from '../seeder.ts';
 import { note_reply_requests } from './notes/note-reply-requests.ts';
 import { check, defineTable, foreignKey, index, integer, primaryKey, sql, text } from './shared.ts';

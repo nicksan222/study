@@ -1,5 +1,5 @@
 /** Rules for canonical documents of anchored blocks. */
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
 
 const externalProtocols = ['http:', 'https:', 'mailto:'];
 

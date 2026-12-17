@@ -4,15 +4,14 @@ import { defaultWorkspacePreferences } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { messages, workflowEvents } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxModule } from '#core/outbox/outbox.module';
+import { versionIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher, OutboxModule } from '#core/outbox';
+import { messages, workflowEvents } from '#schema';
+import { SettingsService } from '#settings';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { savedSection } from '../../../test/testing/saved-section.ts';
-import { versionIdSchema } from '../../api/ids.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import { NoteQuestionsService } from './note-questions.service.ts';
 

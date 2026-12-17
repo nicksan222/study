@@ -1,7 +1,7 @@
 import type { PageTransformContext, StudyNotesRequest } from '@study/server/api';
 
-import type { WorkflowEvent } from '../../api/events.ts';
-import type { ContentInput } from '../../api/inputs.ts';
+import type { WorkflowEvent } from '#api/events';
+import type { ContentInput } from '#api/inputs';
 
 export type NoteStudyEvidence = Extract<ContentInput, { kind: 'note' }>;
 

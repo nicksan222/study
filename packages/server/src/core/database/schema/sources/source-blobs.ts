@@ -1,4 +1,5 @@
-import type { SourceId } from '../../../../api/ids.ts';
+import type { SourceId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { bytes, defineTable, integer } from '../shared.ts';
 import type { AnySQLiteColumn } from '../shared.ts';

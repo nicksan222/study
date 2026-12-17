@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import type { contentCountInputSchema } from '../../api/content-count.ts';
-import { noteIdSchema, pageIdSchema, pageVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
+import type { contentCountInputSchema } from '#api/content-count';
+import { noteIdSchema, pageIdSchema, pageVersionIdSchema, projectIdSchema } from '#api/ids';
 
 const limit = z.int().min(1).max(100).default(30);
 

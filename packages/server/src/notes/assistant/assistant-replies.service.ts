@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
+import type { NoteId } from '#api/ids';
 import { AgentRunner } from '#core/ai';
 
-import type { NoteId } from '../../api/ids.ts';
 import type { AssistantCompactionPlan, AssistantMemory } from '../entities/assistant.entity.ts';
 import { NoteMode } from '../entities/note-mode.entity.ts';
 import type { ReplySnapshot } from '../entities/reply.entity.ts';

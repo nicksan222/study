@@ -3,9 +3,8 @@ import type { TestApp } from '@study/server/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
+import { sourceIdSchema } from '#api/ids';
 import { expectRejectedBackup } from '#test/backup-assertions';
-
-import { sourceIdSchema } from '../api/ids.ts';
 
 let app: TestApp;
 

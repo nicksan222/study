@@ -1,7 +1,8 @@
 import type { LanguageModel } from 'ai';
 
-import type { ModelTier } from '../../../../settings/entities/llm-settings.entity.ts';
-import type { Fetch } from '../../../http/http-fetch.service.ts';
+import type { Fetch } from '#core/http';
+import type { ModelTier } from '#settings/api';
+
 import type { AiPreferences } from '../../ai.tokens.ts';
 import type { ModelPolicyService } from '../../model-policy.service.ts';
 import { defaultChatGptModels } from '../../model-policy.ts';

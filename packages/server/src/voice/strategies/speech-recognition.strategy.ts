@@ -1,5 +1,4 @@
-import type { SpeechInput } from '#core/speech/speech.service';
-import type { VoiceModelsService } from '#core/speech/voice-models.service';
+import type { SpeechInput, VoiceModelsService } from '#core/speech';
 
 import type { VoiceModel } from '../entities/voice-status.entity.ts';
 import * as featureErrors from '../errors.ts';

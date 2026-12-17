@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { noteIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { errorKindSchema } from '#api/errors';
+import { noteIdSchema, projectIdSchema } from '#api/ids';
+
 import { integrationWarningSchema } from './integration-plan.entity.ts';
 import { integrationProviderIdSchema } from './integration-provider.entity.ts';
 

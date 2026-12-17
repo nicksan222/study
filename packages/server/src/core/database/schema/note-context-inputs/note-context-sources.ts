@@ -1,4 +1,5 @@
-import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
+import type { ContentSnapshotId, SourceId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
 import { defineTable, foreignKey, integer, primaryKey, text } from '../shared.ts';

@@ -4,8 +4,9 @@ import { DiscoveryService } from '@nestjs/core';
 import { NonRetryableStepError, StepFailedError, WorkflowFailedError } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowStepContext, WorkflowStepOptions } from '@nestjs/workflows';
 
-import { errorKindSchema, isRetryable, StudyError } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
+import { errorKindSchema, isRetryable, StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+
 import type { Runner } from './workflow-failures.service.types.ts';
 
 /** Set by `@Workflow()` on every workflow class. */

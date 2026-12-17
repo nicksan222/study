@@ -1,8 +1,8 @@
 import type { MaterialContentInput } from '@study/server/api';
 import { assert, expect, test } from 'vite-plus/test';
 
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
 
 import { openLearningApp } from '../../../test/testing/learning-service.ts';
 

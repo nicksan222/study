@@ -4,15 +4,15 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
+import type { MaterialVersionId } from '#api/ids';
+import { contentInputKey, contentInputSchema } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
+import { contentInputColumns } from '#core/database';
+import type { Transaction } from '#core/database';
+import { stringify } from '#core/workflows';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
-import { contentInputColumns } from '#core/database/exact-content-input';
-import * as s from '#core/database/index';
-import { stringify } from '#core/workflows/schema-json.service';
+import * as s from '#schema';
 
-import type { MaterialVersionId } from '../../api/ids.ts';
-import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
 import { materialCitationSchema } from '../entities/material-citation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { MaterialInputOwner } from './material-exact-inputs.repository.types.ts';

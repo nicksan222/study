@@ -3,8 +3,9 @@ import { sql, eq, getTableName, is } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
+import { Db } from '#core/database';
+
 import migrations from '../../src/core/database/generated/migrations.json' with { type: 'json' };
-import { Db } from '../../src/core/database/index.ts';
 import * as schema from '../../src/core/database/schema.ts';
 import { spawnScopedProcess } from '../testing/support/process.ts';
 import { test } from './database.fixture.ts';

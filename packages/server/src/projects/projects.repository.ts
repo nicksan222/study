@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, lt } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { notes, pageById, project_notes, projects } from '#core/database/index';
+import type { ProjectId } from '#api/ids';
+import { pageById } from '#core/database';
+import type { Transaction } from '#core/database';
+import { notes, project_notes, projects } from '#schema';
 
-import type { ProjectId } from '../api/ids.ts';
 import type { ProjectNoteInput } from './dto/project-inputs.dto.ts';
 import type { Project } from './entities/project.entity.ts';
 import * as featureErrors from './errors.ts';

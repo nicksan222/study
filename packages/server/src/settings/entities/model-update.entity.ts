@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { apiKeyProviderIdSchema } from '../../auth/entities/ai-provider.entity.ts';
+import { apiKeyProviderIdSchema } from '#auth/api';
+
 import { modelIdSchema, modelTiers } from './llm-settings.entity.ts';
 
 export const modelUpdateSchema = z.object({

@@ -124,14 +124,20 @@ test.for([
       !parent && !skipImport
     );
 
+    assert.strictEqual(
+      await Bun.file(`${source}/alphabet/index.ts`).text(),
+      "export { AlphabetModule } from './alphabet.module.ts';\n" +
+        "export { AlphabetService } from './alphabet.service.ts';\n"
+    );
+    assert.deepEqual((await Bun.file(`${workspace}/package.json`).json()).imports, {
+      '#alphabet': `./${sourceRoot}/alphabet/index.ts`
+    });
+
     if (parent) {
       const expected = skipImport
         ? app
         : app
-            .replace(
-              sourceImport,
-              `import { AlphabetModule } from './alphabet/alphabet.module.ts';\n${sourceImport}`
-            )
+            .replace(sourceImport, `import { AlphabetModule } from '#alphabet';\n${sourceImport}`)
             .replace('imports: [SourceModule]', 'imports: [SourceModule, AlphabetModule]');
 
       assert.strictEqual(await appFile.text(), expected);

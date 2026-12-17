@@ -5,12 +5,12 @@ import { validBlockTextRange } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { stringify } from '#core/workflows/schema-json.service';
+import { contentInputKey } from '#api/inputs';
+import type { resolvedContentInputSchema } from '#api/inputs';
+import type { Transaction } from '#core/database';
+import { stringify } from '#core/workflows';
+import * as s from '#schema';
 
-import type { resolvedContentInputSchema } from '../../api/inputs.ts';
-import { contentInputKey } from '../../api/inputs.ts';
 import { canonicalJson } from '../decoders/edit-intent.decoder.ts';
 import { QuizRequestCheck } from '../decoders/question-spec.decoder.ts';
 import type { MaterialGenerationSnapshot } from '../entities/material-generation.entity.ts';

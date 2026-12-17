@@ -2,7 +2,8 @@ import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { WorkflowsModule } from '@nestjs/workflows';
 
-import { Clock } from '../clock/clock.service.ts';
+import { Clock } from '#core/clock';
+
 import { AgentProgressRepository } from './agent-progress.repository.ts';
 import { AgentProgressService } from './agent-progress.service.ts';
 import { SqliteWorkflowStore } from './sqlite-workflow.store.ts';

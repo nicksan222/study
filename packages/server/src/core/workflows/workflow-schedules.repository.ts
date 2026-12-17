@@ -8,8 +8,9 @@ import type {
 } from '@nestjs/workflows';
 import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
 
-import type { Transaction } from '../database/database.service.ts';
-import { workflow_schedules } from '../database/index.ts';
+import type { Transaction } from '#core/database';
+import { workflow_schedules } from '#schema';
+
 import { compare, decode, encode, int } from './workflow-records.ts';
 import type { ScheduleRow } from './workflow-schedules.repository.types.ts';
 

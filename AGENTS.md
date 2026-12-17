@@ -8,8 +8,11 @@ through Drizzle.
 ## Golden rules
 
 1. **Respect ownership boundaries.** Rust crates depend on lower layers. In the server,
-   cross-feature calls use explicit module exports. Repositories, agents, tools and
-   workflows stay private to their features.
+   another module is reached only through its package import: `#<feature>` (`index.ts`,
+   modules, services and types), `#<feature>/api` (`api.ts`, browser-safe contracts),
+   `#core/<sub>`, `#api/*` and `#schema` for tables. Relative imports stay inside a module.
+   Repositories, controllers, agents, tools and workflows stay private to their features;
+   `study/server-dependencies` enforces this.
 2. **One canonical shape per concept.** Extracted content is a `Document` of anchored
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
    `packages/server/src/api` and their owning features. Source kinds come from the canonical sniffer.
@@ -90,9 +93,11 @@ choices in those two files.
 
 Rust owns the desktop shell and its private server process. Each server feature lives at
 `packages/server/src/<feature>`. Its module registers a controller, service, repository and
-any agents, tools, decoders or workflows. Shared infrastructure lives under `core`.
+any agents, tools, decoders or workflows, and its `index.ts` and `api.ts` entries, mapped in
+`packages/server/package.json` `imports`, are all other modules may import. Shared
+infrastructure lives under `core`, one `index.ts` entry per submodule.
 From `packages/server`, use `bun --bun nest generate resource <feature>` to generate and
-register a feature. The local schematics live in `tooling/nest-schematics`.
+register a feature with its entry and package import. The local schematics live in `tooling/nest-schematics`.
 
 Feature DTOs, entities and oRPC contracts live in their owning server features. Browser consumers use `@study/server/api`. React calls
 use `orpc` from `packages/client/src/lib/api` with TanStack Query. The committed change

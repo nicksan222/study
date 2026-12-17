@@ -4,15 +4,14 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { selectionReferenceKey } from '@study/server/api';
 
+import { StudyError } from '#api/errors';
+import type { PageVersionId } from '#api/ids';
 import { AgentRunner, createEvidenceCatalog } from '#core/ai';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
-import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { parseStored, stringify, exhausted, outcome } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
 
-import { StudyError } from '../../../api/errors.ts';
-import type { PageVersionId } from '../../../api/ids.ts';
 import { pageTransformPrompt } from '../../decoders/page-transform-prompt.decoder.ts';
 import { transformPublicationSchema } from '../../dto/publish-transform.dto.ts';
 import type { TransformPublication } from '../../dto/publish-transform.dto.ts';

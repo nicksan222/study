@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { messageIdSchema, noteIdSchema, versionIdSchema } from '../../api/ids.ts';
+import { messageIdSchema, noteIdSchema, versionIdSchema } from '#api/ids';
 
 export const noteAssistantInputSchema = z.object({ noteId: noteIdSchema });
 

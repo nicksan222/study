@@ -3,11 +3,11 @@
 import { Injectable } from '@nestjs/common';
 import { eq, inArray } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { OutboxService } from '#core/outbox/outbox.service';
+import type { MaterialId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import * as s from '#schema';
 
-import type { MaterialId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 
 @Injectable()

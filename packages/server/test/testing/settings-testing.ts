@@ -1,14 +1,12 @@
 import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { AuthModule } from '../../src/auth/auth.module.ts';
-import { AdmissionService } from '../../src/core/ai/admission.service.ts';
-import { ModelPolicyService } from '../../src/core/ai/model-policy.service.ts';
-import { ChatGptCatalog } from '../../src/core/ai/providers/chatgpt/chatgpt-catalog.service.ts';
-import { ChatGptSession } from '../../src/core/ai/providers/chatgpt/chatgpt-session.service.ts';
-import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
-import { ObservabilityModule } from '../../src/core/observability/observability.module.ts';
-import { SettingsModule } from '../../src/settings/settings.module.ts';
+import { AuthModule } from '#auth';
+import { AdmissionService, ModelPolicyService, ChatGptCatalog, ChatGptSession } from '#core/ai';
+import { HttpFetch } from '#core/http';
+import { ObservabilityModule } from '#core/observability';
+import { SettingsModule } from '#settings';
+
 import { ApiKeyCatalogStrategy } from '../../src/settings/strategies/api-key-catalog.strategy.ts';
 import { DatabaseTestingModule } from './database-testing.module.ts';
 

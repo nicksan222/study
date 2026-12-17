@@ -56,6 +56,7 @@ function featureFile(feature: string, rest: string): boolean {
 
   return (
     rest === 'errors.ts' ||
+    rest === 'index.ts' ||
     own.test(rest) ||
     capabilityFiles.test(rest) ||
     nestedModules.test(rest) ||
@@ -83,7 +84,7 @@ function sourceFile(path: string): boolean {
 const message =
   'Place server files in api/, core/ or a feature folder with their role suffix: ' +
   '<feature>.module.ts, errors.ts, *.controller|service|repository|pipe|guard|filter|interceptor|middleware.ts, ' +
-  'agents/*.agent.ts, tools/*.tool.ts, ' +
+  'index.ts and api.ts entries, agents/*.agent.ts, tools/*.tool.ts, ' +
   'workflows/*.workflow.ts, decoders/*.decoder.ts, dto/*.dto.ts, entities/*.entity.ts with their *.validation.ts, ' +
   'or support/*.ts; ' +
   'keep named types in adjacent *.types.ts files.';

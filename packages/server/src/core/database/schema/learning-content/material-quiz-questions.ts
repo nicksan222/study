@@ -1,5 +1,6 @@
-import type { MaterialVersionId, QuizQuestionId } from '../../../../api/ids.ts';
-import type { MatchingPairs } from '../../../../materials/entities/matching-pair.entity.ts';
+import type { MaterialVersionId, QuizQuestionId } from '#api/ids';
+import type { MatchingPairs } from '#materials/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import {
   check,

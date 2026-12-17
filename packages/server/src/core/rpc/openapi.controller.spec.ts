@@ -3,10 +3,11 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
-import { contract } from '../../api/contract.ts';
-import { projectIdSchema } from '../../api/ids.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import { projects } from '../database/index.ts';
+import { contract } from '#api/contract';
+import { projectIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { projects } from '#schema';
+
 import { openApiMethods } from './openapi-document.ts';
 import { openApiDocumentPath } from './openapi-metadata.ts';
 

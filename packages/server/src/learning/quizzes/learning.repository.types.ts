@@ -1,9 +1,9 @@
 import type { z } from 'zod';
 
-import type * as s from '#core/database/index';
+import type { QuizAnswerSubmitted } from '#api/events';
+import type { MatchingDefinitionId } from '#api/ids';
+import type * as s from '#schema';
 
-import type { QuizAnswerSubmitted } from '../../api/events.ts';
-import type { MatchingDefinitionId } from '../../api/ids.ts';
 import type { matchingAssociationsSchema } from '../entities/quiz-answer.entity.ts';
 import type { QuizAttemptInProgress } from '../entities/quiz-attempt.entity.ts';
 

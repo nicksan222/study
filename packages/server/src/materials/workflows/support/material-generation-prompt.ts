@@ -1,6 +1,6 @@
 /** @file The material request task and the study-note context that fits its evidence to one prompt. */
 
-import type { ContextPreparation } from '#core/ai/context-preparation/context-preparation.service';
+import type { ContextPreparation } from '#core/ai';
 
 import { StudyNotesAgent } from '../../agents/study-notes.agent.ts';
 import type { MaterialStudyNotes } from '../../agents/study-notes.agent.ts';

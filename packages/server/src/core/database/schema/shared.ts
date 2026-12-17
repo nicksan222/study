@@ -3,7 +3,7 @@ import type { SQL, SQLWrapper } from 'drizzle-orm';
 import { blob, customType, integer, text } from 'drizzle-orm/sqlite-core';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
-import type { ContentSnapshotId } from '../../../api/ids.ts';
+import type { ContentSnapshotId } from '#api/ids';
 
 /** The schema-only Drizzle facade excludes raw table constructors. */
 export { sql, desc } from 'drizzle-orm';

@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { StudyError } from '../../api/errors.ts';
-import { Clock } from '../clock/clock.service.ts';
+import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
+
 import { UsageRepository } from './usage.repository.ts';
 import { normalizeUsage } from './usage.ts';
 import type { UsageQuery, UsageReport } from './usage.ts';

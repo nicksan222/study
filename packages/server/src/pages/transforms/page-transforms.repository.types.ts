@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
-import type { ProjectId } from '../../api/ids.ts';
+import type { ProjectId } from '#api/ids';
+
 import type { TransformSnapshot } from '../entities/page-transform.entity.ts';
 import type { transformIntentSchema } from './page-transforms.repository.schema.ts';
 

@@ -1,10 +1,6 @@
-import type { Language } from '../../settings/entities/app-settings.entity.ts';
-import type {
-  AgentObservation,
-  AgentUpdate,
-  ProcedurePurpose
-} from '../../workflows/dto/agent-progress.dto.ts';
-import type { AgentPhase } from '../../workflows/entities/agent-phase.entity.ts';
+import type { Language } from '#settings/api';
+import type { AgentObservation, AgentUpdate, ProcedurePurpose, AgentPhase } from '#workflows/api';
+
 import type { AiWorkload } from './admission.service.types.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 

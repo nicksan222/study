@@ -1,18 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BulkheadPolicy, FallbackPolicy } from '@nestjs/resilience';
 
-import {
-  ChatGptCatalog,
-  recommendChatGptModel
-} from '#core/ai/providers/chatgpt/chatgpt-catalog.service';
-import { ChatGptSession } from '#core/ai/providers/chatgpt/chatgpt-session.service';
-import { STUDY_OPTIONS } from '#core/config/config.tokens';
-import type { StudyOptions } from '#core/config/config.tokens';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import { StudyError } from '#api/errors';
+import { AuthService } from '#auth';
+import { ChatGptCatalog, recommendChatGptModel, ChatGptSession } from '#core/ai';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions } from '#core/config';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
-import { StudyError } from '../api/errors.ts';
-import { AuthService } from '../auth/auth.service.ts';
 import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
 import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
 import {

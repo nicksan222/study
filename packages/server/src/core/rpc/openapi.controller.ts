@@ -5,8 +5,9 @@ import { onError } from '@orpc/server';
 import type { AnyRouter } from '@orpc/server';
 import { BodyLimitPlugin } from '@orpc/server/node';
 
-import { wireJsonSerializers } from '../../api/wire.ts';
-import { MAX_SOURCE_BYTES } from '../../sources/support/sniff.shared.ts';
+import { wireJsonSerializers } from '#api/wire';
+import { MAX_SOURCE_BYTES } from '#sources/api';
+
 import { failureOf, throwRpcFailure } from './failures.ts';
 import { decodeOpenApiInput } from './openapi-codec.ts';
 import { generateOpenApi } from './openapi-document.ts';

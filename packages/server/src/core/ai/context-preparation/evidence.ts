@@ -1,4 +1,5 @@
-import { StudyError } from '../../../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import { splitTextRanges } from './planner.ts';
 
 // Corpus limits count UTF-16 code units; serialized search replies count UTF-8 bytes.

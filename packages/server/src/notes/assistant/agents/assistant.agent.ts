@@ -3,10 +3,10 @@ import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
 import { Agent } from '#core/ai';
+import { AssistantPagesTools } from '#pages';
+import { AssistantSubjectsTools } from '#projects';
+import { AssistantSettingsTools, AssistantThemesTools } from '#settings';
 
-import { AssistantPagesTools } from '../../../pages/pages.module.ts';
-import { AssistantSubjectsTools } from '../../../projects/projects.module.ts';
-import { AssistantSettingsTools, AssistantThemesTools } from '../../../settings/settings.module.ts';
 import { assistantAgentNames, replyInputSchema } from '../../replies/dto/reply-model.dto.ts';
 import { transcript } from '../support/assistant-text.ts';
 import { AssistantNotesTools } from '../tools/assistant-notes.tool.ts';

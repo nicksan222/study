@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { sourceIdSchema } from '../../api/ids.ts';
+import { sourceIdSchema } from '#api/ids';
+
 import { DocumentValidation } from './document.validation.ts';
 
 const natural = z.int().min(0).max(Number.MAX_SAFE_INTEGER);

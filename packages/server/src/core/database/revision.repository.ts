@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { eq, gt, sql } from 'drizzle-orm';
 
-import type { DependencyScope } from '../../api/protocol.ts';
+import type { DependencyScope } from '#api/protocol';
+
 import type { RevisionSnapshot } from './database.types.ts';
 import { reactiveGeneration } from './schema/reactive-revisions/reactive-generation.ts';
 import { reactiveRevisions } from './schema/reactive-revisions/reactive-revisions.ts';

@@ -28,16 +28,15 @@ import type {
 import { rateWindowRoom, takeRateWindow } from '@nestjs/workflows/core';
 import { and, asc, eq, gt, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm';
 
-import { someAsync, filterAsync } from '#core/database/sequential';
-
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
+import { someAsync, filterAsync, DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 import {
   workflow_instances,
   workflow_journal,
   workflow_rate_windows,
   workflow_signals
-} from '../database/index.ts';
+} from '#schema';
+
 import {
   compare,
   decode,

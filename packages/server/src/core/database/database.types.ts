@@ -1,4 +1,5 @@
-import type { DependencyScope } from '../../api/protocol.ts';
+import type { DependencyScope } from '#api/protocol';
+
 import type { Transaction } from './strategies/database.strategy.ts';
 
 export type Work<T> = (tx: Transaction) => T | Promise<T>;

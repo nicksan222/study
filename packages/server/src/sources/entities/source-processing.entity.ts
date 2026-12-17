@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { contentSnapshotIdSchema, sourceIdSchema } from '#api/ids';
 
 export const sourceRevisionSchema = z.int().gt(0);
 

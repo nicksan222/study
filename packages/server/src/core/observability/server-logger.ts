@@ -1,7 +1,7 @@
 import { ConsoleLogger } from '@nestjs/common';
 import type { LogLevel } from '@nestjs/common';
 
-import { serverLogLevels } from '../config/study-options.ts';
+import { serverLogLevels } from '#core/config';
 
 /** The desktop parent reserves the server's stdout for readiness. */
 export class ServerLogger extends ConsoleLogger {

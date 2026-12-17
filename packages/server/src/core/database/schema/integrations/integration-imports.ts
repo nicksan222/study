@@ -1,5 +1,6 @@
-import type { ProjectId } from '../../../../api/ids.ts';
-import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
+import type { ProjectId } from '#api/ids';
+import type { IntegrationImportId } from '#integrations/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, index, integer, sql, text } from '../shared.ts';
 import { projects } from '../sources/projects.ts';

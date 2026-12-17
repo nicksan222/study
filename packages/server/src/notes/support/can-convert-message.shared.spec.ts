@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import type { PartId, SourceId, VersionId } from '../../api/ids.ts';
+import type { PartId, SourceId, VersionId } from '#api/ids';
+
 import type { ChatMessage } from '../entities/chat-message.entity.ts';
 import { canConvertMessage } from './can-convert-message.shared.ts';
 

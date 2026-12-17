@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 
-import { BackupsModule } from '#core/backups/backups.module';
+import { BackupsModule } from '#core/backups';
 
 import { SystemController } from './system.controller.ts';
 import { SystemRepository } from './system.repository.ts';

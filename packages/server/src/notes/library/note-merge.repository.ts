@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
 import {
   citations,
   message_parts,
@@ -17,10 +19,8 @@ import {
   notes,
   page_transform_requests,
   project_notes
-} from '#core/database/index';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import type { MessageId, NoteId } from '../../api/ids.ts';
 import type { MergeNotesInput } from '../dto/note-inputs.dto.ts';
 import { selectionTargetsSchema } from '../entities/note-context.entity.ts';
 import { NoteMode } from '../entities/note-mode.entity.ts';

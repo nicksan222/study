@@ -2,8 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { afterEach, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { workflow_instances } from '#core/database/index';
+import { DatabaseService } from '#core/database';
+import { workflow_instances } from '#schema';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowsRepository } from './workflows.repository.ts';

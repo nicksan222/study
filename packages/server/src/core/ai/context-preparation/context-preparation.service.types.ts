@@ -1,7 +1,8 @@
 import type { Type } from '@nestjs/common';
 import type { z } from 'zod';
 
-import type { Document } from '../../../sources/entities/document.entity.ts';
+import type { Document } from '#sources/api';
+
 import type { AgentRunOptions } from '../agent-runner.service.types.ts';
 import type { Agent } from '../agent.base.ts';
 import type { Citation, EvidenceHit } from './evidence.ts';

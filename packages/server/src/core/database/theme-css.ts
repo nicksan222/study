@@ -2,7 +2,7 @@ import { defaultThemeId, parseTheme, renderThemeCss } from '@study/theme';
 import { eq } from 'drizzle-orm';
 
 import { Db } from './db.ts';
-import { themes } from './index.ts';
+import { themes } from './schema.ts';
 
 export async function defaultThemeCss(): Promise<string> {
   const db = await Db.open(':memory:');

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { exportFormatSchema, exportOmissionSchema } from '../../api/exports.ts';
-import { materialVersionIdSchema } from '../../api/ids.ts';
-import { binaryBytesSchema } from '../../api/wire.ts';
+import { exportFormatSchema, exportOmissionSchema } from '#api/exports';
+import { materialVersionIdSchema } from '#api/ids';
+import { binaryBytesSchema } from '#api/wire';
+
 import { materialCitationSchema } from './material-citation.entity.ts';
 import { MaterialVersionFileValidation } from './material-version-file.validation.ts';
 import { materialVersionDetailSchema } from './material.entity.ts';

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { allDependencies, changeSchema, mutation, query, stream } from '../api/protocol.ts';
+import { allDependencies, changeSchema, mutation, query, stream } from '#api/protocol';
+
 import {
   acceptRestoreSchema,
   backupInputSchema,

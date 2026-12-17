@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { attemptsInputSchema, attemptsPageSchema } from './dto/attempts-page.dto.ts';
 import { reviewCardInputSchema } from './dto/card-inputs.dto.ts';
 import { dueCardsInputSchema, dueCardsPageSchema } from './dto/due-cards-page.dto.ts';

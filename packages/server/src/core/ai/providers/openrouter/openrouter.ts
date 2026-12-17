@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { StudyError } from '../../../../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import { readBounded } from '../chatgpt/bounded-read.ts';
 import type { AuthorizationRequest, GrantExchange } from '../model-provider.types.ts';
 

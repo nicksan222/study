@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseService } from '#core/database';
+import { WorkflowControlService } from '#core/workflows';
+import { WorkflowsService } from '#workflows';
 
 import {
   cards,
@@ -14,7 +15,6 @@ import {
   settle,
   evidence
 } from '../../../test/testing/material-generation.ts';
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { materialGenerationWorkflowName, MaterialsService } from '../materials.service.ts';
 
 test('resumes an interrupted candidate and publishes exactly one version and event', async () => {

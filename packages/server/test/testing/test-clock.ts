@@ -1,4 +1,4 @@
-import { Clock } from '../../src/core/clock/clock.service.ts';
+import { Clock } from '#core/clock';
 
 /** A clock that only moves when a test moves it. */
 export class TestClock extends Clock {

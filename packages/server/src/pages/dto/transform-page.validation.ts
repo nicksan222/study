@@ -1,6 +1,6 @@
 /** Rules for page transform, merge and study notes requests. */
-import type { ContentInput } from '../../api/inputs.ts';
-import { contentInputKey } from '../../api/inputs.ts';
+import { contentInputKey } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
 
 export class TransformPageValidation {
   private constructor() {}

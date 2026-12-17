@@ -1,4 +1,5 @@
-import type { PageVersionId } from '../../../../api/ids.ts';
+import type { PageVersionId } from '#api/ids';
+
 import {
   exactContentInputColumns,
   exactContentInputConstraints

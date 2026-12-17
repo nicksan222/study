@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { noteIdSchema } from '../../api/ids.ts';
+import { errorKindSchema } from '#api/errors';
+import { noteIdSchema } from '#api/ids';
 
 /** Deletion is accepted before cleanup completes; failures contain no captured content. */
 export const noteDeletionSchema = z.object({

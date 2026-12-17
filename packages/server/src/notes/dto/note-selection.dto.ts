@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
+
 import {
   noteContextIntentSchema,
   selectionTargetsSchema

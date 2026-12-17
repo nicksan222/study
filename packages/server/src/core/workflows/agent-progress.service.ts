@@ -2,21 +2,14 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { isWorkflowInterrupt } from '@nestjs/workflows';
 
-import { StudyError } from '../../api/errors.ts';
-import {
-  agentObservationSchema,
-  agentProgressSchema,
-  procedureTraceSchema
-} from '../../workflows/dto/agent-progress.dto.ts';
-import type {
-  AgentObservation,
-  AgentProgress,
-  AgentProgressInput
-} from '../../workflows/dto/agent-progress.dto.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
-import { traceDetail } from '../observability/trace.ts';
+import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { traceDetail } from '#core/observability';
+import { agentObservationSchema, agentProgressSchema, procedureTraceSchema } from '#workflows/api';
+import type { AgentObservation, AgentProgress, AgentProgressInput } from '#workflows/api';
+
 import { AgentProgressRepository, toolsSchema } from './agent-progress.repository.ts';
 import type { AgentRunRecord } from './agent-progress.repository.types.ts';
 import type { AgentRunOwner, ProcedureObservation } from './agent-progress.service.types.ts';

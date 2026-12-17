@@ -1,4 +1,5 @@
-import { blockKinds } from '../../../../sources/entities/document.entity.ts';
+import { blockKinds } from '#sources/api';
+
 import { defineReferenceData } from '../../seeder.ts';
 import { defineTable, text } from '../shared.ts';
 

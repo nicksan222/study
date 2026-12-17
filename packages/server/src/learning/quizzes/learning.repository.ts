@@ -3,14 +3,7 @@ import { isTextQuestionKind } from '@study/server/api';
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { jsonDigest } from '#core/workflows/schema-json.service';
-
-import type { QuizAnswerSubmitted } from '../../api/events.ts';
+import type { QuizAnswerSubmitted } from '#api/events';
 import type {
   MatchingDefinitionId,
   MaterialId,
@@ -20,7 +13,14 @@ import type {
   QuizChoiceId,
   QuizOrderingItemId,
   QuizQuestionId
-} from '../../api/ids.ts';
+} from '#api/ids';
+import { Clock } from '#core/clock';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { jsonDigest } from '#core/workflows';
+import * as s from '#schema';
+
 import type { AttemptsInput, AttemptsPage } from '../dto/attempts-page.dto.ts';
 import type {
   AnswerQuestionInput,

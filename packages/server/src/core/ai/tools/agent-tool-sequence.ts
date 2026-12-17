@@ -1,5 +1,5 @@
-import { StudyError } from '../../../api/errors.ts';
-import type { Clock } from '../../clock/clock.service.ts';
+import { StudyError } from '#api/errors';
+import type { Clock } from '#core/clock';
 
 interface ToolResult {
   readonly startedAtMs: bigint;

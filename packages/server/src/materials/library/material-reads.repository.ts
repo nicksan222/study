@@ -3,12 +3,12 @@
 import { Injectable } from '@nestjs/common';
 import { eq, and, asc, desc, sql, inArray } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
+import { materialVersionIdSchema } from '#api/ids';
+import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '#api/ids';
+import { quizReferenceAnswers, quizVersionChoices } from '#core/database';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import { materialVersionIdSchema } from '../../api/ids.ts';
-import type { MaterialId, MaterialVersionId, QuizChoiceId, QuizQuestionId } from '../../api/ids.ts';
 import { isTextQuestionKind } from '../entities/material-content.entity.ts';
 import {
   materialKindSchema,

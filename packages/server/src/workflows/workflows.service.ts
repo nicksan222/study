@@ -1,14 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { WorkflowFailedError } from '@nestjs/workflows';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { AgentProgressService } from '#core/workflows/agent-progress.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import { StudyError } from '#api/errors';
+import type { WorkflowEvent } from '#api/events';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import {
+  AgentProgressService,
+  WorkflowControlService,
+  WorkflowRetirementService
+} from '#core/workflows';
 
-import { StudyError } from '../api/errors.ts';
-import type { WorkflowEvent } from '../api/events.ts';
 import type { AgentProgress, AgentProgressInput } from './dto/agent-progress.dto.ts';
 import type { CancelExecutionInput } from './dto/execution-inputs.dto.ts';
 import type { ExecutionsInput, ExecutionsPage } from './dto/execution-page.dto.ts';

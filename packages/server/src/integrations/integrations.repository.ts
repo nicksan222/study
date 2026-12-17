@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { SourceId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
 import {
   integration_import_files,
   integration_import_notes,
   integration_imports,
   integration_receipts,
   projects
-} from '#core/database/index';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import type { SourceId } from '../api/ids.ts';
 import { integrationImportSchema } from './entities/integration-import.entity.ts';
 import type {
   IntegrationImport,

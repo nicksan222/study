@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
+import { plainBlock } from '#sources/api';
+import type { Document } from '#sources/api';
 import { openAgentRunner } from '#test/agent-runner';
 
-import { promptInputSchema } from '../../../api/ai/shared.ts';
-import type { Document } from '../../../sources/entities/document.entity.ts';
-import { plainBlock } from '../../../sources/support/document.shared.ts';
 import { Agent } from '../agent.base.ts';
 import { ContextPreparationService } from './context-preparation.service.ts';
 import type { ContextPreparation } from './context-preparation.service.ts';

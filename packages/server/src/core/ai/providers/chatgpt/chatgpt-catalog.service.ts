@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { RetryPolicy } from '@nestjs/resilience';
 import { z } from 'zod';
 
-import { StudyError } from '../../../../api/errors.ts';
-import { Clock } from '../../../clock/clock.service.ts';
-import { HttpFetch } from '../../../http/http-fetch.service.ts';
+import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
+import { HttpFetch } from '#core/http';
+
 import { ModelPolicyService } from '../../model-policy.service.ts';
 import { readBounded } from './bounded-read.ts';
 import type { Release } from './chatgpt-catalog.service.types.ts';

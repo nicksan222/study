@@ -48,9 +48,9 @@ opened.transaction(() => new Promise((resolve) => resolve(1)));
   [
     'Core aliases retain injected, typed and opened database owners',
     {
-      'packages/server/src/notes/notes.repository.ts': `import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { Db as Database } from '#core/database/index';
+      'packages/server/src/notes/notes.repository.ts': `import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { Db as Database } from '#core/database';
 class NotesRepository {
   constructor(private readonly database: DatabaseService) {}
   run() { return this.database.transaction([], async (tx) => tx.orm); }

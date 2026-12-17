@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import { StudyError } from '../../api/errors.ts';
-import type { WorkflowEvent } from '../../api/events.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
+import { StudyError } from '#api/errors';
+import type { WorkflowEvent } from '#api/events';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+
 import { decodeStoredEvent, encodeEvent } from './event-codec.ts';
 import { OutboxRepository } from './outbox.repository.ts';
 

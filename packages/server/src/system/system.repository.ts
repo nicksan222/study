@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { projects } from '#core/database/index';
+import type { Transaction } from '#core/database';
+import { projects } from '#schema';
 
 import type { BackupScope } from './entities/backup.entity.ts';
 

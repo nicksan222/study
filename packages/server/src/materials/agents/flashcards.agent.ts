@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { AgentRule, Language } from '@study/server/api';
 import { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
 import { Agent, CapturedSourcesTool } from '#core/ai';
 
-import { promptInputSchema } from '../../api/ai/shared.ts';
 import { groundedInstructions } from './quiz.agent.ts';
 
 const side = z.string().trim().min(1);

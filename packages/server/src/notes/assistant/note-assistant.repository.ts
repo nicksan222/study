@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId } from '#api/ids';
+import type { JsonValue } from '#api/json';
+import type { Transaction } from '#core/database';
 import {
   assistant_chat_starts,
   assistant_memory,
@@ -10,10 +12,8 @@ import {
   message_versions,
   messages,
   notes
-} from '#core/database/index';
+} from '#schema';
 
-import type { MessageId, NoteId } from '../../api/ids.ts';
-import type { JsonValue } from '../../api/json.ts';
 import type { AssistantChatsInput } from '../dto/assistant-chats.dto.ts';
 import type {
   AssistantToolIntent,

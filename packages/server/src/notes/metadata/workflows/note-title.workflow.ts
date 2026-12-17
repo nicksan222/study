@@ -2,10 +2,9 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
 import { AgentRunner } from '#core/ai';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { WorkflowConfigurationService } from '#core/workflows/workflow-configuration.service';
-import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { WorkflowConfigurationService, exhausted, outcome, settled } from '#core/workflows';
 
 import type { TitleSnapshot } from '../../entities/title.entity.ts';
 import * as featureErrors from '../../errors.ts';

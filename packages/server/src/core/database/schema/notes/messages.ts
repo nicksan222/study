@@ -1,5 +1,6 @@
-import type { MessageId, PartId, RecordingId, SourceId, VersionId } from '../../../../api/ids.ts';
-import { messageFormats } from '../../../../notes/entities/note-mode.entity.ts';
+import type { MessageId, PartId, RecordingId, SourceId, VersionId } from '#api/ids';
+import { messageFormats } from '#notes/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_message_role } from '../codes/codes-message-role.ts';
 import { check, defineTable, entityId, index, integer, sql, text, uniqueIndex } from '../shared.ts';

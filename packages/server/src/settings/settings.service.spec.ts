@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { AdmissionService, AI_PREFERENCES } from '#core/ai';
 import type { AiPreferences } from '#core/ai';
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { openSettingsModule } from '#test/settings-testing';
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { pageIdSchema, pageVersionIdSchema } from '../../api/ids.ts';
+import { pageIdSchema, pageVersionIdSchema } from '#api/ids';
+
 import { versionSchema } from './page.entity.ts';
 
 export const editOutcomeSchema = z.object({

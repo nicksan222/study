@@ -6,18 +6,15 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import type { WorkflowEvent } from '#api/events';
+import { sourceIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { encodeEvent, triggeredExecutionId, StartsOn, OutboxService } from '#core/outbox';
+import { workflowEvents, workflow_instances } from '#schema';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
-import type { WorkflowEvent } from '../../api/events.ts';
-import { sourceIdSchema } from '../../api/ids.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import { workflowEvents, workflow_instances } from '../database/index.ts';
-import { encodeEvent } from '../outbox/event-codec.ts';
-import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';
-import { StartsOn } from '../outbox/outbox.decorators.ts';
-import { OutboxService } from '../outbox/outbox.service.ts';
 import type { AgentRunOwner } from './agent-progress.service.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import { WorkflowRetirementService } from './workflow-retirement.service.ts';

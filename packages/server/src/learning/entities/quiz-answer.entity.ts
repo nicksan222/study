@@ -5,7 +5,8 @@ import {
   matchingTermIdSchema,
   quizChoiceIdSchema,
   quizOrderingItemIdSchema
-} from '../../api/ids.ts';
+} from '#api/ids';
+
 import { QuizAnswerValidation } from './quiz-answer.validation.ts';
 
 export const orderingAnswerSchema = z.object({

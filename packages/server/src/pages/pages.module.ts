@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { SourcesModule } from '../sources/sources.module.ts';
-import { WorkflowsModule } from '../workflows/workflows.module.ts';
+import { SourcesModule } from '#sources';
+import { WorkflowsModule } from '#workflows';
+
 import { PagesController } from './pages.controller.ts';
 import { PagesRepository } from './pages.repository.ts';
 import { PagesService } from './pages.service.ts';

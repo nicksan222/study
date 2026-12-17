@@ -5,13 +5,13 @@ import { createTestApp } from '@study/server/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, test } from 'vite-plus/test';
 
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { WorkflowControlService } from '#core/workflows';
+import { SettingsService } from '#settings';
 
 import {
   settleSourceIngestion,
   sourceEventCount
 } from '../../../../test/testing/source-workflows.ts';
-import { SettingsService } from '../../../settings/settings.service.ts';
 import { SourcesService } from '../../sources.service.ts';
 
 const pdf = () =>

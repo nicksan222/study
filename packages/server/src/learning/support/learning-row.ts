@@ -1,4 +1,5 @@
-import { ExpectedValue } from '../../core/errors/expected-value.ts';
+import { ExpectedValue } from '#core/errors';
+
 import * as featureErrors from '../errors.ts';
 
 /** A learning row or value the surrounding read guarantees; its absence is an internal failure. */

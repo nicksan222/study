@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { themeFileSchema } from '@study/theme';
 import { and, eq, gt, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import { preferences, themes } from '#core/database/index';
+import type { Transaction } from '#core/database';
+import { preferences, themes } from '#schema';
 
 import { readOnlyTheme, themeNotFound, themeWriteConflict } from '../errors.ts';
 import type { ThemePage, ThemePageInput } from './dto/theme-page.dto.ts';

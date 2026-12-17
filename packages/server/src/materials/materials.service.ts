@@ -2,25 +2,23 @@ import { Injectable } from '@nestjs/common';
 /** @file Owns generated study material: library, export, generation, written exams. */
 import { hasTextualContent, validBlockTextRange } from '@study/server/api';
 
+import { StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import type { MaterialVersionId, ProjectId } from '#api/ids';
+import { contentInputKey, resolvedContentInputSchema } from '#api/inputs';
+import type { ContentInput, ResolvedContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { filterAsync } from '#core/database/sequential';
-import { OutboxService } from '#core/outbox/outbox.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import { BackupParticipant } from '#core/backups';
+import { DatabaseService, filterAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
+import { NotesService } from '#notes';
+import type { NoteMaterialLinks } from '#notes';
+import { PagesService } from '#pages';
+import { SourcesService } from '#sources';
 
-import { StudyError } from '../api/errors.ts';
-import type { ErrorKind } from '../api/errors.ts';
-import type { MaterialVersionId, ProjectId } from '../api/ids.ts';
-import { contentInputKey, resolvedContentInputSchema } from '../api/inputs.ts';
-import type { ContentInput, ResolvedContentInput } from '../api/inputs.ts';
-import { NotesService } from '../notes/notes.service.ts';
-import type { NoteMaterialLinks } from '../notes/notes.service.ts';
-import { PagesService } from '../pages/pages.service.ts';
-import { SourcesService } from '../sources/sources.service.ts';
 import { WrittenExamAgent } from './agents/written-exam.agent.ts';
 import type {
   AttachMaterialInput,

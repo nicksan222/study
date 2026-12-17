@@ -1,7 +1,8 @@
 /** @file Provides shared input-size, cancellation, and anchored-document helpers used by source decoders. */
 
-import { StudyError } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+
 import type { Block, Document } from '../entities/document.entity.ts';
 import * as featureErrors from '../errors.ts';
 

@@ -1,5 +1,5 @@
-import { StudyError } from '../api/errors.ts';
-import type { ErrorKind, StudyErrorOptions } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
+import type { ErrorKind, StudyErrorOptions } from '#api/errors';
 
 export function cancelled(message: string, options?: StudyErrorOptions) {
   return new StudyError('cancelled', message, options);

@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import { BackupsService } from '#core/backups/backups.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { ChangeStreamService } from '#core/live/change-stream.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import type { Change } from '#api/protocol';
+import { BackupParticipant, BackupsService } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { ChangeStreamService } from '#core/live';
+import { WorkflowControlService } from '#core/workflows';
 
-import type { Change } from '../api/protocol.ts';
 import type { AcceptRestoreInput } from './dto/backup-inputs.dto.ts';
 import type {
   BackupId,

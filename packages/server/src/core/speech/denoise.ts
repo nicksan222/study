@@ -1,7 +1,7 @@
 /** Runs bundled RNNoise on bounded mono PCM inside the isolated speech worker. */
 import type initialize from '@echogarden/rnnoise-wasm';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 type Model = Awaited<ReturnType<typeof initialize>>;
 

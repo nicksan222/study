@@ -1,5 +1,5 @@
-import { chatGptModelIds, LlmModel } from '../../settings/entities/llm-settings.entity.ts';
-import type { ModelTier } from '../../settings/entities/llm-settings.entity.ts';
+import { chatGptModelIds, LlmModel } from '#settings/api';
+import type { ModelTier } from '#settings/api';
 
 export const defaultChatGptModels: Readonly<Record<ModelTier, string>> = {
   tiny: chatGptModelIds[LlmModel.LUNA],

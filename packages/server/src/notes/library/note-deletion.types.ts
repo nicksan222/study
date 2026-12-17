@@ -1,5 +1,5 @@
-import type { ErrorKind } from '../../api/errors.ts';
-import type { NoteId } from '../../api/ids.ts';
+import type { ErrorKind } from '#api/errors';
+import type { NoteId } from '#api/ids';
 
 export type NoteDeletionAttempt = { noteId: NoteId; attempt: number };
 

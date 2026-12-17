@@ -3,8 +3,8 @@ import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { tap } from 'rxjs';
 
-import type { Policy } from '../../api/protocol.ts';
-import { ChangeFeedService } from '../database/change-feed.service.ts';
+import type { Policy } from '#api/protocol';
+import { ChangeFeedService } from '#core/database';
 
 export const rpcPolicy = Reflector.createDecorator<Policy>();
 

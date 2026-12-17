@@ -1,4 +1,5 @@
-import type { MessageId, VersionId } from '../../../../api/ids.ts';
+import type { MessageId, VersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { defineTable, integer, text } from '../shared.ts';
 import { message_versions } from './message-versions.ts';

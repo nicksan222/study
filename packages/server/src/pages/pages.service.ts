@@ -2,17 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { Document } from '@study/server/api';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { optionalProvider } from '#core/di/optional-provider';
-import { OutboxService } from '#core/outbox/outbox.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import type { NoteId, PageVersionId } from '#api/ids';
+import { BackupParticipant } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { optionalProvider } from '#core/di';
+import { OutboxService } from '#core/outbox';
+import { WorkflowRetirementService } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
+import { SourcesService } from '#sources';
+import { WorkflowsService } from '#workflows';
 
-import type { NoteId, PageVersionId } from '../api/ids.ts';
-import { SourcesService } from '../sources/sources.service.ts';
-import { WorkflowsService } from '../workflows/workflows.service.ts';
 import { intentHash } from './decoders/intent.decoder.ts';
 import type {
   ApplyProposalInput,

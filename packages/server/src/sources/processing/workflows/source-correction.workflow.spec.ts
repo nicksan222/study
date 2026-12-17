@@ -3,14 +3,13 @@ import { WorkflowClient } from '@nestjs/workflows';
 import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { workflowEvents } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxService } from '#core/outbox/outbox.service';
+import type { SourcePublicationRequested } from '#api/events';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher, OutboxService } from '#core/outbox';
+import { workflowEvents } from '#schema';
 
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../../test/testing/workflow-testing.module.ts';
-import type { SourcePublicationRequested } from '../../../api/events.ts';
 import { decodeText } from '../../decoders/text.decoder.ts';
 import { SourcesRepository } from '../../sources.repository.ts';
 import { SourcesService } from '../../sources.service.ts';

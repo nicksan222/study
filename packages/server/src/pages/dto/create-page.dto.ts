@@ -1,11 +1,7 @@
 import { z } from 'zod';
 
-import {
-  contentSnapshotIdSchema,
-  noteIdSchema,
-  projectIdSchema,
-  sourceIdSchema
-} from '../../api/ids.ts';
+import { contentSnapshotIdSchema, noteIdSchema, projectIdSchema, sourceIdSchema } from '#api/ids';
+
 import {
   authoredContentSchema,
   citationSchema,

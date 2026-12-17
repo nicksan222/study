@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { noteIdSchema, recordingIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, recordingIdSchema } from '#api/ids';
 
 export const createRecordingInputSchema = z.object({ id: noteIdSchema });
 

@@ -5,8 +5,8 @@ import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
 
 import { pageTransformPrompt } from '../../decoders/page-transform-prompt.decoder.ts';
 import { PAGE_TRANSFORM_WORKFLOW, PagesService } from '../../pages.service.ts';

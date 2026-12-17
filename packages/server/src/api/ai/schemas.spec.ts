@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 
-import { materialGenerationInputSchema } from '../../materials/dto/request-material-generation.dto.ts';
-import { materialQuizContentInputSchema } from '../../materials/entities/material-content.entity.ts';
-import { materialGenerationPublicationSchema } from '../../materials/entities/material-generation.entity.ts';
-import { replyInputSchema } from '../../notes/replies/dto/reply-model.dto.ts';
-import { visionTranscriptionOutputSchema } from '../../sources/dto/vision-transcription.dto.ts';
+import {
+  materialGenerationInputSchema,
+  materialQuizContentInputSchema,
+  materialGenerationPublicationSchema
+} from '#materials/api';
+import { replyInputSchema } from '#notes/api';
+import { visionTranscriptionOutputSchema } from '#sources/api';
+
 import { sourcesInputSchema } from './sources.ts';
 
 describe('model schemas', () => {

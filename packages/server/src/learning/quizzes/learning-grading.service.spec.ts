@@ -2,10 +2,10 @@ import { defaultQuizSettings } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
-import * as s from '#core/database/index';
+import type { QuizChoiceId } from '#api/ids';
+import * as s from '#schema';
 
 import { openLearningApp, questions } from '../../../test/testing/learning-service.ts';
-import type { QuizChoiceId } from '../../api/ids.ts';
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 

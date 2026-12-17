@@ -9,10 +9,10 @@ import {
 import { seed as generate } from 'drizzle-seed';
 import type { FunctionsVersioning } from 'drizzle-seed';
 
-import { Db } from '#core/database/db';
-import * as schema from '#core/database/schema';
-import { registeredSeeders } from '#core/database/seeder';
-import type { Reference, References, Rows, Seeder, Values } from '#core/database/seeder';
+import { Db, registeredSeeders } from '#core/database';
+import type { Reference, References, Rows, Seeder, Values } from '#core/database';
+
+import * as schema from '../../../src/core/database/schema.ts';
 
 type Row<T extends SQLiteTable> = InferSelectModel<T>;
 

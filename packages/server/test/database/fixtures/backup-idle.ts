@@ -1,4 +1,4 @@
-import { Db } from '../../../src/core/database/index.ts';
+import { Db } from '#core/database';
 
 async function main() {
   const [, , source, target] = Bun.argv;

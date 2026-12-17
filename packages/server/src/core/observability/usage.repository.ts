@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import { DatabaseService } from '../database/database.service.ts';
-import { aiUsage } from '../database/index.ts';
+import { DatabaseService } from '#core/database';
+import { aiUsage } from '#schema';
+
 import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usage.ts';
 import type { TotalsRow } from './usage.types.ts';
 

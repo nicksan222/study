@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { projects } from '#core/database/index';
+import { DatabaseService } from '#core/database';
+import { projects } from '#schema';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';

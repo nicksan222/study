@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { projectIdSchema } from '../../api/ids.ts';
-import { contentInputSchema } from '../../api/inputs.ts';
+import { projectIdSchema } from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
+
 import { writtenExamStepSchema } from '../entities/written-exam.entity.ts';
 
 export const writtenExamInputSchema = z.object({

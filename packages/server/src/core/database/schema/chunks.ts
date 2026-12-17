@@ -1,4 +1,5 @@
-import type { ChunkId } from '../../../api/ids.ts';
+import type { ChunkId } from '#api/ids';
+
 import { defineSeeder } from '../seeder.ts';
 import { content_snapshots } from './content-snapshots/content-snapshots.ts';
 import {

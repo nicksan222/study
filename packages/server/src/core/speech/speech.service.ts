@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { errorKindSchema, StudyError } from '../../api/errors.ts';
+import { errorKindSchema, StudyError } from '#api/errors';
+
 import type { SpeechInput } from './speech.types.ts';
 
 export type { SpeechInput } from './speech.types.ts';

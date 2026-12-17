@@ -1,7 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type {
+  MessageId,
+  NoteId,
+  PageVersionId,
+  PartId,
+  SourceId,
+  VersionId,
+  ContentSnapshotId
+} from '#api/ids';
+import type { Transaction } from '#core/database';
 import {
   message_parts,
   message_versions,
@@ -15,17 +24,8 @@ import {
   note_sources,
   notes,
   pages
-} from '#core/database/index';
+} from '#schema';
 
-import type {
-  MessageId,
-  NoteId,
-  PageVersionId,
-  PartId,
-  SourceId,
-  VersionId,
-  ContentSnapshotId
-} from '../../api/ids.ts';
 import type { NoteMessageSnapshot } from '../entities/note-context.entity.ts';
 import { NoteMode } from '../entities/note-mode.entity.ts';
 import * as featureErrors from '../errors.ts';

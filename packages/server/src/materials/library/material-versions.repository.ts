@@ -3,11 +3,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, getTableColumns, lt } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { pageById } from '#core/database/index';
+import type { MaterialVersionId } from '#api/ids';
+import { pageById } from '#core/database';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import type { MaterialVersionId } from '../../api/ids.ts';
 import type { MaterialVersionsInput } from '../dto/get-material.dto.ts';
 import { materialVersionSummarySchema } from '../entities/material.entity.ts';
 import * as featureErrors from '../errors.ts';

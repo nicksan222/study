@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { materialIdSchema } from '../../api/ids.ts';
+import { materialIdSchema } from '#api/ids';
 
 export const materialDeletionKeySchema = z.object({ materialId: materialIdSchema });
 

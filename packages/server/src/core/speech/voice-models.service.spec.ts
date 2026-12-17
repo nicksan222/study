@@ -2,10 +2,10 @@ import { Test } from '@nestjs/testing';
 import { CryptoHasher } from 'bun';
 import { describe, expect, it, onTestFinished } from 'vite-plus/test';
 
+import { STUDY_OPTIONS, studyOptions } from '#core/config';
+import { HttpFetch } from '#core/http';
 import { temporaryDatabase } from '#test/database-files';
 
-import { STUDY_OPTIONS, studyOptions } from '../config/study-options.ts';
-import { HttpFetch } from '../http/http-fetch.service.ts';
 import { VoiceModelsService } from './voice-models.service.ts';
 
 const payload = new TextEncoder().encode('verified model');

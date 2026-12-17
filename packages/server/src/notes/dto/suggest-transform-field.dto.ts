@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
 
 export const transformSuggestionFieldSchema = z.enum(['title', 'instruction']);
 

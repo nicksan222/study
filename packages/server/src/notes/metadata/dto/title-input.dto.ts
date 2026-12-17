@@ -1,1 +1,3 @@
-export { promptInputSchema as titleInputSchema } from '../../../api/ai/shared.ts';
+import { promptInputSchema } from '#api/ai/shared';
+
+export const titleInputSchema = promptInputSchema;

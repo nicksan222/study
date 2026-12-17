@@ -5,19 +5,16 @@ import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nest
 import { agentRunIdSchema, blockIdSchema } from '@study/server/api';
 import { z } from 'zod';
 
+import { StudyError } from '#api/errors';
+import { contentInputKey } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
-import type { AgentRunOptions } from '#core/ai/agent-runner.service';
-import type { PreparedContext } from '#core/ai/context-preparation/context-preparation.service';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { AgentProgressService } from '#core/workflows/agent-progress.service';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
-import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
-import type { StepOutcome } from '#core/workflows/workflow-engine.module';
+import type { AgentRunOptions, PreparedContext } from '#core/ai';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { AgentProgressService, parseStored, stringify, exhausted, outcome } from '#core/workflows';
+import type { StepOutcome } from '#core/workflows';
 
-import { StudyError } from '../../api/errors.ts';
-import { contentInputKey } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from '../agents/generation-plan.agent.ts';

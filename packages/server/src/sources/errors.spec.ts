@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { isRetryable } from '../api/errors.ts';
+import { isRetryable } from '#api/errors';
+
 import {
   fromFailure,
   invalidConfiguration,

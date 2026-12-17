@@ -1,4 +1,4 @@
-import type { citations } from '#core/database/index';
+import type { citations } from '#schema';
 
 import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
 import type { RunSelectionContext } from '../entities/note-context.entity.ts';

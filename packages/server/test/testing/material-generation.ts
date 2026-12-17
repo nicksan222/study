@@ -9,18 +9,16 @@ import type {
 } from '@study/server/api';
 import { expect, onTestFinished } from 'vite-plus/test';
 
-import { OutboxDispatcher } from '../../src/core/outbox/outbox-dispatcher.service.ts';
-import { stringify } from '../../src/core/workflows/schema-json.service.ts';
-import { WorkflowControlService } from '../../src/core/workflows/workflow-control.service.ts';
+import { OutboxDispatcher } from '#core/outbox';
+import { stringify, WorkflowControlService } from '#core/workflows';
+import { MaterialsService } from '#materials';
+import { NotesService } from '#notes';
+import { PagesService } from '#pages';
+import { ProjectsService } from '#projects';
+
 import { materialGenerationPrompt } from '../../src/materials/decoders/generation-novelty.decoder.ts';
-import {
-  materialGenerationWorkflowName,
-  MaterialsService
-} from '../../src/materials/materials.service.ts';
+import { materialGenerationWorkflowName } from '../../src/materials/materials.service.ts';
 import { materialGenerationTask } from '../../src/materials/workflows/support/material-generation-prompt.ts';
-import { NotesService } from '../../src/notes/notes.service.ts';
-import { PagesService } from '../../src/pages/pages.service.ts';
-import { ProjectsService } from '../../src/projects/projects.service.ts';
 import { createTestApp, TestClock } from './create-test-app.ts';
 import type { TestApp } from './create-test-app.ts';
 import { createControlledOperation } from './support/controlled-operation.ts';

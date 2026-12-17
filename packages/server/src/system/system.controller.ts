@@ -1,6 +1,5 @@
-import { Contract } from '#core/rpc/contract.decorator';
-import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
-import { Input, Signal } from '#core/rpc/input.decorator';
+import { Contract, Input, Signal } from '#core/rpc';
+import type { ContractImplementation, ContractInput } from '#core/rpc';
 
 import type {
   AcceptRestoreInput,

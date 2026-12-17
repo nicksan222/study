@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { messageIdSchema, pageIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { messageIdSchema, pageIdSchema, sourceIdSchema } from '#api/ids';
 
 /** Archive state belongs to a note membership, never to another note's shared original. */
 export const noteArchiveTargetSchema = z.union([

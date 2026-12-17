@@ -1,7 +1,7 @@
-import { StudyError } from '../../api/errors.ts';
-import { workflowEventSchema } from '../../api/events.ts';
-import type { WorkflowEvent } from '../../api/events.ts';
-import { jsonSafe, revive } from '../workflows/schema-json.service.ts';
+import { StudyError } from '#api/errors';
+import { workflowEventSchema } from '#api/events';
+import type { WorkflowEvent } from '#api/events';
+import { jsonSafe, revive } from '#core/workflows';
 
 /** Plain JSON form of an event: every bigint field is a decimal string. */
 export type EncodedEvent = Record<string, unknown>;

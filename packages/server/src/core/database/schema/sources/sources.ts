@@ -1,4 +1,5 @@
-import type { ProjectId, SourceId } from '../../../../api/ids.ts';
+import type { ProjectId, SourceId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
 import { codes_source_origin } from '../codes/codes-source-origin.ts';

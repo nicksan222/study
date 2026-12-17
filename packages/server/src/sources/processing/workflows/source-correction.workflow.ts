@@ -2,9 +2,9 @@ import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { sourceCorrectionWorkflow } from '@study/server/api';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { exhausted, outcome } from '#core/workflows';
 
 import * as featureErrors from '../../errors.ts';
 import { SourcesService } from '../../sources.service.ts';

@@ -1,7 +1,8 @@
 import { hasTextualContent, selectionReferenceKey } from '@study/server/api';
 import type { Block } from '@study/server/api';
 
-import type { PageVersionId, VersionId } from '../../../api/ids.ts';
+import type { PageVersionId, VersionId } from '#api/ids';
+
 import type { TransformPublication } from '../../dto/publish-transform.dto.ts';
 import type {
   PageTransformContext,

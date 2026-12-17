@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 
-import { SpeechService } from '#core/speech/speech.service';
-import { VoiceModelsService } from '#core/speech/voice-models.service';
-import type { VoiceModels } from '#core/speech/voice-models.service';
+import { StudyError } from '#api/errors';
+import { SpeechService, VoiceModelsService } from '#core/speech';
+import type { VoiceModels } from '#core/speech';
+import { SettingsService } from '#settings';
 
-import { StudyError } from '../api/errors.ts';
-import { SettingsService } from '../settings/settings.service.ts';
 import type { DictationInput } from './dto/transcribe.dto.ts';
 import type { Transcription } from './entities/transcription.entity.ts';
 import { voiceInstallationIdSchema } from './entities/voice-status.entity.ts';

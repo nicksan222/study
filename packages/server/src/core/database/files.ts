@@ -3,7 +3,7 @@
 import { $ } from 'bun';
 import type { BunFile } from 'bun';
 
-import { temporaryRoot } from '../config/temporary-root.ts';
+import { temporaryRoot } from '#core/config';
 
 const posix = process.platform !== 'win32';
 

@@ -1,16 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import {
-  notes,
-  pageById,
-  recording_chunks,
-  recording_posts,
-  recordings
-} from '#core/database/index';
+import type { MessageId, NoteId, RecordingId, SourceId } from '#api/ids';
+import { pageById } from '#core/database';
+import type { Transaction } from '#core/database';
+import { notes, recording_chunks, recording_posts, recordings } from '#schema';
 
-import type { MessageId, NoteId, RecordingId, SourceId } from '../api/ids.ts';
 import type { RecordingPage, RecordingPageInput } from './dto/recording-page.dto.ts';
 import type { RecordingPost, RecordingView } from './entities/recording.entity.ts';
 import type { RecordingRow, PostRow, CapturedPost } from './recordings.repository.types.ts';

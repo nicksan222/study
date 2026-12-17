@@ -1,16 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import type { BackupHooks } from '#core/backups/backup-participant.decorator';
-import type { Transaction } from '#core/database/database.service';
-import {
-  blocks,
-  document_assets,
-  source_processing,
-  source_snapshots,
-  sources
-} from '#core/database/index';
+import { BackupParticipant } from '#core/backups';
+import type { BackupHooks } from '#core/backups';
+import type { Transaction } from '#core/database';
+import { blocks, document_assets, source_processing, source_snapshots, sources } from '#schema';
 
 import * as featureErrors from '../errors.ts';
 import { sameBytes, sha256, SourcesRepository } from '../sources.repository.ts';

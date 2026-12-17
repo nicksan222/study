@@ -1,4 +1,5 @@
-import type { MaterialId, NoteId } from '../../../../api/ids.ts';
+import type { MaterialId, NoteId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { materials } from '../material-versions/materials.ts';
 import { notes } from '../notes/notes.ts';

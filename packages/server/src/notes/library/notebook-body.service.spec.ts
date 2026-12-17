@@ -1,7 +1,7 @@
 import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
 
 import { NotesService } from '../notes.service.ts';
 import { NotebookBodyService } from './notebook-body.service.ts';

@@ -85,11 +85,11 @@ test('Core aliases preserve query binding and connection checks', async ({
   const assert: UnitAssert = assertions;
 
   const diagnostics = await lintRule({ assert }, 'parameterized-sql', {
-    'src/bad.ts': `import { Db, sql } from '#core/database/index';
+    'src/bad.ts': `import { Db, sql } from '#core/database';
 const database = Db.open(':memory:');
 database.exec('DELETE FROM items');
 sql.raw(input);`,
-    'src/good.ts': `import { sql } from '#core/database/index';
+    'src/good.ts': `import { sql } from '#core/database';
 sql.raw('SELECT 1');`
   });
 

@@ -3,10 +3,10 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, assert, beforeEach, expect, test } from 'vite-plus/test';
 
-import type { QuizAttemptId } from '../api/ids.ts';
-import { MaterialsService } from '../materials/materials.service.ts';
-import { PagesService } from '../pages/pages.service.ts';
-import { ProjectsService } from '../projects/projects.service.ts';
+import type { QuizAttemptId } from '#api/ids';
+import { MaterialsService } from '#materials';
+import { PagesService } from '#pages';
+import { ProjectsService } from '#projects';
 
 let app: TestApp;
 

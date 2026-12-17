@@ -5,15 +5,13 @@ import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { expect, test } from 'vite-plus/test';
 
-import { studyConfig } from '#core/config/study-options';
-import { telemetryTestEnvironment } from '#core/config/telemetry-test-environment';
-import { DatabaseModule } from '#core/database/database.module';
-import { DatabaseService } from '#core/database/database.service';
+import type { contract } from '#api/contract';
+import { studyConfig, telemetryTestEnvironment } from '#core/config';
+import { DatabaseModule, DatabaseService } from '#core/database';
 
 import { spawnScopedProcess } from '../test/testing/support/process.ts';
 import { temporaryTestDirectory } from '../test/testing/support/resources.ts';
 import { telemetryCollector } from '../test/testing/telemetry-collector.stub.ts';
-import type { contract } from './api/contract.ts';
 import { applicationOptions, listen } from './bootstrap.ts';
 
 test.each(['provider construction', 'application bootstrap'] as const)(

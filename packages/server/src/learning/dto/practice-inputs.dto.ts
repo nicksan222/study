@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { materialVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
-import { contentInputSchema } from '../../api/inputs.ts';
+import { materialVersionIdSchema, projectIdSchema } from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
+
 import { quizAnswerSchema } from '../entities/quiz-answer.entity.ts';
 
 export const practiceInputSchema = z.object({ projectId: projectIdSchema });

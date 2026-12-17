@@ -1,4 +1,5 @@
-import type { MaterialId } from '../../../../api/ids.ts';
+import type { MaterialId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { material_generation_requests } from '../material-versions/material-generation-requests.ts';
 import { material_versions } from '../material-versions/material-versions.ts';

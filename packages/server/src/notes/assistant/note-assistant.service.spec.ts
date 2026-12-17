@@ -3,14 +3,14 @@ import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { StudyError } from '#api/errors';
+import type { NoteId } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { SettingsService } from '#settings';
+import { SourcesService } from '#sources';
 
-import { StudyError } from '../../api/errors.ts';
-import type { NoteId } from '../../api/ids.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import type { ChatMessage } from '../entities/chat-message.entity.ts';
 import type { ReplySnapshot } from '../entities/reply.entity.ts';
 import { NotesRepository } from '../notes.repository.ts';

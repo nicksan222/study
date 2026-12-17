@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
-import { NotesModule } from '../notes/notes.module.ts';
-import { NOTE_MATERIAL_LINKS } from '../notes/notes.service.ts';
-import { PagesModule } from '../pages/pages.module.ts';
-import { SourcesModule } from '../sources/sources.module.ts';
+import { NotesModule, NOTE_MATERIAL_LINKS } from '#notes';
+import { PagesModule } from '#pages';
+import { SourcesModule } from '#sources';
+
 import { FlashcardsTitledAgent } from './agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from './agents/flashcards.agent.ts';
 import { GenerationPlanAgent } from './agents/generation-plan.agent.ts';

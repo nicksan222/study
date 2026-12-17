@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { WorkflowRetirementService } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
+import { NotesService } from '#notes';
+import { PagesService } from '#pages';
+import { SourceConversionService, SourcesService } from '#sources';
 
-import { NotesService } from '../notes/notes.service.ts';
-import { PagesService } from '../pages/pages.service.ts';
-import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
 import type {
   IntegrationImportKey,
   IntegrationImportsInput,

@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { notes, project_notes } from '#core/database/index';
+import { DatabaseService } from '#core/database';
+import { notes, project_notes } from '#schema';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { ProjectsRepository } from './projects.repository.ts';

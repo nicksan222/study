@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { failureSchema } from '../../../api/errors.ts';
+import { failureSchema } from '#api/errors';
 
 /** Stable reasons clients can narrow on when handling theme operations. */
 export const themeFailureSchema = z.discriminatedUnion('reason', [

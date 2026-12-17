@@ -1,7 +1,8 @@
 import { expect, test } from 'vite-plus/test';
 
+import { SettingsService } from '#settings';
+
 import { openLearningApp } from '../../../test/testing/learning-service.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
 
 test('daily allowance limits new cards and review schedules persist', async () => {
   const { app, learning, materials, projects } = await openLearningApp();

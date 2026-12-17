@@ -1,2 +1,3 @@
-export * from '../../src/core/database/index.ts';
+export * from '#core/database';
+export * from '#schema';
 export { eq, sql } from 'drizzle-orm';

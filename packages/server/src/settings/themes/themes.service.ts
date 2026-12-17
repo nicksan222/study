@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { parseTheme } from '@study/theme';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import { BackupParticipant } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
 import { invalidThemeFile } from '../errors.ts';
 import type { SelectThemeInput, ThemeIdInput, ThemeJsonInput } from './dto/theme-inputs.dto.ts';

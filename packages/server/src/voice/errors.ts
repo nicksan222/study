@@ -1,5 +1,5 @@
-import { StudyError } from '../api/errors.ts';
-import type { StudyErrorOptions } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
+import type { StudyErrorOptions } from '#api/errors';
 
 export function cancelled() {
   return new StudyError('cancelled', 'Speech recognition timed out');

@@ -1,4 +1,5 @@
-import type { PageVersionId } from '../../../../api/ids.ts';
+import type { PageVersionId } from '#api/ids';
+
 import { exactCitationColumns, exactCitationConstraints } from '../../exact-content-input.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, integer, sql, validAnchor } from '../shared.ts';

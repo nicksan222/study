@@ -4,13 +4,13 @@ import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { stringify } from '#core/workflows/schema-json.service';
+import type { ErrorKind } from '#api/errors';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { stringify } from '#core/workflows';
+import * as s from '#schema';
 
-import type { ErrorKind } from '../../api/errors.ts';
 import { materialGenerationInputSchema } from '../dto/request-material-generation.dto.ts';
 import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { noteIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, projectIdSchema } from '#api/ids';
+
 import { noteSchema } from '../entities/note.entity.ts';
 
 const noteCursorSchema = z.object({ updatedAt: z.bigint(), id: noteIdSchema });

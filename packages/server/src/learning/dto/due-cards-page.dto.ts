@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialCardIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { materialCardIdSchema, projectIdSchema } from '#api/ids';
+
 import { dueCardSchema } from '../entities/flashcard.entity.ts';
 import { learningTimeSchema } from '../entities/learning.entity.ts';
 

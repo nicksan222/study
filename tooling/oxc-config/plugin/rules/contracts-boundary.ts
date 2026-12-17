@@ -1,7 +1,12 @@
 /** Keeps the public server API and feature contracts browser-compatible. */
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { pathBelow, publicServerApi, resolveRelative } from '../application-layout.ts';
+import {
+  pathBelow,
+  publicServerApi,
+  resolveRelative,
+  serverImportTarget
+} from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 
 const packages =
@@ -20,9 +25,12 @@ export default defineRule({
 
     return moduleEdges(context, (node, source) => {
       if (source !== null) {
+        const target = source.startsWith('#') ? serverImportTarget(context.filename, source) : null;
         const allowed = source.startsWith('.')
           ? publicServerApi(resolveRelative(path, source))
-          : packages.test(source) || (path.endsWith('.spec.ts') && testPackages.has(source));
+          : (target !== null && publicServerApi(target)) ||
+            packages.test(source) ||
+            (path.endsWith('.spec.ts') && testPackages.has(source));
 
         if (allowed) return;
       }

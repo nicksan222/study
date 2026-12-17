@@ -1,4 +1,5 @@
-import type { MaterialCardId, MaterialVersionId } from '../../../../api/ids.ts';
+import type { MaterialCardId, MaterialVersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
 import {

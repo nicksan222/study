@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { anchorSchema } from '@study/server/api';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import { errorKindSchema } from '#api/errors';
+import type { MessageId, NoteId, PartId, ProjectId, SourceId, VersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
 import {
   citations,
   message_parts,
@@ -25,11 +28,8 @@ import {
   sources,
   workflow_retired_correlations,
   workflowEvents
-} from '#core/database/index';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import { errorKindSchema } from '../api/errors.ts';
-import type { MessageId, NoteId, PartId, ProjectId, SourceId, VersionId } from '../api/ids.ts';
 import type { NotePage, NotePageInput } from './dto/note-page.dto.ts';
 import type { ArchivedNoteItem } from './entities/archived-note-item.entity.ts';
 import type { ChatMessage, MessageCitation } from './entities/chat-message.entity.ts';

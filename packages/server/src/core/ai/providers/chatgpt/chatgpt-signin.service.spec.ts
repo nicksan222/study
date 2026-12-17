@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { HttpFetch } from '../../../http/http-fetch.service.ts';
+import { HttpFetch } from '#core/http';
+
 import { ChatGptSignInService } from './chatgpt-signin.service.ts';
 
 test.each([true, false])('checks the issued OAuth nonce (matches: %s)', async (matches) => {

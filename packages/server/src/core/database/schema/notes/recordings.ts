@@ -1,4 +1,5 @@
-import type { RecordingId } from '../../../../api/ids.ts';
+import type { RecordingId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { defineTable, entityId, index, integer } from '../shared.ts';
 import { notes } from './notes.ts';

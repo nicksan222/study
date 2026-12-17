@@ -1,6 +1,6 @@
-import type { sources } from '#core/database/index';
+import type { NoteId, ProjectId, SourceId } from '#api/ids';
+import type { sources } from '#schema';
 
-import type { NoteId, ProjectId, SourceId } from '../api/ids.ts';
 import type { Document } from './entities/document.entity.ts';
 import type { SourceKind, SourceOrigin } from './support/sniff.shared.ts';
 

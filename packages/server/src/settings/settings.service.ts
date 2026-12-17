@@ -4,9 +4,9 @@ import type { z } from 'zod';
 
 import { AdmissionService } from '#core/ai';
 import type { AiPreferences } from '#core/ai';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { UsageService } from '#core/observability/usage.service';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { UsageService } from '#core/observability';
 
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';

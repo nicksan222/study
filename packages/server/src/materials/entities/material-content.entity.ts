@@ -1,7 +1,8 @@
 /** Authored quiz and flashcard bodies accepted when a material version is written. */
 import { z } from 'zod';
 
-import { materialCardIdSchema } from '../../api/ids.ts';
+import { materialCardIdSchema } from '#api/ids';
+
 import { MaterialContentValidation } from './material-content.validation.ts';
 
 const nonempty = z.string().trim().min(1);

@@ -3,10 +3,10 @@ import type { TestingModule } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import { HttpFetch } from '#core/http/http-fetch.service';
+import { ChatGptSignInService } from '#core/ai';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import { HttpFetch } from '#core/http';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { AuthRepository } from './auth.repository.ts';

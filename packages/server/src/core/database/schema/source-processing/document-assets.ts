@@ -1,5 +1,6 @@
-import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
-import type { BlockId } from '../../../../sources/entities/document.entity.ts';
+import type { ContentSnapshotId, SourceId } from '#api/ids';
+import type { BlockId } from '#sources/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { blocks } from '../content-snapshots/blocks.ts';
 import { defineTable, foreignKey, integer, primaryKey, text } from '../shared.ts';

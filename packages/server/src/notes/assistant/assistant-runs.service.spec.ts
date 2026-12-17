@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { noteIdSchema, versionIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, versionIdSchema } from '#api/ids';
+
 import { AssistantRuns } from './assistant-runs.service.ts';
 import type { AssistantToolContext } from './assistant-runs.types.ts';
 

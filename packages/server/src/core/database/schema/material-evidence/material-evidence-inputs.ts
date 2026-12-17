@@ -1,4 +1,5 @@
-import type { MaterialVersionId } from '../../../../api/ids.ts';
+import type { MaterialVersionId } from '#api/ids';
+
 import {
   exactContentInputColumns,
   exactContentInputConstraints

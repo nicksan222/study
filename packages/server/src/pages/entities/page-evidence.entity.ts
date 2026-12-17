@@ -6,8 +6,9 @@ import {
   pageAnnotationIdSchema,
   pageIdSchema,
   pageVersionIdSchema
-} from '../../api/ids.ts';
-import { blockIdSchema } from '../../sources/entities/document.entity.ts';
+} from '#api/ids';
+import { blockIdSchema } from '#sources/api';
+
 import { PageEvidenceValidation } from './page-evidence.validation.ts';
 import { citationMarkerSchema, citationSchema, exactInputSchema } from './page.entity.ts';
 

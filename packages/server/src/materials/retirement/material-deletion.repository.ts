@@ -4,15 +4,15 @@ import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { jsonDigest, parseStored } from '#core/workflows/schema-json.service';
+import { errorKindSchema } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import { materialIdSchema } from '#api/ids';
+import type { MaterialId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { jsonDigest, parseStored } from '#core/workflows';
+import * as s from '#schema';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
-import { materialIdSchema } from '../../api/ids.ts';
-import type { MaterialId } from '../../api/ids.ts';
 import type { requestMaterialDeletionSchema } from '../dto/delete-material.dto.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from '../library/material-content.repository.ts';

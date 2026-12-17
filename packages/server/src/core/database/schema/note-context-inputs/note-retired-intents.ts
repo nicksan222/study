@@ -1,4 +1,5 @@
-import type { NoteId } from '../../../../api/ids.ts';
+import type { NoteId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { note_run_contexts } from '../notes/note-run-contexts.ts';
 import { defineTable, integer, primaryKey, text } from '../shared.ts';

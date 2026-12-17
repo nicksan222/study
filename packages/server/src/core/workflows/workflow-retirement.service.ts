@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { StudyError } from '../../api/errors.ts';
-import { workflowEventSchema } from '../../api/events.ts';
-import type { WorkflowEventType } from '../../api/events.ts';
-import type { Transaction } from '../database/database.service.ts';
+import { StudyError } from '#api/errors';
+import { workflowEventSchema } from '#api/events';
+import type { WorkflowEventType } from '#api/events';
+import type { Transaction } from '#core/database';
+
 import type { AgentRunOwner } from './agent-progress.service.ts';
 import { WorkflowRetirementRepository } from './workflow-retirement.repository.ts';
 

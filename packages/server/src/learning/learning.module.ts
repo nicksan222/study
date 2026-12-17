@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 
-import { AiCoreModule } from '#core/ai/ai.module';
+import { AiCoreModule } from '#core/ai';
+import { MaterialsModule } from '#materials';
+import { SettingsModule } from '#settings';
 
-import { MaterialsModule } from '../materials/materials.module.ts';
-import { SettingsModule } from '../settings/settings.module.ts';
 import { LearningController } from './learning.controller.ts';
 import { LearningService } from './learning.service.ts';
 import { PracticeRepository } from './practice/practice.repository.ts';

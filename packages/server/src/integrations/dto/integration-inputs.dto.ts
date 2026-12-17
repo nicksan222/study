@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { projectIdSchema } from '../../api/ids.ts';
+import { projectIdSchema } from '#api/ids';
+
 import { integrationImportIdSchema } from '../entities/integration-import.entity.ts';
 import { integrationInputSchema } from '../entities/integration-plan.entity.ts';
 import { integrationProviderIdSchema } from '../entities/integration-provider.entity.ts';

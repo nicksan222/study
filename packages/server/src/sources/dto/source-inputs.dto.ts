@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, projectIdSchema, sourceIdSchema } from '../../api/ids.ts';
-import { binaryBytesSchema } from '../../api/wire.ts';
+import { contentSnapshotIdSchema, projectIdSchema, sourceIdSchema } from '#api/ids';
+import { binaryBytesSchema } from '#api/wire';
+
 import { sourceRevisionSchema } from '../entities/source-processing.entity.ts';
 
 export const sourceIdInputSchema = z.object({ id: sourceIdSchema });

@@ -1,6 +1,7 @@
 /** @file Counts canonical JSON bytes incrementally before an export retains expanded evidence. */
 
-import { MAX_EXPORT_BYTES } from '../../../api/exports.ts';
+import { MAX_EXPORT_BYTES } from '#api/exports';
+
 import * as featureErrors from '../../errors.ts';
 
 function jsonCharacterBytes(character: string) {

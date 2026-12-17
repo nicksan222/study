@@ -2,13 +2,14 @@ import type { MaterialVersionDetailDto } from '@study/server/api';
 import { sql } from 'drizzle-orm';
 import { assert, onTestFinished } from 'vite-plus/test';
 
-import { DatabaseService } from '../../src/core/database/database.service.ts';
-import type { Transaction } from '../../src/core/database/database.service.ts';
-import { workflowEvents } from '../../src/core/database/index.ts';
-import { OutboxService } from '../../src/core/outbox/outbox.service.ts';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { MaterialsService } from '#materials';
+import { ProjectsService } from '#projects';
+import { workflowEvents } from '#schema';
+
 import { LearningService } from '../../src/learning/learning.service.ts';
-import { MaterialsService } from '../../src/materials/materials.service.ts';
-import { ProjectsService } from '../../src/projects/projects.service.ts';
 import { createTestApp, TestClock } from './create-test-app.ts';
 import type { TestApp } from './create-test-app.ts';
 

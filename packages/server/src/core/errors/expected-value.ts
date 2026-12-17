@@ -1,4 +1,4 @@
-import type { StudyError } from '../../api/errors.ts';
+import type { StudyError } from '#api/errors';
 
 /** A value a read guarantees; a missing one is reported with the owning feature's error. */
 export class ExpectedValue {

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { SettingsModule } from '../settings/settings.module.ts';
+import { SettingsModule } from '#settings';
+
 import { ParakeetStrategy } from './strategies/parakeet.strategy.ts';
 import { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
 import { VoiceController } from './voice.controller.ts';

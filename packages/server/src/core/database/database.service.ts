@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 
-import { allDependencies } from '../../api/protocol.ts';
-import type { DependencyScope } from '../../api/protocol.ts';
-import { activatePendingRestore, appliedRestoreGeneration } from '../backups/restore-activation.ts';
-import { STUDY_OPTIONS } from '../config/study-options.ts';
-import type { StudyOptions } from '../config/study-options.ts';
+import { allDependencies } from '#api/protocol';
+import type { DependencyScope } from '#api/protocol';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions } from '#core/config';
+
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import type { DatabaseLease, RevisionSnapshot, Work } from './database.types.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
+import {
+  activatePendingRestore,
+  appliedRestoreGeneration
+} from './snapshots/restore-activation.ts';
 import type { DatabaseStrategy, Library, Transaction } from './strategies/database.strategy.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';

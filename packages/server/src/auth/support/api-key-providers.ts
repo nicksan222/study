@@ -1,4 +1,5 @@
-import { inferenceKeyProviders } from '../../settings/entities/llm-settings.entity.ts';
+import { inferenceKeyProviders } from '#settings/api';
+
 import * as featureErrors from '../errors.ts';
 
 type ApiKeyProvider = { readonly id: string; readonly name: string };

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 /** Process boundary that keeps blocking native inference and native failures out of the server. */
-import { dictationInputSchema } from '../../voice/dto/transcribe.dto.ts';
+import { dictationInputSchema } from '#voice/api';
+
 import { denoisePcm } from './denoise.ts';
 import { probeNative, transcribeNative } from './native.ts';
 

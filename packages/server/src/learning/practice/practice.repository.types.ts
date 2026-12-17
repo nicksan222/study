@@ -1,6 +1,6 @@
-import type * as s from '#core/database/index';
+import type { ProjectId, QuizQuestionId } from '#api/ids';
+import type * as s from '#schema';
 
-import type { ProjectId, QuizQuestionId } from '../../api/ids.ts';
 import type { QuizAttempt } from '../entities/quiz-attempt.entity.ts';
 
 export type QuestionRow = typeof s.material_quiz_questions.$inferSelect;

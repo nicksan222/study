@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { WorkflowsModule } from '../../workflows/workflows.module.ts';
+import { WorkflowsModule } from '#workflows';
+
 import { NoteContextModule } from '../context/note-context.module.ts';
 import { NoteLibraryModule } from '../library/note-library.module.ts';
 import { NoteTitleAgent } from './agents/note-title.agent.ts';

@@ -4,7 +4,8 @@ import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { sourcesInputSchema } from '../../../api/ai/sources.ts';
+import { sourcesInputSchema } from '#api/ai/sources';
+
 import { AGENT_INVOCATIONS, directInvocations } from '../agent-invocations.tokens.ts';
 import type { AgentInvocation, AgentInvocations } from '../agent-invocations.tokens.ts';
 import { AgentToolInterceptor } from './agent-tool.interceptor.ts';

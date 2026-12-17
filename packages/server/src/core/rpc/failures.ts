@@ -1,8 +1,8 @@
 import { ORPCError } from '@orpc/client';
 
-import { encodeFailure, isFailure } from '../../api/errors.ts';
-import type { Failure } from '../../api/errors.ts';
-import { classifyError, featureHttpFailure, httpStatusOf } from '../errors/classify-error.ts';
+import { encodeFailure, isFailure } from '#api/errors';
+import type { Failure } from '#api/errors';
+import { classifyError, featureHttpFailure, httpStatusOf } from '#core/errors';
 
 /** The public failure of anything thrown while serving a procedure. */
 export function failureOf(error: unknown): Failure {

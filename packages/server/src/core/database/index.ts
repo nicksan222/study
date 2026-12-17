@@ -1,112 +1,6 @@
 export { Db } from './db.ts';
 export type { DbTransaction } from './db.ts';
 
-export {
-  aiUsage,
-  assistant_chat_starts,
-  assistant_memory,
-  assistant_tool_receipts,
-  blocks,
-  citations,
-  content_snapshots,
-  document_assets,
-  integration_import_files,
-  integration_import_notes,
-  integration_imports,
-  integration_receipts,
-  learning_practice_controls,
-  learning_practice_inputs,
-  learning_practice_slots,
-  material_card_identities,
-  material_card_reviews,
-  material_card_schedules,
-  material_deletion_members,
-  material_deletion_requests,
-  material_deletions,
-  material_evidence_citations,
-  material_evidence_inputs,
-  material_flashcard_entries,
-  material_flashcard_versions,
-  material_generation_requests,
-  material_generation_scopes,
-  material_history_members,
-  material_history_prunes,
-  material_history_requests,
-  material_quiz_attempt_choices,
-  material_quiz_attempt_ordering_items,
-  material_quiz_attempt_questions,
-  material_quiz_attempts,
-  material_quiz_choices,
-  material_quiz_open_answers,
-  material_quiz_ordering_items,
-  material_quiz_questions,
-  material_quiz_responses,
-  material_quiz_selections,
-  material_quiz_versions,
-  material_version_parents,
-  material_versions,
-  materials,
-  message_parts,
-  message_section_titles,
-  message_versions,
-  messages,
-  note_context_pages,
-  note_context_sources,
-  note_deletion_correlations,
-  note_deletions,
-  note_materials,
-  note_merges,
-  note_pages,
-  note_question_answers,
-  note_recording_posts,
-  note_reply_requests,
-  note_reply_sources,
-  note_retired_intents,
-  note_run_contexts,
-  note_sources,
-  notes,
-  page_annotation_revisions,
-  page_citation_assessments,
-  page_citations,
-  page_deletions,
-  page_edit_receipts,
-  page_generation_requests,
-  page_inputs,
-  page_proposal_receipts,
-  page_proposals,
-  page_retirements,
-  page_transform_requests,
-  page_version_parents,
-  page_versions,
-  pages,
-  preferences,
-  project_materials,
-  project_notes,
-  project_pages,
-  project_sources,
-  projects,
-  recording_chunks,
-  recording_posts,
-  recordings,
-  source_blobs,
-  source_extraction_revisions,
-  source_processing,
-  source_recording_imports,
-  source_snapshots,
-  sources,
-  themes,
-  workflow_agent_runs,
-  workflow_instances,
-  workflow_journal,
-  workflow_rate_windows,
-  workflow_retired_correlations,
-  workflow_retired_executions,
-  workflow_schedules,
-  workflow_signals,
-  workflowEvents,
-  workflowReceipts
-} from './schema.ts';
-
 /** The extra ordered row determines whether the last returned ID can advance the cursor. */
 export function pageById<T extends { readonly id: unknown }>(
   rows: T[],
@@ -119,3 +13,54 @@ export function pageById<T extends { readonly id: unknown }>(
 
   return { items, next: rows.length > limit ? (items.at(-1)?.id ?? null) : null };
 }
+
+export { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
+export { DatabaseModule } from './database.module.ts';
+export { DatabaseService } from './database.service.ts';
+export { contentInputColumns } from './exact-content-input.ts';
+export {
+  executionEventCorrelationId,
+  executionEventId,
+  executionEventType
+} from './execution-event-sql.ts';
+export { executionOrder, executionsBefore } from './execution-pagination.ts';
+export { replaceFile, temporaryDirectory } from './files.ts';
+export { OwnershipService } from './ownership.service.ts';
+export { quizReferenceAnswers, quizVersionChoices } from './quiz-content.ts';
+export { integer, text } from './schema/shared.ts';
+export { isSeeder, registeredSeeders } from './seeder.ts';
+export type { Reference, References, Rows, Seeder, Values } from './seeder.ts';
+export { everyAsync, filterAsync, someAsync } from './sequential.ts';
+export type { Transaction } from './strategies/database.strategy.ts';
+export { serveSqlite } from './strategies/sqlite/sqlite.strategy.ts';
+export { collectSchemaRegistry, defineTable } from './table.ts';
+export {
+  decodeArtifact,
+  digest,
+  encodeArtifact,
+  maxArtifact,
+  readJournal,
+  writeJournal
+} from './snapshots/backup-artifact.ts';
+export {
+  boundedRead,
+  durableWrite,
+  exists,
+  fileSize,
+  invalidBackup,
+  join,
+  privateDirectory,
+  readDirectory,
+  remove,
+  removeDatabase,
+  restrict,
+  writeExclusive
+} from './snapshots/backup-files.ts';
+export {
+  compactSnapshot,
+  inspectSnapshot,
+  snapshotIdentity,
+  supportedSnapshotIdentity,
+  withSnapshot
+} from './snapshots/backup-snapshots.store.ts';
+export { activatePendingRestore } from './snapshots/restore-activation.ts';

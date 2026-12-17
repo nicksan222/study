@@ -4,21 +4,24 @@ import { Test } from '@nestjs/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
+import { StudyError } from '#api/errors';
+import {
+  DatabaseService,
+  decodeArtifact,
+  encodeArtifact,
+  withSnapshot,
+  activatePendingRestore
+} from '#core/database';
+import type { Transaction } from '#core/database';
+import { projects } from '#schema';
+import { backupScopeSchema } from '#system/api';
+import type { BackupScope } from '#system/api';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { StudyError } from '../../api/errors.ts';
-import { backupScopeSchema } from '../../system/entities/backup.entity.ts';
-import type { BackupScope } from '../../system/entities/backup.entity.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
-import { projects } from '../database/index.ts';
-import { decodeArtifact, encodeArtifact } from './backup-artifact.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
-import { withSnapshot } from './backup-snapshots.store.ts';
 import { BackupsService } from './backups.service.ts';
-import { activatePendingRestore } from './restore-activation.ts';
 
 const emptyScope = Object.fromEntries(
   Object.keys(backupScopeSchema.shape).map((key) => [key, 0])
@@ -57,7 +60,7 @@ class Content {
 async function open(path: string) {
   const module = await Test.createTestingModule({
     imports: [DiscoveryModule, DatabaseTestingModule.forRoot(path)],
-    providers: [ScopeOwner, Content, BackupsService]
+    providers: [ScopeOwner, Content, BackupsService, BackupSnapshotsRepository]
   }).compile();
 
   module.useLogger(false);

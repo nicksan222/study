@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
+
 import { learningVerdictSchema } from '../../entities/learning.entity.ts';
 
-export { promptInputSchema as gradeInputSchema } from '../../../api/ai/shared.ts';
+export const gradeInputSchema = promptInputSchema;
 
 export const gradeOutputSchema = z.object({
   verdict: learningVerdictSchema,

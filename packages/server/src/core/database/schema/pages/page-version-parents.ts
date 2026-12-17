@@ -1,4 +1,5 @@
-import type { PageId, PageVersionId } from '../../../../api/ids.ts';
+import type { PageId, PageVersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, foreignKey, index, integer, primaryKey, sql } from '../shared.ts';
 import { page_versions } from './page-versions.ts';

@@ -3,8 +3,8 @@ import { projectNoteInputSchema } from '@study/server/api';
 import type { z } from 'zod';
 
 import { AssistantTool } from '#core/ai';
+import { ProjectsService } from '#projects';
 
-import { ProjectsService } from '../../../projects/projects.service.ts';
 import {
   createNoteInputSchema,
   noteIdInputSchema,

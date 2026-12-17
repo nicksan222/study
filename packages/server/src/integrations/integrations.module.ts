@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 
-import { NotesModule } from '../notes/notes.module.ts';
-import { PagesModule } from '../pages/pages.module.ts';
-import { SourcesModule } from '../sources/sources.module.ts';
+import { NotesModule } from '#notes';
+import { PagesModule } from '#pages';
+import { SourcesModule } from '#sources';
+
 import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsController } from './integrations.controller.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';

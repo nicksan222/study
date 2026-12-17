@@ -1,11 +1,7 @@
 import { and, eq, notExists } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import {
-  material_deletion_members,
-  material_history_members,
-  material_versions
-} from '#core/database/index';
+import type { Transaction } from '#core/database';
+import { material_deletion_members, material_history_members, material_versions } from '#schema';
 
 /** Availability predicate for reads anchored on material_versions. */
 export function retainedMaterialVersion(tx: Transaction) {

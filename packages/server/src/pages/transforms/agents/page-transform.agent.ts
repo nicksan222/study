@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
 import { Agent, CapturedSourcesTool } from '#core/ai';
 
-import { promptInputSchema } from '../../../api/ai/shared.ts';
 import { pageTransformOutputSchema } from '../dto/page-transform-model.dto.ts';
 import type { PageTransformOutput } from '../dto/page-transform-model.dto.ts';
 

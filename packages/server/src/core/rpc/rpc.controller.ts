@@ -3,7 +3,8 @@ import type { OnModuleInit } from '@nestjs/common';
 import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/node';
 
-import { wireJsonSerializers } from '../../api/wire.ts';
+import { wireJsonSerializers } from '#api/wire';
+
 import { throwRpcFailure } from './failures.ts';
 import { RpcRouterService } from './rpc-router.service.ts';
 

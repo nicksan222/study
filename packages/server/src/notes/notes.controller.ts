@@ -1,7 +1,6 @@
-import { RequiresAccount } from '#core/ai/requires-account.guard';
-import { Contract } from '#core/rpc/contract.decorator';
-import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
-import { Input } from '#core/rpc/input.decorator';
+import { RequiresAccount } from '#core/ai';
+import { Contract, Input } from '#core/rpc';
+import type { ContractImplementation, ContractInput } from '#core/rpc';
 
 import { NotesService } from './notes.service.ts';
 

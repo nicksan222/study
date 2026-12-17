@@ -2,10 +2,10 @@ import { createTestApp, TestClock } from '@study/server/testing';
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { workflowEvents } from '#core/database/index';
+import { DatabaseService } from '#core/database';
+import { workflowEvents } from '#schema';
+import { SettingsService } from '#settings';
 
-import { SettingsService } from '../../settings/settings.service.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteRepliesService } from './note-replies.service.ts';
 

@@ -1,16 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { text } from '@study/localization';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import type { BackupHooks } from '#core/backups/backup-participant.decorator';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { jsonDigest } from '#core/workflows/schema-json.service';
+import type { ProjectId, QuizAttemptId, QuizQuestionId } from '#api/ids';
+import { BackupParticipant } from '#core/backups';
+import type { BackupHooks } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { jsonDigest } from '#core/workflows';
+import { MaterialsService } from '#materials';
+import { SettingsService } from '#settings';
 
-import type { ProjectId, QuizAttemptId, QuizQuestionId } from '../api/ids.ts';
-import { MaterialsService } from '../materials/materials.service.ts';
-import { SettingsService } from '../settings/settings.service.ts';
 import type { AttemptsInput, AttemptsPage } from './dto/attempts-page.dto.ts';
 import type { ReviewCardInput } from './dto/card-inputs.dto.ts';
 import type { DueCardsInput, DueCardsPage } from './dto/due-cards-page.dto.ts';

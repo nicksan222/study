@@ -3,15 +3,17 @@ import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 import { sourceIngestionWorkflow } from '@study/server/api';
 
 import { AgentRunner } from '#core/ai';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { AgentProgressService } from '#core/workflows/agent-progress.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowConfigurationService } from '#core/workflows/workflow-configuration.service';
-import { exhausted, outcome } from '#core/workflows/workflow-engine.module';
-import type { StepOutcome } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import {
+  AgentProgressService,
+  WorkflowConfigurationService,
+  exhausted,
+  outcome
+} from '#core/workflows';
+import type { AgentRunOwner, StepOutcome } from '#core/workflows';
+import { SettingsService } from '#settings';
 
-import { SettingsService } from '../../../settings/settings.service.ts';
 import { decoderPath, fetchedPageKind } from '../../decoders/capability.decoder.ts';
 import { DEFAULT_MAX_BYTES, orStudyError, SourceRead } from '../../decoders/common.decoder.ts';
 import { fetchLink } from '../../decoders/link.decoder.ts';

@@ -1,10 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
-import { AI_PREFERENCES } from '#core/ai';
-import { ChatGptModule } from '#core/ai/providers/chatgpt/chatgpt.module';
+import { AuthAccountModule } from '#auth';
+import { AI_PREFERENCES, ChatGptModule } from '#core/ai';
 
-import { AuthAccountModule } from '../auth/auth.module.ts';
 import { DatabaseProvisioningService } from './database-provisioning.service.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
 import { ModelSettingsService } from './model-settings.service.ts';

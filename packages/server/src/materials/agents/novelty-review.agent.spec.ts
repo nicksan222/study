@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { materialVersionIdSchema } from '../../api/ids.ts';
+import { materialVersionIdSchema } from '#api/ids';
+
 import { NoveltyReviewAgent } from './novelty-review.agent.ts';
 
 test('compares candidate and history data but returns only bounded duplicate references', async () => {

@@ -1,8 +1,8 @@
 import type { ChatMessage } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 
-import type { Transaction } from '../../src/core/database/database.service.ts';
-import { message_versions, messages, notes } from '../../src/core/database/index.ts';
+import type { Transaction } from '#core/database';
+import { message_versions, messages, notes } from '#schema';
 
 /** Creates one saved notebook section without scheduling any authoring work. */
 export async function savedSection(

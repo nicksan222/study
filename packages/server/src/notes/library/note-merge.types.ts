@@ -1,13 +1,5 @@
-import type {
-  MaterialId,
-  MessageId,
-  NoteId,
-  PageId,
-  PartId,
-  SourceId,
-  VersionId
-} from '../../api/ids.ts';
-import type { RecordingCopy } from '../../recordings/recordings.service.types.ts';
+import type { MaterialId, MessageId, NoteId, PageId, PartId, SourceId, VersionId } from '#api/ids';
+import type { RecordingCopy } from '#recordings';
 
 export type Copies = {
   messages: Map<MessageId, MessageId>;

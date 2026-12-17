@@ -1,5 +1,6 @@
-import type { NoteId, PageId } from '../../../../api/ids.ts';
-import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
+import type { NoteId, PageId } from '#api/ids';
+import type { IntegrationImportId } from '#integrations/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { notes } from '../notes/notes.ts';
 import { pages } from '../pages/pages.ts';

@@ -1,5 +1,6 @@
-import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '../../../api/ids.ts';
-import type { BlockId } from '../../../sources/entities/document.entity.ts';
+import type { ContentSnapshotId, PageVersionId, SourceId, VersionId } from '#api/ids';
+import type { BlockId } from '#sources/api';
+
 import { defineSeeder } from '../seeder.ts';
 import { content_snapshots } from './content-snapshots/content-snapshots.ts';
 import { message_versions } from './notes/message-versions.ts';

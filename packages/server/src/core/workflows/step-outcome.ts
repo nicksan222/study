@@ -1,7 +1,7 @@
 import { StepFailedError } from '@nestjs/workflows';
 
-import { errorKindSchema, isRetryable, StudyError } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
+import { errorKindSchema, isRetryable, StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
 
 /** A journaled step outcome: a domain failure is recorded once instead of being retried. */
 export type StepOutcome<T> =

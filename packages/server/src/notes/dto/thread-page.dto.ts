@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { messageIdSchema, noteIdSchema, partIdSchema } from '../../api/ids.ts';
+import { messageIdSchema, noteIdSchema, partIdSchema } from '#api/ids';
+
 import { chatMessageSchema } from '../entities/chat-message.entity.ts';
 
 export const threadInputSchema = z.object({

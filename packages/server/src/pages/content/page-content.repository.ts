@@ -21,9 +21,9 @@ import {
 } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import * as s from '#core/database/index';
+import type { ContentSnapshotId, PageId, PageVersionId } from '#api/ids';
+import * as s from '#schema';
 
-import type { ContentSnapshotId, PageId, PageVersionId } from '../../api/ids.ts';
 import type { CountPagesInput, ListPagesInput, ListVersionsInput } from '../dto/list-pages.dto.ts';
 import type { ExactPageInput, PageCitation, PageVersion } from '../entities/page.entity.ts';
 import * as featureErrors from '../errors.ts';

@@ -1,4 +1,5 @@
-import type { BlockId } from '../../../../sources/entities/document.entity.ts';
+import type { BlockId } from '#sources/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_block_kind } from '../codes/codes-block-kind.ts';
 import {

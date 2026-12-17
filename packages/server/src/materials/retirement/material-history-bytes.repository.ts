@@ -2,10 +2,9 @@
 
 import { inArray } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-
-import type { MaterialVersionId } from '../../api/ids.ts';
+import type { MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
 function utf8Bytes(value: string | null) {
   return value === null ? 0n : BigInt(Buffer.byteLength(value));

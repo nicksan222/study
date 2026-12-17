@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { VersionId } from '#api/ids';
+import { someAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
 import {
   message_versions,
   messages,
@@ -11,11 +14,8 @@ import {
   source_processing,
   workflowEvents,
   message_parts
-} from '#core/database/index';
-import { someAsync } from '#core/database/sequential';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import type { VersionId } from '../../api/ids.ts';
 import type { ConvertMessageInput } from '../dto/message-inputs.dto.ts';
 import type { ReplyVersionInput } from '../dto/message-inputs.dto.ts';
 import type { ReplySnapshotInput } from '../dto/reply-inputs.dto.ts';

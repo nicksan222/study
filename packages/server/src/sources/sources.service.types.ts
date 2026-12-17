@@ -1,7 +1,7 @@
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import type { SourcePublicationRequested } from '#api/events';
+import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '#api/ids';
+import type { AgentRunOwner } from '#core/workflows';
 
-import type { SourcePublicationRequested } from '../api/events.ts';
-import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '../api/ids.ts';
 import type { Anchor, Document } from './entities/document.entity.ts';
 import type { SourceKind } from './support/sniff.shared.ts';
 

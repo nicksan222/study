@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
+import { errorKindSchema } from '#api/errors';
+
 import { agentPhaseSchema } from '../entities/agent-phase.entity.ts';
 import { executionIdSchema, executionStatusSchema } from '../entities/execution.entity.ts';
 

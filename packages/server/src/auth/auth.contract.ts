@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { apiKeyInputSchema } from './dto/save-api-key.dto.ts';
 import {
   cancelSignInInputSchema,

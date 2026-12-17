@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import * as c from '@study/server/api';
 import { and, eq, sql } from 'drizzle-orm';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { parseStored } from '#core/workflows/schema-json.service';
+import type { NoteId, PageId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { parseStored } from '#core/workflows';
+import * as s from '#schema';
 
-import type { NoteId, PageId } from '../api/ids.ts';
 import { pageReads } from './content/page-content.repository.ts';
 import type { StoreContext } from './content/page-content.repository.types.ts';
 import { pageEditing, pageGeneration } from './content/page-editing.repository.ts';

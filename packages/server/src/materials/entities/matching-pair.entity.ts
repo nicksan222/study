@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { matchingDefinitionIdSchema, matchingTermIdSchema } from '../../api/ids.ts';
+import { matchingDefinitionIdSchema, matchingTermIdSchema } from '#api/ids';
 
 const nonempty = z.string().trim().min(1);
 

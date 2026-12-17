@@ -2,17 +2,17 @@ import { createTestApp, TestClock } from '@study/server/testing';
 import { eq, sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { noteIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
 import {
   note_deletion_correlations,
   note_retired_intents,
   note_run_contexts,
   notes as noteRows
-} from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+} from '#schema';
 
-import { noteIdSchema } from '../../api/ids.ts';
 import { NotesService } from '../notes.service.ts';
 import { NoteDeletionService } from './note-deletion.service.ts';
 

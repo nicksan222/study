@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { projectIdSchema, sourceIdSchema } from '../../api/ids.ts';
-import { binaryBytesSchema } from '../../api/wire.ts';
+import { projectIdSchema, sourceIdSchema } from '#api/ids';
+import { binaryBytesSchema } from '#api/wire';
+
 import { sourceKindSchema, sourceOriginSchema } from '../support/sniff.shared.ts';
 
 export const sourceSchema = z.object({

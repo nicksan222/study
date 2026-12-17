@@ -2,10 +2,10 @@ import { createTestApp } from '@study/server/testing';
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { material_flashcard_entries } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { material_flashcard_entries } from '#schema';
 
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import { MaterialRetirementService } from '../material-retirement.service.ts';

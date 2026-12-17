@@ -5,7 +5,7 @@ import { AgentRule, Language } from '@study/server/api';
 import type { z } from 'zod';
 
 import { Agent, CapturedSourcesTool } from '#core/ai';
-import { stringify } from '#core/workflows/schema-json.service';
+import { stringify } from '#core/workflows';
 
 import {
   materialGenerationPlanInputSchema,

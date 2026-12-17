@@ -1,9 +1,10 @@
 /** @file Model, tool, speech and outbound HTTP calls answered by the peer that launched the application. */
 import { StudyError } from '@study/server/api';
 
+import type { Fetch } from '#core/http';
+import type { SpeechInput } from '#core/speech';
+
 import type { AgentInvocations } from '../../../src/core/ai/agent-invocations.tokens.ts';
-import type { Fetch } from '../../../src/core/http/http-fetch.service.ts';
-import type { SpeechInput } from '../../../src/core/speech/speech.service.ts';
 import { createFixtureModel, encodeFixtureInput, fixtureGenerationSchema } from '../ai-mock.ts';
 import {
   fetchTargetHeader,

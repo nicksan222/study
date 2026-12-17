@@ -103,6 +103,8 @@
         "name": "contracts",
         "patterns": [
           "packages/server/src/api/**",
+          // Each feature's browser-safe entry.
+          "packages/server/src/*/api.ts",
           "packages/server/src/**/*.contract.ts",
           "packages/server/src/**/dto/*.dto.ts",
           "packages/server/src/**/dto/*.validation.ts",

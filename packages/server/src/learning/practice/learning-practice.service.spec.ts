@@ -2,10 +2,10 @@ import { createBlock } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import * as s from '#core/database/index';
+import { PagesService } from '#pages';
+import * as s from '#schema';
 
 import { openLearningApp } from '../../../test/testing/learning-service.ts';
-import { PagesService } from '../../pages/pages.service.ts';
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 

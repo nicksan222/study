@@ -8,12 +8,9 @@ import {
   projectIdSchema,
   sourceIdSchema,
   versionIdSchema
-} from '../../api/ids.ts';
-import {
-  anchorSchema,
-  blockIdSchema,
-  documentSchema
-} from '../../sources/entities/document.entity.ts';
+} from '#api/ids';
+import { anchorSchema, blockIdSchema, documentSchema } from '#sources/api';
+
 import { PageValidation } from './page.validation.ts';
 
 export const keySchema = z.string().min(1).max(200);

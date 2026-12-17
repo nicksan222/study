@@ -98,7 +98,7 @@ test('standalone tests acquire database fixtures through the database test runne
     'packages/server/test/database/bad.test.ts': `import { createTestDatabase } from './test-database.ts';
       import { test } from 'vite-plus/test';
       test('database', async () => { const fixture = await createTestDatabase(); });`,
-    'packages/server/test/database/core-alias.test.ts': `import { Db } from '#core/database/index';
+    'packages/server/test/database/core-alias.test.ts': `import { Db } from '#core/database';
       import { test } from 'vite-plus/test';
       test('database', async () => { await Db.open(':memory:'); });`,
     'packages/client/src/bad.test.ts': `import { Db } from '../core/database/index.ts';

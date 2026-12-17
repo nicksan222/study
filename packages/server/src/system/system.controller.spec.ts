@@ -1,11 +1,10 @@
 import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { ChangeFeedService } from '#core/database/change-feed.service';
+import { createStudyClient } from '#api/client';
+import type { Change } from '#api/protocol';
+import { ChangeFeedService } from '#core/database';
 import { awaitChange } from '#test/live-queries';
-
-import { createStudyClient } from '../api/client.ts';
-import type { Change } from '../api/protocol.ts';
 
 async function next(changes: AsyncIterator<Change>): Promise<Change> {
   const result = await changes.next();

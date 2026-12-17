@@ -1,6 +1,7 @@
 import { asc, eq, getTableColumns } from 'drizzle-orm';
 
-import type { MaterialVersionId } from '../../api/ids.ts';
+import type { MaterialVersionId } from '#api/ids';
+
 import type { Transaction } from './database.service.ts';
 import {
   material_quiz_choices as choices,

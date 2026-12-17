@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { noteIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, projectIdSchema } from '#api/ids';
 
 export const titleSourceSchema = z.enum(['generated', 'provisional', 'user']);
 

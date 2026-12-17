@@ -3,8 +3,8 @@
 import { createEmptyCard, fsrs, Rating as FsrsRating } from 'ts-fsrs';
 import type { Card as FsrsCard, State } from 'ts-fsrs';
 
-import { StudyError } from '../../api/errors.ts';
-import type { LearningRating } from '../../learning/entities/learning.entity.ts';
+import { StudyError } from '#api/errors';
+import type { LearningRating } from '#learning/api';
 
 export type Rating = LearningRating;
 

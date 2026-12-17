@@ -1,8 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 
-import { AI_CREDENTIALS, AI_PREFERENCES } from '../../src/core/ai/ai.tokens.ts';
-import type { AiCredentials, AiPreferences } from '../../src/core/ai/ai.tokens.ts';
-import { Language } from '../../src/settings/entities/app-settings.entity.ts';
+import { AI_CREDENTIALS, AI_PREFERENCES } from '#core/ai';
+import type { AiCredentials, AiPreferences } from '#core/ai';
+import { Language } from '#settings/api';
 
 /** Explicit account and settings providers for tests that isolate model work from those features. */
 @Global()

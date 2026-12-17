@@ -2,9 +2,7 @@ import type { Type } from '@nestjs/common';
 import type { FilePart, TextPart } from 'ai';
 import type { z } from 'zod';
 
-import type { AgentRuleKey } from '../../settings/entities/agent-rules.entity.ts';
-import type { Language } from '../../settings/entities/app-settings.entity.ts';
-import type { ModelTier } from '../../settings/entities/llm-settings.entity.ts';
+import type { AgentRuleKey, Language, ModelTier } from '#settings/api';
 
 /**
  * One part of a user message, in the `ai` SDK's content-part shapes. An image is a file part with

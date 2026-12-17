@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 
-import { DatabaseModule } from '../database/database.module.ts';
+import { DatabaseModule } from '#core/database';
+
 import { OpenApiController } from './openapi.controller.ts';
 import { RpcChangesInterceptor } from './rpc-changes.interceptor.ts';
 import { RpcRouterService } from './rpc-router.service.ts';

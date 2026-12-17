@@ -1,4 +1,4 @@
-import type { MaterialId, MaterialVersionId } from '../../api/ids.ts';
+import type { MaterialId, MaterialVersionId } from '#api/ids';
 
 type DeletionScope = { kind: 'deletion'; id: MaterialId };
 

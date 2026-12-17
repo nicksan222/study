@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { expect, test } from 'vite-plus/test';
 
-import { contentRangeSchema } from '../../api/inputs.ts';
+import { contentRangeSchema } from '#api/inputs';
+
 import type { BlockContent, Inline } from '../entities/document.entity.ts';
 import { anchorSchema, canonicalText } from '../entities/document.entity.ts';
 import {

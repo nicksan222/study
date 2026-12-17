@@ -3,8 +3,9 @@ import { Test } from '@nestjs/testing';
 import { createBlock } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
-import { AppModule } from '../../app.module.ts';
-import { NotesService } from '../../notes/notes.service.ts';
+import { AppModule } from '#app';
+import { NotesService } from '#notes';
+
 import { PagesService } from '../pages.service.ts';
 
 test('creates a page for a notebook and refuses an assistant chat as its owner', async ({

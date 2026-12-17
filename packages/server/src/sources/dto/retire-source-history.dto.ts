@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { contentSnapshotIdSchema, sourceIdSchema } from '#api/ids';
+
 import { sourceHistoryTokenSchema } from '../entities/source-history.entity.ts';
 
 export const sourceHistoryInputSchema = z.object({

@@ -2,7 +2,8 @@ import { Test } from '@nestjs/testing';
 import { WorkflowClient, WorkflowsModule } from '@nestjs/workflows';
 import { expect, test } from 'vite-plus/test';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import { integrationImportIdSchema } from '../entities/integration-import.entity.ts';
 import type { IntegrationImport } from '../entities/integration-import.entity.ts';
 import { IntegrationsService } from '../integrations.service.ts';

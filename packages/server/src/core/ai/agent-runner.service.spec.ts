@@ -3,9 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { StudyError } from '#api/errors';
+import type { AgentUpdate } from '#workflows/api';
+
 import { openAgentRunner } from '../../../test/testing/agent-runner.ts';
-import { StudyError } from '../../api/errors.ts';
-import type { AgentUpdate } from '../../workflows/dto/agent-progress.dto.ts';
 import { Agent } from './agent.base.ts';
 import type { AgentPart } from './agent.base.ts';
 

@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 
-import { STUDY_OPTIONS } from '../config/study-options.ts';
-import type { StudyOptions } from '../config/study-options.ts';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions } from '#core/config';
+
 import { openApiPrefix } from './openapi-metadata.ts';
 
 interface Request {

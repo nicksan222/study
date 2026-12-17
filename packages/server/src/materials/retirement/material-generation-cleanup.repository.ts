@@ -3,10 +3,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import type { MaterialVersionId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
 import type {
   PrepareScope,

@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
+import { ChangeFeedService } from '#core/database';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { ChangeFeedService } from '../database/change-feed.service.ts';
 import { ChangeStreamService } from './change-stream.service.ts';
 
 test('subscribes before the first read and releases a waiting read on cancellation', async () => {

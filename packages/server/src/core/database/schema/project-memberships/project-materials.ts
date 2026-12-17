@@ -1,4 +1,5 @@
-import type { MaterialId, ProjectId } from '../../../../api/ids.ts';
+import type { MaterialId, ProjectId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { materials } from '../material-versions/materials.ts';
 import { defineTable, index, integer, primaryKey } from '../shared.ts';

@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { assert, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
+import { DatabaseService } from '#core/database';
+import { ReviewSchedulerService } from '#core/scheduling';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import {

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { versionIdSchema } from '../../api/ids.ts';
+import { versionIdSchema } from '#api/ids';
 
 export const noteBodySchema = z.object({
   text: z.string(),

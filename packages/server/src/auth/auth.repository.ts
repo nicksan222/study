@@ -3,8 +3,8 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { ChatGptAccount } from '#core/ai';
-import type { Transaction } from '#core/database/database.service';
-import { preferences } from '#core/database/index';
+import type { Transaction } from '#core/database';
+import { preferences } from '#schema';
 
 const accountScope = 'private.chatgpt';
 

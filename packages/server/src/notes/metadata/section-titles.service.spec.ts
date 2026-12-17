@@ -3,14 +3,13 @@ import type { TestingModule } from '@nestjs/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { messages, workflow_instances } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxModule } from '#core/outbox/outbox.module';
+import { versionIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher, OutboxModule } from '#core/outbox';
+import { messages, workflow_instances } from '#schema';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { savedSection } from '../../../test/testing/saved-section.ts';
-import { versionIdSchema } from '../../api/ids.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';
 import { SectionTitlesService } from './section-titles.service.ts';
 

@@ -1,4 +1,5 @@
-import type { IntegrationImportId } from '../../../../integrations/entities/integration-import.entity.ts';
+import type { IntegrationImportId } from '#integrations/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, primaryKey, sql, text } from '../shared.ts';
 import { integration_imports } from './integration-imports.ts';

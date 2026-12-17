@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { pageIdSchema, pageVersionIdSchema } from '../../api/ids.ts';
+import { pageIdSchema, pageVersionIdSchema } from '#api/ids';
+
 import { proposalKeySchema } from '../dto/apply-proposal.dto.ts';
 
 export const proposalSchema = proposalKeySchema.extend({

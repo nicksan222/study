@@ -1,7 +1,8 @@
 /** Exact readable content inputs shared by captures and learning artifacts. */
 import { z } from 'zod';
 
-import { blockIdSchema, documentSchema } from '../sources/entities/document.entity.ts';
+import { blockIdSchema, documentSchema } from '#sources/api';
+
 import { contentSnapshotIdSchema, pageVersionIdSchema, sourceIdSchema } from './ids.ts';
 
 export const documentInputSchema = z.union([

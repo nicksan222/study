@@ -1,6 +1,5 @@
-import { Contract } from '#core/rpc/contract.decorator';
-import type { ContractImplementation } from '#core/rpc/contract.decorator';
-import { Input } from '#core/rpc/input.decorator';
+import { Contract, Input } from '#core/rpc';
+import type { ContractImplementation } from '#core/rpc';
 
 import type {
   CreateProjectInput,

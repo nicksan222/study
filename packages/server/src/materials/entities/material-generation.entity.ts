@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { materialVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
-import { contentInputSchema, contentRangeSchema } from '../../api/inputs.ts';
+import { errorKindSchema } from '#api/errors';
+import { materialVersionIdSchema, projectIdSchema } from '#api/ids';
+import { contentInputSchema, contentRangeSchema } from '#api/inputs';
+
 import { citationMarkerSchema } from './material-citation.entity.ts';
 import {
   materialContentInputSchema,

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { noteIdSchema, pageIdSchema, pageVersionIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { noteIdSchema, pageIdSchema, pageVersionIdSchema, projectIdSchema } from '#api/ids';
+
 import { pageTitleSchema } from '../entities/page.entity.ts';
 
 export const pageKeySchema = z.object({ id: pageIdSchema, noteId: noteIdSchema.optional() });

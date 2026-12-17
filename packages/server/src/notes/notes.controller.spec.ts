@@ -3,7 +3,7 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
-import { noteIdSchema } from '../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
 
 let app: TestApp;
 

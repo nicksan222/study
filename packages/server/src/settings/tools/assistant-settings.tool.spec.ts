@@ -2,7 +2,8 @@ import { callTool } from '@nestjs/ai/testing';
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { AppModule } from '../../app.module.ts';
+import { AppModule } from '#app';
+
 import { AssistantSettingsTools, SettingsModule } from '../settings.module.ts';
 import { SettingsService } from '../settings.service.ts';
 

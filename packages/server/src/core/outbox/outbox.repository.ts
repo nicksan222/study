@@ -1,13 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, lt, notExists, sql } from 'drizzle-orm';
 
-import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
-import type { Transaction } from '../database/database.service.ts';
-import {
-  workflowEvents,
-  workflowReceipts,
-  workflow_retired_correlations
-} from '../database/index.ts';
+import type { WorkflowEvent, WorkflowEventType } from '#api/events';
+import type { Transaction } from '#core/database';
+import { workflowEvents, workflowReceipts, workflow_retired_correlations } from '#schema';
+
 import type { Delivery, StoredEvent } from './outbox.types.ts';
 
 export type { Delivery, StoredEvent } from './outbox.types.ts';

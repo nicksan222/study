@@ -1,11 +1,7 @@
 import { z } from 'zod';
 
-import {
-  contentSnapshotIdSchema,
-  noteIdSchema,
-  partIdSchema,
-  sourceIdSchema
-} from '../../api/ids.ts';
+import { contentSnapshotIdSchema, noteIdSchema, partIdSchema, sourceIdSchema } from '#api/ids';
+
 import {
   messageRoleSchema,
   runPreferencesSchema,

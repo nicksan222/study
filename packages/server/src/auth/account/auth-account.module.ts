@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 
-import { ChatGptModule } from '#core/ai/providers/chatgpt/chatgpt.module';
+import { ChatGptModule } from '#core/ai';
 
 import { AuthRepository } from '../auth.repository.ts';
 import { AuthService } from '../auth.service.ts';

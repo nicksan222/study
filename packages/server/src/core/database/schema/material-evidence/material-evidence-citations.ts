@@ -1,4 +1,5 @@
-import type { MaterialVersionId } from '../../../../api/ids.ts';
+import type { MaterialVersionId } from '#api/ids';
+
 import { exactCitationColumns, exactCitationConstraints } from '../../exact-content-input.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, integer, sql } from '../shared.ts';

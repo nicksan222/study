@@ -2,13 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { mentionLabel } from '@study/localization';
 import { citedMarkers, renumberCitations, validateCitations } from '@study/server/api';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId, PartId, VersionId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { SettingsService } from '#settings';
+import { SourcesService } from '#sources';
 
-import type { MessageId, NoteId, PartId, VersionId } from '../../api/ids.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import type {
   EditMessageInput,
   MessageIdInput,

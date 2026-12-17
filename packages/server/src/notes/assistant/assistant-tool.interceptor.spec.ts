@@ -7,9 +7,9 @@ import type { TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { noteIdSchema, versionIdSchema } from '#api/ids';
 import { AssistantTool } from '#core/ai';
 
-import { noteIdSchema, versionIdSchema } from '../../api/ids.ts';
 import type { AssistantToolKey } from '../dto/assistant-inputs.dto.ts';
 import type { AssistantToolReceipt } from '../entities/assistant.entity.ts';
 import { AssistantRuns } from './assistant-runs.service.ts';

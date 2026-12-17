@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId, PartId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { stringify } from '#core/workflows';
 import {
   message_parts,
   message_versions,
@@ -11,10 +13,8 @@ import {
   notes,
   source_processing,
   sources
-} from '#core/database/index';
-import { stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
-import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
 import type { RunSelectionContext } from '../entities/note-context.entity.ts';
 import type {
   PendingReplyAttachment,

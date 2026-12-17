@@ -1,6 +1,5 @@
-import type { AgentObservation } from '../../workflows/dto/agent-progress.dto.ts';
-import type { ExecutionStatus } from '../../workflows/entities/execution.entity.ts';
-import type { workflow_agent_runs } from '../database/index.ts';
+import type { workflow_agent_runs } from '#schema';
+import type { AgentObservation, ExecutionStatus } from '#workflows/api';
 
 /** Progress or a terminal observation applied to an already-created run. */
 export type AgentRunUpdate = Exclude<AgentObservation['event'], { type: 'start' }>;

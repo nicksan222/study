@@ -1,8 +1,8 @@
 import type { Anchor, BlockContent, BlockId, Note } from '@study/server/api';
 
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import type { NoteId, PageVersionId } from '#api/ids';
+import type { AgentRunOwner } from '#core/workflows';
 
-import type { NoteId, PageVersionId } from '../api/ids.ts';
 import type { ApplyProposalInput, KeepProposalInput } from './dto/apply-proposal.dto.ts';
 import type { TransformPublication } from './dto/publish-transform.dto.ts';
 import type {

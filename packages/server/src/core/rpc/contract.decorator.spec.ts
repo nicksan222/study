@@ -1,7 +1,8 @@
 import { expectTypeOf, test } from 'vite-plus/test';
 
-import type { MaterialCountInput } from '../../materials/dto/get-material.dto.ts';
-import type { CreateProjectInput } from '../../projects/dto/project-inputs.dto.ts';
+import type { MaterialCountInput } from '#materials/api';
+import type { CreateProjectInput } from '#projects/api';
+
 import { Contract } from './contract.decorator.ts';
 import type { ContractImplementation, ContractInput } from './contract.decorator.ts';
 

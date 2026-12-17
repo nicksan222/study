@@ -1,5 +1,5 @@
-import { StudyError } from '../api/errors.ts';
-import type { StudyErrorOptions } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
+import type { StudyErrorOptions } from '#api/errors';
 
 export function authenticationFailed(message: string, options?: StudyErrorOptions) {
   return new StudyError('auth', message, options);

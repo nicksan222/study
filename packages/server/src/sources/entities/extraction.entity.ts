@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, sourceIdSchema } from '../../api/ids.ts';
-import { binaryBytesSchema } from '../../api/wire.ts';
+import { contentSnapshotIdSchema, sourceIdSchema } from '#api/ids';
+import { binaryBytesSchema } from '#api/wire';
+
 import { documentSchema } from './document.entity.ts';
 
 export const extractionRevisionSchema = z.bigint().gt(0n);

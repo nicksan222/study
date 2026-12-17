@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import { ModelPolicyService } from '#core/ai';
-import { HttpFetch } from '#core/http/http-fetch.service';
+import { HttpFetch } from '#core/http';
 
 import { modelIdSchema } from '../entities/llm-settings.entity.ts';
 import type { ModelTier } from '../entities/llm-settings.entity.ts';

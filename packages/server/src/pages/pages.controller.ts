@@ -1,7 +1,6 @@
-import { RequiresAccount } from '#core/ai/requires-account.guard';
-import { Contract } from '#core/rpc/contract.decorator';
-import type { ContractImplementation } from '#core/rpc/contract.decorator';
-import { Input } from '#core/rpc/input.decorator';
+import { RequiresAccount } from '#core/ai';
+import { Contract, Input } from '#core/rpc';
+import type { ContractImplementation } from '#core/rpc';
 
 import type {
   ApplyProposalInput,

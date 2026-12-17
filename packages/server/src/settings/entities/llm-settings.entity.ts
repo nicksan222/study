@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { apiKeyProviderIdSchema } from '../../auth/entities/ai-provider.entity.ts';
+import { apiKeyProviderIdSchema } from '#auth/api';
 
 export const LlmProvider = {
   CHAT_GPT: 1

@@ -4,16 +4,15 @@ import type { TestApp } from '@study/server/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import type { WorkflowEvent } from '#api/events';
+import type { QuizAttemptId } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher, OutboxService } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { MaterialsService } from '#materials';
+import { ProjectsService } from '#projects';
+import * as s from '#schema';
 
-import type { WorkflowEvent } from '../../../api/events.ts';
-import type { QuizAttemptId } from '../../../api/ids.ts';
-import { MaterialsService } from '../../../materials/materials.service.ts';
-import { ProjectsService } from '../../../projects/projects.service.ts';
 import { LearningService } from '../../learning.service.ts';
 
 const apps: TestApp[] = [];

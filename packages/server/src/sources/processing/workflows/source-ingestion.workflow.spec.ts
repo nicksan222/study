@@ -5,9 +5,10 @@ import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { AgentRunner } from '#core/ai';
-import { DatabaseService } from '#core/database/database.service';
-import { workflowEvents } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { workflowEvents } from '#schema';
+import { SettingsService } from '#settings';
 
 import { AiOwnersTestingModule } from '../../../../test/testing/ai-owners-testing.module.ts';
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
@@ -17,7 +18,6 @@ import {
 } from '../../../../test/testing/source-workflows.ts';
 import { webSite } from '../../../../test/testing/web-site.stub.ts';
 import { WorkflowTestingModule } from '../../../../test/testing/workflow-testing.module.ts';
-import { SettingsService } from '../../../settings/settings.service.ts';
 import { SourceConversionService } from '../../source-conversion.service.ts';
 import { SourcesRepository } from '../../sources.repository.ts';
 import { SourcesService } from '../../sources.service.ts';

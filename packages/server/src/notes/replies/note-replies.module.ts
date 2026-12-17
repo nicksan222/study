@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { SourcesModule } from '../../sources/sources.module.ts';
-import { WorkflowsModule } from '../../workflows/workflows.module.ts';
+import { SourcesModule } from '#sources';
+import { WorkflowsModule } from '#workflows';
+
 import { NoteAssistantModule } from '../assistant/note-assistant.module.ts';
 import { NoteContextModule } from '../context/note-context.module.ts';
 import { NoteLibraryModule } from '../library/note-library.module.ts';

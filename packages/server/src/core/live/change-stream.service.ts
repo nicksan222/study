@@ -1,10 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import type { Change, DependencyScope } from '../../api/protocol.ts';
-import { STUDY_OPTIONS } from '../config/study-options.ts';
-import type { StudyOptions } from '../config/study-options.ts';
-import { ChangeFeedService, changedRevisionScopes } from '../database/change-feed.service.ts';
-import { DatabaseService } from '../database/database.service.ts';
+import type { Change, DependencyScope } from '#api/protocol';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions } from '#core/config';
+import { ChangeFeedService, changedRevisionScopes, DatabaseService } from '#core/database';
 
 /**
  * Committed changes for one listener. Post-commit hints arrive at once; a periodic comparison of

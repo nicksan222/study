@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
-import { SchedulingModule } from '../scheduling/scheduling.module.ts';
+import { SchedulingModule } from '#core/scheduling';
+
 import { OutboxDispatcher } from './outbox-dispatcher.service.ts';
 import { ConfigurableOutboxModule } from './outbox.module-definition.ts';
 import { OutboxRepository } from './outbox.repository.ts';

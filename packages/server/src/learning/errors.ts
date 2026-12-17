@@ -1,4 +1,4 @@
-import { StudyError } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 export function internalFailure() {
   return new StudyError('internal', 'expected row is missing');

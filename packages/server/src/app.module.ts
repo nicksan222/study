@@ -1,24 +1,22 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 
+import { AuthModule } from '#auth';
 import { CoreModule } from '#core';
-import { studyConfig } from '#core/config/study-options';
-import type { StudyOptionsInput } from '#core/config/study-options';
-
-import { AuthModule } from './auth/auth.module.ts';
-import { IntegrationsModule } from './integrations/integrations.module.ts';
-import { LearningModule } from './learning/learning.module.ts';
-import { MaterialsModule } from './materials/materials.module.ts';
-import { NotesModule } from './notes/notes.module.ts';
-import { PagesModule } from './pages/pages.module.ts';
-import { ProjectsModule } from './projects/projects.module.ts';
-import { RecordingPostModule } from './recordings/posting/recording-post.module.ts';
-import { RecordingsModule } from './recordings/recordings.module.ts';
-import { SettingsModule } from './settings/settings.module.ts';
-import { SourcesModule } from './sources/sources.module.ts';
-import { SystemModule } from './system/system.module.ts';
-import { VoiceModule } from './voice/voice.module.ts';
-import { WorkflowsModule } from './workflows/workflows.module.ts';
+import { studyConfig } from '#core/config';
+import type { StudyOptionsInput } from '#core/config';
+import { IntegrationsModule } from '#integrations';
+import { LearningModule } from '#learning';
+import { MaterialsModule } from '#materials';
+import { NotesModule } from '#notes';
+import { PagesModule } from '#pages';
+import { ProjectsModule } from '#projects';
+import { RecordingsModule } from '#recordings';
+import { SettingsModule } from '#settings';
+import { SourcesModule } from '#sources';
+import { SystemModule } from '#system';
+import { VoiceModule } from '#voice';
+import { WorkflowsModule } from '#workflows';
 
 @Module({
   imports: [
@@ -31,7 +29,6 @@ import { WorkflowsModule } from './workflows/workflows.module.ts';
     PagesModule,
     ProjectsModule,
     RecordingsModule,
-    RecordingPostModule,
     SettingsModule,
     SourcesModule,
     SystemModule,

@@ -1,4 +1,5 @@
-import type { DependencyScope } from '../../../../api/protocol.ts';
+import type { DependencyScope } from '#api/protocol';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, integer, sql, text } from '../shared.ts';
 

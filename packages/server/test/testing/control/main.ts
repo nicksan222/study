@@ -8,10 +8,11 @@ import { onError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { rpcPath, wireJsonSerializers } from '@study/server/api';
 
+import { SpeechService } from '#core/speech';
+
 import { announceServer } from '../../../src/bootstrap.ts';
 import { AGENT_INVOCATIONS } from '../../../src/core/ai/agent-invocations.tokens.ts';
 import { throwRpcFailure } from '../../../src/core/rpc/failures.ts';
-import { SpeechService } from '../../../src/core/speech/speech.service.ts';
 import { SpeechRecognitionStrategy } from '../../../src/voice/strategies/speech-recognition.strategy.ts';
 import { createTestApp, speechRecognitionStrategies, TestClock } from '../create-test-app.ts';
 import { launchOptionsSchema } from './contract.ts';

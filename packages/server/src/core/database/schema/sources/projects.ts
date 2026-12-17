@@ -1,6 +1,7 @@
-import type { ProjectId } from '../../../../api/ids.ts';
-import type { ProjectIcon } from '../../../../projects/entities/project.entity.ts';
-import { automaticProjectIcon } from '../../../../projects/entities/project.entity.ts';
+import type { ProjectId } from '#api/ids';
+import { automaticProjectIcon } from '#projects/api';
+import type { ProjectIcon } from '#projects/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, entityId, integer, sql, text } from '../shared.ts';
 

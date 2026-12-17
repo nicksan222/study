@@ -2,9 +2,9 @@ import { Test } from '@nestjs/testing';
 import { createTestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { StudyError } from '#api/errors';
 import { DatabaseTestingModule } from '#test/database-testing.module';
 
-import { StudyError } from '../../api/errors.ts';
 import { themeFailureSchema } from './support/theme-failure.shared.ts';
 import { ThemesController } from './themes.controller.ts';
 import { ThemesModule } from './themes.module.ts';

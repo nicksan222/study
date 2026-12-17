@@ -1,6 +1,5 @@
-import type { Transaction } from '#core/database/database.service';
-
-import type { MaterialId, MaterialVersionId } from '../api/ids.ts';
+import type { MaterialId, MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
 
 type Impact = { readonly token: string; readonly requestIds: readonly string[] };
 

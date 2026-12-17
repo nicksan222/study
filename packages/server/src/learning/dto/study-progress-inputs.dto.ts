@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { materialIdSchema, projectIdSchema } from '../../api/ids.ts';
+import { materialIdSchema, projectIdSchema } from '#api/ids';
 
 export const studySummaryInputSchema = z.object({ projectId: projectIdSchema });
 

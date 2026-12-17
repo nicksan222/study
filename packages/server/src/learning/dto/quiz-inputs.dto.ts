@@ -1,11 +1,8 @@
 import { z } from 'zod';
 
-import {
-  materialVersionIdSchema,
-  quizAttemptIdSchema,
-  quizQuestionIdSchema
-} from '../../api/ids.ts';
-import { quizSettingsSchema } from '../../settings/entities/quiz-settings.entity.ts';
+import { materialVersionIdSchema, quizAttemptIdSchema, quizQuestionIdSchema } from '#api/ids';
+import { quizSettingsSchema } from '#settings/api';
+
 import { quizAnswerSchema } from '../entities/quiz-answer.entity.ts';
 
 export const attemptInputSchema = z.object({ attemptId: quizAttemptIdSchema });

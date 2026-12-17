@@ -3,9 +3,9 @@
 import { Injectable } from '@nestjs/common';
 import { asc, ne } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { parseStored } from '#core/workflows/schema-json.service';
+import type { Transaction } from '#core/database';
+import { parseStored } from '#core/workflows';
+import * as s from '#schema';
 
 import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import { materialVersionDetailSchema } from '../entities/material.entity.ts';

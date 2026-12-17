@@ -2,7 +2,7 @@ import * as e from '@study/server/api';
 import { and, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import * as s from '#core/database/index';
+import * as s from '#schema';
 
 import {
   invalid,

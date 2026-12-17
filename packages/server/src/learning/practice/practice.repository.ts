@@ -4,15 +4,15 @@ import type { QuizSettings } from '@study/server/api';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
-import { contentInputColumns } from '#core/database/exact-content-input';
-import * as s from '#core/database/index';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import type { ErrorKind } from '#api/errors';
+import type { MaterialVersionId, ProjectId } from '#api/ids';
+import { contentInputKey, contentInputSchema } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
+import { contentInputColumns } from '#core/database';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
+import * as s from '#schema';
 
-import type { ErrorKind } from '../../api/errors.ts';
-import type { MaterialVersionId, ProjectId } from '../../api/ids.ts';
-import { contentInputKey, contentInputSchema } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
 import type { AnswerQuestionInput } from '../dto/quiz-inputs.dto.ts';
 import type { Practice, PracticeSlot } from '../entities/practice.entity.ts';
 import type { QuizAttempt, QuizAttemptInProgress } from '../entities/quiz-attempt.entity.ts';

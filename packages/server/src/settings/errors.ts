@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 
-import { StudyError } from '../api/errors.ts';
-import type { StudyErrorOptions } from '../api/errors.ts';
+import { StudyError } from '#api/errors';
+import type { StudyErrorOptions } from '#api/errors';
+
 import type { ThemeFailure } from './themes/support/theme-failure.shared.ts';
 
 export function invalidConfiguration(message: string, options?: StudyErrorOptions) {

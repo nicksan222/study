@@ -1,4 +1,5 @@
-import type { RecordingId } from '../../../../api/ids.ts';
+import type { RecordingId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { bytes, check, defineTable, entityId, integer, sql, uniqueIndex } from '../shared.ts';
 import type { AnySQLiteColumn } from '../shared.ts';

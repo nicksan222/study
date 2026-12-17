@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { importCapabilityInputSchema } from './dto/check-import-capability.dto.ts';
 import { conversionStrategiesInputSchema } from './dto/convert-text.dto.ts';
 import {

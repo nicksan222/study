@@ -1,5 +1,5 @@
-import { contentInputKey } from '../../api/inputs.ts';
-import type { ContentInput } from '../../api/inputs.ts';
+import { contentInputKey } from '#api/inputs';
+import type { ContentInput } from '#api/inputs';
 
 /** Rules for creating materials and material versions. */
 export class CreateMaterialValidation {

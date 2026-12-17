@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 
-import { Db } from '../database/index.ts';
-import type { Transaction } from '../database/strategies/database.strategy.ts';
-import { serveSqlite } from '../database/strategies/sqlite/sqlite.strategy.ts';
+import { Db } from '../db.ts';
+import type { Transaction } from '../strategies/database.strategy.ts';
+import { serveSqlite } from '../strategies/sqlite/sqlite.strategy.ts';
 
 /** Reads a detached file as a transaction without revisions or change hints. */
 export async function inspectSnapshot<T>(

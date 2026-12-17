@@ -1,16 +1,15 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { stringify } from '#core/workflows/schema-json.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import { StudyError } from '#api/errors';
+import type { MessageId, NoteId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { stringify, WorkflowRetirementService } from '#core/workflows';
+import { SettingsService } from '#settings';
+import { SourceConversionService } from '#sources';
+import { WorkflowsService } from '#workflows';
 
-import { StudyError } from '../../api/errors.ts';
-import type { MessageId, NoteId } from '../../api/ids.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
-import { SourceConversionService } from '../../sources/sources.service.ts';
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { NoteContextService } from '../context/note-context.service.ts';
 import type {
   ConvertMessageInput,

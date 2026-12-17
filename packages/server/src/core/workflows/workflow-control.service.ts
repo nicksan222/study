@@ -19,8 +19,9 @@ import type {
 } from '@nestjs/workflows';
 import type { z } from 'zod';
 
-import { StudyError } from '../../api/errors.ts';
-import type { Transaction } from '../database/database.service.ts';
+import { StudyError } from '#api/errors';
+import type { Transaction } from '#core/database';
+
 import { revive } from './schema-json.service.ts';
 import type { WorkflowInputOf, WorkflowStatusDetails } from './workflow-control.service.types.ts';
 import { WORKFLOW_ENGINE_OPTIONS } from './workflow-engine.module-definition.ts';

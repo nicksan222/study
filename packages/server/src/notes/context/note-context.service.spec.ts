@@ -3,13 +3,13 @@ import type { TestingModule } from '@nestjs/testing';
 import { blockIdSchema, exactExtractionSchema } from '@study/server/api';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import { contentSnapshotIdSchema, sourceIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { PagesService } from '#pages';
+import { SourcesService } from '#sources';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { contentSnapshotIdSchema, sourceIdSchema } from '../../api/ids.ts';
-import { PagesService } from '../../pages/pages.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import type { NoteSelectionTarget } from '../entities/note-context.entity.ts';
 import { NoteContextRepository } from './note-context.repository.ts';
 import { NoteContextService } from './note-context.service.ts';

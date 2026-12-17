@@ -3,16 +3,15 @@ import type { TestingModule } from '@nestjs/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { notes, recording_chunks, recording_posts, workflowEvents } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxModule } from '#core/outbox/outbox.module';
+import { noteIdSchema } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxDispatcher, OutboxModule } from '#core/outbox';
+import { notes, recording_chunks, recording_posts, workflowEvents } from '#schema';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { TestClock } from '../../test/testing/test-clock.ts';
-import { noteIdSchema } from '../api/ids.ts';
 import { RecordingsRepository } from './recordings.repository.ts';
 import { RecordingsService } from './recordings.service.ts';
 

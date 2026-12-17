@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialCardIdSchema, materialIdSchema, materialVersionIdSchema } from '../../api/ids.ts';
+import { materialCardIdSchema, materialIdSchema, materialVersionIdSchema } from '#api/ids';
+
 import { learningRatingSchema } from './learning.entity.ts';
 
 const flashcardSnapshotSchema = z.object({

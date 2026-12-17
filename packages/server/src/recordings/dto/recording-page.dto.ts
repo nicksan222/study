@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { recordingIdSchema } from '../../api/ids.ts';
+import { recordingIdSchema } from '#api/ids';
+
 import { recordingViewSchema } from '../entities/recording.entity.ts';
 
 export const recordingPageInputSchema = z.object({

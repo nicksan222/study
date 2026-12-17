@@ -8,7 +8,8 @@ import {
   projectIdSchema,
   sourceIdSchema,
   versionIdSchema
-} from '../../api/ids.ts';
+} from '#api/ids';
+
 import { messageConversionSchema } from './message-conversion.entity.ts';
 import { noteMessageSnapshotSchema, runSelectionContextSchema } from './note-context.entity.ts';
 import { ReplyValidation } from './reply.validation.ts';

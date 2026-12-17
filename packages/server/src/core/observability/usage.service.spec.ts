@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
+import { Clock } from '#core/clock';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { Clock } from '../clock/clock.service.ts';
 import { UsageRepository } from './usage.repository.ts';
 import { UsageService } from './usage.service.ts';
 

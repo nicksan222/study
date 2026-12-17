@@ -1,4 +1,4 @@
-import type { ChatGptSignIn } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
+import type { ChatGptSignIn } from '#core/ai';
 
 export interface Attempt {
   readonly id: string;

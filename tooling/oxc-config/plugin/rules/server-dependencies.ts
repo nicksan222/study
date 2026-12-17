@@ -1,175 +1,86 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Keep application server dependencies on the edges the NestJS layout allows.        │
+ * │ @file Keep server modules behind the entry points they export.                           │
  * │                                                                                          │
  * │ Prevents:                                                                                │
- * │ Features import other features through their public services and modules. Core owns shared│
- * │ infrastructure. Repositories, core stores and core/database own direct Drizzle access.   │
- * │ Controllers delegate to their service. Core aliases follow relative import rules.      │
+ * │ Each feature and core submodule exports its public surface from `index.ts` (and a        │
+ * │ feature's browser-safe surface from `api.ts`). Other modules import only those entries,  │
+ * │ through the `#<module>` aliases; relative imports stay inside their module. Tables come  │
+ * │ from `#schema` and Drizzle stays with repositories, core stores and core/database.       │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // packages/server/src/notes/notes.service.ts                                              │
- * │   import { ProjectsService } from '../projects/projects.service.ts';                     │
+ * │   // packages/server/src/notes/notes.service.ts                                          │
+ * │   import { ProjectsService } from '#projects';                                           │
  * │                                                                                          │
  * │ Rejected:                                                                                │
- * │   // packages/server/src/notes/notes.service.ts                                              │
+ * │   // packages/server/src/notes/notes.service.ts                                          │
  * │   import { ProjectsRepository } from '../projects/projects.repository.ts';               │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import {
-  featureOf,
-  pathBelow,
-  publicServerApi,
-  serverImportTarget
-} from '../application-layout.ts';
+import { featureOf, pathBelow, serverImportTarget, serverModuleOf } from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 import { memberName } from '../lexical-bindings.ts';
 import { typedOwner } from './synchronous-transactions.ts';
 
 const persistence = /^drizzle-orm(?:\/|$)/;
 
-const persistenceMessage = 'Drizzle queries belong in repositories, core stores and core/database.';
+const persistenceMessage =
+  'Drizzle queries and #schema tables belong in repositories, core stores and core/database.';
 
 const specFile = /\.spec\.ts$/;
 
-const testFixtureAlias = /^#test\/[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;
+const testAlias = /^#test\//;
 
-/**
- * Core files features may import: providers, modules, guards, validation pipes, injection
- * tokens, decorators and the agent base class.
- */
-const coreProvider =
-  /^core\/(?:[^/]+\/)*(?:[^/]+\.(?:service|module|guard|pipe|tokens|decorator|decorators)|agent\.base)$/;
+const entryFile = /^(?:core\/)?[a-z0-9-]+\/(?:index|api)\.ts$/;
 
-const coreAi = 'core/ai/index';
+const privateRole = /\.(?:repository|controller|agent|tool|workflow)$/;
 
-const sharedCore = new Set([
-  coreAi,
-  'core/ai/context-preparation/evidence',
-  'core/ai/tools/web-search.tool',
-  'core/database/sequential',
-  'core/di/optional-provider',
-  'core/errors/expected-value',
-  'core/observability/trace',
-  'core/workflows/step-outcome',
-  'core/workflows/workflow-records'
-]);
+function relativeEdge(path: string, target: string): string | undefined {
+  const module = serverModuleOf(path);
 
-function featureProvider(target: string, typeOnly: boolean): boolean {
-  return (
-    coreProvider.test(target) ||
-    sharedCore.has(target) ||
-    (typeOnly && (target.endsWith('.types') || target === 'core/speech/voice-models'))
-  );
+  if (serverModuleOf(target) === module) return undefined;
+
+  return 'Import another module only through its #alias entry, never by relative path.';
 }
 
-function roleEdge(path: string, target: string): string | undefined {
-  if (path.endsWith('.repository.ts') && featureOf(target) && target.endsWith('.service'))
-    return 'Repositories do not depend on feature services.';
+function aliasEdge(path: string, target: string | null): string | undefined {
+  if (target === null) return 'Import a module only through its exported #alias entry.';
 
-  const feature = featureOf(path);
+  const module = serverModuleOf(path);
 
-  if (!feature || !path.endsWith('.controller.ts')) return undefined;
+  if (module !== '' && serverModuleOf(target) === module)
+    return 'Import files of your own module relatively, not through its alias.';
 
-  if (target.endsWith('.repository'))
-    return 'Controllers call their service and never import a repository.';
+  if (path.startsWith('core/') && featureOf(target) && !target.endsWith('/api'))
+    return 'Core modules never depend on a feature.';
 
-  if (featureOf(target) === feature && /\.(?:service|pipe)$/.test(target)) return undefined;
-
-  if (/^core\/.+\.(?:guard|pipe|decorator|decorators)$/.test(target)) return undefined;
-
-  return 'Controllers import their feature services and pipes, or core transport providers.';
-}
-
-/** The only server aliases map to Core. Drizzle stays with its persistence owners. */
-function packageEdge(
-  source: string,
-  target: string | null,
-  persistenceOwner: boolean
-): string | undefined {
-  if (source.startsWith('#') && target === null)
-    return 'Use relative server imports or an extensionless #core import.';
-
-  if (persistence.test(source) && !persistenceOwner) return persistenceMessage;
+  if (target === 'app.module' && !specFile.test(path))
+    return 'Core and feature modules never depend on application bootstrap files.';
 
   return undefined;
 }
 
-function importsApplicationEntry(path: string, target: string): boolean {
-  if (specFile.test(path) && target === 'app.module') return false;
+function roleEdge(path: string, target: string): string | undefined {
+  if (path.endsWith('.controller.ts') && target.endsWith('.repository'))
+    return 'Controllers call their service and never import a repository.';
 
-  return path.includes('/') && !target.includes('/');
+  if (entryFile.test(path) && featureOf(path) && privateRole.test(target))
+    return 'Module entries export services, modules and types; keep repositories, controllers, agents, tools and workflows private.';
+
+  return undefined;
 }
 
-function schemaTypeImport(path: string, target: string, typeOnly: boolean): boolean {
-  return typeOnly && path.endsWith('.types.ts') && target === 'core/database/index';
-}
+/** Only modules import Nest modules: other files receive providers by injection. */
+function importsModuleClass(path: string, node: any): boolean {
+  if (!featureOf(path) || path.endsWith('.module.ts') || entryFile.test(path)) return false;
 
-/** Both relative paths and Core aliases obey the same internal boundaries. */
-function sourceEdge(
-  path: string,
-  target: string | null,
-  persistenceOwner: boolean,
-  typeOnly: boolean
-): string | undefined {
-  if (target === null) return undefined;
-
-  if (importsApplicationEntry(path, target))
-    return 'Core and feature modules never depend on application bootstrap files.';
-
-  if (publicServerApi(target)) return undefined;
-
-  if (target.startsWith('core/database/') && !featureProvider(target, typeOnly))
-    return persistenceOwner || schemaTypeImport(path, target, typeOnly)
-      ? undefined
-      : persistenceMessage;
-
-  return roleEdge(path, target) ?? featureEdge(path, target, typeOnly);
-}
-
-function publicFeatureImport(feature: string, target: string, typeOnly: boolean): boolean {
-  return (
-    target === `${feature}/${feature}.service` ||
-    target === `${feature}/${feature}.module` ||
-    (typeOnly && target.endsWith('.types'))
-  );
-}
-
-function featureEdge(path: string, target: string, typeOnly: boolean): string | undefined {
-  const feature = featureOf(path);
-  const owner = featureOf(target);
-
-  if (feature !== undefined && target.startsWith('core/') && !featureProvider(target, typeOnly))
-    return 'Features import core only through its exported providers and modules.';
-
-  if (owner === undefined || owner === feature) return undefined;
-
-  if (feature === undefined)
-    return path.startsWith('core/') ? 'Core modules never depend on a feature.' : undefined;
-
-  if (publicFeatureImport(owner, target, typeOnly)) return undefined;
-
-  return `Import the ${owner} feature only through ${owner}.service.ts or ${owner}.module.ts.`;
-}
-
-/** Module entry points may also re-export public providers used by other features. */
-function importsModuleClass(path: string, node: any, target: string | null): boolean {
-  if (!target || (!target.endsWith('.module') && target !== coreAi)) return false;
-
-  if (!featureOf(path) || path.endsWith('.module.ts')) return false;
-
-  if (!node.specifiers) return node.type !== 'TSImportType';
-
-  return node.specifiers.some((specifier: any) => {
+  return (node.specifiers ?? []).some((specifier: any) => {
     const binding = specifier.imported ?? specifier.local;
 
-    return (
-      (specifier.type !== 'ImportSpecifier' && specifier.type !== 'ExportSpecifier') ||
-      (binding?.name ?? binding?.value)?.endsWith('Module')
-    );
+    return (binding?.name ?? binding?.value)?.endsWith('Module');
   });
 }
 
@@ -187,22 +98,38 @@ export default defineRule({
       path.startsWith('core/database/') ||
       (path.startsWith('core/') && path.endsWith('.store.ts'));
 
+    function persistenceEdge(source: string, typeOnly: boolean): string | undefined {
+      const typeDeclaration = typeOnly && path!.endsWith('.types.ts');
+      const restricted = persistence.test(source) || (source === '#schema' && !typeDeclaration);
+
+      return restricted && !persistenceOwner ? persistenceMessage : undefined;
+    }
+
+    function edge(node: any, source: string, typeOnly: boolean): string | undefined {
+      // Tables have one public home, so `#schema` needs no further alias checks.
+      if (persistence.test(source) || source === '#schema')
+        return persistenceEdge(source, typeOnly);
+
+      if (testAlias.test(source) || !/^[.#]/.test(source)) return undefined;
+
+      const target = serverImportTarget(context.filename, source);
+
+      if (source.startsWith('.'))
+        return target === null
+          ? undefined
+          : (relativeEdge(path!, target) ?? roleEdge(path!, target));
+
+      if (!spec && importsModuleClass(path!, node))
+        return 'Nest modules are imported by other modules.';
+
+      return aliasEdge(path!, target);
+    }
+
     return {
       ...moduleEdges(context, (node, source, typeOnly) => {
-        if (source === null || (spec && testFixtureAlias.test(source) && !source.endsWith('.ts')))
-          return;
+        if (source === null) return;
 
-        const target = serverImportTarget(context.filename, source);
-
-        if (!spec && importsModuleClass(path, node, target)) {
-          context.report({ node, message: 'Nest modules are imported by other modules.' });
-
-          return;
-        }
-
-        const message =
-          packageEdge(source, target, persistenceOwner) ??
-          sourceEdge(path, target, persistenceOwner, typeOnly);
+        const message = edge(node, source, typeOnly);
 
         if (message) context.report({ node, message });
       }),

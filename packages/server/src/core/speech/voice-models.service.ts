@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { StudyError } from '../../api/errors.ts';
-import { STUDY_OPTIONS } from '../config/study-options.ts';
-import type { StudyOptions } from '../config/study-options.ts';
-import { HttpFetch } from '../http/http-fetch.service.ts';
+import { StudyError } from '#api/errors';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions } from '#core/config';
+import { HttpFetch } from '#core/http';
+
 import { VoiceModels } from './voice-models.ts';
 import type { SpeechAsset } from './voice-models.ts';
 

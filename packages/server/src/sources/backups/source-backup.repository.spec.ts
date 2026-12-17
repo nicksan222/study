@@ -3,14 +3,14 @@ import type { TestingModule } from '@nestjs/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
 import {
   blocks,
   content_snapshots,
   document_assets,
   source_blobs,
   source_snapshots
-} from '#core/database/index';
+} from '#schema';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import type { Source } from '../entities/source.entity.ts';

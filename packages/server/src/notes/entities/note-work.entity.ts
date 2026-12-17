@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { executionSchema } from '../../workflows/entities/execution.entity.ts';
+import { executionSchema } from '#workflows/api';
 
 const noteWorkKindSchema = z.enum(['transform', 'reply', 'attachment', 'title']);
 

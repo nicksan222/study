@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 
-import { PagesModule } from '../pages/pages.module.ts';
-import { PAGE_NOTE_WORK } from '../pages/pages.service.ts';
-import { ProjectsModule } from '../projects/projects.module.ts';
-import { RecordingsModule } from '../recordings/recordings.module.ts';
-import { SourcesModule } from '../sources/sources.module.ts';
+import { PagesModule, PAGE_NOTE_WORK } from '#pages';
+import { ProjectsModule } from '#projects';
+import { RecordingsModule } from '#recordings';
+import { SourcesModule } from '#sources';
+
 import { NoteAssistantModule } from './assistant/note-assistant.module.ts';
 import { AssistantNotesTools } from './assistant/tools/assistant-notes.tool.ts';
 import { NotebookAssistantTools } from './assistant/tools/notebook-assistant.tool.ts';
@@ -18,6 +18,7 @@ import { NotesController } from './notes.controller.ts';
 import { NotesService } from './notes.service.ts';
 import { NoteRepliesModule } from './replies/note-replies.module.ts';
 import { NoteReplyWorkflow } from './replies/workflows/note-reply.workflow.ts';
+import { RecordingPostWorkflow } from './workflows/recording-post.workflow.ts';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { NoteReplyWorkflow } from './replies/workflows/note-reply.workflow.ts';
     NoteMessagesService,
     NoteQuestionWorkflow,
     NoteReplyWorkflow,
+    RecordingPostWorkflow,
     AssistantNotesTools,
     NotebookAssistantTools,
     { provide: PAGE_NOTE_WORK, useExisting: NotePagesService }

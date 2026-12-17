@@ -1,4 +1,5 @@
-import type { PageAnnotationId, PageId } from '../../../../api/ids.ts';
+import type { PageAnnotationId, PageId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { pages } from '../pages/pages.ts';
 import {

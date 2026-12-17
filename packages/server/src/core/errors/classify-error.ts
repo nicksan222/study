@@ -3,8 +3,8 @@
 import { ForbiddenException, HttpException } from '@nestjs/common';
 import { z } from 'zod';
 
-import { asStudyError, encodeFailure, failureReasonSchema, StudyError } from '../../api/errors.ts';
-import type { ErrorKind, Failure } from '../../api/errors.ts';
+import { asStudyError, encodeFailure, failureReasonSchema, StudyError } from '#api/errors';
+import type { ErrorKind, Failure } from '#api/errors';
 
 const messages = {
   not_found: 'Requested resource was not found',

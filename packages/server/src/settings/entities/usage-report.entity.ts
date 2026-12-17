@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { agentRunIdSchema } from '../../workflows/dto/agent-progress.dto.ts';
+import { agentRunIdSchema } from '#workflows/api';
 
 const count = z.int().min(0);
 

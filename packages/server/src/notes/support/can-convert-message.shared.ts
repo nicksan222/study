@@ -1,5 +1,6 @@
-import type { VersionId } from '../../api/ids.ts';
-import type { ConversionStrategy } from '../../sources/entities/conversion-strategy.entity.ts';
+import type { VersionId } from '#api/ids';
+import type { ConversionStrategy } from '#sources/api';
+
 import type { ChatMessage } from '../entities/chat-message.entity.ts';
 
 /** Eligibility is shared by saved-message scheduling and the chat controls. */

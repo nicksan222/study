@@ -5,14 +5,12 @@ import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
 import { CryptoHasher } from 'bun';
 
-import { someAsync } from '#core/database/sequential';
+import { StudyError } from '#api/errors';
+import type { WorkflowEvent, WorkflowEventType } from '#api/events';
+import { Clock } from '#core/clock';
+import { someAsync, ChangeFeedService, DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
-import { StudyError } from '../../api/errors.ts';
-import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { ChangeFeedService } from '../database/change-feed.service.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import type { Transaction } from '../database/database.service.ts';
 import { decodeStoredEvent, encodeEvent } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
 import type { Handler, Trigger } from './outbox-dispatcher.types.ts';

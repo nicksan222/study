@@ -5,14 +5,13 @@ import { createTestApp } from '@study/server/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { AgentProgressService } from '#core/workflows/agent-progress.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { StudyError } from '#api/errors';
+import { OutboxDispatcher } from '#core/outbox';
+import { AgentProgressService, WorkflowControlService } from '#core/workflows';
+import { ProjectsService } from '#projects';
+import { SourcesService } from '#sources';
 
 import { webSite } from '../../../../test/testing/web-site.stub.ts';
-import { StudyError } from '../../../api/errors.ts';
-import { ProjectsService } from '../../../projects/projects.service.ts';
-import { SourcesService } from '../../../sources/sources.service.ts';
 import { NoteMode } from '../../entities/note-mode.entity.ts';
 import { NotesService } from '../../notes.service.ts';
 import { NoteReplyGenerationService } from '../note-reply-generation.service.ts';

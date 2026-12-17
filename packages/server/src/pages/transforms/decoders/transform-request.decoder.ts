@@ -1,4 +1,4 @@
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import { parseStored, stringify } from '#core/workflows';
 
 import {
   storedTransformRequestSchema,

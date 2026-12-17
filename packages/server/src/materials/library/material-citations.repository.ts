@@ -3,8 +3,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as tables from '#core/database/index';
+import type { Transaction } from '#core/database';
+import * as tables from '#schema';
 
 import type { SetMaterialCitationsInput } from '../dto/create-material.dto.ts';
 import type { MaterialCitationsInput } from '../dto/get-material.dto.ts';

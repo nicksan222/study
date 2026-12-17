@@ -3,10 +3,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { MaterialId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import type { MaterialId } from '../../api/ids.ts';
 import type { MaterialCountInput } from '../dto/get-material.dto.ts';
 import { materialResource } from '../support/material-resource.ts';
 import type { MaterialListInput } from './material-list.repository.types.ts';

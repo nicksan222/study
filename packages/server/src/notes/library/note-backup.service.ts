@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { anchorSchema } from '@study/server/api';
 
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import type { BackupHooks } from '#core/backups/backup-participant.decorator';
-import type { Transaction } from '#core/database/database.service';
-import { parseStored } from '#core/workflows/schema-json.service';
+import { BackupParticipant } from '#core/backups';
+import type { BackupHooks } from '#core/backups';
+import type { Transaction } from '#core/database';
+import { parseStored } from '#core/workflows';
 
 import {
   noteContextIntentSchema,

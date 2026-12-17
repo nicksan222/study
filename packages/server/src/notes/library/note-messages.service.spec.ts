@@ -1,9 +1,9 @@
 import { createTestApp, TestClock } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { noteIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
 
-import { noteIdSchema } from '../../api/ids.ts';
 import { NotesRepository } from '../notes.repository.ts';
 import { NotesService } from '../notes.service.ts';
 import { notebookBodyCaptureKey } from '../support/notebook-body.shared.ts';

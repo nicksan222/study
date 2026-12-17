@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { AgentRule } from '@study/server/api';
 import type { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
 import { Agent } from '#core/ai';
 
-import { promptInputSchema } from '../../api/ai/shared.ts';
 import { materialStudyNotesSchema } from '../generation/dto/material-study-notes.dto.ts';
 
 export type MaterialStudyNotes = z.infer<typeof materialStudyNotesSchema>;

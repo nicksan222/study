@@ -4,9 +4,9 @@ import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
 import { AgentRunner } from '#core/ai';
 import type { Agent } from '#core/ai';
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { exhausted, outcome, settled } from '#core/workflows/workflow-engine.module';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { exhausted, outcome, settled } from '#core/workflows';
 
 import type { RunSelectionContext } from '../../entities/note-context.entity.ts';
 import * as featureErrors from '../../errors.ts';

@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import { wire } from '../../api/wire.ts';
+import { wire } from '#api/wire';
+
 import { sourceSchema } from './source.entity.ts';
 
 test('canonical source bytes and large IDs survive the wire encoding', () => {

@@ -4,7 +4,8 @@ import { anchorSchema } from '@study/server/api';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
 import {
   blocks,
   citations,
@@ -14,8 +15,7 @@ import {
   note_reply_requests,
   notes,
   sources
-} from '#core/database/index';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+} from '#schema';
 
 import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
 import { replySnapshotSchema } from '../entities/reply.entity.ts';

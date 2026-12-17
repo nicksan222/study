@@ -3,15 +3,14 @@ import type { TestApp } from '@study/server/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { encodePcm, encodeRecordingWav, RecordingsService } from '#recordings';
+import { recordingPostSchema } from '#recordings/api';
+import { SourcesService } from '#sources';
 
-import { NotesService } from '../../notes/notes.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
-import { encodePcm, encodeRecordingWav } from '../codecs/audio.codec.ts';
-import { recordingPostSchema } from '../entities/recording.entity.ts';
-import { RecordingsService } from '../recordings.service.ts';
+import { NotesService } from '../notes.service.ts';
 
 const apps: TestApp[] = [];
 

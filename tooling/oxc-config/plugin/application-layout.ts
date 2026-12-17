@@ -11,6 +11,8 @@ export function featureOf(path: string): string | undefined {
 
 const sharedApi = new RegExp(`^api/(?:ai/)?${kebab}$`);
 
+const featureEntry = new RegExp(`^${kebab}/api$`);
+
 const featureContract = new RegExp(`^(?:${kebab}/)*(${kebab})/\\1\\.contract$`);
 
 const featureApiModel = new RegExp(
@@ -24,7 +26,7 @@ export function publicServerApi(path: string): boolean {
   return (
     sharedApi.test(module) ||
     (featureOf(module) !== undefined &&
-      (featureContract.test(module) || featureApiModel.test(module)))
+      (featureEntry.test(module) || featureContract.test(module) || featureApiModel.test(module)))
   );
 }
 
@@ -72,9 +74,17 @@ export function withoutExtension(path: string): string {
   return path.replace(/\.[cm]?[jt]sx?$/, '');
 }
 
-const coreAlias = new RegExp(`^#core/((?:${kebab}/)*${kebab}(?:\\.${kebab})*)$`);
+const entryAlias = new RegExp(`^#(${kebab})(?:/(api))?$`);
 
-/** Resolves the server package's extensionless Core aliases and relative source imports. */
+const coreEntryAlias = new RegExp(`^#core/(${kebab})$`);
+
+const apiAlias = new RegExp(`^#api/((?:${kebab}/)*${kebab})$`);
+
+/**
+ * The server path an import names: relative source imports, or one of the server package's
+ * entry aliases. `#core/<name>` and `#<feature>` name a module's `index.ts`, `#<feature>/api`
+ * its browser-safe `api.ts`, `#api/<name>` the shared contract kernel and `#schema` the tables.
+ */
 export function serverImportTarget(filename: string, source: string): string | null {
   if (source.startsWith('.')) {
     const resolved = resolveRelative(filename.replaceAll('\\', '/'), source);
@@ -83,15 +93,40 @@ export function serverImportTarget(filename: string, source: string): string | n
     return target === null ? null : withoutExtension(target);
   }
 
-  if (pathBelow(filename, '/packages/server/') === null) return null;
+  if (pathBelow(filename, '/packages/server/') === null || !source.startsWith('#')) return null;
 
-  if (source === '#core') return 'core/core.module';
+  return aliasTarget(source);
+}
 
-  if (source === '#core/ai') return 'core/ai/index';
+const fixedAliases: Readonly<Record<string, string>> = {
+  '#app': 'app.module',
+  '#core': 'core/core.module',
+  '#schema': 'core/database/schema'
+};
 
-  const suffix = coreAlias.exec(source)?.[1];
+const reservedEntries = new Set(['app', 'api', 'core', 'schema', 'test']);
 
-  return suffix && withoutExtension(suffix) === suffix ? `core/${suffix}` : null;
+function aliasTarget(source: string): string | null {
+  const core = coreEntryAlias.exec(source)?.[1];
+  const api = apiAlias.exec(source)?.[1];
+  const entry = entryAlias.exec(source);
+
+  if (fixedAliases[source]) return fixedAliases[source];
+
+  if (core) return `core/${core}/index`;
+
+  if (api) return `api/${api}`;
+
+  return entry && !reservedEntries.has(entry[1]!) ? `${entry[1]}/${entry[2] ?? 'index'}` : null;
+}
+
+/** The module owning a server path: a feature, a core submodule, the API kernel or the root. */
+export function serverModuleOf(path: string): string {
+  const [first, second] = path.split('/');
+
+  if (second === undefined) return '';
+
+  return first === 'core' && path.split('/').length > 2 ? `core/${second}` : first!;
 }
 
 /** Resolve an import to the server's SQLite driver or its public query primitives. */

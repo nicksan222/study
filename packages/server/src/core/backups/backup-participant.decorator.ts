@@ -1,7 +1,7 @@
 import { DiscoveryService } from '@nestjs/core';
 
-import type { BackupScope } from '../../system/entities/backup.entity.ts';
-import type { Transaction } from '../database/database.service.ts';
+import type { Transaction } from '#core/database';
+import type { BackupScope } from '#system/api';
 
 /**
  * Marks a feature provider that takes part in backups. The backups service discovers it at

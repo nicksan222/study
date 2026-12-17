@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialCardIdSchema, materialVersionIdSchema } from '../../api/ids.ts';
+import { materialCardIdSchema, materialVersionIdSchema } from '#api/ids';
+
 import { learningRatingSchema } from '../entities/learning.entity.ts';
 
 export const cardInputSchema = z.object({

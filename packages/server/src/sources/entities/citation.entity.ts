@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { sourceIdSchema } from '../../api/ids.ts';
+import { sourceIdSchema } from '#api/ids';
+
 import { anchorSchema } from './document.entity.ts';
 
 const sourceCitationSchema = z.object({

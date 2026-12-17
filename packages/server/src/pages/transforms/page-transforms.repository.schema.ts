@@ -1,4 +1,5 @@
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
+
 import {
   storedTransformRequestSchema,
   transformSnapshotSchema

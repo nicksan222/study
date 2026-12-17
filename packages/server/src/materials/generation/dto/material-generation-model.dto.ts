@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialVersionIdSchema } from '../../../api/ids.ts';
+import { materialVersionIdSchema } from '#api/ids';
+
 import { materialContentInputSchema } from '../../entities/material-content.entity.ts';
 import { materialKindSchema } from '../../entities/material.entity.ts';
 

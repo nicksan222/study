@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import type { Transaction } from '#core/database/database.service';
+import type { MaterialId, MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import { MaterialRetirementParticipant } from '#materials';
+import type { MaterialLearningParticipant } from '#materials';
 
-import type { MaterialId, MaterialVersionId } from '../../api/ids.ts';
-import type { MaterialLearningParticipant } from '../../materials/material-retirement.service.types.ts';
-import { MaterialRetirementParticipant } from '../../materials/materials.module.ts';
 import { LearningRepository } from '../quizzes/learning.repository.ts';
 
 @Injectable()

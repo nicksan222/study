@@ -5,8 +5,8 @@ import { and, asc, desc, eq, exists, inArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
 import { materialNoveltyItems } from '../decoders/generation-novelty.decoder.ts';
 import { materialQuestionInputSchema } from '../entities/material-content.entity.ts';

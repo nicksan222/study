@@ -4,9 +4,9 @@ import { Injectable } from '@nestjs/common';
 import { AgentRule, Language } from '@study/server/api';
 import { z } from 'zod';
 
+import { promptInputSchema } from '#api/ai/shared';
 import { Agent, CapturedSourcesTool } from '#core/ai';
 
-import { promptInputSchema } from '../../api/ai/shared.ts';
 import { materialTitleSchema } from '../entities/material-content.entity.ts';
 import { FlashcardsAgent, generatedFlashcardsSchema } from './flashcards.agent.ts';
 import { titleInstructions } from './quiz.agent.ts';

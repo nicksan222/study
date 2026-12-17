@@ -4,12 +4,12 @@ import { Injectable } from '@nestjs/common';
 import { and, eq, desc } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { MaterialId, MaterialVersionId, NoteId, ProjectId } from '#api/ids';
+import type { ContentInput } from '#api/inputs';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import type { MaterialId, MaterialVersionId, NoteId, ProjectId } from '../../api/ids.ts';
-import type { ContentInput } from '../../api/inputs.ts';
 import { createMaterialInputSchema } from '../dto/create-material.dto.ts';
 import type {
   AttachMaterialInput,

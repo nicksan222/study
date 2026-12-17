@@ -2,15 +2,14 @@ import { Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { jsonDigest } from '#core/workflows/schema-json.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import type { ErrorKind } from '#api/errors';
+import type { WorkflowEventType } from '#api/events';
+import type { MaterialId } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { jsonDigest, WorkflowRetirementService } from '#core/workflows';
 
-import type { ErrorKind } from '../api/errors.ts';
-import type { WorkflowEventType } from '../api/events.ts';
-import type { MaterialId } from '../api/ids.ts';
 import type { RequestMaterialDeletion } from './dto/delete-material.dto.ts';
 import type { RequestHistoryPrune } from './dto/prune-history.dto.ts';
 import type {

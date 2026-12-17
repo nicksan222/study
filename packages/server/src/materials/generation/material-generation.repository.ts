@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 /** @file Reads, scopes and validates captured material generation requests. */
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { filterAsync } from '#core/database/sequential';
-import { parseStored } from '#core/workflows/schema-json.service';
+import type { ErrorKind } from '#api/errors';
+import { workflowEventSchema } from '#api/events';
+import type { ProjectId } from '#api/ids';
+import { contentInputKey } from '#api/inputs';
+import { Clock } from '#core/clock';
+import { filterAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { parseStored } from '#core/workflows';
+import * as s from '#schema';
 
-import type { ErrorKind } from '../../api/errors.ts';
-import { workflowEventSchema } from '../../api/events.ts';
-import type { ProjectId } from '../../api/ids.ts';
-import { contentInputKey } from '../../api/inputs.ts';
 import type { MaterialGenerationSnapshot } from '../entities/material-generation.entity.ts';
 import { materialGenerationPayloadSchema } from '../entities/material-generation.entity.ts';
 import * as featureErrors from '../errors.ts';

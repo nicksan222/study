@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import type { ProjectId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
-import type { ProjectId } from '../api/ids.ts';
 import type {
   CreateProjectInput,
   ProjectNoteInput,

@@ -1,4 +1,5 @@
-import type { MessageId, PartId } from '../../api/ids.ts';
+import type { MessageId, PartId } from '#api/ids';
+
 import type { ReplyRequestInput } from '../dto/reply-inputs.dto.ts';
 import type { RunSelectionContext } from '../entities/note-context.entity.ts';
 import type { ReplyGeneration } from '../entities/reply.entity.ts';

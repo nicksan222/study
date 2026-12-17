@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { messageIdSchema, noteIdSchema } from '../../api/ids.ts';
+import { messageIdSchema, noteIdSchema } from '#api/ids';
+
 import { assistantContextBudget } from '../assistant/support/assistant-context-budget.shared.ts';
 import { noteSchema } from './note.entity.ts';
 

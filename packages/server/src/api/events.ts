@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
-import { integrationImportIdSchema } from '../integrations/entities/integration-import.entity.ts';
-import { materialGenerationKindSchema } from '../materials/entities/material-generation.entity.ts';
+import { integrationImportIdSchema } from '#integrations/api';
+import { materialGenerationKindSchema } from '#materials/api';
 import {
   transformSuggestionFieldSchema,
-  transformSuggestionLanguageSchema
-} from '../notes/dto/suggest-transform-field.dto.ts';
-import { titleSnapshotSchema } from '../notes/entities/title.entity.ts';
+  transformSuggestionLanguageSchema,
+  titleSnapshotSchema
+} from '#notes/api';
+
 import { errorKindSchema } from './errors.ts';
 import {
   contentSnapshotIdSchema,

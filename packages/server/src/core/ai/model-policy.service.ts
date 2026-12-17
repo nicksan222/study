@@ -1,6 +1,6 @@
 import { Injectable, Module } from '@nestjs/common';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 const disabled = /(?:^|[^a-z])astra(?=[^a-z]|$)|^openrouter\/auto$/i;
 

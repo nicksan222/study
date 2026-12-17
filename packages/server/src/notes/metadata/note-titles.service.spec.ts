@@ -4,10 +4,10 @@ import type { TestApp } from '@study/server/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { note_deletions, workflow_instances, workflowEvents } from '#core/database/index';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { note_deletions, workflow_instances, workflowEvents } from '#schema';
 
 import { noteExcerpt } from '../context/support/excerpt.ts';
 import { NoteBackupService } from '../library/note-backup.service.ts';

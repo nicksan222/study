@@ -1,5 +1,6 @@
-import type { ErrorKind } from '../../../../api/errors.ts';
-import type { MaterialVersionId, ProjectId, QuizAttemptId } from '../../../../api/ids.ts';
+import type { ErrorKind } from '#api/errors';
+import type { MaterialVersionId, ProjectId, QuizAttemptId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { material_quiz_attempts } from '../learning-content/material-quiz-attempts.ts';
 import { material_versions } from '../material-versions/material-versions.ts';

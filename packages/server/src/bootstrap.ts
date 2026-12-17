@@ -3,11 +3,10 @@ import { Logger } from '@nestjs/common';
 import type { INestApplication, NestApplicationOptions } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
-import { STUDY_OPTIONS } from '#core/config/study-options';
-import type { StudyOptions, StudyOptionsInput } from '#core/config/study-options';
-import { studyObserve } from '#core/observability/observe.module';
-import { ServerLogger } from '#core/observability/server-logger';
-import { setupOpenApiUi } from '#core/rpc/openapi-ui';
+import { STUDY_OPTIONS } from '#core/config';
+import type { StudyOptions, StudyOptionsInput } from '#core/config';
+import { studyObserve, ServerLogger } from '#core/observability';
+import { setupOpenApiUi } from '#core/rpc';
 
 import { AppModule } from './app.module.ts';
 

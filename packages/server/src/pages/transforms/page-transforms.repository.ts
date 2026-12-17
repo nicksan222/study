@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 import * as c from '@study/server/api';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import { page_transform_requests as requests } from '#core/database/index';
+import type { NoteId, PageVersionId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { page_transform_requests as requests } from '#schema';
 
-import type { NoteId, PageVersionId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
 import type { TransformPublication } from '../dto/publish-transform.dto.ts';
 import type { TransformKey } from '../dto/transform-page.dto.ts';

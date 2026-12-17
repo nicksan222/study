@@ -2,10 +2,10 @@ import { defaultQuizSettings } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
-import * as s from '#core/database/index';
+import type { QuizOrderingItemId } from '#api/ids';
+import * as s from '#schema';
 
 import { learningApp, openLearningApp, questions } from '../../../test/testing/learning-service.ts';
-import type { QuizOrderingItemId } from '../../api/ids.ts';
 import { orderingAnswerJsonSchema } from '../entities/quiz-answer.entity.ts';
 import type { QuizAttemptCompleted } from '../entities/quiz-attempt.entity.ts';
 

@@ -1,4 +1,5 @@
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
+
 import type { Citation } from '../entities/citation.entity.ts';
 
 const MAX_MARKER = 0xffff_ffff;

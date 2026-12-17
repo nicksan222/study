@@ -4,10 +4,10 @@ import { Interval } from '@nestjs/schedule';
 import { WorkflowSignal } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
 
-import { configurationWaitReasonSchema } from '../../workflows/entities/configuration-wait.entity.ts';
-import type { ConfigurationWaitReason } from '../../workflows/entities/configuration-wait.entity.ts';
-import { ChangeFeedService } from '../database/change-feed.service.ts';
-import { DatabaseService } from '../database/database.service.ts';
+import { ChangeFeedService, DatabaseService } from '#core/database';
+import { configurationWaitReasonSchema } from '#workflows/api';
+import type { ConfigurationWaitReason } from '#workflows/api';
+
 import type { StepOutcome } from './step-outcome.ts';
 import { revisionSchema } from './workflow-configuration.schema.ts';
 import type { ConfigurationRevision } from './workflow-configuration.service.types.ts';

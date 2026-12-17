@@ -3,9 +3,9 @@ import { createStudyClient } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
+import { AppModule } from '#app';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
-import { AppModule } from '../src/app.module.ts';
 import { applicationOptions, listen } from '../src/bootstrap.ts';
 import type { StudyServer } from '../src/bootstrap.ts';
 import { createTestApp, TestClock } from './testing/create-test-app.ts';

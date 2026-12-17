@@ -5,14 +5,16 @@ import { createStudyClient } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
 import { sql } from 'drizzle-orm';
 
+import { Clock } from '#core/clock';
+import type { StudyOptions } from '#core/config';
+import { DatabaseService } from '#core/database';
+import { HttpFetch } from '#core/http';
+import type { Fetch } from '#core/http';
+import { VoiceModels } from '#core/speech';
+
+// Plain Bun scripts load this entry without server decorators, so avoid the AI barrel.
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
-import { Clock } from '../../src/core/clock/clock.service.ts';
-import type { StudyOptions } from '../../src/core/config/study-options.ts';
-import { DatabaseService } from '../../src/core/database/database.service.ts';
-import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
-import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
-import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset } from '../../src/core/speech/voice-models.ts';
 import {
   selectSpeechRecognitionStrategy,
@@ -20,7 +22,7 @@ import {
 } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 import { removeDatabase, temporaryDatabase } from './database-files.ts';
 
-export { OwnershipService } from '../../src/core/database/ownership.service.ts';
+export { OwnershipService } from '#core/database';
 export { denoisePcm } from '../../src/core/speech/denoise.ts';
 export { speechRecognitionStrategies } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 export { TestClock } from './test-clock.ts';

@@ -13,3 +13,20 @@ export { AssistantTool } from './tools/assistant-tool.decorator.ts';
 export { CapturedSourcesTool } from './tools/captured-sources-tool.service.ts';
 export { ToolGuide } from './tools/tool-guide.decorator.ts';
 export { WebSearchTool } from './tools/web-search.tool.ts';
+
+export type { AgentRunOptions } from './agent-runner.service.ts';
+export { AiCoreModule } from './ai.module.ts';
+export type {
+  ContextPreparation,
+  PreparedContext
+} from './context-preparation/context-preparation.service.ts';
+
+export {
+  ChatGptCatalog,
+  recommendChatGptModel
+} from './providers/chatgpt/chatgpt-catalog.service.ts';
+export { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
+export { ChatGptSignInService } from './providers/chatgpt/chatgpt-signin.service.ts';
+export type { ChatGptSignIn } from './providers/chatgpt/chatgpt-signin.service.ts';
+export { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
+export { RequiresAccount } from './requires-account.guard.ts';

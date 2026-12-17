@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { text } from '@study/localization';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId } from '#api/ids';
+import type { JsonValue } from '#api/json';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { SettingsService } from '#settings';
 
-import type { MessageId, NoteId } from '../../api/ids.ts';
-import type { JsonValue } from '../../api/json.ts';
-import { SettingsService } from '../../settings/settings.service.ts';
 import type { AssistantChats, AssistantChatsInput } from '../dto/assistant-chats.dto.ts';
 import type {
   AssistantChatStart,

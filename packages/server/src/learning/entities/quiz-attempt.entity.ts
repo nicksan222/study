@@ -9,7 +9,8 @@ import {
   quizChoiceIdSchema,
   quizOrderingItemIdSchema,
   quizQuestionIdSchema
-} from '../../api/ids.ts';
+} from '#api/ids';
+
 import { matchingAnswerSchema, orderingAnswerSchema } from './quiz-answer.entity.ts';
 
 const quizAttemptRowSchema = z.object({

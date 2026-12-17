@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { StudyError } from '../../../../api/errors.ts';
-import { allDependencies } from '../../../../api/protocol.ts';
+import { StudyError } from '#api/errors';
+import { allDependencies } from '#api/protocol';
+
 import { ChangeFeedService } from '../../change-feed.service.ts';
 import { Db, libraryCodecs } from '../../db.ts';
 import { databaseRelations } from '../../relations.ts';

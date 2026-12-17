@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
-import { preferences } from '#core/database/index';
+import type { Transaction } from '#core/database';
+import { preferences } from '#schema';
 
 import { catalogSnapshotSchema } from './settings.repository.schema.ts';
 import type { CatalogSnapshot, PreferenceScope } from './settings.repository.types.ts';

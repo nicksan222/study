@@ -4,18 +4,18 @@ import type { TestApp } from '@study/server/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import type { PageId } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+import { NotesService } from '#notes';
+import { PagesService } from '#pages';
+import { ProjectsService } from '#projects';
+import { SourceConversionService, SourcesService } from '#sources';
 
 import { AiOwnersTestingModule } from '../../test/testing/ai-owners-testing.module.ts';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
-import type { PageId } from '../api/ids.ts';
-import { NotesService } from '../notes/notes.service.ts';
-import { PagesService } from '../pages/pages.service.ts';
-import { ProjectsService } from '../projects/projects.service.ts';
-import { SourceConversionService, SourcesService } from '../sources/sources.service.ts';
 import type { IntegrationImport } from './entities/integration-import.entity.ts';
 import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';

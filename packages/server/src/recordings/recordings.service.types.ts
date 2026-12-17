@@ -1,4 +1,5 @@
-import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '../api/ids.ts';
+import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '#api/ids';
+
 import type { RecordingPost } from './entities/recording.entity.ts';
 
 export type RecordingPostSnapshot = RecordingPost & {

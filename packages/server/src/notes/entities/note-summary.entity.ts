@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
 
 const noteSummarySchema = z.object({
   id: noteIdSchema,

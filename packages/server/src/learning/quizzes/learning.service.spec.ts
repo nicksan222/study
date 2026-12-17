@@ -2,13 +2,13 @@ import { defaultQuizSettings } from '@study/server/api';
 import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
-import type { DatabaseService } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { QuizAnswerSubmitted } from '#api/events';
+import type { ProjectId, QuizAttemptId, QuizChoiceId } from '#api/ids';
+import type { DatabaseService } from '#core/database';
+import type { MaterialsService } from '#materials';
+import * as s from '#schema';
 
 import { openLearningApp, questions } from '../../../test/testing/learning-service.ts';
-import type { QuizAnswerSubmitted } from '../../api/events.ts';
-import type { ProjectId, QuizAttemptId, QuizChoiceId } from '../../api/ids.ts';
-import type { MaterialsService } from '../../materials/materials.service.ts';
 
 const invalid = expect.objectContaining({ kind: 'invalid_input' });
 

@@ -1,4 +1,5 @@
-import type { SourceId } from '../../../../api/ids.ts';
+import type { SourceId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
 import { bytes, check, defineTable, integer, primaryKey, sql, text } from '../shared.ts';

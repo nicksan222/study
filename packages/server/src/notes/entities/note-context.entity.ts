@@ -7,14 +7,9 @@ import {
   pageIdSchema,
   partIdSchema,
   versionIdSchema
-} from '../../api/ids.ts';
-import { contentRangeSchema, documentInputSchema } from '../../api/inputs.ts';
-import {
-  anchorSchema,
-  blockContentSchema,
-  blockIdSchema,
-  documentSchema
-} from '../../sources/entities/document.entity.ts';
+} from '#api/ids';
+import { contentRangeSchema, documentInputSchema } from '#api/inputs';
+import { anchorSchema, blockContentSchema, blockIdSchema, documentSchema } from '#sources/api';
 
 export const messageRoleSchema = z.enum(['assistant', 'user']);
 

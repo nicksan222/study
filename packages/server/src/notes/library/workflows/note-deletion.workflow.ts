@@ -1,11 +1,11 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner } from '@nestjs/workflows';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { errorKindSchema, StudyError } from '#api/errors';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
 
-import { errorKindSchema, StudyError } from '../../../api/errors.ts';
 import { NoteDeletionService } from '../note-deletion.service.ts';
 
 /** Stops every run that carried the deleted note's content, then settles the deletion. */

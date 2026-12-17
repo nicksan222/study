@@ -3,7 +3,7 @@ import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { ThemesModule } from './themes.module.ts';

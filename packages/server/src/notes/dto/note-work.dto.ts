@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { noteIdSchema } from '../../api/ids.ts';
-import { executionCursorSchema } from '../../workflows/entities/execution.entity.ts';
+import { noteIdSchema } from '#api/ids';
+import { executionCursorSchema } from '#workflows/api';
+
 import { noteWorkItemSchema } from '../entities/note-work.entity.ts';
 
 export const noteWorkInputSchema = z.object({

@@ -1,12 +1,12 @@
 import { StepFailedError, Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nestjs/workflows';
 
-import { eventOf, StartsOn } from '#core/outbox/outbox.decorators';
-import type { OutboxEventOf, OutboxInput } from '#core/outbox/outbox.decorators';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
+import { errorKindSchema, isRetryable, StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import { eventOf, StartsOn } from '#core/outbox';
+import type { OutboxEventOf, OutboxInput } from '#core/outbox';
+import type { AgentRunOwner } from '#core/workflows';
 
-import { errorKindSchema, isRetryable, StudyError } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
 import type { IntegrationImport } from '../entities/integration-import.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { IntegrationsService } from '../integrations.service.ts';

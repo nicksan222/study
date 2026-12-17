@@ -2,35 +2,15 @@ import { Injectable } from '@nestjs/common';
 import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 
-import { StudyError } from '../../api/errors.ts';
-import type { AcceptRestoreInput } from '../../system/dto/backup-inputs.dto.ts';
-import {
-  backupIdSchema,
-  backupManifestSchema,
-  MAX_BACKUP_BYTES,
-  MAX_MANAGED_BACKUPS,
-  restoreTokenSchema
-} from '../../system/entities/backup.entity.ts';
-import type {
-  BackupId,
-  BackupManifest,
-  ListedBackup,
-  BackupScope,
-  RestorePreview,
-  RestoreStatus
-} from '../../system/entities/backup.entity.ts';
-import { Clock } from '../clock/clock.service.ts';
-import type { Transaction } from '../database/database.service.ts';
-import { orStudyError } from '../errors/classify-error.ts';
+import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
 import {
   decodeArtifact,
   digest,
   encodeArtifact,
   maxArtifact,
   readJournal,
-  writeJournal
-} from './backup-artifact.ts';
-import {
+  writeJournal,
   boundedRead,
   durableWrite,
   exists,
@@ -42,18 +22,35 @@ import {
   remove,
   removeDatabase,
   restrict,
-  writeExclusive
-} from './backup-files.ts';
-import { BackupParticipant } from './backup-participant.decorator.ts';
-import type { BackupHooks } from './backup-participant.decorator.ts';
-import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
-import {
+  writeExclusive,
   compactSnapshot,
   inspectSnapshot,
   snapshotIdentity,
   supportedSnapshotIdentity,
   withSnapshot
-} from './backup-snapshots.store.ts';
+} from '#core/database';
+import type { Transaction } from '#core/database';
+import { orStudyError } from '#core/errors';
+import {
+  backupIdSchema,
+  backupManifestSchema,
+  MAX_BACKUP_BYTES,
+  MAX_MANAGED_BACKUPS,
+  restoreTokenSchema
+} from '#system/api';
+import type {
+  AcceptRestoreInput,
+  BackupId,
+  BackupManifest,
+  ListedBackup,
+  BackupScope,
+  RestorePreview,
+  RestoreStatus
+} from '#system/api';
+
+import { BackupParticipant } from './backup-participant.decorator.ts';
+import type { BackupHooks } from './backup-participant.decorator.ts';
+import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');

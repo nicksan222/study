@@ -1,4 +1,5 @@
-import type { PageVersionId } from '../../api/ids.ts';
+import type { PageVersionId } from '#api/ids';
+
 import type { PageTransformContext, TransformSnapshot } from '../entities/page-transform.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { authorizedTransformAssets } from '../transforms/decoders/page-transform.decoder.ts';

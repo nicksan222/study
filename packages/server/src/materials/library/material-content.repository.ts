@@ -3,12 +3,11 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import { identifyMatchingPair, quizOrderingItemIdSchema } from '#api/ids';
+import type { MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import { identifyMatchingPair } from '../../api/ids.ts';
-import { quizOrderingItemIdSchema } from '../../api/ids.ts';
-import type { MaterialVersionId } from '../../api/ids.ts';
 import type { MaterialContentInput } from '../entities/material-content.entity.ts';
 import * as featureErrors from '../errors.ts';
 

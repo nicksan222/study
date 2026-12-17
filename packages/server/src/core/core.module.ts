@@ -1,18 +1,17 @@
 import { Global, Module } from '@nestjs/common';
 import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
 
-import { AiCoreModule } from './ai/ai.module.ts';
-import { Clock } from './clock/clock.service.ts';
-import { DatabaseModule } from './database/database.module.ts';
-import { HttpFetch } from './http/http-fetch.service.ts';
-import { LiveModule } from './live/live.module.ts';
-import { ObservabilityModule } from './observability/observability.module.ts';
-import { OutboxModule } from './outbox/outbox.module.ts';
-import { OriginMiddleware } from './rpc/origin.middleware.ts';
-import { RpcModule } from './rpc/rpc.module.ts';
-import { SchedulingModule } from './scheduling/scheduling.module.ts';
-import { SpeechModule } from './speech/speech.module.ts';
-import { WorkflowEngineModule } from './workflows/workflow-engine.module.ts';
+import { AiCoreModule } from '#core/ai';
+import { Clock } from '#core/clock';
+import { DatabaseModule } from '#core/database';
+import { HttpFetch } from '#core/http';
+import { LiveModule } from '#core/live';
+import { ObservabilityModule } from '#core/observability';
+import { OutboxModule } from '#core/outbox';
+import { OriginMiddleware, RpcModule } from '#core/rpc';
+import { SchedulingModule } from '#core/scheduling';
+import { SpeechModule } from '#core/speech';
+import { WorkflowEngineModule } from '#core/workflows';
 
 /** Process-wide infrastructure every feature module may inject. */
 @Global()

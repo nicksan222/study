@@ -1,4 +1,5 @@
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import { agentProgressInputSchema, agentProgressPageSchema } from './dto/agent-progress.dto.ts';
 import { cancelExecutionInputSchema, executionIdInputSchema } from './dto/execution-inputs.dto.ts';
 import { executionsInputSchema, executionsPageSchema } from './dto/execution-page.dto.ts';

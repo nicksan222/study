@@ -1,8 +1,9 @@
 /** Explicit retention never schedules destructive work. Exact acceptance pins the entire impact. */
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { materialIdSchema, materialVersionIdSchema } from '../../api/ids.ts';
+import { errorKindSchema } from '#api/errors';
+import { materialIdSchema, materialVersionIdSchema } from '#api/ids';
+
 import { MaterialHistoryValidation } from './material-history.validation.ts';
 
 const historyPolicySchema = z.object({ keepLatest: z.int().min(1).max(1000) });

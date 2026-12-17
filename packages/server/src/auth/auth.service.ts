@@ -1,15 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { BeforeApplicationShutdown } from '@nestjs/common';
 
+import { StudyError } from '#api/errors';
+import { ChatGptSignInService } from '#core/ai';
 import type { ChatGptAccount, AiCredentials } from '#core/ai';
-import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
-import { BackupParticipant } from '#core/backups/backup-participant.decorator';
-import type { BackupHooks } from '#core/backups/backup-participant.decorator';
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import { BackupParticipant } from '#core/backups';
+import type { BackupHooks } from '#core/backups';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
-import { StudyError } from '../api/errors.ts';
 import { AuthRepository } from './auth.repository.ts';
 import type { Attempt } from './auth.service.types.ts';
 import type { ApiKeyInput } from './dto/save-api-key.dto.ts';

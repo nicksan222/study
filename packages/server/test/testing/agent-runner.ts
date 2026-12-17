@@ -3,9 +3,9 @@ import { Global, Module } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
-import { AgentRunner } from '../../src/core/ai/agent-runner.service.ts';
-import { AiCoreModule } from '../../src/core/ai/ai.module.ts';
-import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
+import { AgentRunner, AiCoreModule } from '#core/ai';
+import { HttpFetch } from '#core/http';
+
 import { AiOwnersTestingModule } from './ai-owners-testing.module.ts';
 import { DatabaseTestingModule } from './database-testing.module.ts';
 

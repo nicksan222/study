@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { eventOf } from '#core/outbox/outbox.decorators';
-import { OutboxService } from '#core/outbox/outbox.service';
+import type { NoteId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { eventOf, OutboxService } from '#core/outbox';
 
-import type { NoteId } from '../../api/ids.ts';
 import { NoteContextService } from '../context/note-context.service.ts';
 import type { PublishTitleInput, TitleSnapshotInput } from '../dto/reply-inputs.dto.ts';
 import type { NoteMessageSnapshot } from '../entities/note-context.entity.ts';

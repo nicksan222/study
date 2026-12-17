@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { stringify } from '#core/workflows/schema-json.service';
+import { stringify } from '#core/workflows';
 
 import { exportBudget } from './export-budget.codec.ts';
 

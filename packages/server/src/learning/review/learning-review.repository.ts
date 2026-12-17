@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
-import type { Memory } from '#core/scheduling/review-scheduler.service';
+import type { MaterialCardId, MaterialId, MaterialVersionId, ProjectId } from '#api/ids';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { ReviewSchedulerService } from '#core/scheduling';
+import type { Memory } from '#core/scheduling';
+import * as s from '#schema';
 
-import type { MaterialCardId, MaterialId, MaterialVersionId, ProjectId } from '../../api/ids.ts';
 import type { DueCardsInput, DueCardsPage } from '../dto/due-cards-page.dto.ts';
 import type { ReviewHistoryInput, ReviewHistoryPage } from '../dto/review-history-page.dto.ts';
 import type { ReviewedCard } from '../entities/flashcard.entity.ts';

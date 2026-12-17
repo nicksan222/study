@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { projectIdSchema } from '../../api/ids.ts';
+import { projectIdSchema } from '#api/ids';
+
 import { materialGenerationShape } from '../entities/material-generation.entity.ts';
 import { RequestMaterialGenerationValidation } from './request-material-generation.validation.ts';
 

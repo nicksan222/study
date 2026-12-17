@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import type { SourcePublicationRequested } from '#api/events';
+import type { ContentSnapshotId, ProjectId, SourceId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { WorkflowRetirementService } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
 
-import type { SourcePublicationRequested } from '../api/events.ts';
-import type { ContentSnapshotId, ProjectId, SourceId } from '../api/ids.ts';
 import { delimitedPreview } from './decoders/attachment-preview.decoder.ts';
 import { WaveRecording } from './decoders/recording.decoder.ts';
 import type {

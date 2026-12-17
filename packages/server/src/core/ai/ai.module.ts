@@ -2,10 +2,11 @@ import { AiModule } from '@nestjs/ai';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, DiscoveryModule } from '@nestjs/core';
 
-import { modelTiers } from '../../settings/entities/llm-settings.entity.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { HttpFetch } from '../http/http-fetch.service.ts';
-import { ObservabilityModule } from '../observability/observability.module.ts';
+import { Clock } from '#core/clock';
+import { HttpFetch } from '#core/http';
+import { ObservabilityModule } from '#core/observability';
+import { modelTiers } from '#settings/api';
+
 import { AdmissionService } from './admission.service.ts';
 import type { AgentInvocation } from './agent-invocations.tokens.ts';
 import { AGENT_INVOCATIONS, directInvocations } from './agent-invocations.tokens.ts';

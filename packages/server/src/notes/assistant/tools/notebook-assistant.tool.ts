@@ -3,11 +3,11 @@ import { listSchema, noteSourcesInputSchema, pageKeySchema, saveSchema } from '@
 import type { EditOutcome, ExactExtraction, NoteSource, PageList } from '@study/server/api';
 import { z } from 'zod';
 
+import { messageIdSchema, sourceIdSchema, versionIdSchema } from '#api/ids';
 import { AssistantTool } from '#core/ai';
+import { PagesService } from '#pages';
+import { SourcesService } from '#sources';
 
-import { messageIdSchema, sourceIdSchema, versionIdSchema } from '../../../api/ids.ts';
-import { PagesService } from '../../../pages/pages.service.ts';
-import { SourcesService } from '../../../sources/sources.service.ts';
 import { threadInputSchema } from '../../dto/thread-page.dto.ts';
 import type { ThreadPage } from '../../dto/thread-page.dto.ts';
 import type { ChatMessage } from '../../entities/chat-message.entity.ts';

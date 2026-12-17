@@ -8,8 +8,9 @@ import type { AnyContractProcedure } from '@orpc/contract';
 import { implement } from '@orpc/nest';
 import type { AnyProcedure, AnyRouter } from '@orpc/server';
 
-import { contract } from '../../api/contract.ts';
-import { policyOf } from '../../api/protocol.ts';
+import { contract } from '#api/contract';
+import { policyOf } from '#api/protocol';
+
 import { contractFeature } from './contract.decorator.ts';
 import { rpcPolicy } from './rpc-changes.interceptor.ts';
 

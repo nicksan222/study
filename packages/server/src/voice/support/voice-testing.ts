@@ -2,13 +2,12 @@ import { Test } from '@nestjs/testing';
 import { defaultVoiceSettings } from '@study/server/api';
 import { CryptoHasher } from 'bun';
 
-import { STUDY_OPTIONS } from '#core/config/config.tokens';
-import { HttpFetch } from '#core/http/http-fetch.service';
-import type { Fetch } from '#core/http/http-fetch.service';
-import { SpeechService } from '#core/speech/speech.service';
-import { VoiceModelsService } from '#core/speech/voice-models.service';
+import { STUDY_OPTIONS } from '#core/config';
+import { HttpFetch } from '#core/http';
+import type { Fetch } from '#core/http';
+import { SpeechService, VoiceModelsService } from '#core/speech';
+import { SettingsService } from '#settings';
 
-import { SettingsService } from '../../settings/settings.service.ts';
 import { ParakeetStrategy } from '../strategies/parakeet.strategy.ts';
 import { SpeechRecognitionStrategy } from '../strategies/speech-recognition.strategy.ts';
 import { VoiceController } from '../voice.controller.ts';

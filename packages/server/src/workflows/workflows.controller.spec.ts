@@ -5,9 +5,9 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { workflow_instances } from '#core/database/index';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { DatabaseService } from '#core/database';
+import { WorkflowControlService } from '#core/workflows';
+import { workflow_instances } from '#schema';
 import { DatabaseTestingModule } from '#test/database-testing.module';
 import { WorkflowTestingModule } from '#test/workflow-testing.module';
 

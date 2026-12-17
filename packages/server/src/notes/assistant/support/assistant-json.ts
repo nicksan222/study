@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { JsonValue } from '../../../api/json.ts';
+import type { JsonValue } from '#api/json';
 
 /** A tool result as JSON the model can read; integers outside JSON numbers become strings. */
 export function modelJson(value: unknown): JsonValue {

@@ -1,9 +1,9 @@
 import { $, CryptoHasher } from 'bun';
 
 /** Explicit, bounded and integrity-checked installation of a speech model's files. */
-import { StudyError } from '../../api/errors.ts';
-import { normalizeError } from '../errors/classify-error.ts';
-import type { Fetch } from '../http/http-fetch.service.ts';
+import { StudyError } from '#api/errors';
+import { normalizeError } from '#core/errors';
+import type { Fetch } from '#core/http';
 
 export interface SpeechAsset {
   readonly filename: string;

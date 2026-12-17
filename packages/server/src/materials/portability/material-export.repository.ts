@@ -4,10 +4,10 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
+import type { MaterialVersionId } from '#api/ids';
+import type { Transaction } from '#core/database';
+import * as s from '#schema';
 
-import type { MaterialVersionId } from '../../api/ids.ts';
 import { materialCitationSchema } from '../entities/material-citation.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialExactInputsRepository } from '../library/material-exact-inputs.repository.ts';

@@ -5,14 +5,14 @@ import * as h from '@study/server/api';
 import { eq, and, desc, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import { Clock } from '#core/clock/clock.service';
-import type { Transaction } from '#core/database/database.service';
-import * as s from '#core/database/index';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { jsonDigest, parseStored, stringify } from '#core/workflows/schema-json.service';
+import { errorKindSchema } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import { Clock } from '#core/clock';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { jsonDigest, parseStored, stringify } from '#core/workflows';
+import * as s from '#schema';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
 import * as featureErrors from '../errors.ts';
 import { MaterialContentRepository } from '../library/material-content.repository.ts';
 import { MaterialReadsRepository } from '../library/material-reads.repository.ts';

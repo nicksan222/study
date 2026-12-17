@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 
-import { BackupSnapshotsRepository } from '../backups/backup-snapshots.repository.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
 import { OwnershipService } from './ownership.service.ts';
@@ -14,7 +13,6 @@ import { TursoStrategy } from './strategies/turso/turso.strategy.ts';
     ChangeFeedService,
     DatabaseService,
     RevisionRepository,
-    BackupSnapshotsRepository,
     TursoStrategy,
     SqliteStrategy,
     // In order of preference; SQLite opens every library no other strategy claims.
@@ -24,6 +22,6 @@ import { TursoStrategy } from './strategies/turso/turso.strategy.ts';
       inject: [TursoStrategy, SqliteStrategy]
     }
   ],
-  exports: [DatabaseService, ChangeFeedService, BackupSnapshotsRepository]
+  exports: [DatabaseService, ChangeFeedService]
 })
 export class DatabaseModule {}

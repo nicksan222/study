@@ -3,10 +3,10 @@ import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
-import { BackupsService } from '#core/backups/backups.service';
-import { DatabaseService } from '#core/database/database.service';
-import { ChangeStreamService } from '#core/live/change-stream.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
+import { BackupsService } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import { ChangeStreamService } from '#core/live';
+import { WorkflowControlService } from '#core/workflows';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { SystemRepository } from './system.repository.ts';

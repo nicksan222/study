@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import type { WorkflowEventType } from '#api/events';
+import type { NoteId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
+import { WorkflowRetirementService } from '#core/workflows';
 
-import type { WorkflowEventType } from '../../api/events.ts';
-import type { NoteId } from '../../api/ids.ts';
 import type { NoteIdInput } from '../dto/note-inputs.dto.ts';
 import type { NoteDeletion } from '../entities/note-deletion.entity.ts';
 import * as featureErrors from '../errors.ts';

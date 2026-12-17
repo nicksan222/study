@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { Transaction } from '#core/database';
 import {
   note_reply_sources,
   content_snapshots,
@@ -9,7 +9,7 @@ import {
   source_processing,
   sources,
   workflowEvents
-} from '#core/database/index';
+} from '#schema';
 
 import type { ReplySnapshot, PendingReplyAttachment } from '../entities/reply.entity.ts';
 import * as featureErrors from '../errors.ts';

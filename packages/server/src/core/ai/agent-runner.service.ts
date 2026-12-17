@@ -8,16 +8,16 @@ import { isWorkflowInterrupt } from '@nestjs/workflows';
 import { APICallError } from 'ai';
 import type { UIMessageChunk } from 'ai';
 
-import { isRetryable, StudyError } from '../../api/errors.ts';
-import type { ErrorKind } from '../../api/errors.ts';
-import type { Language } from '../../settings/entities/app-settings.entity.ts';
-import { inferenceKeyProviders } from '../../settings/entities/llm-settings.entity.ts';
-import { agentRunIdSchema } from '../../workflows/dto/agent-progress.dto.ts';
-import type { AgentObservation, AgentUpdate } from '../../workflows/dto/agent-progress.dto.ts';
-import { Clock } from '../clock/clock.service.ts';
-import { featureHttpFailure } from '../errors/classify-error.ts';
-import { traceDetail } from '../observability/trace.ts';
-import { UsageService } from '../observability/usage.service.ts';
+import { isRetryable, StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+import { Clock } from '#core/clock';
+import { featureHttpFailure } from '#core/errors';
+import { traceDetail, UsageService } from '#core/observability';
+import { inferenceKeyProviders } from '#settings/api';
+import type { Language } from '#settings/api';
+import { agentRunIdSchema } from '#workflows/api';
+import type { AgentObservation, AgentUpdate } from '#workflows/api';
+
 import { AdmissionService } from './admission.service.ts';
 import type { AgentEnvironment } from './agent-environment.ts';
 import { AGENT_INVOCATIONS } from './agent-invocations.tokens.ts';

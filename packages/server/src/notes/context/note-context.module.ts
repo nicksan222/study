@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { PagesModule } from '../../pages/pages.module.ts';
-import { SourcesModule } from '../../sources/sources.module.ts';
+import { PagesModule } from '#pages';
+import { SourcesModule } from '#sources';
+
 import { NoteLibraryModule } from '../library/note-library.module.ts';
 import {
   EnglishInstructionSuggestionAgent,

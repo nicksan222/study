@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { projectIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { projectIdSchema, sourceIdSchema } from '#api/ids';
 
 export const sourcePageInputSchema = z.object({
   uploadedFor: projectIdSchema.nullable().optional(),

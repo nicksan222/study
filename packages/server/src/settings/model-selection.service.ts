@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
+import { AuthService } from '#auth';
 import { ModelPolicyService } from '#core/ai';
 
-import { AuthService } from '../auth/auth.service.ts';
 import {
   chatGptModelIds,
   LlmModel,

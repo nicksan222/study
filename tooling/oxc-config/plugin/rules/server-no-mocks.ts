@@ -43,8 +43,10 @@ export default defineRule({
 
       if (target === 'core/database/database.service') return ['DatabaseService', 'Transaction'];
 
-      if (target === 'core/database/index' || target === 'core/database/db')
-        return ['Db', 'DbTransaction'];
+      if (target === 'core/database/index')
+        return ['Db', 'DbTransaction', 'DatabaseService', 'Transaction'];
+
+      if (target === 'core/database/db') return ['Db', 'DbTransaction'];
 
       return [];
     }

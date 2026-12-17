@@ -3,9 +3,10 @@ import { OpenAPIGenerator } from '@orpc/openapi';
 import type { OpenAPI } from '@orpc/openapi';
 import type { AnyRouter } from '@orpc/server';
 
-import { failureSchema } from '../../api/errors.ts';
-import { projectSchema } from '../../projects/entities/project.entity.ts';
-import { documentSchema } from '../../sources/entities/document.entity.ts';
+import { failureSchema } from '#api/errors';
+import { projectSchema } from '#projects/api';
+import { documentSchema } from '#sources/api';
+
 import { openApiConverter } from './openapi-codec.ts';
 import { openApiInfo, openApiPrefix } from './openapi-metadata.ts';
 

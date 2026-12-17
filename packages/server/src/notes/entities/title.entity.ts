@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { noteIdSchema } from '../../api/ids.ts';
+import { noteIdSchema } from '#api/ids';
+
 import { noteMessageSnapshotSchema } from './note-context.entity.ts';
 import { titleSourceSchema } from './note.entity.ts';
 

@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 
-import { Db } from '../../src/core/database/db.ts';
-import { replaceFile } from '../../src/core/database/files.ts';
+import { Db, replaceFile } from '#core/database';
+
 import { createTestResources, temporaryTestDirectory } from '../testing/support/resources.ts';
 
 let migrated: Promise<Uint8Array> | undefined;

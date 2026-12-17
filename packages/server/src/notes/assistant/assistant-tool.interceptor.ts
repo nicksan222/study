@@ -6,9 +6,9 @@ import { Reflector } from '@nestjs/core';
 import { from, lastValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 
+import type { JsonValue } from '#api/json';
 import { ToolGuide } from '#core/ai';
 
-import type { JsonValue } from '../../api/json.ts';
 import * as featureErrors from '../errors.ts';
 import { AssistantRuns } from './assistant-runs.service.ts';
 import type { AssistantToolContext } from './assistant-runs.types.ts';

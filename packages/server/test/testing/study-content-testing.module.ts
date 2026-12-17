@@ -3,7 +3,8 @@ import type { TestingModule } from '@nestjs/testing';
 import { createBlock } from '@study/server/api';
 import type { ContentInput, CreateMaterialInput, ProjectId } from '@study/server/api';
 
-import type { Transaction } from '../../src/core/database/database.service.ts';
+import type { Transaction } from '#core/database';
+
 import { MaterialContentRepository } from '../../src/materials/library/material-content.repository.ts';
 import { MaterialExactInputsRepository } from '../../src/materials/library/material-exact-inputs.repository.ts';
 import { MaterialReadsRepository } from '../../src/materials/library/material-reads.repository.ts';

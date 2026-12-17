@@ -2,10 +2,10 @@ import { text } from '@study/localization';
 import type { Locale } from '@study/localization';
 import { and, eq } from 'drizzle-orm';
 
-import type { note_reply_requests } from '#core/database/index';
-import { message_versions, messages } from '#core/database/index';
+import type { VersionId } from '#api/ids';
+import { message_versions, messages } from '#schema';
+import type { note_reply_requests } from '#schema';
 
-import type { VersionId } from '../../api/ids.ts';
 import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';
 import { NoteMode } from '../entities/note-mode.entity.ts';
 import type { ReplyRequest, ReplySnapshot } from '../entities/reply.entity.ts';

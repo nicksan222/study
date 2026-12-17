@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { noteIdSchema, pageVersionIdSchema } from '../../api/ids.ts';
-import { runSelectionContextSchema } from '../../notes/entities/note-context.entity.ts';
-import { blockIdSchema } from '../../sources/entities/document.entity.ts';
+import { errorKindSchema } from '#api/errors';
+import { noteIdSchema, pageVersionIdSchema } from '#api/ids';
+import { runSelectionContextSchema } from '#notes/api';
+import { blockIdSchema } from '#sources/api';
+
 import {
   mergeRequestSchema,
   studyNotesRequestSchema,

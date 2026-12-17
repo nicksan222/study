@@ -1,4 +1,5 @@
-import type { VersionId } from '../../../../api/ids.ts';
+import type { VersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, integer, sql, text } from '../shared.ts';
 import type { AnySQLiteColumn } from '../shared.ts';

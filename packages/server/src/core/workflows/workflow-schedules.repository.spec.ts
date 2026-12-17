@@ -5,11 +5,11 @@ import { Workflow, WorkflowSchedules, WorkflowStorage, WorkflowWorker } from '@n
 import type { WorkflowContext, WorkflowScheduleSave } from '@nestjs/workflows';
 import { expect, test } from 'vite-plus/test';
 
+import { Clock } from '#core/clock';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
-import { Clock } from '../clock/clock.service.ts';
 import { WorkflowControlService } from './workflow-control.service.ts';
 import type { WorkflowEngineModuleOptions } from './workflow-engine.module-definition.ts';
 

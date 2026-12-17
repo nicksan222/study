@@ -8,15 +8,15 @@ import type { WorkflowContext } from '@nestjs/workflows';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import type { WorkflowEvent } from '#api/events';
+import { sourceIdSchema } from '#api/ids';
+import { DatabaseService } from '#core/database';
+import { WorkflowControlService } from '#core/workflows';
+import { workflowEvents, workflowReceipts } from '#schema';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.module.ts';
-import type { WorkflowEvent } from '../../api/events.ts';
-import { sourceIdSchema } from '../../api/ids.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import { workflowEvents, workflowReceipts } from '../database/index.ts';
-import { WorkflowControlService } from '../workflows/workflow-control.service.ts';
 import { encodeEvent, eventOf } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
 import {

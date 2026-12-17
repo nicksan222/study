@@ -1,6 +1,7 @@
 /** Applies an accepted restore before the database is opened; never replaces an open connection. */
 
-import { backupIdSchema, MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
+import { backupIdSchema, MAX_BACKUP_BYTES } from '#system/api';
+
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import type { Journal } from './backup-artifact.ts';
 import {

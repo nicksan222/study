@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { contentInputSchema, contentRangeSchema } from '../../api/inputs.ts';
-import { anchorSchema } from '../../sources/entities/document.entity.ts';
+import { contentInputSchema, contentRangeSchema } from '#api/inputs';
+import { anchorSchema } from '#sources/api';
 
 export const citationMarkerSchema = z.bigint().min(1n).max(4294967295n);
 

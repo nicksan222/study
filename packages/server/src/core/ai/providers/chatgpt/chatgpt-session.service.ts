@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
-import { StudyError } from '../../../../api/errors.ts';
-import { Clock } from '../../../clock/clock.service.ts';
-import { HttpFetch } from '../../../http/http-fetch.service.ts';
+import { StudyError } from '#api/errors';
+import { Clock } from '#core/clock';
+import { HttpFetch } from '#core/http';
+
 import { AI_CREDENTIALS } from '../../ai.tokens.ts';
 import type { AiCredentials, ChatGptAccount } from '../../ai.tokens.ts';
 import { readBounded } from './bounded-read.ts';

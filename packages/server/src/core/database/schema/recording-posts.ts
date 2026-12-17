@@ -1,4 +1,5 @@
-import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '../../../api/ids.ts';
+import type { MessageId, NoteId, ProjectId, RecordingId, SourceId } from '#api/ids';
+
 import { defineSeeder } from '../seeder.ts';
 import { notes } from './notes/notes.ts';
 import { recordings } from './notes/recordings.ts';

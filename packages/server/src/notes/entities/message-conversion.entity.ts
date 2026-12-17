@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { versionIdSchema } from '../../api/ids.ts';
-import { conversionStrategyIdSchema } from '../../sources/entities/conversion-strategy.entity.ts';
+import { versionIdSchema } from '#api/ids';
+import { conversionStrategyIdSchema } from '#sources/api';
 
 export const messageConversionSchema = z.object({
   strategyId: conversionStrategyIdSchema,

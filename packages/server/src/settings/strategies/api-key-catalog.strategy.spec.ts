@@ -3,7 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { afterEach, expect, test } from 'vite-plus/test';
 
 import { ModelPolicyService } from '#core/ai';
-import { HttpFetch } from '#core/http/http-fetch.service';
+import { HttpFetch } from '#core/http';
 
 import { ApiKeyCatalogStrategy } from './api-key-catalog.strategy.ts';
 

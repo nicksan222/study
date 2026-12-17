@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { projectIdSchema } from '../../api/ids.ts';
+import { projectIdSchema } from '#api/ids';
+
 import { projectSchema } from '../entities/project.entity.ts';
 
 export const projectPageInputSchema = z.object({

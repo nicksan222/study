@@ -1,8 +1,10 @@
 import { expect, test } from 'vite-plus/test';
 
-import { temporaryTestDirectory } from '../../../test/testing/support/resources.ts';
-import { backupIdSchema, restoreTokenSchema } from '../../system/entities/backup.entity.ts';
-import { Db, projects } from '../database/index.ts';
+import { backupIdSchema, restoreTokenSchema } from '#system/api';
+
+import { temporaryTestDirectory } from '../../../../test/testing/support/resources.ts';
+import { Db } from '../db.ts';
+import { projects } from '../schema.ts';
 import { digest, readJournal, writeJournal } from './backup-artifact.ts';
 import { activatePendingRestore, appliedRestoreGeneration } from './restore-activation.ts';
 

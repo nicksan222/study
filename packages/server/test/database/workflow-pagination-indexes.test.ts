@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 
-import { executionEventCorrelationId } from '#core/database/execution-event-sql';
-import { workflow_instances } from '#core/database/index';
+import { executionEventCorrelationId } from '#core/database';
+import { workflow_instances } from '#schema';
 
 import { test } from './database.fixture.ts';
 

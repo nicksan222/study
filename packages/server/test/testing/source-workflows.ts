@@ -2,9 +2,10 @@ import { sourceIngestionWorkflow } from '@study/server/api';
 import type { SourceId, WorkflowEventType } from '@study/server/api';
 import { sql } from 'drizzle-orm';
 
-import { DatabaseService } from '../../src/core/database/database.service.ts';
-import { OutboxDispatcher } from '../../src/core/outbox/outbox-dispatcher.service.ts';
-import { WorkflowControlService } from '../../src/core/workflows/workflow-control.service.ts';
+import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
+import { WorkflowControlService } from '#core/workflows';
+
 import type { TestApp } from './create-test-app.ts';
 
 /** Dispatches source captures and returns the persisted ingestion outcomes. */

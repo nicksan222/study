@@ -1,8 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { Clock } from '../../../clock/clock.service.ts';
-import { HttpFetch } from '../../../http/http-fetch.service.ts';
+import { Clock } from '#core/clock';
+import { HttpFetch } from '#core/http';
+
 import { AI_CREDENTIALS } from '../../ai.tokens.ts';
 import { ModelPolicyService } from '../../model-policy.service.ts';
 import { ChatGptCatalog } from './chatgpt-catalog.service.ts';

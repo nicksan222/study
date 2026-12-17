@@ -4,8 +4,8 @@ import type { JSONSchema } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import { z } from 'zod';
 
-import { StudyError } from '../../api/errors.ts';
-import { binaryBytesSchema } from '../../api/wire.ts';
+import { StudyError } from '#api/errors';
+import { binaryBytesSchema } from '#api/wire';
 
 const binarySchemas = z.registry<{ binary: true }>().add(binaryBytesSchema, { binary: true });
 

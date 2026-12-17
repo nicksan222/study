@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { assert, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import {

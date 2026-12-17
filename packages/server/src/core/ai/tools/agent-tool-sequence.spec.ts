@@ -1,6 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 
-import type { Clock } from '../../clock/clock.service.ts';
+import type { Clock } from '#core/clock';
+
 import { AgentToolSequence } from './agent-tool-sequence.ts';
 
 test('records a failed execution and prevents later calls from running', async () => {

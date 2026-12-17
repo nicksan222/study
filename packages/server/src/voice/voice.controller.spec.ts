@@ -2,9 +2,9 @@ import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, expectTypeOf, test } from 'vite-plus/test';
 
-import type { ContractInput } from '#core/rpc/contract.decorator';
-import { SpeechService } from '#core/speech/speech.service';
-import type { SpeechInput } from '#core/speech/speech.service';
+import type { ContractInput } from '#core/rpc';
+import { SpeechService } from '#core/speech';
+import type { SpeechInput } from '#core/speech';
 
 import { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
 import { fixtureStrategy, openVoiceModule, speechBytes } from './support/voice-testing.ts';

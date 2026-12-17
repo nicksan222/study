@@ -1,4 +1,4 @@
-import { temporaryRoot } from '../../../src/core/config/temporary-root.ts';
+import { temporaryRoot } from '#core/config';
 
 type Cleanup = () => unknown | Promise<unknown>;
 

@@ -1,5 +1,6 @@
-import type { NoteId } from '../../../../api/ids.ts';
-import { noteModes } from '../../../../notes/entities/note-mode.entity.ts';
+import type { NoteId } from '#api/ids';
+import { noteModes } from '#notes/api';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_title_source } from '../codes/codes-title-source.ts';
 import { check, defineTable, entityId, integer, sql, text, uniqueIndex } from '../shared.ts';

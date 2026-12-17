@@ -1,7 +1,8 @@
 import { themeColorKeys } from '@study/server/api';
 import { parseTheme } from '@study/theme';
 
-import { themes } from '../../src/core/database/schema.ts';
+import { themes } from '#schema';
+
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 

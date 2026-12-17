@@ -2,8 +2,9 @@ import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
+import { backupScopeSchema } from '#system/api';
+
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { backupScopeSchema } from '../../system/entities/backup.entity.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupsModule } from './backups.module.ts';
 

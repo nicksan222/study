@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { materialIdSchema, materialVersionIdSchema } from '../../api/ids.ts';
+import { materialIdSchema, materialVersionIdSchema } from '#api/ids';
+
 import { citationMarkerSchema, materialCitationSchema } from './material-citation.entity.ts';
 import { materialSummarySchema, materialVersionSummarySchema } from './material.entity.ts';
 

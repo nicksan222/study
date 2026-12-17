@@ -1,7 +1,6 @@
+import { integer, text, isSeeder, collectSchemaRegistry, defineTable } from '#core/database';
+
 import * as schema from '../../src/core/database/schema.ts';
-import { integer, text } from '../../src/core/database/schema/shared.ts';
-import { isSeeder } from '../../src/core/database/seeder.ts';
-import { collectSchemaRegistry, defineTable } from '../../src/core/database/table.ts';
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert } from './database.fixture.ts';
 

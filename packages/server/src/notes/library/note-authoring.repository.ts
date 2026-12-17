@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common';
 import type { ExecutionCursor } from '@study/server/api';
 import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
-import type { Transaction } from '#core/database/database.service';
+import type { MessageId, NoteId, VersionId } from '#api/ids';
 import {
   executionEventCorrelationId,
   executionEventId,
-  executionEventType
-} from '#core/database/execution-event-sql';
-import { executionOrder, executionsBefore } from '#core/database/execution-pagination';
+  executionEventType,
+  executionOrder,
+  executionsBefore
+} from '#core/database';
+import type { Transaction } from '#core/database';
 import {
   citations,
   message_section_titles,
@@ -20,9 +22,8 @@ import {
   notes,
   workflow_instances,
   workflowEvents
-} from '#core/database/index';
+} from '#schema';
 
-import type { MessageId, NoteId, VersionId } from '../../api/ids.ts';
 import type { QuestionVersionInput } from '../dto/message-inputs.dto.ts';
 import type { QuestionClassification } from '../entities/chat-message.entity.ts';
 import type { NoteWorkKind } from '../entities/note-work.entity.ts';

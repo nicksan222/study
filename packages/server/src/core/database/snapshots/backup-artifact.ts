@@ -7,10 +7,11 @@ import {
   backupDigestSchema,
   backupIdSchema,
   backupManifestSchema,
-  restoreTokenSchema
-} from '../../system/entities/backup.entity.ts';
-import type { BackupManifest } from '../../system/entities/backup.entity.ts';
-import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
+  restoreTokenSchema,
+  MAX_BACKUP_BYTES
+} from '#system/api';
+import type { BackupManifest } from '#system/api';
+
 import { boundedRead, durableWrite, exists, invalidBackup, join } from './backup-files.ts';
 
 const magic = new TextEncoder().encode('STUDYBK1\n');

@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { executionIdSchema } from '@study/server/api';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
+import { WorkflowsService } from '#workflows';
 
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import { noteExcerpt } from '../context/support/excerpt.ts';
 import type { NoteWorkInput, NoteWorkPage } from '../dto/note-work.dto.ts';
 import type { NoteSummaries } from '../entities/note-summary.entity.ts';

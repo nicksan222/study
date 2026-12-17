@@ -3,7 +3,7 @@ import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
 import { optionalEnvironment } from '@study/env';
 import { z } from 'zod';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 const desktopOrigins = [
   'tauri://localhost',

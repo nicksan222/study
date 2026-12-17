@@ -1,4 +1,5 @@
-import type { NoteId } from '../../../../api/ids.ts';
+import type { NoteId } from '#api/ids';
+
 import { integer } from '../shared.ts';
 import type { AnySQLiteColumn } from '../shared.ts';
 import { notes } from './notes.ts';

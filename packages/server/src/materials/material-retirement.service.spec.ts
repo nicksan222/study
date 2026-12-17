@@ -4,8 +4,8 @@ import { Test } from '@nestjs/testing';
 import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { workflowEvents } from '#core/database/index';
+import { DatabaseService } from '#core/database';
+import { workflowEvents } from '#schema';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';

@@ -1,7 +1,6 @@
-import { RequiresAccount } from '#core/ai/requires-account.guard';
-import { Contract } from '#core/rpc/contract.decorator';
-import type { ContractImplementation, ContractInput } from '#core/rpc/contract.decorator';
-import { Input, Signal } from '#core/rpc/input.decorator';
+import { RequiresAccount } from '#core/ai';
+import { Contract, Input, Signal } from '#core/rpc';
+import type { ContractImplementation, ContractInput } from '#core/rpc';
 
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';

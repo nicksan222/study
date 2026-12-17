@@ -2,7 +2,7 @@
 
 import { $ } from 'bun';
 
-import { StudyError } from '../../api/errors.ts';
+import { StudyError } from '#api/errors';
 
 /** POSIX file modes; Windows has none. */
 const posix = process.platform !== 'win32';

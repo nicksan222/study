@@ -1,4 +1,5 @@
-import type { QuizChoiceId, QuizQuestionId } from '../../../../api/ids.ts';
+import type { QuizChoiceId, QuizQuestionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import {
   check,

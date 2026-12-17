@@ -2,8 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-import { StudyError } from '../../api/errors.ts';
-import type { ModelTier } from '../../settings/entities/llm-settings.entity.ts';
+import { StudyError } from '#api/errors';
+import type { ModelTier } from '#settings/api';
+
 import { AI_CREDENTIALS, AI_PREFERENCES, hasUsableModelGrant } from './ai.tokens.ts';
 import type { AiCredentials, AiPreferences } from './ai.tokens.ts';
 

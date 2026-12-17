@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
-import { StudyError } from '../../api/errors.ts';
-import {
-  concurrencySettingsSchema,
-  defaultConcurrencySettings
-} from '../../settings/entities/concurrency-settings.entity.ts';
-import type { ConcurrencySettings } from '../../settings/entities/concurrency-settings.entity.ts';
+import { StudyError } from '#api/errors';
+import { concurrencySettingsSchema, defaultConcurrencySettings } from '#settings/api';
+import type { ConcurrencySettings } from '#settings/api';
+
 import type { AiWorkload, Waiter } from './admission.service.types.ts';
 
 export type { AiWorkload } from './admission.service.types.ts';

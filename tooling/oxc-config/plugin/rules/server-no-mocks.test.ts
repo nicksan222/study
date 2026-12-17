@@ -25,9 +25,9 @@ const fake = {} as unknown as Context;
     'test/namespace-cast.ts':
       "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.DbTransaction;\n",
     'test/core-alias.ts':
-      "import type { Transaction } from '#core/database/database.service';\nconst fake = {} as Transaction;\n",
+      "import type { Transaction } from '#core/database';\nconst fake = {} as Transaction;\n",
     'test/core-namespace.ts':
-      "import type * as database from '#core/database/index';\nconst fake = {} as database.DbTransaction;\n",
+      "import type * as database from '#core/database';\nconst fake = {} as database.DbTransaction;\n",
     'test/db-namespace.ts':
       "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.Db;\n",
     'test/relative.ts': `import type { DatabaseService as Database } from '../src/core/database/database.service.ts';

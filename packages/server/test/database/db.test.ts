@@ -1,12 +1,9 @@
 import { eq, sql } from 'drizzle-orm';
 
-import { Db } from '../../src/core/database/index.ts';
-import type { DbTransaction } from '../../src/core/database/index.ts';
-import {
-  material_generation_scopes,
-  source_blobs,
-  sources
-} from '../../src/core/database/schema.ts';
+import { Db } from '#core/database';
+import type { DbTransaction } from '#core/database';
+import { material_generation_scopes, source_blobs, sources } from '#schema';
+
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert, DatabaseContext } from './database.fixture.ts';
 

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { HttpFetch } from '../../../http/http-fetch.service.ts';
+import { HttpFetch } from '#core/http';
+
 import { ChatGptSignIn, signInCallbackPage } from './chatgpt-signin.ts';
 import type { ChatGptSignInOptions } from './chatgpt-signin.ts';
 

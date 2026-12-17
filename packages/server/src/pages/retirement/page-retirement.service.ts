@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { DatabaseService } from '#core/database/database.service';
+import { DatabaseService } from '#core/database';
+import { WorkflowsService } from '#workflows';
 
-import { WorkflowsService } from '../../workflows/workflows.service.ts';
 import type { PageKey } from '../dto/page-inputs.dto.ts';
 import type {
   DeletePageInput,

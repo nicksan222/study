@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 
-import type { Db } from '../../src/core/database/index.ts';
-import { material_quiz_choices } from '../../src/core/database/schema.ts';
+import type { Db } from '#core/database';
+import { material_quiz_choices } from '#schema';
+
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert } from './database.fixture.ts';
 

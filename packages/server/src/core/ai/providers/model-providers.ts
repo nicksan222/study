@@ -1,9 +1,7 @@
-import { StudyError } from '../../../api/errors.ts';
-import type {
-  InferenceKeyProvider,
-  ModelTier
-} from '../../../settings/entities/llm-settings.entity.ts';
-import type { Fetch } from '../../http/http-fetch.service.ts';
+import { StudyError } from '#api/errors';
+import type { Fetch } from '#core/http';
+import type { InferenceKeyProvider, ModelTier } from '#settings/api';
+
 import type { AiCredentials, AiPreferences } from '../ai.tokens.ts';
 import type { ModelPolicyService } from '../model-policy.service.ts';
 import { huggingFaceProvider } from './huggingface/huggingface.ts';

@@ -2,7 +2,7 @@ import { Catch, HttpException } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 
-import { classifyError, httpStatusOf } from '../errors/classify-error.ts';
+import { classifyError, httpStatusOf } from '#core/errors';
 
 /** Every HTTP failure outside oRPC is a public `Failure` body. */
 @Catch()

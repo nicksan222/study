@@ -6,8 +6,9 @@ import {
   partIdSchema,
   sourceIdSchema,
   versionIdSchema
-} from '../../api/ids.ts';
-import { conversionStrategyIdSchema } from '../../sources/entities/conversion-strategy.entity.ts';
+} from '#api/ids';
+import { conversionStrategyIdSchema } from '#sources/api';
+
 import { captureKeySchema, messageDescriptionSchema } from '../entities/chat-message.entity.ts';
 import { messageFormatSchema } from '../entities/note-mode.entity.ts';
 

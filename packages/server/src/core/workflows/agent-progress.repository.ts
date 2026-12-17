@@ -2,19 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import {
-  agentProgressLimit,
-  agentToolProgressSchema,
-  procedureTraceSchema
-} from '../../workflows/dto/agent-progress.dto.ts';
-import type {
-  AgentObservation,
-  AgentProgressInput,
-  AgentToolProgress
-} from '../../workflows/dto/agent-progress.dto.ts';
-import type { Transaction } from '../database/database.service.ts';
-import { executionEventCorrelationId } from '../database/execution-event-sql.ts';
-import { aiUsage, workflow_agent_runs, workflow_instances } from '../database/index.ts';
+import { executionEventCorrelationId } from '#core/database';
+import type { Transaction } from '#core/database';
+import { aiUsage, workflow_agent_runs, workflow_instances } from '#schema';
+import { agentProgressLimit, agentToolProgressSchema, procedureTraceSchema } from '#workflows/api';
+import type { AgentObservation, AgentProgressInput, AgentToolProgress } from '#workflows/api';
+
 import type {
   AgentRunRecord,
   AgentRunRow,

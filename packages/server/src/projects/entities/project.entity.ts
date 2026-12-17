@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { projectIdSchema } from '../../api/ids.ts';
+import { projectIdSchema } from '#api/ids';
+
 import { ProjectValidation } from './project.validation.ts';
 
 const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
+import { errorKindSchema } from '#api/errors';
+
 import { configurationWaitReasonSchema } from './configuration-wait.entity.ts';
 
 export const executionIdSchema = z.string().min(1).max(256).brand<'WorkflowExecutionId'>();

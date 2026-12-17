@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { someAsync } from '#core/database/sequential';
-import { OutboxService } from '#core/outbox/outbox.service';
+import type { MessageId, VersionId } from '#api/ids';
+import { DatabaseService, someAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxService } from '#core/outbox';
 
-import type { MessageId, VersionId } from '../../api/ids.ts';
 import type { ChatMessage } from '../entities/chat-message.entity.ts';
 import * as featureErrors from '../errors.ts';
 import { NoteAuthoringRepository } from '../library/note-authoring.repository.ts';

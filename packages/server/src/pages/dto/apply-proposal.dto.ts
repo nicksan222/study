@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { pageVersionIdSchema } from '../../api/ids.ts';
+import { pageVersionIdSchema } from '#api/ids';
+
 import { keySchema, pageTitleSchema } from '../entities/page.entity.ts';
 
 export const proposalKeySchema = z.object({ requestId: keySchema });

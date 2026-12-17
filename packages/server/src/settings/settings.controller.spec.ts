@@ -4,8 +4,8 @@ import type { TestApp } from '@study/server/testing';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vite-plus/test';
 
-import { DatabaseService } from '#core/database/database.service';
-import { UsageService } from '#core/observability/usage.service';
+import { DatabaseService } from '#core/database';
+import { UsageService } from '#core/observability';
 import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';

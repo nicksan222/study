@@ -1,7 +1,8 @@
 import type { LanguageModel } from 'ai';
 import { z } from 'zod';
 
-import { wire } from '../../src/api/wire.ts';
+import { wire } from '#api/wire';
+
 import { createControlledOperation } from './support/controlled-operation.ts';
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json };

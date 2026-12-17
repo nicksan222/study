@@ -3,12 +3,12 @@ import type { TestingModule } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
+import { noteIdSchema, projectIdSchema } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
-import { noteIdSchema, projectIdSchema } from '../api/ids.ts';
 import { createProjectInputSchema } from './dto/project-inputs.dto.ts';
 import type { ProjectIcon } from './entities/project.entity.ts';
 import { ProjectsModule } from './projects.module.ts';

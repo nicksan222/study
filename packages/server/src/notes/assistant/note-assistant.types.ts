@@ -1,4 +1,5 @@
-import type { JsonValue } from '../../api/json.ts';
+import type { JsonValue } from '#api/json';
+
 import type { AssistantMemory } from '../entities/assistant.entity.ts';
 
 export interface StoredReceipt {

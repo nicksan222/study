@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { MAX_BACKUP_BYTES } from '../../system/entities/backup.entity.ts';
-import { DatabaseService } from '../database/database.service.ts';
-import { temporaryDirectory } from '../database/files.ts';
-import { snapshotIdentity } from './backup-snapshots.store.ts';
+import { DatabaseService, temporaryDirectory, snapshotIdentity } from '#core/database';
+import { MAX_BACKUP_BYTES } from '#system/api';
 
 /** Snapshot operations on the live database. */
 @Injectable()

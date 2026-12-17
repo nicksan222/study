@@ -1,4 +1,5 @@
-import type { MaterialVersionId, QuizAttemptId } from '../../../../api/ids.ts';
+import type { MaterialVersionId, QuizAttemptId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { material_versions } from '../material-versions/material-versions.ts';
 import {

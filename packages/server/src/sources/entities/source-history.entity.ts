@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-import { contentSnapshotIdSchema, sourceIdSchema } from '../../api/ids.ts';
+import { contentSnapshotIdSchema, sourceIdSchema } from '#api/ids';
+
 import { extractionIdentitySchema } from './extraction.entity.ts';
 
 export const sourceHistoryTokenSchema = z.string().regex(/^[0-9a-f]{64}$/);

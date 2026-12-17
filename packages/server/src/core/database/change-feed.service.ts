@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown } from '@nestjs/common';
 
-import { allDependencies } from '../../api/protocol.ts';
-import type { DependencyScope } from '../../api/protocol.ts';
+import { allDependencies } from '#api/protocol';
+import type { DependencyScope } from '#api/protocol';
+
 import type { ChangeHint, RevisionSnapshot } from './database.types.ts';
 
 export function changedRevisionScopes(

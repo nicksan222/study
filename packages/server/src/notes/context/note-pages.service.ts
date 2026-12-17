@@ -13,20 +13,17 @@ import type {
   TransformSnapshot
 } from '@study/server/api';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { everyAsync } from '#core/database/sequential';
-import { OutboxDispatcher, triggeredExecutionId } from '#core/outbox/outbox-dispatcher.service';
-import { OutboxService } from '#core/outbox/outbox.service';
-import type { AgentRunOwner } from '#core/workflows/agent-progress.service';
-import { WorkflowControlService } from '#core/workflows/workflow-control.service';
-import { WorkflowRetirementService } from '#core/workflows/workflow-retirement.service';
+import type { NoteId, PageVersionId, ProjectId } from '#api/ids';
+import type { ResolvedContentInput } from '#api/inputs';
+import { DatabaseService, everyAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { OutboxDispatcher, triggeredExecutionId, OutboxService } from '#core/outbox';
+import { WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
+import type { AgentRunOwner } from '#core/workflows';
+import { PagesService } from '#pages';
+import type { NotePageWork, TransformRetry } from '#pages';
+import { SourcesService } from '#sources';
 
-import type { NoteId, PageVersionId, ProjectId } from '../../api/ids.ts';
-import type { ResolvedContentInput } from '../../api/inputs.ts';
-import { PagesService } from '../../pages/pages.service.ts';
-import type { NotePageWork, TransformRetry } from '../../pages/pages.service.types.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import type { CaptureStudyEvidenceInput } from '../dto/note-inputs.dto.ts';
 import type { TransformSuggestionInput } from '../dto/suggest-transform-field.dto.ts';
 import type { RunSelectionContext } from '../entities/note-context.entity.ts';

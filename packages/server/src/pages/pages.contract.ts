@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { contentCountInputSchema } from '../api/content-count.ts';
-import { allDependencies, mutation, query } from '../api/protocol.ts';
+import { contentCountInputSchema } from '#api/content-count';
+import { allDependencies, mutation, query } from '#api/protocol';
+
 import {
   applyProposalSchema,
   keepProposalSchema,

@@ -1,8 +1,8 @@
 /** Exact deletion scope and content-free durable cleanup status. */
 import { z } from 'zod';
 
-import { errorKindSchema } from '../../api/errors.ts';
-import { materialIdSchema, materialVersionIdSchema, noteIdSchema } from '../../api/ids.ts';
+import { errorKindSchema } from '#api/errors';
+import { materialIdSchema, materialVersionIdSchema, noteIdSchema } from '#api/ids';
 
 export const materialDeletionPreviewSchema = z.object({
   materialId: materialIdSchema,

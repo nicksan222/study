@@ -5,9 +5,9 @@ import { CryptoHasher } from 'bun';
 import { and, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
-import * as s from '#core/database/index';
+import type { PageId } from '#api/ids';
+import * as s from '#schema';
 
-import type { PageId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
 import type { Page, PageVersion } from '../entities/page.entity.ts';
 import { pageResource } from '../support/page-resource.ts';

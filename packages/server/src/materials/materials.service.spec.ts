@@ -2,10 +2,10 @@ import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { jsonSafe, revive } from '#core/workflows/schema-json.service';
+import { materialVersionIdSchema } from '#api/ids';
+import { jsonSafe, revive } from '#core/workflows';
+import { NotesService } from '#notes';
 
-import { materialVersionIdSchema } from '../api/ids.ts';
-import { NotesService } from '../notes/notes.service.ts';
 import { materialAidExportSchema } from './entities/material-version-file.entity.ts';
 import { MaterialRetirementService } from './material-retirement.service.ts';
 import { MaterialsService } from './materials.service.ts';

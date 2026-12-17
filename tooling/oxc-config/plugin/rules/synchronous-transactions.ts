@@ -62,12 +62,15 @@ function importedTypeName(definition: any, members: readonly string[]): string |
 
 /** Whether `name` imported from `source` is a database handle type. */
 function databaseImport(context: any, source: string, name: string | undefined): boolean {
-  if (databasePrimitive(context.filename, source)) return name === 'Db' || name === 'DbTransaction';
+  const target = serverImportTarget(context.filename, source);
+  const handles = ['DatabaseService', 'Transaction'];
 
-  return (
-    serverImportTarget(context.filename, source) === 'core/database/database.service' &&
-    (name === 'DatabaseService' || name === 'Transaction')
-  );
+  if (databasePrimitive(context.filename, source))
+    return ['Db', 'DbTransaction', ...(target === 'core/database/index' ? handles : [])].includes(
+      name ?? ''
+    );
+
+  return target === 'core/database/database.service' && handles.includes(name ?? '');
 }
 
 /** Whether a type annotation names `DatabaseService`, `Transaction` or a database handle. */

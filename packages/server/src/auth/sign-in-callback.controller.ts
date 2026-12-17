@@ -1,6 +1,6 @@
 import { Controller, Get, HttpStatus } from '@nestjs/common';
 
-import { RequestUrl } from '#core/rpc/request-url.decorator';
+import { RequestUrl } from '#core/rpc';
 
 import { AuthService } from './auth.service.ts';
 import { callbackQuerySchema } from './dto/sign-in.dto.ts';

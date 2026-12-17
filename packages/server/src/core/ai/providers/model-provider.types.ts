@@ -1,4 +1,4 @@
-import type { Fetch } from '../../http/http-fetch.service.ts';
+import type { Fetch } from '#core/http';
 
 export interface AuthorizationRequest {
   readonly redirect: string;

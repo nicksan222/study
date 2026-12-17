@@ -1,7 +1,8 @@
 import { expect } from 'vite-plus/test';
 
-import { DatabaseService } from '../../src/core/database/database.service.ts';
-import type { Transaction } from '../../src/core/database/database.service.ts';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
+
 import type { TestApp } from './create-test-app.ts';
 
 /** Rejected data cannot replace a backup that was saved before the damage. */

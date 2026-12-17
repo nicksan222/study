@@ -1,4 +1,5 @@
-import type { ContentSnapshotId, SourceId } from '../../../../api/ids.ts';
+import type { ContentSnapshotId, SourceId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { codes_extractor_kind } from '../codes/codes-extractor-kind.ts';
 import { check, defineTable, entityId, index, integer, sql, text } from '../shared.ts';

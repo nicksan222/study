@@ -10,8 +10,9 @@ import type { RouterClient } from '@orpc/server';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
 
-import { rpcPath } from '../../api/protocol.ts';
-import { wireJsonSerializers } from '../../api/wire.ts';
+import { rpcPath } from '#api/protocol';
+import { wireJsonSerializers } from '#api/wire';
+
 import { RpcRouterService } from './rpc-router.service.ts';
 import { RpcController } from './rpc.controller.ts';
 import { StudyErrorFilter } from './study-error.filter.ts';

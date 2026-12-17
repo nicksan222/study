@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { validBlockTextRange } from '@study/server/api';
 
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
-import { everyAsync } from '#core/database/sequential';
-import { parseStored, stringify } from '#core/workflows/schema-json.service';
+import type { MessageId, NoteId, PartId } from '#api/ids';
+import { DatabaseService, everyAsync } from '#core/database';
+import type { Transaction } from '#core/database';
+import { parseStored, stringify } from '#core/workflows';
+import { PagesService } from '#pages';
+import { SourcesService } from '#sources';
 
-import type { MessageId, NoteId, PartId } from '../../api/ids.ts';
-import { PagesService } from '../../pages/pages.service.ts';
-import { SourcesService } from '../../sources/sources.service.ts';
 import type { CaptureNoteContext } from '../dto/note-selection.dto.ts';
 import type { ReplySnapshotInput } from '../dto/reply-inputs.dto.ts';
 import {

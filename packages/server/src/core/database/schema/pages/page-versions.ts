@@ -1,4 +1,5 @@
-import type { ContentSnapshotId, PageId, PageVersionId } from '../../../../api/ids.ts';
+import type { ContentSnapshotId, PageId, PageVersionId } from '#api/ids';
+
 import { defineSeeder } from '../../seeder.ts';
 import { content_snapshots } from '../content-snapshots/content-snapshots.ts';
 import {

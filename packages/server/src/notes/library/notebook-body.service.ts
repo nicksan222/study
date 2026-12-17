@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { Clock } from '#core/clock/clock.service';
-import { DatabaseService } from '#core/database/database.service';
-import type { Transaction } from '#core/database/database.service';
+import type { NoteId } from '#api/ids';
+import { Clock } from '#core/clock';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 
-import type { NoteId } from '../../api/ids.ts';
 import type { NoteBodyInput, SaveNoteBodyInput } from '../dto/note-inputs.dto.ts';
 import type { NoteBody } from '../entities/note-body.entity.ts';
 import { NoteMode } from '../entities/note-mode.entity.ts';
