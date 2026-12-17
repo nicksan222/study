@@ -65,31 +65,11 @@ test('devices that join the same database converge on what either writes', async
 
   const physics = await laptop.client.projects.create({ name: 'Physics' });
 
-  const show = async (tag: string) => {
-    for (const [n, d] of [
-      ['laptop', laptop],
-      ['phone', phone]
-    ] as const)
-      console.log(
-        tag,
-        n,
-        JSON.stringify(await d.client.sync.status({}), (_k, v) =>
-          typeof v === 'bigint' ? String(v) : v
-        ),
-        (await d.client.projects.list({ limit: 10 })).items.map((i) => i.name)
-      );
-  };
-
-  await show('A');
   await laptop.sync();
-  await show('B');
   await phone.sync();
-  await show('C');
   await phone.client.projects.create({ name: 'Chemistry' });
   await phone.sync();
-  await show('D');
   await laptop.sync();
-  await show('E');
 
   for (const { client } of [laptop, phone]) {
     const { items } = await client.projects.list({ limit: 10 });
