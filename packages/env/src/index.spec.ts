@@ -33,7 +33,7 @@ test('missing and empty required variables are named with their descriptions', (
     [
       'Missing environment variables:',
       '  STUDY_VOICE_MODELS_DIR: Directory of prepared speech model assets; run `bun run voice:fixtures` to fill it.',
-      '  TURSO_PLATFORM_TOKEN: Turso Platform API token; remote tests create and delete databases in its personal organization.'
+      '  TURSO_PLATFORM_TOKEN: Turso Platform API token; remote tests of the Turso engine create and delete databases in its personal organization.'
     ].join('\n')
   );
 });

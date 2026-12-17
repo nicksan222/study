@@ -1,13 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { LocalSqlite } from './local-sqlite.strategy.ts';
+import { LocalEngine } from './engines/local.engine.ts';
 import { projects } from './schema.ts';
 import { inTransaction } from './transaction-scope.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
 
 const open = async () => {
-  const handle = await new LocalSqlite().open(':memory:');
+  const handle = await new LocalEngine().open(':memory:');
 
   return {
     transaction: <T>(work: (tx: LiveTransaction) => T | Promise<T>) =>

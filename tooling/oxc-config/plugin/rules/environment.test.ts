@@ -38,21 +38,21 @@ test('rejects every environment access outside @study/env', async ({ assert: ass
 
   const paths = await lintRulePaths({ assert }, 'environment', {
     'packages/env/src/index.ts': 'const token = Bun.env.STUDY_VOICE_MODELS_DIR;',
-    'tooling/testing/remote/member.ts': 'const token = process.env.STUDY_VOICE_MODELS_DIR;',
-    'tooling/testing/remote/computed.ts': `const name = 'CI'; const value = Bun.env[name];`,
-    'tooling/testing/remote/pattern.ts': 'const { env } = process;',
-    'tooling/testing/remote/spread.ts': 'const env = { ...Bun.env, EXTRA: "1" };',
-    'tooling/testing/remote/write.ts': 'process.env.UNLISTED = "x";',
-    'tooling/testing/remote/string.ts': 'const script = "console.log(Bun.env.CI)";',
-    'tooling/testing/remote/type.ts': 'type Environment = typeof Bun.env;'
+    'tooling/scripts/sample/member.ts': 'const token = process.env.STUDY_VOICE_MODELS_DIR;',
+    'tooling/scripts/sample/computed.ts': `const name = 'CI'; const value = Bun.env[name];`,
+    'tooling/scripts/sample/pattern.ts': 'const { env } = process;',
+    'tooling/scripts/sample/spread.ts': 'const env = { ...Bun.env, EXTRA: "1" };',
+    'tooling/scripts/sample/write.ts': 'process.env.UNLISTED = "x";',
+    'tooling/scripts/sample/string.ts': 'const script = "console.log(Bun.env.CI)";',
+    'tooling/scripts/sample/type.ts': 'type Environment = typeof Bun.env;'
   });
 
   assert.deepEqual(paths, [
-    'tooling/testing/remote/computed.ts',
-    'tooling/testing/remote/member.ts',
-    'tooling/testing/remote/pattern.ts',
-    'tooling/testing/remote/spread.ts',
-    'tooling/testing/remote/write.ts'
+    'tooling/scripts/sample/computed.ts',
+    'tooling/scripts/sample/member.ts',
+    'tooling/scripts/sample/pattern.ts',
+    'tooling/scripts/sample/spread.ts',
+    'tooling/scripts/sample/write.ts'
   ]);
 });
 

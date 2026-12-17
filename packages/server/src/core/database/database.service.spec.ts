@@ -2,15 +2,14 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { allDependencies } from '../../api/protocol.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
-import { Db } from './db.ts';
-import { temporaryDirectory } from './files.ts';
-import { LocalSqlite } from './local-sqlite.strategy.ts';
+import { DatabaseEngine } from './engines/database-engine.ts';
+import { LocalEngine } from './engines/local.engine.ts';
 import { projects } from './schema.ts';
-import { SqliteStrategy } from './sqlite-driver.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -90,34 +89,16 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
   }
 });
 
-test('Nest opens the library through a local SQLite provider and closes it on shutdown', async () => {
-  class LibraryDriver extends LocalSqlite {
-    opens = 0;
-
-    override open(...args: Parameters<LocalSqlite['open']>) {
-      this.opens++;
-
-      return super.open(...args);
-    }
-  }
-
-  const driver = new LibraryDriver();
+test('the library closes on shutdown', async () => {
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
-  })
-    .overrideProvider(SqliteStrategy)
-    .useValue(driver)
-    .compile();
+  }).compile();
 
   await module.init();
   const database = module.get(DatabaseService);
 
-  try {
-    await database.read((tx) => tx.orm.select().from(projects).all());
-    expect(driver.opens).toBe(1);
-  } finally {
-    await module.close();
-  }
+  expect(await database.read((tx) => tx.orm.select().from(projects).all())).toEqual([]);
+  await module.close();
 
   await expect(database.read(() => true)).rejects.toThrow('unavailable');
 });
@@ -153,34 +134,81 @@ test('unfinished savepoints roll back before the next reader enters', async () =
   }
 });
 
-test('copy writes the committed library and refuses copies past the size bound', async () => {
-  await using directory = await temporaryDirectory('study-copy-');
+test('the library replicates on open and after each commit that changed it', async () => {
+  /** A local library whose every exchange reports rows pulled from a remote. */
+  class Replicated extends LocalEngine {
+    override async open(...args: Parameters<LocalEngine['open']>) {
+      return { ...(await super.open(...args)), sync: async () => ({ pulled: true }) };
+    }
+  }
+
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
-  }).compile();
-  const copy = directory.path + '/copy.sqlite';
+  })
+    .overrideProvider(DatabaseEngine)
+    .useValue(new Replicated())
+    .compile();
+  const observed: ChangeHint[] = [];
+
+  module.get(ChangeFeedService).subscribe((change) => observed.push(change));
+  await module.init();
+  const database = module.get(DatabaseService);
+  // An exchange holds the connection, so it has finished once a later read returns.
+  const settled = () => database.read(() => true);
 
   try {
-    await module.init();
-    const db = module.get(DatabaseService);
+    await settled();
+    expect(observed).toEqual([allDependencies]);
 
-    await db.transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Copied', created_at: 1n, updated_at: 1n }).run()
+    await settled();
+    expect(observed).toEqual([allDependencies]);
+
+    await database.transaction(['projects'], (tx) =>
+      tx.orm.insert(projects).values({ name: 'Local', created_at: 1n, updated_at: 1n }).run()
     );
-    await db.copy(copy, 64 * 1024 * 1024);
-
-    const copied = await Db.openSnapshot(copy);
-
-    try {
-      expect(copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
-        { name: 'Copied' }
-      ]);
-    } finally {
-      copied.close();
-    }
-
-    await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
+    await settled();
+    expect(observed).toEqual([allDependencies, ['projects'], allDependencies]);
   } finally {
     await module.close();
+  }
+});
+
+test('a library that fails after opening is closed and its lease released', async () => {
+  let closed = false;
+
+  /** A local library whose every transaction fails. */
+  class Broken extends LocalEngine {
+    override async open(...args: Parameters<LocalEngine['open']>) {
+      const handle = await super.open(...args);
+
+      return {
+        ...handle,
+        orm: Object.assign(Object.create(handle.orm) as typeof handle.orm, {
+          transaction: () => Promise.reject(new Error('Broken'))
+        }),
+        close: async () => {
+          await handle.close();
+          closed = true;
+        }
+      };
+    }
+  }
+
+  const options = DatabaseTestingModule.forRoot();
+  const broken = await Test.createTestingModule({ imports: [options] })
+    .overrideProvider(DatabaseEngine)
+    .useValue(new Broken())
+    .compile();
+
+  await expect(broken.init()).rejects.toThrow('Broken');
+  expect(closed).toBe(true);
+
+  const next = await Test.createTestingModule({ imports: [options] }).compile();
+
+  try {
+    await next.init();
+    expect(await next.get(DatabaseService).read(() => true)).toBe(true);
+  } finally {
+    await next.close();
   }
 });

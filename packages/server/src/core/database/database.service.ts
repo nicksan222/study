@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
 
 import { allDependencies } from '../../api/protocol.ts';
 import type { DependencyScope } from '../../api/protocol.ts';
@@ -15,30 +14,34 @@ import type {
   Transaction,
   TransactionWork
 } from './database.types.ts';
+import { DatabaseEngine } from './engines/database-engine.ts';
+import type { EngineHandle } from './engines/database-engine.ts';
+import { LibraryReplication } from './engines/library-replication.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import { SqliteStrategy } from './sqlite-driver.ts';
-import type { LocalDatabase, SqliteHandle } from './sqlite-driver.ts';
 import { inTransaction } from './transaction-scope.ts';
 import type { LiveTransaction } from './transaction-scope.ts';
 
 export type { Transaction, TransactionWork } from './database.types.ts';
 
 /**
- * The one library connection, whichever driver serves it. Operations run one at a time, so a
- * backup, pull or shutdown cannot split a transaction. Every
- * successful transaction that writes advances the revision of each scope it names in the same
- * commit; hints are published only after the outer commit.
+ * The one library connection, whichever engine serves it. Operations run one at a time, so a
+ * backup, sync or shutdown cannot split a transaction. Every successful transaction that
+ * writes advances the revision of each scope it names in the same commit; hints are published
+ * only after the outer commit.
+ *
+ * Replication needs no caller: it is requested once the library opens and after every commit
+ * that changed it.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
-  private opened?: { handle: SqliteHandle; lease: DatabaseLease };
+  private opened?: { handle: EngineHandle; lease: DatabaseLease; replication: LibraryReplication };
   private idle = Promise.resolve();
 
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
     private readonly ownership: OwnershipService,
-    private readonly driver: SqliteStrategy,
+    private readonly engine: DatabaseEngine,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
@@ -57,28 +60,44 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
-      this.opened = { handle: await this.driver.open(lease.path), lease };
+      this.opened = {
+        handle: await this.engine.open(lease.path),
+        lease,
+        replication: new LibraryReplication(
+          () => this.exclusive((handle) => handle.sync()),
+          () => this.feed.publish(allDependencies)
+        )
+      };
     } catch (error) {
       await lease.release();
 
       throw error;
     }
 
-    await this.live((tx) => this.revisionRepository.seed(tx));
-    const restored = await appliedRestoreGeneration(this.path);
+    try {
+      await this.live((tx) => this.revisionRepository.seed(tx));
+      const restored = await appliedRestoreGeneration(this.path);
 
-    if (restored !== undefined) await this.rotateRevisionGeneration(restored);
+      if (restored !== undefined) await this.rotateRevisionGeneration(restored);
+    } catch (error) {
+      await this.onApplicationShutdown();
+
+      throw error;
+    }
+
+    this.opened.replication.request();
   }
 
   async onApplicationShutdown(): Promise<void> {
     if (!this.opened) return;
 
-    const { handle, lease } = this.opened;
+    const { handle, lease, replication } = this.opened;
     const idle = this.idle;
 
     this.opened = undefined;
 
     try {
+      await replication.stop();
       await idle;
       await handle.close();
     } finally {
@@ -88,25 +107,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
-    return this.exclusive(async (orm) => {
-      const pages = await orm.get<{ bytes: number | bigint }>(
-        sql`SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()`
-      );
-
-      if (Number(pages?.bytes ?? 0) > maximumBytes)
-        throw new RangeError('Snapshot exceeds size bound');
-
-      await Bun.file(path)
-        .delete()
-        .catch(() => {});
-      await orm.run(sql`VACUUM INTO ${path}`);
-
-      if (Bun.file(path).size > maximumBytes) {
-        await Bun.file(path).delete();
-
-        throw new RangeError('Snapshot exceeds size bound');
-      }
-    });
+    return this.exclusive((handle) => handle.copy(path, maximumBytes));
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
@@ -118,7 +119,10 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
       return { result, changed: changedRevisionScopes(before, after) };
     });
 
-    if (changed.length > 0) this.feed.publish(changed);
+    if (changed.length > 0) {
+      this.feed.publish(changed);
+      this.opened?.replication.request();
+    }
 
     return result;
   }
@@ -156,12 +160,12 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     if (changed) this.feed.publish(allDependencies);
   }
 
-  private exclusive<T>(work: (orm: LocalDatabase) => Promise<T>): Promise<T> {
+  private exclusive<T>(work: (handle: EngineHandle) => Promise<T>): Promise<T> {
     const handle = this.opened?.handle;
 
     if (!handle) return Promise.reject(new Error('Database connection is unavailable'));
 
-    const result = this.idle.then(() => work(handle.orm));
+    const result = this.idle.then(() => work(handle));
 
     this.idle = result.then(
       () => {},
@@ -172,7 +176,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private live<T>(work: (tx: LiveTransaction) => T | Promise<T>): Promise<T> {
-    return this.exclusive((orm) =>
+    return this.exclusive(({ orm }) =>
       orm.transaction((tx) => inTransaction(tx, work), { behavior: 'immediate' })
     );
   }

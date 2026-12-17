@@ -29,7 +29,7 @@
     "fallow:check": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run fallow:repo",
     "seed": "bun tooling/scripts/seed/index.ts",
     "database-upgrade": "bun --cwd packages/server test/database/database-upgrade.ts",
-    "remote:e2e": "bun --bun vp test run --config tooling/testing/remote/vite.config.ts",
+    "remote:e2e": "bun run --filter @study/server test:remote",
     "integrations:e2e": "TURBO_TELEMETRY_DISABLED=1 bun tooling/scripts/development/turbo.ts run integrations --filter=@study/server --concurrency=1",
     "voice:fixtures": "bun tooling/testing/voice/prepare.ts",
     "voice:test": "bun --bun vp test run --config tooling/testing/voice/vite.config.ts",

@@ -29,8 +29,23 @@ export default defineConfig({
             'packages/server/test/app.spec.ts',
             'packages/server/test/testing/support/*.spec.ts'
           ],
+          exclude: ['**/*.remote.spec.ts'],
           pool: 'forks',
           testTimeout: testPolicy.tests.server,
+          hookTimeout: testPolicy.hookTimeout
+        }
+      },
+      {
+        // Opt-in: needs a Turso account. Only `bun run remote:e2e` and its CI lane select it.
+        oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
+        test: {
+          name: 'remote',
+          setupFiles: ['packages/server/test/testing/reflect.ts'],
+          environment: 'node',
+          include: ['packages/server/src/**/*.remote.spec.ts'],
+          provide: { tursoPlatformToken: optionalEnvironment('TURSO_PLATFORM_TOKEN') ?? '' },
+          pool: 'forks',
+          testTimeout: testPolicy.tests.integration,
           hookTimeout: testPolicy.hookTimeout
         }
       },
@@ -93,8 +108,7 @@ export default defineConfig({
           exclude: [
             '**/*.browser.test.ts',
             '**/test-results/**',
-            'tooling/testing/integrations/providers/**',
-            'tooling/testing/remote/**'
+            'tooling/testing/integrations/providers/**'
           ],
           environment: 'node',
           include: [

@@ -355,7 +355,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: remote-reports
-          path: tooling/test-results/
+          path: packages/server/test-results/
           if-no-files-found: ignore
           retention-days: 7
 
