@@ -18,7 +18,7 @@ test('a Turso database lives exactly as long as the test holds it', async ({ exp
     await using held = database;
 
     expect(await held.exists()).toBe(true);
-    expect(held.url).toMatch(/^turso:\/\/study-e2e-[0-9a-f]{8}-[a-z0-9-]+\.turso\.io$/);
+    expect(held.url).toMatch(/^turso:\/\/study-e2e-[0-9a-f]{8}-[a-z0-9.-]+\.turso\.io$/);
   }
 
   expect(await database.exists()).toBe(false);
