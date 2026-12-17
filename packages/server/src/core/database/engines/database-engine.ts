@@ -23,6 +23,12 @@ export interface EngineHandle {
    * that nothing was pulled. The caller keeps transactions out while this runs.
    */
   sync(): Promise<SyncResult>;
+  /**
+   * Write a compact copy of the committed library that the local engine can open on its own.
+   * Rejects with a `RangeError` past `maximumBytes`, and as unsupported when the engine cannot
+   * produce such a file.
+   */
+  copy(path: string, maximumBytes: number): Promise<void>;
   close(): Promise<void>;
 }
 

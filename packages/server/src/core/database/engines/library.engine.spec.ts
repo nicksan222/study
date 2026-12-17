@@ -73,6 +73,11 @@ test('a library with a sync binding reopens on Turso, offline, with the same row
 
       // The remote is unreachable: the exchange fails and the library keeps serving.
       await expect(synced.sync()).rejects.toThrow('Offline');
+      // A copy would carry Turso's change log, so the engine refuses rather than write one.
+      await expect(synced.copy(dir.path + '/copy.sqlite', 64 * 1024 * 1024)).rejects.toThrow(
+        'cannot be copied'
+      );
+      expect(await Bun.file(dir.path + '/copy.sqlite').exists()).toBe(false);
       expect(await synced.orm.select({ name: projects.name }).from(projects).all()).toEqual([
         { name: 'Kept' }
       ]);

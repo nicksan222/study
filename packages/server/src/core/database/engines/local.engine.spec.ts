@@ -43,3 +43,32 @@ test('plain SQLite rejects a migrated library with a missing constraint', async 
 
   await expect(engine.open(path)).rejects.toThrow('Unsupported snapshot schema');
 });
+
+test('a copy is a library the local engine opens on its own, within the size bound', async () => {
+  await using dir = await temporaryDirectory('study-copy-');
+  const local = await engine.open(dir.path + '/library.db');
+  const target = dir.path + '/copy.sqlite';
+
+  try {
+    await local.orm
+      .insert(projects)
+      .values({ name: 'Copied', created_at: 1n, updated_at: 1n })
+      .run();
+    await local.copy(target, 64 * 1024 * 1024);
+
+    const copied = await engine.open(target);
+
+    try {
+      expect(await copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+        { name: 'Copied' }
+      ]);
+    } finally {
+      await copied.close();
+    }
+
+    await expect(local.copy(target, 1)).rejects.toThrow('size bound');
+    expect(await Bun.file(target).exists()).toBe(true);
+  } finally {
+    await local.close();
+  }
+});

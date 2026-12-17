@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
+import { StudyError } from '../../../api/errors.ts';
 import { Db } from '../db.ts';
 import { temporaryDirectory } from '../files.ts';
 import { syncBinding } from '../schema.ts';
@@ -124,6 +125,11 @@ export class TursoEngine extends ReplicatedEngine {
       return {
         orm,
         close: () => client.close(),
+        // Turso's own copy keeps its change log and re-rendered schema; no local engine opens it.
+        copy: () =>
+          Promise.reject(
+            new StudyError('unsupported', 'A library on Turso cannot be copied to a snapshot')
+          ),
         sync: async () => {
           // The binding is library data: read it per exchange, so connecting needs no reopen.
           remote = await orm.select().from(syncBinding).get();

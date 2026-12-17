@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
 
 import { allDependencies } from '../../api/protocol.ts';
 import type { DependencyScope } from '../../api/protocol.ts';
@@ -102,25 +101,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
-    return this.exclusive(async ({ orm }) => {
-      const pages = await orm.get<{ bytes: number | bigint }>(
-        sql`SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()`
-      );
-
-      if (Number(pages?.bytes ?? 0) > maximumBytes)
-        throw new RangeError('Snapshot exceeds size bound');
-
-      await Bun.file(path)
-        .delete()
-        .catch(() => {});
-      await orm.run(sql`VACUUM INTO ${path}`);
-
-      if (Bun.file(path).size > maximumBytes) {
-        await Bun.file(path).delete();
-
-        throw new RangeError('Snapshot exceeds size bound');
-      }
-    });
+    return this.exclusive((handle) => handle.copy(path, maximumBytes));
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {

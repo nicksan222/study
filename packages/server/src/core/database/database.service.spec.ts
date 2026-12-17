@@ -7,11 +7,9 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
-import { Db } from './db.ts';
 import { DatabaseEngine } from './engines/database-engine.ts';
 import type { SyncResult } from './engines/database-engine.ts';
 import { LocalEngine } from './engines/local.engine.ts';
-import { temporaryDirectory } from './files.ts';
 import { projects } from './schema.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
@@ -151,38 +149,6 @@ test('unfinished savepoints roll back before the next reader enters', async () =
     expect(await read).toEqual([]);
   } finally {
     finish.resolve();
-    await module.close();
-  }
-});
-
-test('copy writes the committed library and refuses copies past the size bound', async () => {
-  await using directory = await temporaryDirectory('study-copy-');
-  const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot()]
-  }).compile();
-  const copy = directory.path + '/copy.sqlite';
-
-  try {
-    await module.init();
-    const db = module.get(DatabaseService);
-
-    await db.transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Copied', created_at: 1n, updated_at: 1n }).run()
-    );
-    await db.copy(copy, 64 * 1024 * 1024);
-
-    const copied = await Db.openSnapshot(copy);
-
-    try {
-      expect(copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
-        { name: 'Copied' }
-      ]);
-    } finally {
-      copied.close();
-    }
-
-    await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
-  } finally {
     await module.close();
   }
 });
