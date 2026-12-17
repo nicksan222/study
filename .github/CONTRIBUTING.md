@@ -233,7 +233,7 @@ Releases are manual. Run the **🚀 Release** workflow from the Actions tab (or
   blank for the next patch after the latest `v*` tag.
 
 The version lives only in the Git tag. [release-it](https://github.com/release-it/release-it)
-(configured in `.release-it.json`) works out the next version, creates the annotated
+(configured in `tooling/scripts/release/release-it.json`) works out the next version, creates the annotated
 `v<version>` tag on the chosen commit, pushes it and opens a draft GitHub release with
 generated notes. No version-bump commit is made. Preview locally with
 `bun run release --dry-run`. The workflow calls release-it through

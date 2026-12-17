@@ -47,7 +47,10 @@ if (import.meta.main) {
 
   if (problems.length) throw new Error(problems.join('\n'));
 
-  const { version } = await release({ increment });
+  const { version } = await release({
+    increment,
+    config: 'tooling/scripts/release/release-it.json'
+  });
 
   if (!version) throw new Error('release-it did not choose a version');
 
