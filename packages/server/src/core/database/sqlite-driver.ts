@@ -23,6 +23,8 @@ export interface Replica {
 /** An open library file behind the async Drizzle interface every driver serves. */
 export interface SqliteHandle {
   readonly orm: LocalDatabase;
+  /** The device whose workflow work this open runs; see `workflow-engine/shared.ts`. */
+  readonly device: string;
   /** Present when the library is open on the sync engine. */
   readonly replica?: Replica;
   close(): Promise<void>;

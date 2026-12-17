@@ -6,9 +6,16 @@ import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
-import { replayLibrary, setAsidePath, setAsidePlainLibrary } from './library-takeover.ts';
+import {
+  adoptLocalWork,
+  engineDevice,
+  replayLibrary,
+  setAsidePath,
+  setAsidePlainLibrary
+} from './library-takeover.ts';
 import { databaseRelations } from './relations.ts';
 import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
+import { localDevice } from './schema/workflow-engine/shared.ts';
 import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 import { openTurso, TursoSqliteProxy } from './turso-runtime.ts';
@@ -184,6 +191,10 @@ export class Db {
       await migrateAsync(migrations, orm);
       await proxy.run('PRAGMA foreign_keys = ON', []);
 
+      const device = await engineDevice(path);
+
+      await adoptLocalWork(orm, device);
+
       const structure = await schemaStructure((sql, params) => proxy.all(sql, params, 'object'));
 
       if (structure !== (await Db.supportedSnapshotSchema()).structure)
@@ -202,7 +213,7 @@ export class Db {
 
       if (plain) await Bun.file(plain).delete();
 
-      return { orm, replica, close: () => client.close() };
+      return { orm, device, replica, close: () => client.close() };
     } catch (error) {
       await client.close();
 
@@ -222,7 +233,7 @@ export class Db {
 
       observeIdentityInserts(orm._.session.dialect, db.ids);
 
-      return { orm, close: async () => db.close() };
+      return { orm, device: localDevice, close: async () => db.close() };
     } catch (error) {
       db.close();
 

@@ -46,6 +46,7 @@ import {
   workflow_rate_windows,
   workflow_signals
 } from '../database/index.ts';
+import type { SQL } from '../database/index.ts';
 import {
   compare,
   decode,
@@ -298,6 +299,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
           .from(workflow_signals)
           .where(
             and(
+              eq(workflow_signals.device, tx.device),
               eq(workflow_signals.name, query.name),
               query.key === null
                 ? sql`${workflow_signals.key} IS NULL`
@@ -328,6 +330,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
               .from(workflow_instances)
               .where(
                 and(
+                  eq(workflow_instances.device, tx.device),
                   inArray(workflow_instances.status, statuses),
                   lt(workflow_instances.updated_at, query.before)
                 )
@@ -355,7 +358,12 @@ export class SqliteWorkflowStore implements WorkflowStore {
         await tx.orm
           .select({ floor: sql<number | bigint | null>`min(${workflow_instances.signal_cursor})` })
           .from(workflow_instances)
-          .where(inArray(workflow_instances.status, runnable))
+          .where(
+            and(
+              eq(workflow_instances.device, tx.device),
+              inArray(workflow_instances.status, runnable)
+            )
+          )
           .get()
       )?.floor;
       const floor = Math.min(
@@ -367,6 +375,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_signals)
         .where(
           and(
+            eq(workflow_signals.device, tx.device),
             lte(workflow_signals.id, floor),
             lt(workflow_signals.id, newest),
             lt(workflow_signals.created_at, query.before)
@@ -443,6 +452,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
           .from(workflow_instances)
           .where(
             and(
+              eq(workflow_instances.device, tx.device),
               inArray(workflow_instances.status, runnable),
               isNotNull(workflow_instances.wake_at),
               lte(workflow_instances.wake_at, request.now),
@@ -569,6 +579,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
           .from(workflow_signals)
           .where(
             and(
+              eq(workflow_signals.device, tx.device),
               eq(workflow_signals.name, wait.signal),
               wait.key === null
                 ? sql`${workflow_signals.key} IS NULL`
@@ -598,6 +609,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     await tx.orm
       .insert(workflow_instances)
       .values({
+        device: tx.device,
         id: data.id,
         workflow: data.workflow,
         version: data.version,
@@ -629,17 +641,22 @@ export class SqliteWorkflowStore implements WorkflowStore {
             .select({ id: workflow_signals.id, key: workflow_signals.key })
             .from(workflow_signals)
             .where(
-              and(eq(workflow_signals.name, s.name), eq(workflow_signals.dedupe_id, s.dedupeId))
+              and(
+                eq(workflow_signals.device, tx.device),
+                eq(workflow_signals.name, s.name),
+                eq(workflow_signals.dedupe_id, s.dedupeId)
+              )
             )
             .get();
 
     if (earlier) return { id: int(earlier.id), woken: 0, created: false, key: earlier.key };
 
-    const id = (await this.lastSignalId(tx)) + 1;
+    const id = await this.nextSignalId(tx);
 
     await tx.orm
       .insert(workflow_signals)
       .values({
+        device: tx.device,
         id,
         name: s.name,
         key: s.key,
@@ -655,6 +672,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_instances)
         .where(
           and(
+            eq(workflow_instances.device, tx.device),
             eq(workflow_instances.status, 'suspended'),
             sql`(${workflow_instances.wake_at} IS NULL OR ${workflow_instances.wake_at} > ${s.now})`
           )
@@ -715,10 +733,23 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return tx.orm.select().from(workflow_instances).where(eq(workflow_instances.id, id)).get();
   }
 
+  /** The newest signal this device raised. */
   private async lastSignalId(tx: Transaction): Promise<number> {
+    return this.maxSignalId(tx, eq(workflow_signals.device, tx.device));
+  }
+
+  /** Past every id any device has raised, tagged with this device so two devices never pick the same id. */
+  private async nextSignalId(tx: Transaction): Promise<number> {
+    const base = Math.floor((await this.maxSignalId(tx)) / deviceTags) + 1;
+
+    return base * deviceTags + deviceTag(tx.device);
+  }
+
+  private async maxSignalId(tx: Transaction, where?: SQL): Promise<number> {
     const row = await tx.orm
       .select({ id: sql<number | bigint | null>`max(${workflow_signals.id})` })
       .from(workflow_signals)
+      .where(where)
       .get();
 
     return int(row?.id ?? 0);
@@ -753,6 +784,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .from(workflow_instances)
         .where(
           and(
+            eq(workflow_instances.device, tx.device),
             inArray(workflow_instances.workflow, [...limits.keys()]),
             isNotNull(workflow_instances.lease_until),
             sql`${workflow_instances.lease_until} >= ${request.now}`
@@ -843,4 +875,18 @@ export class SqliteWorkflowStore implements WorkflowStore {
       }
     }
   }
+}
+
+/** Signal ids keep the raising device's tag below the count. */
+const deviceTags = 2 ** 20;
+
+/** A stable FNV-1a hash of the device, folded into the tag range. */
+function deviceTag(device: string): number {
+  let hash = 0x811c9dc5;
+
+  for (const char of new TextEncoder().encode(device)) {
+    hash = Math.imul(hash ^ char, 0x01000193) >>> 0;
+  }
+
+  return hash % deviceTags;
 }

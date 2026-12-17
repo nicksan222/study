@@ -187,6 +187,14 @@ test('retiring search indexes preserves messages, citations and snapshot compati
     DROP INDEX message_versions_history_idx;
     CREATE UNIQUE INDEX message_versions_message_id_number_unique ON message_versions(message_id, number);
     DROP TABLE sync_binding;
+    DROP INDEX workflow_instances_due_idx;
+    ALTER TABLE workflow_instances DROP COLUMN device;
+    CREATE INDEX workflow_instances_due_idx ON workflow_instances(status, wake_at);
+    DROP INDEX workflow_signals_lookup_idx;
+    DROP INDEX workflow_signals_dedupe_idx;
+    ALTER TABLE workflow_signals DROP COLUMN device;
+    CREATE INDEX workflow_signals_lookup_idx ON workflow_signals(name, key, id);
+    CREATE UNIQUE INDEX workflow_signals_dedupe_idx ON workflow_signals(name, dedupe_id);
     UPDATE __drizzle_migrations
       SET hash='1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917'
       WHERE name='20261205051416_workflow-listing';

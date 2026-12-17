@@ -3,10 +3,12 @@ import { Db, sql } from '../database/index.ts';
 import { inTransaction } from '../database/transaction-scope.ts';
 import type { LiveTransaction } from '../database/transaction-scope.ts';
 
-function snapshotTransaction(db: LiveTransaction): Transaction {
+function snapshotTransaction(db: LiveTransaction, device: string): Transaction {
   return {
     orm: db.orm,
-    transaction: (_changes, work) => db.transaction((inner) => work(snapshotTransaction(inner)))
+    device,
+    transaction: (_changes, work) =>
+      db.transaction((inner) => work(snapshotTransaction(inner, device)))
   };
 }
 
@@ -19,7 +21,7 @@ export async function inspectSnapshot<T>(
 
   try {
     const result = await local.orm.transaction((tx) =>
-      inTransaction(tx, (inner) => work(snapshotTransaction(inner)))
+      inTransaction(tx, (inner) => work(snapshotTransaction(inner, local.device)))
     );
 
     await local.orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);

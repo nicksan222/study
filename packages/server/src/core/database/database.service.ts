@@ -244,10 +244,13 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private capability(db: LiveTransaction, tracking: Tracking): Transaction {
+    const device = this.opened!.handle.device;
+
     return {
       get orm() {
         return db.orm;
       },
+      device,
       transaction: (changes, work) =>
         db.transaction((nested) => this.runTracked(nested, changes, work, tracking))
     };

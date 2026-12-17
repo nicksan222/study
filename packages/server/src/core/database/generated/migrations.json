@@ -684,5 +684,21 @@
     "folderMillis": 1797420177000,
     "hash": "1108ec7980998a6d025df071efd1c4f35bfce8e4d17acecfaee524660bb85c9c",
     "name": "20261216112257_library_sync_binding"
+  },
+  {
+    "sql": [
+      "ALTER TABLE `workflow_instances` ADD `device` text DEFAULT 'local' NOT NULL;",
+      "\nALTER TABLE `workflow_signals` ADD `device` text DEFAULT 'local' NOT NULL;",
+      "\nDROP INDEX `workflow_instances_due_idx`;",
+      "\nCREATE INDEX `workflow_instances_due_idx` ON `workflow_instances` (`device`,`status`,`wake_at`);",
+      "\nDROP INDEX `workflow_signals_lookup_idx`;",
+      "\nCREATE INDEX `workflow_signals_lookup_idx` ON `workflow_signals` (`device`,`name`,`key`,`id`);",
+      "\nDROP INDEX `workflow_signals_dedupe_idx`;",
+      "\nCREATE UNIQUE INDEX `workflow_signals_dedupe_idx` ON `workflow_signals` (`device`,`name`,`dedupe_id`);\n"
+    ],
+    "bps": true,
+    "folderMillis": 1797498606000,
+    "hash": "2a3f318bb2279a86de299e6e6c4955e86a1bea24056377de9c5866396e2ef8a4",
+    "name": "20261217091006_device_owned_workflows"
   }
 ]

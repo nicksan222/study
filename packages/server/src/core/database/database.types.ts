@@ -6,6 +6,8 @@ export type TransactionWork<T> = (tx: Transaction) => T | Promise<T>;
 /** A transaction capability expires when its callback settles. */
 export interface Transaction {
   readonly orm: LiveTransaction['orm'];
+  /** The device this open of the library runs workflow work as. */
+  readonly device: string;
   /** A savepoint whose committed writes also advance `changes`. */
   transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T>;
 }

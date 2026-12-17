@@ -1,7 +1,7 @@
 import { executionEventCorrelationId } from '../../execution-event-sql.ts';
 import { defineSeeder } from '../../seeder.ts';
 import { check, defineTable, index, integer, sql, text } from '../shared.ts';
-import { role } from './shared.ts';
+import { device, role } from './shared.ts';
 
 /**
  * One durable workflow run. JSON columns hold the engine's values; a NULL `input` or `output`
@@ -11,6 +11,7 @@ export const workflow_instances = defineTable(role)(
   'workflow_instances',
   {
     id: text().primaryKey(),
+    device: device(),
     workflow: text().notNull(),
     version: integer().notNull(),
     parent_id: text(),
@@ -51,7 +52,7 @@ export const workflow_instances = defineTable(role)(
     updated_at: integer().notNull()
   },
   (t) => [
-    index('workflow_instances_due_idx').on(t.status, t.wake_at),
+    index('workflow_instances_due_idx').on(t.device, t.status, t.wake_at),
     index('workflow_instances_admission_idx').on(t.created_at),
     index('workflow_instances_correlation_idx').on(
       executionEventCorrelationId(t.input),

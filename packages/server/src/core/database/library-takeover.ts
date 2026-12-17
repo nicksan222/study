@@ -6,11 +6,17 @@
  * │ - Sets the plain file aside; the engine forgets on its first pull what it did not write. │
  * │ - Replays the library's schema and rows under the engine, so it records every one.      │
  * │ - Resumes a takeover a crash interrupted from the file still set aside.                 │
+ * │ - Hands the workflow work the plain library started to the engine's device.              │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import { $ } from 'bun';
+import { eq } from 'drizzle-orm';
 
+import { localDevice } from './schema/workflow-engine/shared.ts';
+import { workflow_instances } from './schema/workflow-engine/workflow-instances.ts';
+import { workflow_signals } from './schema/workflow-engine/workflow-signals.ts';
+import type { LocalDatabase } from './sqlite-driver.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 import type { TursoSqliteProxy } from './turso-runtime.ts';
@@ -90,4 +96,24 @@ export async function replayLibrary(plain: string, engine: TursoSqliteProxy): Pr
   } finally {
     sqlite.close();
   }
+}
+
+/** The id the engine gave this copy of the library, unique to it among every replica. */
+export async function engineDevice(path: string): Promise<string> {
+  const { client_unique_id: device } = await Bun.file(path + '-info').json();
+
+  if (typeof device !== 'string' || device === '') throw new TypeError('Invalid sync engine info');
+
+  return device;
+}
+
+/**
+ * Hands the runs and signals the plain library started to `device`,
+ * before the engine pushes any of them. The device that starts work owns it.
+ */
+export async function adoptLocalWork(orm: LocalDatabase, device: string): Promise<void> {
+  await orm.transaction(async (tx) => {
+    for (const table of [workflow_instances, workflow_signals])
+      await tx.update(table).set({ device }).where(eq(table.device, localDevice)).run();
+  });
 }
