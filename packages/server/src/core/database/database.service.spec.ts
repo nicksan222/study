@@ -2,15 +2,17 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
+import { allDependencies } from '../../api/protocol.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import type { Transaction } from './database.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { Db } from './db.ts';
+import { DatabaseEngine } from './engines/database-engine.ts';
+import type { SyncResult } from './engines/database-engine.ts';
+import { LocalEngine } from './engines/local.engine.ts';
 import { temporaryDirectory } from './files.ts';
-import { LocalSqlite } from './local-sqlite.strategy.ts';
 import { projects } from './schema.ts';
-import { SqliteStrategy } from './sqlite-driver.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -91,10 +93,10 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
 });
 
 test('Nest opens the library through a local SQLite provider and closes it on shutdown', async () => {
-  class LibraryDriver extends LocalSqlite {
+  class LibraryDriver extends LocalEngine {
     opens = 0;
 
-    override open(...args: Parameters<LocalSqlite['open']>) {
+    override open(...args: Parameters<LocalEngine['open']>) {
       this.opens++;
 
       return super.open(...args);
@@ -105,7 +107,7 @@ test('Nest opens the library through a local SQLite provider and closes it on sh
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
   })
-    .overrideProvider(SqliteStrategy)
+    .overrideProvider(DatabaseEngine)
     .useValue(driver)
     .compile();
 
@@ -180,6 +182,67 @@ test('copy writes the committed library and refuses copies past the size bound',
     }
 
     await expect(db.copy(copy, 1)).rejects.toThrow('size bound');
+  } finally {
+    await module.close();
+  }
+});
+
+test('remote rows refresh every read, and a failed exchange never fails a commit', async () => {
+  class Replicated extends LocalEngine {
+    exchanges = 0;
+    exchange: () => Promise<SyncResult> = async () => ({ pulled: false });
+
+    override async open(...args: Parameters<LocalEngine['open']>) {
+      const handle = await super.open(...args);
+
+      return {
+        ...handle,
+        sync: () => {
+          this.exchanges++;
+
+          return this.exchange();
+        }
+      };
+    }
+  }
+
+  const engine = new Replicated();
+  const module = await Test.createTestingModule({
+    imports: [DatabaseTestingModule.forRoot()]
+  })
+    .overrideProvider(DatabaseEngine)
+    .useValue(engine)
+    .compile();
+
+  await module.init();
+  const database = module.get(DatabaseService);
+  const observed: ChangeHint[] = [];
+
+  module.get(ChangeFeedService).subscribe((change) => observed.push(change));
+
+  try {
+    // Opening the library starts the first exchange without a caller.
+    await database.read(() => true);
+    expect(engine.exchanges).toBe(1);
+    expect(observed).toEqual([]);
+
+    engine.exchange = async () => ({ pulled: true });
+    await database.sync();
+    expect(observed).toEqual([allDependencies]);
+
+    engine.exchange = () => Promise.reject(new Error('Offline'));
+    await expect(database.sync()).rejects.toThrow('Offline');
+
+    await database.transaction(['projects'], (tx) =>
+      tx.orm.insert(projects).values({ name: 'Offline', created_at: 1n, updated_at: 1n }).run()
+    );
+
+    // The commit's own exchange runs before this read and fails without reaching a caller.
+    expect(
+      await database.read((tx) => tx.orm.select({ name: projects.name }).from(projects).all())
+    ).toEqual([{ name: 'Offline' }]);
+    expect(engine.exchanges).toBe(4);
+    expect(observed).toEqual([allDependencies, ['projects']]);
   } finally {
     await module.close();
   }

@@ -1,14 +1,14 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { temporaryDirectory } from './files.ts';
-import { LocalSqlite } from './local-sqlite.strategy.ts';
-import { projects } from './schema.ts';
+import { temporaryDirectory } from '../files.ts';
+import { projects } from '../schema.ts';
+import { LocalEngine } from './local.engine.ts';
 
-const driver = new LocalSqlite();
+const engine = new LocalEngine();
 
 test('plain SQLite serves the same repositories through the async interface', async () => {
-  const local = await driver.open(':memory:');
+  const local = await engine.open(':memory:');
 
   try {
     const row = await local.orm.transaction(async (tx) =>
@@ -24,6 +24,7 @@ test('plain SQLite serves the same repositories through the async interface', as
     expect(await local.orm.select().from(projects).all()).toEqual([row]);
     expect(await local.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Local' }]);
     expect(await local.orm.get(sql`SELECT name FROM projects`)).toEqual({ name: 'Local' });
+    expect(await local.sync()).toEqual({ pulled: false });
   } finally {
     await local.close();
   }
@@ -32,7 +33,7 @@ test('plain SQLite serves the same repositories through the async interface', as
 test('plain SQLite rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
-  const local = await driver.open(path);
+  const local = await engine.open(path);
 
   try {
     await local.orm.run(sql`DROP INDEX blocks_document_id_ordinal_unique`);
@@ -40,5 +41,5 @@ test('plain SQLite rejects a migrated library with a missing constraint', async 
     await local.close();
   }
 
-  await expect(driver.open(path)).rejects.toThrow('Unsupported snapshot schema');
+  await expect(engine.open(path)).rejects.toThrow('Unsupported snapshot schema');
 });

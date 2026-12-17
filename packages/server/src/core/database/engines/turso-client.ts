@@ -1,24 +1,46 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Opens a library file on the Turso sync engine.                                     │
+ * │ @file Opens a library file on the Turso sync client.                                     │
  * │                                                                                          │
  * │ Responsibilities:                                                                        │
- * │ - Opens the sync engine with no remote, so it records changes without a network.        │
- * │ - Serves the client to Drizzle's async proxy with the row shapes Bun's driver returns.  │
+ * │ - Opens the client so replication switches on once the library names a remote.           │
+ * │ - Serves the client to Drizzle's async proxy with the row shapes Bun's driver returns.   │
+ * │                                                                                          │
+ * │ Boundaries:                                                                              │
+ * │ Only the Turso engine imports this module; nothing else names the Turso client.          │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
 import type { connect } from '@tursodatabase/sync';
 import type { SqliteProxyExecutors } from 'drizzle-orm/sqlite-proxy';
 
-import type { Row, RowMode, SqliteBinding } from './sqlite-runtime.ts';
+import type { Row, RowMode, SqliteBinding } from '../sqlite-runtime.ts';
 
 type TursoClient = Awaited<ReturnType<typeof connect>>;
 
-/** The sync engine with no URL records local changes but never opens a network connection. */
-export async function openTurso(path: string): Promise<TursoClient> {
+/** The remote database a library replicates with. */
+export interface TursoRemote {
+  readonly url: string;
+  readonly token: string;
+}
+
+/**
+ * The sync client asks for the remote whenever it is about to exchange changes. While `remote`
+ * answers nothing it records local changes and never opens a network connection.
+ */
+export async function openTurso(
+  path: string,
+  remote: () => TursoRemote | undefined,
+  request: (...request: Parameters<typeof fetch>) => Promise<Response>
+): Promise<TursoClient> {
   const { connect } = await import('@tursodatabase/sync');
-  const client = await connect({ path, url: () => null });
+  const client = await connect({
+    path,
+    clientName: 'study',
+    url: () => remote()?.url ?? null,
+    authToken: async () => remote()?.token ?? '',
+    fetch: Object.assign(request, { preconnect: fetch.preconnect })
+  });
 
   client.defaultSafeIntegers(true);
 

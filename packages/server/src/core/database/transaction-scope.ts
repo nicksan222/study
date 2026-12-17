@@ -1,17 +1,17 @@
 import { QueryPromise } from 'drizzle-orm';
 
-import type { LocalDatabase } from './sqlite-driver.ts';
+import type { LibraryDatabase } from './engines/database-engine.ts';
 
 type Work<T> = (tx: LiveTransaction) => T | Promise<T>;
 
 export interface LiveTransaction {
-  readonly orm: Omit<LocalDatabase, 'transaction'>;
+  readonly orm: Omit<LibraryDatabase, 'transaction'>;
   transaction<T>(work: Work<T>): Promise<T>;
 }
 
 // The SQLite driver owns the outer transaction. A nested savepoint shares its
 // parent's handle, so its capability must also expire on release or rollback.
-export async function inTransaction<T>(orm: LocalDatabase, work: Work<T>): Promise<T> {
+export async function inTransaction<T>(orm: LibraryDatabase, work: Work<T>): Promise<T> {
   let active = true;
   let childActive = false;
   const pending = new Set<Promise<unknown>>();

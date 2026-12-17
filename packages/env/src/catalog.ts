@@ -56,7 +56,7 @@ export const variables = {
   TMP: 'Alternative temporary directory some systems set instead of TMPDIR.',
   TMPDIR: 'Temporary directory on macOS and Linux.',
   TURSO_PLATFORM_TOKEN:
-    'Turso Platform API token; remote tests create and delete databases in its personal organization.',
+    'Turso Platform API token; remote tests of the Turso engine create and delete databases in its personal organization.',
   WAYLAND_DISPLAY: 'Name of the Wayland socket of the desktop session.',
   XDG_RUNTIME_DIR: 'Per-user runtime directory holding the Wayland socket.'
 } as const;
