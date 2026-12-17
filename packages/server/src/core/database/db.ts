@@ -2,15 +2,13 @@ import { CryptoHasher } from 'bun';
 import { drizzle, bunSQLiteCodecs } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateAsync, migrateSync } from 'drizzle-orm/sqlite-core';
-import { drizzle as asyncDrizzle } from 'drizzle-orm/sqlite-proxy';
 
-import type { LibraryDatabase } from './engines/database-engine.ts';
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import migrations from './generated/migrations.json' with { type: 'json' };
 import { databaseRelations } from './relations.ts';
-import { generatedId, observeIdentityInserts, ReplicaIds } from './replica-ids.ts';
-import { LocalSqliteProxy, openSqlite } from './sqlite-runtime.ts';
+import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
+import type { LibraryDatabase } from './strategies/database.strategy.ts';
 
 type StudyOrm = SQLiteBunDatabase<typeof databaseRelations>;
 
@@ -32,23 +30,17 @@ function schemaSqlText(value: string): string {
   );
 }
 
-/** One codec set for every engine; `ids` fills generated identities in inserts. */
-export function libraryCodecs(ids: ReplicaIds) {
-  return {
-    ...bunSQLiteCodecs,
-    integer: {
-      ...bunSQLiteCodecs.integer,
-      normalizeParam: (value: unknown) => (value === generatedId ? ids.next(Date.now()) : value)
-    },
-    'integer:boolean': {
-      ...bunSQLiteCodecs['integer:boolean'],
-      // Database returns integer columns as bigint, including boolean storage.
-      normalize: (value: unknown) => value === 1n || value === 1
-    },
-    // Binary columns read as the driver's plain bytes, matching their declared type.
-    blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
-  };
-}
+/** One codec set for every strategy. */
+export const libraryCodecs = {
+  ...bunSQLiteCodecs,
+  'integer:boolean': {
+    ...bunSQLiteCodecs['integer:boolean'],
+    // Database returns integer columns as bigint, including boolean storage.
+    normalize: (value: unknown) => value === 1n || value === 1
+  },
+  // Binary columns read as the driver's plain bytes, matching their declared type.
+  blob: { ...bunSQLiteCodecs.blob, normalize: (value: Uint8Array) => value }
+};
 
 function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
   const value = sqlite.query<SqliteRow, []>(`PRAGMA ${name}`).get()?.[name];
@@ -58,14 +50,12 @@ function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
   return Number(value);
 }
 
-/** Owns a SQLite connection and synchronous, nested Drizzle transactions. */
+/** A SQLite file on Drizzle's synchronous Bun driver: migration, snapshots and validation. */
 export class Db {
   private static snapshotSchema: { sql: string; identity: string } | undefined;
   readonly path: string;
-  private readonly sqlite: Sqlite;
+  readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
-  private readonly ids = ReplicaIds.standalone();
-  private readonly codecs = libraryCodecs(this.ids);
   private closed = false;
 
   private constructor(sqlite: Sqlite, path: string) {
@@ -74,21 +64,8 @@ export class Db {
     this.database = drizzle({
       client: sqlite,
       relations: databaseRelations,
-      codecs: this.codecs
+      codecs: libraryCodecs
     });
-    observeIdentityInserts(this.database._.session.dialect, this.ids);
-  }
-
-  /** The library connection, migrated and validated, behind the async Drizzle interface. */
-  static async openLibrary(path: string) {
-    return Db.serveAsync(await Db.open(path), async () => {
-      if (path !== ':memory:') await Db.validateSnapshot(path);
-    });
-  }
-
-  /** A validated snapshot behind the async Drizzle interface, for inspecting a backup. */
-  static async openSnapshotAsync(path: string) {
-    return Db.serveAsync(await Db.openSnapshot(path));
   }
 
   /** Create the library file from the migrated template when it does not exist yet. */
@@ -96,29 +73,9 @@ export class Db {
     return preparePrivateFile(path, initialLibrary);
   }
 
-  /** Apply this build's migrations through an engine's own connection. */
+  /** Apply this build's migrations through a strategy's own connection. */
   static async migrate(orm: LibraryDatabase): Promise<void> {
     await migrateAsync(migrations, orm);
-  }
-
-  /** Give async repositories exclusive use of the connection with the same codecs. */
-  private static async serveAsync(db: Db, check = async () => {}) {
-    try {
-      await check();
-
-      const orm: LibraryDatabase = asyncDrizzle(new LocalSqliteProxy(db.sqlite), {
-        relations: databaseRelations,
-        codecs: db.codecs
-      });
-
-      observeIdentityInserts(orm._.session.dialect, db.ids);
-
-      return { orm, close: async () => db.close() };
-    } catch (error) {
-      db.close();
-
-      throw error;
-    }
   }
 
   static async open(path: string): Promise<Db> {
@@ -135,7 +92,7 @@ export class Db {
     });
   }
 
-  /** Opens a connection, lets `setup` prepare it and resumes generated IDs past stored rows. */
+  /** Opens a connection and lets `setup` prepare it. */
   private static async connect(path: string, setup: (db: Db) => void): Promise<Db> {
     const sqlite = await openSqlite(path);
 
@@ -143,7 +100,6 @@ export class Db {
       const db = new Db(sqlite, path);
 
       setup(db);
-      db.observeIds();
 
       return db;
     } catch (error) {
@@ -336,14 +292,6 @@ export class Db {
       // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see open.
       db.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;')
     );
-  }
-
-  private observeIds(): void {
-    const high = this.sqlite
-      .query<SqliteRow, []>('SELECT max(seq) AS high FROM sqlite_sequence')
-      .get()?.high;
-
-    if (typeof high === 'bigint') this.ids.observe(high);
   }
 
   get orm(): QueryOrm {

@@ -1,12 +1,13 @@
 import type { Transaction } from '../database/database.service.ts';
 import { Db, sql } from '../database/index.ts';
-import { inTransaction } from '../database/transaction-scope.ts';
-import type { LiveTransaction } from '../database/transaction-scope.ts';
+import type { LibraryTransaction } from '../database/strategies/database.strategy.ts';
+import { serveSqlite } from '../database/strategies/sqlite/sqlite.strategy.ts';
 
-function snapshotTransaction(db: LiveTransaction): Transaction {
+function snapshotTransaction(db: LibraryTransaction): Transaction {
   return {
-    orm: db.orm,
-    transaction: (_changes, work) => db.transaction((inner) => work(snapshotTransaction(inner)))
+    orm: db,
+    transaction: (_changes, work) =>
+      db.transaction(async (inner) => work(snapshotTransaction(inner)))
   };
 }
 
@@ -15,18 +16,17 @@ export async function inspectSnapshot<T>(
   path: string,
   work: (tx: Transaction) => T | Promise<T>
 ): Promise<T> {
-  const local = await Db.openSnapshotAsync(path);
+  const local = await Db.openSnapshot(path);
+  const orm = serveSqlite(local);
 
   try {
-    const result = await local.orm.transaction((tx) =>
-      inTransaction(tx, (inner) => work(snapshotTransaction(inner)))
-    );
+    const result = await orm.transaction(async (tx) => work(snapshotTransaction(tx)));
 
-    await local.orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
+    await orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
 
     return result;
   } finally {
-    await local.close();
+    local.close();
   }
 }
 

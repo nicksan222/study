@@ -1,6 +1,6 @@
 /**
  * ╭──────────────────────────────────────────────────────────────────────────────────────────╮
- * │ @file Proves the Turso engine and its fixture against a real Turso account.              │
+ * │ @file Proves the Turso strategy and its fixture against a real Turso account.            │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -9,7 +9,7 @@ import { inject, test } from 'vite-plus/test';
 import { temporaryDirectory } from '../../files.ts';
 import { projects, syncBinding } from '../../schema.ts';
 import { tursoDatabase } from './turso-database.fixture.ts';
-import { TursoEngine } from './turso.engine.ts';
+import { tursoStrategy } from './turso.strategy.ts';
 
 declare module 'vite-plus/test' {
   interface ProvidedContext {
@@ -38,7 +38,6 @@ test('a Turso database lives exactly as long as the test holds it', async ({ exp
 test('two replicas of one library exchange rows through Turso', async ({ expect }) => {
   await using remote = await tursoDatabase(token);
   await using dir = await temporaryDirectory('study-remote-');
-  const engine = new TursoEngine();
   const binding = {
     id: 1,
     provider: 'turso',
@@ -46,7 +45,7 @@ test('two replicas of one library exchange rows through Turso', async ({ expect 
     token: remote.authToken,
     database_name: remote.name
   } as const;
-  const first = await engine.open(`${dir.path}/first.db`, () => {});
+  const first = await tursoStrategy.open(`${dir.path}/first.db`, () => {});
 
   await first.orm.transaction(async (tx) => {
     await tx.insert(syncBinding).values(binding).run();
@@ -56,7 +55,7 @@ test('two replicas of one library exchange rows through Turso', async ({ expect 
   await first.close();
 
   const pulled = Promise.withResolvers<void>();
-  const second = await engine.open(`${dir.path}/second.db`, pulled.resolve);
+  const second = await tursoStrategy.open(`${dir.path}/second.db`, pulled.resolve);
 
   try {
     await second.orm.transaction((tx) => tx.insert(syncBinding).values(binding).run());

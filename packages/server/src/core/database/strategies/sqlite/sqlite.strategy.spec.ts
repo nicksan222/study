@@ -3,14 +3,14 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from '../../files.ts';
 import { projects } from '../../schema.ts';
-import { SqliteEngine } from '../sqlite/sqlite.engine.ts';
+import { sqliteStrategy } from './sqlite.strategy.ts';
 
-const engine = new SqliteEngine();
+const unchanged = () => {};
 
-test('the SQLite engine rejects a migrated library with a missing constraint', async () => {
+test('the SQLite strategy rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
-  const local = await engine.open(path);
+  const local = await sqliteStrategy.open(path, unchanged);
 
   try {
     await local.orm.run(sql`DROP INDEX blocks_document_id_ordinal_unique`);
@@ -18,12 +18,12 @@ test('the SQLite engine rejects a migrated library with a missing constraint', a
     await local.close();
   }
 
-  await expect(engine.open(path)).rejects.toThrow('Unsupported snapshot schema');
+  await expect(sqliteStrategy.open(path, unchanged)).rejects.toThrow('Unsupported snapshot schema');
 });
 
-test('a copy is a library the SQLite engine opens on its own, within the size bound', async () => {
+test('a copy is a library the SQLite strategy opens on its own, within the size bound', async () => {
   await using dir = await temporaryDirectory('study-copy-');
-  const local = await engine.open(dir.path + '/library.db');
+  const local = await sqliteStrategy.open(dir.path + '/library.db', unchanged);
   const target = dir.path + '/copy.sqlite';
 
   try {
@@ -35,7 +35,7 @@ test('a copy is a library the SQLite engine opens on its own, within the size bo
     // A second copy replaces the first.
     await local.copy(target, 64 * 1024 * 1024);
 
-    const copied = await engine.open(target);
+    const copied = await sqliteStrategy.open(target, unchanged);
 
     try {
       expect(await copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([

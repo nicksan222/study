@@ -14,17 +14,21 @@ import type {
   Transaction,
   TransactionWork
 } from './database.types.ts';
-import { DatabaseEngine } from './engines/database-engine.ts';
-import type { Library } from './engines/database-engine.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import { inTransaction } from './transaction-scope.ts';
-import type { LiveTransaction } from './transaction-scope.ts';
+import { selectDatabaseStrategy } from './strategies/database.strategy.ts';
+import type {
+  DatabaseStrategy,
+  Library,
+  LibraryTransaction
+} from './strategies/database.strategy.ts';
 
 export type { Transaction, TransactionWork } from './database.types.ts';
 
+export const DATABASE_STRATEGIES = Symbol('DATABASE_STRATEGIES');
+
 /**
- * The one library connection, whichever engine serves it. Operations run one at a time, so a
+ * The one library connection, whichever strategy serves it. Operations run one at a time, so a
  * backup or shutdown cannot split a transaction. Every successful transaction that writes
  * advances the revision of each scope it names in the same commit; hints are published only
  * after the outer commit.
@@ -37,7 +41,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
     private readonly ownership: OwnershipService,
-    private readonly engine: DatabaseEngine,
+    @Inject(DATABASE_STRATEGIES) private readonly strategies: readonly DatabaseStrategy[],
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
@@ -56,9 +60,11 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
+      const strategy = await selectDatabaseStrategy(lease.path, this.strategies);
+
       this.opened = {
-        // Rows the engine brings in from elsewhere make every cached read stale.
-        library: await this.engine.open(lease.path, () => this.feed.publish(allDependencies)),
+        // Rows the strategy brings in from elsewhere make every cached read stale.
+        library: await strategy.open(lease.path, () => this.feed.publish(allDependencies)),
         lease
       };
     } catch (error) {
@@ -162,14 +168,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return result;
   }
 
-  private live<T>(work: (tx: LiveTransaction) => T | Promise<T>): Promise<T> {
+  private live<T>(work: (tx: LibraryTransaction) => T | Promise<T>): Promise<T> {
     return this.exclusive(({ orm }) =>
-      orm.transaction((tx) => inTransaction(tx, work), { behavior: 'immediate' })
+      orm.transaction(async (tx) => work(tx), { behavior: 'immediate' })
     );
   }
 
   private async runTracked<T>(
-    db: LiveTransaction,
+    db: LibraryTransaction,
     changes: readonly DependencyScope[],
     work: TransactionWork<T>,
     tracking: Tracking
@@ -197,11 +203,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private capability(db: LiveTransaction, tracking: Tracking): Transaction {
+  private capability(db: LibraryTransaction, tracking: Tracking): Transaction {
     return {
-      get orm() {
-        return db.orm;
-      },
+      orm: db,
       transaction: (changes, work) =>
         db.transaction((nested) => this.runTracked(nested, changes, work, tracking))
     };

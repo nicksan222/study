@@ -4,12 +4,11 @@ import { expect, test } from 'vite-plus/test';
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { allDependencies } from '../../api/protocol.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
-import type { Transaction } from './database.service.ts';
-import { DatabaseService } from './database.service.ts';
+import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
-import { DatabaseEngine } from './engines/database-engine.ts';
-import { SqliteEngine } from './engines/sqlite/sqlite.engine.ts';
 import { projects } from './schema.ts';
+import type { DatabaseStrategy } from './strategies/database.strategy.ts';
+import { sqliteStrategy } from './strategies/sqlite/sqlite.strategy.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -48,7 +47,7 @@ test('advances revisions and publishes hints only for committed changes', async 
   }
 });
 
-test('rolled-back savepoints expire and do not advance outer revision counters', async () => {
+test('rolled-back savepoints do not advance outer revision counters', async () => {
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
   }).compile();
@@ -59,17 +58,8 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
     const before = await database.revisions();
 
     await database.transaction(['projects'], async (tx) => {
-      let stale: Transaction | undefined;
-      let lateInsert: (() => unknown) | undefined;
-
       await expect(
         tx.transaction(['projects'], async (nested) => {
-          stale = nested;
-          const query = nested.orm
-            .insert(projects)
-            .values({ name: 'Late', created_at: 1n, updated_at: 1n });
-
-          lateInsert = () => query.run();
           await nested.orm
             .insert(projects)
             .values({ name: 'Discarded', created_at: 1n, updated_at: 1n });
@@ -78,8 +68,6 @@ test('rolled-back savepoints expire and do not advance outer revision counters',
         })
       ).rejects.toThrow('Cancel');
 
-      expect(() => stale!.orm).toThrow('transaction scope has ended');
-      expect(lateInsert).toThrow('transaction scope has ended');
       expect(await tx.orm.select().from(projects)).toEqual([]);
     });
 
@@ -103,54 +91,24 @@ test('the library closes on shutdown', async () => {
   await expect(database.read(() => true)).rejects.toThrow('unavailable');
 });
 
-test('unfinished savepoints roll back before the next reader enters', async () => {
-  const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot()]
-  }).compile();
-  const entered = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-
-  try {
-    await module.init();
-    const db = module.get(DatabaseService);
-    const transaction = db.read((tx) => {
-      void tx.transaction([], async (nested) => {
-        await nested.orm
-          .insert(projects)
-          .values({ name: 'Unfinished', created_at: 1n, updated_at: 1n });
-        entered.resolve();
-        await finish.promise;
-      });
-    });
-    const read = db.read((tx) => tx.orm.select().from(projects).all());
-
-    await entered.promise;
-    finish.resolve();
-    await expect(transaction).rejects.toThrow('active nested scope');
-    expect(await read).toEqual([]);
-  } finally {
-    finish.resolve();
-    await module.close();
-  }
-});
-
-test('rows the engine brought in make every cached read stale', async () => {
+test('rows the strategy brought in make every cached read stale', async () => {
   let changed = () => {};
 
-  /** A local library that hands over the engine's signal for rows changed from elsewhere. */
-  class Fed extends DatabaseEngine {
-    open(path: string, signal: () => void) {
+  /** A local library that hands over the strategy's signal for rows changed from elsewhere. */
+  const fed: DatabaseStrategy = {
+    serves: async () => true,
+    open(path, signal) {
       changed = signal;
 
-      return new SqliteEngine().open(path);
+      return sqliteStrategy.open(path, signal);
     }
-  }
+  };
 
   const module = await Test.createTestingModule({
     imports: [DatabaseTestingModule.forRoot()]
   })
-    .overrideProvider(DatabaseEngine)
-    .useValue(new Fed())
+    .overrideProvider(DATABASE_STRATEGIES)
+    .useValue([fed])
     .compile();
   const observed: ChangeHint[] = [];
 
@@ -170,9 +128,10 @@ test('a library that fails after opening is closed and its lease released', asyn
   let closed = false;
 
   /** A local library whose every transaction fails. */
-  class Broken extends SqliteEngine {
-    override async open(...args: Parameters<SqliteEngine['open']>) {
-      const handle = await super.open(...args);
+  const broken: DatabaseStrategy = {
+    serves: async () => true,
+    async open(path, signal) {
+      const handle = await sqliteStrategy.open(path, signal);
 
       return {
         ...handle,
@@ -185,15 +144,15 @@ test('a library that fails after opening is closed and its lease released', asyn
         }
       };
     }
-  }
+  };
 
   const options = DatabaseTestingModule.forRoot();
-  const broken = await Test.createTestingModule({ imports: [options] })
-    .overrideProvider(DatabaseEngine)
-    .useValue(new Broken())
+  const failing = await Test.createTestingModule({ imports: [options] })
+    .overrideProvider(DATABASE_STRATEGIES)
+    .useValue([broken])
     .compile();
 
-  await expect(broken.init()).rejects.toThrow('Broken');
+  await expect(failing.init()).rejects.toThrow('Broken');
   expect(closed).toBe(true);
 
   const next = await Test.createTestingModule({ imports: [options] }).compile();

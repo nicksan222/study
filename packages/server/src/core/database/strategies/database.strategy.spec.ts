@@ -3,18 +3,28 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from '../files.ts';
 import { projects } from '../schema.ts';
-import type { DatabaseEngine } from './database-engine.ts';
-import { SqliteEngine } from './sqlite/sqlite.engine.ts';
-import { TursoEngine } from './turso/turso.engine.ts';
+import { selectDatabaseStrategy } from './database.strategy.ts';
+import type { DatabaseStrategy } from './database.strategy.ts';
+import { sqliteStrategy } from './sqlite/sqlite.strategy.ts';
+import { tursoStrategy } from './turso/turso.strategy.ts';
 
-const engines: [string, DatabaseEngine][] = [
-  ['sqlite', new SqliteEngine()],
-  ['turso', new TursoEngine()]
+const strategies: [string, DatabaseStrategy][] = [
+  ['sqlite', sqliteStrategy],
+  ['turso', tursoStrategy]
 ];
 
-test.for(engines)('the %s engine serves the library the same way', async ([, engine]) => {
-  await using dir = await temporaryDirectory('study-engine-');
-  const library = await engine.open(dir.path + '/library.db', () => {});
+test('a new library is served by SQLite', async () => {
+  await using dir = await temporaryDirectory('study-strategy-');
+
+  expect(await selectDatabaseStrategy(dir.path + '/library.db')).toBe(sqliteStrategy);
+  await expect(selectDatabaseStrategy(dir.path + '/library.db', [])).rejects.toThrow(
+    'No database strategy'
+  );
+});
+
+test.for(strategies)('the %s strategy serves the library the same way', async ([, strategy]) => {
+  await using dir = await temporaryDirectory('study-strategy-');
+  const library = await strategy.open(dir.path + '/library.db', () => {});
 
   try {
     const row = await library.orm.transaction(async (tx) =>
@@ -29,7 +39,7 @@ test.for(engines)('the %s engine serves the library the same way', async ([, eng
       })
     ).rejects.toThrow('Undo');
 
-    expect(row?.id).toBeGreaterThan(BigInt(Number.MAX_SAFE_INTEGER));
+    expect(row?.id).toBe(1n);
     expect(await library.orm.select().from(projects).get()).toEqual(row);
     expect(await library.orm.select().from(projects).all()).toEqual([row]);
     expect(await library.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Kept' }]);
@@ -41,7 +51,7 @@ test.for(engines)('the %s engine serves the library the same way', async ([, eng
       sql`SELECT x'0102' AS bytes, ${true} AS flag, ${2n ** 60n} AS big`
     );
 
-    // Unmapped blobs are bytes on every engine; Turso's are the Node subclass of them.
+    // Unmapped blobs are bytes on every strategy; Turso's are the Node subclass of them.
     expect({ ...raw, bytes: Array.from(raw?.bytes ?? []) }).toEqual({
       bytes: [1, 2],
       flag: 1n,

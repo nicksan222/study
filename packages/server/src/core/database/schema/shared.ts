@@ -4,7 +4,6 @@ import { blob, customType, integer, text } from 'drizzle-orm/sqlite-core';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import type { ContentSnapshotId } from '../../../api/ids.ts';
-import { generatedId, generatedIdDefault } from '../replica-ids.ts';
 
 /** The schema-only Drizzle facade excludes raw table constructors. */
 export { sql, desc } from 'drizzle-orm';
@@ -81,13 +80,8 @@ export function agentObservationColumns() {
   };
 }
 
-/** Keep the SQLite sequence for legacy files and explicit imports, allocating new IDs in Drizzle. */
 export function entityId<Id extends bigint>() {
-  return integer()
-    .primaryKey({ autoIncrement: true })
-    .$type<bigint | typeof generatedId>()
-    .$defaultFn(generatedIdDefault)
-    .$type<Id>();
+  return integer().primaryKey({ autoIncrement: true }).$type<Id>();
 }
 
 /** SQLite counterpart of the canonical anchored-document shape. */

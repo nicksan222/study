@@ -2,12 +2,8 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from '../../files.ts';
 import { projects, syncBinding } from '../../schema.ts';
-import { SqliteEngine } from '../sqlite/sqlite.engine.ts';
-import { TursoEngine } from './turso.engine.ts';
-
-const sqlite = new SqliteEngine();
-
-const turso = new TursoEngine();
+import { sqliteStrategy as sqlite } from '../sqlite/sqlite.strategy.ts';
+import { tursoStrategy as turso } from './turso.strategy.ts';
 
 const unchanged = () => {};
 
@@ -26,7 +22,7 @@ test('Turso takes over a local library once it is bound, and keeps it', async ()
 
   expect(await turso.serves(path)).toBe(false);
 
-  const created = await sqlite.open(path);
+  const created = await sqlite.open(path, unchanged);
 
   try {
     await created.orm
@@ -61,17 +57,13 @@ test('a bound library keeps serving while its remote is unreachable', async () =
   const library = await turso.open(dir.path + '/library.db', unchanged);
 
   try {
-    const row = await library.orm.transaction(async (tx) => {
+    await library.orm.transaction(async (tx) => {
       await tx.insert(syncBinding).values(binding).run();
-
-      return tx
-        .insert(projects)
-        .values({ name: 'Own', created_at: 1n, updated_at: 1n })
-        .returning()
-        .get();
+      await tx.insert(projects).values({ name: 'Own', created_at: 1n, updated_at: 1n }).run();
     });
-
-    expect(row?.id).toBeGreaterThan(BigInt(Number.MAX_SAFE_INTEGER));
+    expect(await library.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+      { name: 'Own' }
+    ]);
     await library.orm.transaction((tx) => tx.delete(projects).run());
     expect(await library.orm.select().from(projects).all()).toEqual([]);
   } finally {
@@ -86,7 +78,7 @@ test('a library on Turso refuses to be copied to a snapshot', async () => {
   const target = dir.path + '/copy.sqlite';
 
   try {
-    // A copy would carry Turso's change log, which the local engine cannot open.
+    // A copy would carry Turso's change log, which the SQLite strategy cannot open.
     await expect(library.copy(target, 64 * 1024 * 1024)).rejects.toThrow('cannot be copied');
     expect(await Bun.file(target).exists()).toBe(false);
   } finally {

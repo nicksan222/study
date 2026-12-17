@@ -1,25 +1,22 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import { StudyError } from '../../../../api/errors.ts';
 import { Db, libraryCodecs } from '../../db.ts';
 import { databaseRelations } from '../../relations.ts';
-import { observeIdentityInserts, ReplicaIds } from '../../replica-ids.ts';
 import { syncBinding } from '../../schema.ts';
 import { openSqlite } from '../../sqlite-runtime.ts';
-import { DatabaseEngine } from '../database-engine.ts';
-import type { Library, LibraryDatabase } from '../database-engine.ts';
+import type { DatabaseStrategy, LibraryDatabase } from '../database.strategy.ts';
+
+const logger = new Logger('TursoStrategy');
 
 /**
  * The library on Turso's sync engine, served by Drizzle's Turso driver. After every transaction
  * it pushes the library's changes to the remote its sync binding names and pulls the remote's.
  */
-@Injectable()
-export class TursoEngine extends DatabaseEngine {
-  private readonly logger = new Logger(TursoEngine.name);
-
+export const tursoStrategy: DatabaseStrategy = {
   /** True when the library holds a sync binding, or Turso already keeps its files beside it. */
-  async serves(path: string): Promise<boolean> {
+  async serves(path) {
     if (path === ':memory:') return false;
 
     if (await Bun.file(path + '-info').exists()) return true;
@@ -37,9 +34,9 @@ export class TursoEngine extends DatabaseEngine {
     } finally {
       sqlite.close();
     }
-  }
+  },
 
-  async open(path: string, changed: () => void): Promise<Library> {
+  async open(path, changed) {
     await Db.prepare(path);
 
     const [{ connect }, { drizzle }] = await Promise.all([
@@ -58,27 +55,20 @@ export class TursoEngine extends DatabaseEngine {
     try {
       client.defaultSafeIntegers(true);
 
-      const ids = ReplicaIds.standalone();
-      const codecs = libraryCodecs(ids);
       const orm: LibraryDatabase = drizzle({
         client,
         relations: databaseRelations,
-        // Turso reads blobs as Node buffers; return the plain bytes SQLite returns.
-        codecs: { ...codecs, blob: { ...codecs.blob, normalize: (bytes) => new Uint8Array(bytes) } }
+        codecs: {
+          ...libraryCodecs,
+          // Turso reads blobs as Node buffers; return the plain bytes SQLite returns.
+          blob: { ...libraryCodecs.blob, normalize: (bytes) => new Uint8Array(bytes) }
+        }
       });
-
-      observeIdentityInserts(orm._.session.dialect, ids);
 
       // Table rebuilds need foreign keys off outside the migrator's transaction.
       await orm.run(sql`PRAGMA foreign_keys = OFF`);
       await Db.migrate(orm);
       await orm.run(sql`PRAGMA foreign_keys = ON`);
-
-      const stored = await orm.get<{ high: bigint | null }>(
-        sql`SELECT max(seq) AS high FROM sqlite_sequence`
-      );
-
-      if (typeof stored?.high === 'bigint') ids.observe(stored.high);
 
       let syncing = Promise.resolve();
       /** One sync after another, in the background. A failed sync is retried by the next. */
@@ -94,7 +84,7 @@ export class TursoEngine extends DatabaseEngine {
             if (await client.pull()) changed();
           })
           .catch((error: unknown) => {
-            this.logger.warn(`Library sync failed: ${String(error)}`);
+            logger.warn(`Library sync failed: ${String(error)}`);
           });
       };
       const transaction = orm.transaction.bind(orm);
@@ -120,4 +110,4 @@ export class TursoEngine extends DatabaseEngine {
       throw error;
     }
   }
-}
+};

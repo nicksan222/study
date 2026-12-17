@@ -5,31 +5,31 @@ import type { RevisionSnapshot } from './database.types.ts';
 import { eq, gt, sql } from './index.ts';
 import { reactiveGeneration } from './schema/reactive-revisions/reactive-generation.ts';
 import { reactiveRevisions } from './schema/reactive-revisions/reactive-revisions.ts';
-import type { LiveTransaction } from './transaction-scope.ts';
+import type { LibraryTransaction } from './strategies/database.strategy.ts';
 
 /** Persists live-query revision counters in the transaction that changes the data. */
 @Injectable()
 export class RevisionRepository {
-  async seed(db: LiveTransaction): Promise<void> {
-    await db.orm
+  async seed(db: LibraryTransaction): Promise<void> {
+    await db
       .insert(reactiveGeneration)
       .values({ singleton: 1, generation: crypto.randomUUID() })
       .onConflictDoNothing()
       .run();
   }
 
-  async rotate(db: LiveTransaction, generation: string): Promise<void> {
-    await db.orm
+  async rotate(db: LibraryTransaction, generation: string): Promise<void> {
+    await db
       .update(reactiveGeneration)
       .set({ generation })
       .where(eq(reactiveGeneration.singleton, 1))
       .run();
-    await db.orm.delete(reactiveRevisions).where(gt(reactiveRevisions.revision, 0n)).run();
+    await db.delete(reactiveRevisions).where(gt(reactiveRevisions.revision, 0n)).run();
   }
 
-  async advance(db: LiveTransaction, changes: readonly DependencyScope[]): Promise<void> {
+  async advance(db: LibraryTransaction, changes: readonly DependencyScope[]): Promise<void> {
     for (const scope of new Set(changes))
-      await db.orm
+      await db
         .insert(reactiveRevisions)
         .values({ scope, revision: 1n })
         .onConflictDoUpdate({
@@ -39,8 +39,8 @@ export class RevisionRepository {
         .run();
   }
 
-  async read(db: LiveTransaction): Promise<RevisionSnapshot> {
-    const row = await db.orm
+  async read(db: LibraryTransaction): Promise<RevisionSnapshot> {
+    const row = await db
       .select({ generation: reactiveGeneration.generation })
       .from(reactiveGeneration)
       .where(eq(reactiveGeneration.singleton, 1))
@@ -50,16 +50,16 @@ export class RevisionRepository {
 
     const scopes: Partial<Record<DependencyScope, bigint>> = {};
 
-    for (const { scope, revision } of await db.orm.select().from(reactiveRevisions).all())
+    for (const { scope, revision } of await db.select().from(reactiveRevisions).all())
       scopes[scope] = revision;
 
     return { generation: row.generation, scopes };
   }
 
-  async totalChanges(db: LiveTransaction): Promise<bigint> {
+  async totalChanges(db: LibraryTransaction): Promise<bigint> {
     // Callers only ask whether the count moved; triggers write only after a statement writes.
     // oxlint-disable-next-line study/turso-compatible-sql -- Turso counts that statement write.
-    const row: { n: bigint } | undefined = await db.orm.get(sql`SELECT total_changes() AS n`);
+    const row: { n: bigint } | undefined = await db.get(sql`SELECT total_changes() AS n`);
 
     if (!row) throw new Error('SQLite returned no total_changes() row');
 

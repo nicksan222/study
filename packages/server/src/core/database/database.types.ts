@@ -1,11 +1,11 @@
 import type { DependencyScope } from '../../api/protocol.ts';
-import type { LiveTransaction } from './transaction-scope.ts';
+import type { LibraryTransaction } from './strategies/database.strategy.ts';
 
 export type TransactionWork<T> = (tx: Transaction) => T | Promise<T>;
 
-/** A transaction capability expires when its callback settles. */
+/** The library inside one transaction. Nested work goes through `transaction`. */
 export interface Transaction {
-  readonly orm: LiveTransaction['orm'];
+  readonly orm: Omit<LibraryTransaction, 'transaction'>;
   /** A savepoint whose committed writes also advance `changes`. */
   transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T>;
 }
