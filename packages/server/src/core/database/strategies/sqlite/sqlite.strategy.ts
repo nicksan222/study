@@ -3,15 +3,27 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { Db, libraryCodecs } from '../../db.ts';
 import { databaseRelations } from '../../relations.ts';
-import { LocalSqliteProxy } from '../../sqlite-runtime.ts';
+import type { SqliteBinding, SqliteRow } from '../../sqlite-runtime.ts';
 import type { DatabaseStrategy, LibraryDatabase } from '../database.strategy.ts';
 
 /** A synchronous Bun SQLite connection served through Drizzle's asynchronous proxy driver. */
-export function serveSqlite(db: Db): LibraryDatabase {
-  return drizzle(new LocalSqliteProxy(db.sqlite), {
-    relations: databaseRelations,
-    codecs: libraryCodecs
-  });
+export function serveSqlite({ sqlite }: Db): LibraryDatabase {
+  // Drizzle maps positional rows for typed queries and returns named columns for raw SQL.
+  // Typed as loosely as Drizzle's own executor signatures, which overload on the row mode.
+  const rows = (query: string, params: SqliteBinding[], mode?: 'array' | 'object'): any[] => {
+    const statement = sqlite.query<SqliteRow, SqliteBinding[]>(query);
+
+    return mode === 'object' ? statement.all(...params) : statement.values(...params);
+  };
+
+  return drizzle(
+    {
+      run: async (query, params) => sqlite.query(query).run(...params),
+      all: async (query, params, mode) => rows(query, params, mode),
+      get: async (query, params, mode) => rows(query, params, mode)[0]
+    },
+    { relations: databaseRelations, codecs: libraryCodecs }
+  );
 }
 
 /** The library as one SQLite file on this machine. It has no remote. */

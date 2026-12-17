@@ -56,7 +56,6 @@ export class Db {
   readonly path: string;
   readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
-  private closed = false;
 
   private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
@@ -124,8 +123,6 @@ export class Db {
 
   /** SQLite's online backup includes committed WAL pages in one consistent snapshot. */
   snapshot(path: string, maximumBytes?: number): Promise<number> {
-    this.assertActive();
-
     const pageSize = pageMetric(this.sqlite, 'page_size');
 
     const checkSize = (pages: number) => {
@@ -155,8 +152,6 @@ export class Db {
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
   contentIdentity(): string {
-    this.assertActive();
-
     return this.sqlite.transaction(() => this.readContentIdentity()).deferred();
   }
 
@@ -295,22 +290,23 @@ export class Db {
   }
 
   get orm(): QueryOrm {
-    this.assertActive();
-
     return this.database;
   }
 
   /** One immediate transaction; seeding and tests use it, the application uses DatabaseService. */
   transaction<T>(work: (tx: DbTransaction) => T): T {
-    this.assertActive();
-
     let result!: T;
 
     this.database.transaction(
       (orm) => {
         result = work({ orm });
 
-        if (isThenable(result)) throw new TypeError('transaction callback must be synchronous');
+        // Drizzle's synchronous driver would commit before a promise settles; roll back instead.
+        if (typeof (result as { then?: unknown } | null)?.then === 'function') {
+          if (result instanceof Promise) result.catch(() => {});
+
+          throw new TypeError('transaction callback must be synchronous');
+        }
       },
       { behavior: 'immediate' }
     );
@@ -320,33 +316,16 @@ export class Db {
 
   /** Executes connection-local SQL outside a transaction. */
   exec(statement: string): void {
-    this.assertActive();
     this.sqlite.exec(statement);
   }
 
   close(): void {
-    this.assertActive();
     // Strict close prevents outstanding statements from silently retaining connection locks.
     this.sqlite.close(true);
-    this.closed = true;
-  }
-
-  private assertActive(): void {
-    if (this.closed) throw new Error('Database has closed');
   }
 }
 
 /** The query interface inside one `Db` transaction. */
 export interface DbTransaction {
   readonly orm: QueryOrm;
-}
-
-function isThenable(value: unknown): boolean {
-  if (value instanceof Promise) value.catch(() => {});
-
-  return (
-    value !== null &&
-    (typeof value === 'object' || typeof value === 'function') &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
 }

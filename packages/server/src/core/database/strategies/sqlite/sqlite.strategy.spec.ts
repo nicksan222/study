@@ -51,3 +51,23 @@ test('a copy is a library the SQLite strategy opens on its own, within the size 
     await local.close();
   }
 });
+
+test('the SQLite strategy distinguishes an empty result from a row containing SQL null', async () => {
+  const local = await sqliteStrategy.open(':memory:', unchanged);
+
+  try {
+    const row = (present: number) => local.orm.get(sql`SELECT NULL AS value WHERE ${present}`);
+
+    expect(await row(0)).toBeUndefined();
+    expect(await row(1)).toEqual({ value: null });
+    expect(await local.orm.select({ id: projects.id }).from(projects).get()).toBeUndefined();
+    expect(
+      await local.orm.insert(projects).values({ name: 'One', created_at: 1n, updated_at: 1n }).run()
+    ).toMatchObject({ changes: 1 });
+    expect(await local.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+      { name: 'One' }
+    ]);
+  } finally {
+    await local.close();
+  }
+});
