@@ -12,7 +12,7 @@ import { announceServer } from '../../../src/bootstrap.ts';
 import { AGENT_INVOCATIONS } from '../../../src/core/ai/agent-invocations.tokens.ts';
 import { throwRpcFailure } from '../../../src/core/rpc/failures.ts';
 import { SpeechService } from '../../../src/core/speech/speech.service.ts';
-import { SPEECH_RECOGNITION } from '../../../src/voice/voice.service.ts';
+import { SpeechRecognitionStrategy } from '../../../src/voice/strategies/speech-recognition.strategy.ts';
 import { createTestApp, speechRecognitionStrategies, TestClock } from '../create-test-app.ts';
 import { launchOptionsSchema } from './contract.ts';
 import { remoteFetch, remoteInvocations, remoteSpeech } from './remote.ts';
@@ -40,8 +40,8 @@ const app = await createTestApp({
 
     if (options.voice && recognition) {
       builder
-        .overrideProvider(SPEECH_RECOGNITION)
-        .useValue({ ...recognition, assets: options.voice.assets });
+        .overrideProvider(SpeechRecognitionStrategy)
+        .useValue(Object.assign(Object.create(recognition), { assets: options.voice.assets }));
       builder.overrideProvider(SpeechService).useValue(remoteSpeech(options.peer));
     }
   }

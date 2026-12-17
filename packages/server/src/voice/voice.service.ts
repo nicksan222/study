@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 
 import { SpeechService } from '#core/speech/speech.service';
@@ -13,14 +13,11 @@ import { voiceInstallationIdSchema } from './entities/voice-status.entity.ts';
 import type { VoiceInstallationId, VoiceStatus } from './entities/voice-status.entity.ts';
 import * as featureErrors from './errors.ts';
 import {
+  SpeechRecognitionStrategy,
   speechModelDirectory,
   speechRecognitionStrategies
 } from './strategies/speech-recognition.strategy.ts';
-import type { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
 import type { Operation, Installation } from './voice.service.types.ts';
-
-/** The speech recognition strategy dictation installs and runs. */
-export const SPEECH_RECOGNITION = Symbol('SPEECH_RECOGNITION');
 
 /** Recognition that has not finished in this time is stopped. */
 const recognitionTimeoutMs = 120_000;
@@ -51,7 +48,7 @@ export class VoiceService implements OnModuleDestroy {
   private work: Promise<unknown> | undefined;
 
   constructor(
-    @Inject(SPEECH_RECOGNITION) private readonly strategy: SpeechRecognitionStrategy,
+    private readonly strategy: SpeechRecognitionStrategy,
     private readonly voiceModels: VoiceModelsService,
     private readonly speech: SpeechService,
     private readonly settings: SettingsService

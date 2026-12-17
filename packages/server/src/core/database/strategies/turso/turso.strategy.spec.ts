@@ -1,11 +1,19 @@
+import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
+import { ChangeFeedService } from '../../change-feed.service.ts';
 import { temporaryDirectory } from '../../files.ts';
 import { projects, syncBinding } from '../../schema.ts';
-import { sqliteStrategy as sqlite } from '../sqlite/sqlite.strategy.ts';
-import { tursoStrategy as turso } from './turso.strategy.ts';
+import { SqliteStrategy } from '../sqlite/sqlite.strategy.ts';
+import { TursoStrategy } from './turso.strategy.ts';
 
-const unchanged = () => {};
+const strategies = await Test.createTestingModule({
+  providers: [ChangeFeedService, SqliteStrategy, TursoStrategy]
+}).compile();
+
+const sqlite = strategies.get(SqliteStrategy);
+
+const turso = strategies.get(TursoStrategy);
 
 const binding = {
   id: 1,
@@ -22,7 +30,7 @@ test('Turso takes over a local library once it is bound, and keeps it', async ()
 
   expect(await turso.serves(path)).toBe(false);
 
-  const created = await sqlite.open(path, unchanged);
+  const created = await sqlite.open(path);
 
   try {
     await created.orm
@@ -37,7 +45,7 @@ test('Turso takes over a local library once it is bound, and keeps it', async ()
 
   expect(await turso.serves(path)).toBe(true);
 
-  const bound = await turso.open(path, unchanged);
+  const bound = await turso.open(path);
 
   try {
     expect(await bound.orm.select({ name: projects.name }).from(projects).all()).toEqual([
@@ -54,7 +62,7 @@ test('Turso takes over a local library once it is bound, and keeps it', async ()
 
 test('a bound library keeps serving while its remote is unreachable', async () => {
   await using dir = await temporaryDirectory('study-turso-');
-  const library = await turso.open(dir.path + '/library.db', unchanged);
+  const library = await turso.open(dir.path + '/library.db');
 
   try {
     await library.orm.transaction(async (tx) => {
@@ -74,7 +82,7 @@ test('a bound library keeps serving while its remote is unreachable', async () =
 
 test('a library on Turso refuses to be copied to a snapshot', async () => {
   await using dir = await temporaryDirectory('study-turso-');
-  const library = await turso.open(dir.path + '/library.db', unchanged);
+  const library = await turso.open(dir.path + '/library.db');
   const target = dir.path + '/copy.sqlite';
 
   try {

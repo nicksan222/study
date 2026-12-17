@@ -1,6 +1,8 @@
 import { expect, test } from 'vite-plus/test';
 
-import { parakeetStrategy } from './parakeet.strategy.ts';
+import { ParakeetStrategy } from './parakeet.strategy.ts';
+
+const parakeetStrategy = new ParakeetStrategy();
 
 test('maps installed model paths and independent preprocessing preferences to recognition input', () => {
   const assetPath = (index: number) => `/voice/ready/${parakeetStrategy.assets[index]!.filename}`;

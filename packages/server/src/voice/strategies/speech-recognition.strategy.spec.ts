@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 
-import { parakeetStrategy } from './parakeet.strategy.ts';
+import { ParakeetStrategy } from './parakeet.strategy.ts';
 import {
   selectSpeechRecognitionStrategy,
   speechModelDirectory
@@ -9,10 +9,14 @@ import {
 test('keeps installed Parakeet models at the existing root and isolates other strategies', () => {
   const selected = selectSpeechRecognitionStrategy();
 
-  expect(selected).toBe(parakeetStrategy);
+  expect(selected).toBeInstanceOf(ParakeetStrategy);
   expect(speechModelDirectory(selected)).toBe('');
   expect(
-    speechModelDirectory({ ...selected, model: { ...selected.model, id: 'alternate-decoder' } })
+    speechModelDirectory(
+      Object.assign(new ParakeetStrategy(), {
+        model: { ...selected.model, id: 'alternate-decoder' }
+      })
+    )
   ).toBe('models/model-alternate-decoder');
 });
 

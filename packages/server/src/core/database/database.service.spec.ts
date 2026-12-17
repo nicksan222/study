@@ -2,13 +2,12 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { allDependencies } from '../../api/protocol.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { projects } from './schema.ts';
 import type { DatabaseStrategy } from './strategies/database.strategy.ts';
-import { sqliteStrategy } from './strategies/sqlite/sqlite.strategy.ts';
+import { SqliteStrategy } from './strategies/sqlite/sqlite.strategy.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -91,47 +90,14 @@ test('the library closes on shutdown', async () => {
   await expect(database.read(() => true)).rejects.toThrow('unavailable');
 });
 
-test('rows the strategy brought in make every cached read stale', async () => {
-  let changed = () => {};
-
-  /** A local library that hands over the strategy's signal for rows changed from elsewhere. */
-  const fed: DatabaseStrategy = {
-    serves: async () => true,
-    open(path, signal) {
-      changed = signal;
-
-      return sqliteStrategy.open(path, signal);
-    }
-  };
-
-  const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot()]
-  })
-    .overrideProvider(DATABASE_STRATEGIES)
-    .useValue([fed])
-    .compile();
-  const observed: ChangeHint[] = [];
-
-  module.get(ChangeFeedService).subscribe((change) => observed.push(change));
-  await module.init();
-
-  try {
-    expect(observed).toEqual([]);
-    changed();
-    expect(observed).toEqual([allDependencies]);
-  } finally {
-    await module.close();
-  }
-});
-
 test('a library that fails after opening is closed and its lease released', async () => {
   let closed = false;
 
   /** A local library whose every transaction fails. */
   const broken: DatabaseStrategy = {
     serves: async () => true,
-    async open(path, signal) {
-      const handle = await sqliteStrategy.open(path, signal);
+    async open(path) {
+      const handle = await new SqliteStrategy().open(path);
 
       return {
         ...handle,

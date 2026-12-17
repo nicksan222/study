@@ -5,7 +5,8 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import { databaseStrategies } from './strategies/database.strategy.ts';
+import { SqliteStrategy } from './strategies/sqlite/sqlite.strategy.ts';
+import { TursoStrategy } from './strategies/turso/turso.strategy.ts';
 
 @Module({
   providers: [
@@ -14,7 +15,14 @@ import { databaseStrategies } from './strategies/database.strategy.ts';
     DatabaseService,
     RevisionRepository,
     BackupSnapshotsRepository,
-    { provide: DATABASE_STRATEGIES, useValue: databaseStrategies }
+    TursoStrategy,
+    SqliteStrategy,
+    // In order of preference; SQLite opens every library no other strategy claims.
+    {
+      provide: DATABASE_STRATEGIES,
+      useFactory: (turso: TursoStrategy, sqlite: SqliteStrategy) => [turso, sqlite],
+      inject: [TursoStrategy, SqliteStrategy]
+    }
   ],
   exports: [DatabaseService, ChangeFeedService, BackupSnapshotsRepository]
 })

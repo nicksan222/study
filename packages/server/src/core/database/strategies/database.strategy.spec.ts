@@ -1,30 +1,26 @@
+import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { ChangeFeedService } from '../change-feed.service.ts';
 import { temporaryDirectory } from '../files.ts';
 import { projects } from '../schema.ts';
-import { selectDatabaseStrategy } from './database.strategy.ts';
 import type { DatabaseStrategy } from './database.strategy.ts';
-import { sqliteStrategy } from './sqlite/sqlite.strategy.ts';
-import { tursoStrategy } from './turso/turso.strategy.ts';
+import { SqliteStrategy } from './sqlite/sqlite.strategy.ts';
+import { TursoStrategy } from './turso/turso.strategy.ts';
+
+const module = await Test.createTestingModule({
+  providers: [ChangeFeedService, SqliteStrategy, TursoStrategy]
+}).compile();
 
 const strategies: [string, DatabaseStrategy][] = [
-  ['sqlite', sqliteStrategy],
-  ['turso', tursoStrategy]
+  ['sqlite', module.get(SqliteStrategy)],
+  ['turso', module.get(TursoStrategy)]
 ];
-
-test('a new library is served by SQLite', async () => {
-  await using dir = await temporaryDirectory('study-strategy-');
-
-  expect(await selectDatabaseStrategy(dir.path + '/library.db')).toBe(sqliteStrategy);
-  await expect(selectDatabaseStrategy(dir.path + '/library.db', [])).rejects.toThrow(
-    'No database strategy'
-  );
-});
 
 test.for(strategies)('the %s strategy serves the library the same way', async ([, strategy]) => {
   await using dir = await temporaryDirectory('study-strategy-');
-  const library = await strategy.open(dir.path + '/library.db', () => {});
+  const library = await strategy.open(dir.path + '/library.db');
 
   try {
     const row = await library.orm.transaction(async (tx) =>

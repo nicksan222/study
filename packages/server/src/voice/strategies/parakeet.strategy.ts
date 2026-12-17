@@ -1,4 +1,8 @@
+import { Injectable } from '@nestjs/common';
+
+import type { VoiceModel } from '../entities/voice-status.entity.ts';
 import type {
+  Dictation,
   SpeechRecognitionAsset,
   SpeechRecognitionStrategy
 } from './speech-recognition.strategy.ts';
@@ -19,8 +23,9 @@ function asset(
 }
 
 /** Parakeet TDT v3 with a Silero silence detector; it detects Italian and English itself. */
-export const parakeetStrategy: SpeechRecognitionStrategy = {
-  model: {
+@Injectable()
+export class ParakeetStrategy implements SpeechRecognitionStrategy {
+  readonly model: VoiceModel = {
     id: 'parakeet-tdt-v3',
     name: 'Parakeet TDT 0.6B v3',
     languageDetection: 'automatic',
@@ -51,8 +56,9 @@ export const parakeetStrategy: SpeechRecognitionStrategy = {
       'sv',
       'uk'
     ]
-  },
-  assets: [
+  };
+
+  readonly assets = [
     asset(
       'handy-computer/parakeet-tdt-0.6b-v3-gguf',
       '85ac09ea12fc4b1112fa76810059364bc6adc9de',
@@ -67,12 +73,9 @@ export const parakeetStrategy: SpeechRecognitionStrategy = {
       1_241_056,
       '0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6'
     )
-  ],
-  input: ({ samples, filterSilence, denoise }, assetPath) => ({
-    samples,
-    modelPath: assetPath(0),
-    vadPath: assetPath(1),
-    filterSilence,
-    denoise
-  })
-};
+  ];
+
+  input({ samples, filterSilence, denoise }: Dictation, assetPath: (index: number) => string) {
+    return { samples, modelPath: assetPath(0), vadPath: assetPath(1), filterSilence, denoise };
+  }
+}

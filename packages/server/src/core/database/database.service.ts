@@ -16,7 +16,6 @@ import type {
 } from './database.types.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import { selectDatabaseStrategy } from './strategies/database.strategy.ts';
 import type {
   DatabaseStrategy,
   Library,
@@ -60,13 +59,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await activatePendingRestore(lease.path);
-      const strategy = await selectDatabaseStrategy(lease.path, this.strategies);
+      const strategy = await this.select(lease.path);
 
-      this.opened = {
-        // Rows the strategy brings in from elsewhere make every cached read stale.
-        library: await strategy.open(lease.path, () => this.feed.publish(allDependencies)),
-        lease
-      };
+      this.opened = { library: await strategy.open(lease.path), lease };
     } catch (error) {
       await lease.release();
 
@@ -151,6 +146,12 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     });
 
     if (changed) this.feed.publish(allDependencies);
+  }
+
+  private async select(path: string): Promise<DatabaseStrategy> {
+    for (const strategy of this.strategies) if (await strategy.serves(path)) return strategy;
+
+    throw new Error('No database strategy serves this library');
   }
 
   private exclusive<T>(work: (library: Library) => Promise<T>): Promise<T> {

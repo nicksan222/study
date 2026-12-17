@@ -1,12 +1,15 @@
-import { Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
 import { StudyError } from '../../../../api/errors.ts';
+import { allDependencies } from '../../../../api/protocol.ts';
+import { ChangeFeedService } from '../../change-feed.service.ts';
 import { Db, libraryCodecs } from '../../db.ts';
 import { databaseRelations } from '../../relations.ts';
 import { syncBinding } from '../../schema.ts';
 import { openSqlite } from '../../sqlite-runtime.ts';
-import type { DatabaseStrategy, LibraryDatabase } from '../database.strategy.ts';
+import { DatabaseStrategy } from '../database.strategy.ts';
+import type { Library, LibraryDatabase } from '../database.strategy.ts';
 
 const logger = new Logger('TursoStrategy');
 
@@ -14,9 +17,14 @@ const logger = new Logger('TursoStrategy');
  * The library on Turso's sync engine, served by Drizzle's Turso driver. After every transaction
  * it pushes the library's changes to the remote its sync binding names and pulls the remote's.
  */
-export const tursoStrategy: DatabaseStrategy = {
+@Injectable()
+export class TursoStrategy extends DatabaseStrategy {
+  constructor(private readonly feed: ChangeFeedService) {
+    super();
+  }
+
   /** True when the library holds a sync binding, or Turso already keeps its files beside it. */
-  async serves(path) {
+  async serves(path: string): Promise<boolean> {
     if (path === ':memory:') return false;
 
     if (await Bun.file(path + '-info').exists()) return true;
@@ -34,9 +42,9 @@ export const tursoStrategy: DatabaseStrategy = {
     } finally {
       sqlite.close();
     }
-  },
+  }
 
-  async open(path, changed) {
+  async open(path: string): Promise<Library> {
     await Db.prepare(path);
 
     const [{ connect }, { drizzle }] = await Promise.all([
@@ -81,7 +89,8 @@ export const tursoStrategy: DatabaseStrategy = {
 
             await client.push();
 
-            if (await client.pull()) changed();
+            // Rows from elsewhere make every cached read stale.
+            if (await client.pull()) this.feed.publish(allDependencies);
           })
           .catch((error: unknown) => {
             logger.warn(`Library sync failed: ${String(error)}`);
@@ -110,4 +119,4 @@ export const tursoStrategy: DatabaseStrategy = {
       throw error;
     }
   }
-};
+}

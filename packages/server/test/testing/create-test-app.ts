@@ -14,8 +14,10 @@ import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
 import type { SpeechAsset } from '../../src/core/speech/voice-models.ts';
-import { selectSpeechRecognitionStrategy } from '../../src/voice/strategies/speech-recognition.strategy.ts';
-import { SPEECH_RECOGNITION } from '../../src/voice/voice.service.ts';
+import {
+  selectSpeechRecognitionStrategy,
+  SpeechRecognitionStrategy
+} from '../../src/voice/strategies/speech-recognition.strategy.ts';
 import { removeDatabase, temporaryDatabase } from './database-files.ts';
 
 export { OwnershipService } from '../../src/core/database/ownership.service.ts';
@@ -101,7 +103,7 @@ async function listenTestApp(options: ResolvedOptions) {
 
   if (speechModelId !== undefined)
     builder = builder
-      .overrideProvider(SPEECH_RECOGNITION)
+      .overrideProvider(SpeechRecognitionStrategy)
       .useValue(selectSpeechRecognitionStrategy(speechModelId));
 
   if (fetch) builder = builder.overrideProvider(HttpFetch).useValue({ fetch });

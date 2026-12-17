@@ -3,14 +3,14 @@ import { expect, test } from 'vite-plus/test';
 
 import { temporaryDirectory } from '../../files.ts';
 import { projects } from '../../schema.ts';
-import { sqliteStrategy } from './sqlite.strategy.ts';
+import { SqliteStrategy } from './sqlite.strategy.ts';
 
-const unchanged = () => {};
+const sqliteStrategy = new SqliteStrategy();
 
 test('the SQLite strategy rejects a migrated library with a missing constraint', async () => {
   await using dir = await temporaryDirectory('study-local-');
   const path = dir.path + '/library.db';
-  const local = await sqliteStrategy.open(path, unchanged);
+  const local = await sqliteStrategy.open(path);
 
   try {
     await local.orm.run(sql`DROP INDEX blocks_document_id_ordinal_unique`);
@@ -18,12 +18,12 @@ test('the SQLite strategy rejects a migrated library with a missing constraint',
     await local.close();
   }
 
-  await expect(sqliteStrategy.open(path, unchanged)).rejects.toThrow('Unsupported snapshot schema');
+  await expect(sqliteStrategy.open(path)).rejects.toThrow('Unsupported snapshot schema');
 });
 
 test('a copy is a library the SQLite strategy opens on its own, within the size bound', async () => {
   await using dir = await temporaryDirectory('study-copy-');
-  const local = await sqliteStrategy.open(dir.path + '/library.db', unchanged);
+  const local = await sqliteStrategy.open(dir.path + '/library.db');
   const target = dir.path + '/copy.sqlite';
 
   try {
@@ -35,7 +35,7 @@ test('a copy is a library the SQLite strategy opens on its own, within the size 
     // A second copy replaces the first.
     await local.copy(target, 64 * 1024 * 1024);
 
-    const copied = await sqliteStrategy.open(target, unchanged);
+    const copied = await sqliteStrategy.open(target);
 
     try {
       expect(await copied.orm.select({ name: projects.name }).from(projects).all()).toEqual([
@@ -53,7 +53,7 @@ test('a copy is a library the SQLite strategy opens on its own, within the size 
 });
 
 test('the SQLite strategy distinguishes an empty result from a row containing SQL null', async () => {
-  const local = await sqliteStrategy.open(':memory:', unchanged);
+  const local = await sqliteStrategy.open(':memory:');
 
   try {
     const row = (present: number) => local.orm.get(sql`SELECT NULL AS value WHERE ${present}`);

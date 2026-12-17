@@ -1,10 +1,12 @@
+import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
 
 import { Db, libraryCodecs } from '../../db.ts';
 import { databaseRelations } from '../../relations.ts';
 import type { SqliteBinding, SqliteRow } from '../../sqlite-runtime.ts';
-import type { DatabaseStrategy, LibraryDatabase } from '../database.strategy.ts';
+import { DatabaseStrategy } from '../database.strategy.ts';
+import type { Library, LibraryDatabase } from '../database.strategy.ts';
 
 /** A synchronous Bun SQLite connection served through Drizzle's asynchronous proxy driver. */
 export function serveSqlite({ sqlite }: Db): LibraryDatabase {
@@ -27,9 +29,13 @@ export function serveSqlite({ sqlite }: Db): LibraryDatabase {
 }
 
 /** The library as one SQLite file on this machine. It has no remote. */
-export const sqliteStrategy: DatabaseStrategy = {
-  serves: async () => true,
-  async open(path) {
+@Injectable()
+export class SqliteStrategy extends DatabaseStrategy {
+  async serves(): Promise<boolean> {
+    return true;
+  }
+
+  async open(path: string): Promise<Library> {
     const db = await Db.open(path);
 
     try {
@@ -60,4 +66,4 @@ export const sqliteStrategy: DatabaseStrategy = {
       }
     };
   }
-};
+}

@@ -6,10 +6,9 @@ import type { ContractInput } from '#core/rpc/contract.decorator';
 import { SpeechService } from '#core/speech/speech.service';
 import type { SpeechInput } from '#core/speech/speech.service';
 
-import { parakeetStrategy } from './strategies/parakeet.strategy.ts';
+import { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
 import { fixtureStrategy, openVoiceModule, speechBytes } from './support/voice-testing.ts';
 import { VoiceController } from './voice.controller.ts';
-import { SPEECH_RECOGNITION } from './voice.service.ts';
 
 describe('VoiceController', () => {
   let fixture: Awaited<ReturnType<typeof openVoiceModule>>;
@@ -68,7 +67,7 @@ describe('VoiceController over oRPC', () => {
     app = await createTestApp({
       fetch: async () => new Response(speechBytes),
       configure(builder) {
-        builder.overrideProvider(SPEECH_RECOGNITION).useValue(fixtureStrategy);
+        builder.overrideProvider(SpeechRecognitionStrategy).useValue(fixtureStrategy);
         builder.overrideProvider(SpeechService).useValue({ transcribe: recognize });
       }
     });
@@ -76,7 +75,7 @@ describe('VoiceController over oRPC', () => {
 
     expect(await client.voice.status({})).toEqual({
       modelId: 'parakeet-tdt-v3',
-      models: [parakeetStrategy.model],
+      models: [fixtureStrategy.model],
       state: 'missing',
       downloadedBytes: 0,
       totalBytes: 6

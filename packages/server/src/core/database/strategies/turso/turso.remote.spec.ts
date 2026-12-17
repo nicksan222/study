@@ -4,12 +4,14 @@
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
+import { Test } from '@nestjs/testing';
 import { inject, test } from 'vite-plus/test';
 
+import { ChangeFeedService } from '../../change-feed.service.ts';
 import { temporaryDirectory } from '../../files.ts';
 import { projects, syncBinding } from '../../schema.ts';
 import { tursoDatabase } from './turso-database.fixture.ts';
-import { tursoStrategy } from './turso.strategy.ts';
+import { TursoStrategy } from './turso.strategy.ts';
 
 declare module 'vite-plus/test' {
   interface ProvidedContext {
@@ -21,6 +23,10 @@ declare module 'vite-plus/test' {
 const token = inject('tursoPlatformToken');
 
 if (!token) throw new Error('TURSO_PLATFORM_TOKEN is not set');
+
+/** One replica: a Turso strategy with its own change feed. */
+const replica = () =>
+  Test.createTestingModule({ providers: [ChangeFeedService, TursoStrategy] }).compile();
 
 test('a Turso database lives exactly as long as the test holds it', async ({ expect }) => {
   const database = await tursoDatabase(token);
@@ -45,7 +51,7 @@ test('two replicas of one library exchange rows through Turso', async ({ expect 
     token: remote.authToken,
     database_name: remote.name
   } as const;
-  const first = await tursoStrategy.open(`${dir.path}/first.db`, () => {});
+  const first = await (await replica()).get(TursoStrategy).open(`${dir.path}/first.db`);
 
   await first.orm.transaction(async (tx) => {
     await tx.insert(syncBinding).values(binding).run();
@@ -55,7 +61,11 @@ test('two replicas of one library exchange rows through Turso', async ({ expect 
   await first.close();
 
   const pulled = Promise.withResolvers<void>();
-  const second = await tursoStrategy.open(`${dir.path}/second.db`, pulled.resolve);
+  const other = await replica();
+
+  // A pull that brings rows in tells every cached read it is stale.
+  other.get(ChangeFeedService).subscribe(() => pulled.resolve());
+  const second = await other.get(TursoStrategy).open(`${dir.path}/second.db`);
 
   try {
     await second.orm.transaction((tx) => tx.insert(syncBinding).values(binding).run());

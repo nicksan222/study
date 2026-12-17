@@ -3,7 +3,7 @@ import type { VoiceModelsService } from '#core/speech/voice-models.service';
 
 import type { VoiceModel } from '../entities/voice-status.entity.ts';
 import * as featureErrors from '../errors.ts';
-import { parakeetStrategy } from './parakeet.strategy.ts';
+import { ParakeetStrategy } from './parakeet.strategy.ts';
 
 export type SpeechRecognitionAsset = Parameters<VoiceModelsService['model']>[1][number];
 
@@ -15,14 +15,16 @@ export interface Dictation {
 }
 
 /** A recognition model: its catalog entry, pinned files and how recognition reads them. */
-export interface SpeechRecognitionStrategy {
-  readonly model: VoiceModel;
-  readonly assets: readonly SpeechRecognitionAsset[];
+export abstract class SpeechRecognitionStrategy {
+  abstract readonly model: VoiceModel;
+  abstract readonly assets: readonly SpeechRecognitionAsset[];
   /** The recognition input, given the installed path of each asset by index. */
-  input(dictation: Dictation, assetPath: (index: number) => string): SpeechInput;
+  abstract input(dictation: Dictation, assetPath: (index: number) => string): SpeechInput;
 }
 
-export const speechRecognitionStrategies: readonly SpeechRecognitionStrategy[] = [parakeetStrategy];
+const parakeet = new ParakeetStrategy();
+
+export const speechRecognitionStrategies: readonly SpeechRecognitionStrategy[] = [parakeet];
 
 const strategiesById = new Map<string, SpeechRecognitionStrategy>();
 
@@ -39,7 +41,7 @@ for (const strategy of speechRecognitionStrategies) {
 }
 
 export function selectSpeechRecognitionStrategy(
-  modelId = parakeetStrategy.model.id
+  modelId = parakeet.model.id
 ): SpeechRecognitionStrategy {
   const strategy = strategiesById.get(modelId);
 
@@ -50,5 +52,5 @@ export function selectSpeechRecognitionStrategy(
 
 /** Parakeet keeps its files at the root of the voice directory; other models get their own. */
 export function speechModelDirectory(strategy: SpeechRecognitionStrategy): string {
-  return strategy.model.id === parakeetStrategy.model.id ? '' : `models/model-${strategy.model.id}`;
+  return strategy.model.id === parakeet.model.id ? '' : `models/model-${strategy.model.id}`;
 }
