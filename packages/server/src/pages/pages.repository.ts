@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import * as c from '@study/server/api';
+import { and, eq, sql } from 'drizzle-orm';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { and, eq, sql } from '#core/database/index';
 import { parseStored } from '#core/workflows/schema-json.service';
 
 import type { NoteId, PageId } from '../api/ids.ts';
@@ -19,13 +19,13 @@ import { transformSnapshot } from './transforms/page-transforms.repository.ts';
 // Note membership and backup
 
 function pageMembership(ctx: StoreContext) {
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const reads = pageReads(ctx);
 
   async function assertInNote({ id, noteId }: { id: PageId; noteId?: NoteId }) {
     if (
       noteId !== undefined &&
-      !(await orm
+      !(await tx
         .select({ id: s.note_pages.page_id })
         .from(s.note_pages)
         .where(
@@ -41,7 +41,7 @@ function pageMembership(ctx: StoreContext) {
   }
 
   async function archiveNote(v: { pageId: PageId; noteId: NoteId; archivedAt: bigint | null }) {
-    const changed = await orm
+    const changed = await tx
       .update(s.note_pages)
       .set({ archived_at: v.archivedAt })
       .where(
@@ -72,18 +72,18 @@ function pageMembership(ctx: StoreContext) {
 
   async function validateBackup() {
     if (
-      await orm.get(
+      await tx.get(
         sql`SELECT 1 FROM note_context_pages c JOIN page_retirements r ON r.version_id=c.version_id LIMIT 1`
       )
     )
       throw featureErrors.invalidInput('Captured authored input has been retired');
 
-    for (const row of await orm.select().from(s.page_transform_requests).all())
+    for (const row of await tx.select().from(s.page_transform_requests).all())
       transformSnapshot(row);
 
-    for (const row of await orm.select().from(s.page_versions).all())
+    for (const row of await tx.select().from(s.page_versions).all())
       if (
-        !(await orm
+        !(await tx
           .select()
           .from(s.page_retirements)
           .where(eq(s.page_retirements.version_id, row.id))
@@ -91,10 +91,10 @@ function pageMembership(ctx: StoreContext) {
       )
         await reads.version(row.id);
 
-    for (const row of await orm.select().from(s.page_annotation_revisions).all())
+    for (const row of await tx.select().from(s.page_annotation_revisions).all())
       assertAnnotationRecord(row);
 
-    for (const row of await orm.select().from(s.page_citation_assessments).all())
+    for (const row of await tx.select().from(s.page_citation_assessments).all())
       parseStored(c.assessmentSchema, row.payload);
 
     return true;
@@ -120,6 +120,6 @@ export class PagesRepository {
   constructor(private readonly clock: Clock) {}
 
   on(tx: Transaction) {
-    return pageStore({ orm: tx.orm, now: () => this.clock.unixSeconds() });
+    return pageStore({ tx, now: () => this.clock.unixSeconds() });
   }
 }

@@ -24,7 +24,7 @@ type NoteFixture = {
 export function createNote(project: ProjectHarness, fixture: NoteFixture) {
   const { db, projectId } = project;
   const time = project.now - BigInt(fixture.daysAgo) * 86400n;
-  const note = db.orm
+  const note = db
     .insert(notes)
     .values({
       title: fixture.title,
@@ -35,11 +35,10 @@ export function createNote(project: ProjectHarness, fixture: NoteFixture) {
     .returning({ id: notes.id })
     .get();
 
-  db.orm.insert(project_notes).values({ project_id: projectId, note_id: note.id }).run();
+  db.insert(project_notes).values({ project_id: projectId, note_id: note.id }).run();
 
   for (const [position, source] of (fixture.sources ?? []).entries()) {
-    db.orm
-      .insert(note_sources)
+    db.insert(note_sources)
       .values({
         note_id: note.id,
         source_id: ownedId(project, source),
@@ -49,8 +48,7 @@ export function createNote(project: ProjectHarness, fixture: NoteFixture) {
   }
 
   for (const [position, document] of (fixture.pages ?? []).entries()) {
-    db.orm
-      .insert(note_pages)
+    db.insert(note_pages)
       .values({
         note_id: note.id,
         page_id: ownedId(project, document),
@@ -60,8 +58,7 @@ export function createNote(project: ProjectHarness, fixture: NoteFixture) {
   }
 
   for (const [position, material] of (fixture.materials ?? []).entries()) {
-    db.orm
-      .insert(note_materials)
+    db.insert(note_materials)
       .values({
         note_id: note.id,
         material_id: ownedId(project, material),

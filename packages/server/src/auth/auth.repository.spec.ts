@@ -48,7 +48,7 @@ describe('AuthRepository', () => {
     const preference = { scope: 'workspace', key: 'test-preference', value: 'true' };
 
     await database.transaction([], async (tx) => {
-      await tx.orm.insert(preferences).values(preference).run();
+      await tx.insert(preferences).values(preference).run();
       await repository.saveAccount(tx, account);
       await repository.saveApiKey(tx, 'anthropic', 'secret');
     });
@@ -57,7 +57,7 @@ describe('AuthRepository', () => {
     await database.transaction([], (tx) => repository.deleteCredentials(tx));
 
     expect(await database.read((tx) => repository.hasCredentials(tx))).toBe(false);
-    expect(await database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
+    expect(await database.read((tx) => tx.select().from(preferences).all())).toContainEqual(
       preference
     );
   });

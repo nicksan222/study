@@ -1,17 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { anchorSchema } from '@study/server/api';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
   citations,
-  desc,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
   message_parts,
   message_section_titles,
   message_versions,
@@ -24,14 +17,12 @@ import {
   note_run_contexts,
   note_sources,
   notes,
-  or,
   page_deletions,
   pages,
   project_notes,
   projects,
   recordings,
   sources,
-  sql,
   workflow_retired_correlations,
   workflowEvents
 } from '#core/database/index';
@@ -52,7 +43,7 @@ import type { CitationRow, NoteRow, VersionInsert } from './notes.types.ts';
 import { notebookBodyCaptureKey } from './support/notebook-body.shared.ts';
 
 export function selectedMessages(tx: Transaction) {
-  return tx.orm
+  return tx
     .select({ message: messages, version: message_versions })
     .from(messages)
     .leftJoin(
@@ -87,7 +78,7 @@ export async function readNotebookBody(
 
 export async function noteDeleting(tx: Transaction, id: NoteId): Promise<boolean> {
   return (
-    (await tx.orm
+    (await tx
       .select({ id: note_deletions.note_id })
       .from(note_deletions)
       .where(eq(note_deletions.note_id, id))
@@ -97,7 +88,7 @@ export async function noteDeleting(tx: Transaction, id: NoteId): Promise<boolean
 
 export async function generationRetired(tx: Transaction, requestId: string): Promise<boolean> {
   return (
-    (await tx.orm
+    (await tx
       .select({ id: workflow_retired_correlations.correlation_id })
       .from(workflow_retired_correlations)
       .where(
@@ -191,7 +182,7 @@ export class NotesRepository {
   }
 
   async find(tx: Transaction, id: NoteId): Promise<Note | null> {
-    const row = await tx.orm.select().from(notes).where(eq(notes.id, id)).get();
+    const row = await tx.select().from(notes).where(eq(notes.id, id)).get();
 
     return row ? await this.presentRow(tx, row) : null;
   }
@@ -202,7 +193,7 @@ export class NotesRepository {
 
   async mode(tx: Transaction, id: NoteId): Promise<NoteMode | null> {
     return (
-      (await tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get())?.mode ??
+      (await tx.select({ mode: notes.mode }).from(notes).where(eq(notes.id, id)).get())?.mode ??
       null
     );
   }
@@ -217,7 +208,7 @@ export class NotesRepository {
   async assistantChild(tx: Transaction, id: NoteId): Promise<NoteId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: notes.id })
           .from(notes)
           .where(eq(notes.assistant_for_note_id, id))
@@ -229,7 +220,7 @@ export class NotesRepository {
   async assistantScope(tx: Transaction, id: NoteId): Promise<NoteId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ scope: notes.assistant_for_note_id })
           .from(notes)
           .where(eq(notes.id, id))
@@ -240,7 +231,7 @@ export class NotesRepository {
 
   async projectExists(tx: Transaction, id: ProjectId): Promise<boolean> {
     return (
-      (await tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get()) !==
+      (await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get()) !==
       undefined
     );
   }
@@ -248,7 +239,7 @@ export class NotesRepository {
   async count(tx: Transaction, project: ProjectId | null | undefined): Promise<bigint> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ count: sql<bigint>`count(*)` })
           .from(notes)
           .where(and(eq(notes.mode, NoteMode.Notebook), projectMembership(project)))
@@ -261,7 +252,7 @@ export class NotesRepository {
   async list(tx: Transaction, input: NotePageInput): Promise<NotePage> {
     const { before, limit } = input;
 
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(notes)
       .where(
@@ -283,7 +274,7 @@ export class NotesRepository {
     if (rows.length === 0) return { items: [], next: null };
 
     const visible = rows.slice(0, limit);
-    const links = await tx.orm
+    const links = await tx
       .select()
       .from(project_notes)
       .where(
@@ -316,7 +307,7 @@ export class NotesRepository {
     title: string,
     project: ProjectId | null
   ): Promise<Note | null> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(notes)
       .where(
@@ -336,7 +327,7 @@ export class NotesRepository {
 
   /** An untouched provisional notebook that a new untitled note may take over. */
   async reusableDraft(tx: Transaction): Promise<NoteRow | undefined> {
-    return tx.orm
+    return tx
       .select()
       .from(notes)
       .where(
@@ -357,14 +348,14 @@ export class NotesRepository {
   }
 
   async setProject(tx: Transaction, id: NoteId, project: ProjectId | undefined): Promise<void> {
-    await tx.orm.delete(project_notes).where(eq(project_notes.note_id, id)).run();
+    await tx.delete(project_notes).where(eq(project_notes.note_id, id)).run();
 
     if (project !== undefined)
-      await tx.orm.insert(project_notes).values({ project_id: project, note_id: id }).run();
+      await tx.insert(project_notes).values({ project_id: project, note_id: id }).run();
   }
 
   async retitle(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Promise<Note> {
-    const row = await tx.orm
+    const row = await tx
       .update(notes)
       .set({ title, updated_at: timestamp })
       .where(eq(notes.id, id))
@@ -379,7 +370,7 @@ export class NotesRepository {
     input: { title: string; titleSource: 'user' | 'provisional'; mode: NoteMode },
     timestamp: bigint
   ): Promise<NoteRow> {
-    return tx.orm
+    return tx
       .insert(notes)
       .values({
         title: input.title,
@@ -394,7 +385,7 @@ export class NotesRepository {
 
   async presentRow(tx: Transaction, row: NoteRow): Promise<Note> {
     const projectIds = (
-      await tx.orm
+      await tx
         .select({ id: project_notes.project_id })
         .from(project_notes)
         .where(eq(project_notes.note_id, row.id))
@@ -405,7 +396,7 @@ export class NotesRepository {
   }
 
   async rename(tx: Transaction, id: NoteId, title: string, timestamp: bigint): Promise<Note> {
-    const row = await tx.orm
+    const row = await tx
       .update(notes)
       .set({
         title,
@@ -421,7 +412,7 @@ export class NotesRepository {
   }
 
   async touch(tx: Transaction, id: NoteId, timestamp: bigint): Promise<void> {
-    await tx.orm
+    await tx
       .update(notes)
       .set({ updated_at: timestamp, context_revision: sql`${notes.context_revision} + 1` })
       .where(eq(notes.id, id))
@@ -429,14 +420,14 @@ export class NotesRepository {
   }
 
   async message(tx: Transaction, id: MessageId): Promise<ChatMessage | null> {
-    const m = await tx.orm.select().from(messages).where(eq(messages.id, id)).get();
+    const m = await tx.select().from(messages).where(eq(messages.id, id)).get();
 
     if (!m) return null;
 
     const sectionTitle =
       m.active_version_id === null
         ? undefined
-        : await tx.orm
+        : await tx
             .select()
             .from(message_section_titles)
             .where(eq(message_section_titles.version_id, m.active_version_id))
@@ -462,7 +453,7 @@ export class NotesRepository {
       description: m.description,
       createdAt: m.created_at,
       versions: (
-        await tx.orm
+        await tx
           .select()
           .from(message_versions)
           .where(eq(message_versions.message_id, id))
@@ -482,7 +473,7 @@ export class NotesRepository {
         createdAt: v.created_at
       })),
       parts: (
-        await tx.orm
+        await tx
           .select()
           .from(message_parts)
           .where(
@@ -509,7 +500,7 @@ export class NotesRepository {
   private async question(tx: Transaction, m: typeof messages.$inferSelect) {
     if (!m.question_kind || !m.question_origin || !m.question_version_id) return undefined;
 
-    const answer = await tx.orm
+    const answer = await tx
       .select({
         answerMessageId: note_question_answers.answer_message_id,
         answerVersionId: note_question_answers.answer_version_id,
@@ -535,7 +526,7 @@ export class NotesRepository {
 
   async citations(tx: Transaction, versionId: VersionId): Promise<MessageCitation[]> {
     return (
-      await tx.orm
+      await tx
         .select()
         .from(citations)
         .where(eq(citations.version_id, versionId))
@@ -550,7 +541,7 @@ export class NotesRepository {
     input: { noteId: NoteId; threadRoot?: PartId; limit: number; before?: MessageId }
   ): Promise<MessageId[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: messages.id })
         .from(messages)
         .where(
@@ -573,7 +564,7 @@ export class NotesRepository {
 
   /** A thread root is a visible attachment of a top-level message in the same note. */
   async isThreadRoot(tx: Transaction, noteId: NoteId, threadRoot: PartId): Promise<boolean> {
-    const root = await tx.orm
+    const root = await tx
       .select({
         noteId: messages.note_id,
         threadRoot: messages.thread_root,
@@ -601,7 +592,7 @@ export class NotesRepository {
   ): Promise<MessageId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: messages.id })
           .from(messages)
           .where(and(eq(messages.note_id, noteId), eq(messages.capture_key, captureKey)))
@@ -611,7 +602,7 @@ export class NotesRepository {
   }
 
   async attachment(tx: Transaction, id: SourceId) {
-    return tx.orm
+    return tx
       .select({ id: sources.id, name: sources.name, kind: sources.kind })
       .from(sources)
       .where(eq(sources.id, id))
@@ -619,18 +610,18 @@ export class NotesRepository {
   }
 
   async insertMessage(tx: Transaction, values: typeof messages.$inferInsert): Promise<MessageId> {
-    return (await tx.orm.insert(messages).values(values).returning({ id: messages.id }).get()).id;
+    return (await tx.insert(messages).values(values).returning({ id: messages.id }).get()).id;
   }
 
   /** Inserts a version and makes it the message's active version. */
   async insertSelectedVersion(tx: Transaction, values: VersionInsert): Promise<VersionId> {
-    const version = await tx.orm
+    const version = await tx
       .insert(message_versions)
       .values(values)
       .returning({ id: message_versions.id })
       .get();
 
-    await tx.orm
+    await tx
       .update(messages)
       .set({ active_version_id: version.id })
       .where(eq(messages.id, values.message_id))
@@ -641,11 +632,7 @@ export class NotesRepository {
 
   async insertVersion(tx: Transaction, values: VersionInsert): Promise<VersionId> {
     return (
-      await tx.orm
-        .insert(message_versions)
-        .values(values)
-        .returning({ id: message_versions.id })
-        .get()
+      await tx.insert(message_versions).values(values).returning({ id: message_versions.id }).get()
     ).id;
   }
 
@@ -657,7 +644,7 @@ export class NotesRepository {
       source: { id: SourceId; name: string; kind: typeof sources.$inferSelect.kind };
     }
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(message_parts)
       .values({
         message_id: values.messageId,
@@ -676,7 +663,7 @@ export class NotesRepository {
     kept: readonly MessageCitation[]
   ): Promise<void> {
     for (const [index, value] of kept.entries())
-      await tx.orm
+      await tx
         .insert(citations)
         .values({
           version_id: versionId,
@@ -700,24 +687,24 @@ export class NotesRepository {
     id: MessageId,
     values: Partial<typeof messages.$inferInsert>
   ): Promise<void> {
-    await tx.orm.update(messages).set(values).where(eq(messages.id, id)).run();
+    await tx.update(messages).set(values).where(eq(messages.id, id)).run();
   }
 
   async deleteVersion(tx: Transaction, messageId: MessageId, versionId: VersionId): Promise<void> {
-    await tx.orm
+    await tx
       .delete(message_versions)
       .where(and(eq(message_versions.id, versionId), eq(message_versions.message_id, messageId)))
       .run();
   }
 
   async deleteMessage(tx: Transaction, id: MessageId): Promise<void> {
-    await tx.orm.delete(messages).where(eq(messages.id, id)).run();
+    await tx.delete(messages).where(eq(messages.id, id)).run();
   }
 
   async latestVersionNumber(tx: Transaction, messageId: MessageId): Promise<bigint> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ number: message_versions.number })
           .from(message_versions)
           .where(eq(message_versions.message_id, messageId))
@@ -751,7 +738,7 @@ export class NotesRepository {
 
   async archivedItems(tx: Transaction, noteId: NoteId): Promise<ArchivedNoteItem[]> {
     const archivedMessages = (
-      await tx.orm
+      await tx
         .select({ message: messages, text: message_versions.text })
         .from(messages)
         .leftJoin(message_versions, eq(message_versions.id, messages.active_version_id))
@@ -764,7 +751,7 @@ export class NotesRepository {
       archivedAt: message.archived_at!
     }));
     const archivedPages = (
-      await tx.orm
+      await tx
         .select({ link: note_pages, name: pages.title })
         .from(note_pages)
         .innerJoin(pages, eq(pages.id, note_pages.page_id))
@@ -783,7 +770,7 @@ export class NotesRepository {
       archivedAt: link.archived_at!
     }));
     const archivedSources = (
-      await tx.orm
+      await tx
         .select({ link: note_sources, name: sources.name })
         .from(note_sources)
         .innerJoin(sources, eq(sources.id, note_sources.source_id))
@@ -809,7 +796,7 @@ export class NotesRepository {
   ): Promise<boolean> {
     return (
       (
-        await tx.orm
+        await tx
           .update(messages)
           .set({ archived_at: archivedAt })
           .where(and(eq(messages.id, id), eq(messages.note_id, noteId)))
@@ -820,7 +807,7 @@ export class NotesRepository {
 
   /** Archiving changes what the note's context and selection may refer to. */
   async bumpArchiveRevisions(tx: Transaction, noteId: NoteId, timestamp: bigint): Promise<void> {
-    await tx.orm
+    await tx
       .update(notes)
       .set({
         context_revision: sql`${notes.context_revision} + 1`,
@@ -832,7 +819,7 @@ export class NotesRepository {
   }
 
   async selection(tx: Transaction, noteId: NoteId): Promise<NoteSelection | null> {
-    const row = await tx.orm
+    const row = await tx
       .select({ revision: notes.selection_revision, selection: notes.selection })
       .from(notes)
       .where(eq(notes.id, noteId))
@@ -847,7 +834,7 @@ export class NotesRepository {
   }
 
   async updateSelection(tx: Transaction, noteId: NoteId, value: NoteSelection): Promise<void> {
-    await tx.orm
+    await tx
       .update(notes)
       .set({ selection_revision: value.revision, selection: stringify(value.targets) })
       .where(eq(notes.id, noteId))
@@ -855,7 +842,7 @@ export class NotesRepository {
   }
 
   async deletion(tx: Transaction, noteId: NoteId): Promise<NoteDeletion | null> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(note_deletions)
       .where(eq(note_deletions.note_id, noteId))
@@ -879,7 +866,7 @@ export class NotesRepository {
     operationId: string,
     timestamp: bigint
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(note_deletions)
       .values({
         note_id: noteId,
@@ -895,7 +882,7 @@ export class NotesRepository {
     noteId: NoteId,
     values: Partial<typeof note_deletions.$inferInsert>
   ): Promise<void> {
-    await tx.orm.update(note_deletions).set(values).where(eq(note_deletions.note_id, noteId)).run();
+    await tx.update(note_deletions).set(values).where(eq(note_deletions.note_id, noteId)).run();
   }
 
   /** Captured run contexts and workflow correlations that belong to the note. */
@@ -904,7 +891,7 @@ export class NotesRepository {
     noteId: NoteId
   ): Promise<{ contextIds: string[]; correlations: string[] }> {
     const contextId = sql`${note_run_contexts}.${sql.identifier(note_run_contexts.request_id.name)}`;
-    const contexts = await tx.orm
+    const contexts = await tx
       .select({
         id: note_run_contexts.request_id,
         retained: sql`EXISTS (
@@ -939,7 +926,7 @@ export class NotesRepository {
     const contextIds = contexts.map(({ id }) => id);
 
     const events = (
-      await tx.orm
+      await tx
         .select({ correlationId: workflowEvents.correlationId })
         .from(workflowEvents)
         .where(sql`json_extract(${workflowEvents.payload}, '$.noteId') = ${String(noteId)}`)
@@ -955,7 +942,7 @@ export class NotesRepository {
     correlations: readonly string[]
   ): Promise<void> {
     for (const id of correlations)
-      await tx.orm
+      await tx
         .insert(note_deletion_correlations)
         .values({ correlation_id: id, note_id: noteId })
         .onConflictDoNothing()
@@ -964,7 +951,7 @@ export class NotesRepository {
 
   async deletionCorrelations(tx: Transaction, noteId: NoteId): Promise<string[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: note_deletion_correlations.correlation_id })
         .from(note_deletion_correlations)
         .where(eq(note_deletion_correlations.note_id, noteId))
@@ -975,10 +962,10 @@ export class NotesRepository {
   /** Records captured intents as retired by deletion and removes their captured context. */
   async retireCaptures(tx: Transaction, contextIds: readonly string[]): Promise<void> {
     for (const id of contextIds) {
-      await tx.orm
+      await tx
         .insert(note_retired_intents)
         .select(
-          tx.orm
+          tx
             .select({
               note_id: note_run_contexts.note_id,
               intent_key: note_run_contexts.intent_key,
@@ -991,11 +978,11 @@ export class NotesRepository {
         .onConflictDoNothing()
         .run();
 
-      await tx.orm.delete(note_run_contexts).where(eq(note_run_contexts.request_id, id)).run();
+      await tx.delete(note_run_contexts).where(eq(note_run_contexts.request_id, id)).run();
     }
   }
 
   async removeNote(tx: Transaction, id: NoteId): Promise<void> {
-    await tx.orm.delete(notes).where(eq(notes.id, id)).run();
+    await tx.delete(notes).where(eq(notes.id, id)).run();
   }
 }

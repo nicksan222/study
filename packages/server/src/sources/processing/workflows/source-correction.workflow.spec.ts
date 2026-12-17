@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { WorkflowClient } from '@nestjs/workflows';
+import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, workflowEvents } from '#core/database/index';
+import { workflowEvents } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 
@@ -39,7 +40,7 @@ test('rejects stale corrections and preserves the original extraction when corre
   const source = await sources.create({ name: 'cells.txt', bytes, projectId: null });
   const requested = await database.read(
     async (tx) =>
-      (await tx.orm
+      (await tx
         .select()
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'SourceProcessingRequested'))
@@ -65,7 +66,7 @@ test('rejects stale corrections and preserves the original extraction when corre
 
   const correction = await database.read(
     async (tx) =>
-      (await tx.orm
+      (await tx
         .select()
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'SourceCorrectionRequested'))

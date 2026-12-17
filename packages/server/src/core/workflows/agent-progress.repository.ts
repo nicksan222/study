@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -13,15 +14,7 @@ import type {
 } from '../../workflows/dto/agent-progress.dto.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { executionEventCorrelationId } from '../database/execution-event-sql.ts';
-import {
-  aiUsage,
-  desc,
-  eq,
-  inArray,
-  sql,
-  workflow_agent_runs,
-  workflow_instances
-} from '../database/index.ts';
+import { aiUsage, workflow_agent_runs, workflow_instances } from '../database/index.ts';
 import type {
   AgentRunRecord,
   AgentRunRow,
@@ -135,11 +128,8 @@ export class AgentProgressRepository {
     value: AgentObservation,
     at: bigint
   ): Promise<void> {
-    await tx.orm
-      .delete(workflow_agent_runs)
-      .where(eq(workflow_agent_runs.run_id, value.runId))
-      .run();
-    await tx.orm
+    await tx.delete(workflow_agent_runs).where(eq(workflow_agent_runs.run_id, value.runId)).run();
+    await tx
       .insert(workflow_agent_runs)
       .values({
         run_id: value.runId,
@@ -158,11 +148,7 @@ export class AgentProgressRepository {
   }
 
   async find(tx: Transaction, runId: string): Promise<AgentRunRow | undefined> {
-    return tx.orm
-      .select()
-      .from(workflow_agent_runs)
-      .where(eq(workflow_agent_runs.run_id, runId))
-      .get();
+    return tx.select().from(workflow_agent_runs).where(eq(workflow_agent_runs.run_id, runId)).get();
   }
 
   async update(
@@ -172,7 +158,7 @@ export class AgentProgressRepository {
     phase: AgentRunRow['phase'] | undefined,
     at: bigint
   ): Promise<void> {
-    await tx.orm
+    await tx
       .update(workflow_agent_runs)
       .set({ ...changes(row, event, at), ...(phase ? { phase } : {}) })
       .where(eq(workflow_agent_runs.run_id, row.run_id))
@@ -181,14 +167,14 @@ export class AgentProgressRepository {
 
   /** Cancels every running run and its running tool calls, keeping their output. */
   async interruptRunning(tx: Transaction, at: bigint): Promise<void> {
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(workflow_agent_runs)
       .where(eq(workflow_agent_runs.status, 'running'))
       .all();
 
     for (const row of rows)
-      await tx.orm
+      await tx
         .update(workflow_agent_runs)
         .set({
           ...changes(row, { type: 'failed', kind: 'cancelled' }, at),
@@ -200,7 +186,7 @@ export class AgentProgressRepository {
 
   /** The newest runs of one workflow run, or of every run started for a correlation, oldest first. */
   async read(tx: Transaction, input: AgentProgressInput): Promise<AgentRunRecord[]> {
-    const rows = await tx.orm
+    const rows = await tx
       .select({ run: workflow_agent_runs, instance: workflow_instances })
       .from(workflow_agent_runs)
       .innerJoin(workflow_instances, eq(workflow_agent_runs.instance_id, workflow_instances.id))
@@ -235,7 +221,7 @@ export class AgentProgressRepository {
   private async usage(tx: Transaction, runIds: readonly string[]) {
     if (!runIds.length) return [];
 
-    return tx.orm
+    return tx
       .select({
         runId: aiUsage.runId,
         input: sql<number>`sum(${aiUsage.input})`.mapWith(Number),

@@ -1,11 +1,11 @@
 /** @file Reads bounded retained dependency links and citation evidence for version exports. */
 
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq, gt } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { and, asc, eq, gt } from '#core/database/index';
 
 import type { MaterialVersionId } from '../../api/ids.ts';
 import { materialCitationSchema } from '../entities/material-citation.entity.ts';
@@ -32,7 +32,7 @@ export class MaterialExportRepository {
     let cursor: bigint | undefined;
 
     for (;;) {
-      const row = await tx.orm
+      const row = await tx
         .select()
         .from(s.material_evidence_citations)
         .where(

@@ -35,7 +35,7 @@ test('material counts and cursors use project and archive scope', async () => {
     const reads = module.get(MaterialListRepository);
     const writes = module.get(MaterialWritesRepository);
     const ids = await database.transaction(['projects', 'materials'], async (tx) => {
-      const { id: projectId } = (await tx.orm
+      const { id: projectId } = (await tx
         .insert(projects)
         .values({ name: 'Cell biology', created_at: 0n, updated_at: 0n })
         .returning()

@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { defaultQuizSettings, materialGenerationPayloadSchema } from '@study/server/api';
 import type { QuizSettings } from '@study/server/api';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 import { contentInputColumns } from '#core/database/exact-content-input';
-import { and, desc, eq, inArray, sql } from '#core/database/index';
 import * as s from '#core/database/index';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
@@ -61,7 +61,7 @@ export class PracticeRepository {
   // Practice
 
   private async slot(tx: Transaction, slotId: string) {
-    return tx.orm
+    return tx
       .select()
       .from(s.learning_practice_slots)
       .where(eq(s.learning_practice_slots.id, slotId))
@@ -69,7 +69,7 @@ export class PracticeRepository {
   }
 
   async control(tx: Transaction, projectId: ProjectId) {
-    return tx.orm
+    return tx
       .select()
       .from(s.learning_practice_controls)
       .where(eq(s.learning_practice_controls.project_id, projectId))
@@ -93,7 +93,7 @@ export class PracticeRepository {
   }
 
   private executionStatus(tx: Transaction) {
-    return tx.orm
+    return tx
       .select({ status: s.workflow_instances.status })
       .from(s.workflowReceipts)
       .innerJoin(s.workflow_instances, eq(s.workflow_instances.id, s.workflowReceipts.executionId));
@@ -122,7 +122,7 @@ export class PracticeRepository {
     if (execution) return terminalFailure(execution.status);
 
     // A committed generation event is durable work even before it is delivered.
-    const queued = await tx.orm
+    const queued = await tx
       .select({ id: s.workflowEvents.eventId })
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, eventId))
@@ -149,7 +149,7 @@ export class PracticeRepository {
   async practice(tx: Transaction, projectId: ProjectId): Promise<Practice> {
     const current = await this.control(tx, projectId);
     const rows = current
-      ? await tx.orm
+      ? await tx
           .select()
           .from(s.learning_practice_slots)
           .where(
@@ -200,7 +200,7 @@ export class PracticeRepository {
   ): Promise<string> {
     const id = crypto.randomUUID();
 
-    await tx.orm
+    await tx
       .insert(s.learning_practice_slots)
       .values({
         id,
@@ -214,7 +214,7 @@ export class PracticeRepository {
       .run();
 
     for (const [position, input] of inputs.entries())
-      await tx.orm
+      await tx
         .insert(s.learning_practice_inputs)
         .values({ slot_id: id, position: BigInt(position), ...contentInputColumns(input) })
         .run();
@@ -239,7 +239,7 @@ export class PracticeRepository {
 
     const epoch = crypto.randomUUID();
 
-    await tx.orm
+    await tx
       .insert(s.learning_practice_controls)
       .values({ project_id: projectId, epoch, enabled: true })
       .onConflictDoUpdate({
@@ -261,7 +261,7 @@ export class PracticeRepository {
       eq(s.learning_practice_slots.epoch, epoch)
     );
 
-    await tx.orm
+    await tx
       .update(s.learning_practice_controls)
       .set({ enabled: false })
       .where(
@@ -271,17 +271,17 @@ export class PracticeRepository {
         )
       )
       .run();
-    await tx.orm
+    await tx
       .update(s.learning_practice_slots)
       .set({ status: 'cancelled' })
       .where(and(session, inArray(s.learning_practice_slots.status, ['pending', 'ready'])))
       .run();
-    await tx.orm
+    await tx
       .delete(s.learning_practice_inputs)
       .where(
         inArray(
           s.learning_practice_inputs.slot_id,
-          tx.orm
+          tx
             .select({ id: s.learning_practice_slots.id })
             .from(s.learning_practice_slots)
             .where(and(session, eq(s.learning_practice_slots.status, 'cancelled')))
@@ -292,18 +292,18 @@ export class PracticeRepository {
 
   /** Marks a slot answered and reserves the next one with the same inputs. */
   private async refill(tx: Transaction, row: SlotRow): Promise<string> {
-    await tx.orm
+    await tx
       .update(s.learning_practice_slots)
       .set({ status: 'answered' })
       .where(eq(s.learning_practice_slots.id, row.id))
       .run();
-    await tx.orm
+    await tx
       .delete(s.learning_practice_inputs)
       .where(eq(s.learning_practice_inputs.slot_id, row.id))
       .run();
 
     const last = learningRow.of(
-      await tx.orm
+      await tx
         .select()
         .from(s.learning_practice_slots)
         .where(
@@ -379,7 +379,7 @@ export class PracticeRepository {
     if (!row || !(await this.pendingInSession(tx, row)))
       return invalid('practice slot is inactive');
 
-    const scope = await tx.orm
+    const scope = await tx
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, row.epoch))
@@ -397,14 +397,14 @@ export class PracticeRepository {
     }
 
     if (!row.failure_kind)
-      await tx.orm
+      await tx
         .update(s.learning_practice_slots)
         .set({ failure_kind: failure })
         .where(eq(s.learning_practice_slots.id, row.id))
         .run();
 
     const updated = learningRow.of(
-      await tx.orm
+      await tx
         .update(s.learning_practice_slots)
         .set({ generation_attempt: row.generation_attempt + 1n, failure_kind: null })
         .where(eq(s.learning_practice_slots.id, row.id))
@@ -434,7 +434,7 @@ export class PracticeRepository {
 
     if (!current?.enabled || current.epoch !== row.epoch) return false;
 
-    await tx.orm
+    await tx
       .update(s.learning_practice_slots)
       .set({ failure_kind: input.errorKind })
       .where(eq(s.learning_practice_slots.id, row.id))
@@ -444,7 +444,7 @@ export class PracticeRepository {
   }
 
   private async assertPublicationIntent(tx: Transaction, row: SlotRow) {
-    const request = await tx.orm
+    const request = await tx
       .select()
       .from(s.material_generation_requests)
       .where(eq(s.material_generation_requests.id, row.id))
@@ -489,7 +489,7 @@ export class PracticeRepository {
 
     if (!(await this.activeSlot(tx, slotId))) return null;
 
-    const version = await tx.orm
+    const version = await tx
       .select()
       .from(s.material_versions)
       .where(
@@ -497,7 +497,7 @@ export class PracticeRepository {
           eq(s.material_versions.id, versionId),
           inArray(
             s.material_versions.material_id,
-            tx.orm
+            tx
               .select({ id: s.project_materials.material_id })
               .from(s.project_materials)
               .where(eq(s.project_materials.project_id, row.project_id))
@@ -511,7 +511,7 @@ export class PracticeRepository {
 
     await this.assertPublicationIntent(tx, row);
 
-    const questions = await tx.orm
+    const questions = await tx
       .select()
       .from(s.material_quiz_questions)
       .where(eq(s.material_quiz_questions.version_id, versionId))
@@ -525,7 +525,7 @@ export class PracticeRepository {
       configuration: { ...defaultQuizSettings, feedbackTiming }
     });
 
-    await tx.orm
+    await tx
       .update(s.learning_practice_slots)
       .set({ status: 'ready', version_id: versionId, attempt_id: attempt.id })
       .where(eq(s.learning_practice_slots.id, slotId))
@@ -536,7 +536,7 @@ export class PracticeRepository {
 
   /** Decodes every slot's captured inputs. */
   async validateSlots(tx: Transaction): Promise<void> {
-    for (const row of await tx.orm.select().from(s.learning_practice_slots).all())
+    for (const row of await tx.select().from(s.learning_practice_slots).all())
       parseStored(storedInputsSchema, row.inputs);
   }
 }

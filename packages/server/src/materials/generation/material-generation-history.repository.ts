@@ -1,10 +1,11 @@
 /** @file Reads a bounded comparison history from published study materials. */
 
 import { Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, exists, inArray, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
-import { alias, and, asc, desc, eq, exists, inArray, or, sql } from '#core/database/index';
 import * as s from '#core/database/index';
 
 import { materialNoveltyItems } from '../decoders/generation-novelty.decoder.ts';
@@ -21,7 +22,7 @@ const selectedContext = alias(s.note_run_contexts, 'selected');
 const publishedVersion = alias(s.material_versions, 'published_version');
 
 function latestPublishedVersion(tx: Transaction) {
-  return tx.orm
+  return tx
     .select({ id: publishedVersion.id })
     .from(publishedVersion)
     .where(
@@ -62,7 +63,7 @@ export class MaterialGenerationHistoryRepository {
           return eq(evidence.page_version_id, input.versionId);
         case 'note':
           return exists(
-            tx.orm
+            tx
               .select({ id: retainedContext.request_id })
               .from(retainedContext)
               .innerJoin(selectedContext, eq(selectedContext.note_id, retainedContext.note_id))
@@ -75,14 +76,14 @@ export class MaterialGenerationHistoryRepository {
           );
       }
     });
-    const overlappingVersions = tx.orm
+    const overlappingVersions = tx
       .select({ id: evidence.version_id })
       .from(evidence)
       .where(or(...overlap));
     const selectedVersions = snapshot
       ? inArray(s.material_versions.id, snapshot.versions)
       : eq(s.material_versions.id, latestPublishedVersion(tx));
-    const versions = await tx.orm
+    const versions = await tx
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .innerJoin(
@@ -111,7 +112,7 @@ export class MaterialGenerationHistoryRepository {
       const entries =
         request.kind === 'flashcards'
           ? (
-              await tx.orm
+              await tx
                 .select({
                   prompt: sql<string>`substr(${s.material_flashcard_entries.front}, 1, 4001)`
                 })
@@ -128,7 +129,7 @@ export class MaterialGenerationHistoryRepository {
               })[0]!.key
             }))
           : await Array.fromAsync(
-              await tx.orm
+              await tx
                 .select({
                   id: s.material_quiz_questions.id,
                   kind: s.material_quiz_questions.kind,
@@ -151,7 +152,7 @@ export class MaterialGenerationHistoryRepository {
 
                 const items =
                   question.kind === 'ordering'
-                    ? await tx.orm
+                    ? await tx
                         .select({
                           text: sql<string>`substr(${s.material_quiz_ordering_items.text}, 1, 2001)`
                         })

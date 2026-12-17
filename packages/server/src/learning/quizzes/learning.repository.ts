@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { isTextQuestionKind } from '@study/server/api';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, asc, desc, eq, inArray, lt, sql } from '#core/database/index';
 import * as s from '#core/database/index';
 import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
 import { OutboxService } from '#core/outbox/outbox.service';
@@ -191,7 +191,7 @@ export class LearningRepository {
   // Quiz definitions and attempt snapshots
 
   async published(tx: Transaction, versionId: MaterialVersionId, kind: 'quiz' | 'flashcards') {
-    const version = await tx.orm
+    const version = await tx
       .select()
       .from(s.material_versions)
       .where(
@@ -209,7 +209,7 @@ export class LearningRepository {
   }
 
   private async attemptRow(tx: Transaction, attemptId: QuizAttemptId, writable = false) {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(s.material_quiz_attempts)
       .where(eq(s.material_quiz_attempts.id, attemptId))
@@ -223,7 +223,7 @@ export class LearningRepository {
   }
 
   private async questions(tx: Transaction, versionId: MaterialVersionId) {
-    return tx.orm
+    return tx
       .select()
       .from(s.material_quiz_questions)
       .where(eq(s.material_quiz_questions.version_id, versionId))
@@ -237,7 +237,7 @@ export class LearningRepository {
     attemptId: QuizAttemptId
   ): Promise<SnapshotQuestion[]> {
     const attempt = await this.attemptRow(tx, attemptId);
-    const selected = await tx.orm
+    const selected = await tx
       .select({
         question: s.material_quiz_questions,
         position: s.material_quiz_attempt_questions.position,
@@ -265,7 +265,7 @@ export class LearningRepository {
   }
 
   private async choices(tx: Transaction, questionId: QuizQuestionId) {
-    return tx.orm
+    return tx
       .select()
       .from(s.material_quiz_choices)
       .where(eq(s.material_quiz_choices.question_id, questionId))
@@ -300,7 +300,7 @@ export class LearningRepository {
 
   /** The private canonical sequence, for validation and completed results. */
   private async orderingItems(tx: Transaction, questionId: QuizQuestionId) {
-    return tx.orm
+    return tx
       .select()
       .from(s.material_quiz_ordering_items)
       .where(eq(s.material_quiz_ordering_items.question_id, questionId))
@@ -334,7 +334,7 @@ export class LearningRepository {
     attemptId: QuizAttemptId
   ) {
     const items = await this.orderingItems(tx, question.id);
-    const presentation = await tx.orm
+    const presentation = await tx
       .select()
       .from(s.material_quiz_attempt_ordering_items)
       .where(
@@ -368,7 +368,7 @@ export class LearningRepository {
     const all = await quizVersionChoices(tx, versionId);
     const positions = new Map(
       (
-        await tx.orm
+        await tx
           .select()
           .from(s.material_quiz_attempt_choices)
           .where(eq(s.material_quiz_attempt_choices.attempt_id, attemptId))
@@ -395,12 +395,12 @@ export class LearningRepository {
   async attemptView(tx: Transaction, attemptId: QuizAttemptId): Promise<QuizAttempt> {
     const attempt = await this.attemptRow(tx, attemptId);
     const version = await this.published(tx, attempt.version_id, 'quiz');
-    const responses = await tx.orm
+    const responses = await tx
       .select()
       .from(s.material_quiz_responses)
       .where(eq(s.material_quiz_responses.attempt_id, attemptId))
       .all();
-    const selections = await tx.orm
+    const selections = await tx
       .select()
       .from(s.material_quiz_selections)
       .where(eq(s.material_quiz_selections.attempt_id, attemptId))
@@ -450,7 +450,7 @@ export class LearningRepository {
         }))
       };
     });
-    const practice = await tx.orm
+    const practice = await tx
       .select({ id: s.learning_practice_slots.id })
       .from(s.learning_practice_slots)
       .where(eq(s.learning_practice_slots.attempt_id, attempt.id))
@@ -561,7 +561,7 @@ export class LearningRepository {
     if (!selected.length) invalid('empty quiz selection');
 
     const row = learningRow.of(
-      await tx.orm
+      await tx
         .insert(s.material_quiz_attempts)
         .values({
           version_id: input.versionId,
@@ -573,7 +573,7 @@ export class LearningRepository {
         .get()
     );
 
-    await tx.orm
+    await tx
       .insert(s.material_quiz_attempt_questions)
       .values(
         selected.map((question, position) => ({
@@ -591,13 +591,13 @@ export class LearningRepository {
 
     for (const question of selected) {
       if (question.kind === 'ordering') {
-        const items = await tx.orm
+        const items = await tx
           .select()
           .from(s.material_quiz_ordering_items)
           .where(eq(s.material_quiz_ordering_items.question_id, question.id))
           .all();
 
-        await tx.orm
+        await tx
           .insert(s.material_quiz_attempt_ordering_items)
           .values(
             shuffled(items).map((item, position) => ({
@@ -614,7 +614,7 @@ export class LearningRepository {
       const ordered = configuration?.shuffleChoices ? shuffled(options) : options;
 
       if (ordered.length)
-        await tx.orm
+        await tx
           .insert(s.material_quiz_attempt_choices)
           .values(
             ordered.map((choice, position) => ({
@@ -663,7 +663,7 @@ export class LearningRepository {
     input: AnswerQuestionInput,
     practiceSlotId?: string
   ): Promise<QuizAttemptInProgress> {
-    const practice = await tx.orm
+    const practice = await tx
       .select({ id: s.learning_practice_slots.id, status: s.learning_practice_slots.status })
       .from(s.learning_practice_slots)
       .where(eq(s.learning_practice_slots.attempt_id, input.attemptId))
@@ -681,7 +681,7 @@ export class LearningRepository {
 
     if (input.answer.type !== expectedAnswerKind(q.kind)) invalid('wrong answer kind');
 
-    await tx.orm
+    await tx
       .delete(s.material_quiz_selections)
       .where(
         and(
@@ -700,7 +700,7 @@ export class LearningRepository {
       feedback: null
     };
 
-    await tx.orm
+    await tx
       .insert(s.material_quiz_responses)
       .values(values)
       .onConflictDoUpdate({
@@ -710,7 +710,7 @@ export class LearningRepository {
       .run();
 
     if (input.answer.type === 'choice')
-      await tx.orm
+      await tx
         .insert(s.material_quiz_selections)
         .values(
           input.answer.choiceIds.map((choice_id) => ({
@@ -734,11 +734,11 @@ export class LearningRepository {
       eq(s.material_quiz_responses.attempt_id, attemptId),
       eq(s.material_quiz_responses.question_id, q.id)
     );
-    const response = await tx.orm.select().from(s.material_quiz_responses).where(where).get();
+    const response = await tx.select().from(s.material_quiz_responses).where(where).get();
 
     if (!response) return;
 
-    const selected = await tx.orm
+    const selected = await tx
       .select()
       .from(s.material_quiz_selections)
       .where(
@@ -749,7 +749,7 @@ export class LearningRepository {
       )
       .all();
     const settle = async (score: number) =>
-      tx.orm.update(s.material_quiz_responses).set({ score, feedback: null }).where(where).run();
+      tx.update(s.material_quiz_responses).set({ score, feedback: null }).where(where).run();
 
     if (q.kind === 'ordering') {
       const answer = orderingAnswerJsonSchema.parse(response.answer);
@@ -779,7 +779,7 @@ export class LearningRepository {
     for (const q of await this.attemptQuestions(tx, attempt.id))
       await this.settleResponse(tx, q, attempt.id);
 
-    await tx.orm
+    await tx
       .update(s.material_quiz_attempts)
       .set({ status: 'completed', finished_at: this.clock.unixSeconds() })
       .where(eq(s.material_quiz_attempts.id, attempt.id))
@@ -794,7 +794,7 @@ export class LearningRepository {
 
   async attempts(tx: Transaction, input: AttemptsInput): Promise<AttemptsPage> {
     const rows = (
-      await tx.orm
+      await tx
         .select({
           attempt: s.material_quiz_attempts,
           materialId: s.material_versions.material_id
@@ -836,7 +836,7 @@ export class LearningRepository {
     attemptId: QuizAttemptId,
     questionId: QuizQuestionId
   ): Promise<QuizAnswerSubmitted | null> {
-    const latest = await tx.orm
+    const latest = await tx
       .select({ payload: s.workflowEvents.payload })
       .from(s.workflowEvents)
       .where(
@@ -865,7 +865,7 @@ export class LearningRepository {
       eq(s.material_quiz_responses.attempt_id, event.attemptId)
     );
 
-    return tx.orm
+    return tx
       .select({
         question: s.material_quiz_questions,
         response: s.material_quiz_responses,
@@ -941,14 +941,14 @@ export class LearningRepository {
       eq(s.material_quiz_responses.attempt_id, attempt.id),
       eq(s.material_quiz_responses.question_id, input.questionId)
     );
-    const response = await tx.orm.select().from(s.material_quiz_responses).where(where).get();
+    const response = await tx.select().from(s.material_quiz_responses).where(where).get();
 
     if (response && response.score !== null) return this.attemptView(tx, attempt.id);
 
     if (!response || !isTextQuestionKind(response.question_kind) || !response.answer?.trim())
       invalid('open response required');
 
-    await tx.orm
+    await tx
       .update(s.material_quiz_responses)
       .set({ score: input.score, feedback: input.feedback })
       .where(where)
@@ -960,12 +960,12 @@ export class LearningRepository {
   async projectMaterialScope(tx: Transaction, projectId?: ProjectId) {
     if (projectId === undefined) return undefined;
 
-    if (!(await tx.orm.select().from(s.projects).where(eq(s.projects.id, projectId)).get()))
+    if (!(await tx.select().from(s.projects).where(eq(s.projects.id, projectId)).get()))
       throw featureErrors.notFound('Collection scope is unavailable');
 
     return inArray(
       s.material_versions.material_id,
-      tx.orm
+      tx
         .select({ id: s.project_materials.material_id })
         .from(s.project_materials)
         .where(eq(s.project_materials.project_id, projectId))
@@ -975,18 +975,18 @@ export class LearningRepository {
   // Material retirement
 
   private async history(tx: Transaction, versions: readonly MaterialVersionId[]) {
-    const attempts = await tx.orm
+    const attempts = await tx
       .select({ id: s.material_quiz_attempts.id, versionId: s.material_quiz_attempts.version_id })
       .from(s.material_quiz_attempts)
       .where(inArray(s.material_quiz_attempts.version_id, [...versions]))
       .all();
-    const slots = await tx.orm
+    const slots = await tx
       .select()
       .from(s.learning_practice_slots)
       .where(inArray(s.learning_practice_slots.version_id, [...versions]))
       .all();
     const events = attempts.length
-      ? await tx.orm
+      ? await tx
           .select({
             eventId: s.workflowEvents.eventId,
             correlationId: s.workflowEvents.correlationId
@@ -1027,11 +1027,11 @@ export class LearningRepository {
     const { slots, requestIds } = await this.history(tx, versions);
 
     for (const slot of slots) {
-      await tx.orm
+      await tx
         .delete(s.learning_practice_inputs)
         .where(eq(s.learning_practice_inputs.slot_id, slot.id))
         .run();
-      await tx.orm
+      await tx
         .update(s.learning_practice_slots)
         .set({ status: 'cancelled', version_id: null, attempt_id: null })
         .where(eq(s.learning_practice_slots.id, slot.id))
@@ -1043,11 +1043,11 @@ export class LearningRepository {
 
   /** Deletes the attempts and reviews recorded against these versions. */
   async scrubVersions(tx: Transaction, versions: readonly MaterialVersionId[]): Promise<void> {
-    await tx.orm
+    await tx
       .delete(s.material_quiz_attempts)
       .where(inArray(s.material_quiz_attempts.version_id, [...versions]))
       .run();
-    await tx.orm
+    await tx
       .delete(s.material_card_reviews)
       .where(inArray(s.material_card_reviews.version_id, [...versions]))
       .run();
@@ -1058,7 +1058,7 @@ export class LearningRepository {
     materialIds: readonly MaterialId[]
   ): Promise<MaterialVersionId[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: s.material_versions.id })
         .from(s.material_versions)
         .where(inArray(s.material_versions.material_id, [...materialIds]))
@@ -1068,12 +1068,12 @@ export class LearningRepository {
 
   /** Deletes the schedules of the cards these materials own. */
   async deleteSchedules(tx: Transaction, materialIds: readonly MaterialId[]): Promise<void> {
-    await tx.orm
+    await tx
       .delete(s.material_card_schedules)
       .where(
         inArray(
           s.material_card_schedules.card_id,
-          tx.orm
+          tx
             .select({ id: s.material_card_identities.id })
             .from(s.material_card_identities)
             .where(inArray(s.material_card_identities.material_id, [...materialIds]))

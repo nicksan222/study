@@ -1,24 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
   assistant_chat_starts,
   assistant_memory,
   assistant_tool_receipts,
-  desc,
-  eq,
-  gt,
-  isNull,
-  lt,
-  lte,
   message_versions,
   messages,
-  notes,
-  sql
+  notes
 } from '#core/database/index';
-import type { SQL } from '#core/database/index';
 
 import type { MessageId, NoteId } from '../../api/ids.ts';
 import type { JsonValue } from '../../api/json.ts';
@@ -46,7 +38,7 @@ export class NoteAssistantRepository {
   async latestChat(tx: Transaction): Promise<NoteId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: notes.id })
           .from(notes)
           .where(and(eq(notes.mode, NoteMode.Assistant), isNull(notes.assistant_for_note_id)))
@@ -57,17 +49,13 @@ export class NoteAssistantRepository {
   }
 
   async bindScope(tx: Transaction, chat: NoteId, scope: NoteId): Promise<void> {
-    await tx.orm
-      .update(notes)
-      .set({ assistant_for_note_id: scope })
-      .where(eq(notes.id, chat))
-      .run();
+    await tx.update(notes).set({ assistant_for_note_id: scope }).where(eq(notes.id, chat)).run();
   }
 
   async chatStart(tx: Transaction, key: string): Promise<NoteId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: assistant_chat_starts.note_id })
           .from(assistant_chat_starts)
           .where(eq(assistant_chat_starts.key, key))
@@ -77,12 +65,12 @@ export class NoteAssistantRepository {
   }
 
   async retainChatStart(tx: Transaction, key: string, noteId: NoteId): Promise<void> {
-    await tx.orm.insert(assistant_chat_starts).values({ key, note_id: noteId }).run();
+    await tx.insert(assistant_chat_starts).values({ key, note_id: noteId }).run();
   }
 
   async chats(tx: Transaction, { limit, before }: AssistantChatsInput): Promise<NoteId[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: notes.id })
         .from(notes)
         .where(
@@ -102,7 +90,7 @@ export class NoteAssistantRepository {
   async latestAnswer(tx: Transaction, noteId: NoteId): Promise<string | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ text: message_versions.text })
           .from(messages)
           .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
@@ -124,7 +112,7 @@ export class NoteAssistantRepository {
   async latestMessage(tx: Transaction, noteId: NoteId): Promise<MessageId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: messages.id })
           .from(messages)
           .where(eq(messages.note_id, noteId))
@@ -137,7 +125,7 @@ export class NoteAssistantRepository {
 
   /** Memory matching `where`, and the condition and size of complete turns it does not cover. */
   async unsummarized(tx: Transaction, noteId: NoteId, where?: SQL, through?: SQL) {
-    const stored = await tx.orm
+    const stored = await tx
       .select()
       .from(assistant_memory)
       .where(and(eq(assistant_memory.note_id, noteId), where))
@@ -156,7 +144,7 @@ export class NoteAssistantRepository {
       through,
       memory ? gt(messages.id, memory.throughMessageId) : undefined
     );
-    const count = await tx.orm
+    const count = await tx
       .select({ characters: sql<number>`coalesce(sum(length(${message_versions.text})), 0)` })
       .from(messages)
       .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
@@ -174,7 +162,7 @@ export class NoteAssistantRepository {
       lt(assistant_memory.through_message_id, throughMessageId),
       lte(messages.id, throughMessageId)
     );
-    const rows = await tx.orm
+    const rows = await tx
       .select({ messageId: messages.id, role: messages.role, text: message_versions.text })
       .from(messages)
       .innerJoin(message_versions, eq(messages.active_version_id, message_versions.id))
@@ -200,7 +188,7 @@ export class NoteAssistantRepository {
   }
 
   async saveMemory(tx: Transaction, input: AssistantMemory): Promise<void> {
-    const boundary = await tx.orm
+    const boundary = await tx
       .select({ id: messages.id })
       .from(messages)
       .where(and(eq(messages.id, input.throughMessageId), eq(messages.note_id, input.noteId)))
@@ -215,7 +203,7 @@ export class NoteAssistantRepository {
       updated_at_ms: input.updatedAtMs
     };
 
-    await tx.orm
+    await tx
       .insert(assistant_memory)
       .values(values)
       .onConflictDoUpdate({
@@ -227,7 +215,7 @@ export class NoteAssistantRepository {
   }
 
   async retainIntent(tx: Transaction, input: AssistantToolIntent): Promise<StoredReceipt> {
-    await tx.orm
+    await tx
       .insert(assistant_tool_receipts)
       .values({
         version_id: input.versionId,
@@ -238,7 +226,7 @@ export class NoteAssistantRepository {
       .onConflictDoNothing()
       .run();
 
-    const row = await tx.orm.select().from(assistant_tool_receipts).where(this.key(input)).get();
+    const row = await tx.select().from(assistant_tool_receipts).where(this.key(input)).get();
 
     if (!row) throw featureErrors.internalFailure('Tool intent was not retained');
 
@@ -248,7 +236,7 @@ export class NoteAssistantRepository {
   }
 
   async complete(tx: Transaction, input: AssistantToolResult): Promise<JsonValue> {
-    const row = await tx.orm
+    const row = await tx
       .update(assistant_tool_receipts)
       .set({ result: JSON.stringify(input.result) })
       .where(this.key(input))

@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
 import { BackupsService } from '#core/backups/backups.service';
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
-import type { SQL } from '#core/database/index';
 import { ChangeStreamService } from '#core/live/change-stream.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
@@ -33,7 +33,7 @@ async function open() {
     system,
     run: async (...queries: SQL[]) =>
       database.transaction([], async (tx) => {
-        for (const query of queries) await tx.orm.run(query);
+        for (const query of queries) await tx.run(query);
       }),
     scope: async () => database.read((tx) => system.backupScope(tx))
   };

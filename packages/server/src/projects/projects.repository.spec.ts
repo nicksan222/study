@@ -21,7 +21,7 @@ test('adding or removing a note affects only the matching project membership', a
   const [target, ...unrelated] = await database.transaction([], async (tx) => {
     const first = await repository.create(tx, 'Physics', 1n);
     const second = await repository.create(tx, 'Chemistry', 1n);
-    const [measurement, elements] = await tx.orm
+    const [measurement, elements] = await tx
       .insert(notes)
       .values([
         { title: 'Measurement', title_source: 'user', created_at: 1n, updated_at: 1n },
@@ -41,10 +41,10 @@ test('adding or removing a note affects only the matching project membership', a
     for (const membership of [target, target, ...unrelated])
       await repository.addNote(tx, membership);
   });
-  expect(await database.read((tx) => tx.orm.select().from(project_notes).all())).toHaveLength(3);
+  expect(await database.read((tx) => tx.select().from(project_notes).all())).toHaveLength(3);
 
   await database.transaction([], (tx) => repository.removeNote(tx, target));
-  const remaining = await database.read((tx) => tx.orm.select().from(project_notes).all());
+  const remaining = await database.read((tx) => tx.select().from(project_notes).all());
 
   expect(remaining).toHaveLength(2);
   expect(remaining).toEqual(

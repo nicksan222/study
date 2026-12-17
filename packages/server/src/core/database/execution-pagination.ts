@@ -1,5 +1,7 @@
+import { desc, sql } from 'drizzle-orm';
+
 import type { ExecutionCursor } from '../../workflows/entities/execution.entity.ts';
-import { desc, sql, workflow_instances } from './index.ts';
+import { workflow_instances } from './index.ts';
 
 // SQLite's insertion rowid orders executions admitted in the same millisecond.
 const admission = sql`${workflow_instances}.rowid`;

@@ -1,8 +1,8 @@
 import { defaultQuizSettings } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 
 import { openLearningApp, questions } from '../../../test/testing/learning-service.ts';
 import type { QuizChoiceId } from '../../api/ids.ts';
@@ -227,7 +227,7 @@ test('blank recall persists, hides answers, filters kinds and settles a grade af
   expect(
     (
       await database.read(async (tx) =>
-        tx.orm
+        tx
           .select()
           .from(s.material_quiz_responses)
           .where(eq(s.material_quiz_responses.attempt_id, attempt.id))

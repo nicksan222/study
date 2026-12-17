@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ExecutionCursor } from '@study/server/api';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
@@ -9,13 +10,7 @@ import {
 } from '#core/database/execution-event-sql';
 import { executionOrder, executionsBefore } from '#core/database/execution-pagination';
 import {
-  and,
   citations,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  or,
   message_section_titles,
   message_versions,
   messages,
@@ -23,7 +18,6 @@ import {
   note_reply_requests,
   note_run_contexts,
   notes,
-  sql,
   workflow_instances,
   workflowEvents
 } from '#core/database/index';
@@ -58,11 +52,11 @@ const eventIdOf = executionEventId(workflow_instances.input);
 @Injectable()
 export class NoteAuthoringRepository {
   async note(tx: Transaction, id: NoteId): Promise<NoteRow | undefined> {
-    return tx.orm.select().from(notes).where(eq(notes.id, id)).get();
+    return tx.select().from(notes).where(eq(notes.id, id)).get();
   }
 
   async titleEvent(tx: Transaction, requestId: string): Promise<StoredEventRow | undefined> {
-    return tx.orm
+    return tx
       .select()
       .from(workflowEvents)
       .where(
@@ -76,7 +70,7 @@ export class NoteAuthoringRepository {
 
   async latestTitleEvent(tx: Transaction, noteId: NoteId): Promise<string | undefined> {
     return (
-      await tx.orm
+      await tx
         .select({ eventId: workflowEvents.eventId })
         .from(workflowEvents)
         .where(
@@ -93,7 +87,7 @@ export class NoteAuthoringRepository {
 
   async titleRequested(tx: Transaction, noteId: NoteId, contextRevision: bigint): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ eventId: workflowEvents.eventId })
         .from(workflowEvents)
         .where(
@@ -113,7 +107,7 @@ export class NoteAuthoringRepository {
     title: string,
     timestamp: bigint
   ): Promise<void> {
-    await tx.orm
+    await tx
       .update(notes)
       .set({ title, title_source: 'generated', updated_at: timestamp })
       .where(eq(notes.id, id))
@@ -122,7 +116,7 @@ export class NoteAuthoringRepository {
 
   async eventExists(tx: Transaction, eventId: string): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ eventId: workflowEvents.eventId })
         .from(workflowEvents)
         .where(eq(workflowEvents.eventId, eventId))
@@ -135,7 +129,7 @@ export class NoteAuthoringRepository {
     tx: Transaction,
     input: QuestionVersionInput
   ): Promise<QuestionVersion | undefined> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(messages)
       .where(and(eq(messages.id, input.messageId), activeMessageCondition()))
@@ -159,7 +153,7 @@ export class NoteAuthoringRepository {
     input: QuestionVersionInput & QuestionClassification,
     origin: 'automatic' | 'manual'
   ): Promise<void> {
-    await tx.orm
+    await tx
       .update(messages)
       .set({
         question_kind: input.kind,
@@ -176,7 +170,7 @@ export class NoteAuthoringRepository {
     messageId: MessageId,
     versionId: VersionId
   ): Promise<SectionVersion | undefined> {
-    return tx.orm
+    return tx
       .select({ message: messages, version: message_versions })
       .from(messages)
       .innerJoin(message_versions, eq(message_versions.id, messages.active_version_id))
@@ -201,7 +195,7 @@ export class NoteAuthoringRepository {
   async sectionTitle(tx: Transaction, versionId: VersionId): Promise<string | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ title: message_section_titles.title })
           .from(message_section_titles)
           .where(eq(message_section_titles.version_id, versionId))
@@ -211,7 +205,7 @@ export class NoteAuthoringRepository {
   }
 
   async insertSectionTitle(tx: Transaction, versionId: VersionId, title: string): Promise<void> {
-    await tx.orm
+    await tx
       .insert(message_section_titles)
       .values({ version_id: versionId, title })
       .onConflictDoNothing({ target: message_section_titles.version_id })
@@ -224,7 +218,7 @@ export class NoteAuthoringRepository {
     correlationId: string
   ): Promise<string[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: workflowEvents.eventId })
         .from(workflowEvents)
         .where(and(eq(workflowEvents.type, type), eq(workflowEvents.correlationId, correlationId)))
@@ -236,7 +230,7 @@ export class NoteAuthoringRepository {
   /** Statuses of the runs an event started. */
   async runStatuses(tx: Transaction, correlationId: string, eventId: string): Promise<string[]> {
     return (
-      await tx.orm
+      await tx
         .select({ status: workflow_instances.status })
         .from(workflow_instances)
         .where(and(eq(eventCorrelation, correlationId), eq(eventIdOf, eventId)))
@@ -291,7 +285,7 @@ export class NoteAuthoringRepository {
       ORDER BY ${messages.id} LIMIT 1
     )), 1, ${excerptSourceLength})`;
 
-    return tx.orm.select({ id: notes.id, generatedPageCount, activity, text }).from(notes).all();
+    return tx.select({ id: notes.id, generatedPageCount, activity, text }).from(notes).all();
   }
 
   /** A note's unfinished runs, newest first, each with the request that owns it. */
@@ -343,7 +337,7 @@ export class NoteAuthoringRepository {
       ORDER BY p.id LIMIT 1
     ) ELSE NULL END`;
 
-    return tx.orm
+    return tx
       .select({
         executionId: workflow_instances.id,
         // Note work is owned by a request and its events carry that request ID.
@@ -368,7 +362,7 @@ export class NoteAuthoringRepository {
   /** Whether a note deletion has not finished cleaning up. */
   async deletionPending(tx: Transaction): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ id: note_deletions.note_id })
         .from(note_deletions)
         .where(sql`${note_deletions.status} != 'completed'`)
@@ -378,21 +372,21 @@ export class NoteAuthoringRepository {
   }
 
   async selections(tx: Transaction): Promise<string[]> {
-    return (await tx.orm.select({ selection: notes.selection }).from(notes).all()).map(
+    return (await tx.select({ selection: notes.selection }).from(notes).all()).map(
       (row) => row.selection
     );
   }
 
   async runContexts(tx: Transaction): Promise<RunContextRow[]> {
-    return tx.orm.select().from(note_run_contexts).all();
+    return tx.select().from(note_run_contexts).all();
   }
 
   async replyRequests(tx: Transaction): Promise<ReplyRequestRow[]> {
-    return tx.orm.select().from(note_reply_requests).all();
+    return tx.select().from(note_reply_requests).all();
   }
 
   async anchors(tx: Transaction): Promise<string[]> {
-    return (await tx.orm.select({ anchor: citations.anchor }).from(citations).all()).map(
+    return (await tx.select({ anchor: citations.anchor }).from(citations).all()).map(
       (row) => row.anchor
     );
   }
@@ -402,7 +396,7 @@ export class NoteAuthoringRepository {
   }
 
   private async version(tx: Transaction, id: VersionId): Promise<VersionRow | undefined> {
-    return tx.orm.select().from(message_versions).where(eq(message_versions.id, id)).get();
+    return tx.select().from(message_versions).where(eq(message_versions.id, id)).get();
   }
 
   /** A question whose active version is an answer based on the asked version. */

@@ -1,15 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  desc,
-  eq,
   message_versions,
   messages,
   note_reply_requests,
   notes,
-  sql,
   note_question_answers,
   source_processing,
   workflowEvents,
@@ -39,7 +36,7 @@ export class ReplyStateRepository {
   constructor(private readonly attachments: ReplyAttachmentsRepository) {}
 
   async replyContext(tx: Transaction, requestId: string) {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(note_reply_requests)
       .where(eq(note_reply_requests.request_id, requestId))
@@ -49,15 +46,11 @@ export class ReplyStateRepository {
 
     const result = parseStored(replySnapshotSchema, row.snapshot);
 
-    const note = await tx.orm.select().from(notes).where(eq(notes.id, row.note_id)).get();
+    const note = await tx.select().from(notes).where(eq(notes.id, row.note_id)).get();
 
-    const target = await tx.orm
-      .select()
-      .from(messages)
-      .where(eq(messages.id, result.messageId))
-      .get();
+    const target = await tx.select().from(messages).where(eq(messages.id, result.messageId)).get();
 
-    const version = await tx.orm
+    const version = await tx
       .select()
       .from(message_versions)
       .where(eq(message_versions.id, row.version_id))
@@ -93,7 +86,7 @@ export class ReplyStateRepository {
     const completed =
       (version.based_on === null
         ? undefined
-        : await tx.orm
+        : await tx
             .select()
             .from(message_versions)
             .where(
@@ -104,7 +97,7 @@ export class ReplyStateRepository {
               )
             )
             .get()) ??
-      (await tx.orm
+      (await tx
         .select()
         .from(message_versions)
         .where(
@@ -115,26 +108,26 @@ export class ReplyStateRepository {
 
     if (completed) {
       if (message.active_version_id === version.id)
-        await tx.orm
+        await tx
           .update(messages)
           .set({ active_version_id: completed.id })
           .where(eq(messages.id, message.id))
           .run();
 
-      await tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
+      await tx.delete(message_versions).where(eq(message_versions.id, version.id)).run();
     } else if (preserveShell) {
-      await tx.orm
+      await tx
         .update(messages)
         .set({ active_version_id: null })
         .where(eq(messages.id, message.id))
         .run();
-      await tx.orm.delete(message_versions).where(eq(message_versions.id, version.id)).run();
-    } else await tx.orm.delete(messages).where(eq(messages.id, message.id)).run();
+      await tx.delete(message_versions).where(eq(message_versions.id, version.id)).run();
+    } else await tx.delete(messages).where(eq(messages.id, message.id)).run();
   }
 
   /** A conversion retry keeps its request ID but assigns a new generation event. */
   async assertReplyEvent(tx: Transaction, requestId: string, eventId: string): Promise<void> {
-    const current = await tx.orm
+    const current = await tx
       .select({ id: workflowEvents.eventId })
       .from(workflowEvents)
       .where(
@@ -156,7 +149,7 @@ export class ReplyStateRepository {
     noteId: typeof notes.$inferSelect.id,
     messageId?: typeof messages.$inferSelect.id
   ) {
-    const pending = await tx.orm
+    const pending = await tx
       .select({ message: messages, version: message_versions })
       .from(messages)
       .innerJoin(message_versions, eq(message_versions.message_id, messages.id))
@@ -186,7 +179,7 @@ export class ReplyStateRepository {
     }));
 
     for (const part of snapshot.pendingAttachments) {
-      const state = await tx.orm
+      const state = await tx
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, part.sourceId))
@@ -216,7 +209,7 @@ export class ReplyStateRepository {
     }
 
     for (const message of messages) {
-      const order = await tx.orm
+      const order = await tx
         .select()
         .from(message_parts)
         .where(eq(message_parts.message_id, message.messageId))
@@ -234,7 +227,7 @@ export class ReplyStateRepository {
 
     const sealed = { ...rest, messages };
 
-    await tx.orm
+    await tx
       .update(note_reply_requests)
       .set({ snapshot: stringify(sealed) })
       .where(eq(note_reply_requests.request_id, input.requestId))
@@ -250,7 +243,7 @@ export class ReplyStateRepository {
 
     const pending = snapshot.pendingAttachments ?? [];
     const waiting = await someAsync(pending, async (part) => {
-      const state = await tx.orm
+      const state = await tx
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, part.sourceId))
@@ -272,7 +265,7 @@ export class ReplyStateRepository {
 
   async versionForTarget(tx: Transaction, input: ReplyVersionInput) {
     return (
-      await tx.orm
+      await tx
         .select({ version: message_versions })
         .from(message_versions)
         .innerJoin(messages, eq(messages.id, message_versions.message_id))
@@ -282,7 +275,7 @@ export class ReplyStateRepository {
   }
 
   async requestForVersion(tx: Transaction, versionId: VersionId) {
-    return tx.orm
+    return tx
       .select()
       .from(note_reply_requests)
       .where(eq(note_reply_requests.version_id, versionId))
@@ -290,7 +283,7 @@ export class ReplyStateRepository {
   }
 
   async requestById(tx: Transaction, requestId: string) {
-    return tx.orm
+    return tx
       .select()
       .from(note_reply_requests)
       .where(eq(note_reply_requests.request_id, requestId))
@@ -298,7 +291,7 @@ export class ReplyStateRepository {
   }
 
   async setConversionStatus(tx: Transaction, versionId: VersionId, status: 'pending' | 'failed') {
-    await tx.orm
+    await tx
       .update(message_versions)
       .set({ status })
       .where(eq(message_versions.id, versionId))
@@ -311,7 +304,7 @@ export class ReplyStateRepository {
     answer: ReplyRequest,
     guard: boolean
   ) {
-    await tx.orm
+    await tx
       .insert(note_question_answers)
       .values({
         version_id: versionId,
@@ -325,7 +318,7 @@ export class ReplyStateRepository {
   }
 
   async answerForVersion(tx: Transaction, versionId: VersionId) {
-    return tx.orm
+    return tx
       .select()
       .from(note_question_answers)
       .where(eq(note_question_answers.version_id, versionId))
@@ -333,7 +326,7 @@ export class ReplyStateRepository {
   }
 
   async answerForRequest(tx: Transaction, requestId: string) {
-    return tx.orm
+    return tx
       .select()
       .from(note_question_answers)
       .where(eq(note_question_answers.request_id, requestId))
@@ -341,7 +334,7 @@ export class ReplyStateRepository {
   }
 
   async retainedConversion(tx: Transaction, input: ConvertMessageInput) {
-    const versions = await tx.orm
+    const versions = await tx
       .select({ status: message_versions.status, snapshot: note_reply_requests.snapshot })
       .from(message_versions)
       .innerJoin(note_reply_requests, eq(note_reply_requests.version_id, message_versions.id))

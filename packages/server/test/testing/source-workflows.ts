@@ -1,8 +1,8 @@
 import { sourceIngestionWorkflow } from '@study/server/api';
 import type { SourceId, WorkflowEventType } from '@study/server/api';
+import { sql } from 'drizzle-orm';
 
 import { DatabaseService } from '../../src/core/database/database.service.ts';
-import { sql } from '../../src/core/database/index.ts';
 import { OutboxDispatcher } from '../../src/core/outbox/outbox-dispatcher.service.ts';
 import { WorkflowControlService } from '../../src/core/workflows/workflow-control.service.ts';
 import type { TestApp } from './create-test-app.ts';
@@ -23,7 +23,7 @@ export async function sourceEventCount(
 ): Promise<number> {
   return app.get(DatabaseService).read(async (tx) =>
     Number(
-      (await tx.orm.get<{ count: bigint }>(sql`SELECT count(*) AS count FROM workflow_events
+      (await tx.get<{ count: bigint }>(sql`SELECT count(*) AS count FROM workflow_events
         WHERE type = ${type} AND CAST(json_extract(payload, '$.sourceId') AS TEXT) = ${String(sourceId)}`))!
         .count
     )

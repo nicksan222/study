@@ -14,7 +14,7 @@ export function createPage(project: ProjectHarness, fixture: PageFixture) {
     time,
     null
   );
-  const note = db.orm
+  const note = db
     .insert(pages)
     .values({
       title: fixture.title,
@@ -24,7 +24,7 @@ export function createPage(project: ProjectHarness, fixture: PageFixture) {
     })
     .returning()
     .get();
-  const version = db.orm
+  const version = db
     .insert(page_versions)
     .values({
       page_id: note.id,
@@ -35,12 +35,11 @@ export function createPage(project: ProjectHarness, fixture: PageFixture) {
     .returning()
     .get();
 
-  db.orm
-    .update(page_versions)
+  db.update(page_versions)
     .set({ status: 'published', published_at: time })
     .where(eq(page_versions.id, version.id))
     .run();
-  db.orm.insert(project_pages).values({ project_id: projectId, page_id: note.id }).run();
+  db.insert(project_pages).values({ project_id: projectId, page_id: note.id }).run();
   project.summary.pages++;
 
   return { id: note.id, projectId };

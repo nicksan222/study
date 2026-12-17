@@ -1,8 +1,8 @@
 import * as e from '@study/server/api';
+import { and, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import * as s from '#core/database/index';
-import { and, eq } from '#core/database/index';
 
 import {
   invalid,
@@ -23,11 +23,11 @@ export function pageProposals(ctx: StoreContext) {
   const evidence = pageEvidence(ctx);
   const editing = pageEditing(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
 
   async function proposal(v: z.infer<typeof e.proposalKeySchema>) {
     const row = pageResource.of(
-      await orm
+      await tx
         .select()
         .from(s.page_proposals)
         .where(eq(s.page_proposals.request_id, v.requestId))
@@ -77,7 +77,7 @@ export function pageProposals(ctx: StoreContext) {
       v.language
     );
 
-    await orm
+    await tx
       .insert(s.page_generation_requests)
       .values({
         id: v.requestId,
@@ -87,7 +87,7 @@ export function pageProposals(ctx: StoreContext) {
         created_at: ctx.now()
       })
       .run();
-    await orm
+    await tx
       .insert(s.page_proposals)
       .values({
         request_id: v.requestId,
@@ -95,7 +95,7 @@ export function pageProposals(ctx: StoreContext) {
         proposed_version_id: proposed.id
       })
       .run();
-    await orm
+    await tx
       .update(s.page_generation_requests)
       .set({ result_version_id: proposed.id })
       .where(eq(s.page_generation_requests.id, v.requestId))
@@ -112,7 +112,7 @@ export function pageProposals(ctx: StoreContext) {
         ? intentHash(e.applyProposalSchema, e.applyProposalSchema.parse(v))
         : intentHash(e.keepProposalSchema, e.keepProposalSchema.parse(v))
     );
-    const existing = await orm
+    const existing = await tx
       .select()
       .from(s.page_proposal_receipts)
       .where(eq(s.page_proposal_receipts.key, v.key))
@@ -127,7 +127,7 @@ export function pageProposals(ctx: StoreContext) {
       invalid('Proposal key already has another intent');
 
     const p = pageResource.of(
-      await orm
+      await tx
         .select()
         .from(s.page_proposals)
         .where(eq(s.page_proposals.request_id, v.requestId))
@@ -194,7 +194,7 @@ export function pageProposals(ctx: StoreContext) {
       result = row.id;
     }
 
-    const row = await orm
+    const row = await tx
       .insert(s.page_proposal_receipts)
       .values({
         key: v.key,
@@ -213,7 +213,7 @@ export function pageProposals(ctx: StoreContext) {
 
   async function assertIncomplete(requestId: string, operation: 'apply' | 'keep') {
     const completed = (
-      await orm
+      await tx
         .select()
         .from(s.page_proposal_receipts)
         .where(
@@ -250,7 +250,7 @@ export function pageProposals(ctx: StoreContext) {
         language: proposed.language
       }
     );
-    const row = await orm
+    const row = await tx
       .insert(s.page_proposal_receipts)
       .values({
         key: v.key,

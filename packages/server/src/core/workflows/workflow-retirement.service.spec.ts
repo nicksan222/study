@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
@@ -12,7 +13,7 @@ import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.mo
 import type { WorkflowEvent } from '../../api/events.ts';
 import { sourceIdSchema } from '../../api/ids.ts';
 import { DatabaseService } from '../database/database.service.ts';
-import { eq, workflowEvents, workflow_instances } from '../database/index.ts';
+import { workflowEvents, workflow_instances } from '../database/index.ts';
 import { encodeEvent } from '../outbox/event-codec.ts';
 import { triggeredExecutionId } from '../outbox/outbox-dispatcher.service.ts';
 import { StartsOn } from '../outbox/outbox.decorators.ts';
@@ -163,7 +164,7 @@ describe('WorkflowRetirementService', () => {
     }));
 
     await database.transaction([], (tx) =>
-      tx.orm.insert(workflow_instances).values(completedRuns).run()
+      tx.insert(workflow_instances).values(completedRuns).run()
     );
 
     const retired = await database.transaction(['workflows'], (tx) =>
@@ -189,12 +190,12 @@ describe('WorkflowRetirementService', () => {
     await database.transaction(['workflows'], (tx) => retirement.scrub(tx, [event.correlationId]));
 
     const [stored, run] = await database.transaction([], async (tx) => [
-      await tx.orm
+      await tx
         .select({ payload: workflowEvents.payload })
         .from(workflowEvents)
         .where(eq(workflowEvents.eventId, event.eventId))
         .get(),
-      await tx.orm
+      await tx
         .select({ input: workflow_instances.input })
         .from(workflow_instances)
         .where(eq(workflow_instances.id, owner.instanceId))

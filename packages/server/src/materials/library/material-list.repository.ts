@@ -1,10 +1,10 @@
 /** @file Lists project materials with the requested filters and ordering. */
 
 import { Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from '#core/database/index';
 
 import type { MaterialId } from '../../api/ids.ts';
 import type { MaterialCountInput } from '../dto/get-material.dto.ts';
@@ -30,7 +30,7 @@ export class MaterialListRepository {
         ? undefined
         : inArray(
             s.materials.id,
-            tx.orm
+            tx
               .select({ id: s.project_materials.material_id })
               .from(s.project_materials)
               .where(eq(s.project_materials.project_id, input.projectId))
@@ -57,7 +57,7 @@ export class MaterialListRepository {
         input.cursor === undefined
           ? undefined
           : materialResource.of(
-              await tx.orm
+              await tx
                 .select()
                 .from(s.note_materials)
                 .where(
@@ -70,7 +70,7 @@ export class MaterialListRepository {
             );
 
       ids = (
-        await tx.orm
+        await tx
           .select({ id: s.materials.id })
           .from(s.materials)
           .innerJoin(s.note_materials, eq(s.materials.id, s.note_materials.material_id))
@@ -87,7 +87,7 @@ export class MaterialListRepository {
       ).map((row) => row.id);
     } else
       ids = (
-        await tx.orm
+        await tx
           .select({ id: s.materials.id })
           .from(s.materials)
           .where(
@@ -120,7 +120,7 @@ export class MaterialListRepository {
     }
 
     return materialResource.of(
-      await tx.orm
+      await tx
         .select({ count: sql<bigint>`count(*)` })
         .from(s.materials)
         .where(and(...filters))

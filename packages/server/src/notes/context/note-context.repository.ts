@@ -1,12 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  desc,
-  eq,
-  isNull,
-  lte,
   message_parts,
   message_versions,
   messages,
@@ -18,9 +14,7 @@ import {
   note_run_contexts,
   note_sources,
   notes,
-  or,
-  pages,
-  sql
+  pages
 } from '#core/database/index';
 
 import type {
@@ -45,7 +39,7 @@ export const historyLimit = 200_000;
 @Injectable()
 export class NoteContextRepository {
   async note(tx: Transaction, id: NoteId) {
-    const row = await tx.orm.select().from(notes).where(eq(notes.id, id)).get();
+    const row = await tx.select().from(notes).where(eq(notes.id, id)).get();
 
     if (!row) throw featureErrors.notFound('Note is unavailable');
 
@@ -53,7 +47,7 @@ export class NoteContextRepository {
   }
 
   async byRequest(tx: Transaction, requestId: string): Promise<ContextRow | undefined> {
-    return tx.orm
+    return tx
       .select()
       .from(note_run_contexts)
       .where(eq(note_run_contexts.request_id, requestId))
@@ -65,7 +59,7 @@ export class NoteContextRepository {
     noteId: NoteId,
     intentKey: string
   ): Promise<ContextRow | undefined> {
-    return tx.orm
+    return tx
       .select()
       .from(note_run_contexts)
       .where(
@@ -76,7 +70,7 @@ export class NoteContextRepository {
 
   async intentRetired(tx: Transaction, noteId: NoteId, intentKey: string): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ key: note_retired_intents.intent_key })
         .from(note_retired_intents)
         .where(
@@ -91,7 +85,7 @@ export class NoteContextRepository {
 
   async requestRetired(tx: Transaction, requestId: string): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ key: note_retired_intents.intent_key })
         .from(note_retired_intents)
         .where(eq(note_retired_intents.request_id, requestId))
@@ -109,7 +103,7 @@ export class NoteContextRepository {
       snapshot: string;
     }
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(note_run_contexts)
       .values({
         request_id: values.requestId,
@@ -122,7 +116,7 @@ export class NoteContextRepository {
   }
 
   async pinPage(tx: Transaction, requestId: string, versionId: PageVersionId): Promise<void> {
-    await tx.orm
+    await tx
       .insert(note_context_pages)
       .values({ request_id: requestId, version_id: versionId })
       .onConflictDoNothing()
@@ -134,7 +128,7 @@ export class NoteContextRepository {
     requestId: string,
     input: { sourceId: SourceId; revision: bigint; snapshotId: ContentSnapshotId }
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(note_context_sources)
       .values({
         request_id: requestId,
@@ -147,7 +141,7 @@ export class NoteContextRepository {
   }
 
   async versionMatches(tx: Transaction, item: NoteMessageSnapshot): Promise<boolean> {
-    const version = await tx.orm
+    const version = await tx
       .select()
       .from(message_versions)
       .where(
@@ -164,7 +158,7 @@ export class NoteContextRepository {
   async activeVersion(tx: Transaction, messageId: MessageId): Promise<VersionId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: messages.active_version_id })
           .from(messages)
           .where(eq(messages.id, messageId))
@@ -176,7 +170,7 @@ export class NoteContextRepository {
   async messageCount(tx: Transaction, noteId: NoteId): Promise<number> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ count: sql<number>`count(*)`.mapWith(Number) })
           .from(messages)
           .where(eq(messages.note_id, noteId))
@@ -188,7 +182,7 @@ export class NoteContextRepository {
   async threadRootMessage(tx: Transaction, part: PartId): Promise<MessageId | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ id: message_parts.message_id })
           .from(message_parts)
           .where(eq(message_parts.id, part))
@@ -207,7 +201,7 @@ export class NoteContextRepository {
 
     return {
       pages: (
-        await tx.orm
+        await tx
           .select({ id: note_pages.page_id })
           .from(note_pages)
           .innerJoin(pages, eq(pages.id, note_pages.page_id))
@@ -222,7 +216,7 @@ export class NoteContextRepository {
           .all()
       ).map((row) => row.id),
       deferredSourceIds: (
-        await tx.orm
+        await tx
           .select({ id: message_parts.source_id })
           .from(message_parts)
           .innerJoin(messages, eq(messages.id, message_parts.message_id))
@@ -244,7 +238,7 @@ export class NoteContextRepository {
           .all()
       ).flatMap((row) => (row.id === null ? [] : [row.id])),
       sources: (
-        await tx.orm
+        await tx
           .select({ id: note_sources.source_id })
           .from(note_sources)
           .where(and(eq(note_sources.note_id, noteId), isNull(note_sources.archived_at)))
@@ -298,7 +292,7 @@ export class NoteContextRepository {
     policy: HistoryPolicy
   ): Promise<boolean> {
     const mode = (
-      await tx.orm.select({ mode: notes.mode }).from(notes).where(eq(notes.id, noteId)).get()
+      await tx.select({ mode: notes.mode }).from(notes).where(eq(notes.id, noteId)).get()
     )?.mode;
     const bounded = policy.bounded ?? (await this.isMerged(tx, noteId));
 
@@ -363,7 +357,7 @@ export class NoteContextRepository {
 
   async isMerged(tx: Transaction, noteId: NoteId): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ id: note_merges.note_id })
         .from(note_merges)
         .where(eq(note_merges.note_id, noteId))

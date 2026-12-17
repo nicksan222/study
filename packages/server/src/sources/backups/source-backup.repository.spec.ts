@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
@@ -7,7 +8,6 @@ import {
   blocks,
   content_snapshots,
   document_assets,
-  eq,
   source_blobs,
   source_snapshots
 } from '#core/database/index';
@@ -52,7 +52,7 @@ describe('SourceBackupRepository', () => {
   ])('detects $problem', async ({ table }) => {
     const validateCorruption = async () =>
       database.transaction(['sources'], async (tx) => {
-        await tx.orm
+        await tx
           .update(table)
           .set({ bytes: Uint8Array.of(4, 5, 6) })
           .where(eq(table.source_id, source.id))
@@ -73,7 +73,7 @@ describe('SourceBackupRepository', () => {
 
     const validateWithoutRoot = async () =>
       database.transaction(['sources'], async (tx) => {
-        await tx.orm.delete(document_assets).where(eq(document_assets.document_id, id)).run();
+        await tx.delete(document_assets).where(eq(document_assets.document_id, id)).run();
 
         await backups.validateBackup(tx);
       });
@@ -105,14 +105,14 @@ async function captureSource(database: DatabaseService, repository: SourcesRepos
 
 async function captureImage(database: DatabaseService, source: Source) {
   return database.transaction(['sources'], async (tx) => {
-    const { id } = await tx.orm
+    const { id } = await tx
       .insert(content_snapshots)
       .values({ extractor_version: 0n, meta: '{}', created_at: 1n })
       .returning({ id: content_snapshots.id })
       .get();
     const block = createBlock({ type: 'image', sourceId: source.id, revision: 2, alt: 'Cell' });
 
-    await tx.orm
+    await tx
       .insert(source_snapshots)
       .values({
         source_id: source.id,
@@ -122,7 +122,7 @@ async function captureImage(database: DatabaseService, source: Source) {
         bytes: Uint8Array.of(1)
       })
       .run();
-    await tx.orm
+    await tx
       .insert(blocks)
       .values({
         document_id: id,

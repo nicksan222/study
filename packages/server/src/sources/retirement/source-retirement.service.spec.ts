@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { createTestApp } from '@study/server/testing';
+import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, workflowEvents } from '#core/database/index';
+import { workflowEvents } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { settleSourceIngestion, sourceEventCount } from '../../../test/testing/source-workflows.ts';
@@ -65,11 +66,7 @@ test('requires a new history confirmation when the processing request changes', 
   );
   expect(
     await database.read((tx) =>
-      tx.orm
-        .select()
-        .from(workflowEvents)
-        .where(eq(workflowEvents.type, 'SourceHistoryPruned'))
-        .all()
+      tx.select().from(workflowEvents).where(eq(workflowEvents.type, 'SourceHistoryPruned')).all()
     )
   ).toStrictEqual([]);
   expect(

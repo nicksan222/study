@@ -1,10 +1,11 @@
 /** @file Reads material versions and their availability after history pruning. */
 
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq, getTableColumns, lt } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { and, desc, eq, getTableColumns, lt, pageById } from '#core/database/index';
+import { pageById } from '#core/database/index';
 
 import type { MaterialVersionId } from '../../api/ids.ts';
 import type { MaterialVersionsInput } from '../dto/get-material.dto.ts';
@@ -27,7 +28,7 @@ export class MaterialVersionsRepository {
     if (
       value.cursor !== undefined &&
       (
-        await tx.orm
+        await tx
           .select()
           .from(s.material_versions)
           .where(eq(s.material_versions.id, value.cursor))
@@ -36,7 +37,7 @@ export class MaterialVersionsRepository {
     )
       throw featureErrors.invalidInput('Invalid version cursor');
 
-    const rows = await tx.orm
+    const rows = await tx
       .select({
         ...getTableColumns(s.material_versions),
         retiredVersionId: s.material_history_members.version_id

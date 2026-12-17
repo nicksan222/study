@@ -298,8 +298,8 @@ export class Db {
     let result!: T;
 
     this.database.transaction(
-      (orm) => {
-        result = work({ orm });
+      (tx) => {
+        result = work(tx);
 
         // Drizzle's synchronous driver would commit before a promise settles; roll back instead.
         if (typeof (result as { then?: unknown } | null)?.then === 'function') {
@@ -325,7 +325,5 @@ export class Db {
   }
 }
 
-/** The query interface inside one `Db` transaction. */
-export interface DbTransaction {
-  readonly orm: QueryOrm;
-}
+/** The Drizzle transaction inside one `Db` transaction. */
+export type DbTransaction = Parameters<Parameters<StudyOrm['transaction']>[0]>[0];

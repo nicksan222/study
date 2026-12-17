@@ -1,12 +1,12 @@
 /** @file Persists learning-owned exact references to independent readable evidence inputs. */
 
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 /** Learning-owned exact references; canonical bodies stay with Pages and Sources. */
 import { contentInputColumns } from '#core/database/exact-content-input';
-import { and, asc, eq } from '#core/database/index';
 import * as s from '#core/database/index';
 import { stringify } from '#core/workflows/schema-json.service';
 
@@ -41,7 +41,7 @@ function ownerFilter(owner: MaterialInputOwner) {
 @Injectable()
 export class MaterialExactInputsRepository {
   private async rows(tx: Transaction, owner: MaterialInputOwner) {
-    return tx.orm
+    return tx
       .select()
       .from(s.material_evidence_inputs)
       .where(ownerFilter(owner))
@@ -62,7 +62,7 @@ export class MaterialExactInputsRepository {
       throw featureErrors.invalidInput('Duplicate exact learning inputs');
 
     for (const [position, input] of references.entries())
-      await tx.orm
+      await tx
         .insert(s.material_evidence_inputs)
         .values({
           version_id: owner.kind === 'version' ? owner.id : null,
@@ -74,7 +74,7 @@ export class MaterialExactInputsRepository {
   }
 
   async citationValue(tx: Transaction, row: typeof s.material_evidence_citations.$inferSelect) {
-    const reference = await tx.orm
+    const reference = await tx
       .select()
       .from(s.material_evidence_inputs)
       .where(
@@ -98,7 +98,7 @@ export class MaterialExactInputsRepository {
 
   async citations(tx: Transaction, versionId: MaterialVersionId) {
     return await Array.fromAsync(
-      await tx.orm
+      await tx
         .select()
         .from(s.material_evidence_citations)
         .where(eq(s.material_evidence_citations.version_id, versionId))
@@ -123,7 +123,7 @@ export class MaterialExactInputsRepository {
     if (new Set(values.map((value) => value.marker)).size !== values.length)
       throw featureErrors.invalidInput('Duplicate learning citation markers');
 
-    await tx.orm
+    await tx
       .delete(s.material_evidence_citations)
       .where(eq(s.material_evidence_citations.version_id, versionId))
       .run();
@@ -136,7 +136,7 @@ export class MaterialExactInputsRepository {
 
       const encoded = JSON.parse(stringify(materialCitationSchema.parse(value)));
 
-      await tx.orm
+      await tx
         .insert(s.material_evidence_citations)
         .values({
           version_id: versionId,
@@ -153,6 +153,6 @@ export class MaterialExactInputsRepository {
   }
 
   async releaseInputs(tx: Transaction, owner: MaterialInputOwner) {
-    await tx.orm.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
+    await tx.delete(s.material_evidence_inputs).where(ownerFilter(owner)).run();
   }
 }

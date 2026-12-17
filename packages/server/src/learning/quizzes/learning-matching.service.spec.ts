@@ -1,8 +1,8 @@
 import { defaultQuizSettings } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 
 import { learningApp, openLearningApp, questions } from '../../../test/testing/learning-service.ts';
 
@@ -208,14 +208,13 @@ test('matching saves associations, hides mappings, grades each pair and rejects 
   const after = learningApp(reopened);
 
   expect(
-    (
-      await after.database.read(async (tx) => tx.orm.select().from(s.material_quiz_questions).all())
-    )[0]?.matching_pairs
+    (await after.database.read(async (tx) => tx.select().from(s.material_quiz_questions).all()))[0]
+      ?.matching_pairs
   ).toHaveLength(3);
   expect(
     (
       await after.database.read(async (tx) =>
-        tx.orm.select().from(s.material_quiz_attempt_questions).all()
+        tx.select().from(s.material_quiz_attempt_questions).all()
       )
     ).every((row) => row.matching_order?.length === 3)
   ).toBe(true);

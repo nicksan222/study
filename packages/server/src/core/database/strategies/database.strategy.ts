@@ -10,7 +10,7 @@ export type LibraryDatabase = SQLiteAsyncDatabase<
 >;
 
 /** A Drizzle transaction or savepoint on the library. */
-export type LibraryTransaction = Parameters<Parameters<LibraryDatabase['transaction']>[0]>[0];
+export type Transaction = Parameters<Parameters<LibraryDatabase['transaction']>[0]>[0];
 
 /** An open library. */
 export interface Library {

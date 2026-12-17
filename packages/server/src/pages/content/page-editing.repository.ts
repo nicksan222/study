@@ -2,10 +2,10 @@ import * as e from '@study/server/api';
 import * as r from '@study/server/api';
 import { blockIdSchema, documentSchema } from '@study/server/api';
 import { CryptoHasher } from 'bun';
+import { and, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import * as s from '#core/database/index';
-import { and, desc, eq } from '#core/database/index';
 
 import type { PageId } from '../../api/ids.ts';
 import { intentHash } from '../decoders/intent.decoder.ts';
@@ -41,7 +41,7 @@ export function pageEditing(ctx: StoreContext) {
   const revisions = pageRevisions(ctx);
   const evidence = pageEvidence(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const now = ctx.now;
   const { aggregate, version, head, page, content } = reads;
   const { insertVersion, publish } = revisions;
@@ -49,14 +49,14 @@ export function pageEditing(ctx: StoreContext) {
 
   async function attach(v: z.infer<typeof r.linkSchema>) {
     await aggregate(v.pageId);
-    const last = await orm
+    const last = await tx
       .select()
       .from(s.note_pages)
       .where(eq(s.note_pages.note_id, v.noteId))
       .orderBy(desc(s.note_pages.position))
       .get();
 
-    await orm
+    await tx
       .insert(s.note_pages)
       .values({
         note_id: v.noteId,
@@ -66,12 +66,12 @@ export function pageEditing(ctx: StoreContext) {
       .onConflictDoNothing()
       .run();
 
-    for (const project of await orm
+    for (const project of await tx
       .select()
       .from(s.project_notes)
       .where(eq(s.project_notes.note_id, v.noteId))
       .all())
-      await orm
+      await tx
         .insert(s.project_pages)
         .values({ project_id: project.project_id, page_id: v.pageId })
         .onConflictDoNothing()
@@ -83,11 +83,7 @@ export function pageEditing(ctx: StoreContext) {
     generated?: GeneratedMetadata
   ): Promise<Page> {
     const hash = JSON.stringify(intentHash(e.createSchema, v));
-    const replay = await orm
-      .select()
-      .from(s.pages)
-      .where(eq(s.pages.create_key, v.createKey))
-      .get();
+    const replay = await tx.select().from(s.pages).where(eq(s.pages.create_key, v.createKey)).get();
 
     if (replay) {
       if (generated) invalid('Generated creation key already belongs to an existing page');
@@ -102,7 +98,7 @@ export function pageEditing(ctx: StoreContext) {
     await assertCitations(v.citations);
     await assertBlockOwnership(v.document);
     const time = now();
-    const a = await orm
+    const a = await tx
       .insert(s.pages)
       .values({
         title: v.title,
@@ -129,7 +125,7 @@ export function pageEditing(ctx: StoreContext) {
     await publish(row.id);
 
     if (v.projectId !== undefined)
-      await orm.insert(s.project_pages).values({ project_id: v.projectId, page_id: a.id }).run();
+      await tx.insert(s.project_pages).values({ project_id: v.projectId, page_id: a.id }).run();
 
     if (v.noteId !== undefined) await attach({ pageId: a.id, noteId: v.noteId });
 
@@ -138,7 +134,7 @@ export function pageEditing(ctx: StoreContext) {
 
   async function createResult(v: z.infer<typeof e.createSchema>) {
     const replayed =
-      (await orm
+      (await tx
         .select({ id: s.pages.id })
         .from(s.pages)
         .where(eq(s.pages.create_key, v.createKey))
@@ -154,7 +150,7 @@ export function pageEditing(ctx: StoreContext) {
     intent: string
   ) {
     await aggregate(pageId);
-    const receipt = await orm
+    const receipt = await tx
       .select()
       .from(s.page_edit_receipts)
       .where(and(eq(s.page_edit_receipts.page_id, pageId), eq(s.page_edit_receipts.key, key)))
@@ -212,7 +208,7 @@ export function pageEditing(ctx: StoreContext) {
 
     if (outcome === 'saved') await publish(row.id);
 
-    await orm
+    await tx
       .insert(s.page_edit_receipts)
       .values({
         page_id: v.pageId,
@@ -255,7 +251,7 @@ export function pageEditing(ctx: StoreContext) {
 
   async function copySource(v: z.infer<typeof r.sourceCopySchema>) {
     pageResource.of(
-      await orm
+      await tx
         .select()
         .from(s.source_extraction_revisions)
         .where(
@@ -283,7 +279,7 @@ export function pageEditing(ctx: StoreContext) {
 
   async function archive(v: z.infer<typeof r.archiveSchema>) {
     await aggregate(v.id);
-    await orm
+    await tx
       .update(s.pages)
       .set({ archived_at: v.archived ? now() : null, updated_at: now() })
       .where(eq(s.pages.id, v.id))
@@ -294,9 +290,7 @@ export function pageEditing(ctx: StoreContext) {
 
   async function projectMembership(v: z.infer<typeof r.projectLinkSchema>) {
     await aggregate(v.pageId);
-    pageResource.of(
-      await orm.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get()
-    );
+    pageResource.of(await tx.select().from(s.projects).where(eq(s.projects.id, v.projectId)).get());
 
     return { project_id: v.projectId, page_id: v.pageId };
   }
@@ -306,12 +300,12 @@ export function pageEditing(ctx: StoreContext) {
     attachProject: async (v: z.infer<typeof r.projectLinkSchema>) => {
       const membership = await projectMembership(v);
 
-      await orm.insert(s.project_pages).values(membership).onConflictDoNothing().run();
+      await tx.insert(s.project_pages).values(membership).onConflictDoNothing().run();
     },
     detachProject: async (v: z.infer<typeof r.projectLinkSchema>) => {
       const membership = await projectMembership(v);
 
-      await orm
+      await tx
         .delete(s.project_pages)
         .where(
           and(
@@ -334,7 +328,7 @@ export function pageEditing(ctx: StoreContext) {
       if (current.title !== v.expectedTitle || current.description !== v.expectedDescription)
         invalid('Page metadata changed before save');
 
-      await orm
+      await tx
         .update(s.pages)
         .set({
           title: v.title,
@@ -348,7 +342,7 @@ export function pageEditing(ctx: StoreContext) {
     },
     detach: async (v: z.infer<typeof r.linkSchema>) => {
       await aggregate(v.pageId);
-      await orm
+      await tx
         .delete(s.note_pages)
         .where(and(eq(s.note_pages.note_id, v.noteId), eq(s.note_pages.page_id, v.pageId)))
         .run();
@@ -364,7 +358,7 @@ export function pageGeneration(ctx: StoreContext) {
   const evidence = pageEvidence(ctx);
   const editing = pageEditing(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const now = ctx.now;
   const { version, head } = reads;
   const { insertVersion, publish } = revisions;
@@ -382,7 +376,7 @@ export function pageGeneration(ctx: StoreContext) {
       for (const input of v.inputs) await assertInput(input);
 
       await assertCitations(v.citations);
-      await orm
+      await tx
         .insert(s.page_generation_requests)
         .values({
           id: v.requestId,
@@ -420,17 +414,17 @@ export function pageGeneration(ctx: StoreContext) {
 
     if (outcome === 'saved') await publish(row.id);
     else
-      await orm
+      await tx
         .insert(s.page_proposals)
         .values({ request_id: v.requestId, base_version_id: base.id, proposed_version_id: row.id })
         .run();
 
-    await orm
+    await tx
       .update(s.page_generation_requests)
       .set({ result_version_id: row.id })
       .where(eq(s.page_generation_requests.id, v.requestId))
       .run();
-    await orm
+    await tx
       .insert(s.page_edit_receipts)
       .values({
         page_id: v.pageId,
@@ -482,7 +476,7 @@ export function pageGeneration(ctx: StoreContext) {
     );
     const published = pageResource.of(result.version);
 
-    await orm
+    await tx
       .insert(s.page_generation_requests)
       .values({
         id: v.requestId,

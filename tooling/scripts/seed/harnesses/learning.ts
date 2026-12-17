@@ -29,20 +29,18 @@ function seedCards(
   content: Extract<Content, { kind: 'flashcards' }>,
   version: Version
 ) {
-  db.orm
-    .insert(material_flashcard_versions)
+  db.insert(material_flashcard_versions)
     .values({ version_id: version.id, material_id: version.material_id })
     .run();
 
   for (const [position, { front, back }] of content.cards.entries()) {
-    const card = db.orm
+    const card = db
       .insert(material_card_identities)
       .values({ material_id: version.material_id })
       .returning()
       .get();
 
-    db.orm
-      .insert(material_flashcard_entries)
+    db.insert(material_flashcard_entries)
       .values({
         version_id: version.id,
         material_id: version.material_id,
@@ -61,12 +59,12 @@ function seedQuiz(
   content: Extract<Content, { kind: 'quiz' }>,
   version: Version
 ) {
-  db.orm.insert(material_quiz_versions).values({ version_id: version.id }).run();
+  db.insert(material_quiz_versions).values({ version_id: version.id }).run();
 
   for (const [position, value] of content.questions.entries()) {
     const matchingPairs = value.kind === 'matching' ? value.pairs.map(identifyMatchingPair) : null;
 
-    const question = db.orm
+    const question = db
       .insert(material_quiz_questions)
       .values({
         version_id: version.id,
@@ -80,8 +78,7 @@ function seedQuiz(
       .get();
 
     if (value.kind === 'ordering') {
-      db.orm
-        .insert(material_quiz_ordering_items)
+      db.insert(material_quiz_ordering_items)
         .values(
           value.items.map((item, position) => ({
             id: quizOrderingItemIdSchema.parse(
@@ -95,8 +92,7 @@ function seedQuiz(
         )
         .run();
     } else if ('referenceAnswer' in value) {
-      db.orm
-        .insert(material_quiz_open_answers)
+      db.insert(material_quiz_open_answers)
         .values({
           question_id: question.id,
           kind: value.kind,
@@ -111,8 +107,7 @@ function seedQuiz(
           ]
         : value.choices
       ).entries()) {
-        db.orm
-          .insert(material_quiz_choices)
+        db.insert(material_quiz_choices)
           .values({
             question_id: question.id,
             question_kind: value.kind,
@@ -129,7 +124,7 @@ function seedQuiz(
 function createMaterial(scope: ProjectHarness, fixture: MaterialFixture) {
   const { db, projectId, time } = scope;
   const content = materialContentInputSchema.parse(fixture.content);
-  const material = db.orm
+  const material = db
     .insert(materials)
     .values({
       kind: content.kind,
@@ -139,7 +134,7 @@ function createMaterial(scope: ProjectHarness, fixture: MaterialFixture) {
     })
     .returning()
     .get();
-  const version = db.orm
+  const version = db
     .insert(material_versions)
     .values({
       material_id: material.id,
@@ -159,15 +154,11 @@ function createMaterial(scope: ProjectHarness, fixture: MaterialFixture) {
       break;
   }
 
-  db.orm
-    .update(material_versions)
+  db.update(material_versions)
     .set({ status: 'published', published_at: time })
     .where(eq(material_versions.id, version.id))
     .run();
-  db.orm
-    .insert(project_materials)
-    .values({ project_id: projectId, material_id: material.id })
-    .run();
+  db.insert(project_materials).values({ project_id: projectId, material_id: material.id }).run();
   scope.summary.materials++;
 
   return { id: material.id, projectId };

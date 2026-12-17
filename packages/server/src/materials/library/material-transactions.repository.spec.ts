@@ -1,7 +1,6 @@
+import { DrizzleQueryError } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 import { z } from 'zod';
-
-import { DrizzleQueryError } from '#core/database/index';
 
 import { materialIntegrity } from './material-transactions.repository.ts';
 

@@ -30,7 +30,7 @@ test('retry fences out prior generation failures and stopping the session fences
     const { projectId, slotId, epoch } = await database.transaction(
       ['projects', 'pages', 'learning'],
       async (tx) => {
-        const { id } = (await tx.orm
+        const { id } = (await tx
           .insert(projects)
           .values({ name: 'Practice', created_at: 0n, updated_at: 0n })
           .returning()

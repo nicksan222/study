@@ -1,9 +1,9 @@
 import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
@@ -36,7 +36,7 @@ async function count(app: TestApp, table: string): Promise<number> {
   return app
     .get(DatabaseService)
     .read(async (tx) =>
-      Number((await tx.orm.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)))[0]!.n)
+      Number((await tx.all<{ n: bigint }>(sql.raw(`SELECT count(*) AS n FROM ${table}`)))[0]!.n)
     );
 }
 
@@ -127,7 +127,7 @@ describe('RecordingPostWorkflow', () => {
     expect(
       (
         await reopened.get(DatabaseService).read(async (tx) =>
-          tx.orm.get<{ total: bigint }>(sql`SELECT count(*) AS total FROM workflow_events
+          tx.get<{ total: bigint }>(sql`SELECT count(*) AS total FROM workflow_events
           WHERE type = 'SourceProcessingRequested' AND correlation_id = ${input.requestId}`)
         )
       )?.total

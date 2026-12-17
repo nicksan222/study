@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
-import { and, eq, preferences } from '#core/database/index';
+import { preferences } from '#core/database/index';
 
 import { catalogSnapshotSchema } from './settings.repository.schema.ts';
 import type { CatalogSnapshot, PreferenceScope } from './settings.repository.types.ts';
@@ -18,15 +19,16 @@ const emptySnapshot: CatalogSnapshot = { catalog: {}, recommendations: [], dismi
 export class SettingsRepository {
   async preference(tx: Transaction, scope: PreferenceScope): Promise<Record<string, unknown>> {
     return Object.fromEntries(
-      (await tx.orm.select().from(preferences).where(eq(preferences.scope, scope)).all()).map(
-        (row) => [row.key, z.json().parse(JSON.parse(row.value))]
-      )
+      (await tx.select().from(preferences).where(eq(preferences.scope, scope)).all()).map((row) => [
+        row.key,
+        z.json().parse(JSON.parse(row.value))
+      ])
     );
   }
 
   /** Saves the record as the whole scope, removing absent keys. */
   async replace(tx: Transaction, scope: PreferenceScope, value: object): Promise<void> {
-    await tx.orm.delete(preferences).where(eq(preferences.scope, scope)).run();
+    await tx.delete(preferences).where(eq(preferences.scope, scope)).run();
     await this.patch(tx, scope, value);
   }
 
@@ -37,7 +39,7 @@ export class SettingsRepository {
   }
 
   async catalogSnapshot(tx: Transaction): Promise<CatalogSnapshot> {
-    const row = await tx.orm
+    const row = await tx
       .select({ value: preferences.value })
       .from(preferences)
       .where(and(eq(preferences.scope, catalogScope), eq(preferences.key, catalogKey)))
@@ -56,7 +58,7 @@ export class SettingsRepository {
   }
 
   private async put(tx: Transaction, scope: string, key: string, value: string): Promise<void> {
-    await tx.orm
+    await tx
       .insert(preferences)
       .values({ scope, key, value })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })

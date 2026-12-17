@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import { DatabaseService } from '../database/database.service.ts';
-import { aiUsage, sql } from '../database/index.ts';
-import type { SQL } from '../database/index.ts';
+import { aiUsage } from '../database/index.ts';
 import type { UsageBreakdown, UsageQuery, UsageRecord, UsageTotals } from './usage.ts';
 import type { TotalsRow } from './usage.types.ts';
 
@@ -38,7 +39,7 @@ export class UsageRepository {
 
   async record(record: UsageRecord): Promise<void> {
     await this.database.transaction(['settings'], async (tx) => {
-      await tx.orm.insert(aiUsage).values(record).onConflictDoNothing().run();
+      await tx.insert(aiUsage).values(record).onConflictDoNothing().run();
     });
   }
 
@@ -52,7 +53,7 @@ export class UsageRepository {
         column: typeof aiUsage.model | typeof aiUsage.agent
       ): Promise<UsageBreakdown[]> =>
         (
-          await tx.orm.all<TotalsRow & { key: string; provider: string }>(
+          await tx.all<TotalsRow & { key: string; provider: string }>(
             sql`SELECT ${column} AS key, ${aiUsage.provider} AS provider, ${totalsColumns}
               FROM ${aiUsage} WHERE ${filter}
               GROUP BY ${column}, ${aiUsage.provider} ORDER BY key, provider`
@@ -61,10 +62,10 @@ export class UsageRepository {
 
       return {
         totals: totals(
-          await tx.orm.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ${aiUsage} WHERE ${filter}`)
+          await tx.get<TotalsRow>(sql`SELECT ${totalsColumns} FROM ${aiUsage} WHERE ${filter}`)
         ),
         providers: (
-          await tx.orm.all<{ provider: string }>(
+          await tx.all<{ provider: string }>(
             sql`SELECT DISTINCT ${aiUsage.provider} AS provider FROM ${aiUsage}
               WHERE ${aiUsage.timestamp} >= ${since} ORDER BY provider`
           )
@@ -72,7 +73,7 @@ export class UsageRepository {
         models: await grouped(aiUsage.model),
         agents: await grouped(aiUsage.agent),
         days: (
-          await tx.orm.all<TotalsRow & { key: string }>(
+          await tx.all<TotalsRow & { key: string }>(
             sql`SELECT strftime('%Y-%m-%d', ${aiUsage.timestamp} / 1000, 'unixepoch') AS key,
               ${totalsColumns} FROM ${aiUsage} WHERE ${filter} GROUP BY key ORDER BY key`
           )

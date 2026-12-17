@@ -29,8 +29,8 @@ function initialize(db: Db) {
   db.orm.run(sql`CREATE TABLE transaction_test (value TEXT NOT NULL)`);
 }
 
-function insert(db: Db | DbTransaction, value: string) {
-  db.orm.run(sql`INSERT INTO transaction_test VALUES (${value})`);
+function insert(db: Db['orm'] | DbTransaction, value: string) {
+  db.run(sql`INSERT INTO transaction_test VALUES (${value})`);
 }
 
 function values(db: Db) {
@@ -200,7 +200,7 @@ test('boolean columns retain true and false alongside bigint integers across tra
         false
       );
       db.transaction((tx) => {
-        const row = tx.orm
+        const row = tx
           .update(material_generation_scopes)
           .set({ enabled: false, updated_at: 2n })
           .where(eq(material_generation_scopes.id, 'open'))

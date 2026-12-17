@@ -79,7 +79,7 @@ describe('WorkflowsController over oRPC', () => {
   test('procedures expose typed execution views and errors over RPC', async () => {
     app = await createTestApp();
     await app.get(DatabaseService).transaction(['workflows'], (tx) =>
-      tx.orm
+      tx
         .insert(workflow_instances)
         .values({
           id: 'done',

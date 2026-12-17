@@ -3,13 +3,13 @@ import { Test } from '@nestjs/testing';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import { createStudyClient } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
+import { sql } from 'drizzle-orm';
 
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
 import { Clock } from '../../src/core/clock/clock.service.ts';
 import type { StudyOptions } from '../../src/core/config/study-options.ts';
 import { DatabaseService } from '../../src/core/database/database.service.ts';
-import { sql } from '../../src/core/database/index.ts';
 import { HttpFetch } from '../../src/core/http/http-fetch.service.ts';
 import type { Fetch } from '../../src/core/http/http-fetch.service.ts';
 import { VoiceModels } from '../../src/core/speech/voice-models.ts';
@@ -65,7 +65,7 @@ async function fault(
   statements: readonly string[]
 ): Promise<AsyncDisposable> {
   await database.transaction([], async (tx) => {
-    for (const statement of statements) await tx.orm.run(sql.raw(statement));
+    for (const statement of statements) await tx.run(sql.raw(statement));
   });
 
   return {
@@ -74,7 +74,7 @@ async function fault(
         for (const statement of statements) {
           const [, kind, object] = /CREATE TEMP (VIEW|TRIGGER) (\S+)/.exec(statement) ?? [];
 
-          if (kind && object) await tx.orm.run(sql.raw(`DROP ${kind} IF EXISTS temp.${object}`));
+          if (kind && object) await tx.run(sql.raw(`DROP ${kind} IF EXISTS temp.${object}`));
         }
       })
   };

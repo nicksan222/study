@@ -1,11 +1,11 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { eq, sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
@@ -48,7 +48,7 @@ function services(app: TestApp) {
     async latest(type: WorkflowEvent['type']): Promise<WorkflowEvent> {
       const row = (
         await database.read(async (tx) =>
-          tx.orm
+          tx
             .select()
             .from(s.workflowEvents)
             .orderBy(sql`rowid`)
@@ -81,7 +81,7 @@ function services(app: TestApp) {
       change: Partial<typeof s.material_quiz_responses.$inferInsert>
     ) {
       await database.transaction(['learning'], async (tx) =>
-        tx.orm
+        tx
           .update(s.material_quiz_responses)
           .set(change)
           .where(eq(s.material_quiz_responses.attempt_id, attemptId))
@@ -89,10 +89,10 @@ function services(app: TestApp) {
       );
     },
     async exec(statement: string) {
-      await database.transaction(['learning'], async (tx) => tx.orm.run(sql.raw(statement)));
+      await database.transaction(['learning'], async (tx) => tx.run(sql.raw(statement)));
     },
     async response() {
-      return database.read(async (tx) => tx.orm.select().from(s.material_quiz_responses).get());
+      return database.read(async (tx) => tx.select().from(s.material_quiz_responses).get());
     }
   };
 }

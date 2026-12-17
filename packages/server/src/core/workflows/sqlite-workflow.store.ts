@@ -26,21 +26,13 @@ import type {
   WorkflowWrite
 } from '@nestjs/workflows';
 import { rateWindowRoom, takeRateWindow } from '@nestjs/workflows/core';
+import { and, asc, eq, gt, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm';
 
 import { someAsync, filterAsync } from '#core/database/sequential';
 
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import {
-  and,
-  asc,
-  eq,
-  gt,
-  inArray,
-  isNotNull,
-  lt,
-  lte,
-  sql,
   workflow_instances,
   workflow_journal,
   workflow_rate_windows,
@@ -149,7 +141,12 @@ export class SqliteWorkflowStore implements WorkflowStore {
     transaction: unknown,
     data: NewWorkflowInstance
   ): Promise<{ instance: WorkflowInstance; created: boolean }> {
-    return (transaction as Transaction).transaction(['workflows'], (tx) => this.insert(tx, data));
+    const tx = transaction as Transaction;
+    const result = await this.insert(tx, data);
+
+    await this.database.changed(tx, ['workflows']);
+
+    return result;
   }
 
   async get(
@@ -172,7 +169,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
   async list(query: WorkflowListQuery): Promise<WorkflowInstance[]> {
     return this.database.read(async (tx) =>
       (
-        await tx.orm
+        await tx
           .select()
           .from(workflow_instances)
           .where(
@@ -218,7 +215,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
       if (!applies) return false;
 
-      await tx.orm
+      await tx
         .update(workflow_instances)
         .set({
           cancel_requested: 1,
@@ -247,7 +244,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         return false;
 
       await this.record(tx, id, r.entries);
-      await tx.orm
+      await tx
         .update(workflow_instances)
         .set({
           status: r.status,
@@ -267,7 +264,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return this.database.transaction(['workflows'], async (tx) => {
       if (statuses.length === 0) return false;
 
-      const deleted = await tx.orm
+      const deleted = await tx
         .delete(workflow_instances)
         .where(and(eq(workflow_instances.id, id), inArray(workflow_instances.status, statuses)))
         .returning({ id: workflow_instances.id })
@@ -285,15 +282,18 @@ export class SqliteWorkflowStore implements WorkflowStore {
     transaction: unknown,
     signal: NewWorkflowSignal
   ): Promise<WorkflowSignalResult> {
-    return (transaction as Transaction).transaction(['workflows'], (tx) =>
-      this.signalWith(tx, signal)
-    );
+    const tx = transaction as Transaction;
+    const result = await this.signalWith(tx, signal);
+
+    await this.database.changed(tx, ['workflows']);
+
+    return result;
   }
 
   async signals(query: WorkflowSignalQuery): Promise<WorkflowSignalRecord[]> {
     return this.database.read(async (tx) =>
       (
-        await tx.orm
+        await tx
           .select()
           .from(workflow_signals)
           .where(
@@ -323,7 +323,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       const statuses = query.statuses.filter((status) => finished.includes(status));
       const expired = statuses.length
         ? (
-            await tx.orm
+            await tx
               .select({ id: workflow_instances.id, updatedAt: workflow_instances.updated_at })
               .from(workflow_instances)
               .where(
@@ -340,7 +340,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         : [];
 
       if (expired.length)
-        await tx.orm
+        await tx
           .delete(workflow_instances)
           .where(
             inArray(
@@ -352,7 +352,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
       const newest = await this.lastSignalId(tx);
       const cursor = (
-        await tx.orm
+        await tx
           .select({ floor: sql<number | bigint | null>`min(${workflow_instances.signal_cursor})` })
           .from(workflow_instances)
           .where(inArray(workflow_instances.status, runnable))
@@ -362,7 +362,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         newest,
         cursor === null || cursor === undefined ? newest : int(cursor)
       );
-      const signals = tx.orm
+      const signals = tx
         .select({ id: workflow_signals.id })
         .from(workflow_signals)
         .where(
@@ -375,13 +375,13 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .orderBy(asc(workflow_signals.id))
         .limit(query.limit);
 
-      const { changes: deletedSignals } = await tx.orm
+      const { changes: deletedSignals } = await tx
         .delete(workflow_signals)
         .where(inArray(workflow_signals.id, signals))
         .run();
 
       const windows = (
-        await tx.orm
+        await tx
           .select()
           .from(workflow_rate_windows)
           .where(lt(workflow_rate_windows.window_end, query.before))
@@ -392,7 +392,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
         .slice(0, query.limit);
 
       if (windows.length)
-        await tx.orm
+        await tx
           .delete(workflow_rate_windows)
           .where(
             inArray(
@@ -438,7 +438,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     return this.database.transaction(['workflows'], async (tx) => {
       const versions = new Set(request.workflows.map((w) => `${w.version}:${w.name}`));
       const candidates = (
-        await tx.orm
+        await tx
           .select()
           .from(workflow_instances)
           .where(
@@ -472,7 +472,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
         if (i.status !== 'compensating') i.status = 'running';
 
-        await tx.orm
+        await tx
           .update(workflow_instances)
           .set({
             lease_token: request.token,
@@ -499,7 +499,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     leaseUntil: number
   ): Promise<{ cancelRequested: boolean; terminateRequested: boolean } | null> {
     return this.database.transaction([], async (tx) => {
-      const row = await tx.orm
+      const row = await tx
         .update(workflow_instances)
         .set({ lease_until: leaseUntil })
         .where(and(eq(workflow_instances.id, id), eq(workflow_instances.lease_token, token)))
@@ -520,7 +520,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
   async write(id: string, token: string, w: WorkflowWrite): Promise<boolean> {
     return this.database.transaction(['workflows'], async (tx) => {
-      const row = await tx.orm
+      const row = await tx
         .select()
         .from(workflow_instances)
         .where(and(eq(workflow_instances.id, id), eq(workflow_instances.lease_token, token)))
@@ -545,7 +545,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       if (w.release) Object.assign(changes, await this.released(tx, w.release, row, w));
 
       if (Object.keys(changes).length)
-        await tx.orm
+        await tx
           .update(workflow_instances)
           .set({ ...changes, updated_at: w.now })
           .where(eq(workflow_instances.id, id))
@@ -564,7 +564,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     const missed = await someAsync(
       waits,
       async (wait) =>
-        (await tx.orm
+        (await tx
           .select({ id: workflow_signals.id })
           .from(workflow_signals)
           .where(
@@ -595,7 +595,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
     if (existing) return { instance: instance(existing), created: false };
 
-    await tx.orm
+    await tx
       .insert(workflow_instances)
       .values({
         id: data.id,
@@ -625,7 +625,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     const earlier =
       s.dedupeId === null
         ? undefined
-        : await tx.orm
+        : await tx
             .select({ id: workflow_signals.id, key: workflow_signals.key })
             .from(workflow_signals)
             .where(
@@ -637,7 +637,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
     const id = (await this.lastSignalId(tx)) + 1;
 
-    await tx.orm
+    await tx
       .insert(workflow_signals)
       .values({
         id,
@@ -650,7 +650,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       .run();
 
     const woken = (
-      await tx.orm
+      await tx
         .select({ id: workflow_instances.id, waits: workflow_instances.waits })
         .from(workflow_instances)
         .where(
@@ -669,7 +669,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       .map(({ id }) => id);
 
     if (woken.length)
-      await tx.orm
+      await tx
         .update(workflow_instances)
         .set({ wake_at: s.now, updated_at: s.now })
         .where(inArray(workflow_instances.id, woken))
@@ -685,7 +685,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     entries: readonly WorkflowJournalEntry[]
   ): Promise<void> {
     for (const entry of entries)
-      await tx.orm
+      await tx
         .insert(workflow_journal)
         .values({
           instance_id: id,
@@ -702,7 +702,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
 
   private async journal(tx: Transaction, id: string): Promise<WorkflowJournalEntry[]> {
     return (
-      await tx.orm
+      await tx
         .select({ entry: workflow_journal.entry })
         .from(workflow_journal)
         .where(eq(workflow_journal.instance_id, id))
@@ -712,11 +712,11 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   private async row(tx: Transaction, id: string): Promise<InstanceRow | undefined> {
-    return tx.orm.select().from(workflow_instances).where(eq(workflow_instances.id, id)).get();
+    return tx.select().from(workflow_instances).where(eq(workflow_instances.id, id)).get();
   }
 
   private async lastSignalId(tx: Transaction): Promise<number> {
-    const row = await tx.orm
+    const row = await tx
       .select({ id: sql<number | bigint | null>`max(${workflow_signals.id})` })
       .from(workflow_signals)
       .get();
@@ -725,7 +725,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
   }
 
   private async window(tx: Transaction, key: string) {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(workflow_rate_windows)
       .where(eq(workflow_rate_windows.key, key))
@@ -745,7 +745,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
     const held = new Map<string, number>();
 
     if (limits.size)
-      for (const row of await tx.orm
+      for (const row of await tx
         .select({
           workflow: workflow_instances.workflow,
           concurrencyKey: workflow_instances.concurrency_key
@@ -832,7 +832,7 @@ export class SqliteWorkflowStore implements WorkflowStore {
       for (const { key, duration } of windows) {
         const next = takeRateWindow(await this.window(tx, key), duration, request.now);
 
-        await tx.orm
+        await tx
           .insert(workflow_rate_windows)
           .values({ key, window_end: next.windowEnd, count: next.count })
           .onConflictDoUpdate({

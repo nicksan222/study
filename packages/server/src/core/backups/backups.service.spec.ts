@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
@@ -11,7 +12,7 @@ import { backupScopeSchema } from '../../system/entities/backup.entity.ts';
 import type { BackupScope } from '../../system/entities/backup.entity.ts';
 import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
-import { eq, projects, sql } from '../database/index.ts';
+import { projects } from '../database/index.ts';
 import { decodeArtifact, encodeArtifact } from './backup-artifact.ts';
 import { BackupParticipant } from './backup-participant.decorator.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
@@ -104,12 +105,10 @@ describe('BackupsService', () => {
   it('keeps deleted IDs reserved without exporting deleted text', async () => {
     const name = 'private-' + crypto.randomUUID();
     const row = await app.db.transaction([], (tx) =>
-      tx.orm.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).returning().get()
+      tx.insert(projects).values({ name, created_at: 1n, updated_at: 1n }).returning().get()
     );
 
-    await app.db.transaction([], (tx) =>
-      tx.orm.delete(projects).where(eq(projects.id, row.id)).run()
-    );
+    await app.db.transaction([], (tx) => tx.delete(projects).where(eq(projects.id, row.id)).run());
     const manifest = await app.backups.create();
     const artifact = decodeArtifact(Uint8Array.fromBase64(await app.backups.read(manifest.id)));
 
@@ -213,12 +212,12 @@ describe('BackupsService', () => {
 
   it('accepts a previewed restore and applies it before the next open', async () => {
     await app.db.transaction([], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Backed up', created_at: 1n, updated_at: 1n }).run()
+      tx.insert(projects).values({ name: 'Backed up', created_at: 1n, updated_at: 1n }).run()
     );
     const manifest = await app.backups.create();
 
     await app.db.transaction([], (tx) =>
-      tx.orm
+      tx
         .insert(projects)
         .values({ name: 'Created after backup', created_at: 2n, updated_at: 2n })
         .run()
@@ -252,9 +251,7 @@ describe('BackupsService', () => {
       recoveryCopy: true
     });
     expect(
-      await app.db.transaction([], (tx) =>
-        tx.orm.select({ name: projects.name }).from(projects).all()
-      )
+      await app.db.transaction([], (tx) => tx.select({ name: projects.name }).from(projects).all())
     ).toEqual([{ name: 'Backed up' }]);
     await withSnapshot(path + '.backups/recovery.sqlite', (recovery) => {
       expect(recovery.contentIdentity()).toBe(preRestoreIdentity);

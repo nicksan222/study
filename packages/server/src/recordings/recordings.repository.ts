@@ -1,19 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
-  desc,
-  eq,
-  inArray,
-  lt,
   notes,
   pageById,
   recording_chunks,
   recording_posts,
-  recordings,
-  sql
+  recordings
 } from '#core/database/index';
 
 import type { MessageId, NoteId, RecordingId, SourceId } from '../api/ids.ts';
@@ -46,22 +40,21 @@ const postMetadata = {
 export class RecordingsRepository {
   async noteExists(tx: Transaction, id: NoteId): Promise<boolean> {
     return (
-      (await tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !==
-      undefined
+      (await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !== undefined
     );
   }
 
   async row(tx: Transaction, id: RecordingId): Promise<RecordingRow | undefined> {
-    return tx.orm.select().from(recordings).where(eq(recordings.id, id)).get();
+    return tx.select().from(recordings).where(eq(recordings.id, id)).get();
   }
 
   async view(tx: Transaction, id: RecordingId): Promise<RecordingView | undefined> {
-    return tx.orm.select(recordingView).from(recordings).where(eq(recordings.id, id)).get();
+    return tx.select(recordingView).from(recordings).where(eq(recordings.id, id)).get();
   }
 
   /** Open recordings that have not been posted to a note, newest first. */
   async listOpen(tx: Transaction, { limit, before }: RecordingPageInput): Promise<RecordingPage> {
-    const rows = await tx.orm
+    const rows = await tx
       .select(recordingView)
       .from(recordings)
       .where(
@@ -80,7 +73,7 @@ export class RecordingsRepository {
 
   async create(tx: Transaction, noteId: NoteId, at: bigint): Promise<RecordingId> {
     return (
-      await tx.orm
+      await tx
         .insert(recordings)
         .values({ note_id: noteId, started_at: at, updated_at: at })
         .returning({ id: recordings.id })
@@ -94,7 +87,7 @@ export class RecordingsRepository {
     bytes: Uint8Array,
     at: bigint
   ): Promise<void> {
-    const last = await tx.orm
+    const last = await tx
       .select({ ordinal: recording_chunks.ordinal })
       .from(recording_chunks)
       .where(eq(recording_chunks.recording_id, id))
@@ -102,16 +95,16 @@ export class RecordingsRepository {
       .limit(1)
       .get();
 
-    await tx.orm
+    await tx
       .insert(recording_chunks)
       .values({ recording_id: id, ordinal: last ? last.ordinal + 1n : 0n, pcm: bytes })
       .run();
-    await tx.orm.update(recordings).set({ updated_at: at }).where(eq(recordings.id, id)).run();
+    await tx.update(recordings).set({ updated_at: at }).where(eq(recordings.id, id)).run();
   }
 
   async chunks(tx: Transaction, id: RecordingId): Promise<Uint8Array[]> {
     return (
-      await tx.orm
+      await tx
         .select({ pcm: recording_chunks.pcm })
         .from(recording_chunks)
         .where(eq(recording_chunks.recording_id, id))
@@ -121,13 +114,11 @@ export class RecordingsRepository {
   }
 
   async delete(tx: Transaction, id: RecordingId): Promise<boolean> {
-    return (
-      (await tx.orm.delete(recordings).where(eq(recordings.id, id)).returning().all()).length > 0
-    );
+    return (await tx.delete(recordings).where(eq(recordings.id, id)).returning().all()).length > 0;
   }
 
   async postSnapshot(tx: Transaction, requestId: string) {
-    return tx.orm
+    return tx
       .select({
         ...postMetadata,
         projectId: recording_posts.project_id,
@@ -141,7 +132,7 @@ export class RecordingsRepository {
   }
 
   async postOf(tx: Transaction, requestId: string): Promise<RecordingPost | undefined> {
-    return tx.orm
+    return tx
       .select(postMetadata)
       .from(recording_posts)
       .where(eq(recording_posts.request_id, requestId))
@@ -152,7 +143,7 @@ export class RecordingsRepository {
     tx: Transaction,
     id: RecordingId
   ): Promise<(RecordingPost & { name: string }) | undefined> {
-    return tx.orm
+    return tx
       .select({ ...postMetadata, name: recording_posts.name })
       .from(recording_posts)
       .where(eq(recording_posts.recording_id, id))
@@ -160,7 +151,7 @@ export class RecordingsRepository {
   }
 
   async capture(tx: Transaction, post: CapturedPost): Promise<void> {
-    await tx.orm
+    await tx
       .insert(recording_posts)
       .values({
         request_id: post.requestId,
@@ -181,7 +172,7 @@ export class RecordingsRepository {
     sourceId: SourceId,
     messageId: MessageId
   ): Promise<void> {
-    await tx.orm
+    await tx
       .update(recording_posts)
       .set({ source_id: sourceId, message_id: messageId })
       .where(eq(recording_posts.request_id, requestId))
@@ -189,7 +180,7 @@ export class RecordingsRepository {
   }
 
   async recordingsOf(tx: Transaction, noteIds: readonly NoteId[]): Promise<RecordingRow[]> {
-    return tx.orm
+    return tx
       .select()
       .from(recordings)
       .where(inArray(recordings.note_id, [...noteIds]))
@@ -201,19 +192,19 @@ export class RecordingsRepository {
   async copy(tx: Transaction, original: RecordingRow, noteId: NoteId): Promise<RecordingId> {
     const { id: _id, ...values } = original;
     const copied = (
-      await tx.orm
+      await tx
         .insert(recordings)
         .values({ ...values, note_id: noteId, sealed_at: original.updated_at })
         .returning({ id: recordings.id })
         .get()
     ).id;
 
-    for (const { id: _chunk, ...chunk } of await tx.orm
+    for (const { id: _chunk, ...chunk } of await tx
       .select()
       .from(recording_chunks)
       .where(eq(recording_chunks.recording_id, original.id))
       .all())
-      await tx.orm
+      await tx
         .insert(recording_chunks)
         .values({ ...chunk, recording_id: copied })
         .run();

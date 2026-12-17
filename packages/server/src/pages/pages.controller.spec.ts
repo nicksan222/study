@@ -4,9 +4,10 @@ import { createBlock } from '@study/server/api';
 import type { Block } from '@study/server/api';
 import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { eq, page_citations, sql } from '#core/database/index';
+import { page_citations } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 import { expectRejectedBackup } from '#test/backup-assertions';
@@ -147,17 +148,17 @@ test('backup validation rejects a malformed stored page citation target', async 
 
   const { intact, backups } = await expectRejectedBackup(app, async (tx) => {
     // Simulate damaged stored data while preserving the backup's exact trigger schema.
-    const trigger = (await tx.orm.get<{ sql: string }>(
+    const trigger = (await tx.get<{ sql: string }>(
       sql`SELECT sql FROM sqlite_master WHERE name='page_citations_update' AND type='trigger'`
     ))!;
 
-    await tx.orm.run(sql`DROP TRIGGER page_citations_update`);
-    await tx.orm
+    await tx.run(sql`DROP TRIGGER page_citations_update`);
+    await tx
       .update(page_citations)
       .set({ target: '{}' })
       .where(eq(page_citations.version_id, cited.version!.id))
       .run();
-    await tx.orm.run(sql.raw(trigger.sql));
+    await tx.run(sql.raw(trigger.sql));
   });
 
   expect(backups).toStrictEqual([{ ...intact, schemaCompatible: true }]);

@@ -3,11 +3,11 @@ import type { Type } from '@nestjs/common';
 import { createBlock, Language } from '@study/server/api';
 import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, assert, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
@@ -110,7 +110,7 @@ async function open() {
   const inputs: ContentInput[] = [{ kind: 'page', versionId: page.version!.id }];
   const rows = async () =>
     database.read(async (tx) =>
-      tx.orm
+      tx
         .select()
         .from(s.workflowEvents)
         .orderBy(sql`rowid`)
@@ -162,7 +162,7 @@ async function open() {
       return (await learning.practice({ projectId: project.id })).slots;
     },
     async count(table: typeof s.material_generation_requests | typeof s.material_quiz_attempts) {
-      return (await database.read(async (tx) => tx.orm.select().from(table).all())).length;
+      return (await database.read(async (tx) => tx.select().from(table).all())).length;
     }
   };
 }

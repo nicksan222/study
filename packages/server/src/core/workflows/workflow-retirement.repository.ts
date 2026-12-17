@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { WorkflowEventType } from '../../api/events.ts';
 import type { Transaction } from '../database/database.service.ts';
@@ -7,10 +8,6 @@ import {
   executionEventType
 } from '../database/execution-event-sql.ts';
 import {
-  and,
-  eq,
-  inArray,
-  sql,
   workflowEvents,
   workflow_agent_runs,
   workflow_instances,
@@ -31,7 +28,7 @@ const correlationOf = executionEventCorrelationId(workflow_instances.input);
 @Injectable()
 export class WorkflowRetirementRepository {
   async step(tx: Transaction, instanceId: string, step: string): Promise<StepState | undefined> {
-    const row = await tx.orm
+    const row = await tx
       .select({
         status: workflow_instances.status,
         cancelRequested: workflow_instances.cancel_requested,
@@ -73,16 +70,16 @@ export class WorkflowRetirementRepository {
   ): Promise<void> {
     if (!eventTypes.length) return;
 
-    await tx.orm
+    await tx
       .insert(workflow_retired_correlations)
       .values(eventTypes.map((type) => ({ correlation_id: correlationId, event_type: type })))
       .onConflictDoNothing()
       .run();
 
-    await tx.orm
+    await tx
       .insert(workflow_retired_executions)
       .select(
-        tx.orm
+        tx
           .select({
             execution_id: workflow_instances.id,
             correlation_id: sql<string>`${correlationId}`.as('correlation_id')
@@ -96,7 +93,7 @@ export class WorkflowRetirementRepository {
 
   async retiredRuns(tx: Transaction, correlationIds: readonly string[]): Promise<string[]> {
     return (
-      await tx.orm
+      await tx
         .select({ id: workflow_retired_executions.execution_id })
         .from(workflow_retired_executions)
         .where(inArray(workflow_retired_executions.correlation_id, [...correlationIds]))
@@ -115,7 +112,7 @@ export class WorkflowRetirementRepository {
     eventTypes?: readonly WorkflowEventType[]
   ): Promise<void> {
     const runs = (
-      await tx.orm
+      await tx
         .select({ id: workflow_retired_executions.execution_id })
         .from(workflow_retired_executions)
         .innerJoin(
@@ -132,22 +129,19 @@ export class WorkflowRetirementRepository {
     ).map((row) => row.id);
 
     if (runs.length) {
-      await tx.orm
+      await tx
         .delete(workflow_agent_runs)
         .where(inArray(workflow_agent_runs.instance_id, runs))
         .run();
-      await tx.orm
-        .delete(workflow_journal)
-        .where(inArray(workflow_journal.instance_id, runs))
-        .run();
-      await tx.orm
+      await tx.delete(workflow_journal).where(inArray(workflow_journal.instance_id, runs)).run();
+      await tx
         .update(workflow_instances)
         .set({ input: null, output: null, error: null })
         .where(inArray(workflow_instances.id, runs))
         .run();
     }
 
-    await tx.orm
+    await tx
       .update(workflowEvents)
       .set({ payload: '{}' })
       .where(

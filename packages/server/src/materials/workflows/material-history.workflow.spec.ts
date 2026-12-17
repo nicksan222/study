@@ -1,8 +1,9 @@
 import { createTestApp } from '@study/server/testing';
+import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, material_flashcard_entries } from '#core/database/index';
+import { material_flashcard_entries } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
@@ -115,7 +116,7 @@ test('prunes the exact previewed history and retains the latest published conten
     await app
       .get(DatabaseService)
       .read(async (tx) =>
-        tx.orm
+        tx
           .select()
           .from(material_flashcard_entries)
           .where(eq(material_flashcard_entries.version_id, material.version.id))

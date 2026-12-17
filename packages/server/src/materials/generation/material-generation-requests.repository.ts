@@ -1,12 +1,12 @@
 /** @file Owns generation requests within this feature. */
 
 import { Injectable } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { stringify } from '#core/workflows/schema-json.service';
 
@@ -74,7 +74,7 @@ export class MaterialGenerationRequestsRepository {
 
     await this.generation.assertActiveScope(tx, request);
 
-    await tx.orm
+    await tx
       .insert(s.material_generation_requests)
       .values({
         id: value.requestId,
@@ -94,7 +94,7 @@ export class MaterialGenerationRequestsRepository {
 
     if (request.resultVersionId === null) this.generation.assertNotCancelled(request);
 
-    const existing = await tx.orm
+    const existing = await tx
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, value.retryId))
@@ -130,7 +130,7 @@ export class MaterialGenerationRequestsRepository {
 
     const failureId = `material-generation-failed/${new Bun.CryptoHasher('sha256').update(value.generationEventId).digest('hex')}`;
 
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, failureId))

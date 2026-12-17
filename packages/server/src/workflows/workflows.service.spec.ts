@@ -46,7 +46,7 @@ async function open(rows: readonly Run[]) {
   const database = module.get(DatabaseService);
 
   await database.transaction(['workflows'], async (tx) => {
-    for (const row of rows) await tx.orm.insert(workflow_instances).values(row).run();
+    for (const row of rows) await tx.insert(workflow_instances).values(row).run();
   });
 
   return {

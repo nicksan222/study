@@ -32,7 +32,7 @@ test('filters by workflow and event before applying the cursor and limit', async
   } as const;
 
   await database.transaction([], (tx) =>
-    tx.orm
+    tx
       .insert(workflow_instances)
       .values([
         { ...base, id: 'target-old' },

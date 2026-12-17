@@ -1,10 +1,11 @@
 import { FakeModel, overrideModels } from '@nestjs/ai/testing';
 import { createTestApp, TestClock } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, note_deletions, workflow_instances, workflowEvents } from '#core/database/index';
+import { note_deletions, workflow_instances, workflowEvents } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
@@ -66,9 +67,7 @@ describe('note authoring', () => {
       })
     }));
 
-    await database.transaction([], (tx) =>
-      tx.orm.insert(workflow_instances).values(executions).run()
-    );
+    await database.transaction([], (tx) => tx.insert(workflow_instances).values(executions).run());
 
     const first = await notes.noteWork({ noteId: note.id, limit: 1 });
 
@@ -158,7 +157,7 @@ describe('note authoring', () => {
     const events = async () =>
       (
         await database.read((tx) =>
-          tx.orm
+          tx
             .select()
             .from(workflowEvents)
             .where(eq(workflowEvents.type, 'NoteTitleRequested'))
@@ -181,11 +180,7 @@ describe('note authoring', () => {
         initialMessage: notebookBody ? { text, notebookBody: true } : { text }
       });
       const events = await database.read((tx) =>
-        tx.orm
-          .select()
-          .from(workflowEvents)
-          .where(eq(workflowEvents.type, 'NoteTitleRequested'))
-          .all()
+        tx.select().from(workflowEvents).where(eq(workflowEvents.type, 'NoteTitleRequested')).all()
       );
 
       expect(events).toHaveLength(1);
@@ -296,7 +291,7 @@ describe('note authoring', () => {
     expect(await validate()).toBe(true);
 
     await notes.delete({ id: note.id });
-    expect(await database.read((tx) => tx.orm.select().from(note_deletions).all())).toHaveLength(1);
+    expect(await database.read((tx) => tx.select().from(note_deletions).all())).toHaveLength(1);
     await expect(validate()).rejects.toThrow(invalid);
   });
 });

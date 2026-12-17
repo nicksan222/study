@@ -1,8 +1,8 @@
 import { createBlock } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 
 import { openLearningApp } from '../../../test/testing/learning-service.ts';
 import { PagesService } from '../../pages/pages.service.ts';
@@ -46,7 +46,7 @@ test('practice starts idempotently with two captured pending slots', async () =>
 
   expect(first.epoch).toBe(second.epoch);
   await database.transaction(['learning'], async (tx) =>
-    tx.orm
+    tx
       .update(s.learning_practice_slots)
       .set({ failure_kind: 'config' })
       .where(eq(s.learning_practice_slots.id, slotId))

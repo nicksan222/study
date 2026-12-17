@@ -1,8 +1,8 @@
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 
-import { sql } from '#core/database/index';
 import { expectRejectedBackup } from '#test/backup-assertions';
 
 import { sourceIdSchema } from '../api/ids.ts';
@@ -24,7 +24,7 @@ test('backups reject sources whose original bytes disagree with the recorded dig
   });
 
   const { intact, backups } = await expectRejectedBackup(app, async (tx) => {
-    await tx.orm.run(
+    await tx.run(
       sql`UPDATE source_blobs SET bytes = ${encode('two')} WHERE source_id = ${source.id}`
     );
   });

@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
 
 import { BackupParticipant } from '#core/backups/backup-participant.decorator';
 import type { BackupHooks } from '#core/backups/backup-participant.decorator';
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
   blocks,
   document_assets,
-  eq,
   source_processing,
   source_snapshots,
   sources
@@ -30,7 +29,7 @@ export class SourceBackupRepository implements BackupHooks {
   }
 
   private async validateOriginals(tx: Transaction): Promise<void> {
-    for (const source of await tx.orm.select().from(sources).all()) {
+    for (const source of await tx.select().from(sources).all()) {
       const bytes = (await this.sources.original(tx, source.id)) ?? invalidBackupAssets();
 
       if (
@@ -42,7 +41,7 @@ export class SourceBackupRepository implements BackupHooks {
   }
 
   private async validateImages(tx: Transaction): Promise<void> {
-    const rows = await tx.orm
+    const rows = await tx
       .select({
         content: blocks.content,
         sourceId: document_assets.source_id,
@@ -83,10 +82,10 @@ export class SourceBackupRepository implements BackupHooks {
   }
 
   private async validateCurrentRevisions(tx: Transaction): Promise<void> {
-    for (const blob of await tx.orm.select().from(source_snapshots).all()) {
+    for (const blob of await tx.select().from(source_snapshots).all()) {
       if (!blob.bytes.length) invalidBackupAssets();
 
-      const current = await tx.orm
+      const current = await tx
         .select({ revision: source_processing.revision })
         .from(source_processing)
         .where(eq(source_processing.source_id, blob.source_id))

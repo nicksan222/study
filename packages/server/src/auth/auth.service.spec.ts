@@ -1,11 +1,11 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { ChatGptSignInService } from '#core/ai/providers/chatgpt/chatgpt-signin.service';
 import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 import { HttpFetch } from '#core/http/http-fetch.service';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
@@ -151,7 +151,7 @@ describe('AuthService', () => {
     const before = (await database.revisions()).scopes.auth;
 
     await database.transaction([], (tx) =>
-      tx.orm.run(
+      tx.run(
         sql`CREATE TRIGGER keep_account BEFORE DELETE ON preferences BEGIN SELECT RAISE(ABORT, 'kept'); END`
       )
     );

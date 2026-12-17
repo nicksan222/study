@@ -1,8 +1,9 @@
 import { createTestApp, TestClock } from '@study/server/testing';
+import { eq } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, workflowEvents } from '#core/database/index';
+import { workflowEvents } from '#core/database/index';
 
 import { SettingsService } from '../../settings/settings.service.ts';
 import { NotesService } from '../notes.service.ts';
@@ -192,7 +193,7 @@ test('automatically converts a multiline note and retries its failed conversion 
     .get(DatabaseService)
     .read(
       async (tx) =>
-        (await tx.orm
+        (await tx
           .select()
           .from(workflowEvents)
           .where(eq(workflowEvents.correlationId, receipt.requestId))

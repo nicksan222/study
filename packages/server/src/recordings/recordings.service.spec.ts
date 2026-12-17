@@ -1,18 +1,12 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
 import type { Transaction } from '#core/database/database.service';
-import {
-  eq,
-  notes,
-  recording_chunks,
-  recording_posts,
-  sql,
-  workflowEvents
-} from '#core/database/index';
+import { notes, recording_chunks, recording_posts, workflowEvents } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxModule } from '#core/outbox/outbox.module';
 
@@ -28,7 +22,7 @@ const missing = expect.objectContaining({ kind: 'not_found' });
 
 async function createNote(database: DatabaseService, title: string) {
   return database.transaction(['notes'], (tx) =>
-    tx.orm
+    tx
       .insert(notes)
       .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n })
       .returning({ id: notes.id })
@@ -39,7 +33,7 @@ async function createNote(database: DatabaseService, title: string) {
 async function postedEvents(database: DatabaseService): Promise<unknown[]> {
   return (
     await database.read((tx) =>
-      tx.orm
+      tx
         .select({ payload: workflowEvents.payload })
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'RecordingPostRequested'))
@@ -102,7 +96,7 @@ describe('RecordingsService', () => {
     expect(await recordings.delete(second.id)).toBe(true);
     expect(await recordings.delete(second.id)).toBe(false);
     await expect(recordings.get(second.id)).rejects.toThrow(missing);
-    const chunks = await database.read((tx) => tx.orm.select().from(recording_chunks).all());
+    const chunks = await database.read((tx) => tx.select().from(recording_chunks).all());
 
     expect(chunks).toHaveLength(2);
   });
@@ -167,14 +161,14 @@ describe('RecordingsService', () => {
 
     await recordings.append({ id: recording.id, samples: [1, 2] });
     await database.transaction([], async (tx) =>
-      tx.orm.run(
+      tx.run(
         sql`CREATE TRIGGER fail_recording_event BEFORE INSERT ON workflow_events WHEN NEW.type = 'RecordingPostRequested' BEGIN SELECT RAISE(ABORT, 'unavailable'); END`
       )
     );
     await expect(
       recordings.postRecording({ note: note.id, recording: recording.id, name: 'a.wav' })
     ).rejects.toThrow();
-    const posts = await database.read((tx) => tx.orm.select().from(recording_posts).all());
+    const posts = await database.read((tx) => tx.select().from(recording_posts).all());
 
     expect(posts).toHaveLength(0);
     await recordings.append({ id: recording.id, samples: [3] });
@@ -193,7 +187,7 @@ describe('RecordingsService', () => {
     await expect(database.transaction(['recordings'], copyOpen)).rejects.toThrow(invalid);
 
     const sealed = await database.transaction(['recordings'], async (tx) => {
-      await tx.orm.run(sql`UPDATE recordings SET sealed_at = updated_at WHERE id = ${unsealed.id}`);
+      await tx.run(sql`UPDATE recordings SET sealed_at = updated_at WHERE id = ${unsealed.id}`);
 
       return recordings.copyNotes(tx, { noteIds: [note.id], targetNoteId: target.id });
     });

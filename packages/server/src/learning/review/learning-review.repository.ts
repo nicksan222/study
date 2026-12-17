@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, count, desc, eq, gt, isNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, asc, count, desc, eq, gt, isNull, lt, lte, or, sql } from '#core/database/index';
 import * as s from '#core/database/index';
 import { ReviewSchedulerService } from '#core/scheduling/review-scheduler.service';
 import type { Memory } from '#core/scheduling/review-scheduler.service';
@@ -42,7 +42,7 @@ export class LearningReviewRepository {
   ) {
     await this.quizzes.published(tx, versionId, 'flashcards');
 
-    const entry = await tx.orm
+    const entry = await tx
       .select()
       .from(s.material_flashcard_entries)
       .where(
@@ -60,7 +60,7 @@ export class LearningReviewRepository {
 
   /** Scheduling belongs to the stable card identity, not to its versioned content. */
   private async cardMemory(tx: Transaction, cardId: MaterialCardId, at: bigint): Promise<Memory> {
-    const schedule = await tx.orm
+    const schedule = await tx
       .select()
       .from(s.material_card_schedules)
       .where(eq(s.material_card_schedules.card_id, cardId))
@@ -111,14 +111,14 @@ export class LearningReviewRepository {
       state: scheduleStateNames[next.state]
     };
 
-    await tx.orm
+    await tx
       .insert(s.material_card_schedules)
       .values(values)
       .onConflictDoUpdate({ target: s.material_card_schedules.card_id, set: values })
       .run();
 
     const review = learningRow.of(
-      await tx.orm
+      await tx
         .insert(s.material_card_reviews)
         .values({
           card_id: cardId,
@@ -137,7 +137,7 @@ export class LearningReviewRepository {
   async reviewHistory(tx: Transaction, input: ReviewHistoryInput): Promise<ReviewHistoryPage> {
     await this.cardSnapshot(tx, input.versionId, input.cardId);
 
-    const rows = await tx.orm
+    const rows = await tx
       .select({ review: s.material_card_reviews, snapshot: s.material_flashcard_entries })
       .from(s.material_card_reviews)
       .innerJoin(
@@ -167,7 +167,7 @@ export class LearningReviewRepository {
     midnight.setHours(0, 0, 0, 0);
 
     const since = BigInt(Math.floor(midnight.getTime() / 1000));
-    const count = await tx.orm.get<{ n: bigint }>(
+    const count = await tx.get<{ n: bigint }>(
       sql`SELECT count(*) AS n FROM (SELECT min(reviewed_at) AS first FROM material_card_reviews GROUP BY card_id) WHERE first >= ${since}`
     );
     const allowance = Math.max(0, input.newCardsPerDay - Number(count?.n ?? 0));
@@ -208,7 +208,7 @@ export class LearningReviewRepository {
       : undefined;
 
     return {
-      query: tx.orm
+      query: tx
         .select({
           snapshot: s.material_flashcard_entries,
           schedule: s.material_card_schedules,
@@ -246,7 +246,7 @@ export class LearningReviewRepository {
 
   private async dueCount(tx: Transaction, input: Eligibility): Promise<number> {
     const { query } = await this.eligibleCards(tx, input);
-    const result = await tx.orm.select({ total: count() }).from(query.as('eligible_cards')).get();
+    const result = await tx.select({ total: count() }).from(query.as('eligible_cards')).get();
 
     return result?.total ?? 0;
   }
@@ -254,7 +254,7 @@ export class LearningReviewRepository {
   private async lastStudiedAt(tx: Transaction, projectId: ProjectId): Promise<bigint | null> {
     const scope = await this.quizzes.projectMaterialScope(tx, projectId);
     const reviewed = (
-      await tx.orm
+      await tx
         .select({ at: sql<bigint | null>`max(${s.material_card_reviews.reviewed_at})` })
         .from(s.material_card_reviews)
         .innerJoin(
@@ -265,7 +265,7 @@ export class LearningReviewRepository {
         .get()
     )?.at;
     const finished = (
-      await tx.orm
+      await tx
         .select({ at: sql<bigint | null>`max(${s.material_quiz_attempts.finished_at})` })
         .from(s.material_quiz_attempts)
         .innerJoin(
@@ -283,7 +283,7 @@ export class LearningReviewRepository {
   }
 
   private async retry(tx: Transaction, projectId: ProjectId): Promise<StudySummary['retry']> {
-    const latest = await tx.orm
+    const latest = await tx
       .select({
         id: s.material_quiz_attempts.id,
         materialId: s.materials.id,
@@ -340,7 +340,7 @@ export class LearningReviewRepository {
     tx: Transaction,
     materialId: MaterialId
   ): Promise<MaterialProgress['lastAttempt']> {
-    const row = await tx.orm
+    const row = await tx
       .select({ id: s.material_quiz_attempts.id })
       .from(s.material_quiz_attempts)
       .innerJoin(
@@ -374,7 +374,7 @@ export class LearningReviewRepository {
     materialId: MaterialId,
     newCardsPerDay: number
   ): Promise<MaterialProgress> {
-    const version = await tx.orm
+    const version = await tx
       .select({ id: s.material_versions.id, kind: s.material_versions.kind })
       .from(s.material_versions)
       .where(
@@ -389,7 +389,7 @@ export class LearningReviewRepository {
     if (!version) return { materialId, items: 0, lastAttempt: null, dueCards: 0 };
 
     if (version.kind === 'quiz') {
-      const questions = await tx.orm
+      const questions = await tx
         .select({ n: sql<number>`count(*)` })
         .from(s.material_quiz_questions)
         .where(eq(s.material_quiz_questions.version_id, version.id))
@@ -403,7 +403,7 @@ export class LearningReviewRepository {
       };
     }
 
-    const cards = await tx.orm
+    const cards = await tx
       .select({ n: sql<number>`count(*)` })
       .from(s.material_flashcard_entries)
       .where(eq(s.material_flashcard_entries.version_id, version.id))

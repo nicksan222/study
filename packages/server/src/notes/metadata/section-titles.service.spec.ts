@@ -1,9 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, messages, workflow_instances } from '#core/database/index';
+import { messages, workflow_instances } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxModule } from '#core/outbox/outbox.module';
 
@@ -50,7 +51,7 @@ describe('SectionTitlesService', () => {
     expect(await eventIds()).toStrictEqual([correlationId]);
 
     await database.transaction([], async (tx) => {
-      await tx.orm
+      await tx
         .insert(workflow_instances)
         .values({
           id: 'section-run',
@@ -69,7 +70,7 @@ describe('SectionTitlesService', () => {
     expect(await eventIds()).toStrictEqual([correlationId]);
 
     await database.transaction([], async (tx) => {
-      await tx.orm
+      await tx
         .update(workflow_instances)
         .set({ status: 'completed' })
         .where(eq(workflow_instances.id, 'section-run'))
@@ -94,7 +95,7 @@ describe('SectionTitlesService', () => {
     expect(await titles.sectionTitleSnapshot(input)).toMatchObject({ title: 'Mitosis' });
 
     await database.transaction(['notes'], async (tx) => {
-      await tx.orm
+      await tx
         .update(messages)
         .set({ active_version_id: null })
         .where(eq(messages.id, message.id))

@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 /** @file Reads, scopes and validates captured material generation requests. */
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { and, desc, eq, isNull, sql } from '#core/database/index';
 import { filterAsync } from '#core/database/sequential';
 import { parseStored } from '#core/workflows/schema-json.service';
 
@@ -32,7 +32,7 @@ export class MaterialGenerationRepository {
     return (
       await Array.fromAsync(
         await filterAsync(
-          await tx.orm
+          await tx
             .select({ id: s.material_generation_requests.id })
             .from(s.material_generation_requests)
             .where(
@@ -51,12 +51,12 @@ export class MaterialGenerationRepository {
             )
             .all(),
           async (row) =>
-            !(await tx.orm
+            !(await tx
               .select({ id: s.material_history_requests.request_id })
               .from(s.material_history_requests)
               .where(eq(s.material_history_requests.request_id, row.id))
               .get()) &&
-            !(await tx.orm
+            !(await tx
               .select({ id: s.material_deletion_requests.request_id })
               .from(s.material_deletion_requests)
               .where(eq(s.material_deletion_requests.request_id, row.id))
@@ -86,7 +86,7 @@ export class MaterialGenerationRepository {
 
   async readGeneration(tx: Transaction, requestId: string) {
     if (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_history_requests)
         .where(eq(s.material_history_requests.request_id, requestId))
@@ -95,7 +95,7 @@ export class MaterialGenerationRepository {
       throw featureErrors.missingGenerationInputHistory();
 
     if (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_deletion_requests)
         .where(eq(s.material_deletion_requests.request_id, requestId))
@@ -103,7 +103,7 @@ export class MaterialGenerationRepository {
     )
       throw featureErrors.generationRetired();
 
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(s.material_generation_requests)
       .where(eq(s.material_generation_requests.id, requestId))
@@ -152,7 +152,7 @@ export class MaterialGenerationRepository {
     if (published || cancelled) return null;
 
     const events = (
-      await tx.orm
+      await tx
         .select()
         .from(s.workflowEvents)
         .where(eq(s.workflowEvents.correlationId, requestId))
@@ -172,7 +172,7 @@ export class MaterialGenerationRepository {
     const request = materialResource.of(await this.readGeneration(tx, value.requestId));
 
     if (request.resultVersionId === null) {
-      await tx.orm
+      await tx
         .update(s.material_generation_requests)
         .set({ cancelled: true })
         .where(eq(s.material_generation_requests.id, value.requestId))
@@ -186,7 +186,7 @@ export class MaterialGenerationRepository {
   async setGenerationScope(tx: Transaction, value: GenerationScope, enabled: boolean) {
     await this.writes.assertProject(tx, value.projectId);
 
-    const existing = await tx.orm
+    const existing = await tx
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, value.scopeId))
@@ -197,7 +197,7 @@ export class MaterialGenerationRepository {
 
     if (existing) {
       if (!enabled && existing.enabled)
-        await tx.orm
+        await tx
           .update(s.material_generation_scopes)
           .set({ enabled: false, updated_at: this.clock.unixSeconds() })
           .where(eq(s.material_generation_scopes.id, value.scopeId))
@@ -206,7 +206,7 @@ export class MaterialGenerationRepository {
       return;
     }
 
-    await tx.orm
+    await tx
       .insert(s.material_generation_scopes)
       .values({
         id: value.scopeId,
@@ -235,7 +235,7 @@ export class MaterialGenerationRepository {
 
     if (request.scopeId === undefined) return;
 
-    const scope = await tx.orm
+    const scope = await tx
       .select()
       .from(s.material_generation_scopes)
       .where(eq(s.material_generation_scopes.id, request.scopeId))
@@ -246,7 +246,7 @@ export class MaterialGenerationRepository {
   }
 
   private async generationEventRow(tx: Transaction, eventId: string) {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(s.workflowEvents)
       .where(eq(s.workflowEvents.eventId, eventId))

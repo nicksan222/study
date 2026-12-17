@@ -1,5 +1,6 @@
+import { desc, eq, inArray, sql } from 'drizzle-orm';
+
 import * as s from '#core/database/index';
-import { desc, eq, inArray, sql } from '#core/database/index';
 import { filterAsync } from '#core/database/sequential';
 import { jsonDigest } from '#core/workflows/schema-json.service';
 
@@ -12,7 +13,7 @@ import type { StoreContext } from '../content/page-content.repository.types.ts';
 export function pageHistory(ctx: StoreContext) {
   const reads = pageReads(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const now = ctx.now;
   const { aggregate, liveVersion } = reads;
 
@@ -23,7 +24,7 @@ export function pageHistory(ctx: StoreContext) {
     versionId?: PageVersionId
   ) {
     await aggregate(pageId);
-    const all = await orm
+    const all = await tx
       .select({
         id: s.page_versions.id,
         status: s.page_versions.status,
@@ -50,13 +51,9 @@ export function pageHistory(ctx: StoreContext) {
     const blockedVersionIds = (
       await filterAsync(candidates, async (x) => {
         const dependency = (
-          await orm
-            .select()
-            .from(s.page_inputs)
-            .where(eq(s.page_inputs.page_version_id, x.id))
-            .all()
+          await tx.select().from(s.page_inputs).where(eq(s.page_inputs.page_version_id, x.id)).all()
         ).some((i) => i.version_id === null || !pageVersionIds.has(i.version_id));
-        const proposal = await orm
+        const proposal = await tx
           .select()
           .from(s.page_proposals)
           .where(
@@ -68,7 +65,7 @@ export function pageHistory(ctx: StoreContext) {
           [proposal.base_version_id, proposal.proposed_version_id].some(
             (id) => !pageVersionIds.has(id)
           );
-        const captured = await orm.get(sql`
+        const captured = await tx.get(sql`
           SELECT 1 FROM ${s.note_context_pages} WHERE version_id=${x.id}
           UNION ALL
           SELECT 1 FROM ${s.page_transform_requests} r
@@ -81,7 +78,7 @@ export function pageHistory(ctx: StoreContext) {
 
         return (
           captured !== undefined ||
-          (await orm
+          (await tx
             .select()
             .from(s.citations)
             .where(
@@ -89,12 +86,12 @@ export function pageHistory(ctx: StoreContext) {
             )
             .get()) !== undefined ||
           dependency ||
-          (await orm
+          (await tx
             .select()
             .from(s.material_evidence_inputs)
             .where(eq(s.material_evidence_inputs.page_version_id, x.id))
             .get()) !== undefined ||
-          (await orm
+          (await tx
             .select()
             .from(s.learning_practice_inputs)
             .where(eq(s.learning_practice_inputs.page_version_id, x.id))
@@ -106,10 +103,10 @@ export function pageHistory(ctx: StoreContext) {
     const versionIds = candidates.map((x) => x.id);
     const memberships = {
       notes: (
-        await orm.select().from(s.note_pages).where(eq(s.note_pages.page_id, pageId)).all()
+        await tx.select().from(s.note_pages).where(eq(s.note_pages.page_id, pageId)).all()
       ).map((x) => [String(x.note_id), String(x.position)]),
       projects: (
-        await orm.select().from(s.project_pages).where(eq(s.project_pages.page_id, pageId)).all()
+        await tx.select().from(s.project_pages).where(eq(s.project_pages.page_id, pageId)).all()
       ).map((x) => String(x.project_id))
     };
     const token = jsonDigest({
@@ -149,18 +146,18 @@ export function pageHistory(ctx: StoreContext) {
     for (const id of result.versionIds) {
       const row = await liveVersion(id);
 
-      await orm
+      await tx
         .insert(s.page_retirements)
         .values({ version_id: id, reason: deletion ? 'deletion' : 'history', created_at: now() })
         .run();
-      await orm
+      await tx
         .delete(s.page_citation_assessments)
         .where(eq(s.page_citation_assessments.version_id, id))
         .run();
-      await orm.delete(s.page_citations).where(eq(s.page_citations.version_id, id)).run();
-      await orm.delete(s.page_inputs).where(eq(s.page_inputs.version_id, id)).run();
-      await orm.delete(s.blocks).where(eq(s.blocks.document_id, row.content_snapshot_id)).run();
-      await orm
+      await tx.delete(s.page_citations).where(eq(s.page_citations.version_id, id)).run();
+      await tx.delete(s.page_inputs).where(eq(s.page_inputs.version_id, id)).run();
+      await tx.delete(s.blocks).where(eq(s.blocks.document_id, row.content_snapshot_id)).run();
+      await tx
         .update(s.content_snapshots)
         .set({ meta: '{}' })
         .where(eq(s.content_snapshots.id, row.content_snapshot_id))
@@ -168,26 +165,26 @@ export function pageHistory(ctx: StoreContext) {
     }
 
     if (deletion) {
-      await orm.delete(s.note_pages).where(eq(s.note_pages.page_id, pageId)).run();
-      await orm.delete(s.project_pages).where(eq(s.project_pages.page_id, pageId)).run();
-      await orm.insert(s.page_deletions).values({ page_id: pageId, created_at: now() }).run();
-      await orm
+      await tx.delete(s.note_pages).where(eq(s.note_pages.page_id, pageId)).run();
+      await tx.delete(s.project_pages).where(eq(s.project_pages.page_id, pageId)).run();
+      await tx.insert(s.page_deletions).values({ page_id: pageId, created_at: now() }).run();
+      await tx
         .update(s.pages)
         .set({ title: '-', description: null })
         .where(eq(s.pages.id, pageId))
         .run();
-      await orm
+      await tx
         .update(s.page_versions)
         .set({ instruction: null, language: null })
         .where(eq(s.page_versions.page_id, pageId))
         .run();
-      await orm
+      await tx
         .delete(s.page_annotation_revisions)
         .where(eq(s.page_annotation_revisions.page_id, pageId))
         .run();
       const requests = s.page_transform_requests;
 
-      await orm
+      await tx
         .update(requests)
         .set({
           instruction: '',
@@ -201,7 +198,7 @@ export function pageHistory(ctx: StoreContext) {
         .where(
           inArray(
             requests.result_version_id,
-            orm
+            tx
               .select({ id: s.page_versions.id })
               .from(s.page_versions)
               .where(eq(s.page_versions.page_id, pageId))

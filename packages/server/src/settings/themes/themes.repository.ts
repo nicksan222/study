@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { themeFileSchema } from '@study/theme';
+import { and, eq, gt, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { and, eq, gt, preferences, sql, themes } from '#core/database/index';
+import { preferences, themes } from '#core/database/index';
 
 import { readOnlyTheme, themeNotFound, themeWriteConflict } from '../errors.ts';
 import type { ThemePage, ThemePageInput } from './dto/theme-page.dto.ts';
@@ -22,7 +23,7 @@ export class ThemesRepository {
   }
 
   async page(tx: Transaction, { limit, before }: ThemePageInput): Promise<ThemePage> {
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(themes)
       .where(before === undefined ? undefined : gt(themes.id, before))
@@ -35,7 +36,7 @@ export class ThemesRepository {
   }
 
   async selected(tx: Transaction): Promise<string | null> {
-    const row = await tx.orm.select().from(preferences).where(selectedTheme).get();
+    const row = await tx.select().from(preferences).where(selectedTheme).get();
 
     if (!row) return null;
 
@@ -46,7 +47,7 @@ export class ThemesRepository {
 
   /** Inserts a theme, or replaces a user theme when `replace` is set; built-in themes stay. */
   async save(tx: Transaction, theme: ThemeFile, replace: boolean): Promise<ThemeFile> {
-    const insert = tx.orm.insert(themes).values({ id: theme.id, definition: theme });
+    const insert = tx.insert(themes).values({ id: theme.id, definition: theme });
     const row = replace
       ? await insert
           .onConflictDoUpdate({
@@ -70,13 +71,13 @@ export class ThemesRepository {
 
     if (row.builtin) throw readOnlyTheme();
 
-    await tx.orm.delete(themes).where(eq(themes.id, id)).run();
+    await tx.delete(themes).where(eq(themes.id, id)).run();
   }
 
   async select(tx: Transaction, id: string | null): Promise<void> {
     const value = JSON.stringify(id);
 
-    await tx.orm
+    await tx
       .insert(preferences)
       .values({ scope: 'theme', key: 'selected', value })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value } })
@@ -85,12 +86,12 @@ export class ThemesRepository {
 
   /** Every stored theme must decode and carry the identity it is stored under. */
   async valid(tx: Transaction): Promise<boolean> {
-    return (await tx.orm.select().from(themes).all()).every(
+    return (await tx.select().from(themes).all()).every(
       (row) => themeFileSchema.safeParse(row.definition).data?.id === row.id
     );
   }
 
   private async find(tx: Transaction, id: string) {
-    return tx.orm.select().from(themes).where(eq(themes.id, id)).get();
+    return tx.select().from(themes).where(eq(themes.id, id)).get();
   }
 }

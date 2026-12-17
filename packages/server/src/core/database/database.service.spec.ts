@@ -24,7 +24,7 @@ test('advances revisions and publishes hints only for committed changes', async 
 
     await expect(
       database.transaction(['projects'], async (tx) => {
-        await tx.orm
+        await tx
           .insert(projects)
           .values({ name: 'Rolled back', created_at: 1n, updated_at: 1n })
           .run();
@@ -36,41 +36,11 @@ test('advances revisions and publishes hints only for committed changes', async 
     expect(observed).toEqual([]);
 
     await database.transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ name: 'Kept', created_at: 1n, updated_at: 1n }).run()
+      tx.insert(projects).values({ name: 'Kept', created_at: 1n, updated_at: 1n }).run()
     );
 
     expect((await database.revisions()).scopes.projects).toBe((before.scopes.projects ?? 0n) + 1n);
     expect(observed).toEqual([['projects']]);
-  } finally {
-    await module.close();
-  }
-});
-
-test('rolled-back savepoints do not advance outer revision counters', async () => {
-  const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot()]
-  }).compile();
-
-  try {
-    await module.init();
-    const database = module.get(DatabaseService);
-    const before = await database.revisions();
-
-    await database.transaction(['projects'], async (tx) => {
-      await expect(
-        tx.transaction(['projects'], async (nested) => {
-          await nested.orm
-            .insert(projects)
-            .values({ name: 'Discarded', created_at: 1n, updated_at: 1n });
-
-          throw new Error('Cancel');
-        })
-      ).rejects.toThrow('Cancel');
-
-      expect(await tx.orm.select().from(projects)).toEqual([]);
-    });
-
-    expect(await database.revisions()).toEqual(before);
   } finally {
     await module.close();
   }
@@ -84,7 +54,7 @@ test('the library closes on shutdown', async () => {
   await module.init();
   const database = module.get(DatabaseService);
 
-  expect(await database.read((tx) => tx.orm.select().from(projects).all())).toEqual([]);
+  expect(await database.read((tx) => tx.select().from(projects).all())).toEqual([]);
   await module.close();
 
   await expect(database.read(() => true)).rejects.toThrow('unavailable');

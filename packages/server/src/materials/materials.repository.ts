@@ -1,10 +1,11 @@
 /** @file Reads the workflow runs a material request owns. */
 
 import { Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import { executionEventCorrelationId, executionEventId } from '#core/database/execution-event-sql';
-import { and, eq, workflow_instances } from '#core/database/index';
+import { workflow_instances } from '#core/database/index';
 
 import type { CorrelatedRun } from './materials.repository.types.ts';
 
@@ -22,7 +23,7 @@ export class MaterialsRepository {
     eventId?: string
   ): Promise<CorrelatedRun[]> {
     return (
-      await tx.orm
+      await tx
         .select({
           id: workflow_instances.id,
           workflow: workflow_instances.workflow,

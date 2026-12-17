@@ -1,11 +1,11 @@
 /** @file Creates, publishes and archives materials inside the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
+import { and, eq, desc } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, eq, desc } from '#core/database/index';
 import * as s from '#core/database/index';
 
 import type { MaterialId, MaterialVersionId, NoteId, ProjectId } from '../../api/ids.ts';
@@ -34,18 +34,18 @@ export class MaterialWritesRepository {
   ) {}
 
   async assertProject(tx: Transaction, id: ProjectId) {
-    materialResource.of(await tx.orm.select().from(s.projects).where(eq(s.projects.id, id)).get());
+    materialResource.of(await tx.select().from(s.projects).where(eq(s.projects.id, id)).get());
   }
 
   async assertNote(tx: Transaction, id: NoteId) {
-    materialResource.of(await tx.orm.select().from(s.notes).where(eq(s.notes.id, id)).get());
+    materialResource.of(await tx.select().from(s.notes).where(eq(s.notes.id, id)).get());
   }
 
   async assertMembership(tx: Transaction, projectId: ProjectId, materialId: MaterialId) {
     await this.assertProject(tx, projectId);
 
     if (
-      !(await tx.orm
+      !(await tx
         .select()
         .from(s.project_materials)
         .where(
@@ -81,7 +81,7 @@ export class MaterialWritesRepository {
           'Ancestry requires a published version of the same learning artifact'
         );
 
-      await tx.orm
+      await tx
         .insert(s.material_version_parents)
         .values({ version_id: version.id, parent_version_id: id, material_id: version.material_id })
         .run();
@@ -100,13 +100,13 @@ export class MaterialWritesRepository {
     if (material.kind !== input.content.kind)
       throw featureErrors.invalidInput('Version kind must match material');
 
-    const last = await tx.orm
+    const last = await tx
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.material_id, materialId))
       .orderBy(desc(s.material_versions.number))
       .get();
-    const version = await tx.orm
+    const version = await tx
       .insert(s.material_versions)
       .values({
         material_id: materialId,
@@ -127,7 +127,7 @@ export class MaterialWritesRepository {
 
     if (input.publish !== false) await this.publish(tx, version.id);
 
-    await tx.orm
+    await tx
       .update(s.materials)
       .set({ updated_at: this.clock.unixSeconds() })
       .where(eq(s.materials.id, materialId))
@@ -146,7 +146,7 @@ export class MaterialWritesRepository {
     await this.reads.readVersion(tx, id);
 
     // Recheck ownership and archive state at publication even for an older draft.
-    const parents = await tx.orm
+    const parents = await tx
       .select()
       .from(s.material_version_parents)
       .where(eq(s.material_version_parents.version_id, id))
@@ -158,12 +158,12 @@ export class MaterialWritesRepository {
       await this.reads.materialRow(tx, target.material_id);
     }
 
-    await tx.orm
+    await tx
       .update(s.material_versions)
       .set({ status: 'published', published_at: this.clock.unixSeconds() })
       .where(eq(s.material_versions.id, id))
       .run();
-    await tx.orm
+    await tx
       .update(s.materials)
       .set({ updated_at: this.clock.unixSeconds() })
       .where(eq(s.materials.id, version.material_id))
@@ -176,7 +176,7 @@ export class MaterialWritesRepository {
     await this.assertNote(tx, noteId);
 
     if (
-      await tx.orm
+      await tx
         .select()
         .from(s.note_materials)
         .where(
@@ -186,14 +186,14 @@ export class MaterialWritesRepository {
     )
       return;
 
-    const last = await tx.orm
+    const last = await tx
       .select()
       .from(s.note_materials)
       .where(eq(s.note_materials.note_id, noteId))
       .orderBy(desc(s.note_materials.position))
       .get();
 
-    await tx.orm
+    await tx
       .insert(s.note_materials)
       .values({
         note_id: noteId,
@@ -212,7 +212,7 @@ export class MaterialWritesRepository {
     if (input.noteId !== undefined) await this.assertNote(tx, input.noteId);
 
     const timestamp = this.clock.unixSeconds();
-    const row = await tx.orm
+    const row = await tx
       .insert(s.materials)
       .values({
         kind: input.content.kind,
@@ -224,7 +224,7 @@ export class MaterialWritesRepository {
       .get();
 
     if (input.projectId !== undefined)
-      await tx.orm
+      await tx
         .insert(s.project_materials)
         .values({ project_id: input.projectId, material_id: row.id })
         .run();
@@ -247,7 +247,7 @@ export class MaterialWritesRepository {
       await this.reads.materialRow(tx, id);
       const timestamp = this.clock.unixSeconds();
 
-      await tx.orm
+      await tx
         .update(s.materials)
         .set({ archived_at: archived ? timestamp : null, updated_at: timestamp })
         .where(eq(s.materials.id, id))

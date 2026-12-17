@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext } from '@nestjs/workflows';
+import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
@@ -14,7 +15,7 @@ import { WorkflowTestingModule } from '../../../test/testing/workflow-testing.mo
 import type { WorkflowEvent } from '../../api/events.ts';
 import { sourceIdSchema } from '../../api/ids.ts';
 import { DatabaseService } from '../database/database.service.ts';
-import { eq, workflowEvents, workflowReceipts } from '../database/index.ts';
+import { workflowEvents, workflowReceipts } from '../database/index.ts';
 import { WorkflowControlService } from '../workflows/workflow-control.service.ts';
 import { encodeEvent, eventOf } from './event-codec.ts';
 import type { OutboxInput } from './event-codec.ts';
@@ -152,14 +153,14 @@ async function receipts(app: TestingModule, eventId: string) {
   return app
     .get(DatabaseService)
     .read((tx) =>
-      tx.orm.select().from(workflowReceipts).where(eq(workflowReceipts.eventId, eventId)).all()
+      tx.select().from(workflowReceipts).where(eq(workflowReceipts.eventId, eventId)).all()
     );
 }
 
 async function storedEvents(app: TestingModule) {
   return app
     .get(DatabaseService)
-    .read((tx) => tx.orm.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
+    .read((tx) => tx.select({ id: workflowEvents.eventId }).from(workflowEvents).all());
 }
 
 afterEach(async () => {
@@ -250,7 +251,7 @@ describe('OutboxDispatcher', () => {
 
     const [stored] = await app
       .get(DatabaseService)
-      .read((tx) => tx.orm.select({ payload: workflowEvents.payload }).from(workflowEvents).all());
+      .read((tx) => tx.select({ payload: workflowEvents.payload }).from(workflowEvents).all());
     const outbox = app.get(OutboxService);
 
     expect(outbox.decode(stored!.payload)).toStrictEqual(deleted('kept'));

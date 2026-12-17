@@ -2,30 +2,6 @@ export { Db } from './db.ts';
 export type { DbTransaction } from './db.ts';
 
 export {
-  and,
-  asc,
-  count,
-  desc,
-  DrizzleQueryError,
-  eq,
-  exists,
-  getTableColumns,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  ne,
-  notExists,
-  notInArray,
-  or,
-  sql
-} from 'drizzle-orm';
-export type { SQL } from 'drizzle-orm';
-export { alias } from 'drizzle-orm/sqlite-core';
-
-export {
   aiUsage,
   assistant_chat_starts,
   assistant_memory,

@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { ChatGptAccount } from '#core/ai';
 import type { Transaction } from '#core/database/database.service';
-import { and, eq, inArray, preferences } from '#core/database/index';
+import { preferences } from '#core/database/index';
 
 const accountScope = 'private.chatgpt';
 
@@ -43,7 +44,7 @@ export class AuthRepository {
   }
 
   async deleteAccount(tx: Transaction): Promise<void> {
-    await tx.orm
+    await tx
       .delete(preferences)
       .where(and(eq(preferences.scope, accountScope), eq(preferences.key, accountKey)))
       .run();
@@ -63,7 +64,7 @@ export class AuthRepository {
   }
 
   async apiKeys(tx: Transaction): Promise<Record<string, string>> {
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(preferences)
       .where(eq(preferences.scope, providerScope))
@@ -77,7 +78,7 @@ export class AuthRepository {
   /** A null key removes the provider's key. */
   async saveApiKey(tx: Transaction, provider: string, apiKey: string | null): Promise<void> {
     if (apiKey === null)
-      await tx.orm
+      await tx
         .delete(preferences)
         .where(and(eq(preferences.scope, providerScope), eq(preferences.key, provider)))
         .run();
@@ -85,7 +86,7 @@ export class AuthRepository {
   }
 
   async hasCredentials(tx: Transaction): Promise<boolean> {
-    const row = await tx.orm
+    const row = await tx
       .select({ key: preferences.key })
       .from(preferences)
       .where(inArray(preferences.scope, [accountScope, providerScope]))
@@ -96,14 +97,14 @@ export class AuthRepository {
   }
 
   async deleteCredentials(tx: Transaction): Promise<void> {
-    await tx.orm
+    await tx
       .delete(preferences)
       .where(inArray(preferences.scope, [accountScope, providerScope]))
       .run();
   }
 
   private async value(tx: Transaction, scope: string, key: string): Promise<unknown> {
-    const row = await tx.orm
+    const row = await tx
       .select({ value: preferences.value })
       .from(preferences)
       .where(and(eq(preferences.scope, scope), eq(preferences.key, key)))
@@ -115,7 +116,7 @@ export class AuthRepository {
   private async put(tx: Transaction, scope: string, key: string, value: unknown): Promise<void> {
     const encoded = JSON.stringify(value);
 
-    await tx.orm
+    await tx
       .insert(preferences)
       .values({ scope, key, value: encoded })
       .onConflictDoUpdate({ target: [preferences.scope, preferences.key], set: { value: encoded } })

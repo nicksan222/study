@@ -1,8 +1,8 @@
 import { ServiceUnavailableException } from '@nestjs/common';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { asStudyError, encodeFailure, StudyError } from '../../api/errors.ts';
-import { DrizzleQueryError } from '../database/index.ts';
 import { classifyError, httpStatusOf, normalizeError } from './classify-error.ts';
 
 describe('classifyError', () => {

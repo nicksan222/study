@@ -1,10 +1,10 @@
 /** @file Reads and replaces citations for exact material versions. */
 
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq, gt } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import * as tables from '#core/database/index';
-import { and, asc, eq, gt } from '#core/database/index';
 
 import type { SetMaterialCitationsInput } from '../dto/create-material.dto.ts';
 import type { MaterialCitationsInput } from '../dto/get-material.dto.ts';
@@ -27,7 +27,7 @@ export class MaterialCitationsRepository {
   async citations(tx: Transaction, value: MaterialCitationsInput) {
     await this.reads.versionRow(tx, value.id);
 
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(tables.material_evidence_citations)
       .where(

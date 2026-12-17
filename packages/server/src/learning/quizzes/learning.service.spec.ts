@@ -1,9 +1,9 @@
 import { defaultQuizSettings } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
 import type { DatabaseService } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 
 import { openLearningApp, questions } from '../../../test/testing/learning-service.ts';
 import type { QuizAnswerSubmitted } from '../../api/events.ts';
@@ -22,7 +22,7 @@ async function selectedRows(
       await Array.fromAsync(
         [s.material_quiz_attempt_questions, s.material_quiz_attempt_choices],
         async (table) =>
-          (await tx.orm.select().from(table).where(eq(table.attempt_id, attemptId)).all()).length
+          (await tx.select().from(table).where(eq(table.attempt_id, attemptId)).all()).length
       )
   );
 }
@@ -155,7 +155,7 @@ test('quiz submissions preserve snapshots, validate ownership and emit a durable
   };
   const response = async () =>
     database.read(async (tx) =>
-      tx.orm
+      tx
         .select()
         .from(s.material_quiz_responses)
         .where(eq(s.material_quiz_responses.question_id, q.id))
@@ -229,8 +229,8 @@ test('rolls back failed attempt selection and keeps selected questions through g
   });
   const counts = async () =>
     database.read(async (tx) => [
-      (await tx.orm.select().from(s.material_quiz_attempts).all()).length,
-      (await tx.orm.select().from(s.material_quiz_attempt_questions).all()).length
+      (await tx.select().from(s.material_quiz_attempts).all()).length,
+      (await tx.select().from(s.material_quiz_attempt_questions).all()).length
     ]);
   const countsBeforeFailure = await counts();
 
@@ -278,10 +278,7 @@ test('rolls back failed attempt selection and keeps selected questions through g
 
   expect((await selections())[1]).toBeGreaterThan(0);
   await database.transaction(['learning'], async (tx) =>
-    tx.orm
-      .delete(s.material_quiz_attempts)
-      .where(eq(s.material_quiz_attempts.id, disposable.id))
-      .run()
+    tx.delete(s.material_quiz_attempts).where(eq(s.material_quiz_attempts.id, disposable.id)).run()
   );
   expect(await selections()).toStrictEqual([0, 0]);
   const sourceSelection = await learning.startQuiz({

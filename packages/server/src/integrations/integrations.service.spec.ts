@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
@@ -54,7 +54,7 @@ async function settle(app: TestApp, id: IntegrationImport['id']): Promise<Integr
 }
 
 async function rows<T extends Record<string, unknown>>(app: TestApp, query: string): Promise<T[]> {
-  return app.get(DatabaseService).read(async (tx) => tx.orm.all<T>(sql.raw(query)));
+  return app.get(DatabaseService).read(async (tx) => tx.all<T>(sql.raw(query)));
 }
 
 async function count(app: TestApp, table: string): Promise<number> {
@@ -66,7 +66,7 @@ function statuses(state: IntegrationImport): string[] {
 }
 
 async function failWhen(app: TestApp, trigger: string): Promise<void> {
-  await app.get(DatabaseService).transaction([], async (tx) => tx.orm.run(sql.raw(trigger)));
+  await app.get(DatabaseService).transaction([], async (tx) => tx.run(sql.raw(trigger)));
 }
 
 afterEach(async () => {

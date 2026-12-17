@@ -7,30 +7,20 @@ import { activatePendingRestore, appliedRestoreGeneration } from '../backups/res
 import { STUDY_OPTIONS } from '../config/study-options.ts';
 import type { StudyOptions } from '../config/study-options.ts';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
-import type {
-  DatabaseLease,
-  RevisionSnapshot,
-  Tracking,
-  Transaction,
-  TransactionWork
-} from './database.types.ts';
+import type { DatabaseLease, RevisionSnapshot, Work } from './database.types.ts';
 import { OwnershipService } from './ownership.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import type {
-  DatabaseStrategy,
-  Library,
-  LibraryTransaction
-} from './strategies/database.strategy.ts';
+import type { DatabaseStrategy, Library, Transaction } from './strategies/database.strategy.ts';
 
-export type { Transaction, TransactionWork } from './database.types.ts';
+export type { Transaction } from './strategies/database.strategy.ts';
 
 export const DATABASE_STRATEGIES = Symbol('DATABASE_STRATEGIES');
 
 /**
- * The one library connection, whichever strategy serves it. Operations run one at a time, so a
- * backup or shutdown cannot split a transaction. Every successful transaction that writes
- * advances the revision of each scope it names in the same commit; hints are published only
- * after the outer commit.
+ * The one library connection, whichever strategy serves it. Work gets the plain Drizzle
+ * transaction. Operations run one at a time, so a backup or shutdown cannot split a transaction.
+ * A transaction that writes advances the revision of each scope it names in the same commit;
+ * hints are published only after commit.
  */
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
@@ -101,10 +91,15 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return this.exclusive((library) => library.copy(path, maximumBytes));
   }
 
-  async transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T> {
+  async transaction<T>(changes: readonly DependencyScope[], work: Work<T>): Promise<T> {
     const { result, changed } = await this.live(async (db) => {
       const before = await this.revisionRepository.read(db);
-      const result = await this.runTracked(db, changes, work, { rolledBackChanges: 0n });
+      const written = await this.revisionRepository.totalChanges(db);
+      const result = await work(db);
+
+      if ((await this.revisionRepository.totalChanges(db)) > written)
+        await this.revisionRepository.advance(db, changes);
+
       const after = await this.revisionRepository.read(db);
 
       return { result, changed: changedRevisionScopes(before, after) };
@@ -115,17 +110,22 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return result;
   }
 
-  read<T>(work: TransactionWork<T>): Promise<T> {
+  /** Marks `scopes` changed by work that joined a caller's open transaction. */
+  async changed(tx: Transaction, scopes: readonly DependencyScope[]): Promise<void> {
+    await this.revisionRepository.advance(tx, scopes);
+  }
+
+  read<T>(work: Work<T>): Promise<T> {
     return this.transaction([], work);
   }
 
   /** A consistent read and its revisions share one SQLite snapshot. */
-  snapshot<T>(work: TransactionWork<T>): Promise<{
+  snapshot<T>(work: Work<T>): Promise<{
     readonly value: T;
     readonly revisions: RevisionSnapshot;
   }> {
     return this.live(async (db) => {
-      const value = await work(this.capability(db, { rolledBackChanges: 0n }));
+      const value = await work(db);
 
       return { value, revisions: await this.revisionRepository.read(db) };
     });
@@ -169,46 +169,9 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return result;
   }
 
-  private live<T>(work: (tx: LibraryTransaction) => T | Promise<T>): Promise<T> {
+  private live<T>(work: (tx: Transaction) => T | Promise<T>): Promise<T> {
     return this.exclusive(({ orm }) =>
       orm.transaction(async (tx) => work(tx), { behavior: 'immediate' })
     );
-  }
-
-  private async runTracked<T>(
-    db: LibraryTransaction,
-    changes: readonly DependencyScope[],
-    work: TransactionWork<T>,
-    tracking: Tracking
-  ): Promise<T> {
-    const before = await this.revisionRepository.totalChanges(db);
-    const ignoredBefore = tracking.rolledBackChanges;
-
-    try {
-      const result = await work(this.capability(db, tracking));
-
-      // total_changes includes rolled-back savepoints; exclude them before deciding whether this
-      // transaction changed persistent state.
-      if (
-        (await this.revisionRepository.totalChanges(db)) - before >
-        tracking.rolledBackChanges - ignoredBefore
-      )
-        await this.revisionRepository.advance(db, changes);
-
-      return result;
-    } catch (error) {
-      tracking.rolledBackChanges =
-        ignoredBefore + (await this.revisionRepository.totalChanges(db)) - before;
-
-      throw error;
-    }
-  }
-
-  private capability(db: LibraryTransaction, tracking: Tracking): Transaction {
-    return {
-      orm: db,
-      transaction: (changes, work) =>
-        db.transaction((nested) => this.runTracked(nested, changes, work, tracking))
-    };
   }
 }

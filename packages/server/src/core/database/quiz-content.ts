@@ -10,7 +10,7 @@ import {
 
 /** Reads the authored choices of a version in their order within each question. */
 export async function quizVersionChoices(tx: Transaction, versionId: MaterialVersionId) {
-  return tx.orm
+  return tx
     .select(getTableColumns(choices))
     .from(choices)
     .innerJoin(questions, eq(questions.id, choices.question_id))
@@ -21,7 +21,7 @@ export async function quizVersionChoices(tx: Transaction, versionId: MaterialVer
 
 /** Reads the reference answer of each open question of a version. */
 export async function quizReferenceAnswers(tx: Transaction, versionId: MaterialVersionId) {
-  const rows = await tx.orm
+  const rows = await tx
     .select({ questionId: answers.question_id, reference: answers.reference_answer })
     .from(answers)
     .innerJoin(questions, eq(questions.id, answers.question_id))

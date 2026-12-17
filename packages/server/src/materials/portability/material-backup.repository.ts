@@ -1,9 +1,9 @@
 /** @file Validates canonical retained Material payloads and inventories unfinished generation requests for backup preparation. */
 
 import { Injectable } from '@nestjs/common';
+import { asc, ne } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { asc, ne } from '#core/database/index';
 import * as s from '#core/database/index';
 import { parseStored } from '#core/workflows/schema-json.service';
 
@@ -22,11 +22,11 @@ export class MaterialBackupRepository {
   ) {}
 
   async backupValidation(tx: Transaction) {
-    const pendingDeletions = tx.orm
+    const pendingDeletions = tx
       .select({ operationId: s.material_deletions.operation_id })
       .from(s.material_deletions)
       .where(ne(s.material_deletions.status, 'completed'));
-    const pendingPrunes = tx.orm
+    const pendingPrunes = tx
       .select({ operationId: s.material_history_prunes.operation_id })
       .from(s.material_history_prunes)
       .where(ne(s.material_history_prunes.status, 'completed'));
@@ -34,11 +34,11 @@ export class MaterialBackupRepository {
     if (await pendingDeletions.unionAll(pendingPrunes).limit(1).get())
       throw featureErrors.invalidInput('Backup requires completed learning cleanup');
 
-    for (const row of await tx.orm.select().from(s.material_generation_requests).all())
+    for (const row of await tx.select().from(s.material_generation_requests).all())
       if (row.payload !== '{}') parseStored(materialGenerationPayloadSchema, row.payload);
 
     const result = [];
-    const versions = await tx.orm
+    const versions = await tx
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .where(retainedMaterialVersion(tx))

@@ -1,10 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { Clock } from '#core/clock/clock.service';
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
@@ -91,7 +91,7 @@ describe('ProjectsService', () => {
     const projects = module.get(ProjectsService);
     const database = module.get(DatabaseService);
     const run = async (statement: ReturnType<typeof sql>) =>
-      database.transaction([], async (tx) => tx.orm.run(statement));
+      database.transaction([], async (tx) => tx.run(statement));
     const id = projectIdSchema.parse(9007199254740993n);
 
     await run(
@@ -118,9 +118,7 @@ describe('ProjectsService', () => {
     expect((await database.revisions()).scopes.projects).toBe(revision);
     expect(await projects.delete(id)).toBe(true);
     expect((await database.revisions()).scopes.projects).toBe(revision + 1n);
-    expect(await database.read(async (tx) => tx.orm.all(sql`SELECT * FROM sources`))).toHaveLength(
-      1
-    );
+    expect(await database.read(async (tx) => tx.all(sql`SELECT * FROM sources`))).toHaveLength(1);
     await expect(
       run(sql`INSERT INTO projects (name, created_at, updated_at) VALUES ('', 1, 1)`)
     ).rejects.toThrow();

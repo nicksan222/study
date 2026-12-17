@@ -1,7 +1,7 @@
+import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
 
 import {
@@ -47,7 +47,7 @@ test('resumes an interrupted candidate and publishes exactly one version and eve
   ).toHaveLength(1);
   expect(
     await resumed.get(DatabaseService).read(async (tx) =>
-      tx.orm.all(sql`SELECT event_id FROM workflow_events
+      tx.all(sql`SELECT event_id FROM workflow_events
       WHERE type = 'MaterialPublished' AND correlation_id = ${request.id}`)
     )
   ).toHaveLength(1);

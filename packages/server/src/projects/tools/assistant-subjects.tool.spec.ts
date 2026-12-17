@@ -41,7 +41,7 @@ test('schedules a subject through a full-width decimal tool identifier', async (
   await module
     .get(DatabaseService)
     .transaction(['projects'], (tx) =>
-      tx.orm.insert(projects).values({ id, name: 'Biology', created_at: 1n, updated_at: 1n }).run()
+      tx.insert(projects).values({ id, name: 'Biology', created_at: 1n, updated_at: 1n }).run()
     );
 
   await expect(

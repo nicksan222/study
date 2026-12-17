@@ -16,7 +16,7 @@ export function createSource(project: ProjectHarness, fixture: SourceFixture) {
   const { db, projectId, time } = project;
   const bytes = Buffer.from(fixture.bytes);
   const detected = sniff(fixture.name, bytes);
-  const source = db.orm
+  const source = db
     .insert(sources)
     .values({
       project_id: projectId,
@@ -30,9 +30,8 @@ export function createSource(project: ProjectHarness, fixture: SourceFixture) {
     .returning()
     .get();
 
-  db.orm.insert(source_blobs).values({ source_id: source.id, bytes }).run();
-  db.orm
-    .insert(source_snapshots)
+  db.insert(source_blobs).values({ source_id: source.id, bytes }).run();
+  db.insert(source_snapshots)
     .values({ source_id: source.id, revision: 1n, bytes, ...detected })
     .run();
 
@@ -40,8 +39,7 @@ export function createSource(project: ProjectHarness, fixture: SourceFixture) {
   const requestId = `seed/${source.id}`;
 
   if (snapshotId !== null)
-    db.orm
-      .insert(source_extraction_revisions)
+    db.insert(source_extraction_revisions)
       .values({
         source_id: source.id,
         revision: 1n,
@@ -49,8 +47,7 @@ export function createSource(project: ProjectHarness, fixture: SourceFixture) {
       })
       .run();
 
-  db.orm
-    .insert(source_processing)
+  db.insert(source_processing)
     .values({
       source_id: source.id,
       revision: 1n,

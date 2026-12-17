@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { StudyError } from '../../api/errors.ts';
 import type { WorkflowEvent } from '../../api/events.ts';
 import { Clock } from '../clock/clock.service.ts';
+import { DatabaseService } from '../database/database.service.ts';
 import type { Transaction } from '../database/database.service.ts';
 import { decodeStoredEvent, encodeEvent } from './event-codec.ts';
 import { OutboxRepository } from './outbox.repository.ts';
@@ -14,6 +15,7 @@ import { OutboxRepository } from './outbox.repository.ts';
 @Injectable()
 export class OutboxService {
   constructor(
+    private readonly database: DatabaseService,
     private readonly events: OutboxRepository,
     private readonly clock: Clock
   ) {}
@@ -24,9 +26,8 @@ export class OutboxService {
     if (await this.events.isRetired(tx, event.correlationId, event.type))
       throw new StudyError('cancelled', 'Workflow correlation has been retired');
 
-    await tx.transaction(['workflows'], (inner) =>
-      this.events.append(inner, event, payload, this.clock.now())
-    );
+    await this.events.append(tx, event, payload, this.clock.now());
+    await this.database.changed(tx, ['workflows']);
   }
 
   /** Restores and validates an event from the JSON text of a stored event row's payload. */

@@ -1,12 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
   citations,
-  eq,
-  inArray,
   message_parts,
   message_section_titles,
   message_versions,
@@ -19,8 +16,7 @@ import {
   note_sources,
   notes,
   page_transform_requests,
-  project_notes,
-  sql
+  project_notes
 } from '#core/database/index';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
@@ -64,7 +60,7 @@ export class NoteMergeRepository {
   ): Promise<{ id: NoteId; created: boolean }> {
     const ids = distinctNoteIds(noteIds);
     const intent = JSON.stringify(ids.map(String));
-    const receipt = await tx.orm
+    const receipt = await tx
       .select()
       .from(note_merges)
       .where(eq(note_merges.intent_key, intentKey))
@@ -76,20 +72,18 @@ export class NoteMergeRepository {
       return { id: receipt.note_id, created: false };
     }
 
-    const originals = await tx.orm.select().from(notes).where(inArray(notes.id, ids)).all();
+    const originals = await tx.select().from(notes).where(inArray(notes.id, ids)).all();
 
     if (originals.length !== ids.length) throw featureErrors.notFound('Note not found');
 
     if (originals.some((row) => row.mode !== NoteMode.Notebook || row.archived_at !== null))
       throw featureErrors.invalidInput('Only active notebook notes can be merged');
 
-    if (
-      await tx.orm.select().from(note_deletions).where(inArray(note_deletions.note_id, ids)).get()
-    )
+    if (await tx.select().from(note_deletions).where(inArray(note_deletions.note_id, ids)).get())
       throw featureErrors.invalidInput('Note deletion is in progress');
 
     if (
-      await tx.orm
+      await tx
         .select()
         .from(page_transform_requests)
         .where(
@@ -114,7 +108,7 @@ export class NoteMergeRepository {
     if (selections.length > 20)
       throw featureErrors.invalidInput('Too many selected inputs to merge');
 
-    const created = await tx.orm
+    const created = await tx
       .insert(notes)
       .values({
         title: [...originals.map((row) => row.title).join(' · ')].slice(0, 200).join(''),
@@ -126,19 +120,19 @@ export class NoteMergeRepository {
       .returning()
       .get();
 
-    for (const link of await tx.orm
+    for (const link of await tx
       .select()
       .from(project_notes)
       .where(inArray(project_notes.note_id, ids))
       .all())
-      await tx.orm
+      await tx
         .insert(project_notes)
         .values({ ...link, note_id: created.id })
         .onConflictDoNothing()
         .run();
 
-    await tx.orm.update(notes).set({ archived_at: now }).where(inArray(notes.id, ids)).run();
-    await tx.orm
+    await tx.update(notes).set({ archived_at: now }).where(inArray(notes.id, ids)).run();
+    await tx
       .insert(note_merges)
       .values({ intent_key: intentKey, note_ids: intent, note_id: created.id })
       .run();
@@ -149,20 +143,20 @@ export class NoteMergeRepository {
   /** Page, source and material links of the notes, in note and position order. */
   async links(tx: Transaction, ids: readonly NoteId[]): Promise<MergedLinks> {
     return {
-      pages: await tx.orm
+      pages: await tx
         .select({ id: note_pages.page_id, archivedAt: note_pages.archived_at })
         .from(note_pages)
         .where(inArray(note_pages.note_id, [...ids]))
         .orderBy(asc(note_pages.note_id), asc(note_pages.position))
         .all(),
-      sources: await tx.orm
+      sources: await tx
         .select({ id: note_sources.source_id, archivedAt: note_sources.archived_at })
         .from(note_sources)
         .where(inArray(note_sources.note_id, [...ids]))
         .orderBy(asc(note_sources.note_id), asc(note_sources.position))
         .all(),
       materials: (
-        await tx.orm
+        await tx
           .select({ id: note_materials.material_id })
           .from(note_materials)
           .where(inArray(note_materials.note_id, [...ids]))
@@ -177,7 +171,7 @@ export class NoteMergeRepository {
     const recordingIds = new Map(
       input.recordingCopies.map((row) => [row.originalId, row.copiedId])
     );
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(messages)
       .where(inArray(messages.note_id, [...input.noteIds]))
@@ -187,7 +181,7 @@ export class NoteMergeRepository {
 
     for (const row of rows) {
       const { id, ...values } = row;
-      const created = await tx.orm
+      const created = await tx
         .insert(messages)
         .values({
           ...values,
@@ -217,12 +211,12 @@ export class NoteMergeRepository {
     copiedId: MessageId,
     parts: Copies['parts']
   ): Promise<void> {
-    for (const { id, ...part } of await tx.orm
+    for (const { id, ...part } of await tx
       .select()
       .from(message_parts)
       .where(eq(message_parts.message_id, originalId))
       .all()) {
-      const copy = await tx.orm
+      const copy = await tx
         .insert(message_parts)
         .values({ ...part, message_id: copiedId })
         .returning()
@@ -238,7 +232,7 @@ export class NoteMergeRepository {
     copiedId: MessageId,
     versions: Copies['versions']
   ): Promise<void> {
-    for (const { id, ...version } of await tx.orm
+    for (const { id, ...version } of await tx
       .select()
       .from(message_versions)
       .where(eq(message_versions.message_id, originalId))
@@ -247,7 +241,7 @@ export class NoteMergeRepository {
       if (version.status === 'pending' || version.status === 'writing')
         throw featureErrors.invalidInput('Wait for note work to finish before merging');
 
-      const copy = await tx.orm
+      const copy = await tx
         .insert(message_versions)
         .values({
           ...version,
@@ -260,24 +254,24 @@ export class NoteMergeRepository {
 
       versions.set(id, copy.id);
 
-      const title = await tx.orm
+      const title = await tx
         .select()
         .from(message_section_titles)
         .where(eq(message_section_titles.version_id, id))
         .get();
 
       if (title)
-        await tx.orm
+        await tx
           .insert(message_section_titles)
           .values({ version_id: copy.id, title: title.title })
           .run();
 
-      for (const citation of await tx.orm
+      for (const citation of await tx
         .select()
         .from(citations)
         .where(eq(citations.version_id, id))
         .all())
-        await tx.orm
+        await tx
           .insert(citations)
           .values({ ...citation, version_id: copy.id })
           .run();
@@ -290,7 +284,7 @@ export class NoteMergeRepository {
     copies: Copies
   ): Promise<void> {
     for (const row of rows) {
-      await tx.orm
+      await tx
         .update(messages)
         .set({
           reply_to: remapped(row.reply_to, copies.messages),
@@ -301,13 +295,13 @@ export class NoteMergeRepository {
         .where(eq(messages.id, copied(row.id, copies.messages)))
         .run();
 
-      for (const version of await tx.orm
+      for (const version of await tx
         .select()
         .from(message_versions)
         .where(eq(message_versions.message_id, row.id))
         .all())
         if (version.based_on !== null)
-          await tx.orm
+          await tx
             .update(message_versions)
             .set({ based_on: copies.versions.get(version.based_on) ?? version.based_on })
             .where(eq(message_versions.id, copied(version.id, copies.versions)))
@@ -317,7 +311,7 @@ export class NoteMergeRepository {
 
   private async copyQuestions(tx: Transaction, copies: Copies): Promise<void> {
     for (const [original, copy] of copies.versions) {
-      const answer = await tx.orm
+      const answer = await tx
         .select()
         .from(note_question_answers)
         .where(eq(note_question_answers.version_id, original))
@@ -328,7 +322,7 @@ export class NoteMergeRepository {
         copies.versions.has(answer.answer_version_id) &&
         copies.messages.has(answer.answer_message_id)
       )
-        await tx.orm
+        await tx
           .insert(note_question_answers)
           .values({
             ...answer,

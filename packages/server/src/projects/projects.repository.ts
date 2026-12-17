@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq, lt } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { and, desc, eq, lt, notes, pageById, project_notes, projects } from '#core/database/index';
+import { notes, pageById, project_notes, projects } from '#core/database/index';
 
 import type { ProjectId } from '../api/ids.ts';
 import type { ProjectNoteInput } from './dto/project-inputs.dto.ts';
@@ -23,7 +24,7 @@ function project(value: typeof projects.$inferSelect): Project {
 @Injectable()
 export class ProjectsRepository {
   async find(tx: Transaction, id: ProjectId): Promise<Project | null> {
-    const row = await tx.orm.select().from(projects).where(eq(projects.id, id)).get();
+    const row = await tx.select().from(projects).where(eq(projects.id, id)).get();
 
     return row ? project(row) : null;
   }
@@ -33,7 +34,7 @@ export class ProjectsRepository {
   }
 
   async findByName(tx: Transaction, name: string): Promise<Project | null> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(projects)
       .where(eq(projects.name, name))
@@ -46,7 +47,7 @@ export class ProjectsRepository {
   /** Newest first, strictly before `before` when given. */
   async list(tx: Transaction, input: { readonly limit: number; readonly before?: ProjectId }) {
     const rows = (
-      await tx.orm
+      await tx
         .select()
         .from(projects)
         .where(input.before === undefined ? undefined : lt(projects.id, input.before))
@@ -60,7 +61,7 @@ export class ProjectsRepository {
 
   async create(tx: Transaction, name: string, timestamp: bigint): Promise<Project> {
     return project(
-      await tx.orm
+      await tx
         .insert(projects)
         .values({ name, created_at: timestamp, updated_at: timestamp })
         .returning()
@@ -74,7 +75,7 @@ export class ProjectsRepository {
     changes: Partial<Pick<typeof projects.$inferInsert, 'name' | 'icon' | 'exam_on'>>,
     timestamp: bigint
   ): Promise<Project> {
-    const row = await tx.orm
+    const row = await tx
       .update(projects)
       .set({ ...changes, updated_at: timestamp })
       .where(eq(projects.id, id))
@@ -85,18 +86,17 @@ export class ProjectsRepository {
   }
 
   async delete(tx: Transaction, id: ProjectId): Promise<boolean> {
-    return (await tx.orm.delete(projects).where(eq(projects.id, id)).run()).changes !== 0;
+    return (await tx.delete(projects).where(eq(projects.id, id)).run()).changes !== 0;
   }
 
   async noteExists(tx: Transaction, id: ProjectNoteInput['noteId']): Promise<boolean> {
     return (
-      (await tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !==
-      undefined
+      (await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !== undefined
     );
   }
 
   async addNote(tx: Transaction, { projectId, noteId }: ProjectNoteInput): Promise<void> {
-    await tx.orm
+    await tx
       .insert(project_notes)
       .values({ project_id: projectId, note_id: noteId })
       .onConflictDoNothing()
@@ -104,7 +104,7 @@ export class ProjectsRepository {
   }
 
   async removeNote(tx: Transaction, { projectId, noteId }: ProjectNoteInput): Promise<void> {
-    await tx.orm
+    await tx
       .delete(project_notes)
       .where(and(eq(project_notes.project_id, projectId), eq(project_notes.note_id, noteId)))
       .run();

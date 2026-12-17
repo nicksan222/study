@@ -20,7 +20,7 @@ test('replaces an invalid stored selection without changing other preferences', 
   const otherPreference = { scope: 'workspace', key: 'selected', value: '"workspace"' };
 
   await database.transaction([], (tx) =>
-    tx.orm
+    tx
       .insert(preferences)
       .values([otherPreference, { scope: 'theme', key: 'selected', value: 'true' }])
       .run()
@@ -30,7 +30,7 @@ test('replaces an invalid stored selection without changing other preferences', 
   await database.transaction([], (tx) => repository.select(tx, 'reading'));
 
   expect(await database.read((tx) => repository.selected(tx))).toBe('reading');
-  expect(await database.read((tx) => tx.orm.select().from(preferences).all())).toContainEqual(
+  expect(await database.read((tx) => tx.select().from(preferences).all())).toContainEqual(
     otherPreference
   );
 });

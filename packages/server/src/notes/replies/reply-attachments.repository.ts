@@ -1,16 +1,13 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
   note_reply_sources,
   content_snapshots,
-  eq,
-  isNull,
   source_extraction_revisions,
   source_processing,
   sources,
-  sql,
   workflowEvents
 } from '#core/database/index';
 
@@ -28,7 +25,7 @@ export class ReplyAttachmentsRepository {
     },
     immutable = false
   ) {
-    return tx.orm
+    return tx
       .select()
       .from(sources)
       .where(
@@ -52,7 +49,7 @@ export class ReplyAttachmentsRepository {
     if (processing?.document_id == null) return undefined;
 
     if (
-      !(await tx.orm
+      !(await tx
         .select()
         .from(source_extraction_revisions)
         .where(
@@ -66,7 +63,7 @@ export class ReplyAttachmentsRepository {
     )
       return undefined;
 
-    return tx.orm
+    return tx
       .select()
       .from(content_snapshots)
       .where(
@@ -81,7 +78,7 @@ export class ReplyAttachmentsRepository {
   async assertSnapshotAttachments(tx: Transaction, result: ReplySnapshot, immutable = false) {
     for (const item of result.messages)
       for (const part of item.attachments) {
-        const document = await tx.orm
+        const document = await tx
           .select()
           .from(content_snapshots)
           .where(
@@ -109,13 +106,13 @@ export class ReplyAttachmentsRepository {
     for (const part of parts) {
       const source = await this.attachmentSource(tx, part, immutable);
 
-      const processing = await tx.orm
+      const processing = await tx
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, part.sourceId))
         .get();
 
-      const failed = await tx.orm
+      const failed = await tx
         .select()
         .from(workflowEvents)
         .where(
@@ -161,7 +158,7 @@ export class ReplyAttachmentsRepository {
 
   async retainReplySources(tx: Transaction, snapshot: ReplySnapshot) {
     for (const input of this.expected(snapshot)) {
-      const old = await tx.orm
+      const old = await tx
         .select()
         .from(note_reply_sources)
         .where(
@@ -180,7 +177,7 @@ export class ReplyAttachmentsRepository {
       )
         throw featureErrors.invalidInput('Captured reply source identity changed');
 
-      await tx.orm
+      await tx
         .insert(note_reply_sources)
         .values(input)
         .onConflictDoUpdate({
@@ -192,7 +189,7 @@ export class ReplyAttachmentsRepository {
   }
 
   async assertReplySources(tx: Transaction, snapshot: ReplySnapshot) {
-    const rows = await tx.orm
+    const rows = await tx
       .select()
       .from(note_reply_sources)
       .where(eq(note_reply_sources.request_id, snapshot.requestId))

@@ -1,10 +1,11 @@
 import type { Type } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { eq } from 'drizzle-orm';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, workflowEvents } from '#core/database/index';
+import { workflowEvents } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
@@ -95,7 +96,7 @@ test('a participant that fails preparation rolls back the deletion fence and out
   const request = { ...scope, token: preview.token };
   const intents = async () =>
     database.read(async (tx) =>
-      tx.orm
+      tx
         .select()
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'MaterialDeletionRequested'))
@@ -171,7 +172,7 @@ test('retrying a failed history prune fences its former attempt and commits one 
   expect(await retirement.requestHistoryPrune(request)).toStrictEqual(retry);
 
   const events = await database.read(async (tx) =>
-    tx.orm
+    tx
       .select({ id: workflowEvents.eventId })
       .from(workflowEvents)
       .where(eq(workflowEvents.correlationId, request.operationId))

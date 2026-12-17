@@ -1,10 +1,11 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { defaultWorkspacePreferences } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { eq, messages, workflowEvents } from '#core/database/index';
+import { messages, workflowEvents } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { OutboxModule } from '#core/outbox/outbox.module';
 
@@ -62,7 +63,7 @@ describe('NoteQuestionsService', () => {
     });
 
     const events = await database.read((tx) =>
-      tx.orm
+      tx
         .select({ id: workflowEvents.eventId, correlationId: workflowEvents.correlationId })
         .from(workflowEvents)
         .where(eq(workflowEvents.type, 'NoteQuestionRequested'))
@@ -97,7 +98,7 @@ describe('NoteQuestionsService', () => {
     expect(await questions.publishQuestion({ ...input, kind: 'question' })).toBe(true);
 
     await database.transaction(['notes'], async (tx) => {
-      await tx.orm
+      await tx
         .update(messages)
         .set({ question_kind: 'note', question_origin: 'manual' })
         .where(eq(messages.id, message.id))

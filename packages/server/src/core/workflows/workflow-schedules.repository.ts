@@ -6,9 +6,10 @@ import type {
   WorkflowScheduleSave,
   WorkflowScheduleWrite
 } from '@nestjs/workflows';
+import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
 
 import type { Transaction } from '../database/database.service.ts';
-import { and, eq, isNotNull, lte, sql, workflow_schedules } from '../database/index.ts';
+import { workflow_schedules } from '../database/index.ts';
 import { compare, decode, encode, int } from './workflow-records.ts';
 import type { ScheduleRow } from './workflow-schedules.repository.types.ts';
 
@@ -68,7 +69,7 @@ export class WorkflowSchedulesRepository {
 
     const data = values(save, existing);
 
-    const row = await tx.orm
+    const row = await tx
       .insert(workflow_schedules)
       .values(data)
       .onConflictDoUpdate({ target: workflow_schedules.id, set: data })
@@ -86,7 +87,7 @@ export class WorkflowSchedulesRepository {
 
   async list(tx: Transaction, query: WorkflowScheduleQuery): Promise<WorkflowScheduleRecord[]> {
     return (
-      await tx.orm
+      await tx
         .select()
         .from(workflow_schedules)
         .where(
@@ -107,7 +108,7 @@ export class WorkflowSchedulesRepository {
   }
 
   async delete(tx: Transaction, id: string, revision?: number): Promise<boolean> {
-    const deleted = await tx.orm
+    const deleted = await tx
       .delete(workflow_schedules)
       .where(
         and(
@@ -127,7 +128,7 @@ export class WorkflowSchedulesRepository {
   ): Promise<WorkflowScheduleRecord[]> {
     const targets = new Set(request.workflows);
     const due = (
-      await tx.orm
+      await tx
         .select()
         .from(workflow_schedules)
         .where(
@@ -149,7 +150,7 @@ export class WorkflowSchedulesRepository {
       .slice(0, request.limit);
 
     for (const record of due) {
-      await tx.orm
+      await tx
         .update(workflow_schedules)
         .set({
           lease_token: request.token,
@@ -171,7 +172,7 @@ export class WorkflowSchedulesRepository {
     token: string,
     write: WorkflowScheduleWrite
   ): Promise<boolean> {
-    const updated = await tx.orm
+    const updated = await tx
       .update(workflow_schedules)
       .set({
         state: encode(write.state),
@@ -188,6 +189,6 @@ export class WorkflowSchedulesRepository {
   }
 
   private async row(tx: Transaction, id: string): Promise<ScheduleRow | undefined> {
-    return tx.orm.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
+    return tx.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
   }
 }

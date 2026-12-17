@@ -1,15 +1,8 @@
-import type { Transaction } from '../database/database.service.ts';
-import { Db, sql } from '../database/index.ts';
-import type { LibraryTransaction } from '../database/strategies/database.strategy.ts';
-import { serveSqlite } from '../database/strategies/sqlite/sqlite.strategy.ts';
+import { sql } from 'drizzle-orm';
 
-function snapshotTransaction(db: LibraryTransaction): Transaction {
-  return {
-    orm: db,
-    transaction: (_changes, work) =>
-      db.transaction(async (inner) => work(snapshotTransaction(inner)))
-  };
-}
+import { Db } from '../database/index.ts';
+import type { Transaction } from '../database/strategies/database.strategy.ts';
+import { serveSqlite } from '../database/strategies/sqlite/sqlite.strategy.ts';
 
 /** Reads a detached file as a transaction without revisions or change hints. */
 export async function inspectSnapshot<T>(
@@ -20,7 +13,7 @@ export async function inspectSnapshot<T>(
   const orm = serveSqlite(local);
 
   try {
-    const result = await orm.transaction(async (tx) => work(snapshotTransaction(tx)));
+    const result = await orm.transaction(async (tx) => work(tx));
 
     await orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
 

@@ -1,9 +1,9 @@
 /** @file Loads material details and summaries from the caller’s transaction. */
 
 import { Injectable } from '@nestjs/common';
+import { eq, and, asc, desc, sql, inArray } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { eq, and, asc, desc, sql, inArray } from '#core/database/index';
 import * as s from '#core/database/index';
 import { quizReferenceAnswers, quizVersionChoices } from '#core/database/quiz-content';
 
@@ -44,7 +44,7 @@ export class MaterialReadsRepository {
 
   private async assertAvailable(tx: Transaction, id: MaterialId) {
     if (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_deletion_members)
         .where(eq(s.material_deletion_members.material_id, id))
@@ -57,7 +57,7 @@ export class MaterialReadsRepository {
     await this.assertAvailable(tx, id);
 
     const row = materialResource.of(
-      await tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get()
+      await tx.select().from(s.materials).where(eq(s.materials.id, id)).get()
     );
 
     if (active && row.archived_at !== null)
@@ -68,7 +68,7 @@ export class MaterialReadsRepository {
 
   private async assertVersionAvailable(tx: Transaction, id: MaterialVersionId) {
     if (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_history_members)
         .where(eq(s.material_history_members.version_id, id))
@@ -81,7 +81,7 @@ export class MaterialReadsRepository {
     await this.assertVersionAvailable(tx, id);
 
     const row = materialResource.of(
-      await tx.orm.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
+      await tx.select().from(s.material_versions).where(eq(s.material_versions.id, id)).get()
     );
 
     await this.assertAvailable(tx, row.material_id);
@@ -100,7 +100,7 @@ export class MaterialReadsRepository {
   ): Promise<MaterialVersionDetailDto | null> {
     await this.assertVersionAvailable(tx, id);
 
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.id, id))
@@ -120,7 +120,7 @@ export class MaterialReadsRepository {
       ...materialVersionSummarySchema.parse(row),
       inputs: await this.exact.inputs(tx, { kind: 'version', id }),
       parents: (
-        await tx.orm
+        await tx
           .select()
           .from(s.material_version_parents)
           .where(eq(s.material_version_parents.version_id, id))
@@ -170,7 +170,7 @@ export class MaterialReadsRepository {
     const references = await quizReferenceAnswers(tx, id);
 
     const questions: QuizQuestionDetailDto[] = await Array.fromAsync(
-      await tx.orm
+      await tx
         .select()
         .from(s.material_quiz_questions)
         .where(eq(s.material_quiz_questions.version_id, id))
@@ -184,7 +184,7 @@ export class MaterialReadsRepository {
             ...questionBase,
             kind: q.kind,
             items: (
-              await tx.orm
+              await tx
                 .select()
                 .from(s.material_quiz_ordering_items)
                 .where(eq(s.material_quiz_ordering_items.question_id, q.id))
@@ -225,7 +225,7 @@ export class MaterialReadsRepository {
     const id = base.id;
 
     const cards = (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_flashcard_entries)
         .where(eq(s.material_flashcard_entries.version_id, id))
@@ -241,7 +241,7 @@ export class MaterialReadsRepository {
     id: MaterialId,
     status: typeof s.material_versions.$inferSelect.status
   ) {
-    return tx.orm
+    return tx
       .select({ id: s.material_versions.id })
       .from(s.material_versions)
       .where(and(eq(s.material_versions.material_id, id), eq(s.material_versions.status, status)))
@@ -252,7 +252,7 @@ export class MaterialReadsRepository {
   async readMaterial(tx: Transaction, id: MaterialId): Promise<MaterialDetailDto | null> {
     await this.assertAvailable(tx, id);
 
-    const row = await tx.orm.select().from(s.materials).where(eq(s.materials.id, id)).get();
+    const row = await tx.select().from(s.materials).where(eq(s.materials.id, id)).get();
 
     if (!row) return null;
 
@@ -268,7 +268,7 @@ export class MaterialReadsRepository {
       ...row,
       kind: materialKindSchema.parse(row.kind),
       projectIds: (
-        await tx.orm
+        await tx
           .select()
           .from(s.project_materials)
           .where(eq(s.project_materials.material_id, row.id))
@@ -288,7 +288,7 @@ export class MaterialReadsRepository {
     // Drizzle strips column qualifiers in a single-table projection. Keep the outer ID explicit.
     const materialId = sql`${s.materials}.${sql.identifier(s.materials.id.name)}`;
 
-    const rows = await tx.orm
+    const rows = await tx
       .select({
         material: s.materials,
         publishedId: sql<
@@ -311,7 +311,7 @@ export class MaterialReadsRepository {
     );
 
     const versions = versionIds.length
-      ? await tx.orm
+      ? await tx
           .select()
           .from(s.material_versions)
           .where(inArray(s.material_versions.id, versionIds))
@@ -338,7 +338,7 @@ export class MaterialReadsRepository {
             ...r.material,
             kind: materialKindSchema.parse(r.material.kind),
             projectIds: (
-              await tx.orm
+              await tx
                 .select()
                 .from(s.project_materials)
                 .where(eq(s.project_materials.material_id, r.material.id))

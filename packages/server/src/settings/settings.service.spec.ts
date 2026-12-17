@@ -1,10 +1,10 @@
 import type { TestingModule } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { AdmissionService, AI_PREFERENCES } from '#core/ai';
 import type { AiPreferences } from '#core/ai';
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { openSettingsModule } from '#test/settings-testing';
 
@@ -56,7 +56,7 @@ async function reopen() {
 }
 
 async function run(database: DatabaseService, statement: ReturnType<typeof sql>) {
-  await database.transaction([], async (tx) => tx.orm.run(statement));
+  await database.transaction([], async (tx) => tx.run(statement));
 }
 
 describe('SettingsService', () => {

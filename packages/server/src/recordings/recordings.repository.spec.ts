@@ -11,7 +11,7 @@ import { RecordingsRepository } from './recordings.repository.ts';
 
 async function seedNote(tx: Transaction, title: string) {
   return (
-    await tx.orm
+    await tx
       .insert(notes)
       .values({ title, title_source: 'user', created_at: 1n, updated_at: 1n })
       .returning({ id: notes.id })
@@ -44,7 +44,7 @@ describe('RecordingsRepository', () => {
       const noteId = await seedNote(tx, 'Lecture');
       const id = await recordings.create(tx, noteId, 7n);
 
-      await tx.orm
+      await tx
         .insert(recording_chunks)
         .values([
           { recording_id: id, ordinal: 1n, pcm: second },

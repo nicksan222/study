@@ -1,9 +1,9 @@
 /** @file Content-free ownership needed to resume exact cleanup after restart. */
 
 import { Injectable } from '@nestjs/common';
+import { eq, inArray } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { eq, inArray } from '#core/database/index';
 import * as s from '#core/database/index';
 import { OutboxService } from '#core/outbox/outbox.service';
 
@@ -15,7 +15,7 @@ export class MaterialDeletionOwnershipRepository {
   constructor(private readonly outbox: OutboxService) {}
 
   async materialDeletionOwnership(tx: Transaction, id: MaterialId) {
-    const members = await tx.orm
+    const members = await tx
       .select({ materialId: s.material_deletion_members.material_id })
       .from(s.material_deletion_members)
       .where(eq(s.material_deletion_members.deletion_id, id))
@@ -24,7 +24,7 @@ export class MaterialDeletionOwnershipRepository {
 
     return {
       publicationIds: (
-        await tx.orm
+        await tx
           .select()
           .from(s.workflowEvents)
           .where(inArray(s.workflowEvents.type, ['MaterialPublished']))
@@ -39,7 +39,7 @@ export class MaterialDeletionOwnershipRepository {
         })
         .map((e) => e.correlationId),
       requestIds: (
-        await tx.orm
+        await tx
           .select()
           .from(s.material_deletion_requests)
           .where(eq(s.material_deletion_requests.deletion_id, id))
@@ -61,7 +61,7 @@ export class MaterialDeletionOwnershipRepository {
     }
   ) {
     for (const requestId of requestIds) {
-      const prior = await tx.orm
+      const prior = await tx
         .select()
         .from(s.material_deletion_requests)
         .where(eq(s.material_deletion_requests.request_id, requestId))
@@ -74,7 +74,7 @@ export class MaterialDeletionOwnershipRepository {
       // Each participant resolves its own persisted rows under that owner.
       if (prior) continue;
 
-      await tx.orm
+      await tx
         .insert(s.material_deletion_requests)
         .values({ request_id: requestId, deletion_id: deletionId, kind })
         .onConflictDoNothing()

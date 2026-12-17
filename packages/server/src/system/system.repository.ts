@@ -1,19 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { projects, sql } from '#core/database/index';
-import type { SQL } from '#core/database/index';
+import { projects } from '#core/database/index';
 
 import type { BackupScope } from './entities/backup.entity.ts';
 
 @Injectable()
 export class SystemRepository {
   async ping(tx: Transaction): Promise<void> {
-    await tx.orm.select().from(projects).limit(1).all();
+    await tx.select().from(projects).limit(1).all();
   }
 
   async backupScope(tx: Transaction): Promise<BackupScope> {
-    const count = async (query: SQL) => Number((await tx.orm.get<{ n: bigint }>(query))?.n ?? 0);
+    const count = async (query: SQL) => Number((await tx.get<{ n: bigint }>(query))?.n ?? 0);
 
     return {
       materials: await count(sql`SELECT count(*) n FROM materials`),

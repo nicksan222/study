@@ -2,11 +2,11 @@
 
 import { Injectable } from '@nestjs/common';
 import * as h from '@study/server/api';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { eq, and, desc, inArray } from '#core/database/index';
 import * as s from '#core/database/index';
 import { OutboxService } from '#core/outbox/outbox.service';
 import { jsonDigest, parseStored, stringify } from '#core/workflows/schema-json.service';
@@ -31,7 +31,7 @@ export class MaterialHistoryRepository {
 
   async materialHistory(tx: Transaction, operationId: string) {
     const row = materialResource.of(
-      await tx.orm
+      await tx
         .select()
         .from(s.material_history_prunes)
         .where(eq(s.material_history_prunes.operation_id, operationId))
@@ -56,7 +56,7 @@ export class MaterialHistoryRepository {
   ) {
     await this.reads.materialRow(tx, materialId);
 
-    const versions = await tx.orm
+    const versions = await tx
       .select()
       .from(s.material_versions)
       .where(eq(s.material_versions.material_id, materialId))
@@ -65,7 +65,7 @@ export class MaterialHistoryRepository {
 
     const pruned = new Set(
       (
-        await tx.orm
+        await tx
           .select({ versionId: s.material_history_members.version_id })
           .from(s.material_versions)
           .innerJoin(
@@ -101,7 +101,7 @@ export class MaterialHistoryRepository {
       .map((v) => v.id);
 
     const references = (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_version_parents)
         .where(inArray(s.material_version_parents.parent_version_id, candidateIds))
@@ -115,7 +115,7 @@ export class MaterialHistoryRepository {
       .filter((v) => candidateIds.includes(v.id) && v.generation_request_id !== null)
       .map((v) => v.generation_request_id!);
 
-    const requests = await tx.orm
+    const requests = await tx
       .select()
       .from(s.material_generation_requests)
       .where(inArray(s.material_generation_requests.id, outputs))
@@ -123,7 +123,7 @@ export class MaterialHistoryRepository {
 
     const publications = await this.historyPublications(tx, candidateIds);
 
-    const citations = await tx.orm
+    const citations = await tx
       .select()
       .from(s.material_evidence_citations)
       .where(inArray(s.material_evidence_citations.version_id, candidateIds))
@@ -161,7 +161,7 @@ export class MaterialHistoryRepository {
   }
 
   async findMaterialHistory(tx: Transaction, { operationId }: HistoryOperationKey) {
-    return (await tx.orm
+    return (await tx
       .select()
       .from(s.material_history_prunes)
       .where(eq(s.material_history_prunes.operation_id, operationId))
@@ -171,7 +171,7 @@ export class MaterialHistoryRepository {
   }
 
   async accept(tx: Transaction, input: z.output<typeof h.requestHistoryPruneSchema>) {
-    const prior = await tx.orm
+    const prior = await tx
       .select()
       .from(s.material_history_prunes)
       .where(eq(s.material_history_prunes.operation_id, input.operationId))
@@ -191,7 +191,7 @@ export class MaterialHistoryRepository {
 
     await this.reads.materialRow(tx, input.materialId);
 
-    await tx.orm
+    await tx
       .insert(s.material_history_prunes)
       .values({
         operation_id: input.operationId,
@@ -205,7 +205,7 @@ export class MaterialHistoryRepository {
       .run();
 
     for (const versionId of input.candidateIds)
-      await tx.orm
+      await tx
         .insert(s.material_history_members)
         .values({ version_id: versionId, operation_id: input.operationId })
         .run();
@@ -225,7 +225,7 @@ export class MaterialHistoryRepository {
     }
   ) {
     for (const requestId of requestIds) {
-      const stored = await tx.orm
+      const stored = await tx
         .select()
         .from(s.material_history_requests)
         .where(eq(s.material_history_requests.request_id, requestId))
@@ -238,7 +238,7 @@ export class MaterialHistoryRepository {
         continue;
       }
 
-      await tx.orm
+      await tx
         .insert(s.material_history_requests)
         .values({ operation_id: operationId, request_id: requestId, kind })
         .onConflictDoNothing()
@@ -251,7 +251,7 @@ export class MaterialHistoryRepository {
 
     for (const id of ids) {
       await this.content.removeContent(tx, id);
-      await tx.orm
+      await tx
         .update(s.material_versions)
         .set({ instruction: null, language: null })
         .where(eq(s.material_versions.id, id))
@@ -266,7 +266,7 @@ export class MaterialHistoryRepository {
     const stored = await this.materialHistory(tx, operationId);
 
     if (stored.status === 'failed' || (stored.status === 'pending' && pendingTerminal))
-      await tx.orm
+      await tx
         .update(s.material_history_prunes)
         .set({ status: 'pending', error_kind: null, attempt: stored.attempt + 1 })
         .where(eq(s.material_history_prunes.operation_id, operationId))
@@ -287,7 +287,7 @@ export class MaterialHistoryRepository {
 
     if (stored.status === 'completed' || stored.attempt !== attempt) return stored;
 
-    await tx.orm
+    await tx
       .update(s.material_history_prunes)
       .set({
         status: errorKind === null ? 'completed' : 'failed',
@@ -307,7 +307,7 @@ export class MaterialHistoryRepository {
 
   async materialHistoryOwnership(tx: Transaction, { operationId }: HistoryOperationKey) {
     return (
-      await tx.orm
+      await tx
         .select()
         .from(s.material_history_requests)
         .where(eq(s.material_history_requests.operation_id, operationId))
@@ -327,7 +327,7 @@ export class MaterialHistoryRepository {
     ids: z.output<typeof h.historyVersionIdsSchema>
   ) {
     return (
-      await tx.orm
+      await tx
         .select()
         .from(s.workflowEvents)
         .where(eq(s.workflowEvents.type, 'MaterialPublished'))

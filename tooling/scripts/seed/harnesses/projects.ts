@@ -5,7 +5,7 @@ import type { ProjectHarness, SeedHarness } from './scope.ts';
 
 export function createProject(seed: SeedHarness, fixture: ProjectFixture): ProjectHarness {
   const time = seed.now - 30n * 86400n;
-  const project = seed.db.orm
+  const project = seed.db
     .insert(projects)
     .values({
       name: fixture.name,

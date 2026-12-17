@@ -1,9 +1,9 @@
 /** @file Persists canonical quiz and flashcard bodies for learning versions. */
 
 import { Injectable } from '@nestjs/common';
+import { and, eq } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { and, eq } from '#core/database/index';
 import * as s from '#core/database/index';
 
 import { identifyMatchingPair } from '../../api/ids.ts';
@@ -36,7 +36,7 @@ export class MaterialContentRepository {
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'quiz' }>
   ) {
-    const db = tx.orm,
+    const db = tx,
       id = version.id;
 
     await db
@@ -113,7 +113,7 @@ export class MaterialContentRepository {
     version: typeof s.material_versions.$inferSelect,
     c: Extract<MaterialContentInput, { kind: 'flashcards' }>
   ) {
-    const db = tx.orm,
+    const db = tx,
       id = version.id;
 
     await db
@@ -168,7 +168,7 @@ export class MaterialContentRepository {
 
   /** Removes dependent content while retaining the version identity and its ownership guards. */
   async removeContent(tx: Transaction, id: MaterialVersionId) {
-    const db = tx.orm;
+    const db = tx;
 
     await db
       .delete(s.material_evidence_citations)

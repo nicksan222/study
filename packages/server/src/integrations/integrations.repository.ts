@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  desc,
-  eq,
-  inArray,
   integration_import_files,
   integration_import_notes,
   integration_imports,
@@ -32,7 +29,7 @@ import type {
 @Injectable()
 export class IntegrationsRepository {
   async state(tx: Transaction, id: IntegrationImportId): Promise<IntegrationImport | undefined> {
-    const row = await tx.orm
+    const row = await tx
       .select({ state: integration_imports.state })
       .from(integration_imports)
       .where(eq(integration_imports.id, id))
@@ -44,7 +41,7 @@ export class IntegrationsRepository {
   /** Most recently staged imports first. */
   async states(tx: Transaction, limit: number): Promise<IntegrationImport[]> {
     return (
-      await tx.orm
+      await tx
         .select({ state: integration_imports.state })
         .from(integration_imports)
         .orderBy(desc(integration_imports.created_at), desc(integration_imports.id))
@@ -58,7 +55,7 @@ export class IntegrationsRepository {
     { state, plan, fingerprints }: StagedImport,
     createdAt: number
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(integration_imports)
       .values({
         id: state.id,
@@ -71,7 +68,7 @@ export class IntegrationsRepository {
       .run();
 
     for (const note of plan.notes)
-      await tx.orm
+      await tx
         .insert(integration_import_notes)
         .values({
           import_id: state.id,
@@ -82,7 +79,7 @@ export class IntegrationsRepository {
         .run();
 
     for (const file of plan.files)
-      await tx.orm
+      await tx
         .insert(integration_import_files)
         .values({ import_id: state.id, path: file.path, content: file.content })
         .run();
@@ -94,14 +91,14 @@ export class IntegrationsRepository {
       state.projectId === null
         ? null
         : ((
-            await tx.orm
+            await tx
               .select({ id: projects.id })
               .from(projects)
               .where(eq(projects.id, state.projectId))
               .get()
           )?.id ?? null);
 
-    await tx.orm
+    await tx
       .update(integration_imports)
       .set({ state: stringify(state), project_id: projectId })
       .where(eq(integration_imports.id, state.id))
@@ -113,7 +110,7 @@ export class IntegrationsRepository {
     id: IntegrationImportId,
     key: string
   ): Promise<StagedNote | undefined> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(integration_import_notes)
       .where(and(eq(integration_import_notes.import_id, id), eq(integration_import_notes.key, key)))
@@ -136,7 +133,7 @@ export class IntegrationsRepository {
 
     if (!staged) return undefined;
 
-    const files = await tx.orm
+    const files = await tx
       .select()
       .from(integration_import_files)
       .where(
@@ -163,7 +160,7 @@ export class IntegrationsRepository {
     path: string,
     sourceId: SourceId
   ): Promise<void> {
-    await tx.orm
+    await tx
       .update(integration_import_files)
       .set({ source_id: sourceId })
       .where(
@@ -173,7 +170,7 @@ export class IntegrationsRepository {
   }
 
   async receipt(tx: Transaction, identity: string): Promise<IntegrationReceipt | undefined> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(integration_receipts)
       .where(eq(integration_receipts.identity, identity))
@@ -192,7 +189,7 @@ export class IntegrationsRepository {
 
   /** Records a receipt; an existing identity keeps its note and import and takes the new page and fingerprint. */
   async retainReceipt(tx: Transaction, receipt: IntegrationReceipt): Promise<void> {
-    await tx.orm
+    await tx
       .insert(integration_receipts)
       .values({
         identity: receipt.identity,

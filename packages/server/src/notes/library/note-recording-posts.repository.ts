@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
-import { eq, messages, note_recording_posts, notes, sources } from '#core/database/index';
+import { messages, note_recording_posts, notes, sources } from '#core/database/index';
 
 import type { MessageId } from '../../api/ids.ts';
 import * as featureErrors from '../errors.ts';
@@ -29,7 +30,7 @@ export class NoteRecordingPostsRepository {
     if (!input.requestId.trim() || !Number.isSafeInteger(input.durationMs) || input.durationMs < 0)
       throw featureErrors.invalidInput('Invalid recording publication');
 
-    const receipt = await tx.orm
+    const receipt = await tx
       .select()
       .from(note_recording_posts)
       .where(eq(note_recording_posts.request_id, input.requestId))
@@ -48,12 +49,12 @@ export class NoteRecordingPostsRepository {
   }
 
   private async assertRecordingSource(tx: Transaction, input: RecordingMessageInput) {
-    const note = await tx.orm
+    const note = await tx
       .select({ id: notes.id })
       .from(notes)
       .where(eq(notes.id, input.noteId))
       .get();
-    const source = await tx.orm.select().from(sources).where(eq(sources.id, input.sourceId)).get();
+    const source = await tx.select().from(sources).where(eq(sources.id, input.sourceId)).get();
 
     if (
       !note ||
@@ -71,12 +72,12 @@ export class NoteRecordingPostsRepository {
     input: RecordingMessageInput,
     messageId: MessageId
   ): Promise<MessageId> {
-    await tx.orm
+    await tx
       .update(messages)
       .set({ recording_ms: BigInt(input.durationMs), recorded_in: input.sourceId })
       .where(eq(messages.id, messageId))
       .run();
-    await tx.orm
+    await tx
       .insert(note_recording_posts)
       .values({
         request_id: input.requestId,

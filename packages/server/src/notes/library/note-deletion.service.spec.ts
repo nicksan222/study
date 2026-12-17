@@ -1,14 +1,13 @@
 import { createTestApp, TestClock } from '@study/server/testing';
+import { eq, sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
 import {
-  eq,
   note_deletion_correlations,
   note_retired_intents,
   note_run_contexts,
-  notes as noteRows,
-  sql
+  notes as noteRows
 } from '#core/database/index';
 import { OutboxDispatcher } from '#core/outbox/outbox-dispatcher.service';
 import { WorkflowControlService } from '#core/workflows/workflow-control.service';
@@ -29,7 +28,7 @@ test('deletion removes the note at once, retains its correlations and settles by
   const message = await notes.postMessage({ noteId: note.id, text: 'Secret', requestReply: false });
 
   await database.transaction([], (tx) =>
-    tx.orm
+    tx
       .insert(note_run_contexts)
       .values({
         request_id: 'request-1',
@@ -50,7 +49,7 @@ test('deletion removes the note at once, retains its correlations and settles by
   await expect(notes.delete({ id: noteIdSchema.parse(999n) })).rejects.toThrow(missing);
   expect(
     await database.read((tx) =>
-      tx.orm
+      tx
         .select({ id: note_deletion_correlations.correlation_id })
         .from(note_deletion_correlations)
         .where(eq(note_deletion_correlations.note_id, note.id))
@@ -64,11 +63,11 @@ test('deletion removes the note at once, retains its correlations and settles by
     ])
   );
   expect(
-    await database.read(async (tx) => tx.orm.all(sql`SELECT * FROM note_run_contexts`))
+    await database.read(async (tx) => tx.all(sql`SELECT * FROM note_run_contexts`))
   ).toStrictEqual([]);
   expect(
     await database.read((tx) =>
-      tx.orm
+      tx
         .select()
         .from(note_retired_intents)
         .where(eq(note_retired_intents.request_id, 'request-1'))
@@ -81,9 +80,7 @@ test('deletion removes the note at once, retains its correlations and settles by
     reason: 'note_deleted'
   });
   expect(
-    await database.read((tx) =>
-      tx.orm.select().from(noteRows).where(eq(noteRows.id, note.id)).all()
-    )
+    await database.read((tx) => tx.select().from(noteRows).where(eq(noteRows.id, note.id)).all())
   ).toStrictEqual([]);
 
   const failed = await app

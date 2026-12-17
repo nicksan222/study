@@ -1,19 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
-  eq,
   message_parts,
   message_versions,
   messages,
   note_reply_requests,
   notes,
   source_processing,
-  sources,
-  sql
+  sources
 } from '#core/database/index';
 import { stringify } from '#core/workflows/schema-json.service';
 
@@ -98,7 +95,7 @@ export class ReplyCaptureRepository {
       ...(pendingAttachments.length ? { pendingAttachments } : {})
     };
 
-    await tx.orm
+    await tx
       .insert(note_reply_requests)
       .values({
         request_id: input.requestId,
@@ -109,7 +106,7 @@ export class ReplyCaptureRepository {
       .run();
 
     await this.attachments.retainReplySources(tx, result);
-    await tx.orm.update(notes).set({ updated_at: timestamp }).where(eq(notes.id, note.id)).run();
+    await tx.update(notes).set({ updated_at: timestamp }).where(eq(notes.id, note.id)).run();
 
     return result;
   }
@@ -120,13 +117,12 @@ export class ReplyCaptureRepository {
     requestedThread: PartId | undefined,
     target?: ReplyTarget
   ): Promise<Destination> {
-    const note = await tx.orm.select().from(notes).where(eq(notes.id, noteId)).get();
+    const note = await tx.select().from(notes).where(eq(notes.id, noteId)).get();
 
     if (!note) throw featureErrors.notFound('Note is unavailable');
 
     const existing =
-      target &&
-      (await tx.orm.select().from(messages).where(eq(messages.id, target.messageId)).get());
+      target && (await tx.select().from(messages).where(eq(messages.id, target.messageId)).get());
 
     const threadRoot = existing?.thread_root ?? requestedThread;
 
@@ -197,7 +193,7 @@ export class ReplyCaptureRepository {
     const version =
       existing?.active_version_id == null
         ? undefined
-        : await tx.orm
+        : await tx
             .select()
             .from(message_versions)
             .where(
@@ -231,16 +227,12 @@ export class ReplyCaptureRepository {
     ) => {
       if (part.source_id === null) throw featureErrors.invalidInput('attachment is unavailable');
 
-      const source = await tx.orm
-        .select()
-        .from(sources)
-        .where(eq(sources.id, part.source_id))
-        .get();
+      const source = await tx.select().from(sources).where(eq(sources.id, part.source_id)).get();
 
       if (!source)
         throw featureErrors.invalidInput('attachment belongs to another project or is unavailable');
 
-      const processing = await tx.orm
+      const processing = await tx
         .select()
         .from(source_processing)
         .where(eq(source_processing.source_id, source.id))
@@ -279,7 +271,7 @@ export class ReplyCaptureRepository {
     const history = [];
 
     for (const message of captured) {
-      const parts = await tx.orm
+      const parts = await tx
         .select()
         .from(message_parts)
         .where(

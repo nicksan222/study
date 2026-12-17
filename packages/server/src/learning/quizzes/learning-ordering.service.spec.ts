@@ -1,8 +1,8 @@
 import { defaultQuizSettings } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import { assert, expect, test } from 'vite-plus/test';
 
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 
 import { learningApp, openLearningApp, questions } from '../../../test/testing/learning-service.ts';
 import type { QuizOrderingItemId } from '../../api/ids.ts';
@@ -157,7 +157,7 @@ test('ordering attempts hide canonical order, restore permutations and grade exa
 
   for (const attempt of completedAttempts) {
     const response = await after.database.read(async (tx) =>
-      tx.orm
+      tx
         .select()
         .from(s.material_quiz_responses)
         .where(eq(s.material_quiz_responses.attempt_id, attempt.id))

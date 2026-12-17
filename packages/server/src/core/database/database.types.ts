@@ -1,16 +1,7 @@
 import type { DependencyScope } from '../../api/protocol.ts';
-import type { LibraryTransaction } from './strategies/database.strategy.ts';
+import type { Transaction } from './strategies/database.strategy.ts';
 
-export type TransactionWork<T> = (tx: Transaction) => T | Promise<T>;
-
-/** The library inside one transaction. Nested work goes through `transaction`. */
-export interface Transaction {
-  readonly orm: Omit<LibraryTransaction, 'transaction'>;
-  /** A savepoint whose committed writes also advance `changes`. */
-  transaction<T>(changes: readonly DependencyScope[], work: TransactionWork<T>): Promise<T>;
-}
-
-export type Tracking = { rolledBackChanges: bigint };
+export type Work<T> = (tx: Transaction) => T | Promise<T>;
 
 /** Scopes a commit changed, or `external` when another writer changed the file. */
 export type ChangeHint = readonly DependencyScope[] | 'external';

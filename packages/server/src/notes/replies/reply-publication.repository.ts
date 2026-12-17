@@ -1,22 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import type { Locale } from '@study/localization';
 import { anchorSchema } from '@study/server/api';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
   blocks,
   citations,
   content_snapshots,
-  eq,
   message_versions,
   messages,
   note_reply_requests,
   notes,
-  sources,
-  sql
+  sources
 } from '#core/database/index';
 import { parseStored, stringify } from '#core/workflows/schema-json.service';
 
@@ -182,7 +179,7 @@ export class ReplyPublicationRepository {
 
       const excerpt = citationExcerpt(selected, citation);
 
-      const document = await tx.orm
+      const document = await tx
         .select()
         .from(content_snapshots)
         .where(eq(content_snapshots.id, citation.documentId))
@@ -229,13 +226,13 @@ export class ReplyPublicationRepository {
             part.snapshotId === citation.input.snapshotId
         );
 
-      const source = await tx.orm
+      const source = await tx
         .select()
         .from(sources)
         .where(and(eq(sources.id, citation.sourceId)))
         .get();
 
-      const document = await tx.orm
+      const document = await tx
         .select()
         .from(content_snapshots)
         .where(
@@ -246,7 +243,7 @@ export class ReplyPublicationRepository {
         )
         .get();
 
-      const block = await tx.orm
+      const block = await tx
         .select()
         .from(blocks)
         .where(
@@ -287,12 +284,12 @@ export class ReplyPublicationRepository {
     async function assertPublicationAttachments() {
       for (const item of snapshot.messages.flatMap((message) => message.attachments)) {
         if (
-          !(await tx.orm
+          !(await tx
             .select()
             .from(sources)
             .where(and(eq(sources.id, item.sourceId)))
             .get()) ||
-          !(await tx.orm
+          !(await tx
             .select()
             .from(content_snapshots)
             .where(
@@ -308,7 +305,7 @@ export class ReplyPublicationRepository {
     }
 
     async function assertPublicationReplay() {
-      const existing = await tx.orm
+      const existing = await tx
         .select()
         .from(citations)
         .where(eq(citations.version_id, row.version_id))
@@ -349,7 +346,7 @@ export class ReplyPublicationRepository {
 
     await assertPublicationAttachments();
 
-    await tx.orm
+    await tx
       .update(message_versions)
       .set({ text: publishedText, status: 'complete' })
       .where(eq(message_versions.id, row.version_id))
@@ -364,16 +361,16 @@ export class ReplyPublicationRepository {
         (snapshot.generation?.conversion &&
           target!.active_version_id === snapshot.generation.conversion.baseVersionId)
       )
-        await tx.orm
+        await tx
           .update(messages)
           .set({ active_version_id: row.version_id })
           .where(eq(messages.id, target!.id))
           .run();
     }
 
-    for (const citation of validated) await tx.orm.insert(citations).values(citation).run();
+    for (const citation of validated) await tx.insert(citations).values(citation).run();
 
-    await tx.orm
+    await tx
       .update(note_reply_requests)
       .set({
         snapshot: stringify({
@@ -384,7 +381,7 @@ export class ReplyPublicationRepository {
       })
       .where(eq(note_reply_requests.request_id, row.request_id))
       .run();
-    await tx.orm
+    await tx
       .update(notes)
       .set({
         updated_at: timestamp,

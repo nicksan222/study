@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as c from '@study/server/api';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { Clock } from '#core/clock/clock.service';
 import type { Transaction } from '#core/database/database.service';
-import { and, desc, eq, inArray, isNull, or, sql } from '#core/database/index';
 import { page_transform_requests as requests } from '#core/database/index';
 
 import type { NoteId, PageVersionId } from '../../api/ids.ts';
@@ -51,8 +51,8 @@ export function transformSnapshot(row: typeof requests.$inferSelect): TransformS
 export class PageTransformsRepository {
   constructor(private readonly clock: Clock) {}
 
-  async transform({ orm }: Transaction, { requestId }: TransformKey): Promise<TransformSnapshot> {
-    const row = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
+  async transform(tx: Transaction, { requestId }: TransformKey): Promise<TransformSnapshot> {
+    const row = await tx.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (!row) throw featureErrors.pageGenerationUnavailable();
 
@@ -60,19 +60,16 @@ export class PageTransformsRepository {
   }
 
   async findTransform(
-    { orm }: Transaction,
+    tx: Transaction,
     { requestId }: TransformKey
   ): Promise<TransformSnapshot | null> {
-    const row = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
+    const row = await tx.select().from(requests).where(eq(requests.id, requestId)).get();
 
     return row === undefined ? null : transformSnapshot(row);
   }
 
-  async retireNoteRequests(
-    { orm }: Transaction,
-    v: { noteId: NoteId; contextIds: readonly string[] }
-  ) {
-    const rows = await orm
+  async retireNoteRequests(tx: Transaction, v: { noteId: NoteId; contextIds: readonly string[] }) {
+    const rows = await tx
       .select()
       .from(requests)
       .where(
@@ -82,7 +79,7 @@ export class PageTransformsRepository {
 
     for (const row of rows)
       if (row.result_version_id === null)
-        await orm
+        await tx
           .update(requests)
           .set({ cancelled: true, error_kind: 'cancelled' })
           .where(eq(requests.id, row.id))
@@ -92,17 +89,16 @@ export class PageTransformsRepository {
   }
 
   async requestTransform(tx: Transaction, input: TransformIntent) {
-    const { orm } = tx;
     const value = transformIntentSchema.parse(input);
     const requestId = `document/${value.contextRequestId}`;
     const hash = intentHash(transformIntentSchema, value);
-    const existing = await orm.select().from(requests).where(eq(requests.id, requestId)).get();
+    const existing = await tx.select().from(requests).where(eq(requests.id, requestId)).get();
 
     if (existing && existing.intent_hash !== hash)
       throw featureErrors.invalidInput('Page request already has another intent');
 
     if (!existing)
-      await orm
+      await tx
         .insert(requests)
         .values({
           id: requestId,
@@ -123,13 +119,12 @@ export class PageTransformsRepository {
     tx: Transaction,
     value: TransformPublication & { versionId: PageVersionId }
   ) {
-    const { orm } = tx;
     const existing = await this.transform(tx, value);
     const hash = intentHash(c.transformPublicationSchema, {
       ...value,
       citations: [...value.citations].sort((a, b) => a.marker - b.marker)
     });
-    const committed = await orm
+    const committed = await tx
       .select({ hash: requests.result_hash })
       .from(requests)
       .where(eq(requests.id, value.requestId))
@@ -144,7 +139,7 @@ export class PageTransformsRepository {
     if (existing.resultVersionId !== null && existing.resultVersionId !== value.versionId)
       throw featureErrors.invalidInput('Page generation already published');
 
-    await orm
+    await tx
       .update(requests)
       .set({
         result_version_id: value.versionId,
@@ -159,12 +154,11 @@ export class PageTransformsRepository {
   }
 
   async changeTransform(tx: Transaction, value: TransformChange) {
-    const { orm } = tx;
     const existing = await this.transform(tx, value);
 
     if (existing.resultVersionId !== null) return existing;
 
-    await orm
+    await tx
       .update(requests)
       .set({
         event_id: value.eventId ?? existing.eventId,
@@ -178,7 +172,7 @@ export class PageTransformsRepository {
   }
 
   async merges(
-    { orm }: Transaction,
+    tx: Transaction,
     { projectId, studyNotes, pending, offset, limit }: TransformMergeQuery
   ) {
     const requestKey = studyNotes ? '$.studyNotes' : '$.merge';
@@ -192,7 +186,7 @@ export class PageTransformsRepository {
     );
 
     return (
-      await orm
+      await tx
         .select()
         .from(requests)
         .where(
@@ -210,10 +204,10 @@ export class PageTransformsRepository {
     ).map(transformSnapshot);
   }
 
-  async bodyCorrelations({ orm }: Transaction, ids: readonly PageVersionId[]) {
+  async bodyCorrelations(tx: Transaction, ids: readonly PageVersionId[]) {
     return ids.length
       ? (
-          await orm.all<{ id: string }>(
+          await tx.all<{ id: string }>(
             sql`
               SELECT id FROM page_transform_requests WHERE result_version_id IN ${ids}
               UNION SELECT id FROM page_generation_requests WHERE result_version_id IN ${ids}

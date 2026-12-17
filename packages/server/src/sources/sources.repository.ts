@@ -1,22 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { CryptoHasher } from 'bun';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import {
-  and,
-  asc,
   blocks,
   content_snapshots,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lt,
   note_deletions,
   note_sources,
   notes,
-  or,
   pageById,
   project_notes,
   project_sources,
@@ -27,7 +19,6 @@ import {
   source_recording_imports,
   source_snapshots,
   sources,
-  sql,
   workflowEvents
 } from '#core/database/index';
 
@@ -120,7 +111,7 @@ function sourceRow(row: SourceRow): Source {
 @Injectable()
 export class SourcesRepository {
   async find(tx: Transaction, id: SourceId): Promise<Source | null> {
-    const row = await tx.orm.query.sources.findFirst({ where: { id }, with: projectName });
+    const row = await tx.query.sources.findFirst({ where: { id }, with: projectName });
 
     return row ? sourceRow(row) : null;
   }
@@ -136,7 +127,7 @@ export class SourcesRepository {
   async list(tx: Transaction, input: SourcePageInput) {
     const { before, nameContains, projectId } = input;
     const rows = (
-      await tx.orm.query.sources.findMany({
+      await tx.query.sources.findMany({
         with: projectName,
         where: {
           ...uploadedFor(input.uploadedFor),
@@ -162,7 +153,7 @@ export class SourcesRepository {
   async count(tx: Transaction, input: CountSourcesInput): Promise<bigint> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ count: sql<bigint>`count(*)` })
           .from(sources)
           .where(eq(sources.project_id, input.projectId))
@@ -173,7 +164,7 @@ export class SourcesRepository {
 
   async belongsToProject(tx: Transaction, id: SourceId, projectId: ProjectId): Promise<boolean> {
     return (
-      (await tx.orm.query.sources.findFirst({
+      (await tx.query.sources.findFirst({
         columns: { id: true },
         where: { id, ...inProject(projectId) }
       })) !== undefined
@@ -182,13 +173,13 @@ export class SourcesRepository {
 
   async projectExists(tx: Transaction, id: ProjectId): Promise<boolean> {
     return (
-      (await tx.orm.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get()) !==
+      (await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).get()) !==
       undefined
     );
   }
 
   async processing(tx: Transaction, id: SourceId): Promise<SourceProcessing | null> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(source_processing)
       .where(eq(source_processing.source_id, id))
@@ -233,7 +224,7 @@ export class SourcesRepository {
   async publishedRequest(tx: Transaction, id: SourceId): Promise<string | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ requestId: source_processing.published_request_id })
           .from(source_processing)
           .where(eq(source_processing.source_id, id))
@@ -243,7 +234,7 @@ export class SourcesRepository {
   }
 
   async processingJob(tx: Transaction, id: SourceId): Promise<SourceProcessingJob> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(source_processing)
       .where(eq(source_processing.source_id, id))
@@ -251,7 +242,7 @@ export class SourcesRepository {
 
     if (!row) throw featureErrors.sourceProcessingUnavailable();
 
-    const request = await tx.orm
+    const request = await tx
       .select({ time: workflowEvents.createdAt })
       .from(workflowEvents)
       .where(
@@ -275,7 +266,7 @@ export class SourcesRepository {
 
   async eventExists(tx: Transaction, eventId: string): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ id: workflowEvents.eventId })
         .from(workflowEvents)
         .where(eq(workflowEvents.eventId, eventId))
@@ -289,7 +280,7 @@ export class SourcesRepository {
 
     if (!name) throw featureErrors.invalidInput('a source needs a name');
 
-    const { id } = await tx.orm
+    const { id } = await tx
       .insert(sources)
       .values({
         name,
@@ -305,12 +296,12 @@ export class SourcesRepository {
       .returning({ id: sources.id })
       .get();
 
-    await tx.orm.insert(source_blobs).values({ source_id: id, bytes: bytes }).run();
-    await tx.orm
+    await tx.insert(source_blobs).values({ source_id: id, bytes: bytes }).run();
+    await tx
       .insert(source_processing)
       .values({ source_id: id, revision: 1n, request_id: input.requestId })
       .run();
-    await tx.orm
+    await tx
       .insert(source_snapshots)
       .values({
         source_id: id,
@@ -341,7 +332,7 @@ export class SourcesRepository {
 
     const next = BigInt(input.expectedRevision) + 1n;
 
-    await tx.orm
+    await tx
       .update(sources)
       .set({
         name,
@@ -352,14 +343,14 @@ export class SourcesRepository {
       })
       .where(eq(sources.id, input.id))
       .run();
-    await tx.orm
+    await tx
       .update(source_blobs)
       .set({ bytes: bytes })
       .where(eq(source_blobs.source_id, input.id))
       .run();
     const updated = await this.require(tx, input.id);
 
-    await tx.orm
+    await tx
       .insert(source_snapshots)
       .values({
         source_id: input.id,
@@ -370,7 +361,7 @@ export class SourcesRepository {
         uri: updated.uri
       })
       .run();
-    await tx.orm
+    await tx
       .update(source_processing)
       .set({ revision: next, request_id: input.requestId })
       .where(eq(source_processing.source_id, input.id))
@@ -380,7 +371,7 @@ export class SourcesRepository {
   }
 
   async setRequest(tx: Transaction, id: SourceId, requestId: string): Promise<void> {
-    await tx.orm
+    await tx
       .update(source_processing)
       .set({ request_id: requestId })
       .where(eq(source_processing.source_id, id))
@@ -388,7 +379,7 @@ export class SourcesRepository {
   }
 
   async setProject(tx: Transaction, id: SourceId, projectId: ProjectId | null): Promise<void> {
-    await tx.orm.update(sources).set({ project_id: projectId }).where(eq(sources.id, id)).run();
+    await tx.update(sources).set({ project_id: projectId }).where(eq(sources.id, id)).run();
   }
 
   async blockText(
@@ -398,7 +389,7 @@ export class SourcesRepository {
   ): Promise<string | null> {
     return (
       (
-        await tx.orm
+        await tx
           .select({ text: blocks.text })
           .from(blocks)
           .where(and(eq(blocks.document_id, documentId), eq(blocks.ordinal, BigInt(ordinal))))
@@ -435,7 +426,7 @@ export class SourcesRepository {
     for (const block of doc.blocks) {
       if (block.content.type !== 'image') continue;
 
-      const asset = await tx.orm
+      const asset = await tx
         .select({ kind: source_snapshots.kind, mime: source_snapshots.mime })
         .from(source_snapshots)
         .where(
@@ -450,7 +441,7 @@ export class SourcesRepository {
         throw featureErrors.invalidInput('Managed image revision is unavailable');
     }
 
-    const { id } = await tx.orm
+    const { id } = await tx
       .insert(content_snapshots)
       .values({
         source_id: input.id,
@@ -463,7 +454,7 @@ export class SourcesRepository {
       .get();
 
     for (const [ordinal, block] of doc.blocks.entries())
-      await tx.orm
+      await tx
         .insert(blocks)
         .values({
           document_id: id,
@@ -476,7 +467,7 @@ export class SourcesRepository {
         })
         .run();
 
-    await tx.orm
+    await tx
       .update(source_processing)
       .set({ document_id: id, published_request_id: input.requestId })
       .where(eq(source_processing.source_id, input.id))
@@ -487,7 +478,7 @@ export class SourcesRepository {
 
   private async readDocument(tx: Transaction, row: { id: ContentSnapshotId; meta: string }) {
     const rows = (
-      await tx.orm
+      await tx
         .select()
         .from(blocks)
         .where(eq(blocks.document_id, row.id))
@@ -505,7 +496,7 @@ export class SourcesRepository {
     tx: Transaction,
     id: SourceId
   ): Promise<{ id: ContentSnapshotId; document: Document } | null> {
-    const row = await tx.orm
+    const row = await tx
       .select({ id: content_snapshots.id, meta: content_snapshots.meta })
       .from(source_processing)
       .innerJoin(content_snapshots, eq(content_snapshots.id, source_processing.document_id))
@@ -519,7 +510,7 @@ export class SourcesRepository {
     tx: Transaction,
     input: { id: ContentSnapshotId; sourceId: SourceId; projectId: ProjectId | null }
   ): Promise<{ id: ContentSnapshotId; document: Document } | null> {
-    const row = await tx.orm
+    const row = await tx
       .select({ id: content_snapshots.id, meta: content_snapshots.meta })
       .from(content_snapshots)
       .innerJoin(sources, eq(sources.id, content_snapshots.source_id))
@@ -538,7 +529,7 @@ export class SourcesRepository {
   }
 
   async snapshot(tx: Transaction, id: SourceId, revision: number) {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(source_snapshots)
       .where(
@@ -558,17 +549,13 @@ export class SourcesRepository {
   }
 
   async original(tx: Transaction, id: SourceId): Promise<Uint8Array<ArrayBuffer> | null> {
-    const blob = await tx.orm
-      .select()
-      .from(source_blobs)
-      .where(eq(source_blobs.source_id, id))
-      .get();
+    const blob = await tx.select().from(source_blobs).where(eq(source_blobs.source_id, id)).get();
 
     return blob ? new Uint8Array(blob.bytes) : null;
   }
 
   async recordingReceipt(tx: Transaction, requestId: string): Promise<RecordingReceipt | null> {
-    const row = await tx.orm
+    const row = await tx
       .select()
       .from(source_recording_imports)
       .where(eq(source_recording_imports.request_id, requestId))
@@ -578,7 +565,7 @@ export class SourcesRepository {
   }
 
   async saveRecordingReceipt(tx: Transaction, input: RecordingReceiptInput): Promise<void> {
-    await tx.orm
+    await tx
       .insert(source_recording_imports)
       .values({
         request_id: input.requestId,
@@ -593,13 +580,12 @@ export class SourcesRepository {
 
   async noteExists(tx: Transaction, id: NoteId): Promise<boolean> {
     return (
-      (await tx.orm.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !==
-      undefined
+      (await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, id)).get()) !== undefined
     );
   }
 
   async extraction(tx: Transaction, input: ExactExtractionInput): Promise<ExactExtraction> {
-    const row = await tx.orm
+    const row = await tx
       .select({ meta: content_snapshots.meta, name: sources.name })
       .from(source_extraction_revisions)
       .innerJoin(
@@ -632,7 +618,7 @@ export class SourcesRepository {
 
   /** The published extraction of the current revision, or null while processing is pending. */
   async currentExtraction(tx: Transaction, id: SourceId): Promise<ExactExtraction | null> {
-    const state = await tx.orm
+    const state = await tx
       .select()
       .from(source_processing)
       .where(eq(source_processing.source_id, id))
@@ -650,7 +636,7 @@ export class SourcesRepository {
   }
 
   extractionHistoryQuery(tx: Transaction) {
-    return tx.orm
+    return tx
       .select({
         sourceId: source_extraction_revisions.source_id,
         revision: source_extraction_revisions.revision,
@@ -702,7 +688,7 @@ export class SourcesRepository {
   }
 
   async revisionExport(tx: Transaction, input: RevisionExportInput): Promise<RevisionExport> {
-    const row = await tx.orm
+    const row = await tx
       .select({
         // Only the current revision keeps its filename; earlier bytes get a neutral one.
         name: sql<string>`CASE WHEN ${source_snapshots.revision}=(SELECT revision FROM source_processing WHERE source_id=${input.sourceId}) THEN ${sources.name} ELSE ${`source-${input.sourceId}-revision-${input.revision}`} END`,
@@ -727,7 +713,7 @@ export class SourcesRepository {
   private async assertNote(tx: Transaction, noteId: NoteId): Promise<void> {
     if (
       !(await this.noteExists(tx, noteId)) ||
-      (await tx.orm.select().from(note_deletions).where(eq(note_deletions.note_id, noteId)).get())
+      (await tx.select().from(note_deletions).where(eq(note_deletions.note_id, noteId)).get())
     )
       throw featureErrors.noteUnavailable();
   }
@@ -747,7 +733,7 @@ export class SourcesRepository {
     };
 
     return (
-      await tx.orm
+      await tx
         .select(sourceWithRevisions)
         .from(note_sources)
         .innerJoin(sources, eq(sources.id, note_sources.source_id))
@@ -776,7 +762,7 @@ export class SourcesRepository {
     await this.assertNote(tx, noteId);
 
     return (
-      (await tx.orm
+      (await tx
         .select({ id: note_sources.source_id })
         .from(note_sources)
         .where(
@@ -794,7 +780,7 @@ export class SourcesRepository {
     tx: Transaction,
     input: SourceLink & { archivedAt: bigint | null }
   ): Promise<void> {
-    const changed = await tx.orm
+    const changed = await tx
       .update(note_sources)
       .set({ archived_at: input.archivedAt })
       .where(
@@ -808,14 +794,14 @@ export class SourcesRepository {
 
   async attach(tx: Transaction, input: SourceLink): Promise<void> {
     await this.assertNote(tx, input.noteId);
-    const last = await tx.orm
+    const last = await tx
       .select({ position: note_sources.position })
       .from(note_sources)
       .where(eq(note_sources.note_id, input.noteId))
       .orderBy(desc(note_sources.position))
       .get();
 
-    await tx.orm
+    await tx
       .insert(note_sources)
       .values({
         note_id: input.noteId,
@@ -824,10 +810,10 @@ export class SourcesRepository {
       })
       .onConflictDoNothing()
       .run();
-    await tx.orm
+    await tx
       .insert(project_sources)
       .select(
-        tx.orm
+        tx
           .select({
             project_id: project_notes.project_id,
             source_id: sql<SourceId>`${input.sourceId}`.as('source_id')
@@ -848,7 +834,7 @@ export class SourcesRepository {
       quote: string;
     }
   ): Promise<{ sourceName: string; blockId: string; anchor: Anchor } | null> {
-    const row = await tx.orm
+    const row = await tx
       .select({ name: sources.name, block: blocks })
       .from(content_snapshots)
       .innerJoin(sources, eq(sources.id, content_snapshots.source_id))

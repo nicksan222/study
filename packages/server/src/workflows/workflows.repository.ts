@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Transaction } from '#core/database/database.service';
 import { executionEventCorrelationId, executionEventId } from '#core/database/execution-event-sql';
 import { executionOrder, executionsBefore } from '#core/database/execution-pagination';
-import { and, eq, inArray, sql, workflow_instances } from '#core/database/index';
+import { workflow_instances } from '#core/database/index';
 import { executionStatus } from '#core/workflows/workflow-engine.module';
 
 import { errorKindSchema } from '../api/errors.ts';
@@ -80,7 +81,7 @@ function execution(row: ExecutionRow): Execution {
 @Injectable()
 export class WorkflowsRepository {
   async execution(tx: Transaction, id: ExecutionId): Promise<Execution> {
-    const row = await tx.orm
+    const row = await tx
       .select(columns)
       .from(workflow_instances)
       .where(eq(workflow_instances.id, executionIdSchema.parse(id)))
@@ -96,7 +97,7 @@ export class WorkflowsRepository {
     const { workflows, correlationId, eventId, before, limit } = input;
 
     return (
-      await tx.orm
+      await tx
         .select(columns)
         .from(workflow_instances)
         .where(

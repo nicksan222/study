@@ -1,8 +1,9 @@
 import { text } from '@study/localization';
 import type { Locale } from '@study/localization';
+import { and, eq } from 'drizzle-orm';
 
 import type { note_reply_requests } from '#core/database/index';
-import { and, eq, message_versions, messages } from '#core/database/index';
+import { message_versions, messages } from '#core/database/index';
 
 import type { VersionId } from '../../api/ids.ts';
 import type { PublishReplyInput } from '../dto/reply-inputs.dto.ts';

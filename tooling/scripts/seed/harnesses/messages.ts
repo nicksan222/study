@@ -12,7 +12,7 @@ export function createMessages(
   time: bigint
 ) {
   for (const [index, [prompt, response]] of exchanges.entries()) {
-    const question = db.orm
+    const question = db
       .insert(messages)
       .values({
         note_id: noteId,
@@ -21,7 +21,7 @@ export function createMessages(
       })
       .returning()
       .get();
-    const answer = db.orm
+    const answer = db
       .insert(messages)
       .values({
         note_id: noteId,
@@ -36,7 +36,7 @@ export function createMessages(
       [question, prompt, 'typed'],
       [answer, response, 'answer']
     ] as const) {
-      const version = db.orm
+      const version = db
         .insert(message_versions)
         .values({
           message_id: message.id,
@@ -49,8 +49,7 @@ export function createMessages(
         .returning()
         .get();
 
-      db.orm
-        .update(messages)
+      db.update(messages)
         .set({ active_version_id: version.id })
         .where(eq(messages.id, message.id))
         .run();

@@ -1,9 +1,10 @@
 import type { MaterialVersionDetailDto } from '@study/server/api';
+import { sql } from 'drizzle-orm';
 import { assert, onTestFinished } from 'vite-plus/test';
 
 import { DatabaseService } from '../../src/core/database/database.service.ts';
 import type { Transaction } from '../../src/core/database/database.service.ts';
-import { sql, workflowEvents } from '../../src/core/database/index.ts';
+import { workflowEvents } from '../../src/core/database/index.ts';
 import { OutboxService } from '../../src/core/outbox/outbox.service.ts';
 import { LearningService } from '../../src/learning/learning.service.ts';
 import { MaterialsService } from '../../src/materials/materials.service.ts';
@@ -23,7 +24,7 @@ export function learningApp(app: TestApp) {
   const events = async (type: string) =>
     (
       await database.read((tx) =>
-        tx.orm
+        tx
           .select()
           .from(workflowEvents)
           .orderBy(sql`rowid`)
@@ -48,14 +49,14 @@ export function learningApp(app: TestApp) {
       );
     },
     async exec(statement: string) {
-      await database.transaction(['learning'], async (tx) => tx.orm.run(sql.raw(statement)));
+      await database.transaction(['learning'], async (tx) => tx.run(sql.raw(statement)));
     },
     /** Runs a write directly against the learning tables, as a damaged or hostile client would. */
-    write(work: (orm: Transaction['orm']) => unknown) {
-      return async () => database.transaction(['learning'], (tx) => work(tx.orm));
+    write(work: (orm: Transaction) => unknown) {
+      return async () => database.transaction(['learning'], (tx) => work(tx));
     },
     async foreignKeys() {
-      return database.read(async (tx) => tx.orm.all(sql`PRAGMA foreign_key_check`));
+      return database.read(async (tx) => tx.all(sql`PRAGMA foreign_key_check`));
     }
   };
 }

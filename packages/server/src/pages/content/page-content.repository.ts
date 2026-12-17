@@ -6,9 +6,6 @@ import {
   encodeBlockContent
 } from '@study/server/api';
 import type { Block } from '@study/server/api';
-import type { z } from 'zod';
-
-import * as s from '#core/database/index';
 import {
   and,
   asc,
@@ -21,7 +18,10 @@ import {
   isNull,
   lt,
   notExists
-} from '#core/database/index';
+} from 'drizzle-orm';
+import type { z } from 'zod';
+
+import * as s from '#core/database/index';
 
 import type { ContentSnapshotId, PageId, PageVersionId } from '../../api/ids.ts';
 import type { CountPagesInput, ListPagesInput, ListVersionsInput } from '../dto/list-pages.dto.ts';
@@ -52,23 +52,23 @@ function sameInput(left: ExactPageInput, right: ExactPageInput) {
 // Reads
 
 export function pageReads(ctx: StoreContext) {
-  const orm = ctx.orm;
+  const { tx } = ctx;
 
   async function aggregate(id: PageId) {
-    if (await orm.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
+    if (await tx.select().from(s.page_deletions).where(eq(s.page_deletions.page_id, id)).get())
       throw featureErrors.pageDeleted();
 
-    return pageResource.of(await orm.select().from(s.pages).where(eq(s.pages.id, id)).get());
+    return pageResource.of(await tx.select().from(s.pages).where(eq(s.pages.id, id)).get());
   }
 
   async function liveVersion(id: PageVersionId) {
     if (
-      await orm.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get()
+      await tx.select().from(s.page_retirements).where(eq(s.page_retirements.version_id, id)).get()
     )
       throw featureErrors.pageVersionBodyRetired();
 
     const v = pageResource.of(
-      await orm.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get()
+      await tx.select().from(s.page_versions).where(eq(s.page_versions.id, id)).get()
     );
 
     await aggregate(v.page_id);
@@ -78,10 +78,10 @@ export function pageReads(ctx: StoreContext) {
 
   async function content(id: ContentSnapshotId) {
     const snapshot = pageResource.of(
-      await orm.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, id)).get()
+      await tx.select().from(s.content_snapshots).where(eq(s.content_snapshots.id, id)).get()
     );
     const blocks = (
-      await orm
+      await tx
         .select()
         .from(s.blocks)
         .where(eq(s.blocks.document_id, id))
@@ -111,14 +111,14 @@ export function pageReads(ctx: StoreContext) {
 
   async function version(id: PageVersionId): Promise<PageVersion> {
     const v = await liveVersion(id);
-    const inputs = await orm
+    const inputs = await tx
       .select()
       .from(s.page_inputs)
       .where(eq(s.page_inputs.version_id, id))
       .orderBy(asc(s.page_inputs.position))
       .all();
     const citations = (
-      await orm
+      await tx
         .select()
         .from(s.page_citations)
         .where(eq(s.page_citations.version_id, id))
@@ -147,7 +147,7 @@ export function pageReads(ctx: StoreContext) {
       createdAt: v.created_at,
       publishedAt: v.published_at,
       parents: (
-        await orm
+        await tx
           .select()
           .from(s.page_version_parents)
           .where(eq(s.page_version_parents.version_id, id))
@@ -165,7 +165,7 @@ export function pageReads(ctx: StoreContext) {
   }
 
   async function head(id: PageId) {
-    return await orm.query.page_versions.findFirst({
+    return await tx.query.page_versions.findFirst({
       columns: { id: true, content_snapshot_id: true },
       where: { page_id: id, status: 'published', retirement: false },
       orderBy: { number: 'desc' }
@@ -175,7 +175,7 @@ export function pageReads(ctx: StoreContext) {
   async function sections(snapshotId: ContentSnapshotId | undefined) {
     if (snapshotId === undefined) return 0;
 
-    const row = await orm
+    const row = await tx
       .select({ n: countRows() })
       .from(s.blocks)
       .where(and(eq(s.blocks.document_id, snapshotId), eq(s.blocks.kind, 'heading')))
@@ -191,7 +191,7 @@ export function pageReads(ctx: StoreContext) {
     return {
       id: a.id,
       projectIds: (
-        await orm
+        await tx
           .select()
           .from(s.project_pages)
           .where(eq(s.project_pages.page_id, a.id))
@@ -218,7 +218,7 @@ export function pageReads(ctx: StoreContext) {
     and(
       v.archived ? isNotNull(s.pages.archived_at) : isNull(s.pages.archived_at),
       notExists(
-        orm
+        tx
           .select({ id: s.page_deletions.page_id })
           .from(s.page_deletions)
           .where(eq(s.page_deletions.page_id, s.pages.id))
@@ -226,7 +226,7 @@ export function pageReads(ctx: StoreContext) {
       v.projectId === undefined
         ? undefined
         : exists(
-            orm
+            tx
               .select({ id: s.project_pages.page_id })
               .from(s.project_pages)
               .where(
@@ -239,7 +239,7 @@ export function pageReads(ctx: StoreContext) {
       v.noteId === undefined
         ? undefined
         : exists(
-            orm
+            tx
               .select({ id: s.note_pages.page_id })
               .from(s.note_pages)
               .where(
@@ -253,11 +253,11 @@ export function pageReads(ctx: StoreContext) {
     );
 
   async function count(v: CountPagesInput) {
-    const retiredVersion = orm
+    const retiredVersion = tx
       .select({ id: s.page_retirements.version_id })
       .from(s.page_retirements)
       .where(eq(s.page_retirements.version_id, s.page_versions.id));
-    const publishedVersion = orm
+    const publishedVersion = tx
       .select({ id: s.page_versions.id })
       .from(s.page_versions)
       .where(
@@ -269,7 +269,7 @@ export function pageReads(ctx: StoreContext) {
       );
 
     return pageResource.of(
-      await orm
+      await tx
         .select({ count: countRows().mapWith(BigInt) })
         .from(s.pages)
         .where(and(pageFilters(v), exists(publishedVersion)))
@@ -278,7 +278,7 @@ export function pageReads(ctx: StoreContext) {
   }
 
   async function pages(v: ListPagesInput) {
-    const rows = await orm
+    const rows = await tx
       .select()
       .from(s.pages)
       .where(and(pageFilters(v), v.cursor === undefined ? undefined : lt(s.pages.id, v.cursor)))
@@ -297,11 +297,11 @@ export function pageReads(ctx: StoreContext) {
     const cursorNumber =
       v.cursor === undefined
         ? undefined
-        : orm
+        : tx
             .select({ number: s.page_versions.number })
             .from(s.page_versions)
             .where(and(eq(s.page_versions.page_id, v.pageId), eq(s.page_versions.id, v.cursor)));
-    const rows = await orm.query.page_versions.findMany({
+    const rows = await tx.query.page_versions.findMany({
       columns: { id: true },
       where: {
         page_id: v.pageId,
@@ -321,7 +321,7 @@ export function pageReads(ctx: StoreContext) {
   }
 
   async function generationRequest(id: string) {
-    return orm
+    return tx
       .select()
       .from(s.page_generation_requests)
       .where(eq(s.page_generation_requests.id, id))
@@ -349,14 +349,14 @@ export function pageReads(ctx: StoreContext) {
 export function pageEvidence(ctx: StoreContext) {
   const reads = pageReads(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const { version, content } = reads;
 
   async function assertMessage(
     i: Extract<ExactPageInput, { kind: 'message' }>,
     inherited: boolean
   ) {
-    const row = await orm
+    const row = await tx
       .select()
       .from(s.message_versions)
       .where(eq(s.message_versions.id, i.versionId))
@@ -369,7 +369,7 @@ export function pageEvidence(ctx: StoreContext) {
 
   async function assertSource(i: Extract<ExactPageInput, { kind: 'source' }>) {
     pageResource.of(
-      await orm
+      await tx
         .select()
         .from(s.source_snapshots)
         .where(
@@ -383,7 +383,7 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (i.snapshotId !== null) {
       const snap = pageResource.of(
-        await orm
+        await tx
           .select()
           .from(s.content_snapshots)
           .where(eq(s.content_snapshots.id, i.snapshotId))
@@ -393,7 +393,7 @@ export function pageEvidence(ctx: StoreContext) {
       if (snap.source_id !== i.sourceId) invalid('Input extraction belongs to another source');
 
       pageResource.of(
-        await orm
+        await tx
           .select()
           .from(s.source_extraction_revisions)
           .where(
@@ -460,7 +460,7 @@ export function pageEvidence(ctx: StoreContext) {
     const rows = await Array.fromAsync(inputs, async (i, position) => {
       await assertInput(i, allowUnavailableMessages);
 
-      return orm
+      return tx
         .insert(s.page_inputs)
         .values({
           version_id: id,
@@ -471,7 +471,7 @@ export function pageEvidence(ctx: StoreContext) {
           source_snapshot_id: i.kind === 'source' ? i.snapshotId : null,
           message_version_id:
             i.kind === 'message' &&
-            (await orm
+            (await tx
               .select()
               .from(s.message_versions)
               .where(eq(s.message_versions.id, i.versionId))
@@ -493,7 +493,7 @@ export function pageEvidence(ctx: StoreContext) {
         if (x.target.start < 0 || x.target.end < x.target.start) invalid('Invalid citation target');
       }
 
-      await orm
+      await tx
         .insert(s.page_citations)
         .values({
           version_id: id,
@@ -512,7 +512,7 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (!ids.length) return;
 
-    const existing = await orm
+    const existing = await tx
       .select({ pageId: s.page_versions.page_id })
       .from(s.blocks)
       .innerJoin(s.page_versions, eq(s.blocks.document_id, s.page_versions.content_snapshot_id))
@@ -524,7 +524,7 @@ export function pageEvidence(ctx: StoreContext) {
 
     if (
       owner === undefined &&
-      (await orm.select().from(s.blocks).where(inArray(s.blocks.editing_id, ids)).get())
+      (await tx.select().from(s.blocks).where(inArray(s.blocks.editing_id, ids)).get())
     )
       invalid('New authored blocks require fresh identities');
   }
@@ -538,7 +538,7 @@ export function pageRevisions(ctx: StoreContext) {
   const reads = pageReads(ctx);
   const evidence = pageEvidence(ctx);
 
-  const orm = ctx.orm;
+  const { tx } = ctx;
   const now = ctx.now;
   const { aggregate, liveVersion } = reads;
   const { insertEvidence } = evidence;
@@ -560,7 +560,7 @@ export function pageRevisions(ctx: StoreContext) {
     for (const block of body.blocks) {
       if (block.content.type !== 'image') continue;
 
-      const image = await orm
+      const image = await tx
         .select()
         .from(s.source_snapshots)
         .where(
@@ -576,7 +576,7 @@ export function pageRevisions(ctx: StoreContext) {
     }
 
     const time = now();
-    const snapshot = await orm
+    const snapshot = await tx
       .insert(s.content_snapshots)
       .values({
         extractor_version: BigInt(body.meta.extractorVersion),
@@ -587,7 +587,7 @@ export function pageRevisions(ctx: StoreContext) {
       .get();
 
     for (const [i, b] of body.blocks.entries()) {
-      await orm
+      await tx
         .insert(s.blocks)
         .values({
           document_id: snapshot.id,
@@ -601,13 +601,13 @@ export function pageRevisions(ctx: StoreContext) {
         .run();
     }
 
-    const last = await orm
+    const last = await tx
       .select()
       .from(s.page_versions)
       .where(eq(s.page_versions.page_id, pageId))
       .orderBy(desc(s.page_versions.number))
       .get();
-    const row = await orm
+    const row = await tx
       .insert(s.page_versions)
       .values({
         page_id: pageId,
@@ -623,7 +623,7 @@ export function pageRevisions(ctx: StoreContext) {
       .get();
 
     for (const id of new Set(parents))
-      await orm
+      await tx
         .insert(s.page_version_parents)
         .values({ version_id: row.id, parent_version_id: id, page_id: pageId })
         .run();
@@ -636,12 +636,12 @@ export function pageRevisions(ctx: StoreContext) {
   async function publish(id: PageVersionId) {
     const v = await liveVersion(id);
 
-    await orm
+    await tx
       .update(s.page_versions)
       .set({ status: 'published', published_at: now() })
       .where(eq(s.page_versions.id, id))
       .run();
-    await orm.update(s.pages).set({ updated_at: now() }).where(eq(s.pages.id, v.page_id)).run();
+    await tx.update(s.pages).set({ updated_at: now() }).where(eq(s.pages.id, v.page_id)).run();
   }
 
   return { insertVersion, publish };

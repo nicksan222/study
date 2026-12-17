@@ -13,7 +13,7 @@ export function snapshot(
 ) {
   documentSchema.parse(document);
 
-  const row = db.orm
+  const row = db
     .insert(content_snapshots)
     .values({
       source_id: sourceId,
@@ -26,8 +26,7 @@ export function snapshot(
     .get();
 
   for (const [ordinal, block] of document.blocks.entries()) {
-    db.orm
-      .insert(blocks)
+    db.insert(blocks)
       .values({
         document_id: row.id,
         ordinal: BigInt(ordinal),

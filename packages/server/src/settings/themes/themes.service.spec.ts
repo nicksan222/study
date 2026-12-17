@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { sql } from 'drizzle-orm';
 import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
 import { DatabaseService } from '#core/database/database.service';
-import { sql } from '#core/database/index';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { ThemesModule } from './themes.module.ts';
@@ -33,7 +33,7 @@ describe('ThemesService', () => {
 
     await module
       .get(DatabaseService)
-      .transaction(['themes'], async (tx) => tx.orm.run(sql`DELETE FROM themes`));
+      .transaction(['themes'], async (tx) => tx.run(sql`DELETE FROM themes`));
     await expect(themes.theme('missing')).rejects.toThrow(NotFoundException);
     await themes.importTheme({ json: json('a') });
     await themes.importTheme({ json: json('b') });
@@ -64,14 +64,14 @@ describe('ThemesService', () => {
     await expect(themes.select({ id: 'missing' })).rejects.toThrow(NotFoundException);
     expect(await themes.selectedTheme()).toBe('a');
     await database.transaction([], async (tx) =>
-      tx.orm.run(
+      tx.run(
         sql`CREATE TRIGGER reject_selection BEFORE UPDATE ON preferences WHEN NEW.scope = 'theme' BEGIN SELECT RAISE(ABORT, 'rejected'); END`
       )
     );
     await expect(themes.delete({ id: 'a' })).rejects.toThrow();
     expect((await themes.theme('a')).id).toBe('a');
     expect(await themes.selectedTheme()).toBe('a');
-    await database.transaction([], async (tx) => tx.orm.run(sql`DROP TRIGGER reject_selection`));
+    await database.transaction([], async (tx) => tx.run(sql`DROP TRIGGER reject_selection`));
     await themes.delete({ id: 'a' });
     expect(await themes.selectedTheme()).toBeNull();
   });
@@ -83,7 +83,7 @@ describe('ThemesService', () => {
 
     await themes.importTheme({ json: json('b') });
     await database.transaction([], async (tx) =>
-      tx.orm.run(sql`UPDATE themes SET builtin = 1 WHERE id = 'b'`)
+      tx.run(sql`UPDATE themes SET builtin = 1 WHERE id = 'b'`)
     );
     expect(
       (await themes.list({ limit: 100 })).items.find((theme) => theme.id === 'b')?.builtin
@@ -92,7 +92,7 @@ describe('ThemesService', () => {
     await expect(themes.delete({ id: 'b' })).rejects.toThrow(BadRequestException);
     expect(await database.read((tx) => themes.validateBackup(tx))).toBe(true);
     await database.transaction([], async (tx) =>
-      tx.orm.run(sql`UPDATE themes SET definition = json_set(definition, '$.id', 'c')`)
+      tx.run(sql`UPDATE themes SET definition = json_set(definition, '$.id', 'c')`)
     );
     expect(await database.read((tx) => themes.validateBackup(tx))).toBe(false);
   });

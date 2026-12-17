@@ -1,14 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { and, asc, eq, lt, notExists, sql } from 'drizzle-orm';
 
 import type { WorkflowEvent, WorkflowEventType } from '../../api/events.ts';
 import type { Transaction } from '../database/database.service.ts';
 import {
-  and,
-  asc,
-  eq,
-  lt,
-  notExists,
-  sql,
   workflowEvents,
   workflowReceipts,
   workflow_retired_correlations
@@ -26,7 +21,7 @@ export class OutboxRepository {
     type: WorkflowEventType
   ): Promise<boolean> {
     return (
-      (await tx.orm
+      (await tx
         .select({ id: workflow_retired_correlations.correlation_id })
         .from(workflow_retired_correlations)
         .where(
@@ -45,7 +40,7 @@ export class OutboxRepository {
     payload: string,
     createdAt: number
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(workflowEvents)
       .values({
         eventId: event.eventId,
@@ -71,7 +66,7 @@ export class OutboxRepository {
     maxDepth: number,
     limit: number
   ): Promise<StoredEvent[]> {
-    const retiredCorrelation = tx.orm
+    const retiredCorrelation = tx
       .select({ correlationId: workflow_retired_correlations.correlation_id })
       .from(workflow_retired_correlations)
       .where(
@@ -80,7 +75,7 @@ export class OutboxRepository {
           eq(workflow_retired_correlations.event_type, workflowEvents.type)
         )
       );
-    const receipt = tx.orm
+    const receipt = tx
       .select({ eventId: workflowReceipts.eventId })
       .from(workflowReceipts)
       .where(
@@ -92,7 +87,7 @@ export class OutboxRepository {
         )
       );
 
-    return tx.orm
+    return tx
       .select({
         eventId: workflowEvents.eventId,
         inputVersion: sql<number>`${workflowEvents.inputVersion}`.mapWith(Number),
@@ -119,7 +114,7 @@ export class OutboxRepository {
     executionId: string,
     createdAt: number
   ): Promise<void> {
-    await tx.orm
+    await tx
       .insert(workflowReceipts)
       .values({
         eventId: event.eventId,

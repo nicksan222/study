@@ -2,11 +2,11 @@
 
 import { Injectable } from '@nestjs/common';
 import { validBlockTextRange } from '@study/server/api';
+import { eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import type { Transaction } from '#core/database/database.service';
 import * as s from '#core/database/index';
-import { eq } from '#core/database/index';
 import { stringify } from '#core/workflows/schema-json.service';
 
 import type { resolvedContentInputSchema } from '../../api/inputs.ts';
@@ -56,7 +56,7 @@ export class MaterialGenerationPublicationRepository {
       .digest('hex');
 
     const row = materialResource.of(
-      await tx.orm
+      await tx
         .select()
         .from(s.material_generation_requests)
         .where(eq(s.material_generation_requests.id, value.requestId))
@@ -84,7 +84,7 @@ export class MaterialGenerationPublicationRepository {
 
     const result = await this.createGenerationOutput(tx, request, value, resolved);
 
-    await tx.orm
+    await tx
       .update(s.material_generation_requests)
       .set({
         result_version_id: result.versionId,
@@ -119,7 +119,7 @@ export class MaterialGenerationPublicationRepository {
       title: request.autoTitle ? materialResource.of(value.title) : request.title
     });
 
-    await tx.orm
+    await tx
       .update(s.material_versions)
       .set({
         creator: 'agent',
