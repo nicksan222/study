@@ -13,7 +13,7 @@
     "preview": "bun --bun astro preview"
   },
   "dependencies": {
-    "@astrojs/mdx": "8.1.6",
+    "@astrojs/mdx": "8.2.0",
     "astro": "7.4.13",
     "satori": "0.63.2",
     "sharp": "0.35.5"
