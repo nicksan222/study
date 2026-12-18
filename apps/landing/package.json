@@ -15,7 +15,7 @@
   "dependencies": {
     "@astrojs/mdx": "8.1.6",
     "astro": "7.4.13",
-    "satori": "0.63.2",
+    "satori": "0.65.0",
     "sharp": "0.35.5"
   },
   "devDependencies": {
