@@ -228,10 +228,10 @@ export async function smokeRuntime(
     const bun = `${runtime}/${process.platform === 'win32' ? 'bun.exe' : 'bun'}`;
 
     await $`mkdir -p ${runtime}`;
-    await $`cp -p ${source}/${bun.slice(runtime.length + 1)} ${bun}`;
+    await $`cp ${source}/${bun.slice(runtime.length + 1)} ${bun}`;
 
     if (process.platform === 'darwin')
-      await $`cp -p ${source}/libsqlite3.dylib ${runtime}/libsqlite3.dylib`;
+      await $`cp ${source}/libsqlite3.dylib ${runtime}/libsqlite3.dylib`;
 
     await $`cp -R ${source}/server ${runtime}/server`;
 
