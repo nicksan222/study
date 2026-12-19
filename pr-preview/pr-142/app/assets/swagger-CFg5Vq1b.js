@@ -1,0 +1,1 @@
+var e={};throw Error(`Could not resolve "@fastify/static" imported by "@nestjs/swagger". Is it installed?`);export{e as default};

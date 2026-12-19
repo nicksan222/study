@@ -1,0 +1,507 @@
+<!DOCTYPE html><html lang="en" class="dark" data-immersive="true" data-astro-cid-hkbrpulz><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Flashcards · Docs · Study</title><meta name="description" content="Generate cards from selected sources, reveal the answers and rate your recall."><link rel="canonical" href="https://nicksan222.github.io/study/pr-preview/pr-142/docs/flashcards/"><link rel="alternate" hreflang="en" href="https://nicksan222.github.io/study/pr-preview/pr-142/docs/flashcards/"><link rel="alternate" hreflang="it" href="https://nicksan222.github.io/study/pr-preview/pr-142/it/docs/flashcards/"><link rel="alternate" hreflang="x-default" href="https://nicksan222.github.io/study/pr-preview/pr-142/docs/flashcards/"><link rel="icon" href="/study/pr-preview/pr-142/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/study/pr-preview/pr-142/apple-touch-icon.png"><!-- The page's --canvas in each theme (global.css), which a meta tag cannot read. --><meta name="theme-color" content="#191817"><meta property="og:type" content="website"><meta property="og:title" content="Flashcards · Docs · Study"><meta property="og:description" content="Generate cards from selected sources, reveal the answers and rate your recall."><meta property="og:url" content="https://nicksan222.github.io/study/pr-preview/pr-142/docs/flashcards/"><meta property="og:image" content="https://nicksan222.github.io/study/pr-preview/pr-142/og.png"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="From class to exam day."><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image:alt" content="From class to exam day."><style>@scope (.study-example, [data-study-ui-portal]) { /*
+  1. Prevent padding and border from affecting element width. (https://github.com/mozdevs/cssremedy/issues/4)
+  2. Remove default margins and padding
+  3. Reset all borders.
+*/
+
+*,
+::after,
+::before,
+::backdrop,
+::file-selector-button {
+  box-sizing: border-box; /* 1 */
+  margin: 0; /* 2 */
+  padding: 0; /* 2 */
+  border: 0 solid; /* 3 */
+}
+
+/*
+  1. Use a consistent sensible line-height in all browsers.
+  2. Prevent adjustments of font size after orientation changes in iOS.
+  3. Use a more readable tab size.
+  4. Use the user's configured `sans` font-family by default.
+  5. Use the user's configured `sans` font-feature-settings by default.
+  6. Use the user's configured `sans` font-variation-settings by default.
+  7. Disable tap highlights on iOS.
+*/
+
+html,
+:host {
+  line-height: 1.5; /* 1 */
+  -webkit-text-size-adjust: 100%; /* 2 */
+  tab-size: 4; /* 3 */
+  font-family: --theme(
+    --default-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    'Noto Sans',
+    Arial,
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol',
+    'Noto Color Emoji'
+  ); /* 4 */
+  font-feature-settings: --theme(--default-font-feature-settings, normal); /* 5 */
+  font-variation-settings: --theme(--default-font-variation-settings, normal); /* 6 */
+  -webkit-tap-highlight-color: transparent; /* 7 */
+}
+
+/*
+  1. Add the correct height in Firefox.
+  2. Correct the inheritance of border color in Firefox. (https://bugzilla.mozilla.org/show_bug.cgi?id=190655)
+  3. Reset the default border style to a 1px solid border.
+*/
+
+hr {
+  height: 0; /* 1 */
+  color: inherit; /* 2 */
+  border-top-width: 1px; /* 3 */
+}
+
+/*
+  Add the correct text decoration in Chrome, Edge, and Safari.
+*/
+
+abbr:where([title]) {
+  -webkit-text-decoration: underline dotted;
+  text-decoration: underline dotted;
+}
+
+/*
+  Remove the default font size and weight for headings.
+*/
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/*
+  Reset links to optimize for opt-in styling instead of opt-out.
+*/
+
+a {
+  color: inherit;
+  -webkit-text-decoration: inherit;
+  text-decoration: inherit;
+}
+
+/*
+  Add the correct font weight in Edge and Safari.
+*/
+
+b,
+strong {
+  font-weight: bolder;
+}
+
+/*
+  1. Use the user's configured `mono` font-family by default.
+  2. Use the user's configured `mono` font-feature-settings by default.
+  3. Use the user's configured `mono` font-variation-settings by default.
+  4. Correct the odd `em` font sizing in all browsers.
+*/
+
+code,
+kbd,
+samp,
+pre {
+  font-family: --theme(
+    --default-mono-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    'Liberation Mono',
+    'Courier New',
+    monospace
+  ); /* 1 */
+  font-feature-settings: --theme(--default-mono-font-feature-settings, normal); /* 2 */
+  font-variation-settings: --theme(--default-mono-font-variation-settings, normal); /* 3 */
+  font-size: 1em; /* 4 */
+}
+
+/*
+  Add the correct font size in all browsers.
+*/
+
+small {
+  font-size: 80%;
+}
+
+/*
+  Prevent `sub` and `sup` elements from affecting the line height in all browsers.
+*/
+
+sub,
+sup {
+  font-size: 75%;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+sub {
+  bottom: -0.25em;
+}
+
+sup {
+  top: -0.5em;
+}
+
+/*
+  1. Remove text indentation from table contents in Chrome and Safari. (https://bugs.chromium.org/p/chromium/issues/detail?id=999088, https://bugs.webkit.org/show_bug.cgi?id=201297)
+  2. Correct table border color inheritance in all Chrome and Safari. (https://bugs.chromium.org/p/chromium/issues/detail?id=935729, https://bugs.webkit.org/show_bug.cgi?id=195016)
+  3. Remove gaps between table borders by default.
+*/
+
+table {
+  text-indent: 0; /* 1 */
+  border-color: inherit; /* 2 */
+  border-collapse: collapse; /* 3 */
+}
+
+/*
+  Use the modern Firefox focus style for all focusable elements.
+*/
+
+:-moz-focusring:where(:not(iframe)) {
+  outline: auto;
+}
+
+/*
+  Add the correct vertical alignment in Chrome and Firefox.
+*/
+
+progress {
+  vertical-align: baseline;
+}
+
+/*
+  Add the correct display in Chrome and Safari.
+*/
+
+summary {
+  display: list-item;
+}
+
+/*
+  Make lists unstyled by default.
+*/
+
+ol,
+ul,
+menu {
+  list-style: none;
+}
+
+/*
+  1. Make replaced elements `display: block` by default. (https://github.com/mozdevs/cssremedy/issues/14)
+  2. Add `vertical-align: middle` to align replaced elements more sensibly by default. (https://github.com/jensimmons/cssremedy/issues/14#issuecomment-634934210)
+      This can trigger a poorly considered lint error in some tools but is included by design.
+*/
+
+img,
+svg,
+video,
+canvas,
+audio,
+iframe,
+embed,
+object {
+  display: block; /* 1 */
+  vertical-align: middle; /* 2 */
+}
+
+/*
+  Constrain images and videos to the parent width and preserve their intrinsic aspect ratio. (https://github.com/mozdevs/cssremedy/issues/14)
+*/
+
+img,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/*
+  1. Inherit font styles in all browsers.
+  2. Remove border radius in all browsers.
+  3. Remove background color in all browsers.
+  4. Ensure consistent opacity for disabled states in all browsers.
+*/
+
+button,
+input,
+select,
+optgroup,
+textarea,
+::file-selector-button {
+  font: inherit; /* 1 */
+  font-feature-settings: inherit; /* 1 */
+  font-variation-settings: inherit; /* 1 */
+  letter-spacing: inherit; /* 1 */
+  color: inherit; /* 1 */
+  border-radius: 0; /* 2 */
+  background-color: transparent; /* 3 */
+  opacity: 1; /* 4 */
+}
+
+/*
+  Restore default font weight.
+*/
+
+:where(select:is([multiple], [size])) optgroup {
+  font-weight: bolder;
+}
+
+/*
+  Restore indentation.
+*/
+
+:where(select:is([multiple], [size])) optgroup option {
+  padding-inline-start: 20px;
+}
+
+/*
+  Restore space after button.
+*/
+
+::file-selector-button {
+  margin-inline-end: 4px;
+}
+
+/*
+  Reset the default placeholder opacity in Firefox. (https://github.com/tailwindlabs/tailwindcss/issues/3300)
+*/
+
+::placeholder {
+  opacity: 1;
+}
+
+/*
+  Set the default placeholder color to a semi-transparent version of the current text color in browsers that do not
+  crash when using `color-mix(…)` with `currentcolor`. (https://github.com/tailwindlabs/tailwindcss/issues/17194)
+*/
+
+@supports (not (-webkit-appearance: -apple-pay-button)) /* Not Safari */ or
+  (contain-intrinsic-size: 1px) /* Safari 17+ */ {
+  ::placeholder {
+    color: color-mix(in oklab, currentcolor 50%, transparent);
+  }
+}
+
+/*
+  Prevent resizing textareas horizontally by default.
+*/
+
+textarea {
+  resize: vertical;
+}
+
+/*
+  Remove the inner padding in Chrome and Safari on macOS.
+*/
+
+::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+/*
+  1. Ensure date/time inputs have the same height when empty in iOS Safari.
+  2. Ensure text alignment can be changed on date/time inputs in iOS Safari.
+*/
+
+::-webkit-date-and-time-value {
+  min-height: 1lh; /* 1 */
+  text-align: inherit; /* 2 */
+}
+
+/*
+  Prevent height from changing on date/time inputs in macOS Safari when the input is set to `display: block`.
+*/
+
+::-webkit-datetime-edit {
+  display: inline-flex;
+}
+
+/*
+  Remove excess padding from pseudo-elements in date/time inputs to ensure consistent height across browsers.
+*/
+
+::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+
+::-webkit-datetime-edit,
+::-webkit-datetime-edit-year-field,
+::-webkit-datetime-edit-month-field,
+::-webkit-datetime-edit-day-field,
+::-webkit-datetime-edit-hour-field,
+::-webkit-datetime-edit-minute-field,
+::-webkit-datetime-edit-second-field,
+::-webkit-datetime-edit-millisecond-field,
+::-webkit-datetime-edit-meridiem-field {
+  padding-block: 0;
+}
+
+/*
+  Center dropdown marker shown on inputs with paired `<datalist>`s in Chrome. (https://github.com/tailwindlabs/tailwindcss/issues/18499)
+*/
+
+::-webkit-calendar-picker-indicator {
+  line-height: 1;
+}
+
+/*
+  Remove the additional `:invalid` styles in Firefox. (https://github.com/mozilla/gecko-dev/blob/2f9eacd9d3d995c937b4251a5557d95d494c9be1/layout/style/res/forms.css#L728-L737)
+*/
+
+:-moz-ui-invalid {
+  box-shadow: none;
+}
+
+/*
+  Correct the inability to style the border radius in iOS Safari.
+*/
+
+button,
+input:where([type='button'], [type='reset'], [type='submit']),
+::file-selector-button {
+  appearance: button;
+}
+
+/*
+  Correct the cursor style of increment and decrement buttons in Safari.
+*/
+
+::-webkit-inner-spin-button,
+::-webkit-outer-spin-button {
+  height: auto;
+}
+
+/*
+  Make elements with the HTML hidden attribute stay hidden by default.
+*/
+
+[hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}
+ }</style><link rel="stylesheet" href="/study/pr-preview/pr-142/_astro/landing.BeXMMxDB.css"><link rel="stylesheet" href="/study/pr-preview/pr-142/_astro/docs.BTVc0FUT.css"><link rel="stylesheet" href="/study/pr-preview/pr-142/_astro/api.DOkIHeJr.css"><style>.delimited-grid{min-width:0}.delimited-grid .ag-center-cols-viewport{min-height:0}.delimited-grid .delimited-grid-row-number{background:var(--muted);color:var(--muted-foreground);font-variant-numeric:tabular-nums}.delimited-grid .delimited-grid-value{white-space:pre-wrap;overflow-wrap:anywhere;padding-block:.5rem;line-height:1.35}
+</style><style>.doc-step[data-astro-cid-hgovaqo6]{border-top:1px solid var(--border);padding-block:64px;position:relative}.has-view[data-astro-cid-hgovaqo6]{grid-template-columns:minmax(0,350px) minmax(0,1fr);align-items:center;gap:64px;min-height:560px;display:grid}.step-copy[data-astro-cid-hgovaqo6],.step-view[data-astro-cid-hgovaqo6]{min-width:0}.step-number[data-astro-cid-hgovaqo6]{color:var(--identity-blue);font-variant-numeric:tabular-nums;align-items:center;gap:12px;margin-bottom:20px;font-size:15px;font-weight:550;display:inline-flex}.step-number[data-astro-cid-hgovaqo6]:after{content:"";background:var(--border);width:42px;height:1px}.step-copy[data-astro-cid-hgovaqo6] header>p{margin-top:18px;font-size:17px;line-height:1.5}.step-copy[data-astro-cid-hgovaqo6] details{margin-top:24px;font-size:15px;line-height:1.65}.step-copy[data-astro-cid-hgovaqo6] summary{width:fit-content;color:var(--ink-2);cursor:pointer;text-decoration:underline;text-decoration-color:var(--border);text-underline-offset:5px;align-items:center;gap:8px;padding-block:8px;list-style:none;transition:color .16s,text-decoration-color .16s;display:flex}.step-copy[data-astro-cid-hgovaqo6] summary::-webkit-details-marker{display:none}.step-copy[data-astro-cid-hgovaqo6] summary>svg{flex:none;transition:transform .18s cubic-bezier(.16,1,.3,1)}.step-copy[data-astro-cid-hgovaqo6] details[open]>summary>svg{transform:rotate(90deg)}.step-copy[data-astro-cid-hgovaqo6] summary:hover{color:var(--ink);text-decoration-color:currentColor}.step-copy[data-astro-cid-hgovaqo6] summary:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:3px}.step-copy[data-astro-cid-hgovaqo6] details>*+*{margin-top:16px}.doc-step[data-astro-cid-hgovaqo6]:not(.has-view) .step-copy[data-astro-cid-hgovaqo6]{max-width:760px}.reference[data-astro-cid-hgovaqo6] .step-instructions[data-astro-cid-hgovaqo6]{margin-top:24px;overflow-x:auto}.reference[data-astro-cid-hgovaqo6] .step-copy[data-astro-cid-hgovaqo6] header>p{max-width:650px}@media (width<=1000px){.has-view[data-astro-cid-hgovaqo6]{grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:32px}}@media (width<=760px){.doc-step[data-astro-cid-hgovaqo6]{padding-block:36px}.has-view[data-astro-cid-hgovaqo6]{flex-direction:column;align-items:stretch;gap:28px;min-height:0;display:flex}.step-copy[data-astro-cid-hgovaqo6] header>p{font-size:16px}}@media (prefers-reduced-motion:reduce){.step-copy[data-astro-cid-hgovaqo6] summary,.step-copy[data-astro-cid-hgovaqo6] summary>svg{transition:none}}
+</style></head><body data-astro-cid-hkbrpulz><a class="skip button button-quiet" href="#main" data-astro-cid-hkbrpulz>Skip to content</a><header class="landing-nav frame"><a class="landing-wordmark" href="/study/pr-preview/pr-142/"><span class="logo" data-astro-cid-f7espo7c><svg width="28" height="28" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span><span>Study</span></a><nav aria-label="Site navigation"><div class="nav-wide"><a href="/study/pr-preview/pr-142/#product">Product</a><a href="/study/pr-preview/pr-142/#yours">Your data</a><a href="/study/pr-preview/pr-142/docs/">Docs</a><a href="https://github.com/nicksan222/study">GitHub</a><a href="/study/pr-preview/pr-142/it/docs/flashcards/" lang="it" hreflang="it" aria-label="Italiano">IT</a></div><div class="nav-compact"><button class="nav-trigger" type="button" popovertarget="site-links">Menu<svg width="14" height="14" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 9 6 6 6-6" />
+</svg>
+</button><div id="site-links" popover="auto" class="nav-panel"><a href="/study/pr-preview/pr-142/#product">Product</a><a href="/study/pr-preview/pr-142/#yours">Your data</a><a href="/study/pr-preview/pr-142/docs/">Docs</a><a href="https://github.com/nicksan222/study">GitHub</a><a href="/study/pr-preview/pr-142/it/docs/flashcards/" lang="it" hreflang="it">Italiano</a></div></div><a class="nav-download" href="/study/pr-preview/pr-142/#download">Download Study</a></nav></header><script type="module">var e=document.querySelector(`#site-links`);e?.addEventListener(`click`,t=>{t.target instanceof Element&&t.target.closest(`a`)&&e.hidePopover()});var t=matchMedia(`(max-width: 760px)`);t.addEventListener(`change`,()=>{!t.matches&&e?.matches(`:popover-open`)&&e.hidePopover()});</script><div class="docs frame"><div class="guide-tools"><nav class="all-guides" aria-label="Docs"><a href="/study/pr-preview/pr-142/docs/">Docs</a><span aria-hidden="true">/</span><span aria-current="page">Flashcards</span></nav><details class="side" data-side><summary class="side-toggle"><svg width="16" height="16" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg>
+<span>Docs menu</span><svg width="14" height="14" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 9 6 6 6-6" />
+</svg>
+</summary><nav class="side-nav" aria-label="Docs"><a class="side-link side-home" href="/study/pr-preview/pr-142/docs/">Docs</a><div class="side-group"><p class="side-label">Get started</p><ul><li><a class="side-link" href="/study/pr-preview/pr-142/docs/install/">Install Study</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/first-steps/">First steps</a></li></ul></div><div class="side-group"><p class="side-label">Capture material</p><ul><li><a class="side-link" href="/study/pr-preview/pr-142/docs/notes/">Notes</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/sources/">Sources</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/answers/">Answers and citations</a></li></ul></div><div class="side-group"><p class="side-label">Study notes</p><ul><li><a class="side-link" href="/study/pr-preview/pr-142/docs/pages/">Study notes</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/notes-and-diagrams/">Revising your notes</a></li></ul></div><div class="side-group"><p class="side-label">Practice</p><ul><li><a class="side-link" href="/study/pr-preview/pr-142/docs/practice/">Practice</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/flashcards/" aria-current="page">Flashcards</a></li></ul></div><div class="side-group"><p class="side-label">Reference</p><ul><li><a class="side-link" href="/study/pr-preview/pr-142/docs/search/">Search</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/keyboard/">Keyboard shortcuts</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/background-work/">Background work</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/settings/">Settings</a></li><li><a class="side-link" href="/study/pr-preview/pr-142/docs/privacy/">Privacy and your data</a></li></ul></div></nav></details><script type="module">for(let e of document.querySelectorAll(`[data-side]`))document.addEventListener(`keydown`,t=>{e.open&&t.key===`Escape`&&(e.open=!1,e.querySelector(`summary`)?.focus())}),document.addEventListener(`pointerdown`,t=>{e.open&&t.target instanceof Node&&!e.contains(t.target)&&(e.open=!1)}),e.addEventListener(`focusout`,t=>{t.relatedTarget instanceof Node&&!e.contains(t.relatedTarget)&&(e.open=!1)});</script></div><main id="main" class="page" tabindex="-1"><article><header class="doc-hero"><h1>Turn your study material into flashcards.</h1><p class="lead">Generate cards from selected sources, reveal the answers and rate your recall.</p></header><nav class="chapter-nav" data-reading-nav aria-label="On this page"><ol><li><a data-reading-link href="#create-a-set">Create a set</a></li><li><a data-reading-link href="#review">Review</a></li><li><a data-reading-link href="#keep-the-material-useful">Keep the material useful</a></li></ol></nav><div class="hero-stage"><h2 class="visually-hidden">Flashcards</h2><div class="product-frame" data-astro-cid-szkwpuql><div class="product-chrome" aria-hidden="true" data-astro-cid-szkwpuql><span class="logo" data-astro-cid-f7espo7c><svg width="19" height="19" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span>Study</div><div data-study-example="{&quot;lang&quot;:&quot;en&quot;,&quot;kind&quot;:&quot;flashcards&quot;,&quot;phase&quot;:&quot;start&quot;}" data-example-prefix="study-2ea126e0-8e7a-499e-acf7-52acf81356bc-"><div class="study-example" data-kind="flashcards"><div class="example-body"><div tabindex="-1" class="study-practice-active"><div class="study-practice-progress-heading"><span>Reviewed</span><span>0 of 3</span></div><progress class="study-practice-progress" max="3" value="0" aria-label="Practice progress"></progress><div class="study-practice-flashcard"><h2>What does the cell membrane do?</h2></div><div class="study-practice-rating-area"><p class="study-practice-muted">Recall the answer, then reveal it. Press Space to turn the card.</p><div class="study-practice-reveal-action"><button type="button" class="[--control-icon-color:currentColor] [&amp;_svg]:-mx-0.5 relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-base outline-none transition-[box-shadow,scale] [&amp;:not([aria-haspopup]):not(:disabled):not([aria-disabled=true])]:will-change-[scale] [&amp;:active:not([aria-haspopup])]:scale-[0.97] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--control-radius)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 aria-disabled:cursor-not-allowed aria-disabled:opacity-64 sm:text-sm [&amp;_svg:not([class*=&#x27;text-&#x27;])]:text-[var(--control-icon-color)] [&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4.5 sm:[&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 h-9 px-[calc(--spacing(3)-1px)] sm:h-8 not-disabled:inset-shadow-[0_1px_--theme(--color-media-foreground/16%)] border-primary bg-primary text-primary-foreground shadow-primary/24 shadow-xs [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-media-overlay/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-primary/90" data-slot="button" data-size="default" data-variant="default">Show answer<kbd aria-hidden="true">Space</kbd></button></div></div></div></div><p class="example-disclosure">Interactive example · Sample biology material</p></div></div></div></div><div class="prose"><p>Flashcards help you recall ideas from your notes, materials and <a href="../pages/">study notes</a>.</p>
+<section class="doc-step workflow has-view" data-astro-cid-hgovaqo6><div class="step-copy" data-astro-cid-hgovaqo6><span class="step-number" aria-hidden="true" data-astro-cid-hgovaqo6>01</span><header><h2 id="create-a-set">Create a set</h2><p>Choose the material you want to remember.</p></header><div class="step-instructions" data-astro-cid-hgovaqo6><details data-astro-cid-hgovaqo6><summary data-astro-cid-hgovaqo6><svg width="14" height="14" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+Instructions and details</summary><p>Open <strong>Practice</strong>, choose <strong>Generate practice</strong>, and select <strong>Flashcards</strong>. Under <strong>Sources</strong>, choose up to 20 inputs and add an optional focus. Generation runs through your ChatGPT connection and saves the resulting set.</p><p>You can create several sets with different source selections or instructions. The set uses the source content selected at generation time.</p></details></div></div><div class="step-view" data-astro-cid-hgovaqo6><div class="product-frame" data-astro-cid-szkwpuql><div class="product-chrome" aria-hidden="true" data-astro-cid-szkwpuql><span class="logo" data-astro-cid-f7espo7c><svg width="19" height="19" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span>Study</div><div data-study-example="{&quot;lang&quot;:&quot;en&quot;,&quot;kind&quot;:&quot;flashcards&quot;,&quot;phase&quot;:&quot;start&quot;}" data-example-prefix="study-51a51215-177d-4556-95ae-abbfd824f6b1-"><div class="study-example" data-kind="flashcards"><div class="example-body"><div tabindex="-1" class="study-practice-active"><div class="study-practice-progress-heading"><span>Reviewed</span><span>0 of 3</span></div><progress class="study-practice-progress" max="3" value="0" aria-label="Practice progress"></progress><div class="study-practice-flashcard"><h2>What does the cell membrane do?</h2></div><div class="study-practice-rating-area"><p class="study-practice-muted">Recall the answer, then reveal it. Press Space to turn the card.</p><div class="study-practice-reveal-action"><button type="button" class="[--control-icon-color:currentColor] [&amp;_svg]:-mx-0.5 relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-base outline-none transition-[box-shadow,scale] [&amp;:not([aria-haspopup]):not(:disabled):not([aria-disabled=true])]:will-change-[scale] [&amp;:active:not([aria-haspopup])]:scale-[0.97] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--control-radius)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 aria-disabled:cursor-not-allowed aria-disabled:opacity-64 sm:text-sm [&amp;_svg:not([class*=&#x27;text-&#x27;])]:text-[var(--control-icon-color)] [&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4.5 sm:[&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 h-9 px-[calc(--spacing(3)-1px)] sm:h-8 not-disabled:inset-shadow-[0_1px_--theme(--color-media-foreground/16%)] border-primary bg-primary text-primary-foreground shadow-primary/24 shadow-xs [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-media-overlay/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-primary/90" data-slot="button" data-size="default" data-variant="default">Show answer<kbd aria-hidden="true">Space</kbd></button></div></div></div></div><p class="example-disclosure">Interactive example · Sample biology material</p></div></div><script type="module" src="/study/pr-preview/pr-142/_astro/StudyExample.astro_astro_type_script_index_0_lang.Bqb8omQk.js"></script></div></div></section>
+<section class="doc-step workflow has-view" data-astro-cid-hgovaqo6><div class="step-copy" data-astro-cid-hgovaqo6><span class="step-number" aria-hidden="true" data-astro-cid-hgovaqo6>02</span><header><h2 id="review">Review</h2><p>Try to recall the answer before revealing it, then rate your recall.</p></header><div class="step-instructions" data-astro-cid-hgovaqo6><details data-astro-cid-hgovaqo6><summary data-astro-cid-hgovaqo6><svg width="14" height="14" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+Instructions and details</summary><p>Open the saved set. Try to recall the answer before revealing it with <strong>Show answer</strong> or Space. Then rate your recall: <strong>Again</strong>, <strong>Hard</strong>, <strong>Good</strong> or <strong>Easy</strong>. The number keys 1 to 4 select the same ratings after the answer is visible.</p><p>When reviewing within a subject, Study loads the cards due for that set. When no cards are due, you can choose <strong>Replay flashcards</strong> to work through the set again.</p></details></div></div><div class="step-view" data-astro-cid-hgovaqo6><div class="product-frame" data-astro-cid-szkwpuql><div class="product-chrome" aria-hidden="true" data-astro-cid-szkwpuql><span class="logo" data-astro-cid-f7espo7c><svg width="19" height="19" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span>Study</div><div data-study-example="{&quot;lang&quot;:&quot;en&quot;,&quot;kind&quot;:&quot;flashcards&quot;,&quot;phase&quot;:&quot;start&quot;}" data-example-prefix="study-9e83c83b-e2ca-4989-ad48-0c9e3ba2cac7-"><div class="study-example" data-kind="flashcards"><div class="example-body"><div tabindex="-1" class="study-practice-active"><div class="study-practice-progress-heading"><span>Reviewed</span><span>0 of 3</span></div><progress class="study-practice-progress" max="3" value="0" aria-label="Practice progress"></progress><div class="study-practice-flashcard"><h2>What does the cell membrane do?</h2></div><div class="study-practice-rating-area"><p class="study-practice-muted">Recall the answer, then reveal it. Press Space to turn the card.</p><div class="study-practice-reveal-action"><button type="button" class="[--control-icon-color:currentColor] [&amp;_svg]:-mx-0.5 relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[var(--control-radius)] border font-medium text-base outline-none transition-[box-shadow,scale] [&amp;:not([aria-haspopup]):not(:disabled):not([aria-disabled=true])]:will-change-[scale] [&amp;:active:not([aria-haspopup])]:scale-[0.97] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--control-radius)-1px)] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 aria-disabled:cursor-not-allowed aria-disabled:opacity-64 sm:text-sm [&amp;_svg:not([class*=&#x27;text-&#x27;])]:text-[var(--control-icon-color)] [&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4.5 sm:[&amp;_svg:not([class*=&#x27;size-&#x27;])]:size-4 [&amp;_svg]:pointer-events-none [&amp;_svg]:shrink-0 h-9 px-[calc(--spacing(3)-1px)] sm:h-8 not-disabled:inset-shadow-[0_1px_--theme(--color-media-foreground/16%)] border-primary bg-primary text-primary-foreground shadow-primary/24 shadow-xs [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-media-overlay/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-primary/90" data-slot="button" data-size="default" data-variant="default">Show answer<kbd aria-hidden="true">Space</kbd></button></div></div></div></div><p class="example-disclosure">Interactive example · Sample biology material</p></div></div></div></div></section>
+<section class="doc-step workflow has-view" data-astro-cid-hgovaqo6><div class="step-copy" data-astro-cid-hgovaqo6><span class="step-number" aria-hidden="true" data-astro-cid-hgovaqo6>03</span><header><h2 id="keep-the-material-useful">Keep the material useful</h2><p>Revisit the source material when a card needs more context.</p></header><div class="step-instructions" data-astro-cid-hgovaqo6><details data-astro-cid-hgovaqo6><summary data-astro-cid-hgovaqo6><svg width="14" height="14" aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m9 18 6-6-6-6" />
+</svg>
+Instructions and details</summary><p>Revise the source material and generate a new set when you want your changes reflected in the cards. Archive sets you no longer use; the archive lets you preview and restore them.</p><p>For applying the same ideas in questions, try <a href="../practice/">practice exercises</a>.</p></details></div></div><div class="step-view" data-astro-cid-hgovaqo6><div class="product-frame" data-astro-cid-szkwpuql><div class="product-chrome" aria-hidden="true" data-astro-cid-szkwpuql><span class="logo" data-astro-cid-f7espo7c><svg width="19" height="19" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span>Study</div><div data-study-example="{&quot;lang&quot;:&quot;en&quot;,&quot;kind&quot;:&quot;page&quot;,&quot;phase&quot;:&quot;start&quot;}" data-example-prefix="study-5503166d-0d85-425c-83b2-7e2c589a5cc9-"><div class="study-example" data-kind="page"><div class="example-body"><div class="rich-note-content"><h1>Cell membranes &amp; transport</h1><p>The plasma membrane is selectively permeable: it controls what enters and leaves the cell while maintaining the conditions inside.</p><h2>Two ways across the membrane</h2><h3>Passive transport</h3><p>Moves down the concentration gradient. No ATP required.</p><h3>Active transport</h3><p>Moves against the concentration gradient. Requires energy.</p></div></div><p class="example-disclosure">Interactive example · Sample biology material</p></div></div></div></div></section></div><nav class="turn" aria-label="Previous and next page"><a href="/study/pr-preview/pr-142/docs/practice/" class="turn-prev"><span>Previous</span>Practice</a><a href="/study/pr-preview/pr-142/docs/search/" class="turn-next"><span>Next</span>Search</a></nav><p class="edit"><a href="https://github.com/nicksan222/study/edit/main/apps/landing/src/content/docs/en/flashcards.mdx">Edit this page</a></p></article><script type="module">for(let e of document.querySelectorAll(`[data-reading-nav]`)){let t=[...e.querySelectorAll(`[data-reading-link]`)],n=t.map(e=>document.getElementById(decodeURIComponent(e.hash.slice(1)))),r=0,i=-2;function a(){r=0;let e=Math.min(180,window.innerHeight/3),a=-1;for(let[t,r]of n.entries())r&&r.getBoundingClientRect().top<=e&&(a=t);if(window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-2&&(a=n.length-1),a!==i){i=a;for(let[e,n]of t.entries())e===a?n.setAttribute(`aria-current`,`location`):n.removeAttribute(`aria-current`)}}function o(){let n=e.querySelector(`ol`)??e,r=t[i];if(!r||n.scrollWidth<=n.clientWidth)return;let a=n.getBoundingClientRect(),o=r.getBoundingClientRect();o.left<a.left?n.scrollLeft-=a.left-o.left:o.right>a.right&&(n.scrollLeft+=o.right-a.right)}function s(){r||=requestAnimationFrame(a)}function c(){cancelAnimationFrame(r),a(),o()}window.addEventListener(`scroll`,s,{passive:!0}),window.addEventListener(`scrollend`,c),window.addEventListener(`resize`,c,{passive:!0}),a()}</script></main></div><footer class="footer footer-immersive" data-astro-cid-hkbrpulz><div class="frame footer-inner" data-astro-cid-hkbrpulz><a class="wordmark" href="/study/pr-preview/pr-142/" data-astro-cid-hkbrpulz><span class="logo" data-astro-cid-f7espo7c><svg width="24" height="24" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#ece9e1"/>
+  <path fill="#1f1e1d" d="M48 12H25a13 13 0 0 0-13 13c0 5 3 9 8 11l15 6H18l-6 10h27a13 13 0 0 0 13-13c0-5-3-9-8-11l-15-6h13z"/>
+</svg>
+</span><span data-astro-cid-hkbrpulz>Study</span></a><ul class="footer-links" data-astro-cid-hkbrpulz><li data-astro-cid-hkbrpulz><a href="/study/pr-preview/pr-142/docs/" data-astro-cid-hkbrpulz>Docs</a></li><li data-astro-cid-hkbrpulz><a href="https://github.com/nicksan222/study/releases" data-astro-cid-hkbrpulz>Download</a></li><li data-astro-cid-hkbrpulz><a href="https://github.com/nicksan222/study/blob/main/.github/CONTRIBUTING.md" data-astro-cid-hkbrpulz>Contribute</a></li><li data-astro-cid-hkbrpulz><a href="https://github.com/nicksan222/study/issues" data-astro-cid-hkbrpulz>Report a bug</a></li><li data-astro-cid-hkbrpulz><a href="https://github.com/nicksan222/study" data-astro-cid-hkbrpulz>GitHub</a></li><li data-astro-cid-hkbrpulz><a href="/study/pr-preview/pr-142/it/docs/flashcards/" hreflang="it" lang="it" data-astro-cid-hkbrpulz>Italiano</a></li></ul><p class="footer-license" data-astro-cid-hkbrpulz>Apache 2.0 or MIT</p></div></footer></body></html>
