@@ -23,6 +23,8 @@ const repositoryRoot = Bun.fileURLToPath(new URL('../../../../', import.meta.url
 
 const seedingModule = 'packages/server/test/database/fixtures/seeding.ts';
 
+const schemaModule = 'packages/server/src/core/database/schema.ts';
+
 async function main(ref: string | undefined) {
   if (!ref) throw new TypeError('Usage: bun run database-upgrade <base-ref>');
 
@@ -76,6 +78,11 @@ async function importSeeding(directory: string): Promise<Seeding | undefined> {
   if (!hasSeeders) return undefined;
 
   await $`bun install --frozen-lockfile`.cwd(directory);
+
+  // Seeders register, and run, in the order their table modules are first evaluated. Loading
+  // the schema entry first declares them in its order, not one the seeding module's other
+  // imports happen to reach them in.
+  await import(Bun.pathToFileURL(`${directory}/${schemaModule}`).href);
 
   return import(Bun.pathToFileURL(file.name!).href);
 }

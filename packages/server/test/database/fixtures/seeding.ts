@@ -557,13 +557,17 @@ async function stored(db: Db, table: SQLiteTable) {
 
 /**
  * Seed every registered table that has no rows yet, sharing referenced rows between tables.
- * Returns each table that is still empty with the reason its seeder failed.
+ * Returns each table that is still empty with the reason its seeder failed. Seeders run in
+ * `order`, which defaults to the order their modules were imported in.
  */
-export async function seedDatabase(db: Db): Promise<Map<string, string>> {
+export async function seedDatabase(
+  db: Db,
+  order: readonly Seeder[] = registeredSeeders()
+): Promise<Map<string, string>> {
   const pool = new Pool();
   const failures = new Map<string, string>();
 
-  for (const seeder of registeredSeeders()) {
+  for (const seeder of order) {
     if (seeder.migrated || (await stored(db, seeder.table))) continue;
 
     try {
