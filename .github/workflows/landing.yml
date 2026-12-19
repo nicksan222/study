@@ -7,10 +7,14 @@ name: Landing
 # vite.config.ts. It runs its server in the browser and installs from there.
 #
 # It builds no Rust. The root workspace supplies the real app components used in previews.
+#
+# It deploys every push to main once CI has passed on that commit, and nothing else does:
+# vercel.json turns off Vercel's deployments of main.
 on:
-  push:
+  workflow_run:
+    workflows: ['🧪 CI']
+    types: [completed]
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,11 +26,18 @@ concurrency:
 
 jobs:
   build:
+    # A pull request from a fork can name its branch main, so require a push to this repository.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     name: Build
     runs-on: ubuntu-24.04
     steps:
-      - name: Check out
+      - name: Check out the commit CI passed
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
       - name: Restore Turbo task cache
         uses: ./.github/actions/turbo-cache
       # The same pin as the setup action's, which this job does not otherwise need.

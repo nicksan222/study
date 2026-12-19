@@ -1,9 +1,11 @@
 /**
- * Tags the selected commit and opens its draft GitHub release with release-it, then hands
- * the new version to the rest of the release workflow. It refuses a commit that is not on
- * `main` and a repository without the updater's public key, before anything is tagged.
+ * Chooses the version of a commit that passed CI on `main`, opens its draft GitHub release
+ * and hands the version to the rest of the release workflow. A `v1.2.3` tag already on the
+ * commit sets the version; without one, release-it tags the next minor version. It refuses a
+ * commit that is not on `main` and a repository without the updater's public key, before
+ * anything is tagged.
  *
- * Usage: `STUDY_UPDATE_PUBLIC_KEY=… bun tooling/scripts/release/tag.ts [1.2.3 | patch | minor | major]`
+ * Usage: `STUDY_RELEASE_COMMIT=<sha> STUDY_UPDATE_PUBLIC_KEY=… bun tooling/scripts/release/tag.ts`
  */
 import { optionalEnvironment } from '@study/env';
 import { $ } from 'bun';
@@ -12,16 +14,33 @@ import release from 'release-it';
 
 import { appendCommandFile, keyValueLines } from '../ci/actions';
 
-/** An empty request leaves release-it's default, a patch bump. */
-export function parseIncrement(request = ''): string | undefined {
-  const increment = request.trim().replace(/^v/, '');
+/** The highest `v1.2.3` tag among a commit's tags, as its version; other tags are ignored. */
+export function taggedVersion(tags: readonly string[]): string | undefined {
+  const versions = tags
+    .map((tag) => /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag.trim()))
+    .filter((match) => match !== null)
+    .map((match) => match.slice(1).map(Number));
 
-  if (!increment) return undefined;
+  versions.sort((a, b) => b[0]! - a[0]! || b[1]! - a[1]! || b[2]! - a[2]!);
 
-  if (['patch', 'minor', 'major'].includes(increment) || /^\d+\.\d+\.\d+$/.test(increment))
-    return increment;
+  return versions[0]?.join('.');
+}
 
-  throw new Error(`Expected a version like 1.2.3, or patch, minor or major; got "${request}"`);
+/** Opens or reuses the draft release of a tag that already exists. */
+async function draftForTag(tag: string): Promise<string> {
+  const existing = await $`gh release view ${tag} --json databaseId,isDraft`.nothrow().quiet();
+
+  if (existing.exitCode !== 0) {
+    await $`gh release create ${tag} --draft --verify-tag --generate-notes --title ${tag}`.quiet();
+
+    return draftForTag(tag);
+  }
+
+  const { databaseId, isDraft } = existing.json() as { databaseId: number; isDraft: boolean };
+
+  if (!isDraft) throw new Error(`${tag} is already published`);
+
+  return String(databaseId);
 }
 
 export function preflightProblems(checks: { publicKey?: string; onMain: boolean }): string[] {
@@ -32,7 +51,6 @@ export function preflightProblems(checks: { publicKey?: string; onMain: boolean 
 }
 
 if (import.meta.main) {
-  const increment = parseIncrement(Bun.argv[2]);
   const commit = optionalEnvironment('STUDY_RELEASE_COMMIT');
 
   if (!commit || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Expected the checked commit SHA');
@@ -48,19 +66,22 @@ if (import.meta.main) {
 
   if (problems.length) throw new Error(problems.join('\n'));
 
-  // release-it reads `config` at runtime, but its published `Config` type omits it.
-  const options: Config & { config: string } = {
-    increment,
-    config: 'tooling/scripts/release/release-it.json'
-  };
-  const { version } = await release(options);
+  // A re-run finds the tag its first attempt created, so it reuses that draft.
+  let version = taggedVersion((await $`git tag --points-at ${commit}`.text()).split('\n'));
+
+  if (!version) {
+    // release-it reads `config` at runtime, but its published `Config` type omits it.
+    const options: Config & { config: string } = {
+      config: 'tooling/scripts/release/release-it.json'
+    };
+
+    version = (await release(options)).version ?? undefined;
+  }
 
   if (!version) throw new Error('release-it did not choose a version');
 
   const tag = `v${version}`;
-  const draft = (
-    await $`gh release view ${tag} --json databaseId,isDraft --jq 'select(.isDraft) | .databaseId'`.text()
-  ).trim();
+  const draft = await draftForTag(tag);
 
   if (!/^\d+$/.test(draft)) throw new Error('Expected a draft release');
 
