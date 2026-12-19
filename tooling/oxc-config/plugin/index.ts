@@ -34,6 +34,7 @@ import serverConfiguration from './rules/server-configuration.ts';
 import serverDependencies from './rules/server-dependencies.ts';
 import serverLayout from './rules/server-layout.ts';
 import serverNoMocks from './rules/server-no-mocks.ts';
+import serverPortable from './rules/server-portable.ts';
 import serverSpecHarness from './rules/server-spec-harness.ts';
 import serverStubServers from './rules/server-stub-servers.ts';
 import serverValidation from './rules/server-validation.ts';
@@ -92,6 +93,7 @@ export default definePlugin({
     'server-dependencies': serverDependencies,
     'server-layout': serverLayout,
     'server-no-mocks': serverNoMocks,
+    'server-portable': serverPortable,
     'server-spec-harness': serverSpecHarness,
     'server-validation': serverValidation,
     'contract-validation': contractValidation,

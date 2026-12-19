@@ -12,6 +12,7 @@ import { BackupParticipant } from '#core/backups';
 import { DatabaseService, filterAsync } from '#core/database';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
+import { deepEquals } from '#core/values';
 import { WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
 import type { AgentRunOwner } from '#core/workflows';
 import { NotesService } from '#notes';
@@ -315,7 +316,7 @@ export class MaterialsService implements NoteMaterialLinks {
     const { document } = await this.readContentInput(tx, citation.input, undefined, allowArchived);
     const block = document.blocks.find(
       (candidate) =>
-        Bun.deepEquals(candidate.anchor, citation.anchor, true) &&
+        deepEquals(candidate.anchor, citation.anchor, true) &&
         (citation.target === undefined || candidate.id === citation.target.blockId) &&
         candidate.text.includes(citation.quote)
     );

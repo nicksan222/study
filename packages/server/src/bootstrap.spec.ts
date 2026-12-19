@@ -6,8 +6,10 @@ import type { ContractRouterClient } from '@orpc/contract';
 import { expect, test } from 'vite-plus/test';
 
 import type { contract } from '#api/contract';
-import { studyConfig, telemetryTestEnvironment } from '#core/config';
+import { studyConfig } from '#core/config';
+import { telemetryTestEnvironment } from '#core/config/bun';
 import { DatabaseModule, DatabaseService } from '#core/database';
+import { BunDatabaseModule } from '#core/database/bun';
 
 import { spawnScopedProcess } from '../test/testing/support/process.ts';
 import { temporaryTestDirectory } from '../test/testing/support/resources.ts';
@@ -21,7 +23,10 @@ test.each(['provider construction', 'application bootstrap'] as const)(
     const databasePath = directory.path + '/study.sqlite';
     const failure = new Error('provider failed');
 
-    @Module({ imports: [studyConfig({ databasePath }), DatabaseModule], exports: [DatabaseModule] })
+    @Module({
+      imports: [studyConfig({ databasePath }), BunDatabaseModule, DatabaseModule],
+      exports: [DatabaseModule]
+    })
     class StorageModule {}
 
     @Module({

@@ -1,11 +1,11 @@
 import * as e from '@study/server/api';
 import * as r from '@study/server/api';
 import { blockIdSchema, documentSchema } from '@study/server/api';
-import { CryptoHasher } from 'bun';
 import { and, desc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 
 import type { PageId } from '#api/ids';
+import { sha256 } from '#core/crypto';
 import * as s from '#schema';
 
 import { intentHash } from '../decoders/intent.decoder.ts';
@@ -31,7 +31,11 @@ export function rekeyBlocks(document: z.infer<typeof documentSchema>, key: strin
     ...document,
     blocks: document.blocks.map((b) => ({
       ...b,
-      id: blockIdSchema.parse(new CryptoHasher('sha256').update(key + ':' + b.id).digest('hex'))
+      id: blockIdSchema.parse(
+        sha256()
+          .update(key + ':' + b.id)
+          .digest('hex')
+      )
     }))
   };
 }

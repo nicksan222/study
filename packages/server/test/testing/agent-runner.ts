@@ -4,6 +4,7 @@ import type { Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 
 import { AgentRunner, AiCoreModule } from '#core/ai';
+import { BunAiModule } from '#core/ai/bun';
 import { HttpFetch } from '#core/http';
 
 import { AiOwnersTestingModule } from './ai-owners-testing.module.ts';
@@ -20,6 +21,7 @@ export async function openAgentRunner(providers: Type[]) {
       AiOwnersTestingModule,
       DatabaseTestingModule.forRoot(),
       AgentHttpModule,
+      BunAiModule,
       AiCoreModule
     ],
     providers

@@ -1,18 +1,19 @@
 /** @file Extracts readable article or body content from HTML into canonical document blocks while excluding page chrome. */
 
-import { loadBuffer } from 'cheerio';
+import { load } from 'cheerio';
 
 import type { Block, Document } from '../entities/document.entity.ts';
 import type { Inline, BlockContent } from '../entities/document.entity.ts';
 import { createBlock } from '../support/document.shared.ts';
 import { document, SourceRead } from './common.decoder.ts';
+import { decodeMarkupText } from './markup-text.decoder.ts';
 
 export function decodeHtml(
   input: { bytes: Uint8Array; url?: string },
   signal?: AbortSignal
 ): Document {
   new SourceRead(signal).proceed();
-  const $ = loadBuffer(Buffer.from(input.bytes));
+  const $ = load(decodeMarkupText(input.bytes));
 
   $('script,style,noscript,nav,footer,header,aside').remove();
   const root = $('article,main').first().length ? $('article,main').first() : $('body');

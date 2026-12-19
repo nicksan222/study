@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { CryptoHasher } from 'bun';
 import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { ContentSnapshotId, NoteId, ProjectId, SourceId } from '#api/ids';
+import { sha256 as hash } from '#core/crypto';
 import { pageById } from '#core/database';
 import type { Transaction } from '#core/database';
 import {
@@ -54,7 +54,7 @@ import { decodeBlockContent, encodeBlockContent } from './support/document.share
 import { MAX_SOURCE_BYTES, uploadedSourceOrigins } from './support/sniff.shared.ts';
 
 export function sha256(value: Uint8Array): Uint8Array {
-  return new CryptoHasher('sha256').update(value).digest() as Uint8Array;
+  return hash().update(value).digest();
 }
 
 export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {

@@ -12,7 +12,7 @@ import { $ } from 'bun';
 import { sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
-import { Db } from '#core/database';
+import { Db } from '#core/database/bun';
 
 import { createTestApp } from '../testing/create-test-app.ts';
 import { temporaryTestDirectory } from '../testing/support/resources.ts';

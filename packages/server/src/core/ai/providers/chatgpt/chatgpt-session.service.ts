@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import { HttpFetch } from '#core/http';
 
 import { AI_CREDENTIALS } from '../../ai.tokens.ts';
@@ -56,7 +57,7 @@ export class ChatGptSession implements ChatGptAccess {
     const account = await this.credentials.account();
 
     return account && !account.modelGrant
-      ? new Bun.CryptoHasher('sha256')
+      ? sha256()
           .update(JSON.stringify([account.subject, account.clientId]))
           .digest('hex')
       : undefined;

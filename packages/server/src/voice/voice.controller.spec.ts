@@ -5,9 +5,9 @@ import { afterEach, describe, expect, expectTypeOf, test } from 'vite-plus/test'
 import type { ContractInput } from '#core/rpc';
 import { SpeechService } from '#core/speech';
 import type { SpeechInput } from '#core/speech';
+import { fixtureStrategy, openVoiceModule, speechBytes } from '#test/voice-module';
 
 import { SpeechRecognitionStrategy } from './strategies/speech-recognition.strategy.ts';
-import { fixtureStrategy, openVoiceModule, speechBytes } from './support/voice-testing.ts';
 import { VoiceController } from './voice.controller.ts';
 
 describe('VoiceController', () => {

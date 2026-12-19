@@ -90,3 +90,70 @@ export const edges = [AppModule, notes, ProjectsModule, harness];`
     ].sort()
   );
 });
+
+test('host code is imported only by its own host and by tests', async ({ assert, expect }) => {
+  const host =
+    'Only bun host files import bun host code. Declare a host port in portable code and implement it under bun/.';
+  const edges = `import { BunDatabaseModule } from '#core/database/bun';
+import { BunSourcesModule } from '#sources/bun';
+import { BunModule } from '#bun';
+export const edges = [BunDatabaseModule, BunSourcesModule, BunModule];`;
+
+  const diagnostics = await lintRule(
+    { assert },
+    'server-dependencies',
+    {
+      'packages/server/src/bun.module.ts': edges,
+      'packages/server/src/bootstrap.ts': edges,
+      'packages/server/src/main.ts': `import { serve } from './bootstrap.ts';
+export const edges = [serve];`,
+      'packages/server/src/core/speech/bun/bun-speech.module.ts': `import { SqliteFiles } from '#core/database/bun';
+import { SpeechEngine } from '../speech-engine.ts';
+import { NativeSpeech } from './native.ts';
+import { Own } from '#core/speech/bun';
+export const edges = [SqliteFiles, SpeechEngine, NativeSpeech, Own];`,
+      'packages/server/src/core/speech/bun/index.ts': `export { BunSpeechModule } from './bun-speech.module.ts';`,
+      'packages/server/src/sources/decoders/bun/zip.decoder.ts': `import { SqliteFiles } from '#core/database/bun';
+import { archiveEntries } from '../../support/archive.ts';
+export const edges = [SqliteFiles, archiveEntries];`,
+      'packages/server/src/app.module.ts': `import { BunModule } from '#bun';
+import { BunDatabaseModule } from '#core/database/bun';
+export const edges = [BunModule, BunDatabaseModule];`,
+      'packages/server/src/core/speech/speech.service.ts': `import { NativeSpeech } from './bun/native.ts';
+import type { Pointer } from './bun/native.ts';
+import { SqliteFiles } from '#core/database/bun';
+import { SpeechEngine } from './speech-engine.ts';
+export const edges = [NativeSpeech, SqliteFiles, SpeechEngine];
+export type { Pointer };`,
+      'packages/server/src/sources/sources.service.ts': `import { ZipDecoder } from './decoders/bun/zip.decoder.ts';
+import { SqliteFiles } from '#core/database/bun';
+const lazy = () => import('./bun/index.ts');
+export const edges = [ZipDecoder, SqliteFiles, lazy];`,
+      'packages/server/src/core/speech/speech.service.spec.ts': `import { NativeSpeech } from './bun/native.ts';
+import { BunModule } from '#bun';
+import { BunDatabaseModule } from '#core/database/bun';
+export const edges = [NativeSpeech, BunModule, BunDatabaseModule];`,
+      'packages/server/src/core/ai/testing/ai-mock.ts': `import { BunDatabaseModule } from '#core/database/bun';
+export const edges = [BunDatabaseModule];`
+    },
+    true
+  );
+
+  expect(
+    diagnostics
+      .map(({ filename, message }) => `${filename.split('/packages/server/src/')[1]}: ${message}`)
+      .sort()
+  ).toEqual(
+    [
+      `app.module.ts: ${host}`,
+      `app.module.ts: ${host}`,
+      `core/speech/bun/bun-speech.module.ts: ${messages.own}`,
+      `core/speech/speech.service.ts: ${host}`,
+      `core/speech/speech.service.ts: ${host}`,
+      `core/speech/speech.service.ts: ${host}`,
+      `sources/sources.service.ts: ${host}`,
+      `sources/sources.service.ts: ${host}`,
+      `sources/sources.service.ts: ${host}`
+    ].sort()
+  );
+});

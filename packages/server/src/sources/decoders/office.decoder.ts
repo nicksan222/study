@@ -2,7 +2,6 @@
 
 import { load } from 'cheerio';
 import { XMLValidator } from 'fast-xml-parser';
-import type { ZipFile } from 'yauzl';
 
 import type { Anchor, Block } from '../entities/document.entity.ts';
 import type { Document } from '../entities/document.entity.ts';
@@ -36,10 +35,9 @@ const MAX_ENTRIES = 5000,
 
 async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<string, string>> {
   const source = new SourceRead(signal);
-  let zip: ZipFile | undefined;
 
   try {
-    zip = await openZip(bytes);
+    const zip = await openZip(bytes);
     const parts = new Map<string, string>();
     let count = 0,
       total = 0;
@@ -69,8 +67,6 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
     return parts;
   } catch (error) {
     throw orStudyError('invalid_input', 'Invalid Office archive')(error);
-  } finally {
-    zip?.close();
   }
 }
 

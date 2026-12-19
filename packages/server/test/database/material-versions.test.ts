@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 
-import type { Db } from '#core/database';
+import type { Db } from '#core/database/bun';
 import { material_quiz_choices } from '#schema';
 
 import { test } from './database.fixture.ts';

@@ -3,11 +3,11 @@ import type { OnApplicationBootstrap, OnModuleDestroy, Type } from '@nestjs/comm
 import { DiscoveryService, MetadataScanner } from '@nestjs/core';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { WorkflowClient } from '@nestjs/workflows';
-import { CryptoHasher } from 'bun';
 
 import { StudyError } from '#api/errors';
 import type { WorkflowEvent, WorkflowEventType } from '#api/events';
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import { someAsync, ChangeFeedService, DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 
@@ -33,7 +33,7 @@ export function triggeredExecutionId(
   event: { readonly eventId: string; readonly inputVersion: number },
   subscription: { readonly subscription: string; readonly version: number }
 ): string {
-  return new CryptoHasher('sha256')
+  return sha256()
     .update(
       JSON.stringify([
         event.eventId,

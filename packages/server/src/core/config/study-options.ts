@@ -1,6 +1,5 @@
-import type { LogLevel } from '@nestjs/common';
-import { ConfigModule, getConfigToken, registerAs } from '@nestjs/config';
-import { optionalEnvironment } from '@study/env';
+import { Module } from '@nestjs/common';
+import type { DynamicModule } from '@nestjs/common';
 import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
@@ -12,7 +11,7 @@ const desktopOrigins = [
   'http://localhost:5173'
 ] as const;
 
-/** The process environment the server reads; every variable is optional when options supply it. */
+/** The host environment the server reads; every variable is optional when options supply it. */
 const environmentSchema = z.object({
   STUDY_DATABASE: z.string().min(1).optional(),
   /** `0` turns off notices about newer models. */
@@ -40,24 +39,31 @@ export type StudyOptions = z.output<typeof studyOptionsSchema>;
 
 export type StudyOptionsInput = Partial<z.input<typeof studyOptionsSchema>>;
 
-const namespace = 'study';
+export const STUDY_OPTIONS = Symbol('STUDY_OPTIONS');
 
-export const STUDY_OPTIONS = getConfigToken(namespace);
+/**
+ * Host port, optional: the environment variables, as a record of names to raw values, that
+ * supply the options the caller leaves unset.
+ */
+export const STUDY_ENVIRONMENT = Symbol('STUDY_ENVIRONMENT');
 
-/** Register the validated application options in Nest's configuration namespace. */
-export function studyConfig(options: StudyOptionsInput) {
-  return ConfigModule.forRoot({
-    isGlobal: true,
-    ignoreEnvFile: true,
-    load: [
-      registerAs(namespace, () =>
-        studyOptions(options, {
-          STUDY_DATABASE: optionalEnvironment('STUDY_DATABASE'),
-          STUDY_MODEL_UPDATE_NOTICES: optionalEnvironment('STUDY_MODEL_UPDATE_NOTICES')
-        })
-      )
-    ]
-  });
+@Module({})
+class StudyConfigModule {}
+
+/** Provide the validated application options to every module. */
+export function studyConfig(options: StudyOptionsInput): DynamicModule {
+  return {
+    module: StudyConfigModule,
+    global: true,
+    providers: [
+      {
+        provide: STUDY_OPTIONS,
+        useFactory: (environment?: Record<string, unknown>) => studyOptions(options, environment),
+        inject: [{ token: STUDY_ENVIRONMENT, optional: true }]
+      }
+    ],
+    exports: [STUDY_OPTIONS]
+  };
 }
 
 /** Explicit options win over the environment; a value out of range is a `RangeError`. */
@@ -82,11 +88,4 @@ export function studyOptions(
     throw new RangeError(parsed.error.issues[0]?.message, { cause: parsed.error });
 
   return parsed.data;
-}
-
-/** Preserve Study's defaults unless the operator supplies Nest's own log-level setting. */
-export function serverLogLevels(): LogLevel[] | undefined {
-  return optionalEnvironment('NEST_LOG_LEVEL')?.trim()
-    ? undefined
-    : ['log', 'warn', 'error', 'fatal'];
 }

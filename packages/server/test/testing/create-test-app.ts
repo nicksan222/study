@@ -10,20 +10,20 @@ import type { StudyOptions } from '#core/config';
 import { DatabaseService } from '#core/database';
 import { HttpFetch } from '#core/http';
 import type { Fetch } from '#core/http';
-import { VoiceModels } from '#core/speech';
+import { denoisePcm, VoiceModels } from '#core/speech/bun';
 
 // Plain Bun scripts load this entry without server decorators, so avoid the AI barrel.
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
 import type { ChatGptAccount } from '../../src/core/ai/ai.tokens.ts';
-import type { SpeechAsset } from '../../src/core/speech/voice-models.ts';
+import type { SpeechAsset } from '../../src/core/speech/voice-models.types.ts';
 import {
   selectSpeechRecognitionStrategy,
   SpeechRecognitionStrategy
 } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 import { removeDatabase, temporaryDatabase } from './database-files.ts';
 
-export { OwnershipService } from '#core/database';
-export { denoisePcm } from '../../src/core/speech/denoise.ts';
+export { SocketOwnershipService as OwnershipService } from '#core/database/bun';
+export { denoisePcm };
 export { speechRecognitionStrategies } from '../../src/voice/strategies/speech-recognition.strategy.ts';
 export { TestClock } from './test-clock.ts';
 
@@ -95,11 +95,12 @@ type ResolvedOptions = TestAppOptions & { readonly databasePath: string };
 async function listenTestApp(options: ResolvedOptions) {
   const { clock, port, configure, speechModelId, fetch, account, ...settings } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
-  const [{ AppModule }, { applicationOptions, listen }] = await Promise.all([
+  const [{ AppModule }, { BunModule }, { applicationOptions, listen }] = await Promise.all([
     import('../../src/app.module.ts'),
+    import('../../src/bun.module.ts'),
     import('../../src/bootstrap.ts')
   ]);
-  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings)] });
+  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings, BunModule)] });
 
   if (clock) builder = builder.overrideProvider(Clock).useValue(clock);
 

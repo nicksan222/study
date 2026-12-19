@@ -56,7 +56,15 @@ async function boundedBytes(response: Response, limit: number): Promise<Uint8Arr
     chunks.push(chunk);
   }
 
-  return new Uint8Array(Bun.concatArrayBuffers(chunks));
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return bytes;
 }
 
 /** The next address of a redirect, validated like the first. */

@@ -4,6 +4,7 @@ import { createBlock } from '@study/server/api';
 import { expect, test } from 'vite-plus/test';
 
 import { AppModule } from '#app';
+import { BunModule } from '#bun';
 import { NotesService } from '#notes';
 
 import { PagesService } from '../pages.service.ts';
@@ -12,7 +13,7 @@ test('creates a page for a notebook and refuses an assistant chat as its owner',
   onTestFinished
 }) => {
   const module = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false })]
+    imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false }, BunModule)]
   }).compile();
 
   onTestFinished(() => module.close());

@@ -4,6 +4,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { projectIdSchema } from '#api/ids';
 import { AppModule } from '#app';
+import { BunModule } from '#bun';
 import { DatabaseService } from '#core/database';
 import { projects } from '#schema';
 
@@ -12,7 +13,7 @@ import { ProjectsService } from '../projects.service.ts';
 async function openProjectsTools() {
   const module = await overrideModels(
     Test.createTestingModule({
-      imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false })]
+      imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false }, BunModule)]
     }),
     { smart: new FakeModel() }
   ).compile();

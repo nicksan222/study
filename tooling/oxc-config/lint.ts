@@ -87,6 +87,7 @@ export const lint = {
     'study/feature-errors': 'error',
     'study/feature-table-writes': 'error',
     'study/server-dependencies': 'error',
+    'study/server-portable': 'error',
     'study/forbidden-packages': 'error',
     'study/controller-shape': 'error',
     'study/server-validation': 'error',

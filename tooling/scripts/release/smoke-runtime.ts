@@ -130,7 +130,7 @@ async function probeSpeech(
   environment: Record<string, string | undefined>
 ): Promise<void> {
   const speech = Bun.spawnSync(
-    [bun, `${runtime}/server/packages/server/src/core/speech/speech-worker.ts`, '--probe'],
+    [bun, `${runtime}/server/packages/server/src/core/speech/bun/speech-worker.ts`, '--probe'],
     { cwd, env: environment, timeout: 60_000 }
   );
 

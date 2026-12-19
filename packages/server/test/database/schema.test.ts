@@ -3,7 +3,7 @@ import { sql, eq, getTableName, is } from 'drizzle-orm';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
-import { Db } from '#core/database';
+import { Db } from '#core/database/bun';
 
 import migrations from '../../src/core/database/generated/migrations.json' with { type: 'json' };
 import * as schema from '../../src/core/database/schema.ts';

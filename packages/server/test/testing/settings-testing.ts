@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 
 import { AuthModule } from '#auth';
 import { AdmissionService, ModelPolicyService, ChatGptCatalog, ChatGptSession } from '#core/ai';
+import { BunAiModule } from '#core/ai/bun';
 import { HttpFetch } from '#core/http';
 import { ObservabilityModule } from '#core/observability';
 import { SettingsModule } from '#settings';
@@ -31,6 +32,7 @@ export async function openSettingsModule(options: SettingsTestingOptions = {}) {
     imports: [
       DatabaseTestingModule.forRoot(options.databasePath),
       SettingsDependencies,
+      BunAiModule,
       AuthModule,
       SettingsModule
     ]

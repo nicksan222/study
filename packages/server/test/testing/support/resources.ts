@@ -1,4 +1,4 @@
-import { temporaryRoot } from '#core/config';
+import { temporaryRoot } from '#core/config/bun';
 
 type Cleanup = () => unknown | Promise<unknown>;
 

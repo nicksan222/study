@@ -18,7 +18,10 @@ import { variables } from './catalog.ts';
 
 export type Variable = keyof typeof variables;
 
-const read = (name: Variable) => Bun.env[name] || undefined;
+// A runtime without Bun has no process environment: every variable reads as unset.
+const environment: Record<string, string | undefined> = typeof Bun === 'undefined' ? {} : Bun.env;
+
+const read = (name: Variable) => environment[name] || undefined;
 
 /** The named variables, or an error listing each missing one; call it before doing any work. */
 export function requireEnvironment<const Name extends Variable>(
@@ -44,8 +47,8 @@ export function optionalEnvironment(name: Variable): string | undefined {
 
 /** Sets a variable for this process and the processes it starts; `undefined` removes it. */
 export function setEnvironment(name: Variable, value: string | undefined) {
-  if (value === undefined) delete Bun.env[name];
-  else Bun.env[name] = value;
+  if (value === undefined) delete environment[name];
+  else environment[name] = value;
 }
 
 /**
@@ -55,7 +58,7 @@ export function setEnvironment(name: Variable, value: string | undefined) {
 export function inheritedEnvironment(
   overrides: Readonly<Record<string, string | undefined>> = {}
 ): Record<string, string> {
-  const merged: Record<string, string | undefined> = { ...Bun.env, ...overrides };
+  const merged: Record<string, string | undefined> = { ...environment, ...overrides };
 
   return Object.fromEntries(
     Object.entries(merged).filter((entry): entry is [string, string] => entry[1] !== undefined)

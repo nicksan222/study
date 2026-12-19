@@ -11,8 +11,9 @@ test.each([
       process.execPath,
       '-e',
       `import { Logger } from '@nestjs/common';
+       import { serverLogLevels } from './src/core/config/bun/index.ts';
        import { ServerLogger } from './src/core/observability/server-logger.ts';
-       Logger.overrideLogger(new ServerLogger());
+       Logger.overrideLogger(new ServerLogger(serverLogLevels()));
        const logger = new Logger('Fixture');
        logger.debug('verbose details');
        logger.log('server event');

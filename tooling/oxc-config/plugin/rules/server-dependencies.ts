@@ -7,6 +7,8 @@
  * │ feature's browser-safe surface from `api.ts`). Other modules import only those entries,  │
  * │ through the `#<module>` aliases; relative imports stay inside their module. Tables come  │
  * │ from `#schema` and Drizzle stays with repositories, core stores and core/database.       │
+ * │ Host code (`bun/` directories, `#bun` and the `#<module>/bun` entries) is imported only  │
+ * │ by files of the same host and by tests; portable code reaches it through a host port.    │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   // packages/server/src/notes/notes.service.ts                                          │
@@ -20,7 +22,14 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, pathBelow, serverImportTarget, serverModuleOf } from '../application-layout.ts';
+import {
+  featureOf,
+  pathBelow,
+  serverHostOf,
+  serverImportTarget,
+  serverModuleOf,
+  serverTestSource
+} from '../application-layout.ts';
 import { moduleEdges } from '../architecture-imports.ts';
 import { memberName } from '../lexical-bindings.ts';
 import { typedOwner } from './synchronous-transactions.ts';
@@ -37,6 +46,15 @@ const testAlias = /^#test\//;
 const entryFile = /^(?:core\/)?[a-z0-9-]+\/(?:index|api)\.ts$/;
 
 const privateRole = /\.(?:repository|controller|agent|tool|workflow)$/;
+
+/** Host code is wired in by its host module; portable code only declares the port it needs. */
+function hostEdge(path: string, target: string): string | undefined {
+  const host = serverHostOf(target);
+
+  if (host === undefined || serverHostOf(path) === host || serverTestSource(path)) return undefined;
+
+  return `Only ${host} host files import ${host} host code. Declare a host port in portable code and implement it under ${host}/.`;
+}
 
 function relativeEdge(path: string, target: string): string | undefined {
   const module = serverModuleOf(path);
@@ -60,7 +78,7 @@ function aliasEdge(path: string, target: string | null): string | undefined {
   if (target === 'app.module' && !specFile.test(path))
     return 'Core and feature modules never depend on application bootstrap files.';
 
-  return undefined;
+  return hostEdge(path, target);
 }
 
 function roleEdge(path: string, target: string): string | undefined {
@@ -117,7 +135,7 @@ export default defineRule({
       if (source.startsWith('.'))
         return target === null
           ? undefined
-          : (relativeEdge(path!, target) ?? roleEdge(path!, target));
+          : (relativeEdge(path!, target) ?? hostEdge(path!, target) ?? roleEdge(path!, target));
 
       if (!spec && importsModuleClass(path!, node))
         return 'Nest modules are imported by other modules.';

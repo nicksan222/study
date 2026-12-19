@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
-import { openVoiceModule, speechBytes } from './support/voice-testing.ts';
+import { openVoiceModule, speechBytes } from '#test/voice-module';
+
 import { VoiceService } from './voice.service.ts';
 
 describe('VoiceService', () => {

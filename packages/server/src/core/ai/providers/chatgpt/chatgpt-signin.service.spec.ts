@@ -3,6 +3,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { HttpFetch } from '#core/http';
 
+import { BunAiModule } from '../../bun/index.ts';
 import { ChatGptSignInService } from './chatgpt-signin.service.ts';
 
 test.each([true, false])('checks the issued OAuth nonce (matches: %s)', async (matches) => {
@@ -31,6 +32,7 @@ test.each([true, false])('checks the issued OAuth nonce (matches: %s)', async (m
     });
   };
   const module = await Test.createTestingModule({
+    imports: [BunAiModule],
     providers: [ChatGptSignInService, { provide: HttpFetch, useValue: { fetch: request } }]
   }).compile();
 
