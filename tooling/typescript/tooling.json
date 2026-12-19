@@ -7,7 +7,7 @@
     "types": ["bun"]
   },
   "include": [
-    "../../packages/server/src/core/speech/rnnoise-wasm.d.ts",
+    "../../packages/server/src/core/speech/bun/rnnoise-wasm.d.ts",
     "../../vite.config.ts",
     "../../packages/client/vite.config.ts",
     "../../packages/client/vite.app.ts",

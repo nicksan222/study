@@ -2,10 +2,12 @@
 
 import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import { isEqual } from 'es-toolkit';
 import type { z } from 'zod';
 
 import type { ErrorKind } from '#api/errors';
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
 import { stringify } from '#core/workflows';
@@ -51,7 +53,7 @@ export class MaterialGenerationRequestsRepository {
         quizConfig: input.quizConfig
       });
 
-      if (!Bun.deepEquals(canonical(existing), canonical(request)))
+      if (!isEqual(canonical(existing), canonical(request)))
         throw featureErrors.invalidInput('Generation request key has different intent');
 
       return { request: { id: existing.id, ...request }, created: false };
@@ -128,7 +130,7 @@ export class MaterialGenerationRequestsRepository {
 
     const event = await this.generation.assertGenerationEvent(tx, request, value.generationEventId);
 
-    const failureId = `material-generation-failed/${new Bun.CryptoHasher('sha256').update(value.generationEventId).digest('hex')}`;
+    const failureId = `material-generation-failed/${sha256().update(value.generationEventId).digest('hex')}`;
 
     const row = await tx
       .select()

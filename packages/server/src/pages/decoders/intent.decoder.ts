@@ -1,5 +1,7 @@
 import type { z } from 'zod';
 
+import { sha256 } from '#core/crypto';
+
 /**
  * Digests of page operation intents. Values are validated by their schema, bigints are written as
  * decimal strings and object keys are sorted, so replays match regardless of property order.
@@ -13,5 +15,5 @@ export function intentHash<S extends z.ZodType>(schema: S, value: z.input<S>): s
     return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)));
   });
 
-  return new Bun.CryptoHasher('sha256').update(canonical).digest('hex');
+  return sha256().update(canonical).digest('hex');
 }

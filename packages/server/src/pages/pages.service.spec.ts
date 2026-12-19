@@ -5,6 +5,7 @@ import { describe, expect, onTestFinished, test } from 'vite-plus/test';
 
 import { AuthModule } from '#auth';
 import { CoreModule } from '#core';
+import { BunAiModule } from '#core/ai/bun';
 import { Clock } from '#core/clock';
 import { SettingsModule } from '#settings';
 
@@ -42,7 +43,14 @@ const standalone = (title: string, text = 'alpha evidence'): CreatePageInput => 
 async function open() {
   const clock = new TestClock(1_000_000);
   const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot(), CoreModule, AuthModule, SettingsModule, PagesModule]
+    imports: [
+      DatabaseTestingModule.forRoot(),
+      BunAiModule,
+      CoreModule,
+      AuthModule,
+      SettingsModule,
+      PagesModule
+    ]
   })
     .overrideProvider(Clock)
     .useValue(clock)

@@ -7,6 +7,7 @@ import type { z } from 'zod';
 
 import { contentInputKey } from '#api/inputs';
 import type { resolvedContentInputSchema } from '#api/inputs';
+import { sha256 } from '#core/crypto';
 import type { Transaction } from '#core/database';
 import { stringify } from '#core/workflows';
 import * as s from '#schema';
@@ -41,7 +42,7 @@ export class MaterialGenerationPublicationRepository {
       a.marker < b.marker ? -1 : a.marker > b.marker ? 1 : 0
     );
 
-    const hash = new Bun.CryptoHasher('sha256')
+    const hash = sha256()
       .update(
         canonicalJson(
           stringify({

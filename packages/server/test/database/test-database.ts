@@ -1,6 +1,6 @@
 import { Test } from '@nestjs/testing';
 
-import { Db, replaceFile } from '#core/database';
+import { Db, replaceFile } from '#core/database/bun';
 
 import { createTestResources, temporaryTestDirectory } from '../testing/support/resources.ts';
 

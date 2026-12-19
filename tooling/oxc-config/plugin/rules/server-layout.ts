@@ -11,6 +11,7 @@
  * │   packages/server/src/notes/notes.service.ts                                                 │
  * │   packages/server/src/notes/agents/title.agent.ts                                            │
  * │   packages/server/src/core/database/database.service.ts                                      │
+ * │   packages/server/src/sources/decoders/bun/zip.decoder.ts                                    │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   packages/server/src/notes/title.ts                                                         │
@@ -20,9 +21,16 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-import { featureOf, kebab, pathBelow, publicServerApi } from '../application-layout.ts';
+import {
+  featureOf,
+  hostEntry,
+  kebab,
+  pathBelow,
+  publicServerApi,
+  withoutHostDirectory
+} from '../application-layout.ts';
 
-const root = /^(?:main|bootstrap|app\.module)\.ts$/;
+const root = /^(?:main|bootstrap|bun\.module|app\.module)\.ts$/;
 
 const core = new RegExp(
   `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.(?:types|schema|d))?\\.ts)$`
@@ -51,7 +59,16 @@ const capabilityFiles = new RegExp(
 
 const nestedModules = new RegExp(`^(?:${capability})+${kebab}\\.module\\.ts$`);
 
+/** Host files keep their role's name and folder, inside or around their host directory. */
 function featureFile(feature: string, rest: string): boolean {
+  return (
+    hostEntry.test(rest) ||
+    portableFile(feature, rest) ||
+    portableFile(feature, withoutHostDirectory(rest))
+  );
+}
+
+function portableFile(feature: string, rest: string): boolean {
   const own = new RegExp(`^${feature}\\.(?:module|controller|service|repository)\\.ts$`);
 
   return (

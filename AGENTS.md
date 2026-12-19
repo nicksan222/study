@@ -12,7 +12,10 @@ through Drizzle.
    modules, services and types), `#<feature>/api` (`api.ts`, browser-safe contracts),
    `#core/<sub>`, `#api/*` and `#schema` for tables. Relative imports stay inside a module.
    Repositories, controllers, agents, tools and workflows stay private to their features;
-   `study/server-dependencies` enforces this.
+   `study/server-dependencies` enforces this. Server code is portable between Bun and a
+   browser worker: only `bun/` directories, `main.ts`, `bootstrap.ts` and `bun.module.ts`
+   use Bun or Node APIs, and only they and tests import `#bun` or a `#<module>/bun` entry.
+   Portable code declares a host port; `study/server-portable` enforces this.
 2. **One canonical shape per concept.** Extracted content is a `Document` of anchored
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
    `packages/server/src/api` and their owning features. Source kinds come from the canonical sniffer.
@@ -95,7 +98,9 @@ Rust owns the desktop shell and its private server process. Each server feature 
 `packages/server/src/<feature>`. Its module registers a controller, service, repository and
 any agents, tools, decoders or workflows, and its `index.ts` and `api.ts` entries, mapped in
 `packages/server/package.json` `imports`, are all other modules may import. Shared
-infrastructure lives under `core`, one `index.ts` entry per submodule.
+infrastructure lives under `core`, one `index.ts` entry per submodule. A module's Bun
+implementations of its host ports live in its `bun/` directory, registered by a global
+`Bun<Module>Module` exported from `bun/index.ts` and aggregated by `src/bun.module.ts`.
 From `packages/server`, use `bun --bun nest generate resource <feature>` to generate and
 register a feature with its entry and package import. The local schematics live in `tooling/nest-schematics`.
 

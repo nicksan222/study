@@ -1,4 +1,5 @@
 import type { NoteId, ProjectId, SourceId } from '#api/ids';
+import { sha256 } from '#core/crypto';
 
 import { defineSeeder } from '../seeder.ts';
 import { notes } from './notes/notes.ts';
@@ -44,7 +45,7 @@ export const sourceRecordingImportsSeeder = defineSeeder(source_recording_import
           kind: 'audio',
           mime: 'audio/wav',
           size_bytes: BigInt(silence.length),
-          sha256: new Bun.CryptoHasher('sha256').update(silence).digest()
+          sha256: sha256().update(silence).digest()
         }
       }
     ),

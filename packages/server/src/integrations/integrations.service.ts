@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
@@ -37,7 +38,7 @@ const changes = ['integrations'] as const;
 
 const publication = ['integrations', 'notes', 'pages', 'sources'] as const;
 
-const hash = (value: string) => new Bun.CryptoHasher('sha256').update(value).digest('hex');
+const hash = (value: string) => sha256().update(value).digest('hex');
 
 const identity = (state: IntegrationImport, key: string) =>
   hash(JSON.stringify([state.providerId, state.sourceKey, String(state.projectId), key]));

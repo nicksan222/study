@@ -5,6 +5,8 @@
 
 import type { z } from 'zod';
 
+import { sha256 } from '#core/crypto';
+
 import type { Def, Reviver } from './schema-json.service.types.ts';
 
 const unwrap: Reviver = (def, value) => (value == null ? value : revive(def.innerType!, value));
@@ -76,7 +78,7 @@ export function stringify(value: unknown): string {
 
 /** SHA-256 of the stored JSON representation, including decimal bigint values. */
 export function jsonDigest(value: unknown): string {
-  return new Bun.CryptoHasher('sha256').update(stringify(value)).digest('hex');
+  return sha256().update(stringify(value)).digest('hex');
 }
 
 /** Parses stored JSON and validates it against `schema`, restoring its bigints. */

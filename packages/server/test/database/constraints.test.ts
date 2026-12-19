@@ -1,7 +1,7 @@
 import { versionIdSchema } from '@study/server/api';
 import { eq, sql } from 'drizzle-orm';
 
-import { Db } from '#core/database';
+import { Db } from '#core/database/bun';
 
 import * as schema from '../../src/core/database/schema.ts';
 import { test } from './database.fixture.ts';

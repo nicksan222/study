@@ -9,15 +9,13 @@ import type { StudyOptions } from '#core/config';
 import { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 import type { DatabaseLease, RevisionSnapshot, Work } from './database.types.ts';
 import { OwnershipService } from './ownership.service.ts';
+import { RestoreActivation } from './restore-activation.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import {
-  activatePendingRestore,
-  appliedRestoreGeneration
-} from './snapshots/restore-activation.ts';
 import type { DatabaseStrategy, Library, Transaction } from './strategies/database.strategy.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';
 
+/** Host port: the strategies that can open a library, in order of preference. */
 export const DATABASE_STRATEGIES = Symbol('DATABASE_STRATEGIES');
 
 /**
@@ -34,6 +32,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   constructor(
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
     private readonly ownership: OwnershipService,
+    private readonly restore: RestoreActivation,
     @Inject(DATABASE_STRATEGIES) private readonly strategies: readonly DatabaseStrategy[],
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
@@ -52,7 +51,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
-      await activatePendingRestore(lease.path);
+      await this.restore.activate(lease.path);
       const strategy = await this.select(lease.path);
 
       this.opened = { library: await strategy.open(lease.path), lease };
@@ -64,7 +63,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
     try {
       await this.live((tx) => this.revisionRepository.seed(tx));
-      const restored = await appliedRestoreGeneration(this.path);
+      const restored = await this.restore.appliedGeneration(this.path);
 
       if (restored !== undefined) await this.rotateRevisionGeneration(restored);
     } catch (error) {

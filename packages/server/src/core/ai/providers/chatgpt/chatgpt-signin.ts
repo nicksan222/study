@@ -3,11 +3,16 @@ import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
 import { signInCallbackUrlSchema } from '#auth/api';
+import { sha256 } from '#core/crypto';
 
 import type { ChatGptAccount } from '../../ai.tokens.ts';
 import { modelProviders } from '../model-providers.ts';
 import { readBounded } from './bounded-read.ts';
 import { issuerUrl, TokenEndpointStatus } from './chatgpt-session.service.ts';
+import type {
+  SignInCallbackListener,
+  SignInCallbackListening
+} from './signin-callback-listener.ts';
 
 const claimsSchema = z.object({
   iss: z.string(),
@@ -42,8 +47,9 @@ export interface ChatGptSignInOptions {
   readonly provider?: 'chatgpt' | keyof typeof modelProviders;
   readonly hostId: string;
   readonly clientId?: string;
-  /** A loopback page of the client that forwards the callback; without it a local listener receives it. */
+  /** A loopback page of the client that forwards the callback; without it `listener` receives it. */
   readonly callbackUrl?: string;
+  readonly listener: SignInCallbackListener;
   readonly reconsent?: boolean;
   readonly fetch?: Fetch;
   /** The flow expires after this long: default five minutes. */
@@ -74,7 +80,7 @@ export class ChatGptSignIn {
   private readonly nonce = random();
   private readonly controller = new AbortController();
   private readonly callback: Promise<Callback>;
-  private readonly server?: ReturnType<typeof Bun.serve>;
+  private readonly server?: SignInCallbackListening;
   private readonly redirect: string;
   private readonly expiry: ReturnType<typeof setTimeout>;
   private settle!: { resolve(value: Callback): void; reject(error: Error): void };
@@ -87,31 +93,23 @@ export class ChatGptSignIn {
     });
     void this.callback.catch(() => {});
 
-    if (!options.callbackUrl)
-      this.server = Bun.serve({
-        hostname: '127.0.0.1',
-        port: 0,
-        idleTimeout: 30,
-        maxRequestBodySize: 16 * 1024,
-        fetch: (request) => {
-          const url = new URL(request.url);
+    if (options.callbackUrl) this.redirect = options.callbackUrl;
+    else {
+      this.server = options.listener.listen((params) => {
+        const accepted = this.receive(params);
 
-          if (url.pathname !== '/auth/callback') return new Response(null, { status: 404 });
-
-          const accepted = this.receive(url.searchParams);
-
-          return new Response(signInCallbackPage(accepted), {
-            status: accepted ? 200 : 400,
-            headers: {
-              'content-type': 'text/html; charset=utf-8',
-              'cache-control': 'no-store',
-              'referrer-policy': 'no-referrer'
-            }
-          });
-        }
+        return new Response(signInCallbackPage(accepted), {
+          status: accepted ? 200 : 400,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer'
+          }
+        });
       });
+      this.redirect = this.server.url;
+    }
 
-    this.redirect = options.callbackUrl ?? `http://127.0.0.1:${this.server?.port}/auth/callback`;
     this.url = this.authorizeUrl();
     this.expiry = setTimeout(
       () => this.dispose(new Error('Sign-in expired')),
@@ -152,7 +150,7 @@ export class ChatGptSignIn {
     this.settle.reject(reason);
 
     // Stop taking callbacks while the accepted response finishes writing.
-    void this.server?.stop(false);
+    this.server?.stop();
   }
 
   async finish(timeoutMs: number, signal?: AbortSignal): Promise<ChatGptSignInResult> {
@@ -249,7 +247,7 @@ export class ChatGptSignIn {
 
   private authorizeUrl(): string {
     const provider = this.options.provider;
-    const challenge = new Bun.CryptoHasher('sha256').update(this.verifier).digest('base64url');
+    const challenge = sha256().update(this.verifier).digest('base64url');
 
     if (provider && provider !== 'chatgpt')
       return modelProviders[provider].authorize({

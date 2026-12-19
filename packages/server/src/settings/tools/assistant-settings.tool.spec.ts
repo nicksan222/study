@@ -3,13 +3,14 @@ import { Test } from '@nestjs/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 
 import { AppModule } from '#app';
+import { BunModule } from '#bun';
 
 import { AssistantSettingsTools, SettingsModule } from '../settings.module.ts';
 import { SettingsService } from '../settings.service.ts';
 
 test('reads and updates saved review preferences through the native tool registry', async () => {
   const module = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ databasePath: ':memory:' })]
+    imports: [AppModule.forRoot({ databasePath: ':memory:' }, BunModule)]
   }).compile();
 
   onTestFinished(() => module.close());

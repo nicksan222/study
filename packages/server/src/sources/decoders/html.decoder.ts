@@ -1,18 +1,27 @@
 /** @file Extracts readable article or body content from HTML into canonical document blocks while excluding page chrome. */
 
-import { loadBuffer } from 'cheerio';
+import { load } from 'cheerio';
+import sniffEncoding from 'html-encoding-sniffer';
 
 import type { Block, Document } from '../entities/document.entity.ts';
 import type { Inline, BlockContent } from '../entities/document.entity.ts';
 import { createBlock } from '../support/document.shared.ts';
 import { document, SourceRead } from './common.decoder.ts';
 
+/** Decodes HTML bytes in the encoding a browser would find for them. */
+function decodeText(bytes: Uint8Array): string {
+  const encoding = sniffEncoding(bytes);
+
+  // `TextDecoder` refuses the labels the Encoding Standard maps to "replacement".
+  return new TextDecoder(encoding === 'replacement' ? 'windows-1252' : encoding).decode(bytes);
+}
+
 export function decodeHtml(
   input: { bytes: Uint8Array; url?: string },
   signal?: AbortSignal
 ): Document {
   new SourceRead(signal).proceed();
-  const $ = loadBuffer(Buffer.from(input.bytes));
+  const $ = load(decodeText(input.bytes));
 
   $('script,style,noscript,nav,footer,header,aside').remove();
   const root = $('article,main').first().length ? $('article,main').first() : $('body');

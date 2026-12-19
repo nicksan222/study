@@ -1,4 +1,5 @@
 import type { ProjectId, SourceId } from '#api/ids';
+import { sha256 } from '#core/crypto';
 
 import { defineSeeder } from '../../seeder.ts';
 import { codes_source_kind } from '../codes/codes-source-kind.ts';
@@ -57,6 +58,6 @@ export const sourcesSeeder = defineSeeder(sources, {
     kind: 'text' as const,
     mime: 'text/plain',
     size_bytes: BigInt(seededText.length),
-    sha256: new Bun.CryptoHasher('sha256').update(seededText).digest()
+    sha256: sha256().update(seededText).digest()
   })
 });

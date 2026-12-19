@@ -9,8 +9,9 @@ import {
 import { seed as generate } from 'drizzle-seed';
 import type { FunctionsVersioning } from 'drizzle-seed';
 
-import { Db, registeredSeeders } from '#core/database';
+import { registeredSeeders } from '#core/database';
 import type { Reference, References, Rows, Seeder, Values } from '#core/database';
+import { Db } from '#core/database/bun';
 
 import * as schema from '../../../src/core/database/schema.ts';
 

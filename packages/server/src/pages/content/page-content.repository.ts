@@ -19,6 +19,7 @@ import {
   lt,
   notExists
 } from 'drizzle-orm';
+import { isEqual } from 'es-toolkit';
 import type { z } from 'zod';
 
 import type { ContentSnapshotId, PageId, PageVersionId } from '#api/ids';
@@ -46,7 +47,7 @@ function storedBlock(row: typeof s.blocks.$inferSelect): Block {
 }
 
 function sameInput(left: ExactPageInput, right: ExactPageInput) {
-  return Bun.deepEquals(left, right);
+  return isEqual(left, right);
 }
 
 // Reads
@@ -439,7 +440,7 @@ export function pageEvidence(ctx: StoreContext) {
       if (
         !body ||
         !block ||
-        !Bun.deepEquals(block.anchor, citation.anchor) ||
+        !isEqual(block.anchor, citation.anchor) ||
         !validRange(body, citation.target, citation.quote)
       )
         invalid('Citation target must match its exact input and quote');

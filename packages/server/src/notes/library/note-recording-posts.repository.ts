@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 
 import type { MessageId } from '#api/ids';
+import { sha256 } from '#core/crypto';
 import type { Transaction } from '#core/database';
 import { messages, note_recording_posts, notes, sources } from '#schema';
 
@@ -9,7 +10,7 @@ import * as featureErrors from '../errors.ts';
 import type { RecordingMessageInput } from './note-recording-posts.types.ts';
 
 function inputHash(input: RecordingMessageInput): string {
-  return new Bun.CryptoHasher('sha256')
+  return sha256()
     .update(
       JSON.stringify([
         input.requestId,

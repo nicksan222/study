@@ -23,7 +23,7 @@ test('database connection and schema factories stay with their owners', async ({
         "import { migrateSync } from 'drizzle-orm/sqlite-core';\n",
       'packages/server/src/core/database/schema/leak.ts':
         "import { sqliteTable as table } from 'drizzle-orm/sqlite-core';\nexport { table };\n",
-      'packages/server/src/core/database/db.ts': `import { Database } from 'bun:sqlite';
+      'packages/server/src/core/database/bun/db.ts': `import { Database } from 'bun:sqlite';
 
 export { Database };
 
@@ -79,15 +79,15 @@ const object = { sqliteTable };
     [
       [
         'server/src/core-migrate.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/driver.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/dynamic.ts',
-        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
       ],
       [
         'server/src/dynamic.ts',
@@ -95,7 +95,7 @@ const object = { sqliteTable };
       ],
       [
         'server/src/migrator.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/namespace.ts',
@@ -111,31 +111,31 @@ const object = { sqliteTable };
       ],
       [
         'server/test/raw.test.ts',
-        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+        'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
       ],
       [
-        'server/src/core/database/db.ts',
-        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+        'server/src/core/database/bun/db.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
       ],
       [
-        'server/src/core/database/db.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'server/src/core/database/bun/db.ts',
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
-        'server/src/core/database/db.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'server/src/core/database/bun/db.ts',
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/core/database/schema/namespace.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/core/database/schema/dynamic.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/core/database/schema/migrate.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ],
       [
         'server/src/core/database/schema/leak.ts',
@@ -159,12 +159,12 @@ test('owner reexports cannot evade ownership by preceding imports', async ({
     { assert },
     'database-ownership',
     {
-      'packages/server/src/core/database/sqlite-runtime.ts': `import { Database as raw } from 'bun:sqlite';
+      'packages/server/src/core/database/bun/sqlite-runtime.ts': `import { Database as raw } from 'bun:sqlite';
 export { raw };
 export { Database } from 'bun:sqlite';
 export * from 'bun:sqlite';
 `,
-      'packages/server/src/core/database/db.ts': `export { raw, driver, migrate };
+      'packages/server/src/core/database/bun/db.ts': `export { raw, driver, migrate };
 
 import { Database as raw } from 'bun:sqlite';
 
@@ -197,16 +197,16 @@ export type { table };
   ).toStrictEqual(
     [
       [
-        'server/src/core/database/db.ts',
-        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+        'server/src/core/database/bun/db.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
       ],
       ...Array.from({ length: 3 }, () => [
-        'server/src/core/database/sqlite-runtime.ts',
-        'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.'
+        'server/src/core/database/bun/sqlite-runtime.ts',
+        'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
       ]),
       ...Array.from({ length: 2 }, () => [
-        'server/src/core/database/db.ts',
-        'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.'
+        'server/src/core/database/bun/db.ts',
+        'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.'
       ]),
       ...Array.from({ length: 2 }, () => [
         'server/src/core/database/schema/example.ts',
@@ -278,9 +278,9 @@ test('only the SQLite runtime names the raw driver; the connection owner reaches
     { assert },
     'database-ownership',
     {
-      'packages/server/src/core/database/sqlite-runtime.ts':
+      'packages/server/src/core/database/bun/sqlite-runtime.ts':
         "import { Database } from 'bun:sqlite';",
-      'packages/server/src/core/database/db.ts': `import { Database } from 'bun:sqlite';
+      'packages/server/src/core/database/bun/db.ts': `import { Database } from 'bun:sqlite';
 
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 `
@@ -291,6 +291,9 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
   expect(
     diagnostics.map(({ filename, message }) => [filename.split('/core/database/').at(-1), message])
   ).toEqual([
-    ['db.ts', 'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.']
+    [
+      'bun/db.ts',
+      'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.'
+    ]
   ]);
 });

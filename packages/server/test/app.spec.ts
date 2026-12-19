@@ -4,6 +4,7 @@ import type { StudyClient } from '@study/server/api';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 
 import { AppModule } from '#app';
+import { BunModule } from '#bun';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { applicationOptions, listen } from '../src/bootstrap.ts';
@@ -18,7 +19,7 @@ const databasePath = temporaryDatabase();
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ databasePath })]
+    imports: [AppModule.forRoot({ databasePath }, BunModule)]
   }).compile();
 
   app = await listen(module.createNestApplication(applicationOptions));

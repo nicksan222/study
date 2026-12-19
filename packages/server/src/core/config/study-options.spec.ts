@@ -1,8 +1,8 @@
-import { ConfigService } from '@nestjs/config';
+import { Global, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, test } from 'vite-plus/test';
 
-import { STUDY_OPTIONS, studyConfig, studyOptions } from './study-options.ts';
+import { STUDY_ENVIRONMENT, STUDY_OPTIONS, studyConfig, studyOptions } from './study-options.ts';
 import type { StudyOptions } from './study-options.ts';
 
 describe('studyOptions', () => {
@@ -39,18 +39,33 @@ describe('studyOptions', () => {
     ).toThrow();
   });
 
-  test('the configuration namespace serves the same options as the injection token', async () => {
+  test('explicit options are provided under the injection token', async () => {
     const module = await Test.createTestingModule({
       imports: [studyConfig({ databasePath: ':memory:', reconciliationMs: 50 })]
     }).compile();
 
-    const options = module.get<StudyOptions>(STUDY_OPTIONS);
-
-    expect(module.get(ConfigService).getOrThrow<StudyOptions>('study')).toBe(options);
-    expect(options).toMatchObject({
+    expect(module.get<StudyOptions>(STUDY_OPTIONS)).toMatchObject({
       databasePath: ':memory:',
       reconciliationMs: 50
     });
+    await module.close();
+  });
+
+  test('the host environment supplies the options the caller leaves unset', async () => {
+    @Global()
+    @Module({
+      providers: [
+        { provide: STUDY_ENVIRONMENT, useValue: { STUDY_DATABASE: '/data/study.sqlite' } }
+      ],
+      exports: [STUDY_ENVIRONMENT]
+    })
+    class HostModule {}
+
+    const module = await Test.createTestingModule({
+      imports: [studyConfig({}), HostModule]
+    }).compile();
+
+    expect(module.get<StudyOptions>(STUDY_OPTIONS).databasePath).toBe('/data/study.sqlite');
     await module.close();
   });
 });

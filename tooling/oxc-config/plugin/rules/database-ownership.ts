@@ -28,8 +28,8 @@ const factories = new Set(['sqliteTable', 'sqliteTableCreator', 'sqliteView', 'v
 
 const messages = {
   connection:
-    'SQLite connections and migrations belong in packages/server/src/core/database/db.ts.',
-  driver: 'Raw SQLite drivers belong in packages/server/src/core/database/sqlite-runtime.ts.',
+    'SQLite connections and migrations belong in packages/server/src/core/database/bun/db.ts.',
+  driver: 'Raw SQLite drivers belong in packages/server/src/core/database/bun/sqlite-runtime.ts.',
   schema: 'SQLite schema factories belong in packages/server/src/core/database/schema/.'
 };
 
@@ -39,10 +39,10 @@ export default defineRule({
   meta: { type: 'problem' },
   create(context) {
     const filename = context.filename.replaceAll('\\', '/');
-    const connectionOwner = filename.endsWith('/packages/server/src/core/database/db.ts');
+    const connectionOwner = filename.endsWith('/packages/server/src/core/database/bun/db.ts');
     // The speech fixture cache uses SQLite as its own cross-process file lock.
     const runtimeOwner =
-      filename.endsWith('/packages/server/src/core/database/sqlite-runtime.ts') ||
+      filename.endsWith('/packages/server/src/core/database/bun/sqlite-runtime.ts') ||
       filename.endsWith('/tooling/testing/voice/cache-lock.ts');
     const schemaOwner =
       /\/packages\/server\/src\/core\/database\/schema\/.+\.[cm]?[jt]sx?$/.test(filename) ||

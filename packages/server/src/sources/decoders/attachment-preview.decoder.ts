@@ -1,6 +1,6 @@
 /** @file Reads a bounded table from a delimited text attachment. */
 
-import { parse } from 'csv-parse/sync';
+import { parse } from 'csv-parse/browser/esm/sync';
 
 import type { SourcePreview } from '../entities/source-preview.entity.ts';
 

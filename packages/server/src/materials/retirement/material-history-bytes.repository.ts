@@ -6,8 +6,10 @@ import type { MaterialVersionId } from '#api/ids';
 import type { Transaction } from '#core/database';
 import * as s from '#schema';
 
+const utf8 = new TextEncoder();
+
 function utf8Bytes(value: string | null) {
-  return value === null ? 0n : BigInt(Buffer.byteLength(value));
+  return value === null ? 0n : BigInt(utf8.encode(value).byteLength);
 }
 
 /** Counts feature-owned UTF-8 text bytes before history retention scrubs the bodies. */

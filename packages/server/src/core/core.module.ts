@@ -10,7 +10,6 @@ import { ObservabilityModule } from '#core/observability';
 import { OutboxModule } from '#core/outbox';
 import { OriginMiddleware, RpcModule } from '#core/rpc';
 import { SchedulingModule } from '#core/scheduling';
-import { SpeechModule } from '#core/speech';
 import { WorkflowEngineModule } from '#core/workflows';
 
 /** Process-wide infrastructure every feature module may inject. */
@@ -24,8 +23,7 @@ import { WorkflowEngineModule } from '#core/workflows';
     WorkflowEngineModule.forRoot({}),
     OutboxModule.forRoot({}),
     AiCoreModule,
-    SchedulingModule,
-    SpeechModule
+    SchedulingModule
   ],
   providers: [Clock, HttpFetch, OriginMiddleware],
   exports: [
@@ -38,8 +36,7 @@ import { WorkflowEngineModule } from '#core/workflows';
     OutboxModule,
     ObservabilityModule,
     AiCoreModule,
-    SchedulingModule,
-    SpeechModule
+    SchedulingModule
   ]
 })
 export class CoreModule implements NestModule {

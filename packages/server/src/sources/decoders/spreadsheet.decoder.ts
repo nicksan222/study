@@ -43,55 +43,52 @@ function reserveXmlCells(xml: string, remaining: number) {
 
 /** Hand the workbook parser only streamed, size-checked parts in a fresh archive. */
 async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
-  const zip = await openZip(bytes);
+  const zip = openZip(bytes);
   const parts = new Map<string, Uint8Array>();
+  let count = 0;
   let total = 0;
   let cellsRemaining = maxCells;
   let largestPartCells = 0;
   const source = new SourceRead(signal);
 
-  try {
-    if (zip.entryCount > maxArchiveEntries)
+  for (;;) {
+    source.proceed();
+    const entry = await nextZipEntry(zip);
+
+    if (!entry) break;
+
+    if (++count > maxArchiveEntries)
       throw featureErrors.invalidInput('Excel archive has too many entries');
 
-    for (;;) {
-      source.proceed();
-      const entry = await nextZipEntry(zip);
+    if (entry.filename !== '[Content_Types].xml' && !/^xl\/.*\.(xml|rels)$/i.test(entry.filename))
+      continue;
 
-      if (!entry) break;
+    if (parts.has(entry.filename))
+      throw featureErrors.invalidInput('Excel archive has duplicate parts');
 
-      if (entry.fileName !== '[Content_Types].xml' && !/^xl\/.*\.(xml|rels)$/i.test(entry.fileName))
-        continue;
+    total += entry.uncompressedSize;
 
-      if (parts.has(entry.fileName))
-        throw featureErrors.invalidInput('Excel archive has duplicate parts');
+    if (total > maxExpandedBytes)
+      throw featureErrors.invalidInput('Excel archive exceeds the expanded size limit');
 
-      total += entry.uncompressedSize;
+    const xml = await readZipXml(entry, maxExpandedBytes, signal);
 
-      if (total > maxExpandedBytes)
-        throw featureErrors.invalidInput('Excel archive exceeds the expanded size limit');
+    const remaining = reserveXmlCells(xml, cellsRemaining);
 
-      const xml = await readZipXml(zip, entry, maxExpandedBytes, signal);
+    largestPartCells = Math.max(largestPartCells, cellsRemaining - remaining);
+    cellsRemaining = remaining;
 
-      const remaining = reserveXmlCells(xml, cellsRemaining);
+    // Hyperlink metadata can cover a rectangular range of otherwise absent cells.
+    // Keep cell contents and avoid materializing those ranges in the workbook parser.
+    const data = xml.replace(/<(?:\w+:)?hyperlink\b[^<>]*>|<\/(?:\w+:)?hyperlink\s*>/g, '');
 
-      largestPartCells = Math.max(largestPartCells, cellsRemaining - remaining);
-      cellsRemaining = remaining;
-
-      // Hyperlink metadata can cover a rectangular range of otherwise absent cells.
-      // Keep cell contents and avoid materializing those ranges in the workbook parser.
-      const data = xml.replace(/<(?:\w+:)?hyperlink\b[^<>]*>|<\/(?:\w+:)?hyperlink\s*>/g, '');
-
-      parts.set(entry.fileName, new TextEncoder().encode(data));
-    }
-
-    if (!parts.has('[Content_Types].xml') || !parts.has('xl/workbook.xml'))
-      throw featureErrors.invalidInput('Excel workbook parts are missing');
-
-    return { archive: zipSync(Object.fromEntries(parts), { level: 0 }), largestPartCells };
-  } finally {
-    zip.close();
+    parts.set(entry.filename, new TextEncoder().encode(data));
   }
+
+  if (!parts.has('[Content_Types].xml') || !parts.has('xl/workbook.xml'))
+    throw featureErrors.invalidInput('Excel workbook parts are missing');
+
+  return { archive: zipSync(Object.fromEntries(parts), { level: 0 }), largestPartCells };
 }
 
 function cellInlines(cell: CellObject | undefined, text: string): TextInline[] {

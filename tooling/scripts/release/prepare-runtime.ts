@@ -89,7 +89,7 @@ if (process.platform === 'darwin') {
 const database = 'drizzle/initial.sqlite';
 
 const initialize = `
-  import { Db } from './src/core/database/db.ts';
+  import { Db } from './src/core/database/bun/db.ts';
   const database = await Db.open(${JSON.stringify(database)});
   database.exec('PRAGMA journal_mode = DELETE');
   database.close();

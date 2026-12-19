@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 
 import { ChatGptSignInService } from '#core/ai';
+import { BunAiModule } from '#core/ai/bun';
 import { Clock } from '#core/clock';
 import { DatabaseService } from '#core/database';
 import { HttpFetch } from '#core/http';
@@ -30,7 +31,7 @@ describe('AuthService', () => {
   beforeEach(async () => {
     exchange = () => Promise.reject(new Error('Unexpected token exchange'));
     module = await Test.createTestingModule({
-      imports: [DatabaseTestingModule.forRoot()],
+      imports: [DatabaseTestingModule.forRoot(), BunAiModule],
       providers: [AuthService, AuthRepository, ChatGptSignInService, HttpFetch]
     })
       .overrideProvider(HttpFetch)

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 
-import { Db } from '#core/database';
+import { Db } from '#core/database/bun';
 
 import { test } from './database.fixture.ts';
 import type { DatabaseAssert } from './database.fixture.ts';

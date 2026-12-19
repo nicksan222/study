@@ -2,7 +2,6 @@
 
 import { load } from 'cheerio';
 import { XMLValidator } from 'fast-xml-parser';
-import type { ZipFile } from 'yauzl';
 
 import type { Anchor, Block } from '../entities/document.entity.ts';
 import type { Document } from '../entities/document.entity.ts';
@@ -36,10 +35,9 @@ const MAX_ENTRIES = 5000,
 
 async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<string, string>> {
   const source = new SourceRead(signal);
-  let zip: ZipFile | undefined;
 
   try {
-    zip = await openZip(bytes);
+    const zip = openZip(bytes);
     const parts = new Map<string, string>();
     let count = 0,
       total = 0;
@@ -53,9 +51,9 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       if (++count > MAX_ENTRIES)
         throw featureErrors.invalidInput('Office archive has too many entries');
 
-      if (!/^(word\/document\.xml|ppt\/.*\.(xml|rels))$/.test(entry.fileName)) continue;
+      if (!/^(word\/document\.xml|ppt\/.*\.(xml|rels))$/.test(entry.filename)) continue;
 
-      if (parts.has(entry.fileName))
+      if (parts.has(entry.filename))
         throw featureErrors.invalidInput('Office archive has duplicate parts');
 
       total += entry.uncompressedSize;
@@ -63,14 +61,12 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       if (total > MAX_EXPANDED)
         throw featureErrors.invalidInput('Office XML exceeds the size limit');
 
-      parts.set(entry.fileName, await readZipXml(zip, entry, MAX_EXPANDED, signal));
+      parts.set(entry.filename, await readZipXml(entry, MAX_EXPANDED, signal));
     }
 
     return parts;
   } catch (error) {
     throw orStudyError('invalid_input', 'Invalid Office archive')(error);
-  } finally {
-    zip?.close();
   }
 }
 

@@ -1,27 +1,12 @@
 import { Module } from '@nestjs/common';
 
 import { ChangeFeedService } from './change-feed.service.ts';
-import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
-import { OwnershipService } from './ownership.service.ts';
+import { DatabaseService } from './database.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import { SqliteStrategy } from './strategies/sqlite/sqlite.strategy.ts';
-import { TursoStrategy } from './strategies/turso/turso.strategy.ts';
 
+/** The host module provides `DATABASE_STRATEGIES`, `OwnershipService` and `RestoreActivation`. */
 @Module({
-  providers: [
-    OwnershipService,
-    ChangeFeedService,
-    DatabaseService,
-    RevisionRepository,
-    TursoStrategy,
-    SqliteStrategy,
-    // In order of preference; SQLite opens every library no other strategy claims.
-    {
-      provide: DATABASE_STRATEGIES,
-      useFactory: (turso: TursoStrategy, sqlite: SqliteStrategy) => [turso, sqlite],
-      inject: [TursoStrategy, SqliteStrategy]
-    }
-  ],
+  providers: [ChangeFeedService, DatabaseService, RevisionRepository],
   exports: [DatabaseService, ChangeFeedService]
 })
 export class DatabaseModule {}

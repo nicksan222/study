@@ -1,14 +1,12 @@
 import { ConsoleLogger } from '@nestjs/common';
 import type { LogLevel } from '@nestjs/common';
 
-import { serverLogLevels } from '#core/config';
-
 /** The desktop parent reserves the server's stdout for readiness. */
 export class ServerLogger extends ConsoleLogger {
-  constructor() {
+  constructor(logLevels?: LogLevel[]) {
     super({
       json: true,
-      logLevels: serverLogLevels(),
+      logLevels,
       redact: ['authorization', 'password', 'accessToken', 'refreshToken', 'appSecret']
     });
   }

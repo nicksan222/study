@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { StudyError } from '#api/errors';
 import type { MessageId, NoteId } from '#api/ids';
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
 import { stringify, WorkflowRetirementService } from '#core/workflows';
@@ -63,7 +64,7 @@ function askIntent(input: AskInput): NoteContextIntent {
     instruction: input.instruction ?? '',
     preferences
   };
-  const askDigest = new Bun.CryptoHasher('sha256').update(stringify(normalized)).digest('hex');
+  const askDigest = sha256().update(stringify(normalized)).digest('hex');
 
   return {
     noteId: input.noteId,

@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
-import { Db } from '#core/database';
-import type { DbTransaction } from '#core/database';
+import { Db } from '#core/database/bun';
+import type { DbTransaction } from '#core/database/bun';
 import { material_generation_scopes, source_blobs, sources } from '#schema';
 
 import { test } from './database.fixture.ts';

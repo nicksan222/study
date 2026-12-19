@@ -47,6 +47,44 @@ export function serverSource(filename: string): string | null {
   return /\.(?:spec|test)\.ts$/.test(path) ? null : path;
 }
 
+/**
+ * Host directories and the root files bound to the same host. A file under `<host>/`, or one of
+ * the host's root files, implements host ports with that runtime's own APIs; every other
+ * server file is portable.
+ */
+const hostFiles: Readonly<Record<string, readonly string[]>> = {
+  bun: ['main', 'bootstrap', 'bun.module']
+};
+
+const hosts = Object.keys(hostFiles).join('|');
+
+const hostDirectory = new RegExp(`(?:^|/)(${hosts})/`);
+
+/** The host a path inside server/src is bound to, or undefined for portable code. */
+export function serverHostOf(path: string): string | undefined {
+  const module = withoutExtension(path).replace(/\.spec$/, '');
+
+  return (
+    hostDirectory.exec(module)?.[1] ??
+    Object.keys(hostFiles).find((host) => hostFiles[host]!.includes(module))
+  );
+}
+
+/** A host's entry inside a feature: `<host>/index.ts`. */
+export const hostEntry = new RegExp(`^(?:${kebab}/)*(?:${hosts})/index\\.ts$`);
+
+/** The path with its host directory removed, where the portable naming rules apply. */
+export function withoutHostDirectory(path: string): string {
+  return path.replace(hostDirectory, (match) => (match.startsWith('/') ? '/' : ''));
+}
+
+/** Specs, stubs, fixtures and testing helpers kept beside the server code they exercise. */
+export function serverTestSource(path: string): boolean {
+  return (
+    /\.(?:spec|test|stub|fixture)\.ts$/.test(path) || /(?:^|\/)(?:testing|fixtures)\//.test(path)
+  );
+}
+
 /** `sign-in-callback` as `SignInCallback`. */
 export function pascalCase(name: string): string {
   return name
@@ -74,9 +112,9 @@ export function withoutExtension(path: string): string {
   return path.replace(/\.[cm]?[jt]sx?$/, '');
 }
 
-const entryAlias = new RegExp(`^#(${kebab})(?:/(api))?$`);
+const entryAlias = new RegExp(`^#(${kebab})(?:/(api|${hosts}))?$`);
 
-const coreEntryAlias = new RegExp(`^#core/(${kebab})$`);
+const coreEntryAlias = new RegExp(`^#core/(${kebab}(?:/(?:${hosts}))?)$`);
 
 const apiAlias = new RegExp(`^#api/((?:${kebab}/)*${kebab})$`);
 
@@ -84,6 +122,8 @@ const apiAlias = new RegExp(`^#api/((?:${kebab}/)*${kebab})$`);
  * The server path an import names: relative source imports, or one of the server package's
  * entry aliases. `#core/<name>` and `#<feature>` name a module's `index.ts`, `#<feature>/api`
  * its browser-safe `api.ts`, `#api/<name>` the shared contract kernel and `#schema` the tables.
+ * `#<host>` names the host module and `#core/<name>/<host>` or `#<feature>/<host>` a module's
+ * host entry `<host>/index.ts`.
  */
 export function serverImportTarget(filename: string, source: string): string | null {
   if (source.startsWith('.')) {
@@ -101,15 +141,22 @@ export function serverImportTarget(filename: string, source: string): string | n
 const fixedAliases: Readonly<Record<string, string>> = {
   '#app': 'app.module',
   '#core': 'core/core.module',
-  '#schema': 'core/database/schema'
+  '#schema': 'core/database/schema',
+  ...Object.fromEntries(Object.keys(hostFiles).map((host) => [`#${host}`, `${host}.module`]))
 };
 
-const reservedEntries = new Set(['app', 'api', 'core', 'schema', 'test']);
+const reservedEntries = new Set([
+  'app',
+  'api',
+  'core',
+  'schema',
+  'test',
+  ...Object.keys(hostFiles)
+]);
 
 function aliasTarget(source: string): string | null {
   const core = coreEntryAlias.exec(source)?.[1];
   const api = apiAlias.exec(source)?.[1];
-  const entry = entryAlias.exec(source);
 
   if (fixedAliases[source]) return fixedAliases[source];
 
@@ -117,7 +164,19 @@ function aliasTarget(source: string): string | null {
 
   if (api) return `api/${api}`;
 
-  return entry && !reservedEntries.has(entry[1]!) ? `${entry[1]}/${entry[2] ?? 'index'}` : null;
+  return featureAliasTarget(source);
+}
+
+function featureAliasTarget(source: string): string | null {
+  const entry = entryAlias.exec(source);
+
+  if (!entry || reservedEntries.has(entry[1]!)) return null;
+
+  const [, feature, sub] = entry;
+
+  if (sub === undefined) return `${feature}/index`;
+
+  return sub === 'api' ? `${feature}/api` : `${feature}/${sub}/index`;
 }
 
 /** The module owning a server path: a feature, a core submodule, the API kernel or the root. */
@@ -133,5 +192,7 @@ export function serverModuleOf(path: string): string {
 export function databasePrimitive(filename: string, source: string): boolean {
   const target = serverImportTarget(filename, source);
 
-  return target === 'core/database/db' || target === 'core/database/index';
+  return ['core/database/index', 'core/database/bun/db', 'core/database/bun/index'].includes(
+    target ?? ''
+  );
 }

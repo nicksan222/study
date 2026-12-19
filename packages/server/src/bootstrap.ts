@@ -5,10 +5,12 @@ import { NestFactory } from '@nestjs/core';
 
 import { STUDY_OPTIONS } from '#core/config';
 import type { StudyOptions, StudyOptionsInput } from '#core/config';
+import { serverLogLevels } from '#core/config/bun';
 import { studyObserve, ServerLogger } from '#core/observability';
 import { setupOpenApiUi } from '#core/rpc';
 
 import { AppModule } from './app.module.ts';
+import { BunModule } from './bun.module.ts';
 
 export interface ServeOptions extends StudyOptionsInput {
   readonly port?: number;
@@ -66,9 +68,9 @@ export async function serve({
   ...options
 }: ServeOptions = {}): Promise<StudyServer> {
   const telemetry = observe ? studyObserve() : undefined;
-  const app = await NestFactory.create(AppModule.forRoot(options, telemetry?.module), {
+  const app = await NestFactory.create(AppModule.forRoot(options, BunModule, telemetry?.module), {
     ...applicationOptions,
-    logger: new ServerLogger(),
+    logger: new ServerLogger(serverLogLevels()),
     instrument: telemetry?.instrument
   });
 

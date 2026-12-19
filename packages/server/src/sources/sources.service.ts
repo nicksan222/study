@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { SourcePublicationRequested } from '#api/events';
 import type { ContentSnapshotId, ProjectId, SourceId } from '#api/ids';
 import { Clock } from '#core/clock';
+import { sha256 } from '#core/crypto';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
@@ -435,7 +436,7 @@ export class SourcesService {
   /** Imports a recorded WAV for a note once per request id. */
   async importRecording(input: RecordingImport): Promise<Source> {
     WaveRecording.import(input);
-    const hash = new Bun.CryptoHasher('sha256')
+    const hash = sha256()
       .update(
         JSON.stringify([
           input.requestId,

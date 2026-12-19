@@ -13,7 +13,7 @@
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // packages/server/test/example.test.ts                                                    │
- * │   import type { Db } from '../core/database/index.ts';                                   │
+ * │   import type { Db } from '../core/database/bun/index.ts';                               │
  * │   const db = {} as Db;                                                                   │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
@@ -43,10 +43,10 @@ export default defineRule({
 
       if (target === 'core/database/database.service') return ['DatabaseService', 'Transaction'];
 
-      if (target === 'core/database/index')
-        return ['Db', 'DbTransaction', 'DatabaseService', 'Transaction'];
+      if (target === 'core/database/index') return ['DatabaseService', 'Transaction'];
 
-      if (target === 'core/database/db') return ['Db', 'DbTransaction'];
+      if (target === 'core/database/bun/index' || target === 'core/database/bun/db')
+        return ['Db', 'DbTransaction'];
 
       return [];
     }
