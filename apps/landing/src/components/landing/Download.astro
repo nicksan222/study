@@ -1,7 +1,7 @@
 ---
 import art from '#landing/assets/field-journal.webp';
 import Icon from '../Icon.astro';
-import { downloadUrl, href, platforms, releases, repo, t } from '#landing/i18n/strings.ts';
+import { downloadUrl, href, platforms, releases, repo, t, webApp } from '#landing/i18n/strings.ts';
 import type { Lang } from '#landing/i18n/strings.ts';
 
 interface Props {
@@ -38,6 +38,7 @@ const s = t(lang);
       <div>
         <a href={href(lang, 'docs/install/')}>{s.get.install}</a>
         <a href={releases}>{s.get.all}</a>
+        <a href={webApp}>{s.get.browser}</a>
       </div>
     </div>
     <p class="release-note">{s.get.early} <a href={`${repo}/issues`}>{s.get.tellUs}</a>.</p>
