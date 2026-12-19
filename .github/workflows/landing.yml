@@ -6,9 +6,6 @@ name: Landing
 # The web app in apps/web/ is published in the same site at /study/app/, the `base` in its
 # vite.config.ts. It runs its server in the browser and installs from there.
 #
-# Pages serves the `gh-pages` branch. This workflow owns its root; pull request previews
-# (pr-preview.yml) live under pr-preview/ and are left in place.
-#
 # It builds no Rust. The root workspace supplies the real app components used in previews.
 on:
   push:
@@ -24,26 +21,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build and deploy
+  build:
+    name: Build
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
       - name: Check out
         uses: actions/checkout@v7
+      - name: Restore Turbo task cache
+        uses: ./.github/actions/turbo-cache
+      # The same pin as the setup action's, which this job does not otherwise need.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: apps/landing/package.json
+      - name: Install shared preview dependencies
+        run: bun install --frozen-lockfile
       - name: Build
-        id: build
-        uses: ./.github/actions/build-pages
+        run: bun run landing-build
+      - name: Build the web app
+        run: bun run --cwd apps/web build
+      - name: Place the web app under /app
+        run: cp -R apps/web/dist apps/landing/dist/app
+      - name: Upload
+        uses: actions/upload-pages-artifact@v5
         with:
-          base: /study
-      # Pages runs Jekyll on branch sources unless told not to, and Jekyll drops `_astro/`.
-      - name: Turn off Jekyll
-        run: touch "${{ steps.build.outputs.path }}/.nojekyll"
+          path: apps/landing/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
-        uses: JamesIves/github-pages-deploy-action@v4.9.0
-        with:
-          branch: gh-pages
-          folder: ${{ steps.build.outputs.path }}
-          clean-exclude: pr-preview/
-          force: false
+        id: deployment
+        uses: actions/deploy-pages@v5
