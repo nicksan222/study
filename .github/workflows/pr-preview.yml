@@ -1,0 +1,49 @@
+name: PR preview
+
+# Publishes each pull request's website and web app to GitHub Pages, next to production at
+# https://nicksan222.github.io/study/pr-preview/pr-<number>/ (web app under /app/), and
+# keeps a comment on the pull request linking to it. Closing the pull request removes it.
+#
+# Previews are pushed to the `gh-pages` branch that landing.yml deploys; that workflow
+# leaves pr-preview/ alone. Pull requests from forks and Dependabot get a read-only token,
+# so they build no preview.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces a preview still being built.
+concurrency:
+  group: pr-preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Preview
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The deploy action works from a checkout, removal included.
+      - name: Check out
+        uses: actions/checkout@v7
+      - name: Build
+        id: build
+        if: github.event.action != 'closed'
+        uses: ./.github/actions/build-pages
+        with:
+          base: /study/pr-preview/pr-${{ github.event.number }}
+      - name: Deploy or remove the preview
+        uses: rossjrw/pr-preview-action@v1.8.2
+        with:
+          action: ${{ github.event.action == 'closed' && 'remove' || 'deploy' }}
+          source-dir: apps/landing/dist
+          umbrella-dir: pr-preview
+          qr-code: 'false'
