@@ -58,7 +58,7 @@
     "desktop-browser": "bash tooling/scripts/desktop/browser.sh",
     "desktop-stop": "bash tooling/scripts/desktop/stop.sh",
     "doctor": "bash tooling/scripts/development/doctor.sh",
-    "release": "release-it",
+    "release": "release-it --config tooling/scripts/release/release-it.json",
     "package": "bash tooling/scripts/release/release.sh build",
     "landing": "bun run --cwd apps/landing dev --host",
     "landing-build": "bun install --cwd apps/landing --frozen-lockfile && bun run --cwd apps/landing build",

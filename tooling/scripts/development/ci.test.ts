@@ -229,7 +229,7 @@ test('releasing an older commit still increments from the latest repository tag'
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
-  const config = await Bun.file(new URL('.release-it.json', root)).json();
+  const config = await Bun.file(new URL('tooling/scripts/release/release-it.json', root)).json();
 
   assert.isTrue(config.git.getLatestTagFromAllRefs);
 });
