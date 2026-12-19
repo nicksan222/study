@@ -1,11 +1,14 @@
 import { serverWorker, studyApp } from '@study/client/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+import { vercelInsights } from './vercel.ts';
+
 // GitHub Pages serves the app beside the website, at https://nicksan222.github.io/study/app/.
 export default studyApp(import.meta.url, {
   ...serverWorker(),
   base: '/study/app/',
   plugins: [
+    vercelInsights(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {

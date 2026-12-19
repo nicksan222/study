@@ -57,6 +57,8 @@ export const variables = {
   TMPDIR: 'Temporary directory on macOS and Linux.',
   TURSO_PLATFORM_TOKEN:
     'Turso Platform API token; remote tests of the Turso engine create and delete databases in its personal organization.',
+  VERCEL:
+    'Set to `1` by Vercel builds; the web app then loads Vercel Analytics and Speed Insights.',
   WAYLAND_DISPLAY: 'Name of the Wayland socket of the desktop session.',
   XDG_RUNTIME_DIR: 'Per-user runtime directory holding the Wayland socket.'
 } as const;
