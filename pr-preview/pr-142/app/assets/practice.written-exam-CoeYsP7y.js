@@ -1,1 +1,0 @@
-import{t as e}from"./practice-D0OkHyWs.js";var t=e;export{t as component};

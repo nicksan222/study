@@ -1,1 +1,0 @@
-var e={};throw Error(`Could not resolve "@nestjs/websockets/socket-module.js" imported by "@nestjs/core". Is it installed?`);export{e as default};
