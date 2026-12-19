@@ -3,7 +3,7 @@ import { z } from 'astro/zod';
 import { defineCollection } from 'astro:content';
 
 /** The sidebar's sections, in order; their names are in strings.ts. */
-export const sections = ['start', 'capture', 'pages', 'practice', 'reference'] as const;
+export const sections = ['start', 'capture', 'pages', 'practice', 'reference', 'legal'] as const;
 
 // Each localized guide owns its copy and example composition; its filename is the route slug.
 const docs = defineCollection({
