@@ -30,7 +30,7 @@ import {
   withoutHostDirectory
 } from '../application-layout.ts';
 
-const root = /^(?:main|bootstrap|bun\.module|app\.module)\.ts$/;
+const root = /^(?:main|bootstrap|port|bun\.module|web\.module|app\.module)\.ts$/;
 
 const core = new RegExp(
   `^core/(?:core\\.module\\.ts|${kebab}(?:/${kebab})*/${kebab}(?:\\.${kebab})?(?:\\.(?:types|schema|d))?\\.ts)$`

@@ -134,7 +134,15 @@ import { BunModule } from '#bun';
 import { BunDatabaseModule } from '#core/database/bun';
 export const edges = [NativeSpeech, BunModule, BunDatabaseModule];`,
       'packages/server/src/core/ai/testing/ai-mock.ts': `import { BunDatabaseModule } from '#core/database/bun';
-export const edges = [BunDatabaseModule];`
+export const edges = [BunDatabaseModule];`,
+      'packages/server/src/port.ts': `import { WebModule } from './web.module.ts';
+export const edges = [WebModule];`,
+      'packages/server/src/web.module.ts': `import { WebDatabaseModule } from '#core/database/web';
+import { BunDatabaseModule } from '#core/database/bun';
+export const edges = [WebDatabaseModule, BunDatabaseModule];`,
+      'packages/server/src/core/database/web/index.ts': `export { WebDatabaseModule } from './web-database.module.ts';`,
+      'packages/server/src/core/database/database.service.ts': `import { WebModule } from '#web';
+export const edges = [WebModule];`
     },
     true
   );
@@ -147,13 +155,15 @@ export const edges = [BunDatabaseModule];`
     [
       `app.module.ts: ${host}`,
       `app.module.ts: ${host}`,
+      `core/database/database.service.ts: ${host.replaceAll('bun', 'web')}`,
       `core/speech/bun/bun-speech.module.ts: ${messages.own}`,
       `core/speech/speech.service.ts: ${host}`,
       `core/speech/speech.service.ts: ${host}`,
       `core/speech/speech.service.ts: ${host}`,
       `sources/sources.service.ts: ${host}`,
       `sources/sources.service.ts: ${host}`,
-      `sources/sources.service.ts: ${host}`
+      `sources/sources.service.ts: ${host}`,
+      `web.module.ts: ${host}`
     ].sort()
   );
 });

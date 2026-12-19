@@ -25,7 +25,8 @@ Thank you for helping with Study.
   `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
 - **CI splits each of the server, client and tooling Vitest suites across three shards**,
   with one worker per shard. Browser journeys use three Playwright shards with two
-  workers each in the canonical devcontainer.
+  workers each in the canonical devcontainer. The web app runs its own suite in
+  `apps/web/test` in one more job, with the server in the page's worker.
   The shared package suites each run once. Server fixtures use `/dev/shm` for RAM-backed
   temporary files on Linux CI, retaining WAL, locks, backup and restart behavior. Local
   tests use the normal temporary directory; each test still owns its database. A dedicated

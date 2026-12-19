@@ -117,13 +117,18 @@
       "inputs": ["*.ts", "package.json"],
       "outputs": ["dist/**"]
     },
+    "@study/web#build": {
+      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "inputs": ["*.ts", "package.json"],
+      "outputs": ["dist/**"]
+    },
     "e2e": {
       "dependsOn": ["build"],
       "cache": false,
       "envMode": "loose"
     },
     "@study/client#e2e": {
-      "dependsOn": ["@study/desktop#e2e"]
+      "dependsOn": ["@study/desktop#e2e", "@study/web#e2e"]
     },
     "integrations": {
       "cache": false,
@@ -175,6 +180,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/client/vite.{app,config}.ts",
         "$TURBO_ROOT$/apps/desktop/*.ts",
+        "$TURBO_ROOT$/apps/web/*.ts",
+        "$TURBO_ROOT$/apps/web/test/**",
         "$TURBO_ROOT$/packages/client/test/e2e/**"
       ]
     },

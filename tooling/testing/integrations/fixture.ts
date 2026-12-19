@@ -16,7 +16,8 @@ export async function integrationFixture(mode = 'success') {
     'packages/server/package.json',
     'tooling/testing/integrations/Dockerfile',
     'packages/client/package.json',
-    'apps/desktop/package.json'
+    'apps/desktop/package.json',
+    'apps/web/package.json'
   ])
     await Bun.write(`${root}/${file}`, '{}');
 

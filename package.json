@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": [
     "apps/desktop",
+    "apps/web",
     "packages/*",
     "tooling"
   ],

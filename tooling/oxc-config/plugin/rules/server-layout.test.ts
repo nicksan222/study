@@ -103,7 +103,6 @@ test('server files sit at the root, in core or in a feature folder with their ro
     'packages/server/src/platform.stub.ts',
     'packages/server/src/sources/bun/archive.ts',
     'packages/server/src/sources/decoders/bun/zip.ts',
-    'packages/server/src/web.module.ts',
     'packages/server/test/main.test.ts',
     'packages/server/test/notes.e2e-spec.ts',
     'packages/server/test/testing/WebSite.stub.ts'

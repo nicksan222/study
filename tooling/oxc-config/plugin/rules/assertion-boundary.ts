@@ -25,7 +25,7 @@ import { nativeTestSource } from '../test-owners.ts';
 function testRunnerConfigOwner(filename: string): boolean {
   return (
     (filename.endsWith('/vite.config.ts') && !/\/(?:apps|packages|tooling)\//.test(filename)) ||
-    filename.endsWith('/packages/client/playwright.config.ts')
+    /\/(?:packages\/client|apps\/[^/]+)\/playwright\.config\.ts$/.test(filename)
   );
 }
 

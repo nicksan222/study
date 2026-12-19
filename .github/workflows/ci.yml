@@ -214,17 +214,22 @@ jobs:
           retention-days: 7
 
   browser:
-    name: 🌐 Browser journeys, ${{ matrix.app }} (${{ matrix.shard }}/3)
+    name: 🌐 Browser journeys, ${{ matrix.app }} (${{ matrix.shard }}/${{ matrix.shards }})
     needs: [hygiene, types]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 3
-      # Every app runs the one journey suite against its own build.
+      # Desktop runs the shared journey suite. Web runs its own, with the server in a browser worker.
       matrix:
         app: [desktop]
         shard: [1, 2, 3]
+        include:
+          - shards: 3
+          - app: web
+            shard: 1
+            shards: 1
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
@@ -241,7 +246,7 @@ jobs:
             E2E_REVIEW=1
             GITHUB_SHA
           # E2E_REVIEW keeps the Materials captures; traces stay failure-only so passing runs upload nothing large.
-          runCmd: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/3 --trace retain-on-failure
+          runCmd: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --trace retain-on-failure
       - name: 📸 Retain screenshots, traces and browser reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
