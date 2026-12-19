@@ -32,8 +32,11 @@ async function finishSetup(page: Page) {
   await expect(account).toBeHidden();
 }
 
-test('The library lives in the browser and survives a reload', async ({ page }) => {
-  await page.goto('/notes');
+test('The library lives in the browser and opens again without a network', async ({
+  page,
+  context
+}) => {
+  await page.goto('notes');
   await finishSetup(page);
 
   await page
@@ -48,4 +51,22 @@ test('The library lives in the browser and survives a reload', async ({ page }) 
   await page.reload();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(editor).toContainText('The water level was low this morning.');
+
+  // The service worker is active once it has stored the app, so the next load needs no network.
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(editor).toContainText('The water level was low this morning.');
+});
+
+test('A browser can install the app', async ({ page, request }) => {
+  await page.goto('');
+
+  const link = await page.locator('link[rel="manifest"]').getAttribute('href');
+  const manifest = await (await request.get(link!)).json();
+
+  expect(manifest).toMatchObject({ name: 'Study', display: 'standalone', scope: '/study/app/' });
+
+  for (const icon of manifest.icons)
+    expect((await request.get(new URL(icon.src, new URL(link!, page.url())).href)).ok()).toBe(true);
 });

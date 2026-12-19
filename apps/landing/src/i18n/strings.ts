@@ -25,6 +25,9 @@ type Os = (typeof platforms)[number]['os'];
 
 export const downloadUrl = (file: string) => `${latest}/${file}`;
 
+/** The web app, which the Landing workflow publishes beside the site. */
+export const webApp = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/app/`;
+
 /** A path inside the site, with the base and the language prefix. */
 export function href(lang: Lang, path = ''): string {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -55,7 +58,8 @@ const en = {
     early: 'Study is in early development. Expect rough edges, and',
     tellUs: 'tell us about them',
     install: 'Installing Study',
-    all: 'All releases'
+    all: 'All releases',
+    browser: 'Open Study in your browser'
   },
   footer: {
     license: 'Apache 2.0 or MIT',
@@ -102,7 +106,8 @@ const it: Shape<typeof en> = {
     early: 'Study è nelle prime fasi di sviluppo. Aspettati qualche imperfezione, e',
     tellUs: 'segnalacela',
     install: 'Installare Study',
-    all: 'Tutte le versioni'
+    all: 'Tutte le versioni',
+    browser: 'Apri Study nel browser'
   },
   footer: {
     license: 'Apache 2.0 o MIT',

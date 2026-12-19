@@ -4,6 +4,9 @@ import { defineConfig } from 'playwright/test';
 
 const port = 4174;
 
+// The path the app is deployed under, set as `base` in vite.config.ts.
+const origin = `http://localhost:${port}/study/app/`;
+
 // The journeys in packages/client drive a separate server process. Here the server runs in the page's own worker.
 export default defineConfig({
   testDir: './test',
@@ -18,11 +21,11 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: './test-results/report', open: 'never' }]],
   webServer: {
     command: `bun --bun vp preview --port ${port} --strictPort`,
-    url: `http://localhost:${port}`,
+    url: origin,
     reuseExistingServer: false
   },
   use: {
-    baseURL: `http://localhost:${port}`,
+    baseURL: origin,
     browserName: 'chromium',
     locale: 'en-US',
     timezoneId: 'UTC',
