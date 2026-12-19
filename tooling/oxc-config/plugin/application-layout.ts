@@ -157,7 +157,6 @@ const reservedEntries = new Set([
 function aliasTarget(source: string): string | null {
   const core = coreEntryAlias.exec(source)?.[1];
   const api = apiAlias.exec(source)?.[1];
-  const entry = entryAlias.exec(source);
 
   if (fixedAliases[source]) return fixedAliases[source];
 
@@ -165,11 +164,19 @@ function aliasTarget(source: string): string | null {
 
   if (api) return `api/${api}`;
 
+  return featureAliasTarget(source);
+}
+
+function featureAliasTarget(source: string): string | null {
+  const entry = entryAlias.exec(source);
+
   if (!entry || reservedEntries.has(entry[1]!)) return null;
 
-  return entry[2] === undefined || entry[2] === 'api'
-    ? `${entry[1]}/${entry[2] ?? 'index'}`
-    : `${entry[1]}/${entry[2]}/index`;
+  const [, feature, sub] = entry;
+
+  if (sub === undefined) return `${feature}/index`;
+
+  return sub === 'api' ? `${feature}/api` : `${feature}/${sub}/index`;
 }
 
 /** The module owning a server path: a feature, a core submodule, the API kernel or the root. */
@@ -185,9 +192,7 @@ export function serverModuleOf(path: string): string {
 export function databasePrimitive(filename: string, source: string): boolean {
   const target = serverImportTarget(filename, source);
 
-  return [
-    'core/database/index',
-    'core/database/bun/db',
-    'core/database/bun/index'
-  ].includes(target ?? '');
+  return ['core/database/index', 'core/database/bun/db', 'core/database/bun/index'].includes(
+    target ?? ''
+  );
 }

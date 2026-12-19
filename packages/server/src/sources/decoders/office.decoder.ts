@@ -37,7 +37,7 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
   const source = new SourceRead(signal);
 
   try {
-    const zip = await openZip(bytes);
+    const zip = openZip(bytes);
     const parts = new Map<string, string>();
     let count = 0,
       total = 0;
@@ -51,9 +51,9 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       if (++count > MAX_ENTRIES)
         throw featureErrors.invalidInput('Office archive has too many entries');
 
-      if (!/^(word\/document\.xml|ppt\/.*\.(xml|rels))$/.test(entry.fileName)) continue;
+      if (!/^(word\/document\.xml|ppt\/.*\.(xml|rels))$/.test(entry.filename)) continue;
 
-      if (parts.has(entry.fileName))
+      if (parts.has(entry.filename))
         throw featureErrors.invalidInput('Office archive has duplicate parts');
 
       total += entry.uncompressedSize;
@@ -61,7 +61,7 @@ async function xmlParts(bytes: Uint8Array, signal?: AbortSignal): Promise<Map<st
       if (total > MAX_EXPANDED)
         throw featureErrors.invalidInput('Office XML exceeds the size limit');
 
-      parts.set(entry.fileName, await readZipXml(zip, entry, MAX_EXPANDED, signal));
+      parts.set(entry.filename, await readZipXml(entry, MAX_EXPANDED, signal));
     }
 
     return parts;

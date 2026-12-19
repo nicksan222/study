@@ -5,7 +5,7 @@ import { StudyError } from '#api/errors';
 import { normalizeError } from '#core/errors';
 import type { Fetch } from '#core/http';
 
-import type { SpeechAsset, VoiceModelStatus } from '../voice-models.types.ts';
+import type { SpeechAsset, VoiceModelStatus, VoiceModels } from '../voice-models.types.ts';
 
 async function digest(file: Bun.BunFile): Promise<string> {
   const hash = new CryptoHasher('sha256');
@@ -35,7 +35,7 @@ function cleanupError(failure: unknown, cleanup: unknown): StudyError {
  * One model's files under `root/ready`. Nothing is downloaded until `install` is called; files
  * are staged in `root/installing` and become ready in one rename once every digest matches.
  */
-export class VoiceModels {
+export class FileVoiceModels implements VoiceModels {
   readonly totalBytes: number;
   private initialized?: Promise<void>;
   private ready = false;

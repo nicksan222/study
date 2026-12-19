@@ -43,15 +43,13 @@ function reserveXmlCells(xml: string, remaining: number) {
 
 /** Hand the workbook parser only streamed, size-checked parts in a fresh archive. */
 async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
-  const zip = await openZip(bytes);
+  const zip = openZip(bytes);
   const parts = new Map<string, Uint8Array>();
+  let count = 0;
   let total = 0;
   let cellsRemaining = maxCells;
   let largestPartCells = 0;
   const source = new SourceRead(signal);
-
-  if (zip.entryCount > maxArchiveEntries)
-    throw featureErrors.invalidInput('Excel archive has too many entries');
 
   for (;;) {
     source.proceed();
@@ -59,10 +57,13 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
 
     if (!entry) break;
 
-    if (entry.fileName !== '[Content_Types].xml' && !/^xl\/.*\.(xml|rels)$/i.test(entry.fileName))
+    if (++count > maxArchiveEntries)
+      throw featureErrors.invalidInput('Excel archive has too many entries');
+
+    if (entry.filename !== '[Content_Types].xml' && !/^xl\/.*\.(xml|rels)$/i.test(entry.filename))
       continue;
 
-    if (parts.has(entry.fileName))
+    if (parts.has(entry.filename))
       throw featureErrors.invalidInput('Excel archive has duplicate parts');
 
     total += entry.uncompressedSize;
@@ -70,7 +71,7 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
     if (total > maxExpandedBytes)
       throw featureErrors.invalidInput('Excel archive exceeds the expanded size limit');
 
-    const xml = await readZipXml(zip, entry, maxExpandedBytes, signal);
+    const xml = await readZipXml(entry, maxExpandedBytes, signal);
 
     const remaining = reserveXmlCells(xml, cellsRemaining);
 
@@ -81,7 +82,7 @@ async function workbookArchive(bytes: Uint8Array, signal?: AbortSignal) {
     // Keep cell contents and avoid materializing those ranges in the workbook parser.
     const data = xml.replace(/<(?:\w+:)?hyperlink\b[^<>]*>|<\/(?:\w+:)?hyperlink\s*>/g, '');
 
-    parts.set(entry.fileName, new TextEncoder().encode(data));
+    parts.set(entry.filename, new TextEncoder().encode(data));
   }
 
   if (!parts.has('[Content_Types].xml') || !parts.has('xl/workbook.xml'))

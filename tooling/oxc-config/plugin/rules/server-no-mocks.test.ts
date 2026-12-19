@@ -15,28 +15,28 @@ test('server tests reject mock module access and fabricated database contexts', 
   const diagnostics = await lintRule({ assert }, 'server-no-mocks', {
     'test/node-dynamic.ts': "const runner = import('node:test');\n",
     'test/dynamic.ts': "const mock = import('jest-mock');\n",
-    'test/cast.ts': `import type { DbTransaction as Context } from '../src/core/database/index.ts';
+    'test/cast.ts': `import type { DbTransaction as Context } from '../src/core/database/bun/index.ts';
 
 const fake = {} as unknown as Context;
 
 `,
     'test/db-alias.ts':
-      "import type { Db as Database } from '../src/core/database/index.ts';\nconst fake = {} as Database;\n",
+      "import type { Db as Database } from '../src/core/database/bun/db.ts';\nconst fake = {} as Database;\n",
     'test/namespace-cast.ts':
-      "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.DbTransaction;\n",
+      "import type * as database from '../src/core/database/bun/index.ts';\nconst fake = {} as database.DbTransaction;\n",
     'test/core-alias.ts':
       "import type { Transaction } from '#core/database';\nconst fake = {} as Transaction;\n",
     'test/core-namespace.ts':
-      "import type * as database from '#core/database';\nconst fake = {} as database.DbTransaction;\n",
+      "import type * as database from '#core/database/bun';\nconst fake = {} as database.DbTransaction;\n",
     'test/db-namespace.ts':
-      "import type * as database from '../src/core/database/index.ts';\nconst fake = {} as database.Db;\n",
+      "import type * as database from '../src/core/database/bun/index.ts';\nconst fake = {} as database.Db;\n",
     'test/relative.ts': `import type { DatabaseService as Database } from '../src/core/database/database.service.ts';
 
 const fake = {} as Database;
 
 `,
     'test/other-type.ts': "import type { App } from './unrelated.ts';\nconst value = {} as App;\n",
-    'test/shadow.ts': `import type { Db } from '../src/core/database/index.ts';
+    'test/shadow.ts': `import type { Db } from '../src/core/database/bun/index.ts';
 
 function example() { type Db = { name: string };
  return {} as Db;

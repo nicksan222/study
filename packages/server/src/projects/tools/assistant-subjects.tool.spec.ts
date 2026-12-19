@@ -13,7 +13,9 @@ import { ProjectsService } from '../projects.service.ts';
 async function openProjectsTools() {
   const module = await overrideModels(
     Test.createTestingModule({
-      imports: [AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false }, BunModule)]
+      imports: [
+        AppModule.forRoot({ databasePath: ':memory:', modelUpdateNotices: false }, BunModule)
+      ]
     }),
     { smart: new FakeModel() }
   ).compile();

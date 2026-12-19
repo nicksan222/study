@@ -16,7 +16,9 @@ export function sha256(): Sha256 {
   const state = hash.create();
 
   function digest(): Uint8Array<ArrayBuffer>;
+
   function digest(encoding: Encoding): string;
+
   function digest(encoding?: Encoding): Uint8Array<ArrayBuffer> | string {
     const bytes = new Uint8Array(state.digest());
 

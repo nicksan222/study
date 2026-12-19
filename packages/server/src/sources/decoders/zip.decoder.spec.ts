@@ -1,3 +1,4 @@
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, test } from 'vite-plus/test';
 
@@ -5,11 +6,13 @@ import { nextZipEntry, openZip, readZipXml } from './zip.decoder.ts';
 
 const xml = '<part>café</part>';
 
-/** Rewrites the size the central directory declares for the only entry. */
+/** Rewrites the size both headers declare for the only entry. */
 function declaringSize(archive: Uint8Array, size: number): Uint8Array {
   const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
 
-  for (let offset = 0; ; offset++) {
+  view.setUint32(22, size, true);
+
+  for (let offset = 4; ; offset++) {
     if (view.getUint32(offset, true) !== 0x02014b50) continue;
 
     view.setUint32(offset + 24, size, true);
@@ -36,67 +39,78 @@ describe('Office archive reader', () => {
     const padded = new Uint8Array(data.length + 2);
 
     padded.set(data, 1);
-    const zip = await openZip(padded.subarray(1, -1));
+    const zip = openZip(padded.subarray(1, -1));
 
     const entry = await nextZipEntry(zip);
 
-    expect(entry?.fileName).toBe('part.xml');
-    await expect(readZipXml(zip, entry!, strToU8(xml).length)).resolves.toBe(xml);
+    expect(entry?.filename).toBe('part.xml');
+    await expect(readZipXml(entry!, strToU8(xml).length)).resolves.toBe(xml);
     await expect(nextZipEntry(zip)).resolves.toBeNull();
   });
 
   test('rejects XML over the entry budget or when the caller has cancelled', async () => {
-    const zip = await openZip(zipSync({ 'part.xml': strToU8(xml) }));
+    const zip = openZip(zipSync({ 'part.xml': strToU8(xml) }));
 
     const entry = await nextZipEntry(zip);
 
-    await expect(readZipXml(zip, entry!, 4)).rejects.toMatchObject({ kind: 'invalid_input' });
-    await expect(readZipXml(zip, entry!, 128, AbortSignal.abort())).rejects.toMatchObject({
+    await expect(readZipXml(entry!, 4)).rejects.toMatchObject({ kind: 'invalid_input' });
+    await expect(readZipXml(entry!, 128, AbortSignal.abort())).rejects.toMatchObject({
       kind: 'cancelled'
     });
   });
 
   test('reads a stored entry', async () => {
-    const zip = await openZip(zipSync({ 'part.xml': [strToU8(xml), { level: 0 }] }));
+    const zip = openZip(zipSync({ 'part.xml': [strToU8(xml), { level: 0 }] }));
     const entry = await nextZipEntry(zip);
 
     expect(entry?.compressionMethod).toBe(0);
-    await expect(readZipXml(zip, entry!, 128)).resolves.toBe(xml);
+    await expect(readZipXml(entry!, 128)).resolves.toBe(xml);
   });
 
   test.each([
     ['more', 4],
     ['less', 4096]
   ])('rejects an entry that inflates to %s than its declared size', async (_name, declared) => {
-    const zip = await openZip(
-      declaringSize(zipSync({ 'part.xml': strToU8(xml.repeat(8)) }), declared)
-    );
+    const zip = openZip(declaringSize(zipSync({ 'part.xml': strToU8(xml.repeat(8)) }), declared));
     const entry = await nextZipEntry(zip);
 
-    await expect(readZipXml(zip, entry!, 1024 * 1024)).rejects.toMatchObject({
+    await expect(readZipXml(entry!, 1024 * 1024)).rejects.toMatchObject({
       kind: 'invalid_input'
     });
   });
 
   test('rejects bytes that are not an archive and entry names that leave it', async () => {
-    await expect(openZip(strToU8(xml))).rejects.toMatchObject({ kind: 'invalid_input' });
+    for (const bytes of [
+      strToU8(xml),
+      ...['../part.xml', '/part.xml', 'C:/part.xml', 'word\\part.xml'].map((name) =>
+        zipSync({ [name]: strToU8(xml) })
+      )
+    ])
+      await expect(nextZipEntry(openZip(bytes))).rejects.toMatchObject({ kind: 'invalid_input' });
+  });
 
-    const zip = await openZip(zipSync({ '../part.xml': strToU8(xml) }));
+  test('rejects an encrypted entry', async () => {
+    const writer = new ZipWriter(new Uint8ArrayWriter(), { password: 'secret' });
 
-    await expect(nextZipEntry(zip)).rejects.toMatchObject({ kind: 'invalid_input' });
+    await writer.add('part.xml', new Uint8ArrayReader(strToU8(xml)));
+
+    const entry = await nextZipEntry(openZip(await writer.close()));
+
+    expect(entry?.encrypted).toBe(true);
+    await expect(readZipXml(entry!, 128)).rejects.toMatchObject({ kind: 'invalid_input' });
   });
 
   test('stops inflating a large entry once the caller cancels', async () => {
     const text = incompressibleText(3 * 1024 * 1024);
-    const zip = await openZip(zipSync({ 'part.xml': text }));
+    const zip = openZip(zipSync({ 'part.xml': text }));
     const entry = await nextZipEntry(zip);
     const controller = new AbortController();
 
-    await expect(readZipXml(zip, entry!, text.length)).resolves.toHaveLength(text.length);
+    await expect(readZipXml(entry!, text.length)).resolves.toHaveLength(text.length);
 
     setTimeout(() => controller.abort(), 0);
 
-    await expect(readZipXml(zip, entry!, text.length, controller.signal)).rejects.toMatchObject({
+    await expect(readZipXml(entry!, text.length, controller.signal)).rejects.toMatchObject({
       kind: 'cancelled'
     });
   });

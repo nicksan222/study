@@ -2,6 +2,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
+import { isEqual } from 'es-toolkit';
 import type { z } from 'zod';
 
 import type { ErrorKind } from '#api/errors';
@@ -9,7 +10,6 @@ import { Clock } from '#core/clock';
 import { sha256 } from '#core/crypto';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
-import { deepEquals } from '#core/values';
 import { stringify } from '#core/workflows';
 import * as s from '#schema';
 
@@ -53,7 +53,7 @@ export class MaterialGenerationRequestsRepository {
         quizConfig: input.quizConfig
       });
 
-      if (!deepEquals(canonical(existing), canonical(request)))
+      if (!isEqual(canonical(existing), canonical(request)))
         throw featureErrors.invalidInput('Generation request key has different intent');
 
       return { request: { id: existing.id, ...request }, created: false };

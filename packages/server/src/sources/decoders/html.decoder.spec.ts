@@ -219,3 +219,23 @@ test('HTML structural and unknown wrappers retain nested flow without splitting 
     ]);
   }
 });
+
+test.each([
+  ['windows-1252 without a declaration', '<p>caf\xe9</p>', 'café'],
+  ['a charset attribute', '<meta charset=utf-8><p>caf\xc3\xa9</p>', 'café'],
+  [
+    'a content type pragma',
+    '<meta http-equiv="Content-Type" content="text/html; charset=windows-1251"><p>\xcf\xf0</p>',
+    'Пр'
+  ],
+  ['an XML declaration', '<?xml version="1.0" encoding="shift_jis"?><p>\x82\xa0</p>', 'あ'],
+  ['a byte order mark over a declaration', '\xef\xbb\xbf<meta charset=koi8-r><p>\xc3\xa9</p>', 'é'],
+  ['a UTF-16 byte order mark', '\xff\xfe<\0p\0>\0\xe9\0<\0/\0p\0>\0', 'é'],
+  ['an encoding that cannot be decoded', '<meta charset=iso-2022-kr><p>caf\xe9</p>', 'café']
+])('HTML reads %s', (_name, latin1, text) => {
+  const document = decodeHtml({
+    bytes: Uint8Array.from(latin1, (character) => character.charCodeAt(0))
+  });
+
+  expect(document.blocks.map((block) => block.text)).toStrictEqual([text]);
+});

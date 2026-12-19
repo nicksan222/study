@@ -123,6 +123,9 @@ export default defineRule({
       return restricted && !persistenceOwner ? persistenceMessage : undefined;
     }
 
+    const localEdge = (target: string) =>
+      relativeEdge(path!, target) ?? hostEdge(path!, target) ?? roleEdge(path!, target);
+
     function edge(node: any, source: string, typeOnly: boolean): string | undefined {
       // Tables have one public home, so `#schema` needs no further alias checks.
       if (persistence.test(source) || source === '#schema')
@@ -132,10 +135,7 @@ export default defineRule({
 
       const target = serverImportTarget(context.filename, source);
 
-      if (source.startsWith('.'))
-        return target === null
-          ? undefined
-          : (relativeEdge(path!, target) ?? hostEdge(path!, target) ?? roleEdge(path!, target));
+      if (source.startsWith('.')) return target === null ? undefined : localEdge(target);
 
       if (!spec && importsModuleClass(path!, node))
         return 'Nest modules are imported by other modules.';

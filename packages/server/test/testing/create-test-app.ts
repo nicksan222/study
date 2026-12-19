@@ -10,7 +10,7 @@ import type { StudyOptions } from '#core/config';
 import { DatabaseService } from '#core/database';
 import { HttpFetch } from '#core/http';
 import type { Fetch } from '#core/http';
-import { denoisePcm, VoiceModels } from '#core/speech/bun';
+import { denoisePcm, FileVoiceModels } from '#core/speech/bun';
 
 // Plain Bun scripts load this entry without server decorators, so avoid the AI barrel.
 import { AI_CREDENTIALS } from '../../src/core/ai/ai.tokens.ts';
@@ -29,7 +29,7 @@ export { TestClock } from './test-clock.ts';
 
 /** Downloads and verifies `assets` into `root/ready`, as an explicit install would. */
 export function prepareSpeechFixture(root: string, assets: readonly SpeechAsset[]): Promise<void> {
-  return new VoiceModels(root, assets).install(new AbortController().signal);
+  return new FileVoiceModels(root, assets).install(new AbortController().signal);
 }
 
 export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath'>> {

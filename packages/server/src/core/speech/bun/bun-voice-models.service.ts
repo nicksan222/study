@@ -7,7 +7,7 @@ import { HttpFetch } from '#core/http';
 
 import { VoiceModelsService } from '../voice-models.service.ts';
 import type { SpeechAsset } from '../voice-models.types.ts';
-import { VoiceModels } from './voice-models.ts';
+import { FileVoiceModels } from './voice-models.ts';
 
 /**
  * Speech model files live beside the database in `<database>.voice`; an in-memory database has
@@ -16,7 +16,7 @@ import { VoiceModels } from './voice-models.ts';
 @Injectable()
 export class BunVoiceModelsService extends VoiceModelsService {
   readonly directory: string | undefined;
-  private readonly models = new Map<string, VoiceModels>();
+  private readonly models = new Map<string, FileVoiceModels>();
 
   constructor(
     @Inject(STUDY_OPTIONS) options: StudyOptions,
@@ -28,7 +28,7 @@ export class BunVoiceModelsService extends VoiceModelsService {
   }
 
   /** The installer for the model kept at `path` inside the voice directory. */
-  model(path: string, assets: readonly SpeechAsset[]): VoiceModels {
+  model(path: string, assets: readonly SpeechAsset[]): FileVoiceModels {
     if (!this.directory)
       throw new StudyError(
         'unsupported',
@@ -38,7 +38,8 @@ export class BunVoiceModelsService extends VoiceModelsService {
     const root = path ? `${this.directory}/${path}` : this.directory;
     let models = this.models.get(root);
 
-    if (!models) this.models.set(root, (models = new VoiceModels(root, assets, this.http.fetch)));
+    if (!models)
+      this.models.set(root, (models = new FileVoiceModels(root, assets, this.http.fetch)));
 
     return models;
   }

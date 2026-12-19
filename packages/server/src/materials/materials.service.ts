@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
-/** @file Owns generated study material: library, export, generation, written exams. */
 import { hasTextualContent, validBlockTextRange } from '@study/server/api';
+/** @file Owns generated study material: library, export, generation, written exams. */
+import { isEqual } from 'es-toolkit';
 
 import { StudyError } from '#api/errors';
 import type { ErrorKind } from '#api/errors';
@@ -12,7 +13,6 @@ import { BackupParticipant } from '#core/backups';
 import { DatabaseService, filterAsync } from '#core/database';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
-import { deepEquals } from '#core/values';
 import { WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
 import type { AgentRunOwner } from '#core/workflows';
 import { NotesService } from '#notes';
@@ -316,7 +316,7 @@ export class MaterialsService implements NoteMaterialLinks {
     const { document } = await this.readContentInput(tx, citation.input, undefined, allowArchived);
     const block = document.blocks.find(
       (candidate) =>
-        deepEquals(candidate.anchor, citation.anchor, true) &&
+        isEqual(candidate.anchor, citation.anchor) &&
         (citation.target === undefined || candidate.id === citation.target.blockId) &&
         candidate.text.includes(citation.quote)
     );

@@ -19,10 +19,10 @@ import {
   lt,
   notExists
 } from 'drizzle-orm';
+import { isEqual } from 'es-toolkit';
 import type { z } from 'zod';
 
 import type { ContentSnapshotId, PageId, PageVersionId } from '#api/ids';
-import { deepEquals } from '#core/values';
 import * as s from '#schema';
 
 import type { CountPagesInput, ListPagesInput, ListVersionsInput } from '../dto/list-pages.dto.ts';
@@ -47,7 +47,7 @@ function storedBlock(row: typeof s.blocks.$inferSelect): Block {
 }
 
 function sameInput(left: ExactPageInput, right: ExactPageInput) {
-  return deepEquals(left, right);
+  return isEqual(left, right);
 }
 
 // Reads
@@ -440,7 +440,7 @@ export function pageEvidence(ctx: StoreContext) {
       if (
         !body ||
         !block ||
-        !deepEquals(block.anchor, citation.anchor) ||
+        !isEqual(block.anchor, citation.anchor) ||
         !validRange(body, citation.target, citation.quote)
       )
         invalid('Citation target must match its exact input and quote');
