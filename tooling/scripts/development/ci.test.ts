@@ -14,7 +14,7 @@ type Workflow = {
       strategy?: {
         'fail-fast': boolean;
         'max-parallel'?: number;
-        matrix: { shard?: number[]; include?: { target: string }[] };
+        matrix: { shard?: number[]; include?: { target?: string; shards?: number }[] };
       };
       uses?: string;
       steps?: {
@@ -123,9 +123,13 @@ test.for([
   {
     lane: 'browser',
     command:
-      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/3 --trace retain-on-failure',
+      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --trace retain-on-failure',
     artifact: 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}',
-    matrix: { app: ['desktop'], shard: [1, 2, 3] },
+    matrix: {
+      app: ['desktop'],
+      shard: [1, 2, 3],
+      include: [{ shards: 3 }, { app: 'web', shard: 1, shards: 1 }]
+    },
     // Browser traces are large; passing runs upload none.
     upload: '${{ failure() }}'
   },

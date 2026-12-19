@@ -10,6 +10,8 @@ const libraryExportFacets: Readonly<Record<string, readonly string[]>> = {
 const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
   server: [
     'api',
+    // The Web Worker entry of an app that runs the server in the browser.
+    'port',
     'testing',
     'testing/ai-mock',
     'testing/control',

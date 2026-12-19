@@ -1,0 +1,16 @@
+{
+  "name": "@study/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun --bun vp build",
+    "preview": "bun --bun vp preview",
+    "e2e": "bun --bun playwright test"
+  },
+  "dependencies": {
+    "@study/client": "*",
+    "@study/localization": "*",
+    "@study/server": "*"
+  }
+}

@@ -53,7 +53,8 @@ export function serverSource(filename: string): string | null {
  * server file is portable.
  */
 const hostFiles: Readonly<Record<string, readonly string[]>> = {
-  bun: ['main', 'bootstrap', 'bun.module']
+  bun: ['main', 'bootstrap', 'bun.module'],
+  web: ['port', 'web.module']
 };
 
 const hosts = Object.keys(hostFiles).join('|');

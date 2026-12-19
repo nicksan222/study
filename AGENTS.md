@@ -15,6 +15,7 @@ through Drizzle.
    `study/server-dependencies` enforces this. Server code is portable between Bun and a
    browser worker: only `bun/` directories, `main.ts`, `bootstrap.ts` and `bun.module.ts`
    use Bun or Node APIs, and only they and tests import `#bun` or a `#<module>/bun` entry.
+   `web/` directories, `port.ts` and `web.module.ts` are the browser host in the same way.
    Portable code declares a host port; `study/server-portable` enforces this.
 2. **One canonical shape per concept.** Extracted content is a `Document` of anchored
    blocks. Zod schemas, branded IDs and `StudyError` with `ErrorKind` live in
@@ -92,6 +93,7 @@ choices in those two files.
 | `study-desktop`       | `apps/desktop/src-tauri`  | Native Tauri host and private server process transport          |
 | `@study/client`       | `packages/client`         | Shared React frontend for browser and desktop                   |
 | `@study/desktop`      | `apps/desktop`            | Tauri CLI workspace hosting the shared client build             |
+| `@study/web`          | `apps/web`                | Browser build that runs the server in a Web Worker              |
 | `study-landing`       | `apps/landing`            | Astro website, English and Italian, built with Bun              |
 
 Rust owns the desktop shell and its private server process. Each server feature lives at
@@ -101,6 +103,8 @@ any agents, tools, decoders or workflows, and its `index.ts` and `api.ts` entrie
 infrastructure lives under `core`, one `index.ts` entry per submodule. A module's Bun
 implementations of its host ports live in its `bun/` directory, registered by a global
 `Bun<Module>Module` exported from `bun/index.ts` and aggregated by `src/bun.module.ts`.
+Browser implementations mirror that in `web/` directories, aggregated by `src/web.module.ts`;
+`src/port.ts` starts the server on them for a Web Worker.
 From `packages/server`, use `bun --bun nest generate resource <feature>` to generate and
 register a feature with its entry and package import. The local schematics live in `tooling/nest-schematics`.
 

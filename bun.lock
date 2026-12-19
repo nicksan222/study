@@ -38,6 +38,15 @@
         "@tauri-apps/api": "2.13.0",
       },
     },
+    "apps/web": {
+      "name": "@study/web",
+      "version": "0.1.0",
+      "dependencies": {
+        "@study/client": "*",
+        "@study/localization": "*",
+        "@study/server": "*",
+      },
+    },
     "packages/client": {
       "name": "@study/client",
       "version": "0.1.0",
@@ -70,6 +79,7 @@
         "@testing-library/react": "16.3.3",
         "@testing-library/user-event": "14.6.14",
         "playwright": "1.65.0",
+        "unenv": "2.0.0-rc.25",
         "vite-plugin-static-copy": "4.1.1",
         "webdriverio": "9.33.1",
         "zod": "4.6.7",
@@ -115,6 +125,7 @@
         "@orpc/openapi": "1.17.3",
         "@orpc/server": "1.17.3",
         "@orpc/zod": "1.17.3",
+        "@sqlite.org/sqlite-wasm": "3.55.0-build1",
         "@study/env": "*",
         "@study/localization": "*",
         "@study/theme": "*",
@@ -640,6 +651,8 @@
 
     "@sindresorhus/is": ["@sindresorhus/is@4.6.0", "", {}, "sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw=="],
 
+    "@sqlite.org/sqlite-wasm": ["@sqlite.org/sqlite-wasm@3.55.0-build1", "", {}, "sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA=="],
+
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
     "@study/client": ["@study/client@workspace:packages/client"],
@@ -659,6 +672,8 @@
     "@study/tooling": ["@study/tooling@workspace:tooling"],
 
     "@study/ui": ["@study/ui@workspace:packages/ui"],
+
+    "@study/web": ["@study/web@workspace:apps/web"],
 
     "@stylistic/eslint-plugin": ["@stylistic/eslint-plugin@5.10.0", "", { "dependencies": { "@eslint-community/eslint-utils": "^4.9.1", "@typescript-eslint/types": "^8.56.0", "eslint-visitor-keys": "^4.2.1", "espree": "^10.4.0", "estraverse": "^5.3.0", "picomatch": "^4.0.3" }, "peerDependencies": { "eslint": "^9.0.0 || ^10.0.0" } }, "sha512-nPK52ZHvot8Ju/0A4ucSX1dcPV2/1clx0kLcH5wDmrE4naKso7TUC/voUyU1O9OTKTrR6MYip6LP0ogEMQ9jPQ=="],
 
@@ -2085,6 +2100,8 @@
     "undici": ["undici@8.14.0", "", {}, "sha512-MqM6wqORYo0jb1WFUwFKZTFWFz6VeBMPj9op5Hq+RvlrQjISQCyLEfx5+/iqOLWC/LL1HliJ5t0NP1BgYpXeVQ=="],
 
     "undici-types": ["undici-types@6.21.0", "", {}, "sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ=="],
+
+    "unenv": ["unenv@2.0.0-rc.25", "", { "dependencies": { "pathe": "^2.0.3" } }, "sha512-oXXwuT7VhhvYRQdoy9H0f3Qqgo6kTo0Zbh/OzUxFkeSoZ6LtovJjV9Ocd3SnmKmRLndIS8yPFxo1cJbaexhRVA=="],
 
     "unicode-emoji-modifier-base": ["unicode-emoji-modifier-base@1.0.0", "", {}, "sha512-yLSH4py7oFH3oG/9K+XWrz1pSi3dfUrWEnInbxMfArOfc1+33BlGPQtLsOYwvdMy11AwUBetYuaRxSPqgkq+8g=="],
 

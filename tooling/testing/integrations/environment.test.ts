@@ -53,6 +53,7 @@ test('build contexts preserve sources below a dist parent and omit secrets and d
     'packages/client/package.json',
     'packages/client/src/main.tsx',
     'apps/desktop/package.json',
+    'apps/web/package.json',
     'tooling/package.json',
     'packages/localization/package.json',
     adapter,

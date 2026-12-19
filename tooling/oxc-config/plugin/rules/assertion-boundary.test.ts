@@ -61,6 +61,8 @@ test('allows the public test policy only in canonical runner configuration files
       'vite.config.ts': "import { testPolicy } from '@study/server/testing/support';",
       'packages/client/playwright.config.ts':
         "import { testPolicy } from '@study/server/testing/support';",
+      'apps/web/playwright.config.ts':
+        "import { testPolicy } from '@study/server/testing/support';",
       'packages/server/src/core/config/config.service.ts':
         "import { testPolicy } from '@study/server/testing/support';"
     },

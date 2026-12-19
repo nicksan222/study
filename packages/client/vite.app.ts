@@ -5,6 +5,7 @@
  * │ Responsibilities:                                                                        │
  * │ - Owns the client's plugins, assets and dev server.                                      │
  * │ - Resolves `study:backend` to the app's `backend.ts` and builds into the app's `dist`.   │
+ * │ - Bundles the server for an app that runs it in a Web Worker.                            │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -13,6 +14,7 @@ import { studyRpcProxy } from '@study/tooling/development/rpc-proxy';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
+import { defineEnv } from 'unenv';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig, mergeConfig, normalizePath } from 'vite-plus';
 import type { UserConfig } from 'vite-plus';
@@ -93,4 +95,24 @@ export function studyApp(configUrl: string, options: UserConfig = {}): UserConfi
   });
 
   return mergeConfig(preset, options);
+}
+
+/**
+ * Options for an app whose `backend.ts` runs the server in a Web Worker. The worker is built
+ * from the server's sources, which use Nest's decorators. Nest and the packages around it
+ * import Node's built-in modules and globals, which `unenv` provides in a browser.
+ */
+export function serverWorker(): UserConfig {
+  const { env } = defineEnv({ nodeCompat: true, resolve: true });
+
+  return {
+    resolve: { alias: env.alias },
+    oxc: { decorator: { legacy: true, emitDecoratorMetadata: true } },
+    worker: {
+      format: 'es',
+      rolldownOptions: {
+        transform: { inject: env.inject as Record<string, string | [string, string]> }
+      }
+    }
+  };
 }

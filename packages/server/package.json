@@ -5,6 +5,7 @@
   "imports": {
     "#app": "./src/app.module.ts",
     "#bun": "./src/bun.module.ts",
+    "#web": "./src/web.module.ts",
     "#api/*": "./src/api/*.ts",
     "#core": "./src/core/core.module.ts",
     "#core/*": "./src/core/*/index.ts",
@@ -39,6 +40,7 @@
   },
   "exports": {
     "./api": "./src/api/index.ts",
+    "./port": "./src/port.ts",
     "./testing": "./test/testing/create-test-app.ts",
     "./testing/control": "./test/testing/control/index.ts",
     "./testing/seed": "./test/testing/seed.ts",
@@ -76,6 +78,7 @@
     "@orpc/openapi": "1.17.3",
     "@orpc/server": "1.17.3",
     "@orpc/zod": "1.17.3",
+    "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "@study/env": "*",
     "@study/localization": "*",
     "@study/theme": "*",

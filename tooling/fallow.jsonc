@@ -160,6 +160,7 @@
           "tooling/**",
           "**/*.config.*",
           "apps/desktop/**",
+          "apps/web/**",
           "packages/client/tsr.config.json",
           "packages/client/*.ts",
           "apps/landing/*.ts",
