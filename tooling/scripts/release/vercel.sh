@@ -2,8 +2,8 @@
 # Builds the website with the web app under /app/ for Vercel, whose GitHub app deploys every
 # pull request as a preview and links it in a comment. vercel.json runs `install`, then `build`.
 #
-# Vercel's build image ships its own Bun release, so this installs the one the root
-# package.json pins and puts it first on PATH for both steps and the scripts they run.
+# Vercel's build image ships its own Bun release and no npm, so this uses that Bun to install the
+# one the root package.json pins and puts it first on PATH for both steps and their scripts.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -15,7 +15,9 @@ export PATH="$pinned/node_modules/.bin:$PATH"
 
 case "${1:-}" in
   install)
-    npm install --prefix "$pinned" --no-save --no-package-lock "bun@$version"
+    mkdir -p "$pinned"
+    echo '{}' >"$pinned/package.json"
+    (cd "$pinned" && bun add --no-save "bun@$version")
     bun --version
     bun install --frozen-lockfile
     ;;
