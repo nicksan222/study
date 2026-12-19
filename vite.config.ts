@@ -113,6 +113,7 @@ export default defineConfig({
           environment: 'node',
           include: [
             'tooling/**/*.test.ts',
+            'apps/web/*.spec.ts',
             'packages/client/test/e2e/harness/**/*.test.ts',
             'apps/desktop/src-tauri/tests/**/*.test.mjs'
           ],

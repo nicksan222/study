@@ -291,8 +291,12 @@
       "name": "study-apps",
       "enablers": ["vite-plus"],
       // Each app's vite.config.ts aliases `study:backend` to its backend.ts default export.
-      "entryPoints": ["apps/*/backend.ts"],
-      "usedExports": [{ "pattern": "apps/*/backend.ts", "exports": ["default"] }]
+      // The web app's vite.config.ts loads its Vercel plugin, which adds insights.ts to the page.
+      "entryPoints": ["apps/*/backend.ts", "apps/web/vercel.ts", "apps/web/insights.ts"],
+      "usedExports": [
+        { "pattern": "apps/*/backend.ts", "exports": ["default"] },
+        { "pattern": "apps/web/vercel.ts", "exports": ["vercelInsights"] }
+      ]
     },
     {
       "name": "study-nest-schematics",
