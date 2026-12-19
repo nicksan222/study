@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "bash tooling/scripts/release/vercel.sh install",
+  "buildCommand": "bash tooling/scripts/release/vercel.sh build",
+  "outputDirectory": "apps/landing/dist",
+  "rewrites": [{ "source": "/app/:path*", "destination": "/app/index.html" }]
+}
