@@ -72,9 +72,11 @@ const en = {
 
 type Shape<T> = T extends string
   ? string
-  : T extends readonly (infer Item)[]
-    ? readonly Shape<Item>[]
-    : { [K in keyof T]: Shape<T[K]> };
+  : T extends number
+    ? number
+    : T extends readonly (infer Item)[]
+      ? readonly Shape<Item>[]
+      : { [K in keyof T]: Shape<T[K]> };
 
 const it: Shape<typeof en> = {
   otherLang: 'English',

@@ -1,0 +1,27 @@
+---
+import Marked from '../Marked.astro';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const s = t(Astro.props.lang).home.steps;
+---
+
+<section class="band" aria-labelledby="steps-title">
+  <div class="section frame">
+    <div class="section-head">
+      <p class="eyebrow mono">02 / {s.eyebrow}</p>
+      <h2 id="steps-title"><Marked parts={s.title} /></h2>
+    </div>
+    <ol class="steps snap" data-reveal>
+      {s.items.map((step, index) => (
+        <li class="step">
+          <span class="step-number mono" aria-hidden="true">{index + 1}</span>
+          <h3>{step.title}</h3>
+          <p>{step.body}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>

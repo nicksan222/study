@@ -1,10 +1,11 @@
 ---
-// Static product overview, ownership details and direct platform downloads.
+// Product overview with working samples, how Study treats your data, and direct platform downloads.
 import Base from '../layouts/Base.astro';
 import SiteNav from './SiteNav.astro';
 import Hero from './landing/Hero.astro';
-import Yours from './landing/Yours.astro';
-import Capabilities from './landing/Capabilities.astro';
+import Features from './landing/Features.astro';
+import Steps from './landing/Steps.astro';
+import Principles from './landing/Principles.astro';
 import Download from './landing/Download.astro';
 import { t } from '../i18n/strings';
 import type { Lang } from '../i18n/strings';
@@ -24,8 +25,13 @@ const s = t(lang);
 <SiteNav lang={lang} />
   <main id="main" class="landing" tabindex="-1">
     <Hero lang={lang} />
-    <Capabilities lang={lang} />
-    <Yours lang={lang} />
+    <Features lang={lang} />
+    <Steps lang={lang} />
+    <Principles lang={lang} />
     <Download lang={lang} />
   </main>
 </Base>
+
+<script>
+  import '../scripts/landing.ts';
+</script>

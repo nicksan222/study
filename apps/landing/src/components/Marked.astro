@@ -1,0 +1,10 @@
+---
+// A heading split in three, the middle part underlined with the "found" highlight as it scrolls in.
+interface Props {
+  parts: readonly string[];
+}
+
+const [before, marked, after] = Astro.props.parts;
+---
+
+{before}<span class="mark-line" data-seen>{marked}</span>{after}

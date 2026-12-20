@@ -1,0 +1,29 @@
+---
+import Marked from '../Marked.astro';
+import { repo, t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const c = t(Astro.props.lang).home;
+
+const p = c.principles;
+---
+
+<section class="band band-raised" id="yours" aria-labelledby="principles-title">
+  <div class="section frame principles">
+    <div class="section-head">
+      <p class="eyebrow mono">03 / {p.eyebrow}</p>
+      <h2 id="principles-title"><Marked parts={p.title} /></h2>
+      <p class="section-lead">{p.lead}</p>
+    </div>
+    <dl class="principle-list" data-reveal>
+      {p.items.map((item, index) => (
+        <div>
+          <dt><span class="mono" aria-hidden="true">{'abcde'[index]}</span>{item.title}</dt>
+          <dd>{item.body}{index === p.items.length - 1 && <>{' '}<a href={repo}>{c.source}</a></>}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+</section>

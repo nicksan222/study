@@ -1,6 +1,6 @@
 ---
 // Every page's frame: the head and the footer. Pages own their navigation and keep the
-// app palette. `path` is the page's address without its language, for the switch.
+// app's dark palette. `path` is the page's address without its language, for the switch.
 import '@study/ui/theme.css';
 import '@fontsource-variable/inter';
 import '../styles/global.css';
@@ -36,7 +36,7 @@ const countsVisits = import.meta.env.BASE_URL === '/';
 ---
 
 <!doctype html>
-<html lang={lang} data-immersive="true">
+<html lang={lang} class="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -50,7 +50,7 @@ const countsVisits = import.meta.env.BASE_URL === '/';
     <link rel="icon" href={href('en', 'favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={href('en', 'apple-touch-icon.png')} />
     <!-- The page's --canvas (global.css), which a meta tag cannot read. -->
-    <meta name="theme-color" content="#f0eee6" />
+    <meta name="theme-color" content="#191817" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -68,7 +68,7 @@ const countsVisits = import.meta.env.BASE_URL === '/';
   <body>
     <a class="skip button button-quiet" href="#main">{s.skip}</a>
     <slot />
-    <footer class="footer footer-immersive footer-home">
+    <footer class="footer footer-immersive">
       <div class="frame footer-inner">
         <a class="wordmark" href={href(lang)}>
           <Logo size={24} />
@@ -161,18 +161,14 @@ const countsVisits = import.meta.env.BASE_URL === '/';
     white-space: nowrap;
   }
   .footer-immersive {
+    border-top: 1px solid var(--border);
     background: transparent;
-    margin-top: 64px;
-    font-family: 'Study Display', var(--font);
   }
   .footer-immersive .footer-inner {
-    border-top: 1px solid var(--border);
     padding-block: 24px;
   }
-  .footer-home .footer-inner {
-    width: calc(100% - 80px);
-    max-width: 1292px;
-    padding-inline: 0;
+  .footer .wordmark {
+    justify-self: start;
   }
   @media (max-width: 1040px) {
     .footer-inner {
@@ -187,11 +183,6 @@ const countsVisits = import.meta.env.BASE_URL === '/';
       grid-column: 2;
       grid-row: 1;
       justify-self: end;
-    }
-  }
-  @media (max-width: 640px) {
-    .footer-home .footer-inner {
-      width: calc(100% - 44px);
     }
   }
 </style>
