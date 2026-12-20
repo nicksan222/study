@@ -60,3 +60,20 @@ test('lets nested custom menus and handlers take precedence over the fallback', 
   fireEvent.contextMenu(screen.getByRole('button', { name: 'Handled target' }));
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
 });
+
+test('leaves text fields and none regions without the workspace menu', async ({
+  renderInRouter,
+  expect
+}) => {
+  renderInRouter(
+    <DefaultContextMenu>
+      <input aria-label="Field" />
+      <div data-context-menu="none">Quiet area</div>
+    </DefaultContextMenu>
+  );
+
+  const field = await screen.findByRole('textbox', { name: 'Field' });
+  expect(fireEvent.contextMenu(field)).toBe(true);
+  expect(fireEvent.contextMenu(screen.getByText('Quiet area'))).toBe(false);
+  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+});

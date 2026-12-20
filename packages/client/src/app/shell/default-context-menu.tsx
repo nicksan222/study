@@ -18,6 +18,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useContext } from 'react';
 
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
@@ -52,9 +53,7 @@ export function DefaultContextMenu({
       <ContextMenuTrigger
         fill
         tabIndex={-1}
-        onContextMenu={(event) => {
-          if (event.defaultPrevented) event.preventBaseUIHandler();
-        }}
+        onContextMenu={deferContextMenu}
       >
         {children}
       </ContextMenuTrigger>
