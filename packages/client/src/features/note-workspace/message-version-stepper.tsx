@@ -58,10 +58,15 @@ export function MessageVersionStepper({
   );
 }
 
-function versionState(message: ChatMessage, versionId: VersionId) {
-  const versions = message.versions
+/** The versions a learner can step through: complete ones plus the selected one, oldest first. */
+export function selectableVersions(message: ChatMessage, versionId: VersionId) {
+  return message.versions
     .filter((version) => version.status === 'complete' || version.id === versionId)
     .toSorted((a, b) => (a.number < b.number ? -1 : a.number > b.number ? 1 : 0));
+}
+
+function versionState(message: ChatMessage, versionId: VersionId) {
+  const versions = selectableVersions(message, versionId);
   const index = versions.findIndex((version) => version.id === versionId);
   const current = versions[index];
   const previous = versions[index - 1];

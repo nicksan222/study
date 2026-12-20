@@ -1854,5 +1854,31 @@ export const italian = Object.freeze({
   SeedResetting:
     'Sostituzione dei dati del database in {path} con materiale di esempio. Study deve essere arrestato.',
   SeedComplete:
-    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.'
+    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.',
+  // Context menus: shared
+  CopyLink: 'Copia link',
+  CopyTitle: 'Copia titolo',
+  // Context menus: shell, sidebar and projects
+  ContextMenuGoTo: 'Vai a',
+  ContextMenuOpen: 'Apri',
+  ContextMenuCopyName: 'Copia nome',
+  // Context menus: notes and pages
+  ContextNoteOpenInStudyNotes: 'Apri negli appunti di studio',
+  ContextNoteVersion: 'Versione',
+  ContextNoteSubjects: 'Materie',
+  ContextNoteGoToSection: 'Vai alla sezione',
+  ContextNoteShowArchived: 'Mostra elemento',
+  ContextCopyQuote: 'Copia citazione',
+  ContextCopySourceName: 'Copia nome della fonte',
+  ContextCopyExcerpt: 'Copia estratto',
+  // Context menus: library, sources and materials
+  ContextMenuExportAs: 'Esporta come',
+  ContextMenuCurrentVersion: 'Apri la versione corrente',
+  // Context menus: practice, assistant and documents
+  DocumentCopyFailed: 'Impossibile copiare negli appunti',
+  AssistantOpenChat: 'Apri chat',
+  AssistantToolsExpandAll: 'Espandi tutti i passaggi',
+  AssistantToolsCollapseAll: 'Comprimi tutti i passaggi',
+  PracticeOpenGeneration: 'Apri avanzamento',
+  PracticeRateCard: 'Valuta la flashcard'
 } as const satisfies Record<keyof typeof english, string>);

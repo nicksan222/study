@@ -8,6 +8,7 @@ import type { Section } from '#client/lib/navigation/route-contract.ts';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 import { SettingsMenu } from '#client/pages/settings/menu.tsx';
 
+import { NavigationLinkMenu } from './navigation-link-menu';
 import type { useSidebarCounts } from './sidebar-counts.queries';
 
 const sections = [
@@ -43,27 +44,34 @@ export function SidebarNavigation({
     <Sidebar.NavigationGroup compact={compact}>
       <Sidebar.Navigation id="study-sidebar-navigation" aria-label={t('SidebarNavigation')}>
         {sections.map(([to, currentSection, Icon, label]) => (
-          <Sidebar.NavigationItem
+          <NavigationLinkMenu
             key={to}
+            to={to}
+            search={projectSearch(project)}
             label={t(label)}
-            count={
-              currentSection === 'notes' || currentSection === 'practice'
-                ? counts?.[currentSection].count
-                : undefined
-            }
-            render={
-              <Link
-                to={to}
-                search={projectSearch(project)}
-                aria-current={
-                  !settings && !overview && section === currentSection ? 'page' : undefined
-                }
-                onClick={onNavigate}
-              />
-            }
+            onNavigate={onNavigate}
           >
-            <Icon aria-hidden="true" />
-          </Sidebar.NavigationItem>
+            <Sidebar.NavigationItem
+              label={t(label)}
+              count={
+                currentSection === 'notes' || currentSection === 'practice'
+                  ? counts?.[currentSection].count
+                  : undefined
+              }
+              render={
+                <Link
+                  to={to}
+                  search={projectSearch(project)}
+                  aria-current={
+                    !settings && !overview && section === currentSection ? 'page' : undefined
+                  }
+                  onClick={onNavigate}
+                />
+              }
+            >
+              <Icon aria-hidden="true" />
+            </Sidebar.NavigationItem>
+          </NavigationLinkMenu>
         ))}
       </Sidebar.Navigation>
       <Sidebar.Footer aria-label={t('Settings')}>

@@ -1,4 +1,4 @@
-import { ArchiveIcon, OpenIcon, PageIcon, HistoryIcon } from '@study/icons';
+import { ArchiveIcon, OpenIcon } from '@study/icons';
 import type { MaterialSummaryDto } from '@study/server/api';
 import {
   ContextMenu,
@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AttemptsDialog } from './history-dialog';
+import { PracticeMaterialMenuItems } from './material-menu-items';
 import { useMaterialArchive } from './practice.queries';
 
 /** Shares the practice destinations and archive operation with the workspace actions. */
@@ -50,18 +51,13 @@ export function PracticeSidebarContextMenu({
             <OpenIcon aria-hidden="true" />
             {t('OpenPractice')}
           </ContextMenuItem>
-          <ContextMenuItem
-            render={<Link to="/materials/$materialId" params={params} search={search} />}
-          >
-            <PageIcon aria-hidden="true" />
-            {t('PracticeViewMaterial')}
-          </ContextMenuItem>
-          {material.kind === 'quiz' && (
-            <ContextMenuItem onClick={() => setHistory(true)}>
-              <HistoryIcon aria-hidden="true" />
-              {t('PracticeAttempts')}
-            </ContextMenuItem>
-          )}
+          <PracticeMaterialMenuItems
+            materialId={String(material.id)}
+            kind={material.kind}
+            title={material.title}
+            search={search}
+            onAttempts={() => setHistory(true)}
+          />
           <ContextMenuSeparator />
           <ContextMenuItem
             disabled={archive.isPending}

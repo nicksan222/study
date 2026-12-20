@@ -3,6 +3,8 @@ import { ContextMenu, ContextMenuTrigger, ContextMenuPopup, ContextMenuItem } fr
 import { cloneElement, useRef } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
+import { deferContextMenu } from '#client/lib/context-menu.ts';
+
 export function ItemContextMenu({
   children,
   target,
@@ -22,7 +24,12 @@ export function ItemContextMenu({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger ref={trigger} render={<div />} tabIndex={-1}>
+      <ContextMenuTrigger
+        ref={trigger}
+        render={<div />}
+        tabIndex={-1}
+        onContextMenu={deferContextMenu}
+      >
         {children}
       </ContextMenuTrigger>
       <ContextMenuPopup

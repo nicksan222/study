@@ -1,11 +1,20 @@
-import { PageIcon } from '@study/icons';
+import { BookIcon, PageIcon } from '@study/icons';
 import type { NoteId, PageSummary } from '@study/server/api';
-import { ChatEntryLabel, WorkspaceAttachments, WorkspaceDeskSurface as Desk } from '@study/ui';
+import {
+  ChatEntryLabel,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  WorkspaceAttachments,
+  WorkspaceDeskSurface as Desk
+} from '@study/ui';
+import { Link, useRouter } from '@tanstack/react-router';
 
+import { appUrl } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { PageNotebookDeletion } from '../document-editing';
 import { ArchiveMenuItem } from './archive-menu-item';
+import { CopySubmenu } from './copy-submenu';
 import { ItemContextMenu } from './item-context-menu';
 import { ItemDeletionMenu } from './item-deletion-menu';
 
@@ -32,6 +41,7 @@ export function NotePageCard({
           label={t('NoteOpenPage')}
           actions={
             <>
+              <StudyNotesActions page={page} />
               {noteId && <ArchiveMenuItem noteId={noteId} target={{ kind: 'page', id: page.id }} />}
               <ItemDeletionMenu {...actions} />
             </>
@@ -67,5 +77,31 @@ export function NotePageCard({
         </ItemContextMenu>
       )}
     />
+  );
+}
+
+/** Links the page to its study-notes reader; mounted only while the menu is open. */
+function StudyNotesActions({ page }: { page: PageSummary }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const location = {
+    to: '/practice/study-notes/$pageId',
+    params: { pageId: String(page.id) }
+  } as const;
+
+  return (
+    <>
+      <ContextMenuItem render={<Link {...location} />}>
+        <BookIcon aria-hidden="true" />
+        {t('ContextNoteOpenInStudyNotes')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <CopySubmenu
+        choices={[
+          { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
+          { label: 'CopyTitle', value: page.title }
+        ]}
+      />
+    </>
   );
 }

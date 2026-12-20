@@ -1,12 +1,24 @@
-import { AnswerQuestionIcon, ComposeIcon, PageIcon, ReplyIcon } from '@study/icons';
+import { AnswerQuestionIcon, ComposeIcon, CompassIcon, PageIcon, ReplyIcon } from '@study/icons';
 import type { ChatMessage, NoteId } from '@study/server/api';
-import { Button, Loading, WorkspaceAttachments, WorkspaceCard, RichNoteSummary } from '@study/ui';
+import {
+  Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  Loading,
+  WorkspaceAttachments,
+  WorkspaceCard,
+  RichNoteSummary
+} from '@study/ui';
 import { useLayoutEffect, useState } from 'react';
 
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useNotebookPhoneLayout } from '#client/lib/viewport.ts';
 
+import { CopySubmenu } from './copy-submenu';
 import type { useLinkedPages } from './note-page.queries';
 import type { useThreadPage } from './note-reads';
 import { jumpToNotebookTarget, notebookMessages, notebookTargetId } from './notebook-index';
@@ -42,23 +54,42 @@ export function NotebookOutline({
       <WorkspaceAttachments.OutlineList>
         {messages.map((message) => {
           const target = notebookTargetId(id, 'message', message.id);
+          const go = () => {
+            setActive(target);
+
+            if (phone) onNavigate?.();
+
+            setNavigation({ target });
+          };
 
           return (
-            <li key={target}>
-              <WorkspaceAttachments.OutlineItem
-                icon={<OutlineIcon message={message} />}
-                aria-current={active === target ? 'location' : undefined}
-                onClick={() => {
-                  setActive(target);
-
-                  if (phone) onNavigate?.();
-
-                  setNavigation({ target });
-                }}
-              >
-                <OutlineLabel message={message} />
-              </WorkspaceAttachments.OutlineItem>
-            </li>
+            <ContextMenu key={target}>
+              <ContextMenuTrigger render={<li />} onContextMenu={deferContextMenu}>
+                <WorkspaceAttachments.OutlineItem
+                  icon={<OutlineIcon message={message} />}
+                  aria-current={active === target ? 'location' : undefined}
+                  onClick={go}
+                >
+                  <OutlineLabel message={message} />
+                </WorkspaceAttachments.OutlineItem>
+              </ContextMenuTrigger>
+              <ContextMenuPopup>
+                <ContextMenuItem onClick={go}>
+                  <CompassIcon aria-hidden="true" />
+                  {t('ContextNoteGoToSection')}
+                </ContextMenuItem>
+                <CopySubmenu
+                  choices={[
+                    {
+                      label: 'CopyText',
+                      value: message.versions.find(
+                        (version) => version.id === message.activeVersionId
+                      )?.text
+                    }
+                  ]}
+                />
+              </ContextMenuPopup>
+            </ContextMenu>
           );
         })}
       </WorkspaceAttachments.OutlineList>

@@ -1,4 +1,4 @@
-import type { MaterialId, MaterialVersionId } from '@study/server/api';
+import type { MaterialId, MaterialVersionDetailDto, MaterialVersionId } from '@study/server/api';
 import { Button, ErrorState, Loading, MaterialLibrary } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
@@ -11,11 +11,15 @@ import {
   CursorWindowActions
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
+import type { AppSearch } from '#client/lib/navigation/route-contract.ts';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { materialId, versionId } from './identity';
-import { MaterialLifecycle, DeletionRecovery } from './material-lifecycle';
-import { ReaderExport } from './reader-export';
+import { DeletionRecovery, MaterialLifecycleView } from './material-lifecycle';
+import type { LifecycleController } from './material-lifecycle';
+import { useMaterialLifecycle } from './material-lifecycle.queries';
+import { MaterialReaderContextMenu } from './reader-context-menu';
+import { ReaderExport, useMaterialExport } from './reader-export';
 import { MaterialVersionContent } from './version-content';
 
 export function ReaderPage() {
@@ -57,35 +61,65 @@ export function ReaderPage() {
       )}
 
       {state.data && !state.isError && (
-        <>
-          <h1 id="reader-heading" tabIndex={-1}>
-            {state.data.title}
-          </h1>
-          <SelectedVersion
-            key={String(id) + search.version}
-            id={id}
-            selected={search.version ? versionId(search.version) : state.data.version.id}
-            current={state.data.version.id}
-          />
-          <History id={id} current={state.data.version.id} />
-          <MaterialLibrary.Lifecycle>
-            <summary>{t('ReaderActions')}</summary>
-            <MaterialLifecycle id={id} />
-          </MaterialLibrary.Lifecycle>
-        </>
+        <LoadedMaterial
+          key={String(id)}
+          id={id}
+          title={state.data.title}
+          current={state.data.version.id}
+        />
       )}
     </MaterialLibrary.Reader>
   );
 }
 
-function SelectedVersion({
+/** One lifecycle controller serves the reader Actions and the document's context menu. */
+function LoadedMaterial({
   id,
-  selected: requested,
+  title,
   current
 }: {
   id: MaterialId;
+  title: string;
+  current: MaterialVersionId;
+}) {
+  const { t } = useI18n();
+  const search = useSearch({ from: '__root__' });
+  const lifecycle = useMaterialLifecycle(id);
+
+  return (
+    <>
+      <h1 id="reader-heading" tabIndex={-1}>
+        {title}
+      </h1>
+      <SelectedVersion
+        key={String(id) + search.version}
+        id={id}
+        title={title}
+        selected={search.version ? versionId(search.version) : current}
+        current={current}
+        lifecycle={lifecycle}
+      />
+      <History id={id} current={current} />
+      <MaterialLibrary.Lifecycle>
+        <summary>{t('ReaderActions')}</summary>
+        <MaterialLifecycleView c={lifecycle} />
+      </MaterialLibrary.Lifecycle>
+    </>
+  );
+}
+
+function SelectedVersion({
+  id,
+  title,
+  selected: requested,
+  current,
+  lifecycle
+}: {
+  id: MaterialId;
+  title: string;
   selected: MaterialVersionId;
   current: MaterialVersionId;
+  lifecycle: LifecycleController;
 }) {
   const { t } = useI18n();
   const search = useSearch({ from: '__root__' });
@@ -107,7 +141,36 @@ function SelectedVersion({
       />
     );
 
-  const version = state.data;
+  return (
+    <VersionReader
+      id={id}
+      title={title}
+      version={state.data}
+      current={current}
+      lifecycle={lifecycle}
+      search={search}
+    />
+  );
+}
+
+function VersionReader({
+  id,
+  title,
+  version,
+  current,
+  lifecycle,
+  search
+}: {
+  id: MaterialId;
+  title: string;
+  version: MaterialVersionDetailDto;
+  current: MaterialVersionId;
+  lifecycle: LifecycleController;
+  search: AppSearch;
+}) {
+  const { t } = useI18n();
+  const exporter = useMaterialExport(version);
+  const selected = version.id;
 
   return (
     <>
@@ -130,11 +193,20 @@ function SelectedVersion({
             {t('ReaderCurrent')}
           </Button>
         )}
-        <ReaderExport key={String(version.id)} version={version} />
+        <ReaderExport exporter={exporter} />
       </MaterialLibrary.VersionToolbar>
-      <MaterialLibrary.Document>
-        <MaterialVersionContent version={version} />
-      </MaterialLibrary.Document>
+      <MaterialReaderContextMenu
+        id={id}
+        title={title}
+        version={version}
+        current={current}
+        exporter={exporter}
+        lifecycle={lifecycle}
+      >
+        <MaterialLibrary.Document>
+          <MaterialVersionContent version={version} />
+        </MaterialLibrary.Document>
+      </MaterialReaderContextMenu>
     </>
   );
 }

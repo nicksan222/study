@@ -6,7 +6,7 @@ import type {
   MaterialDetailDto,
   MaterialVersionDetailDto
 } from '@study/server/api';
-import { Button, ErrorState, Loading, Practice, SubjectWorkspace } from '@study/ui';
+import { Button, ErrorState, Loading, SubjectWorkspace } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Link, useLoaderData, useParams, useSearch } from '@tanstack/react-router';
 
@@ -18,6 +18,7 @@ import { preferredProject, projectSearch } from '#client/lib/navigation/search-p
 
 import { MaterialActions } from './context-actions';
 import { FlashcardReview } from './flashcard-review';
+import { MaterialContextMenu } from './material-context-menu';
 import { Quiz } from './quiz';
 import { PracticeWorkspace } from './workspace';
 
@@ -73,13 +74,13 @@ function MaterialPage({ kind }: { kind: Kind }) {
       }
       actions={<MaterialActions key={String(id)} material={material} />}
     >
-      <Practice.Content>
+      <MaterialContextMenu id={id} kind={kind} title={material.title} project={project}>
         {state.data ? (
           <MaterialContent id={id} kind={kind} material={state.data} project={project} />
         ) : (
           <SubjectWorkspace.Skeleton label={t('PracticeOpening', { name: material.title })} />
         )}
-      </Practice.Content>
+      </MaterialContextMenu>
     </PracticeWorkspace>
   );
 }

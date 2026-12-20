@@ -1812,5 +1812,31 @@ export const english = Object.freeze({
   SeedResetting:
     'Replacing database content at {path} with sample coursework. Study must be stopped.',
   SeedComplete:
-    'Seeded {projects} projects, {notes} notes, {sources} sources, {pages} pages and {materials} study materials.'
+    'Seeded {projects} projects, {notes} notes, {sources} sources, {pages} pages and {materials} study materials.',
+  // Context menus: shared
+  CopyLink: 'Copy link',
+  CopyTitle: 'Copy title',
+  // Context menus: shell, sidebar and projects
+  ContextMenuGoTo: 'Go to',
+  ContextMenuOpen: 'Open',
+  ContextMenuCopyName: 'Copy name',
+  // Context menus: notes and pages
+  ContextNoteOpenInStudyNotes: 'Open in study notes',
+  ContextNoteVersion: 'Version',
+  ContextNoteSubjects: 'Subjects',
+  ContextNoteGoToSection: 'Go to section',
+  ContextNoteShowArchived: 'Show item',
+  ContextCopyQuote: 'Copy quote',
+  ContextCopySourceName: 'Copy source name',
+  ContextCopyExcerpt: 'Copy excerpt',
+  // Context menus: library, sources and materials
+  ContextMenuExportAs: 'Export as',
+  ContextMenuCurrentVersion: 'Open current version',
+  // Context menus: practice, assistant and documents
+  DocumentCopyFailed: 'Could not copy to the clipboard',
+  AssistantOpenChat: 'Open chat',
+  AssistantToolsExpandAll: 'Expand all steps',
+  AssistantToolsCollapseAll: 'Collapse all steps',
+  PracticeOpenGeneration: 'Open progress',
+  PracticeRateCard: 'Rate card'
 } as const);

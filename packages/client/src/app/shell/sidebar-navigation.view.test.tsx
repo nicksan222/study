@@ -49,3 +49,23 @@ test('shows section totals', async ({ renderInRouter, expect }) => {
   expect(notes).toHaveTextContent('12');
   expect(pages).toHaveTextContent('34');
 });
+
+test('opens a section or copies its subject-scoped link from the context menu', async ({
+  renderInRouter,
+  expect
+}) => {
+  const user = userEvent.setup();
+
+  renderInRouter(
+    <SidebarNavigation section="notes" settings={false} project="7" onNavigate={() => {}} />
+  );
+  await user.pointer({
+    keys: '[MouseRight]',
+    target: await screen.findByRole('link', { name: catalogs.english.Practice })
+  });
+  expect(
+    await screen.findByRole('menuitem', { name: catalogs.english.ContextMenuOpen })
+  ).toHaveAttribute('href', '/practice?project=7');
+  await user.click(screen.getByRole('menuitem', { name: catalogs.english.CopyLink }));
+  expect(await navigator.clipboard.readText()).toBe(`${location.origin}/practice?project=7`);
+});

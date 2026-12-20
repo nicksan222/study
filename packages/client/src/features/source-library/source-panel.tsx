@@ -17,7 +17,7 @@ import {
 } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -39,6 +39,7 @@ import { EditSourceButton } from './inline-source-editor';
 import { ExtractedTextDialog, MaterialInfo } from './material-info';
 import { OriginalDownload } from './original-download';
 import { isFileOnlyMaterial, SourceAttachmentView } from './source-attachment-view';
+import { SourceContextMenu } from './source-context-menu';
 import { useSourceExtraction, useExtractionJob, useSourceCopy } from './source-panel.queries';
 
 type Exact = { revision: bigint; snapshotId: ContentSnapshotId };
@@ -529,12 +530,15 @@ export function SourcePanel({
   sourceId,
   exact,
   presentation,
+  project,
   onOpenPage,
   onDeleted
 }: {
   sourceId: SourceId;
   exact?: { revision: bigint; snapshotId: ContentSnapshotId };
   presentation?: 'materials';
+  /** The requested subject, kept in links the material's context menu copies. */
+  project?: string;
   onOpenPage: (page: Page) => void;
   onDeleted?: () => void;
 }) {
@@ -577,9 +581,30 @@ export function SourcePanel({
     setDeleted(true);
     onDeleted?.();
   };
+  const withMenu = (reader: ReactElement) => (
+    <SourceContextMenu
+      source={source.data}
+      project={project}
+      downloadRevision={downloadRevision}
+      retryRevision={showJob ? job?.retryRevision : undefined}
+      copyToPages={
+        state.data
+          ? {
+              label: t(copy.page ? 'PageEditAnotherCopy' : 'MaterialCopyToPages'),
+              disabled: copy.pending,
+              run: openCopy
+            }
+          : undefined
+      }
+      deletable={!source.error}
+      onDeleted={onRemoved}
+    >
+      {reader}
+    </SourceContextMenu>
+  );
 
   if (inMaterials)
-    return (
+    return withMenu(
       <SourceReader.Root
         data-materials-reader
         data-materials-aside
@@ -600,7 +625,7 @@ export function SourcePanel({
       </SourceReader.Root>
     );
 
-  return (
+  return withMenu(
     <SourceReader.Root data-source-kind={source.data?.kind}>
       <SourceToolbar
         sourceId={sourceId}

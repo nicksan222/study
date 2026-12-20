@@ -3,6 +3,7 @@ import { MaterialLibrary } from '@study/ui';
 import { Fragment, createElement } from 'react';
 import type { ReactNode } from 'react';
 
+import { contextMenuRegion } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
@@ -17,7 +18,7 @@ function Inlines({ items }: { items: readonly Inline[] }) {
 
       if (item.type === 'link')
         child = (
-          <a href={item.href} target="_blank" rel="noreferrer">
+          <a href={item.href} target="_blank" rel="noreferrer" {...contextMenuRegion('native')}>
             {child}
           </a>
         );
@@ -155,7 +156,7 @@ function Content({ content }: { content: BlockContent }) {
         <p>
           <Inlines items={content.inlines} />
           <br />
-          <a href={content.href} target="_blank" rel="noreferrer">
+          <a href={content.href} target="_blank" rel="noreferrer" {...contextMenuRegion('native')}>
             {content.href}
           </a>
         </p>

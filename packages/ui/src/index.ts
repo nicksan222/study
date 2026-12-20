@@ -22,9 +22,17 @@ export { ComposerSurface } from './components/composer.tsx';
 export type { ItemDeletionActions } from './components/context-menu.tsx';
 export {
   ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuGroup,
+  ContextMenuGroupLabel,
   ContextMenuItem,
   ContextMenuPopup,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
   ContextMenuSeparator,
+  ContextMenuSubmenu,
+  ContextMenuSubmenuPopup,
+  ContextMenuSubmenuTrigger,
   ContextMenuTrigger
 } from './components/context-menu.tsx';
 export { ContextUsage } from './components/context-usage.tsx';

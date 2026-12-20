@@ -11,6 +11,7 @@ import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
+import { useCurrentCardActions } from './material-context-menu';
 import { ClientPracticePresentation } from './presentation';
 import { OperationError } from './quiz';
 
@@ -135,6 +136,15 @@ function ReviewCards({
       focus.current?.focus();
     }
   });
+
+  useCurrentCardActions(
+    card && {
+      revealed,
+      pending: rating.isPending,
+      reveal: () => setRevealed(true),
+      rate: (value) => rating.mutate(value)
+    }
+  );
 
   return (
     <ClientPracticePresentation>

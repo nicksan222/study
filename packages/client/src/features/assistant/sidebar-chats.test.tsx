@@ -1,6 +1,7 @@
 import { catalogs } from '@study/localization';
 import type { NoteId } from '@study/server/api';
 import { defaultWorkspacePreferences } from '@study/server/api';
+import { fireEvent } from '@testing-library/react';
 
 import { test } from '#client/test/scenarios.tsx';
 
@@ -53,3 +54,36 @@ for (const { name, page, query, shown } of [
     );
   });
 }
+
+test('a chat row menu offers opening and copying, renames and deletes the chat', async ({
+  rpc,
+  react,
+  expect
+}) => {
+  rpc.given({
+    'notes.assistantChats': { items: [chat], next: null },
+    'settings.workspacePreferences': defaultWorkspacePreferences
+  });
+  const { screen } = react;
+
+  react.render(
+    <AssistantProvider>
+      <AssistantSidebarChats
+        query=""
+        deleteDialog={({ id, open }) => (open ? <p>{`delete ${id}`}</p> : null)}
+      />
+    </AssistantProvider>
+  );
+
+  const row = await screen.findByText(chat.title);
+
+  fireEvent.contextMenu(row);
+  expect(await screen.findByRole('menuitem', { name: en.AssistantOpenChat })).toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: en.CopyTitle })).toBeEnabled();
+  fireEvent.click(screen.getByRole('menuitem', { name: en.AssistantDeleteChat }));
+  expect(await screen.findByText(`delete ${chat.id}`)).toBeInTheDocument();
+
+  fireEvent.contextMenu(row);
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.AssistantRenameChat }));
+  expect(await screen.findByRole('dialog', { name: en.AssistantRenameChat })).toBeInTheDocument();
+});

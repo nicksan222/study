@@ -12,12 +12,14 @@ import { MaterialUploadProvider, useNoMaterials } from '#client/features/source-
 import { SubjectIdentity } from '#client/features/subjects/index.ts';
 import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { sidebarSubjectDestination } from '#client/lib/navigation/sidebar-config.ts';
 import { TopbarScope, useTopbar } from '#client/lib/topbar.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
 import { DefaultContextMenu } from './default-context-menu';
 import { Sidebar } from './sidebar';
 import { useSidebarContext } from './sidebar-context.queries';
+import { TopbarTitleMenu } from './topbar-title-menu';
 
 /** Owns sidebar visibility across responsive layouts. */
 function useShellNavigation(notes: boolean, practice: boolean) {
@@ -193,7 +195,7 @@ function ShellTopbar({
       parentMark={mark}
       icon={shown.icon}
       kind={shown.kind}
-      title={shown.title}
+      title={<TopbarTitleMenu title={shown.title} />}
       toggle={toggle}
       actionsRef={actionsRef}
     />
@@ -325,7 +327,12 @@ function ShellContent() {
   return (
     <NewSubjectContext value={newSubject}>
       <MaterialUploadProvider enabled={section === 'uploads'}>
-        <DefaultContextMenu project={project} disabled={shortcutsDisabled}>
+        <DefaultContextMenu
+          project={project}
+          disabled={shortcutsDisabled}
+          subjects={scope.subjects}
+          subjectDestination={sidebarSubjectDestination(metadata, context.owned)}
+        >
           <SidebarUI.Frame
             variant={notebook ? 'note-entry' : 'default'}
             data-entry-navigation={navigation.open}
@@ -389,6 +396,7 @@ function useContextMenuScope(
   return {
     project: subject?.id,
     subject,
+    subjects: subjects.data?.items ?? [],
     noSubjects: subjects.data?.items.length === 0,
     shortcutsDisabled
   };

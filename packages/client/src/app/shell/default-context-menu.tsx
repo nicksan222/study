@@ -1,30 +1,41 @@
 import {
+  AssistantIcon,
+  CompassIcon,
   OpenProjectIcon,
   QuizIcon,
   HelpIcon,
   NoteIcon,
   SettingsIcon,
+  SourcesIcon,
   CreateNoteIcon
 } from '@study/icons';
-import type { ProjectId } from '@study/server/api';
+import type { Project, ProjectId } from '@study/server/api';
 import {
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuSeparator,
+  ContextMenuSubmenu,
+  ContextMenuSubmenuPopup,
+  ContextMenuSubmenuTrigger
 } from '@study/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useContext } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
+import { SubjectSwitchSubmenu } from './subject-switch-submenu';
+
 const destinations = [
   ['/notes', 'Notes', NoteIcon],
-  ['/practice', 'Practice', QuizIcon]
+  ['/uploads', 'UploadedMaterials', SourcesIcon],
+  ['/practice', 'Practice', QuizIcon],
+  ['/assistant', 'Assistant', AssistantIcon]
 ] as const;
 
 const globalDestinations = [
@@ -36,10 +47,16 @@ const globalDestinations = [
 export function DefaultContextMenu({
   project,
   disabled = false,
+  subjects = [],
+  subjectDestination = '/notes',
   children
 }: {
   project?: ProjectId;
   disabled?: boolean;
+  /** Subjects offered by "Switch subject"; the submenu is left out without any. */
+  subjects?: readonly Pick<Project, 'id' | 'name'>[];
+  /** Where switching subject lands, as the sidebar's subject picker does. */
+  subjectDestination?: string;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -49,13 +66,7 @@ export function DefaultContextMenu({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger
-        fill
-        tabIndex={-1}
-        onContextMenu={(event) => {
-          if (event.defaultPrevented) event.preventBaseUIHandler();
-        }}
-      >
+      <ContextMenuTrigger fill tabIndex={-1} onContextMenu={deferContextMenu}>
         {children}
       </ContextMenuTrigger>
       <ContextMenuPopup aria-label={t('WorkspaceShortcuts')}>
@@ -67,19 +78,37 @@ export function DefaultContextMenu({
           {t('NewNote')}
         </ContextMenuItem>
         <ContextMenuSeparator />
-        {destinations.map(([to, label, Icon]) => (
-          <ContextMenuItem key={to} disabled={disabled} render={<Link to={to} search={search} />}>
-            <Icon aria-hidden="true" />
-            {t(label)}
-          </ContextMenuItem>
-        ))}
+        <ContextMenuSubmenu>
+          <ContextMenuSubmenuTrigger>
+            <CompassIcon aria-hidden="true" />
+            {t('ContextMenuGoTo')}
+          </ContextMenuSubmenuTrigger>
+          <ContextMenuSubmenuPopup aria-label={t('ContextMenuGoTo')}>
+            {destinations.map(([to, label, Icon]) => (
+              <ContextMenuItem
+                key={to}
+                disabled={disabled}
+                render={<Link to={to} search={search} />}
+              >
+                <Icon aria-hidden="true" />
+                {t(label)}
+              </ContextMenuItem>
+            ))}
+            <ContextMenuSeparator />
+            {globalDestinations.map(([to, label, Icon]) => (
+              <ContextMenuItem key={to} render={<Link to={to} search={{}} />}>
+                <Icon aria-hidden="true" />
+                {t(label)}
+              </ContextMenuItem>
+            ))}
+          </ContextMenuSubmenuPopup>
+        </ContextMenuSubmenu>
+        <SubjectSwitchSubmenu
+          subjects={subjects}
+          current={project}
+          onSelect={(id) => void navigate({ to: subjectDestination, search: projectSearch(id) })}
+        />
         <ContextMenuSeparator />
-        {globalDestinations.map(([to, label, Icon]) => (
-          <ContextMenuItem key={to} render={<Link to={to} search={{}} />}>
-            <Icon aria-hidden="true" />
-            {t(label)}
-          </ContextMenuItem>
-        ))}
         <ContextMenuItem disabled={!replay} onClick={() => replay?.()}>
           <HelpIcon aria-hidden="true" />
           {t('Help')}

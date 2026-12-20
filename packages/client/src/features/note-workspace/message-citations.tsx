@@ -6,6 +6,9 @@ import {
   ChatQuestionAnswer,
   EvidenceReference as EvidenceControl,
   CitationSources,
+  ContextMenu,
+  ContextMenuPopup,
+  ContextMenuTrigger,
   RichNoteContent
 } from '@study/ui';
 import { useQuery, skipToken } from '@tanstack/react-query';
@@ -13,9 +16,11 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
+import { CopySubmenu } from './copy-submenu';
 
 export type MessageCitation = ChatMessage['citations'][number];
 
@@ -30,6 +35,9 @@ export function useMessageCitations(message: ChatMessage, versionId?: VersionId)
 
   return { ...state, items: state.data?.citations ?? emptyCitations };
 }
+
+const citationQuote = (citation: MessageCitation) =>
+  citation.evidence?.availability === 'available' ? citation.evidence.excerpt : citation.quote;
 
 function EvidenceReference({
   citation,
@@ -61,9 +69,7 @@ function EvidenceReference({
         )
       }
       location={location}
-      quote={
-        citation.evidence?.availability === 'available' ? citation.evidence.excerpt : citation.quote
-      }
+      quote={citationQuote(citation)}
       precision={t(
         citation.precision === 'exact'
           ? 'NoteExactEvidence'
@@ -83,7 +89,19 @@ export function MessageSources({ citations }: { citations: readonly MessageCitat
   return (
     <CitationSources label={t('AnswerSources')}>
       {citations.map((citation) => (
-        <EvidenceReference key={citation.marker} citation={citation} />
+        <ContextMenu key={citation.marker}>
+          <ContextMenuTrigger render={<span />} onContextMenu={deferContextMenu}>
+            <EvidenceReference citation={citation} />
+          </ContextMenuTrigger>
+          <ContextMenuPopup>
+            <CopySubmenu
+              choices={[
+                { label: 'ContextCopyQuote', value: citationQuote(citation) },
+                { label: 'ContextCopySourceName', value: citation.sourceName }
+              ]}
+            />
+          </ContextMenuPopup>
+        </ContextMenu>
       ))}
     </CitationSources>
   );

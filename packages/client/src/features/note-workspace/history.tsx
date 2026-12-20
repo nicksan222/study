@@ -25,6 +25,7 @@ import type { ReactNode } from 'react';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ArchiveMenuItem } from './archive-menu-item';
+import { CopySubmenu } from './copy-submenu';
 import { ItemContextMenu } from './item-context-menu';
 import { ItemDeletionMenu } from './item-deletion-menu';
 import { MessageActions } from './message-actions';
@@ -180,6 +181,12 @@ function PageEntry({
       dialogOpen={actions?.open}
       actions={
         <>
+          <CopySubmenu
+            choices={[
+              { label: 'CopyTitle', value: version?.text.trim().split('\n')[0] },
+              { label: 'CopyText', value: version?.text }
+            ]}
+          />
           <ArchiveMenuItem noteId={message.noteId} target={{ kind: 'message', id: message.id }} />
           {actions && <ItemDeletionMenu {...actions} />}
         </>

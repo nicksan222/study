@@ -1,17 +1,20 @@
-import type { Source, SourceId } from '@study/server/api';
+import type { SourceId } from '@study/server/api';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 
-export function useSourceDeletion(source: Source, onDeleted: () => void) {
+/** `id` is absent while the material is still loading; nothing can be deleted until it arrives. */
+export function useSourceDeletion(id: SourceId | undefined, onDeleted: () => void) {
   const [open, setOpen] = useState(false);
   const preview = useQuery(
-    orpc.sources.previewDeletion.queryOptions({ input: open ? { id: source.id } : skipToken })
+    orpc.sources.previewDeletion.queryOptions({ input: open && id ? { id } : skipToken })
   );
   const remove = useMutation({
     mutationFn: async () => {
-      await deleteSourceRecovering(source.id);
+      if (!id) return;
+
+      await deleteSourceRecovering(id);
       setOpen(false);
       onDeleted();
     }

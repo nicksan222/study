@@ -1,6 +1,9 @@
 import {
   BookIcon,
+  CollapseIcon,
   DocumentSourceIcon,
+  ExpandIcon,
+  OpenIcon,
   PageIcon,
   SearchIcon,
   SettingsIcon,
@@ -8,15 +11,26 @@ import {
 } from '@study/icons';
 import { assistantToolNameSchema, projectIdSchema } from '@study/server/api';
 import type { AgentToolProgress, ChatMessage, ErrorKind } from '@study/server/api';
-import { Assistant, Button, RetryButton, ToolActivity } from '@study/ui';
+import {
+  Assistant,
+  Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  RetryButton,
+  ToolActivity
+} from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
+import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
 import { useToolActivity } from './use-tool-activity';
 
@@ -46,21 +60,49 @@ const failures = {
 export function AssistantToolActivity({ message }: { message: ChatMessage }) {
   const model = useToolActivity(message);
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, boolean>>(new Map());
 
   if (!model.tools.length) return <ActivityRetry failed={model.error} retry={model.retry} />;
 
   const running = model.tools.some((tool) => tool.status === 'running');
+  // A call no one has toggled starts open only when it failed.
+  const isOpen = (tool: (typeof model.tools)[number]) =>
+    expanded.get(tool.activityId) ?? tool.status === 'failed';
+  const setAll = (open: boolean) =>
+    setExpanded(new Map(model.tools.map((tool) => [tool.activityId, open])));
 
   return (
     <>
-      <Assistant.Activity
-        status={running ? 'running' : 'done'}
-        label={t(activityLabel(model.tools), { count: model.tools.length })}
-      >
-        {model.tools.map((tool, index) => (
-          <AssistantTool key={tool.activityId} tool={tool} earlier={model.tools.slice(0, index)} />
-        ))}
-      </Assistant.Activity>
+      <ContextMenu>
+        <ContextMenuTrigger render={<div />} onContextMenu={deferContextMenu}>
+          <Assistant.Activity
+            status={running ? 'running' : 'done'}
+            label={t(activityLabel(model.tools), { count: model.tools.length })}
+          >
+            {model.tools.map((tool, index) => (
+              <AssistantTool
+                key={tool.activityId}
+                tool={tool}
+                earlier={model.tools.slice(0, index)}
+                open={isOpen(tool)}
+                onOpenChange={(open) =>
+                  setExpanded((current) => new Map(current).set(tool.activityId, open))
+                }
+              />
+            ))}
+          </Assistant.Activity>
+        </ContextMenuTrigger>
+        <ContextMenuPopup>
+          <ContextMenuItem disabled={model.tools.every(isOpen)} onClick={() => setAll(true)}>
+            <ExpandIcon aria-hidden="true" />
+            {t('AssistantToolsExpandAll')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={!model.tools.some(isOpen)} onClick={() => setAll(false)}>
+            <CollapseIcon aria-hidden="true" />
+            {t('AssistantToolsCollapseAll')}
+          </ContextMenuItem>
+        </ContextMenuPopup>
+      </ContextMenu>
       <ActivityRetry failed={model.error} retry={model.retry} />
     </>
   );
@@ -87,10 +129,19 @@ function activityLabel(tools: readonly Tool[]) {
 }
 
 /** Failed calls open on their bounded input and error so the learner sees what went wrong. */
-function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[] }) {
+function AssistantTool({
+  tool,
+  earlier,
+  open,
+  onOpenChange
+}: {
+  tool: Tool;
+  earlier: readonly Tool[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const localization = useI18n();
   const { t } = localization;
-  const [open, setOpen] = useState<boolean>();
   const state = statuses[tool.status];
   const identity = toolIdentity(tool);
   const input = tool.input && toolSummary(tool.input.text);
@@ -104,8 +155,8 @@ function AssistantTool({ tool, earlier }: { tool: Tool; earlier: readonly Tool[]
       status={state.status}
       statusLabel={t(state.label)}
       time={toolElapsed(tool, localization)}
-      open={open ?? failed}
-      onOpenChange={setOpen}
+      open={open}
+      onOpenChange={onOpenChange}
       inputLabel={t('AssistantToolInput')}
       input={input?.lines}
       resultLabel={t(failed ? 'AssistantToolErrorLabel' : 'AssistantToolOutput')}
@@ -158,6 +209,9 @@ function toolNotes(tool: Tool) {
 function CreatedPage({ page }: { page: NonNullable<ReturnType<typeof createdPage>> }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const router = useRouter();
+  const location = { to: '/practice/study-notes/$pageId', params: { pageId: page.id } } as const;
+  const open = () => void navigate(location);
   const found = useQuery(
     orpc.projects.find.queryOptions({
       input: page.projectId ? { id: projectIdSchema.parse(BigInt(page.projectId)) } : skipToken
@@ -166,25 +220,36 @@ function CreatedPage({ page }: { page: NonNullable<ReturnType<typeof createdPage
   const subject = found.data ?? undefined;
 
   return (
-    <Assistant.ResultCard
-      icon={<PageIcon aria-hidden="true" />}
-      title={page.title}
-      description={
-        subject ? t('AssistantResultNewPage', { subject: subject.name }) : t('AssistantResultPage')
-      }
-      action={
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={t('OpenPage')}
-          onClick={() =>
-            void navigate({ to: '/practice/study-notes/$pageId', params: { pageId: page.id } })
+    <ContextMenu>
+      <ContextMenuTrigger render={<div />} onContextMenu={deferContextMenu}>
+        <Assistant.ResultCard
+          icon={<PageIcon aria-hidden="true" />}
+          title={page.title}
+          description={
+            subject
+              ? t('AssistantResultNewPage', { subject: subject.name })
+              : t('AssistantResultPage')
           }
-        >
-          {t('AssistantResultOpen')}
-        </Button>
-      }
-    />
+          action={
+            <Button size="sm" variant="secondary" aria-label={t('OpenPage')} onClick={open}>
+              {t('AssistantResultOpen')}
+            </Button>
+          }
+        />
+      </ContextMenuTrigger>
+      <ContextMenuPopup>
+        <ContextMenuItem onClick={open}>
+          <OpenIcon aria-hidden="true" />
+          {t('OpenPage')}
+        </ContextMenuItem>
+        <CopySubmenu
+          choices={[
+            { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
+            { label: 'CopyTitle', value: page.title }
+          ]}
+        />
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 

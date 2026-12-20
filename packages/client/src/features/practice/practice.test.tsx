@@ -10,7 +10,7 @@ import {
   materialVersionDetailSchema,
   defaultQuizSettings
 } from '@study/server/api';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -300,6 +300,49 @@ test('keeps a failed card rating on the revealed card and leaves successful rati
       rating: 'good'
     })
   );
+});
+
+test('the practice surface menu reveals and rates the shown card without revealing quiz answers', async ({
+  expect
+}) => {
+  const rpc = practiceRpc({ vi }, 'flashcards');
+
+  rpc['learning.reviewCard'].mockReturnValue(new Promise(() => {}));
+  materialFixtures.mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/flashcards/41', rpc);
+  const user = userEvent.setup();
+  const front = await screen.findByText('What is a prime number?');
+
+  fireEvent.contextMenu(front);
+  expect(await screen.findByRole('menuitem', { name: en.PracticeViewMaterial })).toHaveAttribute(
+    'href',
+    '/materials/41'
+  );
+  expect(screen.queryByRole('menuitem', { name: en.PracticeRateCard })).toBeNull();
+  fireEvent.click(screen.getByRole('menuitem', { name: en.ShowAnswer }));
+  expect(await screen.findByText('A whole number with exactly two divisors.')).toBeInTheDocument();
+
+  fireEvent.contextMenu(front);
+  expect(screen.queryByRole('menuitem', { name: en.ShowAnswer })).toBeNull();
+  await user.click(await screen.findByRole('menuitem', { name: en.PracticeRateCard }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.RateGood }));
+  await waitFor(() =>
+    expect(rpc['learning.reviewCard']).toHaveBeenCalledWith({
+      versionId: initial.versionId,
+      cardId: 11n,
+      rating: 'good'
+    })
+  );
+  cleanup();
+
+  materialFixtures.mountLibraryRoute(
+    { render, rpcHandlersTransport, vi },
+    '/practice/41',
+    practiceRpc({ vi })
+  );
+  fireEvent.contextMenu(await screen.findByText(question.prompt));
+  expect(await screen.findByRole('menuitem', { name: en.PracticeAttempts })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: en.ShowAnswer })).toBeNull();
+  expect(screen.queryByText('Two has exactly two divisors.')).not.toBeInTheDocument();
 });
 
 test('resumes a saved attempt directly without creating another', async ({ expect }) => {

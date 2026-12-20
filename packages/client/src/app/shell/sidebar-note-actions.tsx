@@ -1,18 +1,31 @@
-import { OpenIcon, ChecklistIcon, DeleteIcon } from '@study/icons';
-import type { NoteId } from '@study/server/api';
+import { OpenIcon, ChecklistIcon, DeleteIcon, ProjectIcon } from '@study/icons';
+import type { NoteId, ProjectId } from '@study/server/api';
 import {
   AiIcon,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuSeparator,
+  ContextMenuCheckboxItem,
+  ContextMenuSubmenu,
+  ContextMenuSubmenuPopup,
+  ContextMenuSubmenuTrigger,
+  toastManager
 } from '@study/ui';
-import { useNavigate } from '@tanstack/react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 
-import { NoteDeleteDialog, useRegenerateNoteTitle } from '#client/features/note-workspace/index.ts';
+import {
+  CopySubmenu,
+  NoteDeleteDialog,
+  useRegenerateNoteTitle
+} from '#client/features/note-workspace/index.ts';
+import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
+import { orpc } from '#client/lib/api/index.ts';
+import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -32,19 +45,23 @@ export function SidebarNoteActions({
   const navigate = useNavigate();
   const title = useRegenerateNoteTitle(id);
   const [deleting, setDeleting] = useState(false);
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  const location = {
+    to: '/notes/$noteId',
+    params: { noteId: id },
+    search: projectSearch(project)
+  } as const;
+  const note = useQuery({ ...orpc.notes.get.queryOptions({ input: { id } }), enabled: open });
 
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger render={children} />
+      <ContextMenu onOpenChange={setOpen}>
+        <ContextMenuTrigger render={children} onContextMenu={deferContextMenu} />
         <ContextMenuPopup>
           <ContextMenuItem
             onClick={() => {
-              void navigate({
-                to: '/notes/$noteId',
-                params: { noteId: id },
-                search: projectSearch(project)
-              });
+              void navigate(location);
             }}
           >
             <OpenIcon aria-hidden="true" />
@@ -58,6 +75,13 @@ export function SidebarNoteActions({
             <AiIcon working={title.pending} />
             {t('RegenerateTitle')}
           </ContextMenuItem>
+          <CopySubmenu
+            choices={[
+              { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
+              { label: 'CopyTitle', value: note.data?.title }
+            ]}
+          />
+          <NoteSubjectsSubmenu id={id} projectIds={note.data?.projectIds} />
           {onSelect && (
             <ContextMenuItem onClick={onSelect}>
               <ChecklistIcon aria-hidden="true" />
@@ -73,5 +97,52 @@ export function SidebarNoteActions({
       </ContextMenu>
       {deleting && <NoteDeleteDialog id={id} open onOpenChange={setDeleting} />}
     </>
+  );
+}
+
+/** Adds the note to a subject or removes it; a note can belong to several subjects. */
+function NoteSubjectsSubmenu({
+  id,
+  projectIds
+}: {
+  id: NoteId;
+  projectIds: readonly ProjectId[] | undefined;
+}) {
+  const { t } = useI18n();
+  const subjects = useQuery(subjectListOptions());
+  const onError = () =>
+    toastManager.add({
+      title: t('NoteActionErrorTitle'),
+      description: t('NoteRequestError'),
+      type: 'error'
+    });
+  const add = useMutation(orpc.projects.addNote.mutationOptions({ onError }));
+  const remove = useMutation(orpc.projects.removeNote.mutationOptions({ onError }));
+  const items = subjects.data?.items ?? [];
+  const busy = add.isPending || remove.isPending;
+
+  if (!items.length) return null;
+
+  return (
+    <ContextMenuSubmenu disabled={!projectIds}>
+      <ContextMenuSubmenuTrigger disabled={!projectIds}>
+        <ProjectIcon aria-hidden="true" />
+        {t('ContextNoteSubjects')}
+      </ContextMenuSubmenuTrigger>
+      <ContextMenuSubmenuPopup aria-label={t('ContextNoteSubjects')}>
+        {items.map((subject) => (
+          <ContextMenuCheckboxItem
+            key={String(subject.id)}
+            checked={!!projectIds?.includes(subject.id)}
+            disabled={busy}
+            onCheckedChange={(checked: boolean) =>
+              (checked ? add : remove).mutate({ projectId: subject.id, noteId: id })
+            }
+          >
+            {subject.name}
+          </ContextMenuCheckboxItem>
+        ))}
+      </ContextMenuSubmenuPopup>
+    </ContextMenuSubmenu>
   );
 }

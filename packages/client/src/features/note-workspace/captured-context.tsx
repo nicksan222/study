@@ -8,13 +8,22 @@ import {
 } from '@study/icons';
 import { selectionReferenceKey } from '@study/server/api';
 import type { RunSelectionContext } from '@study/server/api';
-import { Loading, Notebook, RichNoteContent } from '@study/ui';
+import {
+  ContextMenu,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  Loading,
+  Notebook,
+  RichNoteContent
+} from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CapturedInputLink } from '../source-library';
+import { CopySubmenu } from './copy-submenu';
 import { NoteReadError } from './status';
 
 export function CapturedContext({ requestId }: { requestId: string }) {
@@ -59,28 +68,44 @@ function ContextSnapshot({ context }: { context: RunSelectionContext }) {
           </Notebook.ContextGroupHeading>
           <Notebook.ContextSources>
             {context.inputs.map((input) => (
-              <Notebook.ContextSource key={selectionReferenceKey(input.input)}>
-                <Notebook.ContextCardHeading>
-                  <PageIcon aria-hidden="true" />
-                  <CapturedInputLink input={input.input} name={input.name} />
-                </Notebook.ContextCardHeading>
-                <Notebook.ContextScope>
-                  {t(
-                    input.scope.kind === 'document'
-                      ? 'NoteWhole'
-                      : input.scope.kind === 'blocks'
-                        ? 'NoteBlocks'
-                        : 'NoteRanges'
-                  )}
-                </Notebook.ContextScope>
-                {input.excerpts.map((excerpt) => (
-                  <Notebook.ContextExcerpt
-                    key={`${excerpt.blockId}-${excerpt.start}-${excerpt.end}`}
-                  >
-                    {excerpt.text}
-                  </Notebook.ContextExcerpt>
-                ))}
-              </Notebook.ContextSource>
+              <ContextMenu key={selectionReferenceKey(input.input)}>
+                <ContextMenuTrigger
+                  render={<Notebook.ContextSource />}
+                  onContextMenu={deferContextMenu}
+                >
+                  <Notebook.ContextCardHeading>
+                    <PageIcon aria-hidden="true" />
+                    <CapturedInputLink input={input.input} name={input.name} />
+                  </Notebook.ContextCardHeading>
+                  <Notebook.ContextScope>
+                    {t(
+                      input.scope.kind === 'document'
+                        ? 'NoteWhole'
+                        : input.scope.kind === 'blocks'
+                          ? 'NoteBlocks'
+                          : 'NoteRanges'
+                    )}
+                  </Notebook.ContextScope>
+                  {input.excerpts.map((excerpt) => (
+                    <Notebook.ContextExcerpt
+                      key={`${excerpt.blockId}-${excerpt.start}-${excerpt.end}`}
+                    >
+                      {excerpt.text}
+                    </Notebook.ContextExcerpt>
+                  ))}
+                </ContextMenuTrigger>
+                <ContextMenuPopup>
+                  <CopySubmenu
+                    choices={[
+                      { label: 'ContextCopySourceName', value: input.name },
+                      {
+                        label: 'ContextCopyExcerpt',
+                        value: input.excerpts.map((excerpt) => excerpt.text).join('\n\n')
+                      }
+                    ]}
+                  />
+                </ContextMenuPopup>
+              </ContextMenu>
             ))}
           </Notebook.ContextSources>
         </Notebook.ContextGroup>

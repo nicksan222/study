@@ -20,16 +20,17 @@ import {
   Loading
 } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { ContentReadError } from '../document-presentation';
-import { PageMetadataDialog } from '../note-workspace';
+import { CopySubmenu, PageMetadataDialog } from '../note-workspace';
 import { PageAiDialog } from './page-ai-dialog';
 import { PageDeletionDialog } from './retirement';
 
@@ -49,11 +50,12 @@ export function PageContextMenu({
   const [action, setAction] = useState<Action>();
   const archive = useMutation(orpc.pages.archive.mutationOptions());
   const search = projectSearch(project);
+  const router = useRouter();
 
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger render={children} />
+        <ContextMenuTrigger render={children} onContextMenu={deferContextMenu} />
         <ContextMenuPopup>
           <ContextMenuItem
             render={
@@ -88,6 +90,21 @@ export function PageContextMenu({
             <HistoryIcon aria-hidden="true" />
             {t('ReaderHistory')}
           </ContextMenuItem>
+          <CopySubmenu
+            choices={[
+              {
+                label: 'CopyLink',
+                value: appUrl(
+                  router.buildLocation({
+                    to: '/practice/study-notes/$pageId',
+                    params: { pageId: String(page.id) },
+                    search
+                  }).href
+                )
+              },
+              { label: 'CopyTitle', value: page.title }
+            ]}
+          />
           <ContextMenuItem
             disabled={archive.isPending}
             onClick={() => archive.mutate({ id: page.id, archived: page.archivedAt === null })}

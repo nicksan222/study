@@ -62,7 +62,7 @@ export function MessageActions({
 
   return (
     <>
-      <MessageContextMenu model={model}>
+      <MessageContextMenu model={model} onVersionChange={onVersionChange}>
         {children}
         <MessageToolbar
           model={model}

@@ -99,3 +99,8 @@ export function reportServerConnected() {
 
 export { microphoneAvailable, captureMicrophone } from './microphone/microphone.ts';
 export type { MicrophoneCapture } from './microphone/microphone.ts';
+
+/** An absolute in-app URL for a router location, suitable for copying. */
+export function appUrl(href: string): string {
+  return new URL(href, window.location.origin).toString();
+}

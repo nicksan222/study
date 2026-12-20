@@ -277,3 +277,28 @@
   outline: none;
   box-shadow: none;
 }
+
+.study-menu-item[data-inset] {
+  position: relative;
+  padding-left: 2rem;
+}
+.study-menu-indicator {
+  position: absolute;
+  left: 0.5rem;
+  display: inline-flex;
+}
+.study-menu-submenu-icon {
+  margin-left: auto !important;
+}
+.study-menu-item[data-popup-open] {
+  background: var(--accent);
+  color: var(--contrast-accent-foreground);
+}
+.study-menu-label {
+  padding: 0.25rem 0.5rem;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  user-select: none;
+}
