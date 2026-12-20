@@ -119,10 +119,13 @@ test('leaves text fields and none regions without the workspace menu', async ({
 
 test('ignores right-clicks bubbled from portaled popups', async ({ renderInRouter, expect }) => {
   const host = document.createElement('div');
+
   document.body.append(host);
+
   function Portaled() {
     return createPortal(<p>Dialog text</p>, host);
   }
+
   renderInRouter(
     <DefaultContextMenu>
       <Portaled />

@@ -1,5 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 
+export { appUrl } from './host.ts';
+
 /**
  * Marks a region's right-click behavior for every Study context menu above it:
  * `native` keeps the browser's own menu (cut, copy, paste, spelling) and `none`
@@ -25,13 +27,20 @@ export function contextMenuTargetRegion(event: {
   target: EventTarget | null;
 }): ContextMenuRegion | undefined {
   const target = event.target instanceof Element ? event.target : null;
+
   if (!target) return undefined;
+
   const marked = target.closest('[data-context-menu]');
   const region = marked?.getAttribute('data-context-menu');
+
   if (region === 'none') return 'none';
+
   if (target.closest(nativeTargets)) return 'native';
+
   const selection = globalThis.getSelection?.();
+
   if (selection && !selection.isCollapsed && selection.containsNode(target, true)) return 'native';
+
   return undefined;
 }
 
@@ -46,16 +55,24 @@ export function deferContextMenu(
 ): void {
   if (event.defaultPrevented) {
     event.preventBaseUIHandler();
+
     return;
   }
+
   const { currentTarget, target } = event;
+
   if (target instanceof Node && !currentTarget.contains(target)) {
     event.preventBaseUIHandler();
+
     return;
   }
+
   const region = contextMenuTargetRegion(event);
+
   if (!region) return;
+
   event.preventBaseUIHandler();
+
   // Base UI also cancels the native menu from a document listener.
   if (region === 'native') event.stopPropagation();
   else event.preventDefault();
@@ -64,9 +81,4 @@ export function deferContextMenu(
 /** Copies plain text for menu actions such as "Copy link" or "Copy title". */
 export async function copyText(value: string): Promise<void> {
   await navigator.clipboard.writeText(value);
-}
-
-/** An absolute in-app URL for a router location, suitable for copying. */
-export function appUrl(href: string): string {
-  return new URL(href, window.location.origin).toString();
 }

@@ -46,6 +46,7 @@ test('opens nested submenus from the keyboard', async () => {
 
   fireEvent.contextMenu(screen.getByText('Surface'));
   const trigger = await screen.findByRole('menuitem', { name: 'Move to' });
+
   trigger.focus();
   await userEvent.keyboard('{ArrowRight}');
   expect(await screen.findByRole('menuitem', { name: 'Biology' })).toBeInTheDocument();
