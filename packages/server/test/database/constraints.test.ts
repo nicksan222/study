@@ -216,6 +216,44 @@ test('retiring search indexes preserves messages, citations and snapshot compati
   expect(await Db.validateSnapshot(path)).toBe(connection.schemaIdentity());
 });
 
+test('retiring the library sync binding drops a stored binding and keeps the library', async ({
+  onTestFinished,
+  temporaryDirectory,
+  expect
+}) => {
+  const folder = await temporaryDirectory({ prefix: 'study-constraint-migration-' });
+  const path = `${folder.path}/study.db`;
+
+  onTestFinished(() => folder[Symbol.asyncDispose]());
+  const first = await Db.open(path);
+  const { note } = seed(first.orm);
+
+  // Recreate a library at the previous migration that holds a binding.
+  first.exec(`
+    DELETE FROM __drizzle_migrations WHERE name = '20261220173331_retire_library_sync_binding';
+    CREATE TABLE sync_binding (
+      id integer PRIMARY KEY,
+      provider text NOT NULL,
+      url text NOT NULL,
+      token text NOT NULL,
+      database_name text NOT NULL,
+      CONSTRAINT "sync_binding_singleton" CHECK(id = 1),
+      CONSTRAINT "sync_binding_provider" CHECK(provider IN ('turso'))
+    );
+    INSERT INTO sync_binding VALUES (1, 'turso', 'turso://library.turso.io', 'token', 'library');
+  `);
+  first.close();
+
+  const connection = await Db.open(path);
+
+  onTestFinished(() => connection.close());
+  const db = connection.orm;
+
+  expect(db.all(sql`SELECT name FROM sqlite_schema WHERE name = 'sync_binding'`)).toStrictEqual([]);
+  expect(db.select().from(schema.notes).get()?.id).toBe(note.id);
+  expect(await Db.validateSnapshot(path)).toBe(connection.schemaIdentity());
+});
+
 for (const table of ['message_versions'] as const)
   for (const keepLowerRow of [false, true])
     test(`fresh baseline preserves deleted ${table} identities across reopen with ${keepLowerRow ? 'surviving rows' : 'an empty table'}`, async ({

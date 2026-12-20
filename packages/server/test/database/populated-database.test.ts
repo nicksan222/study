@@ -29,11 +29,13 @@ test('the upgrade check reports a seeded row that is gone or changed', async ({
     db.orm.run(
       sql`DELETE FROM workflow_receipts WHERE rowid = (SELECT min(rowid) FROM workflow_receipts)`
     );
+    db.orm.run(sql`DROP TABLE ai_usage`);
 
     return lostRows(db, snapshot);
   });
 
   expect(lost).toStrictEqual([
+    expect.stringMatching(/^ai_usage: table dropped with [1-9]\d* row\(s\)$/),
     'projects: 1 row(s) missing or changed',
     'workflow_receipts: 1 row(s) missing or changed'
   ]);
