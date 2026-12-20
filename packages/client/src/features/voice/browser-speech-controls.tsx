@@ -97,12 +97,16 @@ export function BrowserSpeechSetup({ close, start }: { close: ReactNode; start: 
   );
 }
 
-/** Settings for browser recognition: language, engine status and its actions. */
+/**
+ * Settings for browser recognition: the language, the on-device pack as the recommended way,
+ * and the online service as an opt-in switch that states where audio goes.
+ */
 export function BrowserSpeechSettings() {
   const { t } = useI18n();
   const controls = useBrowserSpeech();
   const language = useLanguageName(controls.lang);
   const speech = controls.speech.data;
+  const usable = speech && supported(speech);
 
   return (
     <>
@@ -110,15 +114,66 @@ export function BrowserSpeechSettings() {
         <Settings.Row title={t('VoiceLanguage')} description={t('VoiceBrowserLanguageHelp')}>
           {language}
         </Settings.Row>
-        <Settings.Row
-          title={t('VoiceBrowserTitle')}
-          description={speech && t(statusLabel(speech, controls.consent))}
-        >
-          <BrowserSpeechActions controls={controls} />
-        </Settings.Row>
+        {usable && <OnDeviceRow controls={controls} speech={speech} />}
+        {usable && offersService(speech) && (
+          <Settings.ToggleRow
+            title={t('VoiceBrowserOnlineTitle')}
+            description={t('VoiceBrowserOnlineHelp')}
+            checked={controls.consent}
+            onCheckedChange={allowBrowserService}
+          />
+        )}
       </Settings.Group>
-      <BrowserSpeechFeedback controls={controls} />
+      <BrowserSpeechProblem controls={controls} />
     </>
+  );
+}
+
+function onDeviceDescription(speech: BrowserSpeech): StaticMessageKey {
+  switch (speech.onDevice) {
+    case 'available':
+      return 'VoiceBrowserOnDeviceReady';
+    case 'downloading':
+      return 'VoiceModelDownloading';
+    case 'downloadable':
+      return 'VoiceBrowserOnDeviceOffer';
+    default:
+      return 'VoiceBrowserOnDeviceUnavailable';
+  }
+}
+
+function OnDeviceRow({ controls, speech }: { controls: Controls; speech: BrowserSpeech }) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.Row
+      title={t('VoiceBrowserOnDeviceTitle')}
+      description={t(onDeviceDescription(speech))}
+    >
+      {speech.onDevice === 'available' ? (
+        t('VoiceInstalled')
+      ) : (
+        <InstallButton controls={controls} />
+      )}
+    </Settings.Row>
+  );
+}
+
+function InstallButton({ controls }: { controls: Controls }) {
+  const { t } = useI18n();
+  const onDevice = controls.speech.data?.onDevice;
+
+  if (onDevice !== 'downloadable' && onDevice !== 'downloading') return null;
+
+  return (
+    <Button
+      type="button"
+      disabled={controls.install.isPending || onDevice === 'downloading'}
+      onClick={() => controls.install.mutate()}
+    >
+      <DownloadIcon aria-hidden="true" />
+      {t('VoiceBrowserInstall')}
+    </Button>
   );
 }
 
@@ -139,7 +194,21 @@ function BrowserSpeechFacts({ controls }: { controls: Controls }) {
 
 function BrowserSpeechFeedback({ controls }: { controls: Controls }) {
   const { t } = useI18n();
-  const { speech, install, consent } = controls;
+  const { speech, consent } = controls;
+
+  if (speech.data && supported(speech.data) && !controls.install.isError) {
+    return offersService(speech.data) && !consent ? (
+      <Settings.Intro>{t('VoiceBrowserServiceNotice')}</Settings.Intro>
+    ) : null;
+  }
+
+  return <BrowserSpeechProblem controls={controls} />;
+}
+
+/** Loading, an unsupported browser or a failed install; nothing while recognition can be set up. */
+function BrowserSpeechProblem({ controls }: { controls: Controls }) {
+  const { t } = useI18n();
+  const { speech, install } = controls;
 
   if (speech.isPending) return <Loading label={t('LoadingSettings')} />;
 
@@ -163,15 +232,12 @@ function BrowserSpeechFeedback({ controls }: { controls: Controls }) {
       </Settings.Status>
     );
 
-  if (offersService(speech.data) && !consent)
-    return <Settings.Intro>{t('VoiceBrowserServiceNotice')}</Settings.Intro>;
-
   return null;
 }
 
 function BrowserSpeechActions({ controls }: { controls: Controls }) {
   const { t } = useI18n();
-  const { speech, install, consent } = controls;
+  const { speech, consent } = controls;
   const data = speech.data;
 
   if (!data) return null;
@@ -188,16 +254,7 @@ function BrowserSpeechActions({ controls }: { controls: Controls }) {
             {t('VoiceBrowserServiceAllow')}
           </Button>
         ))}
-      {(data.onDevice === 'downloadable' || data.onDevice === 'downloading') && (
-        <Button
-          type="button"
-          disabled={install.isPending || data.onDevice === 'downloading'}
-          onClick={() => install.mutate()}
-        >
-          <DownloadIcon aria-hidden="true" />
-          {t('VoiceBrowserInstall')}
-        </Button>
-      )}
+      <InstallButton controls={controls} />
     </>
   );
 }
