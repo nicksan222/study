@@ -1854,5 +1854,16 @@ export const italian = Object.freeze({
   SeedResetting:
     'Sostituzione dei dati del database in {path} con materiale di esempio. Study deve essere arrestato.',
   SeedComplete:
-    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.'
+    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.',
+  // Context menus: shared
+  CopyLink: 'Copia link',
+  CopyTitle: 'Copia titolo',
+  MoveTo: 'Sposta in',
+  OpenWith: 'Apri con',
+  ContextMenuSortBy: 'Ordina per',
+  ContextMenuView: 'Vista',
+  // Context menus: shell, sidebar and projects
+  // Context menus: notes and pages
+  // Context menus: library, sources and materials
+  // Context menus: practice, assistant and documents
 } as const satisfies Record<keyof typeof english, string>);
