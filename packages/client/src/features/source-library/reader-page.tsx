@@ -12,7 +12,8 @@ export function SourcePage() {
   const { sourceId } = useParams({ from: '/sources/$sourceId' });
   const search = useSearch({ from: '__root__' });
   const navigate = useNavigate();
-  const scope = projectSearch(useSearchProject());
+  const project = useSearchProject();
+  const scope = projectSearch(project);
   const uploads = search.fromUploads === '1';
   const id = routeId(sourceIdSchema, sourceId);
 
@@ -21,6 +22,7 @@ export function SourcePage() {
       key={`${id}:${search.sourceRevision}:${search.sourceSnapshot}`}
       sourceId={id}
       presentation={uploads ? 'materials' : undefined}
+      project={project?.toString()}
       exact={
         search.sourceRevision && search.sourceSnapshot
           ? {

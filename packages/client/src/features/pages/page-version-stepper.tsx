@@ -1,10 +1,18 @@
-import { PreviousVersionIcon, NextVersionIcon } from '@study/icons';
+import { PreviousVersionIcon, NextVersionIcon, HistoryIcon } from '@study/icons';
 import type { PageId, PageVersionId, PageVersion } from '@study/server/api';
-import { IconButton, Notebook } from '@study/ui';
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
+  IconButton,
+  Notebook
+} from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -30,34 +38,59 @@ export function PageVersionStepper({
   const { t } = useI18n();
   const history = usePageVersionNavigation(pageId, version, onChange);
   const { previous, next, busy, older } = history;
+  const showNext = () => {
+    if (next) onChange(next.id);
+  };
 
   return (
     <>
-      <Notebook.VersionStepper role="group" aria-label={t('ReaderHistory')}>
-        <IconButton
-          variant="ghost-muted"
-          size="icon-sm"
-          label={t('NotePreviousVersion')}
-
-          disabled={pending || busy || !previous}
-          onClick={older}
+      <ContextMenu>
+        <ContextMenuTrigger
+          render={<Notebook.VersionStepper role="group" aria-label={t('ReaderHistory')} />}
+          onContextMenu={deferContextMenu}
         >
-          <PreviousVersionIcon size={14} aria-hidden="true" />
-        </IconButton>
-        <PageVersionLabel version={version} headVersionId={headVersionId} />
-        <IconButton
-          variant="ghost-muted"
-          size="icon-sm"
-          label={t('NoteNextVersion')}
+          <IconButton
+            variant="ghost-muted"
+            size="icon-sm"
+            label={t('NotePreviousVersion')}
 
-          disabled={pending || busy || !next}
-          onClick={() => {
-            if (next) onChange(next.id);
-          }}
-        >
-          <NextVersionIcon size={14} aria-hidden="true" />
-        </IconButton>
-      </Notebook.VersionStepper>
+            disabled={pending || busy || !previous}
+            onClick={older}
+          >
+            <PreviousVersionIcon size={14} aria-hidden="true" />
+          </IconButton>
+          <PageVersionLabel version={version} headVersionId={headVersionId} />
+          <IconButton
+            variant="ghost-muted"
+            size="icon-sm"
+            label={t('NoteNextVersion')}
+
+            disabled={pending || busy || !next}
+            onClick={showNext}
+          >
+            <NextVersionIcon size={14} aria-hidden="true" />
+          </IconButton>
+        </ContextMenuTrigger>
+        <ContextMenuPopup>
+          <ContextMenuItem disabled={pending || busy || !previous} onClick={() => void older()}>
+            <PreviousVersionIcon aria-hidden="true" />
+            {t('NotePreviousVersion')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={pending || busy || !next} onClick={showNext}>
+            <NextVersionIcon aria-hidden="true" />
+            {t('NoteNextVersion')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={pending || !headVersionId || version?.id === headVersionId}
+            onClick={() => {
+              if (headVersionId) onChange(headVersionId);
+            }}
+          >
+            <HistoryIcon aria-hidden="true" />
+            {t('NoteVersionLatest')}
+          </ContextMenuItem>
+        </ContextMenuPopup>
+      </ContextMenu>
       <CursorWindowActions
         {...history.window}
         hasMore={!!history.query.data?.nextCursor}

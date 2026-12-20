@@ -5,23 +5,34 @@ import {
   RefineIcon,
   AcceptIcon,
   ChecklistIcon,
-  ConvertToTextIcon
+  ConvertToTextIcon,
+  HistoryIcon
 } from '@study/icons';
+import type { VersionId } from '@study/server/api';
 import {
   ChatMessageContent,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuSeparator,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSubmenu,
+  ContextMenuSubmenuPopup,
+  ContextMenuSubmenuTrigger
 } from '@study/ui';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { deferContextMenu } from '#client/lib/context-menu.ts';
+
 import { ArchiveMenuItem } from './archive-menu-item';
+import { CopySubmenu } from './copy-submenu';
 import { ItemDeletionMenu } from './item-deletion-menu';
 import type { useMessageActions } from './message-actions.queries';
 import { MessageDeletion } from './message-deletion';
+import { selectableVersions } from './message-version-stepper';
 import { MessageWorkDetails } from './message-work-details';
 import type { MessageWorkTarget } from './message-work-details';
 
@@ -36,8 +47,17 @@ const actions = [
 ] as const;
 
 /** Exposes selection-aware message actions through the shared context menu. */
-export function MessageContextMenu({ model, children }: { model: Model; children: ReactNode }) {
+export function MessageContextMenu({
+  model,
+  onVersionChange,
+  children
+}: {
+  model: Model;
+  onVersionChange?: (id: VersionId) => void;
+  children: ReactNode;
+}) {
   const trigger = model.origin;
+  const text = model.message.versions.find((version) => version.id === model.versionId)?.text;
   const [workOpen, setWorkOpen] = useState(false);
   const [workTarget, setWorkTarget] = useState<MessageWorkTarget>();
 
@@ -54,6 +74,7 @@ export function MessageContextMenu({ model, children }: { model: Model; children
               render={<ChatMessageContent />}
               tabIndex={0}
               aria-label={model.t('NoteItemActions')}
+              onContextMenu={deferContextMenu}
             >
               {children}
             </ContextMenuTrigger>
@@ -95,6 +116,14 @@ export function MessageContextMenu({ model, children }: { model: Model; children
                 </ContextMenuItem>
               )}
               <ContextMenuSeparator />
+              <CopySubmenu choices={[{ label: 'CopyText', value: text }]} />
+              {onVersionChange && (
+                <MessageVersionSubmenu
+                  model={model}
+                  disabled={model.blocked || !!model.draft.mode}
+                  onVersionChange={onVersionChange}
+                />
+              )}
               <ContextMenuItem
                 onClick={() => {
                   setWorkTarget({
@@ -125,5 +154,52 @@ export function MessageContextMenu({ model, children }: { model: Model; children
         finalFocus={trigger}
       />
     </>
+  );
+}
+
+/** Lists the message's versions so one can be shown, like the toolbar's version stepper. */
+function MessageVersionSubmenu({
+  model,
+  disabled,
+  onVersionChange
+}: {
+  model: Model;
+  disabled: boolean;
+  onVersionChange: (id: VersionId) => void;
+}) {
+  const versions = selectableVersions(model.message, model.versionId);
+  const latest = versions.filter((version) => version.status === 'complete').at(-1);
+
+  if (versions.length < 2) return null;
+
+  return (
+    <ContextMenuSubmenu disabled={disabled}>
+      <ContextMenuSubmenuTrigger disabled={disabled}>
+        <HistoryIcon aria-hidden="true" />
+        {model.t('ContextNoteVersion')}
+      </ContextMenuSubmenuTrigger>
+      <ContextMenuSubmenuPopup>
+        <ContextMenuRadioGroup
+          value={String(model.versionId)}
+          onValueChange={(value: string) => {
+            const version = versions.find((item) => String(item.id) === value);
+
+            if (version) onVersionChange(version.id);
+          }}
+        >
+          {versions.toReversed().map((version) => (
+            <ContextMenuRadioItem
+              key={String(version.id)}
+              value={String(version.id)}
+              disabled={version.status !== 'complete'}
+            >
+              {version.id === latest?.id
+                ? model.t('NoteLatestVersionLabel', { number: String(version.number) })
+                : model.t('NoteVersionLabel', { number: String(version.number) })}
+            </ContextMenuRadioItem>
+          ))}
+        </ContextMenuRadioGroup>
+      </ContextMenuSubmenuPopup>
+    </ContextMenuSubmenu>
   );
 }

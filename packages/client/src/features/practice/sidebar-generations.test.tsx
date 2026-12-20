@@ -12,7 +12,7 @@ import {
   createRouter,
   RouterContextProvider
 } from '@tanstack/react-router';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { vi } from 'vite-plus/test';
@@ -346,4 +346,29 @@ test('opens work details on demand from the current status context menu', async 
   await user.click(within(dialog).getByRole('button', { name: en.Close }));
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(screen.getByRole('status', { name: en.PracticeGenerationRunning })).toBeVisible();
+});
+
+test('a failed card menu opens its progress, copies its link and retries the generation', async ({
+  expect
+}) => {
+  const user = userEvent.setup();
+  const { retry } = mount({ vi, render }, false, true);
+
+  // The menu opens the same page as the card's own link.
+  const href = (await screen.findByRole('link', { name: generation.title })).getAttribute('href');
+
+  expect(href).toMatch(/^\/practice\/generations\/quiz-request\?/);
+  await user.pointer({ target: screen.getByText(generation.title), keys: '[MouseRight]' });
+  expect(await screen.findByRole('menuitem', { name: en.PracticeOpenGeneration })).toHaveAttribute(
+    'href',
+    href
+  );
+  expect(screen.getByRole('menuitem', { name: en.PracticeGenerationDismiss })).toBeEnabled();
+  await user.click(screen.getByRole('menuitem', { name: en.Copy }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.CopyLink }));
+  expect(await navigator.clipboard.readText()).toBe(new URL(href!, location.origin).href);
+
+  fireEvent.contextMenu(screen.getByText(generation.title));
+  fireEvent.click(await screen.findByRole('menuitem', { name: en.PracticeGenerationRetryAction }));
+  await waitFor(() => expect(retry).toHaveBeenCalledOnce());
 });

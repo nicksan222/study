@@ -5,6 +5,10 @@ import {
   AiActivity,
   Button,
   Disclosure,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
   ErrorState,
   IconButton,
   Spinner,
@@ -15,10 +19,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentProgress } from '../agent-progress';
 import { ConfigurationWait } from './configuration-wait';
+import { CopySubmenu } from './copy-submenu';
 import { useStopNoteWork } from './note-pending-work.queries';
 import type { NoteWorkItem } from './note-pending-work.queries';
 import { NoteReadError } from './status';
@@ -104,58 +110,68 @@ function WorkRow({ item, refresh }: { item: NoteWorkItem; refresh: () => Promise
   const label = kindLabels[item.kind];
   const title = item.title || t(label);
   const activity = workActivityState(item.execution, stopping);
+  const stopDisabled = stopping || !item.execution.canCancel || cancel.isError;
 
   return (
-    <WorkspaceWork.Row>
-      <WorkspaceWork.Copy>
-        <WorkIcon running={activity === 'running'} label={t(stateLabel)} />
-        <strong>{t(label)}</strong>
-        <IconButton
-          size="icon-sm"
-          variant="ghost-muted"
-          label={t('NoteWorkStop', { title })}
-          disabled={stopping || !item.execution.canCancel || cancel.isError}
-          aria-busy={stopping}
-          onClick={() => {
-            cancel.mutate(item);
-          }}
-        >
-          <CancelIcon size={16} aria-hidden="true" />
-        </IconButton>
-      </WorkspaceWork.Copy>
-      {item.title && <WorkspaceWork.Status title={item.title}>{item.title}</WorkspaceWork.Status>}
-      <AiActivity label={t(stateLabel)} state={activity} />
-      {!stopping && item.execution.configurationWaitReason && (
-        <WorkspaceWork.Progress>
-          <ConfigurationWait reason={item.execution.configurationWaitReason} />
-        </WorkspaceWork.Progress>
-      )}
-      {!stopping && (
-        <WorkspaceWork.Progress>
-          <Disclosure summary={t('NoteWorkDetails')}>
-            <AgentProgress executionId={item.execution.id} variant="compact" />
-          </Disclosure>
-        </WorkspaceWork.Progress>
-      )}
-      {cancel.isError && (
-        <WorkspaceWork.Error>
-          <ErrorState
-            title={t('NoteWorkStopError')}
-            action={
-              <Button
-                size="sm"
-                variant="ghost-muted"
-                onClick={async () => {
-                  if (await refresh()) cancel.reset();
-                }}
-              >
-                {t('LibraryRefresh')}
-              </Button>
-            }
-          />
-        </WorkspaceWork.Error>
-      )}
-    </WorkspaceWork.Row>
+    <ContextMenu>
+      <ContextMenuTrigger render={<WorkspaceWork.Row />} onContextMenu={deferContextMenu}>
+        <WorkspaceWork.Copy>
+          <WorkIcon running={activity === 'running'} label={t(stateLabel)} />
+          <strong>{t(label)}</strong>
+          <IconButton
+            size="icon-sm"
+            variant="ghost-muted"
+            label={t('NoteWorkStop', { title })}
+            disabled={stopDisabled}
+            aria-busy={stopping}
+            onClick={() => {
+              cancel.mutate(item);
+            }}
+          >
+            <CancelIcon size={16} aria-hidden="true" />
+          </IconButton>
+        </WorkspaceWork.Copy>
+        {item.title && <WorkspaceWork.Status title={item.title}>{item.title}</WorkspaceWork.Status>}
+        <AiActivity label={t(stateLabel)} state={activity} />
+        {!stopping && item.execution.configurationWaitReason && (
+          <WorkspaceWork.Progress>
+            <ConfigurationWait reason={item.execution.configurationWaitReason} />
+          </WorkspaceWork.Progress>
+        )}
+        {!stopping && (
+          <WorkspaceWork.Progress>
+            <Disclosure summary={t('NoteWorkDetails')}>
+              <AgentProgress executionId={item.execution.id} variant="compact" />
+            </Disclosure>
+          </WorkspaceWork.Progress>
+        )}
+        {cancel.isError && (
+          <WorkspaceWork.Error>
+            <ErrorState
+              title={t('NoteWorkStopError')}
+              action={
+                <Button
+                  size="sm"
+                  variant="ghost-muted"
+                  onClick={async () => {
+                    if (await refresh()) cancel.reset();
+                  }}
+                >
+                  {t('LibraryRefresh')}
+                </Button>
+              }
+            />
+          </WorkspaceWork.Error>
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuPopup>
+        <ContextMenuItem disabled={stopDisabled} onClick={() => cancel.mutate(item)}>
+          <CancelIcon aria-hidden="true" />
+          {t('NoteWorkStop', { title })}
+        </ContextMenuItem>
+        <CopySubmenu choices={[{ label: 'CopyTitle', value: item.title }]} />
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 

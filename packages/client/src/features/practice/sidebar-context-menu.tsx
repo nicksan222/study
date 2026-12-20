@@ -8,12 +8,14 @@ import {
   ContextMenuSeparator,
   toastManager
 } from '@study/ui';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 import { useState } from 'react';
 
+import { appUrl } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { AttemptsDialog } from './history-dialog';
 import { useMaterialArchive } from './practice.queries';
 
@@ -31,6 +33,7 @@ export function PracticeSidebarContextMenu({
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const router = useRouter();
   const [history, setHistory] = useState(false);
   const archive = useMaterialArchive(material.id, false);
   const search =
@@ -62,6 +65,15 @@ export function PracticeSidebarContextMenu({
               {t('PracticeAttempts')}
             </ContextMenuItem>
           )}
+          <CopySubmenu
+            choices={[
+              {
+                label: 'CopyLink',
+                value: appUrl(router.buildLocation({ to: destination, params, search }).href)
+              },
+              { label: 'CopyTitle', value: material.title }
+            ]}
+          />
           <ContextMenuSeparator />
           <ContextMenuItem
             disabled={archive.isPending}

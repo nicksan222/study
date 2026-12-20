@@ -7,7 +7,10 @@ import {
   DeleteIcon,
   FlashcardsIcon,
   GraduationCapIcon,
-  SubjectDetailsIcon
+  SubjectDetailsIcon,
+  CopyIcon,
+  LinkIcon,
+  OpenIcon
 } from '@study/icons';
 import type { IconComponent } from '@study/icons';
 import { age } from '@study/localization';
@@ -24,6 +27,11 @@ import type {
 import {
   RetryButton,
   Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
   Dialog,
   DialogBody,
   DialogHeading,
@@ -36,11 +44,12 @@ import {
   useNowMinute
 } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { appUrl, copyText, deferContextMenu } from '#client/lib/context-menu.ts';
 import {
   useCursorRecovery,
   useCursorWindow,
@@ -71,6 +80,7 @@ export function SubjectPage({ project }: { project: ProjectId }) {
 function SubjectOpening({ project }: { project: ProjectId }) {
   const { t } = useI18n();
   const name = useListedSubject(project)?.name;
+  const [dialog, setDialog] = useState<SubjectDialog>();
 
   return (
     <SubjectWorkspace.Root>
@@ -79,7 +89,7 @@ function SubjectOpening({ project }: { project: ProjectId }) {
           label={name ? t('SubjectOpening', { name }) : t('LoadingSubjects')}
         />
       </SubjectWorkspace.Main>
-      <SubjectActions />
+      <SubjectActions dialog={dialog} onDialogChange={setDialog} />
     </SubjectWorkspace.Root>
   );
 }
@@ -134,16 +144,21 @@ function SubjectActions({
   managing,
   onManage,
   onDeleted,
-  upNext
+  upNext,
+  dialog,
+  onDialogChange: setDialog
 }: {
   project?: Project;
   managing?: boolean;
   onManage?: () => void;
   onDeleted?: () => void;
   upNext?: ReactNode;
+  dialog: SubjectDialog | undefined;
+  onDialogChange: (
+    update: (current: SubjectDialog | undefined) => SubjectDialog | undefined
+  ) => void;
 }) {
   const { t } = useI18n();
-  const [dialog, setDialog] = useState<SubjectDialog>();
   const openChange = (name: SubjectDialog) => (open: boolean) =>
     setDialog((current) => (open ? name : current === name ? undefined : current));
   const items = (
@@ -152,11 +167,11 @@ function SubjectActions({
       managing={managing}
       upNext={upNext}
       onManage={() => {
-        setDialog(undefined);
+        setDialog(() => undefined);
         onManage?.();
       }}
-      onChooseIcon={() => setDialog('icon')}
-      onRemove={() => setDialog('remove')}
+      onChooseIcon={() => setDialog(() => 'icon')}
+      onRemove={() => setDialog(() => 'remove')}
     />
   );
 
@@ -169,7 +184,7 @@ function SubjectActions({
         <SubjectWorkspace.DetailsTrigger
           label={t('SubjectDetails')}
           disabled={!project}
-          onClick={() => setDialog('details')}
+          onClick={() => setDialog(() => 'details')}
         >
           <SubjectDetailsIcon aria-hidden="true" />
         </SubjectWorkspace.DetailsTrigger>
@@ -236,6 +251,7 @@ function SubjectContents({ project }: { project: Project }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [managing, setManaging] = useState(false);
+  const [dialog, setDialog] = useState<SubjectDialog>();
   const search = { project: String(project.id) };
   const leave = () => void navigate({ to: '/projects', search: {} });
 
@@ -243,10 +259,16 @@ function SubjectContents({ project }: { project: Project }) {
     <SubjectWorkspace.Root>
       <SubjectWorkspace.Main>
         <SubjectWorkspace.Header>
-          <SubjectWorkspace.Identity>
+          <SubjectIdentityMenu
+            project={project}
+            managing={managing}
+            onManage={() => setManaging(!managing)}
+            onChooseIcon={() => setDialog(() => 'icon')}
+            onRemove={() => setDialog(() => 'remove')}
+          >
             <SubjectIdentity name={project.name} icon={project.icon} size="large" />
             <SubjectWorkspace.Title>{project.name}</SubjectWorkspace.Title>
-          </SubjectWorkspace.Identity>
+          </SubjectIdentityMenu>
           <SubjectWorkspace.Actions>
             <Button render={<Link to="/notes" search={search} />}>
               <AddIcon aria-hidden="true" />
@@ -272,8 +294,71 @@ function SubjectContents({ project }: { project: Project }) {
         onManage={() => setManaging(!managing)}
         onDeleted={leave}
         upNext={<SubjectUpNext project={project.id} />}
+        dialog={dialog}
+        onDialogChange={setDialog}
       />
     </SubjectWorkspace.Root>
+  );
+}
+
+/**
+ * The subject heading's commands: the side card's actions plus copying the name or link.
+ * Deleting goes through the same confirmation dialog as the side card.
+ */
+function SubjectIdentityMenu({
+  project,
+  managing,
+  onManage,
+  onChooseIcon,
+  onRemove,
+  children
+}: {
+  project: Project;
+  managing: boolean;
+  onManage: () => void;
+  onChooseIcon: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const search = { project: String(project.id) };
+  const link = () => appUrl(router.buildLocation({ to: '/projects', search }).href);
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={<SubjectWorkspace.Identity />} onContextMenu={deferContextMenu}>
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuPopup aria-label={project.name}>
+        <ContextMenuItem render={<Link to="/notes" search={search} />}>
+          <AddIcon aria-hidden="true" />
+          {t('NewNote')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={onManage}>
+          <OptionsIcon aria-hidden="true" />
+          {t(managing ? 'SubjectWorkspaceContents' : 'SubjectWorkspaceManage')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={onChooseIcon}>
+          <PaletteIcon aria-hidden="true" />
+          {t('SubjectIconTitle')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem onClick={() => void copyText(project.name)}>
+          <CopyIcon aria-hidden="true" />
+          {t('ContextMenuCopyName')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void copyText(link())}>
+          <LinkIcon aria-hidden="true" />
+          {t('CopyLink')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem variant="destructive" onClick={onRemove}>
+          <DeleteIcon aria-hidden="true" />
+          {t('ProjectSettingsDelete')}
+        </ContextMenuItem>
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 
@@ -490,9 +575,10 @@ function SubjectRows({ rows, project }: { rows: readonly SubjectRow[]; project: 
   const updated = useUpdatedLabel();
 
   return rows.map(({ icon: Icon, ...row }) => (
-    <List.Row
+    <SubjectRowMenu
       key={`${row.location.kind}:${row.location.id}`}
-      render={subjectItemLink(row.location, project)}
+      title={row.title}
+      link={subjectItemLink(row.location, project)}
     >
       <List.Icon>
         <Icon aria-hidden="true" />
@@ -501,8 +587,52 @@ function SubjectRows({ rows, project }: { rows: readonly SubjectRow[]; project: 
         <List.Title>{row.title}</List.Title>
       </List.Main>
       <List.Meta>{updated(row.updatedAt)}</List.Meta>
-    </List.Row>
+    </SubjectRowMenu>
   ));
+}
+
+/** Opens a subject item or copies its link or title; the row itself is the link. */
+function SubjectRowMenu({
+  title,
+  link,
+  children
+}: {
+  title: string;
+  link: ReturnType<typeof subjectItemLink>;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const row = useRef<HTMLDivElement>(null);
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<List.Row ref={row} render={link} />}
+        onContextMenu={deferContextMenu}
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuPopup aria-label={title}>
+        <ContextMenuItem render={link}>
+          <OpenIcon aria-hidden="true" />
+          {t('ContextMenuOpen')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          onClick={() => {
+            if (row.current instanceof HTMLAnchorElement) void copyText(row.current.href);
+          }}
+        >
+          <LinkIcon aria-hidden="true" />
+          {t('CopyLink')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void copyText(title)}>
+          <CopyIcon aria-hidden="true" />
+          {t('CopyTitle')}
+        </ContextMenuItem>
+      </ContextMenuPopup>
+    </ContextMenu>
+  );
 }
 
 function SubjectNotes({ project }: { project: ProjectId }) {

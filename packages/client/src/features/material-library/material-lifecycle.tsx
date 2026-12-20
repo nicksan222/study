@@ -1,6 +1,11 @@
+import { RefreshIcon, RetryIcon } from '@study/icons';
 import type { MaterialId } from '@study/server/api';
 import {
   Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
   DangerDialog,
   Dialog,
   DialogPopup,
@@ -14,6 +19,7 @@ import {
 } from '@study/ui';
 
 import { toStudyError } from '#client/lib/api/errors.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useMaterialLifecycle, useDeletionRecovery } from './material-lifecycle.queries';
@@ -24,7 +30,7 @@ function cleanupMessage(status: 'pending' | 'running' | 'failed' | 'completed') 
   return status === 'failed' ? 'PageCleanupFailed' : 'PageCleanupPending';
 }
 
-type LifecycleController = ReturnType<typeof useMaterialLifecycle>;
+export type LifecycleController = ReturnType<typeof useMaterialLifecycle>;
 
 function PruneSettings({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
@@ -180,8 +186,12 @@ function PruneNext({ c }: { c: LifecycleController }) {
 
 /** Shows retention controls and recoverable cleanup operations for a material. */
 export function MaterialLifecycle({ id }: { id: MaterialId }) {
+  return <MaterialLifecycleView c={useMaterialLifecycle(id)} />;
+}
+
+/** The lifecycle controls for a controller the reader also shares with its context menu. */
+export function MaterialLifecycleView({ c }: { c: LifecycleController }) {
   const { t } = useI18n();
-  const c = useMaterialLifecycle(id);
   const { mode, setMode, busy, failed } = c;
 
   return (
@@ -288,26 +298,46 @@ export function DeletionRecovery({ id }: { id: MaterialId }) {
 
   if (state.isError && toStudyError(state.error).kind === 'not_found') return null;
 
-  return (
-    <MaterialLibrary.Notice aria-label={t('PageDelete')}>
-      <RecoveryStatus state={state} />
+  const refresh = () => void state.refetch();
+  const refreshing = busy || state.isFetching;
 
-      <Button disabled={busy || state.isFetching} onClick={() => void state.refetch()}>
-        {t('LibraryRefresh')}
-      </Button>
-      {state.data?.status === 'failed' && (
-        <ErrorState
-          title={t('ErrorStateTitle')}
-          description={
-            <Button disabled={busy} onClick={retry}>
-              {t('PageRetryCleanup')}
-            </Button>
-          }
-        />
-      )}
-      {failed && (
-        <ErrorState title={t('ErrorStateTitle')} description={<> {t('PagePreviewFailed')} </>} />
-      )}
-    </MaterialLibrary.Notice>
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={<MaterialLibrary.Notice aria-label={t('PageDelete')} />}
+        onContextMenu={deferContextMenu}
+      >
+        <RecoveryStatus state={state} />
+
+        <Button disabled={refreshing} onClick={refresh}>
+          {t('LibraryRefresh')}
+        </Button>
+        {state.data?.status === 'failed' && (
+          <ErrorState
+            title={t('ErrorStateTitle')}
+            description={
+              <Button disabled={busy} onClick={retry}>
+                {t('PageRetryCleanup')}
+              </Button>
+            }
+          />
+        )}
+        {failed && (
+          <ErrorState title={t('ErrorStateTitle')} description={<> {t('PagePreviewFailed')} </>} />
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuPopup>
+        <ContextMenuItem disabled={refreshing} onClick={refresh}>
+          <RefreshIcon aria-hidden="true" />
+          {t('LibraryRefresh')}
+        </ContextMenuItem>
+        {state.data?.status === 'failed' && (
+          <ContextMenuItem disabled={busy} onClick={retry}>
+            <RetryIcon aria-hidden="true" />
+            {t('PageRetryCleanup')}
+          </ContextMenuItem>
+        )}
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }

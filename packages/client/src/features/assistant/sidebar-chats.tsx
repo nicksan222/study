@@ -1,24 +1,45 @@
-import { AssistantMessageIcon } from '@study/icons';
+import { AssistantMessageIcon, CopyIcon, DeleteIcon, OpenIcon, RenameIcon } from '@study/icons';
 import { age } from '@study/localization';
-import { Button, ErrorState, Loading, RetryButton, Sidebar, useNowMinute } from '@study/ui';
+import type { NoteId } from '@study/server/api';
+import {
+  Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  ErrorState,
+  Loading,
+  RetryButton,
+  Sidebar,
+  useNowMinute
+} from '@study/ui';
+import { useState } from 'react';
+import type { ReactElement } from 'react';
 
+import { useCopyAction } from '#client/features/document-presentation/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { useAssistantChats } from './assistant.queries';
 import { useAssistantSelection } from './note';
+import { RenameChatDialog } from './rename-chat-dialog';
+import type { DeleteDialog } from './rename-chat-dialog';
 
 /**
  * Saved chats, newest first; choosing one opens it in the assistant workspace. On a phone the
- * list sits in the navigation drawer, which `onChosen` closes to reveal the chat.
+ * list sits in the navigation drawer, which `onChosen` closes to reveal the chat. Each chat's
+ * menu deletes it with `deleteDialog`, the notes workspace's dialog, when the host supplies it.
  */
 export function AssistantSidebarChats({
   query = '',
-  onChosen
+  onChosen,
+  deleteDialog
 }: {
   query?: string;
   onChosen?: () => void;
+  deleteDialog?: DeleteDialog;
 }) {
   const { t, locale, date } = useI18n();
   const narrow = useNarrowLayout();
@@ -49,33 +70,41 @@ export function AssistantSidebarChats({
       )}
       {items.map((chat) => {
         const title = chat.title || t('AssistantNewChat');
+        const open = () => {
+          select(chat.id);
+
+          if (narrow) onChosen?.();
+        };
 
         return (
-          <Sidebar.Item
+          <ChatContextMenu
             key={String(chat.id)}
-            layout={preferences.sidebarDensity === 'compact' ? 'compact' : 'detailed'}
-            label={title}
+            chat={chat}
             title={title}
-            icon={<AssistantMessageIcon aria-hidden="true" />}
-            context={t('AssistantChatKind')}
-            description={chat.preview ?? undefined}
-            timestamp={
-              <time
-                dateTime={new Date(Number(chat.updatedAt) * 1000).toISOString()}
-                title={date(chat.updatedAt)}
-              >
-                {preferences.sidebarTimeFormat === 'absolute'
-                  ? date(chat.updatedAt)
-                  : age(locale, now - Number(chat.updatedAt))}
-              </time>
-            }
-            aria-current={selectedId === chat.id ? 'page' : undefined}
-            onClick={() => {
-              select(chat.id);
-
-              if (narrow) onChosen?.();
-            }}
-          />
+            onOpen={open}
+            deleteDialog={deleteDialog}
+          >
+            <Sidebar.Item
+              layout={preferences.sidebarDensity === 'compact' ? 'compact' : 'detailed'}
+              label={title}
+              title={title}
+              icon={<AssistantMessageIcon aria-hidden="true" />}
+              context={t('AssistantChatKind')}
+              description={chat.preview ?? undefined}
+              timestamp={
+                <time
+                  dateTime={new Date(Number(chat.updatedAt) * 1000).toISOString()}
+                  title={date(chat.updatedAt)}
+                >
+                  {preferences.sidebarTimeFormat === 'absolute'
+                    ? date(chat.updatedAt)
+                    : age(locale, now - Number(chat.updatedAt))}
+                </time>
+              }
+              aria-current={selectedId === chat.id ? 'page' : undefined}
+              onClick={open}
+            />
+          </ChatContextMenu>
         );
       })}
       {chats.isSuccess && items.length === 0 && (
@@ -87,5 +116,61 @@ export function AssistantSidebarChats({
         </Button>
       )}
     </Sidebar.Items>
+  );
+}
+
+/** A saved chat's actions: open it, rename it, copy its title, then delete it. */
+function ChatContextMenu({
+  chat,
+  title,
+  onOpen,
+  deleteDialog: DeleteChatDialog,
+  children
+}: {
+  chat: { id: NoteId; title: string };
+  title: string;
+  onOpen: () => void;
+  deleteDialog?: DeleteDialog;
+  children: ReactElement;
+}) {
+  const { t } = useI18n();
+  const copy = useCopyAction();
+  const [dialog, setDialog] = useState<'rename' | 'delete'>();
+  const change = (next: 'rename' | 'delete') => (open: boolean) =>
+    setDialog(open ? next : undefined);
+
+  return (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger render={children} />
+        <ContextMenuPopup>
+          <ContextMenuItem onClick={onOpen}>
+            <OpenIcon aria-hidden="true" />
+            {t('AssistantOpenChat')}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => setDialog('rename')}>
+            <RenameIcon aria-hidden="true" />
+            {t('AssistantRenameChat')}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => copy(title)}>
+            <CopyIcon aria-hidden="true" />
+            {t('CopyTitle')}
+          </ContextMenuItem>
+          {DeleteChatDialog && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onClick={() => setDialog('delete')}>
+                <DeleteIcon aria-hidden="true" />
+                {t('AssistantDeleteChat')}
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuPopup>
+      </ContextMenu>
+      <RenameChatDialog chat={chat} open={dialog === 'rename'} onOpenChange={change('rename')} />
+      {DeleteChatDialog && dialog === 'delete' && (
+        <DeleteChatDialog id={chat.id} open onOpenChange={change('delete')} />
+      )}
+    </>
   );
 }

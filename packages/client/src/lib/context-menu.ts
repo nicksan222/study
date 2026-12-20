@@ -37,13 +37,19 @@ export function contextMenuTargetRegion(event: {
 
 /**
  * `onContextMenu` for a Base UI context menu trigger: leaves text fields and
- * selections to the native menu, suppresses `none` regions, and yields to any
- * nested handler that already took the event.
+ * selections to the native menu, suppresses `none` regions, yields to any
+ * nested handler that already took the event, and ignores right-clicks that
+ * React bubbled up from portaled popups such as dialogs and listboxes.
  */
 export function deferContextMenu(
   event: ReactMouseEvent & { preventBaseUIHandler: () => void }
 ): void {
   if (event.defaultPrevented) {
+    event.preventBaseUIHandler();
+    return;
+  }
+  const { currentTarget, target } = event;
+  if (target instanceof Node && !currentTarget.contains(target)) {
     event.preventBaseUIHandler();
     return;
   }

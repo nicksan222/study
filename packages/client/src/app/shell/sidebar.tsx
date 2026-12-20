@@ -4,6 +4,7 @@ import type { ComponentType, Ref } from 'react';
 
 import { AssistantSidebarChats } from '#client/features/assistant/index.ts';
 import { LibraryList } from '#client/features/library/index.ts';
+import { NoteDeleteDialog } from '#client/features/note-workspace/index.ts';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { PagesSidebar } from '#client/features/pages/index.ts';
 import { PracticeSidebarGenerations } from '#client/features/practice/index.ts';
@@ -22,7 +23,13 @@ type PanelProps = { model: SidebarModel; ready: boolean; onToggle: () => void };
 const panels: Record<Section, ComponentType<PanelProps> | null> = {
   notes: null,
   assistant: ({ model, ready, onToggle }) =>
-    ready ? <AssistantSidebarChats query={model.query} onChosen={onToggle} /> : null,
+    ready ? (
+      <AssistantSidebarChats
+        query={model.query}
+        onChosen={onToggle}
+        deleteDialog={NoteDeleteDialog}
+      />
+    ) : null,
   uploads: ({ model, ready, onToggle }) =>
     ready ? (
       <UploadedMaterialsSidebar

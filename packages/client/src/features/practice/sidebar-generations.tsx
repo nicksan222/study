@@ -1,5 +1,6 @@
 import {
   CloseIcon,
+  OpenIcon,
   QuizIcon,
   FlashcardsIcon,
   StopIcon,
@@ -13,19 +14,22 @@ import {
   ContextMenuTrigger,
   ContextMenuPopup,
   ContextMenuItem,
+  ContextMenuSeparator,
   ErrorState,
   IconButton,
   RetryButton,
   Sidebar
 } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { appUrl } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AgentActivity, AgentActivityDetails } from '../agent-progress';
+import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { useGenerationControls } from './sidebar-generations.queries';
 
 type Generation = MaterialGenerationSnapshot;
@@ -90,6 +94,12 @@ function GenerationCard({
 }) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const router = useRouter();
+  const location = {
+    to: '/practice/generations/$requestId',
+    params: { requestId: generation.id },
+    search: { project: String(generation.projectId) }
+  } as const;
   const { stop, retry, stopGeneration, retryGeneration } = useGenerationControls(generation.id);
   const failed = generation.errorKind !== null && !retry.isPending;
   const owner = subjects.find((subject) => subject.id === generation.projectId);
@@ -114,15 +124,7 @@ function GenerationCard({
       <ContextMenu>
         <ContextMenuTrigger render={<div />}>
           <Sidebar.Item
-            label={
-              <Link
-                to="/practice/generations/$requestId"
-                params={{ requestId: generation.id }}
-                search={{ project: String(generation.projectId) }}
-              >
-                {generation.title}
-              </Link>
-            }
+            label={<Link {...location}>{generation.title}</Link>}
             activity={activity.status === 'failed' || troubled ? 'attention' : activity.status}
             context={scoped || !owner ? t(label) : owner.name}
             icon={<Icon aria-hidden="true" />}
@@ -139,10 +141,27 @@ function GenerationCard({
           />
         </ContextMenuTrigger>
         <ContextMenuPopup>
+          <ContextMenuItem render={<Link {...location} />}>
+            <OpenIcon aria-hidden="true" />
+            {t('PracticeOpenGeneration')}
+          </ContextMenuItem>
           <ContextMenuItem onClick={() => setDetailsOpen(true)}>
             <WorkActivityIcon aria-hidden="true" />
             {t('AgentActivityDetails')}
           </ContextMenuItem>
+          {failed && (
+            <ContextMenuItem disabled={stop.isPending} onClick={retryGeneration}>
+              <RetryIcon aria-hidden="true" />
+              {t('PracticeGenerationRetryAction')}
+            </ContextMenuItem>
+          )}
+          <CopySubmenu
+            choices={[
+              { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
+              { label: 'CopyTitle', value: generation.title }
+            ]}
+          />
+          <ContextMenuSeparator />
           <ContextMenuItem disabled={stop.isPending} onClick={stopGeneration}>
             {failed ? <CloseIcon aria-hidden="true" /> : <StopIcon aria-hidden="true" />}
             {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}

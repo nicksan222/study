@@ -1,10 +1,22 @@
-import { PageIcon } from '@study/icons';
+import { CancelIcon, OpenIcon, PageIcon, RetryIcon } from '@study/icons';
 import type { PageVersion, ProjectId, TransformSnapshot } from '@study/server/api';
-import { AiActivity, Button, PageOverview, RetryButton, StatusMessage } from '@study/ui';
+import {
+  AiActivity,
+  Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  PageOverview,
+  RetryButton,
+  StatusMessage
+} from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -37,6 +49,7 @@ export function PageMerges({ project }: { project?: ProjectId }) {
 }
 
 function MergeProgress({ item, project }: { item: TransformSnapshot; project?: ProjectId }) {
+  const { t } = useI18n();
   const mutation = useMutation({
     mutationFn: (action: 'cancel' | 'retry') =>
       action === 'cancel'
@@ -50,22 +63,63 @@ function MergeProgress({ item, project }: { item: TransformSnapshot; project?: P
   );
 
   return (
-    <PageOverview.Job>
-      <PageOverview.Icon>
-        <PageIcon aria-hidden="true" />
-      </PageOverview.Icon>
-      <PageOverview.Copy>
-        <PageOverview.Name>{item.title}</PageOverview.Name>
-        <MergeProgressOutcome item={item} version={result.data} project={project} />
-        {mutation.error && <ContentReadError error={mutation.error} />}
-        {result.error && <ContentReadError error={result.error} />}
-      </PageOverview.Copy>
-      <MergeProgressActions
-        item={item}
-        busy={mutation.isPending}
-        run={(action) => mutation.mutate(action)}
-      />
-    </PageOverview.Job>
+    <ContextMenu>
+      <ContextMenuTrigger render={<PageOverview.Job />} onContextMenu={deferContextMenu}>
+        <PageOverview.Icon>
+          <PageIcon aria-hidden="true" />
+        </PageOverview.Icon>
+        <PageOverview.Copy>
+          <PageOverview.Name>{item.title}</PageOverview.Name>
+          <MergeProgressOutcome item={item} version={result.data} project={project} />
+          {mutation.error && <ContentReadError error={mutation.error} />}
+          {result.error && <ContentReadError error={result.error} />}
+        </PageOverview.Copy>
+        <MergeProgressActions
+          item={item}
+          busy={mutation.isPending}
+          run={(action) => mutation.mutate(action)}
+        />
+      </ContextMenuTrigger>
+      <ContextMenuPopup>
+        <ContextMenuItem
+          disabled={!result.data}
+          render={
+            result.data ? (
+              <Link
+                to="/practice/study-notes/$pageId"
+                params={{ pageId: String(result.data.pageId) }}
+                search={projectSearch(project)}
+              />
+            ) : undefined
+          }
+        >
+          <OpenIcon aria-hidden="true" />
+          {t('PracticeOpenStudyNotes')}
+        </ContextMenuItem>
+        {item.resultVersionId === null && (
+          <>
+            {item.errorKind && (
+              <ContextMenuItem
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate('retry')}
+              >
+                <RetryIcon aria-hidden="true" />
+                {t('Retry')}
+              </ContextMenuItem>
+            )}
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              disabled={mutation.isPending}
+              onClick={() => mutation.mutate('cancel')}
+            >
+              <CancelIcon aria-hidden="true" />
+              {t('Cancel')}
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 

@@ -191,3 +191,20 @@ test('blocks AI conversion recovery without setup while preserving discard', asy
   fireEvent.click(screen.getByRole('button', { name: 'NoteDiscardConversion' }));
   await waitFor(() => expect(api.discard).toHaveBeenCalledWith({ messageId: 2n, versionId: 4n }));
 });
+
+test('offers retry and discard from the failed conversion context menu', async ({ expect }) => {
+  render(
+    <Provider>
+      <FailedMessageConversion message={message} version={message.versions[1]} />
+    </Provider>
+  );
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());
+  fireEvent.contextMenu(screen.getByText('NoteConversionFailed'), {
+    button: 2,
+    clientX: 40,
+    clientY: 40
+  });
+  expect(await screen.findByRole('menuitem', { name: 'Retry' })).toBeVisible();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'NoteDiscardConversion' }));
+  await waitFor(() => expect(api.discard).toHaveBeenCalledWith({ messageId: 2n, versionId: 4n }));
+});

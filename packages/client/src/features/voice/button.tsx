@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { ReactNode, RefObject } from 'react';
 
 import { backendSpeech, client, orpc } from '#client/lib/api/index.ts';
+import { contextMenuRegion } from '#client/lib/context-menu.ts';
 import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -203,8 +204,10 @@ function DictationTrigger({ model }: { model: Model }) {
     void model.session.stop(model.owner);
   };
 
+  // Recording controls have nothing to add to a menu, and a stray menu over them mid-recording
+  // would only hide the controls.
   return (
-    <Notebook.Actions>
+    <Notebook.Actions {...contextMenuRegion('none')}>
       <RecordingControls label={active ? t('VoiceTitle') : undefined}>
         <DictationAction model={model} control={control} ref={primary} />
         {active && (

@@ -1,6 +1,6 @@
 import { catalogs } from '@study/localization';
 import { materialSummarySchema } from '@study/server/api';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -12,7 +12,7 @@ import { test } from '#client/test/scenarios.tsx';
 import { LibraryListView } from '../library/library-list.view';
 
 for (const kind of ['quiz', 'flashcards'] as const) {
-  test(`${kind} sidebar items expose scoped destinations and archive without opening the row`, async ({
+  test(`${kind} sidebar items expose scoped destinations, copy their link and archive without opening the row`, async ({
     renderInRouter,
     expect
   }) => {
@@ -59,8 +59,17 @@ for (const kind of ['quiz', 'flashcards'] as const) {
     expect(
       screen.queryByRole('menuitem', { name: catalogs.english.PracticeAttempts }) !== null
     ).toBe(kind === 'quiz');
+    await user.click(screen.getByRole('menuitem', { name: catalogs.english.Copy }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: catalogs.english.CopyLink }));
+    expect(await navigator.clipboard.readText()).toMatch(
+      new RegExp(`/${kind === 'quiz' ? 'practice' : 'flashcards'}/${material.id}\\?project=1$`)
+    );
+    await user.pointer({
+      target: screen.getByRole('link', { name: new RegExp(material.title) }),
+      keys: '[MouseRight]'
+    });
     await user.click(
-      screen.getByRole('menuitem', { name: catalogs.english.PracticeArchiveMaterial })
+      await screen.findByRole('menuitem', { name: catalogs.english.PracticeArchiveMaterial })
     );
     await waitFor(() => expect(archive).toHaveBeenCalledWith({ id: material.id }));
     expect(screen.getByRole('link', { name: new RegExp(material.title) })).toBeVisible();

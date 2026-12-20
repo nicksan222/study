@@ -68,11 +68,7 @@ export function ContextMenuSubmenuTrigger({
   );
 }
 
-export function ContextMenuSubmenuPopup({
-  className,
-  children,
-  ...props
-}: Primitive.Popup.Props) {
+export function ContextMenuSubmenuPopup({ className, children, ...props }: Primitive.Popup.Props) {
   return (
     <Primitive.Portal>
       <Primitive.Positioner className="study-menu-positioner" alignOffset={-5} sideOffset={0}>
@@ -105,11 +101,7 @@ export function ContextMenuCheckboxItem({
 
 export const ContextMenuRadioGroup: typeof Primitive.RadioGroup = Primitive.RadioGroup;
 
-export function ContextMenuRadioItem({
-  className,
-  children,
-  ...props
-}: Primitive.RadioItem.Props) {
+export function ContextMenuRadioItem({ className, children, ...props }: Primitive.RadioItem.Props) {
   return (
     <Primitive.RadioItem className={cn('study-menu-item', className)} data-inset {...props}>
       <Primitive.RadioItemIndicator className="study-menu-indicator">

@@ -1,4 +1,4 @@
-import { PageIcon, RestoreIcon } from '@study/icons';
+import { OpenIcon, PageIcon, RestoreIcon } from '@study/icons';
 import type {
   MessageId,
   NoteId,
@@ -10,6 +10,10 @@ import {
   RetryButton,
   Button,
   ChatMessage,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
   ErrorState,
   Loading,
   Notebook,
@@ -20,11 +24,13 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { PageNotebookDeletion } from '../document-editing';
 import { DocumentReader } from '../document-presentation';
 import { useItemArchive } from './archive.queries';
+import { CopySubmenu } from './copy-submenu';
 import { MessageContent, useMessageCitations } from './message-citations';
 import { MessageDeletion } from './message-deletion';
 import { NoteError, NoteReadError } from './status';
@@ -44,6 +50,7 @@ export function ArchivePanel({ id }: { id: NoteId }) {
   return (
     <Surface.Root>
       <ArchiveNavigation
+        noteId={id}
         available={available}
         selected={selected}
         onSelect={setSelected}
@@ -106,6 +113,7 @@ function ArchiveOverview({
 }
 
 function ArchiveNavigation({
+  noteId,
   available,
   selected,
   onSelect,
@@ -114,6 +122,7 @@ function ArchiveNavigation({
   pending,
   loaded
 }: {
+  noteId: NoteId;
   available: readonly ArchivedNoteItem[];
   selected?: string;
   onSelect: (key: string) => void;
@@ -138,21 +147,60 @@ function ArchiveNavigation({
       {pending && <Loading label={t('LoadingStudy')} />}
       <Surface.Materials>
         {filtered.map((item) => (
-          <li key={itemKey(item.target)}>
-            <Surface.Item
-              type="button"
-              label={item.name}
-              aria-current={itemKey(item.target) === selected ? 'page' : undefined}
-              onClick={() => onSelect(itemKey(item.target))}
-              icon={<PageIcon aria-hidden="true" />}
-            />
-          </li>
+          <ArchiveNavigationItem
+            key={itemKey(item.target)}
+            noteId={noteId}
+            item={item}
+            selected={itemKey(item.target) === selected}
+            onSelect={() => onSelect(itemKey(item.target))}
+          />
         ))}
       </Surface.Materials>
       {loaded && !!search.trim() && !filtered.length && (
         <Notebook.Status role="status">{t('NoteArchiveNoMatches')}</Notebook.Status>
       )}
     </Surface.Navigation>
+  );
+}
+
+/** An archived item with its own menu: show it, restore it or copy its name. */
+function ArchiveNavigationItem({
+  noteId,
+  item,
+  selected,
+  onSelect
+}: {
+  noteId: NoteId;
+  item: ArchivedNoteItem;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const { t } = useI18n();
+  const archive = useItemArchive(noteId, item.target);
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={<li />} onContextMenu={deferContextMenu}>
+        <Surface.Item
+          type="button"
+          label={item.name}
+          aria-current={selected ? 'page' : undefined}
+          onClick={onSelect}
+          icon={<PageIcon aria-hidden="true" />}
+        />
+      </ContextMenuTrigger>
+      <ContextMenuPopup>
+        <ContextMenuItem onClick={onSelect}>
+          <OpenIcon aria-hidden="true" />
+          {t('ContextNoteShowArchived')}
+        </ContextMenuItem>
+        <ContextMenuItem disabled={archive.pending} onClick={() => archive.change(false)}>
+          <RestoreIcon aria-hidden="true" />
+          {t('NoteRestore')}
+        </ContextMenuItem>
+        <CopySubmenu choices={[{ label: 'ContextMenuCopyName', value: item.name }]} />
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 

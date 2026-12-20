@@ -1,8 +1,12 @@
-import { AddIcon, SourcesIcon } from '@study/icons';
+import { AddIcon, SourcesIcon, UploadIcon } from '@study/icons';
 import { age } from '@study/localization';
 import type { ProjectId, Source, SourceId } from '@study/server/api';
 import {
   Button,
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuPopup,
+  ContextMenuTrigger,
   ErrorState,
   IconButton,
   Sidebar,
@@ -15,22 +19,24 @@ import {
   useNowMinute
 } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import {
   CursorWindowActions,
   useCursorRecovery,
   useCursorWindow
 } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useSearchProject } from '#client/lib/navigation/search-project.ts';
+import { projectSearch, useSearchProject } from '#client/lib/navigation/search-project.ts';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 import { sourceIcons } from '#client/lib/source-icons.ts';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 
+import { SourceContextMenu } from './source-context-menu';
 import { useExtractionJob } from './source-panel.queries';
 
 /** Whether the requested subject's materials have loaded and there are none yet. */
@@ -234,43 +240,65 @@ export function UploadedMaterialsSidebar({
   useCursorRecovery(window, state.error);
 
   return (
-    <Sidebar.Items aria-label={t('UploadedMaterials')}>
-      {state.isPending && <Loading layout="sidebar" label={t('LoadingStudy')} />}
-      {state.isError && (
-        <ErrorState
-          layout="sidebar"
-          title={t('collections.readError')}
-          action={<RetryButton label={t('Retry')} onClick={() => void state.refetch()} />}
+    <UploadContextMenu enabled={project !== null}>
+      <Sidebar.Items aria-label={t('UploadedMaterials')}>
+        {state.isPending && <Loading layout="sidebar" label={t('LoadingStudy')} />}
+        {state.isError && (
+          <ErrorState
+            layout="sidebar"
+            title={t('collections.readError')}
+            action={<RetryButton label={t('Retry')} onClick={() => void state.refetch()} />}
+          />
+        )}
+        {state.data?.items.map((source) => (
+          <UploadedFile
+            key={String(source.id)}
+            source={source}
+            project={project}
+            now={now}
+            active={sourceId === String(source.id)}
+            onReselect={narrow ? onReselect : undefined}
+          />
+        ))}
+        {state.isSuccess && !state.data?.items.length && (
+          <Sidebar.Message role="status">
+            {t(
+              nameContains
+                ? 'SearchNoResults'
+                : project
+                  ? 'UploadedMaterialsEmpty'
+                  : 'UploadedMaterialsEmptyGlobal'
+            )}
+          </Sidebar.Message>
+        )}
+        <CursorWindowActions
+          {...window}
+          hasMore={state.data?.next != null}
+          pending={state.isFetching}
+          more={() => window.more(state.data?.next)}
         />
-      )}
-      {state.data?.items.map((source) => (
-        <UploadedFile
-          key={String(source.id)}
-          source={source}
-          project={project}
-          now={now}
-          active={sourceId === String(source.id)}
-          onReselect={narrow ? onReselect : undefined}
-        />
-      ))}
-      {state.isSuccess && !state.data?.items.length && (
-        <Sidebar.Message role="status">
-          {t(
-            nameContains
-              ? 'SearchNoResults'
-              : project
-                ? 'UploadedMaterialsEmpty'
-                : 'UploadedMaterialsEmptyGlobal'
-          )}
-        </Sidebar.Message>
-      )}
-      <CursorWindowActions
-        {...window}
-        hasMore={state.data?.next != null}
-        pending={state.isFetching}
-        more={() => window.more(state.data?.next)}
-      />
-    </Sidebar.Items>
+      </Sidebar.Items>
+    </UploadContextMenu>
+  );
+}
+
+/** A subject's materials list offers the same upload as the sidebar's add button. */
+function UploadContextMenu({ enabled, children }: { enabled: boolean; children: ReactElement }) {
+  const { t } = useI18n();
+  const upload = useMaterialUpload();
+
+  if (!enabled) return children;
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={children} onContextMenu={deferContextMenu} />
+      <ContextMenuPopup>
+        <ContextMenuItem disabled={upload.busy} onClick={upload.choose}>
+          <UploadIcon aria-hidden="true" />
+          {t('UploadedMaterialsAdd')}
+        </ContextMenuItem>
+      </ContextMenuPopup>
+    </ContextMenu>
   );
 }
 
@@ -295,34 +323,45 @@ function UploadedFile({
   const details = `${kind} · ${status} · ${t('UploadedMaterialsAdded')} ${added}`;
   const Icon = sourceIcons[source.kind];
   const link = useRef<HTMLAnchorElement>(null);
+  const navigate = useNavigate();
 
   useLayoutEffect(() => {
     if (active) link.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
 
   return (
-    <Sidebar.Item
-      label={source.name}
-      announcement={`${source.name} · ${status}`}
-      aria-label={source.name}
-      title={`${source.name} · ${details}`}
-      aria-description={details}
-      icon={<Icon aria-hidden="true" />}
-      context={kind}
-      timestamp={
-        <time dateTime={new Date(Number(source.createdAt) * 1000).toISOString()} title={added}>
-          {age(locale, now - Number(source.createdAt))}
-        </time>
-      }
-      description={status}
-      aria-current={active ? 'page' : undefined}
-      render={
-        <Link
-          ref={link}
-          {...sourceLocation(source.id, source.origin, project?.toString())}
-          onClick={active ? onReselect : undefined}
-        />
-      }
-    />
+    <SourceContextMenu
+      source={source}
+      project={project?.toString()}
+      openable
+      retryRevision={job.retryRevision}
+      onDeleted={() => {
+        if (active) void navigate({ to: '/uploads', search: projectSearch(project) });
+      }}
+    >
+      <Sidebar.Item
+        label={source.name}
+        announcement={`${source.name} · ${status}`}
+        aria-label={source.name}
+        title={`${source.name} · ${details}`}
+        aria-description={details}
+        icon={<Icon aria-hidden="true" />}
+        context={kind}
+        timestamp={
+          <time dateTime={new Date(Number(source.createdAt) * 1000).toISOString()} title={added}>
+            {age(locale, now - Number(source.createdAt))}
+          </time>
+        }
+        description={status}
+        aria-current={active ? 'page' : undefined}
+        render={
+          <Link
+            ref={link}
+            {...sourceLocation(source.id, source.origin, project?.toString())}
+            onClick={active ? onReselect : undefined}
+          />
+        }
+      />
+    </SourceContextMenu>
   );
 }

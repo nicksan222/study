@@ -8,55 +8,66 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 /** Serializers supported by retained material versions. */
-const formats = ['aid_json', 'csv'] as const;
+export const exportFormats = ['aid_json', 'csv'] as const;
 
-type Format = (typeof formats)[number];
+export type ExportFormat = (typeof exportFormats)[number];
 
-const formatLabels = { aid_json: 'ExportAidJson', csv: 'ExportCsv' } as const;
+export const exportFormatLabels = { aid_json: 'ExportAidJson', csv: 'ExportCsv' } as const;
+
+/**
+ * Downloads a version in a supported format and keeps the outcome, so the toolbar and the
+ * reader's context menu share one export and one status report.
+ */
+export function useMaterialExport(version: MaterialVersionDetailDto) {
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed' | 'omissions'>('idle');
+
+  async function download(format: ExportFormat) {
+    setStatus('busy');
+
+    try {
+      const result = await orpc.materials.exportMaterialVersion.call({ id: version.id, format });
+
+      downloadFile(
+        result.filename,
+        new Blob([new Uint8Array(result.bytes)], { type: result.mediaType })
+      );
+      setStatus(result.omissions.length ? 'omissions' : 'idle');
+    } catch {
+      setStatus('failed');
+    }
+  }
+
+  return { status, busy: status === 'busy', download };
+}
+
+export type MaterialExport = ReturnType<typeof useMaterialExport>;
 
 /** Downloads a supported format and reports the exact omissions returned by its serializer. */
-export function ReaderExport({ version }: { version: MaterialVersionDetailDto }) {
+export function ReaderExport({ exporter }: { exporter: MaterialExport }) {
   const { t } = useI18n();
   const preferences = useWorkspacePreferences();
-  const [selected, setSelected] = useState<Format>();
-  const [status, setStatus] = useState<'idle' | 'busy' | 'failed' | 'omissions'>('idle');
+  const [selected, setSelected] = useState<ExportFormat>();
   const format = selected ?? preferences.defaultExportFormat;
+  const { status } = exporter;
 
   return (
     <MaterialLibrary.ExportActions>
       <SelectControl
         label={t('ExportFormat')}
         value={format}
-        options={formats.map((item) => ({ value: item, label: t(formatLabels[item]) }))}
-        disabled={status === 'busy'}
+        options={exportFormats.map((item) => ({ value: item, label: t(exportFormatLabels[item]) }))}
+        disabled={exporter.busy}
         onValueChange={(value) => {
-          const valid = formats.find((item) => item === value);
+          const valid = exportFormats.find((item) => item === value);
 
           if (valid) setSelected(valid);
         }}
       />
       <Button
         variant="ghost"
-        disabled={status === 'busy'}
+        disabled={exporter.busy}
         aria-label={t('ExportDownload')}
-        onClick={async () => {
-          setStatus('busy');
-
-          try {
-            const result = await orpc.materials.exportMaterialVersion.call({
-              id: version.id,
-              format
-            });
-
-            downloadFile(
-              result.filename,
-              new Blob([new Uint8Array(result.bytes)], { type: result.mediaType })
-            );
-            setStatus(result.omissions.length ? 'omissions' : 'idle');
-          } catch {
-            setStatus('failed');
-          }
-        }}
+        onClick={() => void exporter.download(format)}
       >
         <DownloadIcon size={16} aria-hidden="true" />
         {t('ExportDownload')}

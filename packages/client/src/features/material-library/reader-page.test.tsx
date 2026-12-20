@@ -7,7 +7,7 @@ import {
   materialVersionSummarySchema,
   defaultWorkspacePreferences
 } from '@study/server/api';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -188,6 +188,11 @@ test('opens deletion through reader Actions and recovers accepted cleanup after 
   await recovery.findByText(catalogs.english.PageCleanupCompleted);
   expect(rpc['materials.requestDeletion']).toHaveBeenCalledTimes(1);
   expect(rpc['materials.retryDeletion']).not.toHaveBeenCalled();
+  fireEvent.contextMenu(recovery.getByText(catalogs.english.PageCleanupCompleted));
+  expect(
+    await screen.findByRole('menuitem', { name: catalogs.english.LibraryRefresh })
+  ).toBeEnabled();
+  expect(screen.queryByRole('menuitem', { name: catalogs.english.PageRetryCleanup })).toBeNull();
 });
 
 test('reports structure loss when exporting flashcards as CSV', async ({ expect }) => {
@@ -235,6 +240,48 @@ test('reports structure loss when exporting flashcards as CSV', async ({ expect 
       id: versionId('101'),
       format: 'csv'
     });
+  } finally {
+    download.mockRestore();
+    create.mockRestore();
+  }
+});
+
+test('right-clicking a historical version offers copy, export, current version and lifecycle actions', async ({
+  expect
+}) => {
+  const rpc = materialRpc({ vi });
+
+  rpc['materials.exportMaterialVersion'].mockReturnValue(
+    Promise.resolve({
+      versionId: versionId('101'),
+      format: 'csv',
+      filename: 'cards.csv',
+      mediaType: 'text/csv; charset=utf-8',
+      bytes: new Uint8Array(new TextEncoder().encode('cardId,front,back')),
+      omissions: [{ code: 'csv_structure' }]
+    })
+  );
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:csv-export');
+  const user = userEvent.setup();
+
+  try {
+    mountLibraryRoute({ render, rpcHandlersTransport, vi }, '/materials/41?version=101', rpc);
+    fireEvent.contextMenu(await screen.findByText(/Historical extraction/));
+    expect(await screen.findByRole('menuitem', { name: catalogs.english.Copy })).toBeVisible();
+    expect(
+      screen.getByRole('menuitem', { name: catalogs.english.ContextMenuCurrentVersion })
+    ).toHaveAttribute('href', expect.stringContaining('version=102'));
+    expect(screen.getByRole('menuitem', { name: catalogs.english.PagePrune })).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: catalogs.english.ContextMenuExportAs }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: catalogs.english.ExportCsv }));
+    expect(await screen.findByText(catalogs.english.ExportOmitCsv)).toBeInTheDocument();
+
+    fireEvent.contextMenu(screen.getByText(/Historical extraction/));
+    await user.click(await screen.findByRole('menuitem', { name: catalogs.english.PageDelete }));
+    expect(
+      await screen.findByRole('dialog', { name: catalogs.english.PageDelete })
+    ).toBeInTheDocument();
   } finally {
     download.mockRestore();
     create.mockRestore();
