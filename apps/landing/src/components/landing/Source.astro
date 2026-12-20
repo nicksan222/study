@@ -1,0 +1,25 @@
+---
+// A cited passage: names the paper and the page, and opens the reader there with the quote marked.
+import Icon from '../Icon.astro';
+import { byline, cite } from '#landing/papers/index.ts';
+import type { Source } from '#landing/papers/index.ts';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props {
+  lang: Lang;
+  source: Source;
+  class?: string;
+  hidden?: boolean;
+}
+
+const { lang, source, class: className, hidden } = Astro.props;
+
+const { paper, page } = cite(source);
+
+const label = `${byline(paper)} · ${t(lang).home.reader.page.replace('{page}', String(page))}`;
+---
+
+<button class:list={['source-link', className]} type="button" data-paper={paper.id} data-quote={source.quote} hidden={hidden}>
+  <Icon name="file-text" size={14} /><span>{label}</span>
+</button>

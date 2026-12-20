@@ -12,23 +12,16 @@ const english = {
     source: 'View source',
     sourceBadge: ['open source', 'Read the code on GitHub'],
     platforms: 'Free and open source. For macOS, Windows and Linux.',
-    hand: { materials: 'your materials', demo: 'this one works, try it' },
+    hand: { materials: 'real papers, open one', demo: 'this one works, try it' },
     demo: {
       label: 'A sample quiz in Study',
-      subject: 'Organic chemistry',
+      subject: 'Research methods',
       materialsTitle: 'Materials',
       ready: 'Ready for AI',
-      materials: [
-        { kind: 'PDF', name: 'Lecture 4 · Substitution' },
-        { kind: 'PDF', name: 'Lecture 5 · Carbocations' },
-        { kind: 'PPTX', name: 'Week 3 slides' },
-        { kind: 'DOCX', name: 'Seminar handout' },
-        { kind: 'URL', name: 'Solvent effects, course page' }
-      ],
-      status: { idle: '5 materials', working: 'working', quiz: '4 questions' },
+      status: { idle: '4 materials', working: 'working', quiz: '4 questions' },
       idleTitle: 'Test yourself on these materials',
       idleBody:
-        '5 materials are ready. Study writes the questions and links every answer to the page it came from.',
+        'Four open-access papers are ready. Open one to read it, or let Study write the questions and link every answer to the page it came from.',
       generate: 'Generate quiz',
       reading: 'Reading your materials',
       generating: 'Generating quiz',
@@ -46,46 +39,71 @@ const english = {
       tryAgain: 'Try again',
       questions: [
         {
-          text: 'Why does SN2 invert stereochemistry?',
+          text: 'What is p-hacking?',
           options: [
-            'The carbocation is flat',
-            'The nucleophile attacks opposite the leaving group',
-            'The solvent rotates the molecule',
-            'The leaving group returns on the other side'
+            'Repeating an experiment until it replicates',
+            'Collecting or selecting data or analyses until a result becomes significant',
+            'Publishing only studies with large samples',
+            'Reporting P values to three decimal places'
           ],
           answer: 1,
-          quote: 'Attack comes from the back side, directly opposite the leaving group.',
-          source: 'Lecture 4 · Substitution, page 14'
+          source: {
+            paper: 'p-hacking',
+            quote:
+              'One type of bias, known as “p-hacking,” occurs when researchers collect or select data or statistical analyses until nonsignificant results become significant.'
+          }
         },
         {
-          text: 'Which substrate reacts fastest by SN1?',
-          options: ['tert-Butyl bromide', 'Methyl bromide', 'Ethyl bromide', 'Isopropyl bromide'],
-          answer: 0,
-          quote: 'Tertiary substrates give the most stable carbocation.',
-          source: 'Lecture 5 · Carbocations, page 3'
-        },
-        {
-          text: 'Which solvent favors SN2?',
-          options: ['Water', 'Methanol', 'Acetone', 'Ethanol'],
-          answer: 2,
-          quote:
-            'Polar aprotic solvents do not hydrogen-bond to the nucleophile, so it stays reactive.',
-          source: 'Seminar handout, page 2'
-        },
-        {
-          text: 'What sets the rate of an SN1 reaction?',
-          options: [
-            'Only the nucleophile concentration',
-            'Both concentrations',
-            'The volume of solvent',
-            'Only the substrate concentration'
-          ],
+          text: 'A test of the null hypothesis gives P = 0.01. How likely is the null hypothesis to be true?',
+          options: ['1 %', '99 %', '5 %', 'The P value does not say'],
           answer: 3,
-          quote:
-            'The slow step is loss of the leaving group, so the rate depends on the substrate alone.',
-          source: 'Lecture 4 · Substitution, page 16'
+          source: {
+            paper: 'statistical-tests',
+            quote:
+              'The P value assumes the test hypothesis is true—it is not a hypothesis probability and may be far from any reasonable probability for the test hypothesis.'
+          }
+        },
+        {
+          text: 'What is the standard way to track how analysis code changes?',
+          options: [
+            'A version control system',
+            'A dated copy of each file',
+            'Comments at the top of each script',
+            'A lab notebook'
+          ],
+          answer: 0,
+          source: {
+            paper: 'reproducible-research',
+            quote:
+              'The standard solution to track evolution of code is to use a version control system [15], such as Subversion, Git, or Mercurial.'
+          }
+        },
+        {
+          text: 'When should you optimize scientific software?',
+          options: [
+            'Before writing any tests',
+            'While writing each line',
+            'Only after it works correctly',
+            'Never, hardware keeps getting faster'
+          ],
+          answer: 2,
+          source: {
+            paper: 'scientific-computing',
+            quote: 'Optimize software only after it works correctly.'
+          }
         }
       ]
+    },
+    reader: {
+      label: 'Material reader',
+      pages: '{count} pages',
+      page: 'Page {page}',
+      close: 'Close',
+      original: 'Open the original',
+      licence: 'Licence',
+      loading: 'Opening the paper',
+      failed: 'The paper could not be opened. Check your connection and try again.',
+      retry: 'Try again'
     },
     formats: {
       label: 'Reads',
@@ -99,13 +117,26 @@ const english = {
       notes: {
         title: 'Study notes',
         body: 'A clean summary of a lecture or a whole subject, written from your sources and yours to edit.',
-        sampleTitle: 'Nucleophilic substitution',
+        sampleTitle: 'Reading a P value',
         sample: [
-          [
-            'SN2 happens in one step. ',
-            'The rate depends on both the substrate and the nucleophile.'
-          ],
-          ['SN1 happens in two. ', 'The slow step is loss of the leaving group.']
+          {
+            text: 'A P value is not the chance that a hypothesis is true. ',
+            sourced: 'It assumes the tested hypothesis is true and shows how well the data fit it.',
+            source: {
+              paper: 'statistical-tests',
+              quote:
+                'The P value assumes the test hypothesis is true—it is not a hypothesis probability and may be far from any reasonable probability for the test hypothesis.'
+            }
+          },
+          {
+            text: 'Significant does not mean large. ',
+            sourced: 'With a big enough sample, a tiny effect gets a very low P value.',
+            source: {
+              paper: 'p-hacking',
+              quote:
+                'For example, it is often equated with the strength of a relationship, but a tiny effect size can have very low p-values with a large enough sample size.'
+            }
+          }
         ],
         show: 'Show sources',
         hide: 'Hide sources'
@@ -113,35 +144,48 @@ const english = {
       flashcards: {
         title: 'Flashcards',
         body: 'One question per card, one answer, and the page it was taken from. Press the card to flip it.',
-        question: 'Why does SN2 invert stereochemistry?',
+        question: 'What does p-hacking do to the p-curve?',
         hint: 'Press to show the answer',
-        answer:
-          'The nucleophile attacks from the side opposite the leaving group, so the other three groups flip over.',
-        source: 'Lecture 4 · Substitution, page 14'
+        answer: 'It piles up P values just below 0.05, the usual significance threshold.',
+        source: {
+          paper: 'p-hacking',
+          quote:
+            'Consequently, a p-hacked p-curve will have an overabundance of p-values just below 0.05 [12,40,41].'
+        }
       },
       quizzes: {
         title: 'Quizzes',
         body: 'Find out what you remember before the exam. Each answer tells you why, and where it is written.',
-        question: 'Which is the best leaving group?',
-        options: ['Iodide', 'Fluoride', 'Hydroxide', 'Amide'],
-        answer: 0,
-        correct: 'Correct. Iodide is the weakest base of the four, so it leaves most easily.',
-        wrong: 'Not this one. Iodide is the weakest base of the four, so it leaves most easily.'
+        question: 'A small study finds no significant effect. What does that show?',
+        options: [
+          'The effect is small',
+          'There is no effect',
+          'Not much on its own',
+          'The data were p-hacked'
+        ],
+        answer: 2,
+        correct: 'Correct. In a small study, even a large effect can fail to reach significance.',
+        wrong:
+          'Not this one. In a small study, even a large effect can fail to reach significance.',
+        source: {
+          paper: 'statistical-tests',
+          quote:
+            'Especially when a study is small, even large effects may be “drowned in noise” and thus fail to be detected as statistically significant by a statistical test.'
+        }
       },
       assistant: {
         eyebrow: 'Assistant',
         title: 'It answers from your material, and shows you where.',
         body: 'Ask a question about a subject. The answer comes with numbered sources, and each one opens the passage it came from.',
-        question: 'Why is tert-butyl bromide so slow in SN2?',
+        question: 'Why should I record the random seed?',
         answer:
-          'Three methyl groups crowd the back side of the carbon, so the nucleophile cannot reach it.',
+          'With the same seed the random numbers come out the same, so your results can be reproduced exactly, not only approximately.',
         cite: 'Source 1',
-        sourceKind: 'PDF',
-        source: 'Lecture 4 · Substitution, page 15',
+        paper: 'reproducible-research',
         passage: [
-          'At a tertiary carbon the three alkyl groups ',
-          'block back-side attack by the nucleophile',
-          ', so the one-step pathway is effectively shut off.'
+          'For analyses that involve random numbers, this means that the random seed should be recorded. ',
+          'This allows results to be reproduced exactly by providing the same seed to the random number generator in future runs.',
+          ' As a minimum, you should note which analysis steps involve randomness, so that a certain level of discrepancy can be anticipated when reproducing the results.'
         ],
         again: 'Ask again',
         hint: 'Select source 1 to show or hide the highlight.'
@@ -220,23 +264,16 @@ const italian: Copy = {
     source: 'Vedi il codice',
     sourceBadge: ['open source', 'Leggi il codice su GitHub'],
     platforms: 'Gratis e open source. Per macOS, Windows e Linux.',
-    hand: { materials: 'i tuoi materiali', demo: 'questo funziona, provalo' },
+    hand: { materials: 'articoli veri, aprine uno', demo: 'questo funziona, provalo' },
     demo: {
       label: 'Un quiz di esempio in Study',
-      subject: 'Chimica organica',
+      subject: 'Metodologia della ricerca',
       materialsTitle: 'Materiali',
       ready: 'Pronto per l’IA',
-      materials: [
-        { kind: 'PDF', name: 'Lezione 4 · Sostituzione' },
-        { kind: 'PDF', name: 'Lezione 5 · Carbocationi' },
-        { kind: 'PPTX', name: 'Slide della settimana 3' },
-        { kind: 'DOCX', name: 'Dispensa del seminario' },
-        { kind: 'URL', name: 'Effetti del solvente, pagina del corso' }
-      ],
-      status: { idle: '5 materiali', working: 'al lavoro', quiz: '4 domande' },
+      status: { idle: '4 materiali', working: 'al lavoro', quiz: '4 domande' },
       idleTitle: 'Mettiti alla prova su questi materiali',
       idleBody:
-        '5 materiali sono pronti. Study scrive le domande e collega ogni risposta alla pagina da cui viene.',
+        'Quattro articoli open access sono pronti. Aprine uno per leggerlo, oppure lascia che Study scriva le domande e colleghi ogni risposta alla pagina da cui viene.',
       generate: 'Genera quiz',
       reading: 'Lettura dei materiali',
       generating: 'Generazione del quiz',
@@ -255,51 +292,71 @@ const italian: Copy = {
       tryAgain: 'Riprova',
       questions: [
         {
-          text: 'Perché la SN2 inverte la stereochimica?',
+          text: 'Che cos’è il p-hacking?',
           options: [
-            'Il carbocatione è planare',
-            'Il nucleofilo attacca dal lato opposto al gruppo uscente',
-            'Il solvente ruota la molecola',
-            'Il gruppo uscente rientra dall’altro lato'
+            'Ripetere un esperimento finché non si replica',
+            'Raccogliere o scegliere dati o analisi finché un risultato non diventa significativo',
+            'Pubblicare solo studi con campioni grandi',
+            'Riportare i valori P con tre decimali'
           ],
           answer: 1,
-          quote: 'L’attacco avviene dal lato posteriore, opposto al gruppo uscente.',
-          source: 'Lezione 4 · Sostituzione, pagina 14'
+          source: {
+            paper: 'p-hacking',
+            quote:
+              'One type of bias, known as “p-hacking,” occurs when researchers collect or select data or statistical analyses until nonsignificant results become significant.'
+          }
         },
         {
-          text: 'Quale substrato reagisce più velocemente per via SN1?',
+          text: 'Un test dell’ipotesi nulla dà P = 0,01. Quanto è probabile che l’ipotesi nulla sia vera?',
+          options: ['1 %', '99 %', '5 %', 'Il valore P non lo dice'],
+          answer: 3,
+          source: {
+            paper: 'statistical-tests',
+            quote:
+              'The P value assumes the test hypothesis is true—it is not a hypothesis probability and may be far from any reasonable probability for the test hypothesis.'
+          }
+        },
+        {
+          text: 'Qual è il modo standard per tenere traccia di come cambia il codice di un’analisi?',
           options: [
-            'Bromuro di terz-butile',
-            'Bromuro di metile',
-            'Bromuro di etile',
-            'Bromuro di isopropile'
+            'Un sistema di controllo di versione',
+            'Una copia datata di ogni file',
+            'Commenti in cima a ogni script',
+            'Un quaderno di laboratorio'
           ],
           answer: 0,
-          quote: 'I substrati terziari danno il carbocatione più stabile.',
-          source: 'Lezione 5 · Carbocationi, pagina 3'
+          source: {
+            paper: 'reproducible-research',
+            quote:
+              'The standard solution to track evolution of code is to use a version control system [15], such as Subversion, Git, or Mercurial.'
+          }
         },
         {
-          text: 'Quale solvente favorisce la SN2?',
-          options: ['Acqua', 'Metanolo', 'Acetone', 'Etanolo'],
-          answer: 2,
-          quote:
-            'I solventi polari aprotici non formano legami a idrogeno con il nucleofilo, che resta reattivo.',
-          source: 'Dispensa del seminario, pagina 2'
-        },
-        {
-          text: 'Che cosa determina la velocità di una reazione SN1?',
+          text: 'Quando conviene ottimizzare un software scientifico?',
           options: [
-            'Solo la concentrazione del nucleofilo',
-            'Entrambe le concentrazioni',
-            'Il volume del solvente',
-            'Solo la concentrazione del substrato'
+            'Prima di scrivere i test',
+            'Mentre si scrive ogni riga',
+            'Solo dopo che funziona correttamente',
+            'Mai, l’hardware diventa sempre più veloce'
           ],
-          answer: 3,
-          quote:
-            'Lo stadio lento è la perdita del gruppo uscente, quindi la velocità dipende solo dal substrato.',
-          source: 'Lezione 4 · Sostituzione, pagina 16'
+          answer: 2,
+          source: {
+            paper: 'scientific-computing',
+            quote: 'Optimize software only after it works correctly.'
+          }
         }
       ]
+    },
+    reader: {
+      label: 'Lettore del materiale',
+      pages: '{count} pagine',
+      page: 'Pagina {page}',
+      close: 'Chiudi',
+      original: 'Apri l’originale',
+      licence: 'Licenza',
+      loading: 'Apertura dell’articolo',
+      failed: 'Non è stato possibile aprire l’articolo. Controlla la connessione e riprova.',
+      retry: 'Riprova'
     },
     formats: {
       label: 'Legge',
@@ -313,13 +370,28 @@ const italian: Copy = {
       notes: {
         title: 'Appunti di studio',
         body: 'Un riassunto chiaro di una lezione o di un’intera materia, scritto a partire dalle tue fonti e che puoi modificare.',
-        sampleTitle: 'Sostituzione nucleofila',
+        sampleTitle: 'Leggere un valore P',
         sample: [
-          [
-            'La SN2 avviene in un solo stadio. ',
-            'La velocità dipende sia dal substrato sia dal nucleofilo.'
-          ],
-          ['La SN1 avviene in due. ', 'Lo stadio lento è la perdita del gruppo uscente.']
+          {
+            text: 'Un valore P non è la probabilità che un’ipotesi sia vera. ',
+            sourced:
+              'Presuppone che l’ipotesi testata sia vera e misura quanto i dati vi si adattano.',
+            source: {
+              paper: 'statistical-tests',
+              quote:
+                'The P value assumes the test hypothesis is true—it is not a hypothesis probability and may be far from any reasonable probability for the test hypothesis.'
+            }
+          },
+          {
+            text: 'Significativo non vuol dire grande. ',
+            sourced:
+              'Con un campione abbastanza grande, anche un effetto minimo ha un valore P molto basso.',
+            source: {
+              paper: 'p-hacking',
+              quote:
+                'For example, it is often equated with the strength of a relationship, but a tiny effect size can have very low p-values with a large enough sample size.'
+            }
+          }
         ],
         show: 'Mostra le fonti',
         hide: 'Nascondi le fonti'
@@ -327,37 +399,49 @@ const italian: Copy = {
       flashcards: {
         title: 'Flashcard',
         body: 'Una domanda per scheda, una risposta e la pagina da cui è tratta. Premi la scheda per girarla.',
-        question: 'Perché la SN2 inverte la stereochimica?',
+        question: 'Che effetto ha il p-hacking sulla p-curve?',
         hint: 'Premi per vedere la risposta',
-        answer:
-          'Il nucleofilo attacca dal lato opposto al gruppo uscente, quindi gli altri tre sostituenti si rovesciano come un ombrello.',
-        source: 'Lezione 4 · Sostituzione, pagina 14'
+        answer: 'Accumula valori P appena sotto 0,05, la soglia di significatività abituale.',
+        source: {
+          paper: 'p-hacking',
+          quote:
+            'Consequently, a p-hacked p-curve will have an overabundance of p-values just below 0.05 [12,40,41].'
+        }
       },
       quizzes: {
         title: 'Quiz',
         body: 'Scopri che cosa ricordi prima dell’esame. Ogni risposta ti dice perché, e dove sta scritto.',
-        question: 'Qual è il miglior gruppo uscente?',
-        options: ['Ioduro', 'Fluoruro', 'Idrossido', 'Ammiduro'],
-        answer: 0,
+        question: 'Uno studio piccolo non trova un effetto significativo. Che cosa dimostra?',
+        options: [
+          'Che l’effetto è piccolo',
+          'Che non c’è alcun effetto',
+          'Da solo, poco',
+          'Che i dati sono stati manipolati'
+        ],
+        answer: 2,
         correct:
-          'Corretto. Lo ioduro è la base più debole delle quattro, quindi si stacca più facilmente.',
+          'Corretto. In uno studio piccolo anche un effetto grande può non risultare significativo.',
         wrong:
-          'Non è questa. Lo ioduro è la base più debole delle quattro, quindi si stacca più facilmente.'
+          'Non è questa. In uno studio piccolo anche un effetto grande può non risultare significativo.',
+        source: {
+          paper: 'statistical-tests',
+          quote:
+            'Especially when a study is small, even large effects may be “drowned in noise” and thus fail to be detected as statistically significant by a statistical test.'
+        }
       },
       assistant: {
         eyebrow: 'Assistente',
         title: 'Risponde in base al tuo materiale e ti mostra dove.',
         body: 'Fai una domanda su una materia. La risposta arriva con fonti numerate, e ognuna apre il passaggio da cui viene.',
-        question: 'Perché il bromuro di terz-butile è così lento nella SN2?',
+        question: 'Perché dovrei annotare il seed casuale?',
         answer:
-          'Tre gruppi metilici ingombrano il lato posteriore del carbonio, quindi il nucleofilo non riesce a raggiungerlo.',
+          'Con lo stesso seed i numeri casuali escono uguali, quindi i risultati si possono riprodurre esattamente, non solo in modo approssimativo.',
         cite: 'Fonte 1',
-        sourceKind: 'PDF',
-        source: 'Lezione 4 · Sostituzione, pagina 15',
+        paper: 'reproducible-research',
         passage: [
-          'Su un carbonio terziario i tre gruppi alchilici ',
-          'impediscono l’attacco posteriore del nucleofilo',
-          ', e il meccanismo in un solo stadio è di fatto escluso.'
+          'For analyses that involve random numbers, this means that the random seed should be recorded. ',
+          'This allows results to be reproduced exactly by providing the same seed to the random number generator in future runs.',
+          ' As a minimum, you should note which analysis steps involve randomness, so that a certain level of discrepancy can be anticipated when reproducing the results.'
         ],
         again: 'Chiedi di nuovo',
         hint: 'Seleziona la fonte 1 per mostrare o nascondere l’evidenziazione.'

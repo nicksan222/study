@@ -1,0 +1,43 @@
+---
+// The one reader every material and source opens: the paper's text, page by page, as Study
+// extracted it from the PDF. scripts/landing.ts fetches the paper and marks the quoted passage.
+import Icon from '../Icon.astro';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const r = t(Astro.props.lang).home.reader;
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<dialog
+  class="reader"
+  aria-labelledby="reader-title"
+  data-reader
+  data-papers={`${base}/papers/`}
+  data-page={r.page}
+  data-pages={r.pages}
+>
+  <header class="reader-head">
+    <span class="kind mono">PDF</span>
+    <div class="reader-heading">
+      <h2 id="reader-title" data-reader-title></h2>
+      <p class="reader-meta" data-reader-meta></p>
+    </div>
+    <button class="reader-close" type="button" data-reader-close aria-label={r.close}><Icon name="x" size={18} /></button>
+  </header>
+  <div class="reader-body" data-reader-body tabindex="-1" aria-label={r.label}>
+    <p class="activity" data-reader-loading><span class="spinner" aria-hidden="true"></span>{r.loading}</p>
+    <div class="reader-failed" data-reader-failed hidden>
+      <p>{r.failed}</p>
+      <button class="action action-small" type="button" data-reader-retry>{r.retry}</button>
+    </div>
+    <div class="reader-text" data-reader-text></div>
+  </div>
+  <footer class="reader-foot">
+    <a data-reader-licence target="_blank" rel="noopener noreferrer"><span>{r.licence}</span> <span data-reader-licence-name></span></a>
+    <a class="action action-small" data-reader-original target="_blank" rel="noopener noreferrer">{r.original}<Icon name="arrow-right" size={14} /></a>
+  </footer>
+</dialog>
