@@ -4,10 +4,10 @@ import { expect, test } from 'vite-plus/test';
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { SqliteStrategy } from './bun/strategies/sqlite/sqlite.strategy.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
-import { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
+import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';
 import { projects } from './schema.ts';
-import type { DatabaseStrategy } from './strategies/database.strategy.ts';
+import { DatabaseStrategy } from './strategies/database.strategy.ts';
 
 test('advances revisions and publishes hints only for committed changes', async () => {
   const module = await Test.createTestingModule({
@@ -65,7 +65,6 @@ test('a library that fails after opening is closed and its lease released', asyn
 
   /** A local library whose every transaction fails. */
   const broken: DatabaseStrategy = {
-    serves: async () => true,
     async open(path) {
       const handle = await new SqliteStrategy().open(path);
 
@@ -84,8 +83,8 @@ test('a library that fails after opening is closed and its lease released', asyn
 
   const options = DatabaseTestingModule.forRoot();
   const failing = await Test.createTestingModule({ imports: [options] })
-    .overrideProvider(DATABASE_STRATEGIES)
-    .useValue([broken])
+    .overrideProvider(DatabaseStrategy)
+    .useValue(broken)
     .compile();
 
   await expect(failing.init()).rejects.toThrow('Broken');

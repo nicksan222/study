@@ -2,7 +2,7 @@ import type { SQLiteAsyncDatabase } from 'drizzle-orm/sqlite-core';
 
 import type { databaseRelations } from '../relations.ts';
 
-/** The async Drizzle database every strategy serves the library through. */
+/** The async Drizzle database the host's strategy serves the library through. */
 export type LibraryDatabase = SQLiteAsyncDatabase<
   'async',
   { changes: number },
@@ -15,14 +15,12 @@ export type Transaction = Parameters<Parameters<LibraryDatabase['transaction']>[
 /** An open library. */
 export interface Library {
   readonly orm: LibraryDatabase;
-  /** Writes a compact copy the SQLite strategy can open; a `RangeError` past `maximumBytes`. */
+  /** Writes a compact copy the strategy can open; a `RangeError` past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void>;
   close(): Promise<void>;
 }
 
-/** One Drizzle driver for the library, with everything that driver needs, sync included. */
+/** Host port: the host's SQLite driver for the library, served through Drizzle. */
 export abstract class DatabaseStrategy {
-  /** Whether this strategy is the one to open the library at `path`. */
-  abstract serves(path: string): Promise<boolean>;
   abstract open(path: string): Promise<Library>;
 }

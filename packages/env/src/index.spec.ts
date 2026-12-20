@@ -17,23 +17,23 @@ afterEach(() => {
 
 test('required variables come back typed by name', () => {
   Bun.env.STUDY_VOICE_MODELS_DIR = '/models';
-  Bun.env.TURSO_PLATFORM_TOKEN = 'token';
+  Bun.env.STUDY_PROBE_URL = 'http://127.0.0.1/probe';
 
-  expect(requireEnvironment('STUDY_VOICE_MODELS_DIR', 'TURSO_PLATFORM_TOKEN')).toEqual({
+  expect(requireEnvironment('STUDY_VOICE_MODELS_DIR', 'STUDY_PROBE_URL')).toEqual({
     STUDY_VOICE_MODELS_DIR: '/models',
-    TURSO_PLATFORM_TOKEN: 'token'
+    STUDY_PROBE_URL: 'http://127.0.0.1/probe'
   });
 });
 
 test('missing and empty required variables are named with their descriptions', () => {
   delete Bun.env.STUDY_VOICE_MODELS_DIR;
-  Bun.env.TURSO_PLATFORM_TOKEN = '';
+  Bun.env.STUDY_PROBE_URL = '';
 
-  expect(() => requireEnvironment('STUDY_VOICE_MODELS_DIR', 'TURSO_PLATFORM_TOKEN')).toThrow(
+  expect(() => requireEnvironment('STUDY_VOICE_MODELS_DIR', 'STUDY_PROBE_URL')).toThrow(
     [
       'Missing environment variables:',
       '  STUDY_VOICE_MODELS_DIR: Directory of prepared speech model assets; run `bun run voice:fixtures` to fill it.',
-      '  TURSO_PLATFORM_TOKEN: Turso Platform API token; remote tests of the Turso engine create and delete databases in its personal organization.'
+      '  STUDY_PROBE_URL: Release smoke test: URL the packaged runtime probe requests.'
     ].join('\n')
   );
 });

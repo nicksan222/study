@@ -19,13 +19,9 @@ export function serveSqlite({ sqlite }: Db): LibraryDatabase {
   });
 }
 
-/** The library as one SQLite file on this machine. It has no remote. */
+/** The library as one SQLite file on this machine. */
 @Injectable()
 export class SqliteStrategy extends DatabaseStrategy {
-  async serves(): Promise<boolean> {
-    return true;
-  }
-
   async open(path: string): Promise<Library> {
     const db = await Db.open(path);
 

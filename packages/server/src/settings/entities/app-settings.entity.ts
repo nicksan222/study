@@ -36,10 +36,6 @@ export function suggestUsername(): string {
   return `${color}-${animal}-${values[2]!.toString(36).padStart(6, '0')}`;
 }
 
-export function databaseNameFor(username: string): string {
-  return `study-${usernameSchema.parse(username)}`;
-}
-
 export const appSettingsSchema = z.object({
   language: z.literal([1, 2]),
   appearance: z.literal([1, 2, 3]),

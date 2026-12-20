@@ -9,7 +9,7 @@ import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { openSettingsModule } from '#test/settings-testing';
 
 import { defaultAgentRules } from './entities/agent-rules.entity.ts';
-import { Appearance, databaseNameFor, Language } from './entities/app-settings.entity.ts';
+import { Appearance, Language } from './entities/app-settings.entity.ts';
 import { LlmModel, LlmProvider } from './entities/llm-settings.entity.ts';
 import { defaultQuizSettings } from './entities/quiz-settings.entity.ts';
 import { defaultWorkspacePreferences } from './entities/workspace-preferences.entity.ts';
@@ -158,8 +158,6 @@ describe('SettingsService', () => {
         expect.objectContaining(invalid)
       );
     }
-
-    expect(databaseNameFor((await reopened.appSettings()).username!)).toBe('study-calm-otter');
   });
 
   test('appearance controls persist bounded preferences independently of app settings', async () => {

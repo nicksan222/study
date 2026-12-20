@@ -82,16 +82,14 @@ export * from 'bun:jsc';
 import { fromBufferPromise } from 'yauzl';
 import type { Request } from 'express';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
-import { connect } from '@tursodatabase/sync';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { sqliteTable } from 'drizzle-orm/sqlite-core';
 import { expression } from 'express-ish';
 import { bundle } from 'bundler';
-import { createClient } from '@tursodatabase/api';
 const lazy = () => import('bun:sqlite');
 type Path = import('node:path').ParsedPath;
 type File = import('bun').BunFile;
-export const all = [$, Database, fromBufferPromise, drizzle, connect, FileInterceptor, sqliteTable, expression, bundle, createClient, lazy];
+export const all = [$, Database, fromBufferPromise, drizzle, FileInterceptor, sqliteTable, expression, bundle, lazy];
 export type { BunFile, Request, Path, File };`
     })
   ).toEqual(
@@ -107,7 +105,6 @@ export type { BunFile, Request, Path, File };`
       browser('yauzl'),
       browser('express', ', and its types tie this file to it'),
       browser('drizzle-orm/bun-sqlite'),
-      browser('@tursodatabase/sync'),
       browser('@nestjs/platform-express')
     ]
       .map((message) => `notes/notes.service.ts: ${message}`)
@@ -145,8 +142,8 @@ export const all = [Database, fromBufferPromise, Bun.version, process.pid, Buffe
       'packages/server/src/sources/decoders/bun/zip.decoder.ts': source,
       'packages/server/src/sources/bun/index.ts': source,
       'packages/server/src/notes/notes.service.spec.ts': source,
-      'packages/server/src/settings/strategies/turso-platform.stub.ts': source,
-      'packages/server/src/core/database/strategies/turso/turso-database.fixture.ts': source,
+      'packages/server/src/settings/strategies/model-catalog.stub.ts': source,
+      'packages/server/src/core/database/strategies/library-database.fixture.ts': source,
       'packages/server/src/core/ai/testing/ai-mock.ts': source,
       'packages/server/test/testing/create-test-app.ts': source,
       'packages/client/src/lib/host.ts': source,

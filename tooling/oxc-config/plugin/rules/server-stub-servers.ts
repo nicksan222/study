@@ -7,10 +7,10 @@
  * │ that export anything besides one exported definition, and production imports of stubs.   │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
- * │   // packages/server/src/settings/strategies/turso-platform.stub.ts                      │
- * │   export const tursoPlatform = defineStub({ routes: { ... } });                          │
- * │   // packages/server/src/settings/strategies/turso-provisioning.strategy.spec.ts         │
- * │   await using platform = tursoPlatform.start().once('lookup', { body: database });       │
+ * │   // packages/server/test/testing/web-site.stub.ts                                       │
+ * │   export const webSite = defineStub({ routes: { ... } });                                │
+ * │   // packages/server/src/sources/processing/workflows/source-ingestion.workflow.spec.ts  │
+ * │   await using site = webSite.start().once('page', { body: html });                       │
  * │                                                                                          │
  * │ Rejected:                                                                                │
  * │   // packages/server/src/sources/sources.service.spec.ts                                 │

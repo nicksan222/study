@@ -39,7 +39,6 @@ export async function openSnapshot(path: string): Promise<Snapshot> {
   return {
     detach: () => {
       db.orm.run(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
-      // oxlint-disable-next-line study/turso-compatible-sql -- Leaves a local snapshot as one file.
       db.orm.run(sql`PRAGMA journal_mode = 'delete'`);
     },
     contentIdentity: () => db.contentIdentity(),
@@ -73,7 +72,6 @@ export function snapshotIdentity(path: string): Promise<string> {
 
 export async function compactSnapshot(path: string): Promise<void> {
   await withSnapshot(path, (db) => {
-    // oxlint-disable-next-line study/turso-compatible-sql -- Compacts a local snapshot file in place.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE; VACUUM;');
   });
 }
