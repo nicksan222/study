@@ -33,7 +33,8 @@ export async function buildContext(
     'tooling',
     'packages/client/package.json',
     'apps/desktop/package.json',
-    'apps/web/package.json'
+    'apps/web/package.json',
+    'apps/docs/package.json'
   ];
 
   try {

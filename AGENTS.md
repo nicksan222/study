@@ -75,7 +75,7 @@ Upstream revisions and local adaptations are recorded in `.agents/skills/upstrea
 ## Package map
 
 Release targets live in `apps/`. Internal product workspaces live in `packages/`.
-Every app except the landing site builds the shared client with
+Every app except the landing site and the guide builds the shared client with
 `apps/<app>/vite.config.ts` (`export default studyApp(import.meta.url, options?)`, where
 `options` holds the app's own Vite settings) and says where its server runs in
 `apps/<app>/backend.ts`, which default-exports a backend from `@study/client/backend`:
@@ -94,7 +94,9 @@ choices in those two files.
 | `@study/client`       | `packages/client`         | Shared React frontend for browser and desktop                   |
 | `@study/desktop`      | `apps/desktop`            | Tauri CLI workspace hosting the shared client build             |
 | `@study/web`          | `apps/web`                | Browser build that runs the server in a Web Worker              |
+| `@study/consent`      | `packages/consent`        | c15t cookie consent and the analytics it gates                  |
 | `study-landing`       | `apps/landing`            | Astro website, English and Italian, built with Bun              |
+| `@study/docs`         | `apps/docs`               | Fumadocs user guide, English and Italian, static export         |
 
 Rust owns the desktop shell and its private server process. Each server feature lives at
 `packages/server/src/<feature>`. Its module registers a controller, service, repository and
@@ -214,7 +216,10 @@ services guard domain publication within their write transactions.
 - `bun run desktop-shot`, `bun run desktop-click`, `bun run desktop-record`: opt-in native desktop inspection;
   follow `.agents/skills/see-the-app` and coordinate access to the shared desktop.
 - `bun run landing`, `bun run landing-check`, `bun run landing-build`: website development and checks.
-  Website demo, still and clip assets live with the landing app.
+  Website demo, still and clip assets live with the landing app. `landing-check` also checks
+  and builds the guide.
+- `bun run docs-site`: serve the guide. `bun run docs-shots` refreshes its pictures from the
+  end-to-end baselines; `--check` reports pictures older than their baseline.
 - `bun run agents`, `bun run agents-stop`, `bun run agents-reset`, `bun run agents-doctor`,
   `bun run agents-usage`: maintainer team tooling. Keep handoffs in `target/agents/<session>/task.md`.
 - `bun run desktop:build` / `bun run package <platform> [--unsigned]`: native build/packaging; the native shell bundles the private server.

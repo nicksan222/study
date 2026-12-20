@@ -6,7 +6,8 @@ name: Landing
 # The web app in apps/web/ is published in the same site at /study/app/, the `base` in its
 # vite.config.ts. It runs its server in the browser and installs from there.
 #
-# It builds no Rust. The root workspace supplies the real app components used in previews.
+# The guide in apps/docs/ (Fumadocs, exported as static pages) is published at /study/docs/ and
+# /study/it/docs/, the paths the website links to. It builds no Rust.
 #
 # It deploys every push to main once CI has passed on that commit, and nothing else does:
 # vercel.json turns off Vercel's deployments of main.
@@ -45,10 +46,16 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: apps/landing/package.json
-      - name: Install shared preview dependencies
+      - name: Install workspace dependencies
         run: bun install --frozen-lockfile
       - name: Build
         run: bun run landing-build
+      - name: Build the guide
+        run: bun run --cwd apps/docs build
+      - name: Place the guide under /docs and /it/docs
+        run: |
+          cp -R apps/docs/out/docs apps/docs/out/_next apps/landing/dist/
+          cp -R apps/docs/out/it/docs apps/landing/dist/it/
       - name: Build the web app
         run: bun run --cwd apps/web build
       - name: Place the web app under /app

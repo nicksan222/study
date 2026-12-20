@@ -6,21 +6,16 @@ import type { Lang } from '#landing/i18n/strings.ts';
 
 interface Props {
   lang: Lang;
-  presentation?: 'section' | 'guide';
 }
 
-const { lang, presentation = 'section' } = Astro.props;
+const { lang } = Astro.props;
 
 const s = t(lang);
 ---
 
-<section
-  class:list={['downloads', 'frame', { 'downloads-guide': presentation === 'guide' }]}
-  id="download"
-  aria-labelledby="download-title"
->
+<section class="downloads frame" id="download" aria-labelledby="download-title">
   <div class="download-heading">
-    {presentation === 'section' && <img class="field-art" src={art.src} width={art.width} height={art.height} loading="lazy" alt="" />}
+    <img class="field-art" src={art.src} width={art.width} height={art.height} loading="lazy" alt="" />
     <h2 id="download-title">{s.home.downloadTitle}</h2>
     <p>{s.home.downloadLead}</p>
   </div>

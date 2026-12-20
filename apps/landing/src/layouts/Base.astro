@@ -3,8 +3,10 @@
 // app palette. `path` is the page's address without its language, for the switch.
 import '@study/ui/theme.css';
 import '@fontsource-variable/inter';
-import appPreflight from 'tailwindcss/preflight.css?raw';
 import '../styles/global.css';
+import { privacySettingsHref } from '@study/consent';
+import { consentCopy } from '@study/localization';
+import Consent from '../components/Consent.astro';
 import Logo from '../components/Logo.astro';
 import { href, repo, releases, t } from '../i18n/strings';
 import type { Lang } from '../i18n/strings';
@@ -28,17 +30,13 @@ const cardText = s.home.title.join(' ');
 
 const ogImage = new URL(href(lang, 'og.png'), Astro.site);
 
-// Vercel serves the site from the root and counts its page views; the GitHub Pages copy under
-// /study has no counter. The web app under /app/ never loads this layout.
+// Vercel serves the site from the root and, with the visitor's consent, counts its page views;
+// the GitHub Pages copy under /study has no counter and no banner.
 const countsVisits = import.meta.env.BASE_URL === '/';
-
-// Visitors who send Global Privacy Control or Do Not Track are not counted.
-const analytics = `window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-window.va('beforeSend', function (event) { return navigator.globalPrivacyControl || navigator.doNotTrack === '1' ? null : event; });`;
 ---
 
 <!doctype html>
-<html lang={lang} class:list={[{ dark: path !== '' }]} data-immersive="true">
+<html lang={lang} data-immersive="true">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -51,8 +49,8 @@ window.va('beforeSend', function (event) { return navigator.globalPrivacyControl
     <link rel="alternate" hreflang="x-default" href={new URL(href('en', path), Astro.site)} />
     <link rel="icon" href={href('en', 'favicon.svg')} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={href('en', 'apple-touch-icon.png')} />
-    <!-- The page's --canvas in each theme (global.css), which a meta tag cannot read. -->
-    <meta name="theme-color" content={path === '' ? '#f0eee6' : '#191817'} />
+    <!-- The page's --canvas (global.css), which a meta tag cannot read. -->
+    <meta name="theme-color" content="#f0eee6" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -65,14 +63,12 @@ window.va('beforeSend', function (event) { return navigator.globalPrivacyControl
     <meta property="og:locale" content={lang === 'en' ? 'en_US' : 'it_IT'} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content={cardText} />
-    <style is:inline set:html={`@scope (.study-example, [data-study-ui-portal]) { ${appPreflight} }`} />
-    {countsVisits && <script is:inline set:html={analytics} />}
-    {countsVisits && <script is:inline defer src="/_vercel/insights/script.js" />}
+    {countsVisits && <Consent />}
   </head>
   <body>
     <a class="skip button button-quiet" href="#main">{s.skip}</a>
     <slot />
-    <footer class:list={['footer', 'footer-immersive', { 'footer-home': path === '' }]}>
+    <footer class="footer footer-immersive footer-home">
       <div class="frame footer-inner">
         <a class="wordmark" href={href(lang)}>
           <Logo size={24} />
@@ -86,6 +82,13 @@ window.va('beforeSend', function (event) { return navigator.globalPrivacyControl
           <li><a href={repo}>{s.nav.github}</a></li>
           <li><a href={href(lang, 'docs/privacy-policy/')}>{s.footer.privacy}</a></li>
           <li><a href={href(lang, 'docs/terms/')}>{s.footer.terms}</a></li>
+          {
+            countsVisits && (
+              <li>
+                <a href={privacySettingsHref}>{consentCopy[lang].privacySettings}</a>
+              </li>
+            )
+          }
           <li><a href={href(other, path)} hreflang={other} lang={other}>{s.otherLang}</a></li>
         </ul>
         <p class="footer-license">{s.footer.license}</p>

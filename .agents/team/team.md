@@ -142,10 +142,10 @@ merely because their files survived a reset. Durable fixtures belong in code and
 
 ## Keeping the website in sync
 
-The website in `apps/landing/` follows the app. When a delivered change or a release alters
+The website in `apps/landing/` and the guide in `apps/docs/` follow the app. When a delivered change or a release alters
 what a visitor would see or read (features, behaviour, UI copy, the README pitch, platforms),
 the lead starts `site` in the shared optional slot with
 `bun run agents site --session "$session" --no-attach`, sends it the change and base through
 `agent prompt site` using the report-file pattern above, and stops it after its one result.
-It writes only under `apps/landing/` and the docs' scenes, keeps English and Italian equal
+It writes only under `apps/landing/` and `apps/docs/`, keeps English and Italian equal
 and invents no claims.

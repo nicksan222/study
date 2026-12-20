@@ -31,8 +31,7 @@ const links = [
     <div class="nav-wide">
       {links.map((link) => (
         <a href={link.href} lang={link.language} hreflang={link.language}
-          aria-label={link.language ? link.label : undefined}
-          aria-current={path === 'docs/' && link.href === href(lang, 'docs/') ? 'page' : undefined}>
+          aria-label={link.language ? link.label : undefined}>
           {link.language ? link.language.toUpperCase() : link.label}
         </a>
       ))}
@@ -43,8 +42,7 @@ const links = [
       </button>
       <div id="site-links" popover="auto" class="nav-panel">
         {links.map((link) => (
-          <a href={link.href} lang={link.language} hreflang={link.language}
-            aria-current={path === 'docs/' && link.href === href(lang, 'docs/') ? 'page' : undefined}>
+          <a href={link.href} lang={link.language} hreflang={link.language}>
             {link.label}
           </a>
         ))}

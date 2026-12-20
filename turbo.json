@@ -14,6 +14,8 @@
     "!**/node_modules/**",
     "!**/dist/**",
     "!**/.astro/**",
+    "!**/.next/**",
+    "!**/.source/**",
     "!**/.tanstack/**",
     "!**/test-results/**"
   ],
@@ -31,6 +33,8 @@
     "//#check:landing": {
       "cache": false,
       "inputs": [
+        "apps/docs/**",
+        "!apps/docs/{.next,.source,out}/**",
         "apps/landing/src/**",
         "apps/landing/public/**",
         "apps/landing/*.json",
@@ -116,6 +120,14 @@
       "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
       "inputs": ["*.ts", "package.json"],
       "outputs": ["dist/**"]
+    },
+    "@study/docs#typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": ["next-env.d.ts", ".next/types/**"]
+    },
+    "@study/docs#build": {
+      "dependsOn": ["^typecheck"],
+      "outputs": ["out/**"]
     },
     "@study/web#build": {
       "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
@@ -251,7 +263,12 @@
       "cache": false
     },
     "//#check:types": {
-      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "dependsOn": [
+        "@study/client#typecheck",
+        "@study/tooling#typecheck",
+        "@study/consent#typecheck",
+        "@study/docs#typecheck"
+      ],
       "cache": false
     },
     "//#check:shared": {

@@ -1,15 +1,10 @@
-import { inject } from '@vercel/analytics';
-import { injectSpeedInsights } from '@vercel/speed-insights';
+import { startConsent } from '@study/consent';
 
 import { anonymize } from './anonymize.ts';
 
-// Vercel Web Analytics counts page views; Speed Insights reports Core Web Vitals per route.
-inject({ mode: 'production', beforeSend: (event) => ({ ...event, url: anonymize(event.url) }) });
-
-injectSpeedInsights({
-  beforeSend: (event) => {
-    const url = anonymize(event.url);
-
-    return { ...event, url, route: new URL(url).pathname };
-  }
+// The app has no page of its own for the choice, so a small button reopens the settings.
+startConsent({
+  language: navigator.language.toLowerCase().startsWith('it') ? 'it' : 'en',
+  page: anonymize,
+  trigger: true
 });
