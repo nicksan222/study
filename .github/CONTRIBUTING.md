@@ -76,7 +76,7 @@ mise exec -- bun run check
 Setup uses sudo for system packages, then installs the project toolchain, both locked
 dependency sets, and the pinned Playwright Chromium. `bun run check` first verifies its
 prerequisites: it syncs `node_modules` with `bun.lock`, then checks the Rust toolchain, the pinned cargo-deny, shellcheck,
-minisign, the Linux WebKitGTK libraries, the locked Playwright Chromium and a running Docker daemon, and names any that are
+minisign, the Linux WebKitGTK libraries, the locked Playwright Chromium, the Git LFS screenshot baselines and a running Docker daemon, and names any that are
 missing. `bun run check:setup` installs the missing ones the way CI does and, as root in a
 container, starts an installed Docker daemon. The provider integration suite builds its image
 from Debian and GitHub downloads, so it needs a Docker daemon with network access. For Linux release packaging, use

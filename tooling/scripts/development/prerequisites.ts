@@ -154,6 +154,30 @@ async function missingPlaywrightBrowsers() {
   return missing.length === 0 ? undefined : `${missing.join(', ')} not installed`;
 }
 
+/** Browser journeys compare against PNG baselines that a clone without Git LFS holds as pointers. */
+async function pointerBaselines() {
+  if (!Bun.which('git-lfs')) return 'git-lfs is not installed';
+
+  const files = await $`git lfs ls-files`.cwd(root).nothrow().quiet();
+
+  if (files.exitCode !== 0) return 'git lfs ls-files failed';
+
+  // `git lfs ls-files` marks a file whose working copy is still a pointer with `-`.
+  const pointers = files.stdout
+    .toString()
+    .split('\n')
+    .filter((line) => / - /.test(line)).length;
+
+  return pointers === 0 ? undefined : `${pointers} files are Git LFS pointers`;
+}
+
+async function pullBaselines() {
+  if (!Bun.which('git-lfs')) await installApt(['git-lfs']);
+
+  await $`git lfs install --local`.cwd(root).quiet();
+  await $`git lfs pull`.cwd(root);
+}
+
 export function checks(miseToml: string): Check[] {
   const denyVersion = pinnedVersion(miseToml, 'cargo-deny');
 
@@ -175,6 +199,12 @@ export function checks(miseToml: string): Check[] {
       install: async () => {
         await $`bun --bun playwright install chromium`.cwd(root);
       }
+    },
+    {
+      name: 'screenshot baselines',
+      problem: pointerBaselines,
+      fix: 'install git-lfs, then `git lfs install --local && git lfs pull`',
+      install: pullBaselines
     },
     {
       name: 'Rust toolchain',
