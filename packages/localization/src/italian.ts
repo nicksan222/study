@@ -68,18 +68,23 @@ export const italian = Object.freeze({
     'Le registrazioni vengono trascritte da Study. L’audio non viene mai inviato a un fornitore IA né conservato come fonte.',
   VoiceRecordingHelp:
     'Fai clic sul microfono per iniziare e premi Stop per inserire il testo completo. Esc annulla.',
-  VoiceBrowserTitle: 'Riconoscimento vocale del browser',
   VoiceBrowserSetupTitle: 'Configura la dettatura',
   VoiceBrowserSetupHelp:
     'Study usa il riconoscimento vocale integrato in questo browser. Installa la lingua per tenere l’audio su questo dispositivo, oppure consenti il riconoscimento online del browser.',
-  VoiceBrowserPrivacy:
-    'La dettatura usa il riconoscimento vocale integrato in questo browser. Con la lingua installata, l’audio resta su questo dispositivo. Il riconoscimento online lo invia all’azienda che produce il browser.',
+  VoiceBrowserPrivacy: 'La dettatura usa il riconoscimento vocale integrato in questo browser.',
   VoiceThisBrowser: 'Questo browser',
   VoiceBrowserOnDevice: 'Installato su questo dispositivo',
   VoiceBrowserOnline: 'Riconoscimento online consentito',
   VoiceBrowserOnlineOffered: 'Riconoscimento online disponibile',
   VoiceBrowserNotSupported: 'Non supportato',
-  VoiceBrowserLanguageHelp: 'La dettatura segue la lingua dell’app.',
+  VoiceBrowserLanguageHelp: 'La dettatura segue la lingua dell’app, impostata in Generali.',
+  VoiceBrowserOnDeviceTitle: 'Riconoscimento sul dispositivo',
+  VoiceBrowserOnDeviceReady: 'Il tuo audio resta su questo dispositivo.',
+  VoiceBrowserOnDeviceOffer:
+    'Consigliato. Installa la lingua così il tuo audio non lascia mai questo dispositivo.',
+  VoiceBrowserOnDeviceUnavailable: 'Questo browser non può installare la lingua.',
+  VoiceBrowserOnlineTitle: 'Riconoscimento online',
+  VoiceBrowserOnlineHelp: 'Invia il tuo audio all’azienda che produce questo browser.',
   VoiceBrowserInstall: 'Installa lingua',
   VoiceBrowserServiceNotice:
     'Il riconoscimento online invia il tuo audio all’azienda che produce questo browser.',
