@@ -244,8 +244,8 @@ export function AssistantComposer({ model }: { model: ComposerModel }) {
             onClick={model.send}
           />
         )}
+        <AiReadinessNotice state={model.readiness} appearance="plain" />
       </Assistant.ComposerFooter>
-      <AiReadinessNotice state={model.readiness} />
     </Assistant.Composer>
   );
 }

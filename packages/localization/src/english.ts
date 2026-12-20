@@ -278,8 +278,9 @@ export const english = Object.freeze({
   AssistantEmptyDescription:
     'Ask a question or share what you are working on. Your conversation is saved on this device.',
   AiReadinessChecking: 'Checking AI provider…',
-  AiReadinessUnavailable: 'Could not check AI provider. Try again when settings are available.',
-  AiReadinessSetup: 'Set up an AI provider in Settings to continue.',
+  AiReadinessUnavailable: 'Couldn’t reach your AI provider settings. Try again in a moment.',
+  AiReadinessSetup: 'Connect an AI provider to continue.',
+  AiReadinessOpenSettings: 'Open Settings',
   AssistantThinking: 'Thinking…',
   AssistantLoading: 'Loading your conversation…',
   AssistantEarlier: 'Earlier messages',

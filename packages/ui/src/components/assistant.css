@@ -464,6 +464,7 @@
 }
 
 .study-assistant-composer {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -490,6 +491,7 @@
 }
 .study-assistant-composer-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
 }
@@ -499,6 +501,24 @@
 .study-assistant-composer-footer::before {
   flex: 1;
   content: '';
+}
+.study-assistant-composer-footer > .ui-notice {
+  flex: 1;
+  min-width: 0;
+  order: -1;
+  margin-right: 0.25rem;
+}
+.study-assistant-composer-footer:has(> .ui-notice)::before {
+  display: none;
+}
+@container (max-width: 32rem) {
+  .study-assistant-composer-footer > .ui-notice {
+    flex-basis: 100%;
+    margin: 0 0 0.25rem;
+  }
+  .study-assistant-composer-footer:has(> .ui-notice)::before {
+    display: block;
+  }
 }
 .study-assistant-send {
   all: unset;

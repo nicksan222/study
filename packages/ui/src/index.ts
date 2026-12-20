@@ -117,6 +117,7 @@ export {
   RecordingSummary,
   recordingTime
 } from './components/recording-controls.tsx';
+export { Notice, NoticeAction } from './components/notice.tsx';
 export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
 export type { StructuredEditorLabels } from './components/structured-editor-types.ts';
