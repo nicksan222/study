@@ -20,15 +20,18 @@ import type { BrowserSpeech } from './browser-speech';
 
 const downloadingRefreshMs = 1_000;
 
-/** This browser's recognition for the app language, with its install and consent actions. */
-export function useBrowserSpeech(enabled = true) {
+/**
+ * This browser's recognition for the app language, with its install and consent actions.
+ * With `probe` false it reads only an availability result already cached by setup or settings.
+ */
+export function useBrowserSpeech(probe = true) {
   const { locale } = useI18n();
   const lang = speechLanguage(locale);
   const consent = useSyncExternalStore(subscribeBrowserServiceConsent, browserServiceAllowed);
   const speech = useQuery({
     queryKey: ['browser-speech', lang],
     queryFn: () => browserSpeechAvailability(lang),
-    enabled,
+    enabled: probe,
     networkMode: 'always',
     retry: false,
     refetchInterval: (query) =>

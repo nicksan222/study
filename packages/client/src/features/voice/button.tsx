@@ -62,11 +62,15 @@ type DictationProps = {
   disabled?: boolean;
 };
 
-/** Which engine dictates for the connected backend, and whether it can start now. */
+/**
+ * Which engine dictates for the connected backend, and whether it can start now. The button
+ * only reads browser availability that setup or settings already checked: probing on-device
+ * recognition is left until the person asks to dictate.
+ */
 function useEngineReady() {
   const browser = backendSpeech() === 'browser';
   const model = useQuery({ ...orpc.voice.status.queryOptions({ input: {} }), enabled: !browser });
-  const browserSpeech = useBrowserSpeech(browser);
+  const browserSpeech = useBrowserSpeech(false);
 
   return { browser, ready: browser ? browserSpeech.ready : model.data?.state === 'ready' };
 }
