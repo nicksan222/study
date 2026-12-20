@@ -14,3 +14,5 @@ export { useRegenerateNoteTitle } from './note-title.queries';
 
 export { NoteMergeDialog } from './merge';
 export { CopySubmenu } from './copy-submenu';
+
+export { ImportNoteAction, ImportNoteDialog } from './import-note';

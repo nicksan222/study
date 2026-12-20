@@ -61,6 +61,7 @@ export {
   ChevronDown as ExpandIcon,
   X as FailedIcon,
   File as FileSourceIcon,
+  FileInput as ImportNoteIcon,
   TextCursorInput as FillBlankIcon,
   Layers as FlashcardsIcon,
   FlaskConical as ChemistryIcon,

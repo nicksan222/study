@@ -10,6 +10,7 @@ import { SourceIngestionWorkflow } from './processing/workflows/source-ingestion
 import { SourceRetirementRepository } from './retirement/source-retirement.repository.ts';
 import { SourceRetirementService } from './retirement/source-retirement.service.ts';
 import { SourceConversionService } from './source-conversion.service.ts';
+import { SourceReadingService } from './source-reading.service.ts';
 import { SourcesController } from './sources.controller.ts';
 import { SourcesRepository } from './sources.repository.ts';
 import { SourcesService } from './sources.service.ts';
@@ -19,6 +20,7 @@ import { SourcesService } from './sources.service.ts';
   providers: [
     SourcesService,
     SourceConversionService,
+    SourceReadingService,
     SourcePublicationService,
     SourcesRepository,
     SourceBackupRepository,
@@ -30,6 +32,6 @@ import { SourcesService } from './sources.service.ts';
     SourceIngestionWorkflow,
     SourceCorrectionWorkflow
   ],
-  exports: [SourcesService, SourceConversionService]
+  exports: [SourcesService, SourceConversionService, SourceReadingService]
 })
 export class SourcesModule {}

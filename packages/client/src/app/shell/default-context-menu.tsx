@@ -7,7 +7,8 @@ import {
   NoteIcon,
   SettingsIcon,
   SourcesIcon,
-  CreateNoteIcon
+  CreateNoteIcon,
+  ImportNoteIcon
 } from '@study/icons';
 import type { Project, ProjectId } from '@study/server/api';
 import {
@@ -22,8 +23,9 @@ import {
 } from '@study/ui';
 import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 
+import { ImportNoteDialog } from '#client/features/note-workspace/index.ts';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -63,57 +65,65 @@ export function DefaultContextMenu({
   const navigate = useNavigate();
   const replay = useContext(ReplayContext);
   const search = projectSearch(project);
+  const [importing, setImporting] = useState(false);
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger fill tabIndex={-1} onContextMenu={deferContextMenu}>
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuPopup aria-label={t('WorkspaceShortcuts')}>
-        <ContextMenuItem
-          disabled={disabled}
-          onClick={() => void navigate({ to: '/notes', search })}
-        >
-          <CreateNoteIcon aria-hidden="true" />
-          {t('NewNote')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuSubmenu>
-          <ContextMenuSubmenuTrigger>
-            <CompassIcon aria-hidden="true" />
-            {t('ContextMenuGoTo')}
-          </ContextMenuSubmenuTrigger>
-          <ContextMenuSubmenuPopup aria-label={t('ContextMenuGoTo')}>
-            {destinations.map(([to, label, Icon]) => (
-              <ContextMenuItem
-                key={to}
-                disabled={disabled}
-                render={<Link to={to} search={search} />}
-              >
-                <Icon aria-hidden="true" />
-                {t(label)}
-              </ContextMenuItem>
-            ))}
-            <ContextMenuSeparator />
-            {globalDestinations.map(([to, label, Icon]) => (
-              <ContextMenuItem key={to} render={<Link to={to} search={{}} />}>
-                <Icon aria-hidden="true" />
-                {t(label)}
-              </ContextMenuItem>
-            ))}
-          </ContextMenuSubmenuPopup>
-        </ContextMenuSubmenu>
-        <SubjectSwitchSubmenu
-          subjects={subjects}
-          current={project}
-          onSelect={(id) => void navigate({ to: subjectDestination, search: projectSearch(id) })}
-        />
-        <ContextMenuSeparator />
-        <ContextMenuItem disabled={!replay} onClick={() => replay?.()}>
-          <HelpIcon aria-hidden="true" />
-          {t('Help')}
-        </ContextMenuItem>
-      </ContextMenuPopup>
-    </ContextMenu>
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger fill tabIndex={-1} onContextMenu={deferContextMenu}>
+          {children}
+        </ContextMenuTrigger>
+        <ContextMenuPopup aria-label={t('WorkspaceShortcuts')}>
+          <ContextMenuItem
+            disabled={disabled}
+            onClick={() => void navigate({ to: '/notes', search })}
+          >
+            <CreateNoteIcon aria-hidden="true" />
+            {t('NewNote')}
+          </ContextMenuItem>
+          <ContextMenuItem disabled={disabled} onClick={() => setImporting(true)}>
+            <ImportNoteIcon aria-hidden="true" />
+            {t('ImportNote')}
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuSubmenu>
+            <ContextMenuSubmenuTrigger>
+              <CompassIcon aria-hidden="true" />
+              {t('ContextMenuGoTo')}
+            </ContextMenuSubmenuTrigger>
+            <ContextMenuSubmenuPopup aria-label={t('ContextMenuGoTo')}>
+              {destinations.map(([to, label, Icon]) => (
+                <ContextMenuItem
+                  key={to}
+                  disabled={disabled}
+                  render={<Link to={to} search={search} />}
+                >
+                  <Icon aria-hidden="true" />
+                  {t(label)}
+                </ContextMenuItem>
+              ))}
+              <ContextMenuSeparator />
+              {globalDestinations.map(([to, label, Icon]) => (
+                <ContextMenuItem key={to} render={<Link to={to} search={{}} />}>
+                  <Icon aria-hidden="true" />
+                  {t(label)}
+                </ContextMenuItem>
+              ))}
+            </ContextMenuSubmenuPopup>
+          </ContextMenuSubmenu>
+          <SubjectSwitchSubmenu
+            subjects={subjects}
+            current={project}
+            onSelect={(id) => void navigate({ to: subjectDestination, search: projectSearch(id) })}
+          />
+          <ContextMenuSeparator />
+          <ContextMenuItem disabled={!replay} onClick={() => replay?.()}>
+            <HelpIcon aria-hidden="true" />
+            {t('Help')}
+          </ContextMenuItem>
+        </ContextMenuPopup>
+      </ContextMenu>
+      <ImportNoteDialog open={importing} onOpenChange={setImporting} project={project} />
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { assert, expect, test } from 'vite-plus/test';
 
 import { canonicalText, documentSchema } from '../entities/document.entity.ts';
+import { documentMarkdown } from '../support/markdown.shared.ts';
 import { decodeHtml } from './html.decoder.ts';
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -238,4 +239,32 @@ test.each([
   });
 
   expect(document.blocks.map((block) => block.text)).toStrictEqual([text]);
+});
+
+test('HTML documents render as the Markdown a note body stores', () => {
+  const markdown = documentMarkdown(
+    decodeHtml({
+      bytes: bytes(`<html><body>
+        <article>
+          <h1>Cells</h1>
+          <p>The <strong>nucleus</strong> holds <em>DNA</em>, see <a href="https://example.test/a b">this page</a>.</p>
+          <ul><li>Membrane<ul><li>Lipids</li></ul></li><li>Cytoplasm</li></ul>
+          <ol><li>Prophase</li><li>Metaphase</li></ol>
+          <table><tr><th>Part</th><th>Role</th></tr><tr><td>Ribosome</td><td>Protein</td></tr></table>
+          <pre><code>let x = \`a\`;</code></pre>
+        </article></body></html>`),
+      url: 'https://example.test/'
+    })
+  );
+
+  expect(markdown).toBe(
+    [
+      '# Cells',
+      'The **nucleus** holds *DNA*, see [this page](https://example.test/a%20b).',
+      '- Membrane\n   - Lipids\n- Cytoplasm',
+      '1. Prophase\n2. Metaphase',
+      '| Part | Role |\n| --- | --- |\n| Ribosome | Protein |',
+      '```\nlet x = `a`;\n```'
+    ].join('\n\n')
+  );
 });
