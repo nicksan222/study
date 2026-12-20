@@ -64,6 +64,27 @@ export const english = Object.freeze({
     'Recordings are transcribed by Study itself. Audio is never sent to an AI provider or kept as a source.',
   VoiceRecordingHelp:
     'Click the microphone to start. Text appears as you speak. Use the checkmark to finish or Escape to cancel.',
+  VoiceBrowserTitle: 'Browser speech recognition',
+  VoiceBrowserSetupTitle: 'Set up dictation',
+  VoiceBrowserSetupHelp:
+    'Study uses the speech recognition built into this browser. Install the language to keep audio on this device, or allow the browser’s online recognition.',
+  VoiceBrowserPrivacy:
+    'Dictation uses the speech recognition built into this browser. With the language installed, audio stays on this device. Online recognition sends it to the company that makes the browser.',
+  VoiceThisBrowser: 'This browser',
+  VoiceBrowserOnDevice: 'Installed on this device',
+  VoiceBrowserOnline: 'Online recognition allowed',
+  VoiceBrowserOnlineOffered: 'Online recognition available',
+  VoiceBrowserNotSupported: 'Not supported',
+  VoiceBrowserLanguageHelp: 'Dictation follows the app language.',
+  VoiceBrowserInstall: 'Install language',
+  VoiceBrowserServiceNotice:
+    'Online recognition sends your audio to the company that makes this browser.',
+  VoiceBrowserServiceAllow: 'Use online recognition',
+  VoiceBrowserServiceStop: 'Stop online recognition',
+  VoiceBrowserUnsupported:
+    'This browser cannot recognize speech. Use Chrome, Edge or Safari, or the Study desktop app.',
+  VoiceBrowserInstallFailed:
+    'The browser did not install the language. Check your connection and retry.',
 
   AnalyticsTitle: 'Analytics',
   AnalyticsDescription:
