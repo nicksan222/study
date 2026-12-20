@@ -17,6 +17,7 @@ type Workflow = {
         matrix: { shard?: number[]; include?: { target?: string; shards?: number }[] };
       };
       uses?: string;
+      with?: Record<string, unknown>;
       steps?: {
         id?: string;
         run?: string;
@@ -255,7 +256,9 @@ test('Dependabot runs base tooling against the pull request checkout', async ({
   assert.equal(sync.run, 'bun tooling/scripts/ci/dependabot-merge.ts');
 });
 
-type Deployment = Workflow & { on: { workflow_run?: Record<string, unknown> } };
+type Deployment = Workflow & {
+  on: { workflow_run?: Record<string, unknown>; workflow_call?: Record<string, unknown> };
+};
 
 async function deployment(name: string): Promise<Deployment> {
   return Bun.YAML.parse(
@@ -274,28 +277,40 @@ const passedPushToMain = [
   'github.event.workflow_run.head_repository.full_name == github.repository'
 ].join(' && ');
 
-test.for(['landing.yml', 'release.yml'])(
-  '%s runs only after CI passes on a push to main',
-  async (name, { expect }) => {
-    const { on, jobs } = await deployment(name);
-    const [first] = Object.values(jobs);
+test('the one deployment pipeline runs only after CI passes on a push to main', async ({
+  expect
+}) => {
+  const { on, jobs } = await deployment('release.yml');
+  const [first] = Object.values(jobs);
+  const landing = await deployment('landing.yml');
 
-    expect(on).toEqual({
-      workflow_run: { workflows: [ciName], types: ['completed'], branches: ['main'] }
-    });
-    expect(first!.if).toBe(passedPushToMain);
-  }
-);
+  expect(on).toEqual({
+    workflow_run: { workflows: [ciName], types: ['completed'], branches: ['main'] }
+  });
+  expect(first!.if).toBe(passedPushToMain);
+  // The website workflow has no trigger of its own, so nothing deploys outside the pipeline.
+  expect(Object.keys(landing.on)).toEqual(['workflow_call']);
+});
 
-test('the website deploys the commit CI passed, and only from Actions', async ({ expect }) => {
-  const { jobs } = await deployment('landing.yml');
+test('Vercel and GitHub Pages deploy the commit CI passed, and only from the pipeline', async ({
+  expect
+}) => {
+  const { jobs } = await deployment('release.yml');
+  const landing = await deployment('landing.yml');
   const vercel = (await Bun.file(new URL('vercel.json', root)).json()) as {
     git?: { deploymentEnabled?: Record<string, boolean> };
   };
-  const [checkout] = jobs.build!.steps!;
+  const commit = '${{ needs.version.outputs.commit }}';
+  const steps = jobs.vercel!.steps!;
 
-  expect(checkout!.with!.ref).toBe('${{ github.event.workflow_run.head_sha }}');
-  expect(jobs.deploy!.needs).toBe('build');
+  expect(jobs.vercel!.needs).toBe('version');
+  expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))!.with!.ref).toBe(commit);
+  expect(steps.some((step) => step.run?.includes('deploy --prebuilt --prod'))).toBe(true);
+  expect(jobs.pages!.needs).toBe('version');
+  expect(jobs.pages!.uses).toBe('./.github/workflows/landing.yml');
+  expect(jobs.pages!.with!.commit).toBe(commit);
+  expect(landing.jobs.build!.steps![0]!.with!.ref).toBe('${{ inputs.commit }}');
+  expect(landing.jobs.deploy!.needs).toBe('build');
   expect(vercel.git?.deploymentEnabled?.main).toBe(false);
 });
 

@@ -225,18 +225,18 @@ kept in `target/agents/<session>/task.md`. Publishing needs an HTTPS GitHub remo
 login with push access; host credentials are forwarded at container start, never baked into
 the image.
 
-## Website deployment
+## Deployment and releases
 
-GitHub Actions decides what ships. Every push to `main` runs CI, and when that run passes,
-the **Landing** workflow publishes the website and web app from that commit to GitHub Pages.
-A red `main` deploys nothing. Vercel builds pull-request previews only; `vercel.json` turns
-off its deployments of `main`.
+GitHub Actions decides what ships, in one pipeline. Every push to `main` runs CI, and when
+that run passes, the **🚀 Deploy & release** workflow takes the same commit and:
 
-## Releases
+- deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
+- publishes the same site to GitHub Pages through the **Landing** workflow, which it calls;
+- tags the commit, builds the desktop app on every platform and publishes the release.
 
-Every push to `main` is released. When CI passes on the commit, the **🚀 Release** workflow
-tags it, builds the desktop app on every platform and publishes the release. A push whose
-CI fails is not released.
+A red `main` deploys and releases nothing. Vercel builds pull-request previews only;
+`vercel.json` turns off its own deployments of `main`. The Vercel job needs a
+`VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
 
 The version lives only in the Git tag. A `v1.2.3` tag already on the commit sets the version:
 push it before CI finishes (`git tag v2.0.0 <sha> && git push origin v2.0.0`). Without one,

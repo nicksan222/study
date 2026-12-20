@@ -1,7 +1,8 @@
-name: 🚀 Release
+name: 🚀 Deploy & release
 
-# Every push to main is released once CI has passed on it. A `v1.2.3` tag pushed on the commit
-# before then sets its version; otherwise it is the next minor version.
+# The one deployment pipeline. Once CI has passed on a push to main, it deploys that commit to
+# Vercel production and GitHub Pages and releases the desktop app built from it. A `v1.2.3` tag
+# pushed on the commit before then sets its version; otherwise it is the next minor version.
 on:
   workflow_run:
     workflows: ['🧪 CI']
@@ -56,6 +57,59 @@ jobs:
           STUDY_RELEASE_COMMIT: ${{ steps.target.outputs.commit }}
           HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY != '' }}
         run: bun tooling/scripts/release/tag.ts
+
+  vercel:
+    name: ▲ Vercel production
+    needs: version
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      # vercel.json turns off Vercel's own deployments of main, so this job is the only one.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_Dw6yA5oLvrbFabgtybBdSP2X
+      VERCEL_PROJECT_ID: prj_kq4abfJNSYPtX4gCF9yJL0wa8fdy
+      VERCEL_TELEMETRY_DISABLED: '1'
+      VERCEL_CLI: vercel@69.6.0
+    steps:
+      - name: Require a Vercel token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add a VERCEL_TOKEN repository secret (a Vercel access token for the study project's team) to deploy production."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+      # vercel.json's install command requires the Bun release package.json pins.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # The Vercel CLI requires Node 22 or later.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pull the production project settings and environment
+        run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token "$VERCEL_TOKEN"
+      - name: Build with vercel.json's install and build commands
+        run: npx --yes "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN"
+      - name: Deploy the build to production
+        id: deploy
+        run: |
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  pages:
+    name: 📄 GitHub Pages
+    needs: version
+    uses: ./.github/workflows/landing.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      commit: ${{ needs.version.outputs.commit }}
 
   linux_x64:
     name: 🐧 Linux x64

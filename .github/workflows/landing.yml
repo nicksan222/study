@@ -9,13 +9,15 @@ name: Landing
 # The guide in apps/docs/ (Fumadocs, exported as static pages) is published at /study/docs/ and
 # /study/it/docs/, the paths the website links to. It builds no Rust.
 #
-# It deploys every push to main once CI has passed on that commit, and nothing else does:
-# vercel.json turns off Vercel's deployments of main.
+# The Deploy & release workflow calls it for every push to main once CI has passed on that
+# commit, beside the Vercel production deployment of the same build.
 on:
-  workflow_run:
-    workflows: ['🧪 CI']
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit CI passed, resolved by the caller.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -27,18 +29,13 @@ concurrency:
 
 jobs:
   build:
-    # A pull request from a fork can name its branch main, so require a push to this repository.
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
     name: Build
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the commit CI passed
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.commit }}
       - name: Restore Turbo task cache
         uses: ./.github/actions/turbo-cache
       # The same pin as the setup action's, which this job does not otherwise need.
