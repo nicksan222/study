@@ -2,11 +2,12 @@
  * Checks, before Turbo starts, that this machine has every tool `bun run check` uses, so a
  * missing one is named with its fix in seconds instead of failing a lane minutes later.
  *
- * `bun tooling/scripts/development/prerequisites.ts` reports and exits 1 when a required tool
- * is missing. `--install` (`bun run check:setup`) installs what is missing the way CI does:
- * the runner's apt packages, the cargo-deny release pinned in `mise.toml`, the Rust toolchain
- * from `rust-toolchain.toml` and the locked workspace dependencies. It also starts an installed
- * but stopped Docker daemon when it runs as root, as in a container without an init system.
+ * `bun tooling/scripts/development/prerequisites.ts` installs the locked workspace dependencies,
+ * then reports and exits 1 when a required tool is missing. `--install` (`bun run check:setup`)
+ * installs what is missing the way CI does: the runner's apt packages, the cargo-deny release
+ * pinned in `mise.toml` and the Rust toolchain from `rust-toolchain.toml`. It also starts an
+ * installed but stopped Docker daemon when it runs as root, as in a container without an init
+ * system.
  */
 /* oxlint-disable study/environment -- this runs before `bun install`, so @study/env may not be available yet. */
 import { $ } from 'bun';
@@ -140,15 +141,13 @@ export function checks(miseToml: string): Check[] {
   return [
     {
       name: 'workspace dependencies',
+      // A locked install takes a fraction of a second when node_modules is current, and it
+      // brings a checkout whose lockfile moved (after a pull or branch switch) back in step.
       problem: async () =>
-        (await Bun.file(`${root}node_modules/vite-plus/package.json`).exists()) &&
-        (await Bun.file(`${root}node_modules/turbo/package.json`).exists())
+        (await succeeds(['bun', 'install', '--frozen-lockfile']))
           ? undefined
-          : 'node_modules is missing or incomplete',
-      fix: 'bun install --frozen-lockfile',
-      install: async () => {
-        await $`bun install --frozen-lockfile`.cwd(root);
-      }
+          : 'node_modules cannot be installed from bun.lock',
+      fix: 'bun install --frozen-lockfile, and update bun.lock with bun install if package.json changed'
     },
     {
       name: 'Rust toolchain',
