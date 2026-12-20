@@ -27,6 +27,14 @@ const canonical = new URL(href(lang, path), Astro.site);
 const cardText = s.home.title.join(' ');
 
 const ogImage = new URL(href(lang, 'og.png'), Astro.site);
+
+// Vercel serves the site from the root and counts its page views; the GitHub Pages copy under
+// /study has no counter. The web app under /app/ never loads this layout.
+const countsVisits = import.meta.env.BASE_URL === '/';
+
+// Visitors who send Global Privacy Control or Do Not Track are not counted.
+const analytics = `window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+window.va('beforeSend', function (event) { return navigator.globalPrivacyControl || navigator.doNotTrack === '1' ? null : event; });`;
 ---
 
 <!doctype html>
@@ -58,6 +66,8 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content={cardText} />
     <style is:inline set:html={`@scope (.study-example, [data-study-ui-portal]) { ${appPreflight} }`} />
+    {countsVisits && <script is:inline set:html={analytics} />}
+    {countsVisits && <script is:inline defer src="/_vercel/insights/script.js" />}
   </head>
   <body>
     <a class="skip button button-quiet" href="#main">{s.skip}</a>
@@ -74,6 +84,8 @@ const ogImage = new URL(href(lang, 'og.png'), Astro.site);
           <li><a href={`${repo}/blob/main/.github/CONTRIBUTING.md`}>{s.footer.contribute}</a></li>
           <li><a href={`${repo}/issues`}>{s.footer.bug}</a></li>
           <li><a href={repo}>{s.nav.github}</a></li>
+          <li><a href={href(lang, 'docs/privacy-policy/')}>{s.footer.privacy}</a></li>
+          <li><a href={href(lang, 'docs/terms/')}>{s.footer.terms}</a></li>
           <li><a href={href(other, path)} hreflang={other} lang={other}>{s.otherLang}</a></li>
         </ul>
         <p class="footer-license">{s.footer.license}</p>

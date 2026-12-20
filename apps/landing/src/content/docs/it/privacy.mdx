@@ -1,29 +1,29 @@
 ---
 title: Privacy e dati
 headline: Scopri dove vanno i tuoi materiali di studio.
-description: Comprendi l'archiviazione locale, cosa viene inviato a ChatGPT e come conservare un backup.
+description: Comprendi l'archiviazione locale, cosa viene inviato al tuo fornitore di IA e come conservare un backup.
 section: reference
 order: 5
 ---
 
 import DocStep from '../../../components/DocStep.astro';
 
-Study conserva l'area di lavoro salvata in un database SQLite sul tuo computer. Materie, note, appunti di studio ed esercitazioni salvate appartengono a quell'area locale. L'app desktop esegue un proprio processo server privato per l'interfaccia e i servizi dell'applicazione.
+Study conserva l'area di lavoro salvata in un database SQLite sul tuo computer. Materie, note, appunti di studio ed esercitazioni salvate appartengono a quell'area locale. L'app desktop esegue un proprio processo server privato per l'interfaccia e i servizi dell'applicazione. Nulla di tutto questo viene inviato a chi sviluppa Study; l'[informativa sulla privacy](../privacy-policy/) lo spiega per intero.
 
 <DocStep kind="reference">
 <header slot="intro">
 
-## Cosa va a ChatGPT
+## Cosa va al tuo fornitore di IA
 
 Scopri quale materiale può lasciare lo spazio di lavoro quando richiedi un’elaborazione al modello.
 
 </header>
 
-Quando richiedi lavoro ai modelli, Study usa la connessione a ChatGPT configurata. Secondo l'attività, le richieste possono contenere fonti, appunti salvati, appunti di studio selezionati, istruzioni o una risposta a un'esercitazione.
+Il lavoro dei modelli usa il fornitore che hai collegato in **Impostazioni**: ChatGPT, Hugging Face, OpenRouter, oppure una chiave API di NVIDIA o di Alibaba Cloud Model Studio. Secondo l'attività, le richieste possono contenere fonti, appunti salvati, appunti di studio selezionati, istruzioni o una risposta a un'esercitazione.
 
-Alcuni esempi sono leggere materiale sorgente supportato, rispondere a una domanda, generare appunti di studio, generare esercitazioni e valutare risposte scritte. Il contenuto necessario a queste operazioni lascia l'area locale per essere elaborato dal fornitore.
+Alcuni esempi sono leggere materiale sorgente supportato, rispondere a una domanda, generare appunti di studio, generare esercitazioni e valutare risposte scritte. Il contenuto necessario a queste operazioni lascia l'area locale per essere elaborato dal fornitore. Una volta collegato un fornitore, in parte questo avviene in background, per esempio per dare un titolo a una nota.
 
-Usa **Impostazioni** per controllare l'account collegato e disconnetterti quando vuoi. Al lavoro inviato tramite il piano si applicano il suo accesso e i suoi limiti di utilizzo.
+Usa **Impostazioni** per controllare l'account collegato e disconnetterti quando vuoi. Al lavoro inviato tramite il piano si applicano il suo accesso e i suoi limiti di utilizzo, e il fornitore tratta quei contenuti secondo la propria informativa.
 
 </DocStep>
 

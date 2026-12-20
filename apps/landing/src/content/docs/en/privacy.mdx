@@ -1,29 +1,29 @@
 ---
 title: Privacy and your data
 headline: Know where your study material goes.
-description: Understand local storage, what model work sends to ChatGPT and how to keep a backup.
+description: Understand local storage, what model work sends to your AI provider and how to keep a backup.
 section: reference
 order: 5
 ---
 
 import DocStep from '../../../components/DocStep.astro';
 
-Study keeps your saved workspace in a SQLite database on your computer. Subjects, notes, study notes and saved practice belong to that local workspace. The desktop app runs its own private server process to serve the interface and application services.
+Study keeps your saved workspace in a SQLite database on your computer. Subjects, notes, study notes and saved practice belong to that local workspace. The desktop app runs its own private server process to serve the interface and application services. None of it is sent to the people who make Study; the [privacy policy](../privacy-policy/) sets this out in full.
 
 <DocStep kind="reference">
 <header slot="intro">
 
-## What goes to ChatGPT
+## What goes to your AI provider
 
 See which material can leave your workspace when you request model work.
 
 </header>
 
-When you request model work, Study uses the ChatGPT connection you configured. Depending on the task, requests can include source content, saved notes, selected study notes, your instructions or a practice answer.
+Model work runs on the provider you connected in **Settings**: ChatGPT, Hugging Face, OpenRouter, or an API key for NVIDIA or Alibaba Cloud Model Studio. Depending on the task, requests can include source content, saved notes, selected study notes, your instructions or a practice answer.
 
-Examples include reading supported source material, answering a question, generating study notes, generating practice and grading written answers. The content needed for these operations leaves the local workspace for processing by the provider.
+Examples include reading supported source material, answering a question, generating study notes, generating practice and grading written answers. The content needed for these operations leaves the local workspace for processing by the provider. Once a provider is connected, some of this runs in the background, for example to title a note.
 
-Use **Settings** to review the connected account and sign out when you want to disconnect. Your plan's access and usage limits apply to the work you send through it.
+Use **Settings** to review the connected account and sign out when you want to disconnect. Your plan's access and usage limits apply to the work you send through it, and the provider handles that content under its own privacy policy.
 
 </DocStep>
 

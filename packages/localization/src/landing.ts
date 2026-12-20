@@ -108,14 +108,16 @@ const english = {
       capture: 'Capture material',
       pages: 'Study notes',
       practice: 'Practice',
-      reference: 'Reference'
+      reference: 'Reference',
+      legal: 'Legal'
     },
     descriptions: {
       start: 'Install Study and take your first note through to practice.',
       capture: 'Collect notes and sources, ask questions and check the evidence.',
       pages: 'Generate study notes in Practice and revise them in the editor.',
       practice: 'Generate exercises and flashcards from the sources you choose.',
-      reference: 'Find saved work, use shortcuts and manage settings, data and background work.'
+      reference: 'Find saved work, use shortcuts and manage settings, data and background work.',
+      legal: 'Read how personal data is handled and the terms for using Study.'
     }
   },
   previewMetadata: {
@@ -256,7 +258,8 @@ const italian: Copy = {
       capture: 'Raccogliere il materiale',
       pages: 'Appunti di studio',
       practice: 'Esercitarsi',
-      reference: 'Consultazione'
+      reference: 'Consultazione',
+      legal: 'Note legali'
     },
     descriptions: {
       start: 'Installa Study e porta la prima nota fino alle esercitazioni.',
@@ -264,7 +267,8 @@ const italian: Copy = {
       pages: 'Genera appunti di studio in Esercitazioni e rivedili nell’editor.',
       practice: 'Genera esercizi e flashcard dalle fonti che scegli.',
       reference:
-        'Ritrova il lavoro, usa le scorciatoie e gestisci impostazioni, dati e attività in corso.'
+        'Ritrova il lavoro, usa le scorciatoie e gestisci impostazioni, dati e attività in corso.',
+      legal: 'Leggi come sono trattati i dati personali e le condizioni d’uso di Study.'
     }
   },
   previewMetadata: {

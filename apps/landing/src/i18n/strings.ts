@@ -64,7 +64,19 @@ const en = {
   footer: {
     license: 'Apache 2.0 or MIT',
     contribute: 'Contribute',
-    bug: 'Report a bug'
+    bug: 'Report a bug',
+    privacy: 'Privacy',
+    terms: 'Terms'
+  },
+  legal: {
+    vat: 'VAT',
+    contact: 'Privacy requests:',
+    contactFallback: [
+      'For questions about this page,',
+      'open an issue on GitHub',
+      '. Issues are public, so leave personal details out.'
+    ],
+    updated: 'Last updated'
   },
   docs: {
     title: 'Docs',
@@ -112,7 +124,19 @@ const it: Shape<typeof en> = {
   footer: {
     license: 'Apache 2.0 o MIT',
     contribute: 'Contribuisci',
-    bug: 'Segnala un problema'
+    bug: 'Segnala un problema',
+    privacy: 'Privacy',
+    terms: 'Condizioni'
+  },
+  legal: {
+    vat: 'P. IVA',
+    contact: 'Richieste sulla privacy:',
+    contactFallback: [
+      'Per domande su questa pagina,',
+      'apri una segnalazione su GitHub',
+      '. Le segnalazioni sono pubbliche: non inserire dati personali.'
+    ],
+    updated: 'Ultimo aggiornamento'
   },
   docs: {
     title: 'Guida',
