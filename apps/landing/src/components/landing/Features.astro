@@ -1,0 +1,85 @@
+---
+import Icon from '../Icon.astro';
+import Marked from '../Marked.astro';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const c = t(Astro.props.lang).home;
+
+const f = c.features;
+---
+
+<section class="section frame" id="product" aria-labelledby="features-title">
+  <div class="section-head">
+    <p class="eyebrow mono">01 / {f.eyebrow}</p>
+    <h2 id="features-title"><Marked parts={f.title} /></h2>
+    <p class="section-lead">{f.lead}</p>
+  </div>
+
+  <div class="cards snap" data-reveal>
+    <article class="card" id="notes">
+      <div class="card-sample note" data-note>
+        <p class="note-title">{f.notes.sampleTitle}</p>
+        {f.notes.sample.map(([plain, sourced]) => <p>{plain}<span class="mark-toggle">{sourced}</span></p>)}
+        <button class="action action-small" type="button" data-note-toggle aria-pressed="false">
+          <span data-when="off">{f.notes.show}</span><span data-when="on" hidden>{f.notes.hide}</span>
+        </button>
+      </div>
+      <h3>{f.notes.title}</h3>
+      <p>{f.notes.body}</p>
+    </article>
+
+    <article class="card" id="flashcards">
+      <div class="card-sample deck">
+        <span class="deck-under" aria-hidden="true"></span>
+        <span class="deck-under" aria-hidden="true"></span>
+        <button class="flashcard" type="button" data-flashcard aria-label={f.flashcards.flip}>
+          <span class="face" data-face="front"><strong>{f.flashcards.question}</strong><small>{f.flashcards.hint}</small></span>
+          <span class="face" data-face="back" hidden><span>{f.flashcards.answer}</span><small class="mark-fill">{f.flashcards.source}</small></span>
+        </button>
+      </div>
+      <h3>{f.flashcards.title}</h3>
+      <p>{f.flashcards.body}</p>
+    </article>
+
+    <article class="card" id="quizzes">
+      <div class="card-sample mini-quiz" data-mini-quiz>
+        <p class="mini-question">{f.quizzes.question}</p>
+        <div class="mini-options">
+          {f.quizzes.options.map((option, choice) => (
+            <button class="option" type="button" data-option aria-pressed="false" data-correct={choice === f.quizzes.answer ? '' : undefined}>{option}</button>
+          ))}
+        </div>
+        <p class="mini-note" role="status" data-note-text data-correct={f.quizzes.correct} data-wrong={f.quizzes.wrong}></p>
+      </div>
+      <h3>{f.quizzes.title}</h3>
+      <p>{f.quizzes.body}</p>
+    </article>
+  </div>
+  <p class="swipe mono" aria-hidden="true">{f.swipe}</p>
+
+  <article class="assistant" id="answers" data-assistant>
+    <div class="assistant-copy">
+      <p class="eyebrow mono">{f.assistant.eyebrow}</p>
+      <h3>{f.assistant.title}</h3>
+      <p>{f.assistant.body}</p>
+    </div>
+    <div class="assistant-chat">
+      <p class="bubble">{f.assistant.question}</p>
+      <p class="answer">
+        <span data-answer>{f.assistant.answer}</span><span class="caret" data-caret aria-hidden="true" hidden></span>
+        <button class="cite" type="button" data-cite aria-pressed="true" aria-label={f.assistant.cite}>1</button>
+      </p>
+      <div class="passage">
+        <p class="passage-source"><span class="kind mono">{f.assistant.sourceKind}</span>{f.assistant.source}</p>
+        <p>{f.assistant.passage[0]}<span class="mark-toggle is-on" data-passage>{f.assistant.passage[1]}</span>{f.assistant.passage[2]}</p>
+      </div>
+      <div class="assistant-actions">
+        <button class="action ai" type="button" data-ask><Icon name="wand-sparkles" size={16} />{f.assistant.again}</button>
+        <span>{f.assistant.hint}</span>
+      </div>
+    </div>
+  </article>
+</section>

@@ -1,0 +1,84 @@
+---
+// The hero's working sample: generate a quiz from five materials, answer it, see the score.
+// Every question is in the page; scripts/landing.ts only moves between them.
+import Icon from '../Icon.astro';
+import { t } from '#landing/i18n/strings.ts';
+import type { Lang } from '#landing/i18n/strings.ts';
+
+interface Props { lang: Lang }
+
+const d = t(Astro.props.lang).home.demo;
+
+const total = d.questions.length;
+
+const fill = (text: string, values: Record<string, number>) =>
+  text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+---
+
+<div class="demo" data-demo data-score={d.score} data-total={total} aria-label={d.label} role="group">
+  <div class="demo-bar">
+    <span class="demo-dot" aria-hidden="true"></span>
+    <span class="demo-subject">{d.subject}</span>
+    <span class="demo-status mono" data-status data-idle={d.status.idle} data-working={d.status.working} data-quiz={d.status.quiz}>{d.status.idle}</span>
+  </div>
+  <div class="demo-body">
+    <div class="demo-side">
+      <p class="demo-side-title">{d.materialsTitle}</p>
+      {d.materials.map((material) => (
+        <div class="material">
+          <span class="kind mono">{material.kind}</span>
+          <span class="material-name">{material.name}</span>
+          <span class="material-ready">{d.ready}</span>
+        </div>
+      ))}
+    </div>
+    <div class="demo-main">
+      <div class="demo-idle" data-panel="idle">
+        <p class="demo-title">{d.idleTitle}</p>
+        <p class="demo-note">{d.idleBody}</p>
+        <button class="action ai" type="button" data-generate><Icon name="wand-sparkles" size={16} />{d.generate}</button>
+      </div>
+      <div class="demo-working" data-panel="working" role="status" hidden>
+        <p class="activity"><span class="spinner" aria-hidden="true"></span><span data-activity data-reading={d.reading} data-generating={d.generating}>{d.reading}</span></p>
+        <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div class="demo-quiz" data-panel="quiz" hidden>
+        <div class="progress">
+          <div class="progress-track"><div class="progress-fill" data-progress></div></div>
+          <span data-progress-label data-template={d.progress}>{fill(d.progress, { current: 1, total })}</span>
+        </div>
+        {d.questions.map((question, index) => (
+          <div class="question" data-question hidden={index > 0}>
+            <p class="question-text">{question.text}</p>
+            <div class="options">
+              {question.options.map((option, choice) => (
+                <button class="option" type="button" data-option data-correct={choice === question.answer ? '' : undefined}>
+                  <span class="mono" aria-hidden="true">{'ABCD'[choice]}</span>
+                  <span class="option-label">{option}</span>
+                  <span class="option-mark" data-correct-mark={d.correctMark} data-picked-mark={d.pickedMark}></span>
+                </button>
+              ))}
+            </div>
+            <div class="feedback" data-feedback role="status" hidden>
+              <p class="verdict" data-verdict data-correct={d.correct} data-wrong={d.wrong}></p>
+              <p><span class="mark-fill">{question.quote}</span></p>
+              <p class="feedback-source">{question.source}</p>
+            </div>
+            <div class="question-next" data-next-row hidden>
+              <button class="action" type="button" data-next>{index === total - 1 ? d.result : d.next}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div class="demo-idle" data-panel="done" role="status" hidden>
+        <p class="mono demo-note">{d.finished}</p>
+        <p class="demo-score" data-score-label></p>
+        <p class="demo-note">{d.finishedBody}</p>
+        <div class="demo-again">
+          <button class="action action-quiet" type="button" data-reset>{d.startOver}</button>
+          <button class="action" type="button" data-retry>{d.tryAgain}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,23 +1,48 @@
 ---
-import notebook from '#landing/assets/study-notebook.webp';
 import Icon from '../Icon.astro';
-import { t } from '#landing/i18n/strings.ts';
+import Demo from './Demo.astro';
+import { repo, t, webApp } from '#landing/i18n/strings.ts';
 import type { Lang } from '#landing/i18n/strings.ts';
 
 interface Props { lang: Lang }
 
-const c = t(Astro.props.lang).home;
+const { lang } = Astro.props;
+
+const c = t(lang).home;
 ---
 
-<section class="hero frame" aria-labelledby="hero-title">
-  <div class="hero-copy">
-    <h1 id="hero-title">{c.title[0]} <em>{c.title[1]}</em></h1>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="dots" aria-hidden="true"></div>
+  <div class="hero-inner frame">
+    <a class="hero-badge" href={repo}>
+      <span class="mono">{c.sourceBadge[0]}</span>{c.sourceBadge[1]}<Icon name="arrow-right" size={14} />
+    </a>
+    <h1 id="hero-title">{c.title[0]} <span class="mark-line is-seen">{c.title[1]}</span></h1>
     <p class="hero-lead">{c.lead}</p>
-    <div class="hero-actions">
-      <a class="saas-primary" href="#download">{c.download}<Icon name="arrow-right" size={17} /></a>
-      <a class="saas-secondary" href="#product">{c.explore}</a>
+    <div class="actions">
+      <a class="action action-primary" href="#download">{c.download}<Icon name="arrow-right" size={16} /></a>
+      <a class="action" href={webApp}>{c.browser}</a>
     </div>
-    <p class="hero-platforms">{c.platforms}</p>
+    <p class="hero-platforms mono">{c.platforms}</p>
+    <div class="hero-demo">
+      <p class="hand hand-left" aria-hidden="true">
+        {c.hand.materials}
+        <svg width="44" height="40" viewBox="0 0 44 40" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c14 0 26 8 30 28"></path><path d="m26 28 8 6 4-9"></path></svg>
+      </p>
+      <p class="hand hand-right" aria-hidden="true">
+        <svg width="44" height="40" viewBox="0 0 44 40" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M40 6C26 6 14 14 10 34"></path><path d="m18 28-8 6-4-9"></path></svg>
+        {c.hand.demo}
+      </p>
+      <Demo lang={lang} />
+    </div>
   </div>
-  <img class="hero-illustration" src={notebook.src} width={notebook.width} height={notebook.height} alt="" fetchpriority="high" />
+</section>
+
+<section class="formats" aria-label={c.formats.label}>
+  <div class="frame">
+    <ul class="mono">
+      <li class="formats-label">{c.formats.label}</li>
+      {c.formats.items.map((item) => <li>{item}</li>)}
+    </ul>
+  </div>
 </section>

@@ -1,6 +1,6 @@
 ---
-import art from '#landing/assets/field-journal.webp';
 import Icon from '../Icon.astro';
+import Marked from '../Marked.astro';
 import { downloadUrl, href, platforms, releases, repo, t, webApp } from '#landing/i18n/strings.ts';
 import type { Lang } from '#landing/i18n/strings.ts';
 
@@ -13,29 +13,25 @@ const { lang } = Astro.props;
 const s = t(lang);
 ---
 
-<section class="downloads frame" id="download" aria-labelledby="download-title">
-  <div class="download-heading">
-    <img class="field-art" src={art.src} width={art.width} height={art.height} loading="lazy" alt="" />
-    <h2 id="download-title">{s.home.downloadTitle}</h2>
-    <p>{s.home.downloadLead}</p>
-  </div>
-  <div class="download-body">
+<section class="downloads" id="download" aria-labelledby="download-title">
+  <div class="dots dots-up" aria-hidden="true"></div>
+  <div class="downloads-inner frame">
+    <h2 id="download-title"><Marked parts={s.home.downloadTitle} /></h2>
+    <p class="hero-lead">{s.home.downloadLead}</p>
     <div class="download-list">
       {platforms.map((platform) => (
         <a href={downloadUrl(platform.file)} aria-label={s.get.rows[platform.os].label}>
           <span>{s.get.rows[platform.os].name}</span>
-          <Icon name="arrow-right" size={20} />
+          <Icon name="arrow-right" size={18} />
         </a>
       ))}
     </div>
-    <div class="download-details">
-      <p>{s.get.linuxNote}</p>
-      <div>
-        <a href={href(lang, 'docs/install/')}>{s.get.install}</a>
-        <a href={releases}>{s.get.all}</a>
-        <a href={webApp}>{s.get.browser}</a>
-      </div>
+    <p class="download-note">{s.get.linuxNote}</p>
+    <div class="download-links">
+      <a href={href(lang, 'docs/install/')}>{s.get.install}</a>
+      <a href={releases}>{s.get.all}</a>
+      <a href={webApp}>{s.get.browser}</a>
     </div>
-    <p class="release-note">{s.get.early} <a href={`${repo}/issues`}>{s.get.tellUs}</a>.</p>
+    <p class="download-note">{s.get.early} <a href={`${repo}/issues`}>{s.get.tellUs}</a>.</p>
   </div>
 </section>
