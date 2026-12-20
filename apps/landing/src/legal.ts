@@ -21,4 +21,4 @@ export const operator: Operator = {
 };
 
 /** The day the legal pages last changed, as an ISO date. */
-export const legalUpdated = '2026-12-19';
+export const legalUpdated = '2026-12-20';
