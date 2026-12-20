@@ -22,24 +22,37 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
-import { client, orpc } from '#client/lib/api/index.ts';
+import { backendSpeech, client, orpc } from '#client/lib/api/index.ts';
 import { captureMicrophone, microphoneAvailable } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { browserSpeechSupported, captureBrowserSpeech } from './browser-speech';
+import { BrowserSpeechSetup, useBrowserSpeech } from './browser-speech-controls';
 import { VoiceModelControls, VoiceModelSetup } from './model-controls';
 import { DictationSession } from './session';
+import type { Dictation } from './session';
 import { useDictationSubmissionOwner } from './submission';
 
-const session = new DictationSession(captureMicrophone, (samples, signal) =>
-  client.voice.transcribe(
-    {
-      samples: samples.map((sample) =>
-        Math.max(-32768, Math.min(32767, Math.round(sample * 32768)))
-      )
-    },
-    { signal }
-  )
-);
+let session: Dictation | undefined;
+
+/** The one dictation session, created for the engine of the connected backend. */
+function dictation(): Dictation {
+  session ??=
+    backendSpeech() === 'browser'
+      ? new DictationSession(captureBrowserSpeech, async (text: string) => ({ text }))
+      : new DictationSession(captureMicrophone, (samples, signal) =>
+          client.voice.transcribe(
+            {
+              samples: samples.map((sample) =>
+                Math.max(-32768, Math.min(32767, Math.round(sample * 32768)))
+              )
+            },
+            { signal }
+          )
+        );
+
+  return session;
+}
 
 type DictationProps = {
   /** Receives each recognized segment in order, including the final segment after Stop. */
@@ -49,6 +62,19 @@ type DictationProps = {
   disabled?: boolean;
 };
 
+/**
+ * Which engine dictates for the connected backend, and whether it can start now. The button
+ * only reads browser availability that setup or settings already checked: probing on-device
+ * recognition is left until the person asks to dictate.
+ */
+function useEngineReady() {
+  const browser = backendSpeech() === 'browser';
+  const model = useQuery({ ...orpc.voice.status.queryOptions({ input: {} }), enabled: !browser });
+  const browserSpeech = useBrowserSpeech(false);
+
+  return { browser, ready: browser ? browserSpeech.ready : model.data?.state === 'ready' };
+}
+
 function useDictation({
   onTranscript,
   onCaptureStart,
@@ -57,10 +83,12 @@ function useDictation({
 }: DictationProps) {
   const [owner] = useState(() => Symbol('dictation'));
 
+  const session = dictation();
+  const { browser, ready } = useEngineReady();
+
   useDictationSubmissionOwner(owner, session);
 
   const state = useSyncExternalStore(session.subscribe, session.snapshot);
-  const model = useQuery(orpc.voice.status.queryOptions({ input: {} }));
   const preferences = useQuery(orpc.settings.voiceSettings.queryOptions({ input: {} }));
   const [setup, setSetup] = useState(false);
   const [capturedTarget, setCapturedTarget] = useState<typeof targetKey>();
@@ -81,8 +109,8 @@ function useDictation({
   useLayoutEffect(() => {
     if ((!originalTarget || disabled) && session.snapshot().phase !== 'result')
       session.cancel(owner);
-  }, [disabled, originalTarget, owner]);
-  useLayoutEffect(() => () => session.cancel(owner), [owner]);
+  }, [disabled, originalTarget, owner, session]);
+  useLayoutEffect(() => () => session.cancel(owner), [owner, session]);
   useEscapeCancellation(owned && canCancelCapture(state.phase), owner);
 
   const begin = (trigger: HTMLButtonElement) => {
@@ -99,7 +127,7 @@ function useDictation({
   const start = (trigger: HTMLButtonElement) => {
     if (disabled) return;
 
-    if (model.data?.state !== 'ready') {
+    if (!ready) {
       setSetup(true);
 
       return;
@@ -109,6 +137,7 @@ function useDictation({
   };
 
   return {
+    session,
     state,
     owned,
     owner,
@@ -119,7 +148,8 @@ function useDictation({
     start,
     begin,
     insert,
-    ready: model.data?.state === 'ready'
+    browser,
+    ready
   };
 }
 
@@ -134,13 +164,13 @@ function useEscapeCancellation(active: boolean, owner: symbol) {
     if (!active) return;
 
     const key = (event: KeyboardEvent) => {
-      const state = session.snapshot();
+      const state = dictation().snapshot();
 
       if (event.key !== 'Escape' || state.owner !== owner || !canCancelCapture(state.phase)) return;
 
       event.preventDefault();
       event.stopPropagation();
-      session.cancel(owner);
+      dictation().cancel(owner);
     };
 
     document.addEventListener('keydown', key, true);
@@ -170,7 +200,7 @@ function DictationTrigger({ model }: { model: Model }) {
   const finish = (transferFocus: boolean) => {
     if (transferFocus) primary.current?.focus();
 
-    void session.stop(model.owner);
+    void model.session.stop(model.owner);
   };
 
   return (
@@ -184,7 +214,7 @@ function DictationTrigger({ model }: { model: Model }) {
             recordingLabel={t('VoiceRecording')}
             disabled={control.disabled}
             onFinish={finish}
-            subscribeLevel={session.subscribeLevel}
+            subscribeLevel={model.session.subscribeLevel}
           />
         )}
         <ErrorState layout="announcement" title={error ? t(errorLabels[error]) : ''} />
@@ -210,7 +240,7 @@ function DictationAction({
   const open = retry && recovery === model.state;
   const activate = (trigger: HTMLButtonElement) => {
     if (retry) setRecovery(model.state);
-    else if (active) session.cancel(model.owner);
+    else if (active) model.session.cancel(model.owner);
     else model.start(trigger);
   };
 
@@ -241,8 +271,8 @@ function DictationAction({
   );
 }
 
-function triggerState({ state, owned, disabled }: Model) {
-  const available = microphoneAvailable();
+function triggerState({ state, owned, disabled, browser }: Model) {
+  const available = browser ? browserSpeechSupported() : microphoneAvailable();
   const progress = owned ? progressLabel(state) : undefined;
   const active = owned && (state.phase === 'recording' || !!progress);
   const error = owned && state.phase === 'error' ? state.error : undefined;
@@ -254,7 +284,7 @@ function triggerState({ state, owned, disabled }: Model) {
     retry,
     active,
     progress,
-    label: triggerLabel(available, active, retry),
+    label: triggerLabel(available, active, retry, browser),
     disabled: !available || disabled || !enabled
   };
 }
@@ -275,8 +305,13 @@ function progressLabel({ phase, backlog }: Model['state']): StaticMessageKey | u
   return undefined;
 }
 
-function triggerLabel(available: boolean, active: boolean, retry: boolean): StaticMessageKey {
-  if (!available) return 'VoiceUnavailable';
+function triggerLabel(
+  available: boolean,
+  active: boolean,
+  retry: boolean,
+  browser: boolean
+): StaticMessageKey {
+  if (!available) return browser ? 'VoiceBrowserUnsupported' : 'VoiceUnavailable';
 
   if (active) return 'VoiceCancel';
 
@@ -338,7 +373,7 @@ function DictationRetry({
           </DialogBody>
         )}
         <TranscriptActions value={state.transcript}>
-          <Button variant="outline" onClick={() => session.cancel(owner)}>
+          <Button variant="outline" onClick={() => model.session.cancel(owner)}>
             {t('VoiceCancel')}
           </Button>
           <RetryButton
@@ -346,7 +381,7 @@ function DictationRetry({
             size="default"
             variant="default"
             disabled={model.disabled || (requiresModel && !model.ready)}
-            onClick={() => void session.retry(owner)}
+            onClick={() => void model.session.retry(owner)}
           />
         </TranscriptActions>
       </DialogPopup>
@@ -406,7 +441,7 @@ function RecoveredTranscript({ model }: { model: Model }) {
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) session.cancel(model.owner);
+        if (!open) model.session.cancel(model.owner);
       }}
     >
       <DialogPopup closeLabel={t('Close')}>
@@ -426,12 +461,16 @@ function RecoveredTranscript({ model }: { model: Model }) {
 
 function DictationSetup({ model }: { model: Model }) {
   const { t } = useI18n();
+  const Setup = model.browser ? BrowserSpeechSetup : VoiceModelSetup;
 
   return (
     <Dialog open={model.setup} onOpenChange={model.setSetup}>
       <DialogPopup size="lg" closeLabel={t('Close')}>
-        <DialogHeading title={t('VoiceSetupTitle')} description={t('VoiceSetupHelp')} />
-        <VoiceModelSetup
+        <DialogHeading
+          title={t(model.browser ? 'VoiceBrowserSetupTitle' : 'VoiceSetupTitle')}
+          description={t(model.browser ? 'VoiceBrowserSetupHelp' : 'VoiceSetupHelp')}
+        />
+        <Setup
           close={
             <Button type="button" variant="outline" onClick={() => model.setSetup(false)}>
               {t('Close')}

@@ -71,7 +71,7 @@ function retryDelay(attempt: number, error: unknown): number {
 
 /**
  * Query defaults derived from contract policy: only transient failures retry, unauthorized or
- * missing reads drop their data, external reads poll, and mutations invalidate what they change.
+ * missing reads drop their data, external reads poll until they fail, and mutations invalidate what they change.
  */
 export function createQueryClient(): QueryClient {
   const queryClient: QueryClient = new QueryClient({
@@ -97,10 +97,13 @@ export function createQueryClient(): QueryClient {
         queryKeyHashFn: hashQueryKey,
         retry: (failures, error) => failures < maxRetries && isRetryable(toStudyError(error).kind),
         retryDelay,
+        // A failed external read waits for its reader's retry instead of failing again each poll.
         refetchInterval: (query) => {
           const policy = policyOfKey(query.queryKey);
 
-          return policy?.kind === 'query' && policy.refresh === 'external'
+          return policy?.kind === 'query' &&
+            policy.refresh === 'external' &&
+            query.state.status !== 'error'
             ? externalRefreshMs
             : false;
         }

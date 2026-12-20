@@ -2,8 +2,6 @@
 import { isFailure } from '@study/server/api';
 import type { ErrorKind, VoiceSettings } from '@study/server/api';
 
-import type { MicrophoneCapture } from '#client/lib/host.ts';
-
 import { DictationAudio } from './recognition-stream';
 import { insertTranscript } from './text-insertion';
 
@@ -19,13 +17,28 @@ type Snapshot = {
   recordedSeconds?: number;
 };
 
-type Recording = {
+/** An open capture: `stop` flushes the last chunk, `cancel` discards it. */
+export interface DictationCapture<Chunk> {
+  stop(): Promise<Chunk>;
+  cancel(): void;
+}
+
+/** Opens a capture that emits chunks for recognition until it is stopped or cancelled. */
+export type DictationAcquire<Chunk> = (options: {
+  signal: AbortSignal;
+  chunkSeconds: NonNullable<VoiceSettings['chunkSeconds']>;
+  onChunk: (chunk: Chunk) => void;
+  onLevel: (level: number) => void;
+  onError: () => void;
+}) => Promise<DictationCapture<Chunk>>;
+
+type Recording<Chunk extends { length: number }> = {
   controller: AbortController;
-  audio: DictationAudio;
+  audio: DictationAudio<Chunk>;
   onTranscript: (text: string) => void;
   delivered: boolean;
   undelivered: string;
-  capture?: MicrophoneCapture;
+  capture?: DictationCapture<Chunk>;
   startedAt?: number;
   captureFailed?: boolean;
   backlog?: boolean;
@@ -33,24 +46,16 @@ type Recording = {
   recognition?: Promise<void>;
 };
 
-export class DictationSession {
+/** A chunk is microphone samples for a server model, or text from a browser recognizer. */
+export class DictationSession<Chunk extends { length: number } = number[]> {
   private state: Snapshot = { phase: 'idle', transcript: '' };
   private listeners = new Set<() => void>();
   private levelListeners = new Set<(level: number) => void>();
-  private recording?: Recording;
+  private recording?: Recording<Chunk>;
 
   constructor(
-    private readonly acquire: (options: {
-      signal: AbortSignal;
-      chunkSeconds: NonNullable<VoiceSettings['chunkSeconds']>;
-      onChunk: (samples: number[]) => void;
-      onLevel: (level: number) => void;
-      onError: () => void;
-    }) => Promise<MicrophoneCapture>,
-    private readonly transcribe: (
-      samples: number[],
-      signal: AbortSignal
-    ) => Promise<{ text: string }>,
+    private readonly acquire: DictationAcquire<Chunk>,
+    private readonly transcribe: (chunk: Chunk, signal: AbortSignal) => Promise<{ text: string }>,
     private readonly now: () => number = () => performance.now()
   ) {}
 
@@ -90,9 +95,9 @@ export class DictationSession {
 
     if (this.state.phase !== 'idle') return;
 
-    const recording: Recording = {
+    const recording: Recording<Chunk> = {
       controller: new AbortController(),
-      audio: new DictationAudio(),
+      audio: new DictationAudio<Chunk>(),
       onTranscript,
       delivered: false,
       undelivered: ''
@@ -105,7 +110,7 @@ export class DictationSession {
       const capture = await this.acquire({
         signal: recording.controller.signal,
         chunkSeconds,
-        onChunk: (samples) => this.acceptChunk(recording, owner, samples),
+        onChunk: (chunk) => this.acceptChunk(recording, owner, chunk),
         onLevel: (level) => {
           if (this.recording !== recording || this.state.phase !== 'recording') return;
 
@@ -129,17 +134,17 @@ export class DictationSession {
     }
   }
 
-  private acceptChunk(recording: Recording, owner: symbol, samples: number[]) {
+  private acceptChunk(recording: Recording<Chunk>, owner: symbol, chunk: Chunk) {
     if (this.recording !== recording || recording.captureFailed) return;
 
     // Two outstanding segments leave room for the final segment flushed by stop.
-    if (recording.audio.push(samples) >= 2 && this.state.phase === 'recording') {
+    if (recording.audio.push(chunk) >= 2 && this.state.phase === 'recording') {
       recording.backlog = true;
       void this.stop(owner);
     }
   }
 
-  private failCapture(recording: Recording, owner: symbol) {
+  private failCapture(recording: Recording<Chunk>, owner: symbol) {
     if (this.recording !== recording || recording.captureFailed) return;
 
     const capture = recording.capture;
@@ -162,7 +167,7 @@ export class DictationSession {
     });
   }
 
-  private recordedSeconds(recording: Recording) {
+  private recordedSeconds(recording: Recording<Chunk>) {
     if (recording.startedAt === undefined) return undefined;
 
     return Math.max(0, Math.floor((this.now() - recording.startedAt) / 1000));
@@ -177,7 +182,7 @@ export class DictationSession {
     await recording.recognition;
   }
 
-  private finishCapture(recording: Recording, owner: symbol) {
+  private finishCapture(recording: Recording<Chunk>, owner: symbol) {
     const capture = recording.capture;
 
     if (recording.finishing) return recording.finishing;
@@ -193,8 +198,8 @@ export class DictationSession {
 
     recording.finishing = Promise.resolve()
       .then(() => capture.stop())
-      .then((samples) => {
-        if (this.recording === recording && !recording.captureFailed) recording.audio.push(samples);
+      .then((chunk) => {
+        if (this.recording === recording && !recording.captureFailed) recording.audio.push(chunk);
       })
       .catch(() => this.failCapture(recording, owner))
       .finally(() => recording.audio.close());
@@ -202,7 +207,7 @@ export class DictationSession {
     return recording.finishing;
   }
 
-  private async consume(recording: Recording, owner: symbol) {
+  private async consume(recording: Recording<Chunk>, owner: symbol) {
     try {
       const results = recording.audio.recognize(this.transcribe, recording.controller.signal);
 
@@ -231,7 +236,7 @@ export class DictationSession {
     }
   }
 
-  private deliver(recording: Recording, owner: symbol, text: string) {
+  private deliver(recording: Recording<Chunk>, owner: symbol, text: string) {
     if (recording.undelivered) {
       recording.undelivered = insertTranscript(recording.undelivered, text).value;
 
@@ -247,7 +252,7 @@ export class DictationSession {
     }
   }
 
-  private complete(recording: Recording, owner: symbol) {
+  private complete(recording: Recording<Chunk>, owner: symbol) {
     this.release();
 
     if (recording.undelivered) {
@@ -306,3 +311,9 @@ export class DictationSession {
     recording?.audio.close();
   }
 }
+
+/** What dictation controls use, the same whichever engine produces the chunks. */
+export type Dictation = Pick<
+  DictationSession,
+  'snapshot' | 'subscribe' | 'subscribeLevel' | 'start' | 'stop' | 'retry' | 'insert' | 'cancel'
+>;

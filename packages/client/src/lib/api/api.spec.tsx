@@ -15,7 +15,7 @@ import { worker } from './backend.ts';
 import { createServerLink, orpc } from './index.ts';
 import type { ServerLink } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';
-import { createQueryClient } from './query-client.ts';
+import { createQueryClient, externalRefreshMs } from './query-client.ts';
 
 /** A change stream the test drives: `emit` sends a change, `drop` ends the connection. */
 function changeStream() {
@@ -263,6 +263,37 @@ test('an authorization failure clears data the reader may no longer see', async 
   await waitFor(() => expect(view.result.current.error?.kind).toBe('auth'));
   expect(view.result.current.data).toBeUndefined();
   expect(server.calls('settings.modelUpdates')).toBe(2);
+});
+
+test('an external read keeps polling while it answers and waits for a retry once it fails', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+
+  try {
+    let supported = true;
+    const server = fakeServer(() => {
+      if (!supported) throw new StudyError('unsupported', 'no speech engine');
+
+      return { state: 'missing' };
+    });
+    const view = mountHook(server, () => useQuery(orpc.voice.status.queryOptions({ input: {} })));
+
+    await waitFor(() => expect(view.result.current.isSuccess).toBe(true));
+    await vi.advanceTimersByTimeAsync(3 * externalRefreshMs);
+    expect(server.calls('voice.status')).toBeGreaterThanOrEqual(3);
+
+    supported = false;
+    await waitFor(() => expect(view.result.current.error?.kind).toBe('unsupported'));
+    const failed = server.calls('voice.status');
+
+    await vi.advanceTimersByTimeAsync(5 * externalRefreshMs);
+    expect(server.calls('voice.status')).toBe(failed);
+    expect(view.result.current.isFetching).toBe(false);
+
+    await view.result.current.refetch();
+    expect(server.calls('voice.status')).toBe(failed + 1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('transient failures retry after their hint and other kinds fail at once', async () => {

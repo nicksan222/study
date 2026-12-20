@@ -437,3 +437,28 @@ test('installs a missing model and retries the retained recording in the same dr
   await userEvent.click(retry);
   await waitFor(() => expect(insert).toHaveBeenCalledExactlyOnceWith('Retained audio'));
 });
+
+test('checks browser recognition only once dictation is requested', async ({
+  expect,
+  moduleMocks
+}) => {
+  const available = vi.fn(async () => 'available');
+
+  vi.stubGlobal('SpeechRecognition', Object.assign(class {}, { available }));
+  moduleMocks.use(
+    vi.doMock('#client/lib/api/index.ts', async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      backendSpeech: () => 'browser'
+    }))
+  );
+  vi.resetModules();
+  const { DictationButton: BrowserDictation } = await import('./button');
+
+  render(<BrowserDictation onTranscript={() => {}} />, { wrapper: api.wrapper });
+  expect(available).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Start dictation' }));
+
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  await waitFor(() => expect(available).toHaveBeenCalled());
+});
