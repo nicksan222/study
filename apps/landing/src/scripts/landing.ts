@@ -1,5 +1,6 @@
 // The landing page's working samples. Every word is already in the page; this only shows,
-// hides and marks it. Without scripts the page reads the same, with the samples at rest.
+// hides and marks it. Without scripts the samples stay at rest, and landing.css hides the
+// buttons that would start them until `scripted` is set below.
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -36,6 +37,8 @@ function reveal() {
 function quiz(demo: HTMLElement) {
   const panels = each<HTMLElement>(demo, '[data-panel]');
   const questions = each<HTMLElement>(demo, '[data-question]');
+  const main = demo.querySelector<HTMLElement>('.demo-main');
+  const live = demo.querySelector<HTMLElement>('[data-live]');
   const status = demo.querySelector<HTMLElement>('[data-status]');
   const activity = demo.querySelector<HTMLElement>('[data-activity]');
   const progress = demo.querySelector<HTMLElement>('[data-progress]');
@@ -50,9 +53,17 @@ function quiz(demo: HTMLElement) {
   const show = (name: string) => {
     for (const panel of panels) panel.hidden = panel.dataset.panel !== name;
 
-    if (status)
-      status.textContent =
-        status.dataset[name === 'idle' ? 'idle' : name === 'working' ? 'working' : 'quiz'] ?? '';
+    if (status) status.textContent = status.dataset[name === 'done' ? 'quiz' : name] ?? '';
+
+    // An answered question is taller than an open one; the box only shrinks back at rest.
+    if (main && name === 'idle') main.style.minHeight = '';
+  };
+
+  /** Says what just happened to screen readers and moves keyboard focus to what appeared. */
+  const announce = (text: string, target: HTMLElement | null | undefined) => {
+    if (live) live.textContent = text;
+
+    target?.focus({ preventScroll: true });
   };
 
   const paint = (answered: boolean) => {
@@ -65,6 +76,15 @@ function quiz(demo: HTMLElement) {
         current: current + 1,
         total
       });
+  };
+
+  /** Shows the current question and puts focus on its text. */
+  const ask = () => {
+    paint(false);
+    announce(
+      progressLabel?.textContent ?? '',
+      questions[current]?.querySelector<HTMLElement>('[data-focus]')
+    );
   };
 
   const clear = (question: HTMLElement) => {
@@ -87,7 +107,7 @@ function quiz(demo: HTMLElement) {
     score = 0;
     questions.forEach(clear);
     show('quiz');
-    paint(false);
+    ask();
   };
 
   const generate = () => {
@@ -96,6 +116,7 @@ function quiz(demo: HTMLElement) {
     if (activity) activity.textContent = activity.dataset.reading ?? '';
 
     show('working');
+    announce(activity?.textContent ?? '', activity?.closest<HTMLElement>('[data-focus]'));
     timers = [
       window.setTimeout(() => {
         if (activity) activity.textContent = activity.dataset.generating ?? '';
@@ -116,7 +137,7 @@ function quiz(demo: HTMLElement) {
     const verdict = question.querySelector<HTMLElement>('[data-verdict]');
 
     if (verdict) {
-      verdict.textContent = (right ? verdict.dataset.correct : verdict.dataset.wrong) ?? '';
+      verdict.textContent = (right ? verdict.dataset.correctText : verdict.dataset.wrongText) ?? '';
       verdict.classList.toggle('is-wrong', !right);
     }
 
@@ -124,12 +145,22 @@ function quiz(demo: HTMLElement) {
       part.hidden = false;
 
     paint(true);
+
+    if (main) main.style.minHeight = `${main.offsetHeight}px`;
+
+    // The picked option is disabled now, so focus moves on to the next step.
+    announce(
+      each<HTMLElement>(question, '[data-feedback] p')
+        .map((line) => line.textContent?.trim())
+        .join(' '),
+      question.querySelector<HTMLElement>('[data-next]')
+    );
   };
 
   const next = () => {
     if (current < total - 1) {
       current += 1;
-      paint(false);
+      ask();
 
       return;
     }
@@ -137,6 +168,7 @@ function quiz(demo: HTMLElement) {
     if (scoreLabel) scoreLabel.textContent = fill(demo.dataset.score ?? '', { score, total });
 
     show('done');
+    announce(scoreLabel?.textContent ?? '', scoreLabel);
   };
 
   const on = (selector: string, run: (button: HTMLButtonElement) => void) => {
@@ -146,7 +178,10 @@ function quiz(demo: HTMLElement) {
 
   on('[data-generate]', generate);
   on('[data-retry]', begin);
-  on('[data-reset]', () => show('idle'));
+  on('[data-reset]', () => {
+    show('idle');
+    announce('', demo.querySelector<HTMLElement>('[data-generate]'));
+  });
   on('[data-next]', next);
   on('[data-option]', (option) => {
     const question = questions[current];
@@ -176,9 +211,7 @@ function note(sample: HTMLElement) {
   const toggle = sample.querySelector<HTMLButtonElement>('[data-note-toggle]');
 
   toggle?.addEventListener('click', () => {
-    const on = toggle.getAttribute('aria-pressed') !== 'true';
-
-    toggle.setAttribute('aria-pressed', String(on));
+    const on = !sample.querySelector('.mark-toggle.is-on');
 
     for (const label of each<HTMLElement>(toggle, '[data-when]'))
       label.hidden = (label.dataset.when === 'on') !== on;
@@ -209,7 +242,7 @@ function miniQuiz(sample: HTMLElement) {
       option.classList.add(right ? 'is-correct' : 'is-wrong');
 
       if (text) {
-        text.textContent = (right ? text.dataset.correct : text.dataset.wrong) ?? '';
+        text.textContent = (right ? text.dataset.correctText : text.dataset.wrongText) ?? '';
         text.classList.toggle('is-wrong', !right);
       }
     });
@@ -264,7 +297,18 @@ function assistant(sample: HTMLElement) {
   });
 }
 
+/** Brings a card into view when the keyboard reaches a control in a swipeable row. */
+function follow(row: HTMLElement) {
+  row.addEventListener('focusin', (event) => {
+    if (!(event.target instanceof Element)) return;
+
+    event.target.closest('.card, .step')?.scrollIntoView({ inline: 'start', block: 'nearest' });
+  });
+}
+
+document.documentElement.classList.add('scripted');
 reveal();
+each<HTMLElement>(document, '.snap').forEach(follow);
 each<HTMLElement>(document, '[data-demo]').forEach(quiz);
 each<HTMLElement>(document, '[data-note]').forEach(note);
 each<HTMLButtonElement>(document, '[data-flashcard]').forEach(flashcard);

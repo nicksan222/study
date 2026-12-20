@@ -23,7 +23,7 @@ const f = c.features;
       <div class="card-sample note" data-note>
         <p class="note-title">{f.notes.sampleTitle}</p>
         {f.notes.sample.map(([plain, sourced]) => <p>{plain}<span class="mark-toggle">{sourced}</span></p>)}
-        <button class="action action-small" type="button" data-note-toggle aria-pressed="false">
+        <button class="action action-small" type="button" data-note-toggle>
           <span data-when="off">{f.notes.show}</span><span data-when="on" hidden>{f.notes.hide}</span>
         </button>
       </div>
@@ -35,7 +35,7 @@ const f = c.features;
       <div class="card-sample deck">
         <span class="deck-under" aria-hidden="true"></span>
         <span class="deck-under" aria-hidden="true"></span>
-        <button class="flashcard" type="button" data-flashcard aria-label={f.flashcards.flip}>
+        <button class="flashcard" type="button" data-flashcard>
           <span class="face" data-face="front"><strong>{f.flashcards.question}</strong><small>{f.flashcards.hint}</small></span>
           <span class="face" data-face="back" hidden><span>{f.flashcards.answer}</span><small class="mark-fill">{f.flashcards.source}</small></span>
         </button>
@@ -52,7 +52,7 @@ const f = c.features;
             <button class="option" type="button" data-option aria-pressed="false" data-correct={choice === f.quizzes.answer ? '' : undefined}>{option}</button>
           ))}
         </div>
-        <p class="mini-note" role="status" data-note-text data-correct={f.quizzes.correct} data-wrong={f.quizzes.wrong}></p>
+        <p class="mini-note" role="status" data-note-text data-correct-text={f.quizzes.correct} data-wrong-text={f.quizzes.wrong}></p>
       </div>
       <h3>{f.quizzes.title}</h3>
       <p>{f.quizzes.body}</p>

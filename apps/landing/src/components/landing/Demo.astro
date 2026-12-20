@@ -15,7 +15,8 @@ const fill = (text: string, values: Record<string, number>) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 ---
 
-<div class="demo" data-demo data-score={d.score} data-total={total} aria-label={d.label} role="group">
+<div class="demo" data-demo data-score={d.score} aria-label={d.label} role="group">
+  <p class="visually-hidden" role="status" data-live></p>
   <div class="demo-bar">
     <span class="demo-dot" aria-hidden="true"></span>
     <span class="demo-subject">{d.subject}</span>
@@ -38,8 +39,8 @@ const fill = (text: string, values: Record<string, number>) =>
         <p class="demo-note">{d.idleBody}</p>
         <button class="action ai" type="button" data-generate><Icon name="wand-sparkles" size={16} />{d.generate}</button>
       </div>
-      <div class="demo-working" data-panel="working" role="status" hidden>
-        <p class="activity"><span class="spinner" aria-hidden="true"></span><span data-activity data-reading={d.reading} data-generating={d.generating}>{d.reading}</span></p>
+      <div class="demo-working" data-panel="working" hidden>
+        <p class="activity" tabindex="-1" data-focus><span class="spinner" aria-hidden="true"></span><span data-activity data-reading={d.reading} data-generating={d.generating}>{d.reading}</span></p>
         <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
       </div>
       <div class="demo-quiz" data-panel="quiz" hidden>
@@ -49,7 +50,7 @@ const fill = (text: string, values: Record<string, number>) =>
         </div>
         {d.questions.map((question, index) => (
           <div class="question" data-question hidden={index > 0}>
-            <p class="question-text">{question.text}</p>
+            <p class="question-text" tabindex="-1" data-focus>{question.text}</p>
             <div class="options">
               {question.options.map((option, choice) => (
                 <button class="option" type="button" data-option data-correct={choice === question.answer ? '' : undefined}>
@@ -59,8 +60,8 @@ const fill = (text: string, values: Record<string, number>) =>
                 </button>
               ))}
             </div>
-            <div class="feedback" data-feedback role="status" hidden>
-              <p class="verdict" data-verdict data-correct={d.correct} data-wrong={d.wrong}></p>
+            <div class="feedback" data-feedback hidden>
+              <p class="verdict" data-verdict data-correct-text={d.correct} data-wrong-text={d.wrong}></p>
               <p><span class="mark-fill">{question.quote}</span></p>
               <p class="feedback-source">{question.source}</p>
             </div>
@@ -70,9 +71,9 @@ const fill = (text: string, values: Record<string, number>) =>
           </div>
         ))}
       </div>
-      <div class="demo-idle" data-panel="done" role="status" hidden>
+      <div class="demo-idle" data-panel="done" hidden>
         <p class="mono demo-note">{d.finished}</p>
-        <p class="demo-score" data-score-label></p>
+        <p class="demo-score" tabindex="-1" data-score-label></p>
         <p class="demo-note">{d.finishedBody}</p>
         <div class="demo-again">
           <button class="action action-quiet" type="button" data-reset>{d.startOver}</button>

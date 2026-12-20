@@ -161,12 +161,14 @@ const countsVisits = import.meta.env.BASE_URL === '/';
     white-space: nowrap;
   }
   .footer-immersive {
+    border-top: 1px solid var(--border);
     background: transparent;
-    margin-top: 64px;
   }
   .footer-immersive .footer-inner {
-    border-top: 1px solid var(--border);
     padding-block: 24px;
+  }
+  .footer .wordmark {
+    justify-self: start;
   }
   @media (max-width: 1040px) {
     .footer-inner {

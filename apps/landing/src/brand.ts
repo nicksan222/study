@@ -1,4 +1,4 @@
-// Build icons and localized social cards from the shared brand assets and homepage artwork.
+// Build icons and localized social cards from the shared brand assets.
 import satori from 'satori';
 import sharp from 'sharp';
 
@@ -6,7 +6,6 @@ import interRegular from '#brand/fonts/Inter-Regular.ttf?inline';
 import interSemiBold from '#brand/fonts/Inter-SemiBold.ttf?inline';
 import full from '#brand/logo/study.svg?raw';
 
-import notebook from './assets/study-notebook.webp?inline';
 import { t } from './i18n/strings';
 import type { Lang } from './i18n/strings';
 
@@ -35,16 +34,10 @@ export async function mark(size: number): Promise<Response> {
 /** The bytes behind a `data:` URL that Vite inlined. */
 const bytes = (url: string) => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
 
-/** Render the homepage identity into a social card. */
+/** Render the logo and the homepage title into a social card. */
 export async function preview(lang: Lang): Promise<Response> {
-  const paper = '#f0eee6';
-  const illustration = await sharp(bytes(notebook))
-    .resize({ width: 650 })
-    .removeAlpha()
-    .toColourspace('srgb')
-    .linear([240 / 255, 238 / 255, 230 / 255], [0, 0, 0])
-    .png()
-    .toBuffer();
+  // The page's own dark surface and text (--canvas and --foreground in the app's dark theme).
+  const canvas = '#191817';
 
   const node = (type: string, style: object, children?: unknown, extra: object = {}) => ({
     type,
@@ -56,25 +49,12 @@ export async function preview(lang: Lang): Promise<Response> {
       display: 'flex',
       width: 1200,
       height: 630,
-      background: paper,
+      background: canvas,
       position: 'relative',
       fontFamily: 'Inter',
-      color: '#1f1e1d'
+      color: '#ece9e1'
     },
     [
-      node(
-        'img',
-        {
-          position: 'absolute',
-          left: 525,
-          top: 100,
-          width: 650
-        },
-        undefined,
-        {
-          src: `data:image/png;base64,${illustration.toString('base64')}`
-        }
-      ),
       node(
         'div',
         {
@@ -83,7 +63,7 @@ export async function preview(lang: Lang): Promise<Response> {
           position: 'absolute',
           left: 80,
           top: 96,
-          width: 520
+          width: 1040
         },
         [
           node('div', { display: 'flex', alignItems: 'center', gap: 20 }, [
@@ -97,11 +77,11 @@ export async function preview(lang: Lang): Promise<Response> {
             {
               display: 'flex',
               flexDirection: 'column',
-              marginTop: 44,
-              fontSize: 64,
+              marginTop: 72,
+              fontSize: 84,
               fontWeight: 600,
               lineHeight: 1.08,
-              letterSpacing: -1.5
+              letterSpacing: -2.5
             },
             t(lang).home.title.map((line) => node('span', {}, line))
           )

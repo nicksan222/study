@@ -6,7 +6,7 @@ const english = {
     navigation: 'Site navigation',
     menu: 'Menu',
     title: ['A calm place for', 'everything you learn.'],
-    lead: 'Add your lecture PDFs, slides, recordings, web pages and notes. Study turns them into notes, flashcards and quizzes, with an assistant that answers from your material and cites it.',
+    lead: 'Add your lecture PDFs, slides, documents, web pages and notes. Study turns them into study notes, flashcards and quizzes, with an assistant that answers from your material and cites it.',
     download: 'Download Study',
     browser: 'Open in browser',
     source: 'View source',
@@ -22,7 +22,7 @@ const english = {
         { kind: 'PDF', name: 'Lecture 4 · Substitution' },
         { kind: 'PDF', name: 'Lecture 5 · Carbocations' },
         { kind: 'PPTX', name: 'Week 3 slides' },
-        { kind: 'MP3', name: 'Seminar recording' },
+        { kind: 'DOCX', name: 'Seminar handout' },
         { kind: 'URL', name: 'Solvent effects, course page' }
       ],
       status: { idle: '5 materials', working: 'working', quiz: '4 questions' },
@@ -65,11 +65,12 @@ const english = {
           source: 'Lecture 5 · Carbocations, page 3'
         },
         {
-          text: 'Which solvent favours SN2?',
+          text: 'Which solvent favors SN2?',
           options: ['Water', 'Methanol', 'Acetone', 'Ethanol'],
           answer: 2,
-          quote: 'Polar aprotic solvents leave the nucleophile unsolvated, so it reacts faster.',
-          source: 'Seminar recording, 18:40'
+          quote:
+            'Polar aprotic solvents do not hydrogen-bond to the nucleophile, so it stays reactive.',
+          source: 'Seminar handout, page 2'
         },
         {
           text: 'What sets the rate of an SN1 reaction?',
@@ -88,7 +89,7 @@ const english = {
     },
     formats: {
       label: 'Reads',
-      items: ['lecture PDFs', 'slides', 'recordings', 'web pages', 'your own notes']
+      items: ['lecture PDFs', 'slides', 'documents', 'web pages', 'your own notes']
     },
     features: {
       eyebrow: 'What you get',
@@ -96,7 +97,7 @@ const english = {
       lead: 'Everything below is made from what you added, and each piece links back to where it came from.',
       swipe: 'swipe for flashcards and quizzes',
       notes: {
-        title: 'Notes',
+        title: 'Study notes',
         body: 'A clean summary of a lecture or a whole subject, written from your sources and yours to edit.',
         sampleTitle: 'Nucleophilic substitution',
         sample: [
@@ -106,13 +107,12 @@ const english = {
           ],
           ['SN1 happens in two. ', 'The slow step is loss of the leaving group.']
         ],
-        show: 'Show what came from your sources',
+        show: 'Show sources',
         hide: 'Hide sources'
       },
       flashcards: {
         title: 'Flashcards',
         body: 'One question per card, one answer, and the page it was taken from. Press the card to flip it.',
-        flip: 'Flip the flashcard',
         question: 'Why does SN2 invert stereochemistry?',
         hint: 'Press to show the answer',
         answer:
@@ -121,7 +121,7 @@ const english = {
       },
       quizzes: {
         title: 'Quizzes',
-        body: 'Check what stuck before the exam does. Each answer tells you why, and where it is written.',
+        body: 'Find out what you remember before the exam. Each answer tells you why, and where it is written.',
         question: 'Which is the best leaving group?',
         options: ['Iodide', 'Fluoride', 'Hydroxide', 'Amide'],
         answer: 0,
@@ -131,7 +131,7 @@ const english = {
       assistant: {
         eyebrow: 'Assistant',
         title: 'It answers from your material, and shows you where.',
-        body: 'Ask a question about a subject. The answer comes with numbered sources, and each one opens the exact passage, marked in yellow.',
+        body: 'Ask a question about a subject. The answer comes with numbered sources, and each one opens the passage it came from.',
         question: 'Why is tert-butyl bromide so slow in SN2?',
         answer:
           'Three methyl groups crowd the back side of the carbon, so the nucleophile cannot reach it.',
@@ -144,7 +144,7 @@ const english = {
           ', so the one-step pathway is effectively shut off.'
         ],
         again: 'Ask again',
-        hint: 'Press 1 to switch the highlight.'
+        hint: 'Select source 1 to show or hide the highlight.'
       }
     },
     steps: {
@@ -157,7 +157,7 @@ const english = {
         },
         {
           title: 'Ask for what you need',
-          body: 'Generate notes, flashcards or a quiz from one material or the whole subject. You see what the model is doing while it works.'
+          body: 'Generate study notes, flashcards or a quiz from one material or the whole subject. You see what the model is doing while it works.'
         },
         {
           title: 'Study from it',
@@ -171,20 +171,20 @@ const english = {
       lead: 'Study is a tool you sit in for hours. It stays out of the way and is clear about what the model did.',
       items: [
         {
-          title: 'Nothing generates by itself',
-          body: 'Every model action is a button you press, and Study says what it is doing while it works.'
+          title: 'You ask, then it generates',
+          body: 'Notes, flashcards, quizzes and answers are made only when you press a button, and Study says what it is doing while it works.'
         },
         {
           title: 'Answers link to sources',
-          body: 'Yellow means found: the passage an answer rests on, in the material you added.'
+          body: 'Every answer shows the passage it rests on, in the material you added.'
         },
         {
           title: 'Your data, on your computer',
-          body: 'Your notes, materials and study notes live on your device. Export your work. Keep control of what you create.'
+          body: 'Your notes, materials and everything Study makes from them live on your device. Export your work. Keep control of what you create.'
         },
         {
-          title: 'AI with your ChatGPT plan',
-          body: 'AI tasks use your ChatGPT plan and send the required material through that connection.'
+          title: 'AI on the account you connect',
+          body: 'AI tasks run on your ChatGPT plan, Hugging Face credits, OpenRouter or a provider key you add, and send only the material each task needs.'
         },
         {
           title: 'Free and open source',
@@ -213,8 +213,8 @@ const italian: Copy = {
     privacy: 'I tuoi dati',
     navigation: 'Navigazione del sito',
     menu: 'Menu',
-    title: ['Un posto tranquillo', 'per tutto ciò che impari.'],
-    lead: 'Aggiungi PDF delle lezioni, slide, registrazioni, pagine web e appunti. Study li trasforma in note, flashcard e quiz, con un assistente che risponde dal tuo materiale e cita le fonti.',
+    title: ['Un posto tranquillo per', 'tutto ciò che impari.'],
+    lead: 'Aggiungi PDF delle lezioni, slide, documenti, pagine web e note. Study li trasforma in appunti di studio, flashcard e quiz, con un assistente che risponde in base al tuo materiale e cita le fonti.',
     download: 'Scarica Study',
     browser: 'Apri nel browser',
     source: 'Vedi il codice',
@@ -225,12 +225,12 @@ const italian: Copy = {
       label: 'Un quiz di esempio in Study',
       subject: 'Chimica organica',
       materialsTitle: 'Materiali',
-      ready: 'Pronto per l’AI',
+      ready: 'Pronto per l’IA',
       materials: [
         { kind: 'PDF', name: 'Lezione 4 · Sostituzione' },
         { kind: 'PDF', name: 'Lezione 5 · Carbocationi' },
         { kind: 'PPTX', name: 'Slide della settimana 3' },
-        { kind: 'MP3', name: 'Registrazione del seminario' },
+        { kind: 'DOCX', name: 'Dispensa del seminario' },
         { kind: 'URL', name: 'Effetti del solvente, pagina del corso' }
       ],
       status: { idle: '5 materiali', working: 'al lavoro', quiz: '4 domande' },
@@ -243,9 +243,9 @@ const italian: Copy = {
       progress: '{current} di {total}',
       correct: 'Corretto.',
       wrong: 'Non è questa.',
-      correctMark: 'Corretta',
+      correctMark: 'Risposta giusta',
       pickedMark: 'La tua risposta',
-      next: 'Domanda successiva',
+      next: 'Prossima domanda',
       result: 'Vedi il risultato',
       finished: 'Quiz terminato',
       score: '{score} su {total} corrette',
@@ -263,11 +263,11 @@ const italian: Copy = {
             'Il gruppo uscente rientra dall’altro lato'
           ],
           answer: 1,
-          quote: 'L’attacco avviene dal retro, sul lato opposto al gruppo uscente.',
+          quote: 'L’attacco avviene dal lato posteriore, opposto al gruppo uscente.',
           source: 'Lezione 4 · Sostituzione, pagina 14'
         },
         {
-          text: 'Quale substrato reagisce più in fretta con meccanismo SN1?',
+          text: 'Quale substrato reagisce più velocemente per via SN1?',
           options: [
             'Bromuro di terz-butile',
             'Bromuro di metile',
@@ -283,8 +283,8 @@ const italian: Copy = {
           options: ['Acqua', 'Metanolo', 'Acetone', 'Etanolo'],
           answer: 2,
           quote:
-            'I solventi polari aprotici lasciano il nucleofilo non solvatato, che reagisce più in fretta.',
-          source: 'Registrazione del seminario, 18:40'
+            'I solventi polari aprotici non formano legami a idrogeno con il nucleofilo, che resta reattivo.',
+          source: 'Dispensa del seminario, pagina 2'
         },
         {
           text: 'Che cosa determina la velocità di una reazione SN1?',
@@ -303,16 +303,16 @@ const italian: Copy = {
     },
     formats: {
       label: 'Legge',
-      items: ['PDF delle lezioni', 'slide', 'registrazioni', 'pagine web', 'i tuoi appunti']
+      items: ['PDF delle lezioni', 'slide', 'documenti', 'pagine web', 'le tue note']
     },
     features: {
       eyebrow: 'Che cosa ottieni',
-      title: ['Un solo mucchio di materiale. ', 'Quattro modi', ' di studiarlo.'],
-      lead: 'Tutto ciò che vedi qui sotto nasce da quello che hai aggiunto, e ogni parte rimanda al punto da cui viene.',
+      title: ['Tutto il tuo materiale. ', 'Quattro modi', ' per studiarlo.'],
+      lead: 'Tutto ciò che vedi qui sotto nasce da quello che hai aggiunto, e ogni elemento rimanda al punto da cui viene.',
       swipe: 'scorri per flashcard e quiz',
       notes: {
-        title: 'Note',
-        body: 'Un riassunto pulito di una lezione o di un’intera materia, scritto dalle tue fonti e modificabile.',
+        title: 'Appunti di studio',
+        body: 'Un riassunto chiaro di una lezione o di un’intera materia, scritto a partire dalle tue fonti e che puoi modificare.',
         sampleTitle: 'Sostituzione nucleofila',
         sample: [
           [
@@ -321,52 +321,51 @@ const italian: Copy = {
           ],
           ['La SN1 avviene in due. ', 'Lo stadio lento è la perdita del gruppo uscente.']
         ],
-        show: 'Mostra che cosa viene dalle tue fonti',
+        show: 'Mostra le fonti',
         hide: 'Nascondi le fonti'
       },
       flashcards: {
         title: 'Flashcard',
-        body: 'Una domanda per carta, una risposta e la pagina da cui è tratta. Premi la carta per girarla.',
-        flip: 'Gira la flashcard',
+        body: 'Una domanda per scheda, una risposta e la pagina da cui è tratta. Premi la scheda per girarla.',
         question: 'Perché la SN2 inverte la stereochimica?',
         hint: 'Premi per vedere la risposta',
         answer:
-          'Il nucleofilo attacca dal lato opposto al gruppo uscente, e gli altri tre gruppi si ribaltano.',
+          'Il nucleofilo attacca dal lato opposto al gruppo uscente, quindi gli altri tre sostituenti si rovesciano come un ombrello.',
         source: 'Lezione 4 · Sostituzione, pagina 14'
       },
       quizzes: {
         title: 'Quiz',
-        body: 'Controlla che cosa ti è rimasto prima che lo faccia l’esame. Ogni risposta ti dice perché, e dove è scritto.',
+        body: 'Scopri che cosa ricordi prima dell’esame. Ogni risposta ti dice perché, e dove sta scritto.',
         question: 'Qual è il miglior gruppo uscente?',
-        options: ['Ioduro', 'Fluoruro', 'Idrossido', 'Ammide'],
+        options: ['Ioduro', 'Fluoruro', 'Idrossido', 'Ammiduro'],
         answer: 0,
         correct:
-          'Corretto. Lo ioduro è la base più debole delle quattro, quindi esce più facilmente.',
+          'Corretto. Lo ioduro è la base più debole delle quattro, quindi si stacca più facilmente.',
         wrong:
-          'Non è questa. Lo ioduro è la base più debole delle quattro, quindi esce più facilmente.'
+          'Non è questa. Lo ioduro è la base più debole delle quattro, quindi si stacca più facilmente.'
       },
       assistant: {
         eyebrow: 'Assistente',
-        title: 'Risponde dal tuo materiale, e ti mostra dove.',
-        body: 'Fai una domanda su una materia. La risposta arriva con fonti numerate, e ognuna apre il passaggio esatto, evidenziato in giallo.',
+        title: 'Risponde in base al tuo materiale e ti mostra dove.',
+        body: 'Fai una domanda su una materia. La risposta arriva con fonti numerate, e ognuna apre il passaggio da cui viene.',
         question: 'Perché il bromuro di terz-butile è così lento nella SN2?',
         answer:
-          'Tre gruppi metilici ingombrano il retro del carbonio, e il nucleofilo non riesce a raggiungerlo.',
+          'Tre gruppi metilici ingombrano il lato posteriore del carbonio, quindi il nucleofilo non riesce a raggiungerlo.',
         cite: 'Fonte 1',
         sourceKind: 'PDF',
         source: 'Lezione 4 · Sostituzione, pagina 15',
         passage: [
           'Su un carbonio terziario i tre gruppi alchilici ',
-          'bloccano l’attacco dal retro del nucleofilo',
+          'impediscono l’attacco posteriore del nucleofilo',
           ', e il meccanismo in un solo stadio è di fatto escluso.'
         ],
         again: 'Chiedi di nuovo',
-        hint: 'Premi 1 per attivare o togliere l’evidenziazione.'
+        hint: 'Seleziona la fonte 1 per mostrare o nascondere l’evidenziazione.'
       }
     },
     steps: {
       eyebrow: 'Come funziona',
-      title: ['Tre passi, e ', 'scegli tu', ' ciascuno.'],
+      title: ['Tre passi, e ognuno ', 'lo decidi tu', '.'],
       items: [
         {
           title: 'Aggiungi il materiale',
@@ -374,34 +373,34 @@ const italian: Copy = {
         },
         {
           title: 'Chiedi ciò che ti serve',
-          body: 'Genera note, flashcard o un quiz da un materiale o dall’intera materia. Vedi che cosa fa il modello mentre lavora.'
+          body: 'Genera appunti, flashcard o un quiz da un materiale o dall’intera materia. Vedi che cosa fa il modello mentre lavora.'
         },
         {
-          title: 'Studia da lì',
+          title: 'Mettiti a studiare',
           body: 'Leggi, ripassa e mettiti alla prova. Se qualcosa non torna, segui la fonte e controlla.'
         }
       ]
     },
     principles: {
-      eyebrow: 'Tuoi',
-      title: ['Dichiarata, ', 'mai misteriosa.', ''],
-      lead: 'Study è uno strumento in cui passi ore. Non si mette in mezzo e dice con chiarezza che cosa ha fatto il modello.',
+      eyebrow: 'Tutto tuo',
+      title: ['L’IA ', 'si dichiara', ', mai misteriosa.'],
+      lead: 'Study è uno strumento su cui passi ore. Non ti intralcia e dice chiaramente che cosa ha fatto il modello.',
       items: [
         {
-          title: 'Niente si genera da solo',
-          body: 'Ogni azione del modello è un pulsante che premi tu, e Study dice che cosa sta facendo mentre lavora.'
+          title: 'Tu chiedi, poi genera',
+          body: 'Appunti, flashcard, quiz e risposte nascono solo quando premi un pulsante, e Study dice che cosa sta facendo mentre lavora.'
         },
         {
           title: 'Le risposte rimandano alle fonti',
-          body: 'Giallo significa trovato: il passaggio su cui si basa una risposta, nel materiale che hai aggiunto.'
+          body: 'Ogni risposta mostra il passaggio su cui si basa, nel materiale che hai aggiunto.'
         },
         {
           title: 'I tuoi dati, sul tuo computer',
-          body: 'Note, materiali e appunti di studio risiedono sul tuo dispositivo. Esporta il lavoro. Mantieni il controllo di ciò che crei.'
+          body: 'Le tue note, i materiali e tutto ciò che Study ne ricava restano sul tuo dispositivo. Esporta il lavoro. Mantieni il controllo di ciò che crei.'
         },
         {
-          title: 'AI con il tuo piano ChatGPT',
-          body: 'Le attività AI usano il tuo piano ChatGPT e inviano il materiale necessario tramite quella connessione.'
+          title: 'IA sull’account che colleghi',
+          body: 'Le attività di IA usano il tuo piano ChatGPT, i crediti Hugging Face, OpenRouter o una chiave del provider che aggiungi, e inviano solo il materiale che serve a ciascuna.'
         },
         {
           title: 'Gratis e open source',
