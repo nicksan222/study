@@ -22,6 +22,9 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   script in `tooling/fallow.jsonc` entries.
 - Keep `.github/actions/setup`'s apt dependencies (`tooling/scripts/ci/setup-runner.ts`) and Bun pins aligned with Dockerfile.
   Rust comes from `rust-toolchain.toml`. Preserve `--locked` and `target/devcontainer`.
+- `tooling/scripts/development/prerequisites.ts` checks and installs what `bun run check` needs
+  outside the lockfiles. Add a check there when a lane gains a system tool, and keep its
+  cargo-deny digests in step with the `mise.toml` pin.
 - `bun run check` includes Rust formatting, Clippy, dependencies, tests/doctests/docs, repository-wide Vite+ format/lint, frontend
   type/tests/build, generated database drift, tooling tests, server checks, and the
   landing Bun check. CI runs equivalent gates; `Test and build` is the required aggregate.

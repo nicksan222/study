@@ -39,6 +39,7 @@ test.for(['success', 'test-failure'])(
 );
 
 test.for([
+  { mode: 'daemon-missing', error: 'running Docker daemon' },
   { mode: 'build-failure', error: 'build' },
   { mode: 'create-failure', error: 'create' },
   { mode: 'start-failure', error: 'invalid exit status' },

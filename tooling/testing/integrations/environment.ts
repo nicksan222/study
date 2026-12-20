@@ -139,6 +139,12 @@ export async function runIntegrationTests(
     return stdout;
   };
 
+  // Without a daemon every cleanup command fails too, and their errors would hide this cause.
+  if (!(await docker(['info', '--format', '{{.ServerVersion}}'], { check: false })).trim())
+    throw new Error(
+      'Provider integrations need a running Docker daemon. Start Docker; as root in a container, `bun run check:setup` starts an installed one.'
+    );
+
   await using resources = createTestResources();
   const directory = await buildContext(root);
 

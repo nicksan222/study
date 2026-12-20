@@ -29,7 +29,10 @@ const base = ${JSON.stringify(directory)};
 const mode = ${JSON.stringify(mode)};
 const args = process.argv.slice(2);
 const command = args[0];
-if (command === 'build') {
+if (command === 'info') {
+  if (mode === 'daemon-missing') { console.error('Cannot connect to the Docker daemon'); process.exit(1); }
+  console.log('29.0.0');
+} else if (command === 'build') {
   if (mode === 'build-failure') { console.error('fixture build failure'); process.exit(19); }
   await Bun.write(base + '/image', 'owned');
 } else if (command === 'create') {

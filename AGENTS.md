@@ -201,7 +201,8 @@ services guard domain publication within their write transactions.
 
 - `bun run check`: shell checks, Rust fmt/Clippy/dependency checks/tests/docs, TypeScript server
   typechecking/tests, repository-wide Vite+ format/lint, Fallow dead-code/complexity/duplication/architecture checks, frontend type/tests/build, database generation drift, tooling tests and landing
-  checks. Run it before calling a change done.
+  checks. Run it before calling a change done. It first names any missing prerequisite;
+  `bun run check:setup` installs them as CI does, so run that first in a fresh container.
 - `bun run server-check` and `bun run frontend-check`: focused package checks.
 - `bun run fallow:check`: pinned full-repository Fallow gate; keep `tooling/fallow.jsonc` strict and document any narrow analyzer exceptions there.
 - `bun run lint`: repository-wide `vp check --deny-warnings` (Oxfmt and Oxlint).
