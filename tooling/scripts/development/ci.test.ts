@@ -17,6 +17,7 @@ type Workflow = {
         matrix: { shard?: number[]; include?: { target?: string; shards?: number }[] };
       };
       uses?: string;
+      with?: Record<string, unknown>;
       steps?: {
         id?: string;
         run?: string;
@@ -255,18 +256,72 @@ test('Dependabot runs base tooling against the pull request checkout', async ({
   assert.equal(sync.run, 'bun tooling/scripts/ci/dependabot-merge.ts');
 });
 
-test('manual release checks ancestry before executing any selected code', async ({ expect }) => {
-  const { jobs, on } = Bun.YAML.parse(
-    await Bun.file(new URL('.github/workflows/release.yml', root)).text()
-  ) as Workflow & { on: Record<string, unknown> };
-  const [checkout, resolve, gate, setup] = jobs.version!.steps!;
+type Deployment = Workflow & {
+  on: { workflow_run?: Record<string, unknown>; workflow_call?: Record<string, unknown> };
+};
+
+async function deployment(name: string): Promise<Deployment> {
+  return Bun.YAML.parse(
+    await Bun.file(new URL(`.github/workflows/${name}`, root)).text()
+  ) as Deployment;
+}
+
+const { name: ciName } = Bun.YAML.parse(
+  await Bun.file(new URL('.github/workflows/ci.yml', root)).text()
+) as { name: string };
+
+// The `branches` filter alone also matches a fork's pull request from a branch named main.
+const passedPushToMain = [
+  "github.event.workflow_run.conclusion == 'success'",
+  "github.event.workflow_run.event == 'push'",
+  'github.event.workflow_run.head_repository.full_name == github.repository'
+].join(' && ');
+
+test('the one deployment pipeline runs only after CI passes on a push to main', async ({
+  expect
+}) => {
+  const { on, jobs } = await deployment('release.yml');
+  const [first] = Object.values(jobs);
+  const landing = await deployment('landing.yml');
+
+  expect(on).toEqual({
+    workflow_run: { workflows: [ciName], types: ['completed'], branches: ['main'] }
+  });
+  expect(first!.if).toBe(passedPushToMain);
+  // The website workflow has no trigger of its own, so nothing deploys outside the pipeline.
+  expect(Object.keys(landing.on)).toEqual(['workflow_call']);
+});
+
+test('Vercel and GitHub Pages deploy the commit CI passed, and only from the pipeline', async ({
+  expect
+}) => {
+  const { jobs } = await deployment('release.yml');
+  const landing = await deployment('landing.yml');
+  const vercel = (await Bun.file(new URL('vercel.json', root)).json()) as {
+    git?: { deploymentEnabled?: Record<string, boolean> };
+  };
+  const commit = '${{ needs.version.outputs.commit }}';
+  const steps = jobs.vercel!.steps!;
+
+  expect(jobs.vercel!.needs).toBe('version');
+  expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))!.with!.ref).toBe(commit);
+  expect(steps.some((step) => step.run?.includes('deploy --prebuilt --prod'))).toBe(true);
+  expect(jobs.pages!.needs).toBe('version');
+  expect(jobs.pages!.uses).toBe('./.github/workflows/landing.yml');
+  expect(jobs.pages!.with!.commit).toBe(commit);
+  expect(landing.jobs.build!.steps![0]!.with!.ref).toBe('${{ inputs.commit }}');
+  expect(landing.jobs.deploy!.needs).toBe('build');
+  expect(vercel.git?.deploymentEnabled?.main).toBe(false);
+});
+
+test('release checks ancestry before executing any of the commit code', async ({ expect }) => {
+  const { jobs } = await deployment('release.yml');
+  const [checkout, resolve, setup] = jobs.version!.steps!;
 
   expect(workflow.jobs).not.toHaveProperty('release');
-  expect(Object.keys(on)).toEqual(['workflow_dispatch']);
-  expect(jobs.version!.if).toBe("github.ref == 'refs/heads/main'");
   expect(checkout!.with!.ref).toBeUndefined();
+  expect(resolve!.env!.REQUEST).toBe('${{ github.event.workflow_run.head_sha }}');
   expect(resolve!.run).toContain('git merge-base --is-ancestor "$commit" HEAD');
-  expect(gate!.with!.ref).toBe('${{ steps.target.outputs.commit }}');
   expect(setup!.uses).toBe('./.github/actions/setup-javascript');
   expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
   expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');

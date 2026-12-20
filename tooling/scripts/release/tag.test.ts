@@ -1,33 +1,19 @@
 import { test } from '@study/tooling/testing/unit';
 import type { UnitAssert } from '@study/tooling/testing/unit';
 
-import { parseIncrement, preflightProblems } from './tag';
+import { preflightProblems, taggedVersion } from './tag';
 
 test.for([
-  ['', undefined],
-  ['  ', undefined],
-  ['patch', 'patch'],
-  ['minor', 'minor'],
-  ['major', 'major'],
-  ['1.2.3', '1.2.3'],
-  ['v1.2.3', '1.2.3']
-] as const)(
-  'the version request %j releases %s',
-  ([request, increment], { assert: assertions }) => {
-    const assert: UnitAssert = assertions;
+  [[], undefined],
+  [['nightly', 'v1.2'], undefined],
+  [['v1.2.3'], '1.2.3'],
+  [['v1.10.0', 'v1.9.4', 'v2.0.0-beta'], '1.10.0'],
+  [['v2.0.0', 'v10.0.0'], '10.0.0']
+] as const)('the commit tags %j release %s', ([tags, version], { assert: assertions }) => {
+  const assert: UnitAssert = assertions;
 
-    assert.equal(parseIncrement(request), increment);
-  }
-);
-
-test.for(['1.2', 'latest', '1.2.3-beta', '1.2.3; rm -rf /'])(
-  'the version request %j is refused before anything is tagged',
-  (request, { assert: assertions }) => {
-    const assert: UnitAssert = assertions;
-
-    assert.throws(() => parseIncrement(request), 'Expected a version like 1.2.3');
-  }
-);
+  assert.equal(taggedVersion(tags), version);
+});
 
 test('a release needs the updater key and a commit on main', ({ assert: assertions }) => {
   const assert: UnitAssert = assertions;

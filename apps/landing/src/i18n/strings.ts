@@ -1,4 +1,4 @@
-// Every word the site's pages show, outside the docs' own Markdown, in English and Italian.
+// Every word the site's pages show, in English and Italian.
 // The two must say the same thing; the Italian is written, not translated word for word.
 // The landing's sections take their copy from `landingCopy`, spread in here so `t(lang)` stays
 // the one way in.
@@ -67,27 +67,6 @@ const en = {
     bug: 'Report a bug',
     privacy: 'Privacy',
     terms: 'Terms'
-  },
-  legal: {
-    vat: 'VAT',
-    contact: 'Privacy requests:',
-    contactFallback: [
-      'For questions about this page,',
-      'open an issue on GitHub',
-      '. Issues are public, so leave personal details out.'
-    ],
-    updated: 'Last updated'
-  },
-  docs: {
-    title: 'Docs',
-    lead: landingCopy.en.docsNavigation.lead,
-    sections: landingCopy.en.docsNavigation.sections,
-    sectionDescriptions: landingCopy.en.docsNavigation.descriptions,
-    menu: 'Docs menu',
-    next: 'Next',
-    turn: 'Previous and next page',
-    previous: 'Previous',
-    edit: 'Edit this page'
   }
 } as const;
 
@@ -127,27 +106,6 @@ const it: Shape<typeof en> = {
     bug: 'Segnala un problema',
     privacy: 'Privacy',
     terms: 'Condizioni'
-  },
-  legal: {
-    vat: 'P. IVA',
-    contact: 'Richieste sulla privacy:',
-    contactFallback: [
-      'Per domande su questa pagina,',
-      'apri una segnalazione su GitHub',
-      '. Le segnalazioni sono pubbliche: non inserire dati personali.'
-    ],
-    updated: 'Ultimo aggiornamento'
-  },
-  docs: {
-    title: 'Guida',
-    lead: landingCopy.it.docsNavigation.lead,
-    sections: landingCopy.it.docsNavigation.sections,
-    sectionDescriptions: landingCopy.it.docsNavigation.descriptions,
-    menu: 'Menu della guida',
-    next: 'Successiva',
-    turn: 'Pagina precedente e successiva',
-    previous: 'Precedente',
-    edit: 'Modifica questa pagina'
   }
 };
 

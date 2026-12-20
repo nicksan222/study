@@ -1,7 +1,7 @@
 {
   "name": "study-landing",
   "private": true,
-  "description": "Astro website; shared preview peers are supplied by the root workspace install.",
+  "description": "Astro website; shared design tokens and copy are supplied by the root workspace install.",
   "type": "module",
   "imports": {
     "#landing/*": "./src/*"
@@ -13,7 +13,6 @@
     "preview": "bun --bun astro preview"
   },
   "dependencies": {
-    "@astrojs/mdx": "8.1.6",
     "astro": "7.4.13",
     "satori": "0.63.2",
     "sharp": "0.35.5"
@@ -26,37 +25,21 @@
   },
   "peerDependencies": {
     "@fontsource-variable/inter": "5.3.0",
-    "@study/icons": "*",
+    "@study/consent": "*",
     "@study/localization": "*",
-    "@study/server": "*",
-    "@study/ui": "*",
-    "@tailwindcss/vite": "4.3.5",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@study/ui": "*"
   },
   "peerDependenciesMeta": {
     "@fontsource-variable/inter": {
       "optional": true
     },
-    "@study/icons": {
+    "@study/consent": {
       "optional": true
     },
     "@study/localization": {
       "optional": true
     },
-    "@study/server": {
-      "optional": true
-    },
     "@study/ui": {
-      "optional": true
-    },
-    "@tailwindcss/vite": {
-      "optional": true
-    },
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
       "optional": true
     }
   },

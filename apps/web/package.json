@@ -10,10 +10,9 @@
   },
   "dependencies": {
     "@study/client": "*",
+    "@study/consent": "*",
     "@study/localization": "*",
-    "@study/server": "*",
-    "@vercel/analytics": "2.0.1",
-    "@vercel/speed-insights": "2.1.1"
+    "@study/server": "*"
   },
   "devDependencies": {
     "@vite-pwa/assets-generator": "2.0.0",

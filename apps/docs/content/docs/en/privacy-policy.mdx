@@ -1,0 +1,98 @@
+---
+title: Privacy policy
+description: What personal data Study and its website handle, who receives it and which rights you have under the GDPR.
+---
+
+Study is an application that runs on your own device. It has no Study account, no sign-up and no server of ours behind it: your subjects, sources, notes, recordings and practice are stored on your device and are never sent to us. The only personal data we handle is what it takes to serve this website and, only if you allow it, to count its visits.
+
+<LegalOperator />
+
+## Who is responsible
+
+The data controller for this website.
+
+The person named above publishes Study and this website, and is the data controller for the processing this policy describes. "We" and "us" on this page mean that person.
+
+For everything the application stores on your device, nobody but you holds the data. We cannot see it, copy it, restore it or delete it for you.
+
+## What stays on your device
+
+The application's data never reaches us.
+
+The desktop application keeps your workspace in one SQLite database in the operating system's application data folder, together with the backups you create, a diagnostic log and any speech model you install. The browser version keeps the same database in the browser's private storage for this site; clearing the site's data deletes it.
+
+This local data includes:
+
+- your subjects, sources, notes, study notes, flashcards, practice and recordings;
+- the name you enter during setup, which is only a label on your device;
+- the sign-in tokens or API keys of the AI provider you connect, and the email address or username that provider reports. They are stored in the local database, not in the system keychain, and are left out of backups;
+- a diagnostic log of recent application events. It leaves your device only if you export it and send it to someone.
+
+Study has no cloud sync, no crash reporting and no usage telemetry. The **Analytics** page in the application's settings shows the local diagnostic log; it sends nothing.
+
+Because this data is only on your device, protecting it is up to you: lock your device, and keep [backups](./privacy.mdx) somewhere safe.
+
+## What this website collects
+
+Server logs, and visit counts only with your consent.
+
+**Hosting.** The website and the browser version of Study are static files served by Vercel Inc. and, at a second address, by GitHub Pages (GitHub, Inc.). To deliver a page, these providers process your IP address, the page requested, the time, and your browser's user agent and referrer and may keep logs of these requests.
+
+**Visit statistics.** On the Vercel address, the website, these docs and the browser version of Study ask whether you allow visit statistics. Only if you choose **Allow statistics**, or turn on **Visit statistics** in the privacy settings, do they load Vercel Web Analytics and Vercel Speed Insights. Web Analytics records, for each page view, the page address, the referring site, the country derived from your IP address, and the type of device, operating system and browser. Speed Insights records how quickly the page loaded and responded. In the browser version, the identifiers in page addresses are removed before anything is sent. We use these figures only as totals and do not try to identify visitors. Vercel counts visitors on its own servers; we never ask it to recognise a named person.
+
+The copy on GitHub Pages and the desktop application never load statistics.
+
+**Changing your mind.** Choose **Privacy settings** at the bottom of the website, in the docs menu, or with the small button in the browser version, and turn **Visit statistics** off. Statistics stop at once and the page reloads without them. If you decline, the site works exactly the same.
+
+We do not run advertising, sell data or build profiles.
+
+## Services Study contacts for you
+
+Connections the application makes directly from your device.
+
+Some features connect your device straight to a third party. These connections do not pass through us, and each third party handles what it receives as an independent controller under its own terms and privacy policy.
+
+- **Your AI provider.** Model work runs on the account you connect: ChatGPT (OpenAI), Hugging Face, OpenRouter, or an API key for NVIDIA or Alibaba Cloud Model Studio. Once a provider is connected, Study sends it the content a task needs, such as source pages and images, notes, your instructions and your answers. Some of this happens in the background, for example to title a note. Disconnect the provider in **Settings** to stop it.
+- **Links you import.** Study fetches the address you give it, so that site sees your IP address.
+- **Speech model.** Dictation and recording are transcribed on your device. If you choose to install the speech model, it is downloaded from Hugging Face. Audio is not sent to an AI provider.
+- **Model list.** Opening the AI settings downloads a public catalogue of models from models.dev. Nothing about you or your work is sent.
+- **Updates and downloads.** The desktop application checks GitHub for a new release when it starts, and installers are downloaded from GitHub. GitHub sees your IP address. An update is installed only after you agree.
+
+Review the material you select before starting model work, especially when it contains personal data about you or other people.
+
+## Cookies and device storage
+
+Your privacy choice, and the storage the application needs.
+
+The consent banner, made with the open-source c15t library, keeps your choice in this browser in a first-party cookie and in local storage, both named `c15t`, so it is not asked again on every page. It sends your choice to nobody. Clearing the site's data resets it and the banner returns. The statistics described above set no cookies of their own.
+
+The application sets no cookies.
+
+The application stores your workspace on your device as described above. In the browser it also keeps the sidebar width and unsaved drafts of the note you are editing in the browser's local and session storage. This storage is strictly necessary for the application to work and is never read by us.
+
+## Legal basis, recipients and retention
+
+Why the website's processing is lawful and how long it lasts.
+
+- **Legal basis.** We serve the website on the basis of our legitimate interest in running a secure site (Article 6(1)(f) GDPR). We count visits only with your consent (Article 6(1)(a) GDPR and article 122 of the Italian Privacy Code), which you can withdraw at any time without affecting the lawfulness of earlier processing. Remembering your choice is necessary to respect it. You are not required to provide any data, and no decision is made about you by automated means.
+- **Recipients.** Vercel Inc. provides the hosting and the statistics on our behalf. GitHub, Inc. hosts the code, the releases and the second copy of the website. Nobody else receives data from us.
+- **Transfers outside the EEA.** Vercel and GitHub are based in the United States. Transfers rely on the safeguards each provider sets out in its own privacy and data processing terms.
+- **Retention.** Hosting logs and statistics are kept by the provider for the periods set by its service. We keep no copy of them and no other record about visitors.
+
+## Your rights
+
+What you can ask for, and where to complain.
+
+Under the GDPR you can ask for access to your personal data, its correction or erasure, the restriction of its processing and its portability, and you can object to processing based on legitimate interest and withdraw your consent to statistics. Use the contact at the top of this page.
+
+In practice we hold nothing that identifies you: the statistics are aggregated and cannot be linked to a person. Data inside the application is under your own control, and you can export or delete it yourself. For data held by an AI provider you connected, contact that provider.
+
+You can lodge a complaint with your data protection authority. In Italy this is the Garante per la protezione dei dati personali (garanteprivacy.it).
+
+## Children and changes
+
+Who Study is for, and how this policy is updated.
+
+Study does not ask for your age and collects no data about its users. The AI providers you can connect set their own minimum ages; check their terms before connecting an account.
+
+When this policy changes, the new version is published on this page with a new date. The history of this page is public in the project's repository.

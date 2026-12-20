@@ -1,0 +1,17 @@
+{
+  "name": "@study/consent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "bun --bun tsc --noEmit"
+  },
+  "dependencies": {
+    "@c15t/browser": "3.3.0",
+    "@c15t/integrations": "3.3.0",
+    "@study/localization": "*"
+  }
+}
