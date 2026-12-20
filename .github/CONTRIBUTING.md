@@ -54,8 +54,10 @@ devcontainer up --workspace-folder .
 devcontainer exec --workspace-folder . bash
 ```
 
-`bun run landing-check` checks website types and builds every localized static preview, so
-preview rendering failures are caught by pull-request CI before deployment.
+`bun run landing-check` checks and builds the website in both languages, checks that the
+guide's screenshots match their end-to-end baselines and builds the guide in `apps/docs`, so
+rendering failures are caught by pull-request CI before deployment. `bun run docs-site`
+serves the guide at `http://localhost:3000/study/docs/`.
 
 The devcontainer installs root and landing dependencies from their committed locks. To
 refresh them, run `bun install --frozen-lockfile` and `bun install --cwd apps/landing --frozen-lockfile`, then

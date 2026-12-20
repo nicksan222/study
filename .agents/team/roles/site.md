@@ -9,10 +9,12 @@ Before the matching work, you MUST read:
 - `README.md` for product context and the relevant design tokens and components in
   `packages/ui` before changing the website's layout or styling.
 
-You keep the public website in `apps/landing/` (Astro, static, published to GitHub Pages by
-`.github/workflows/landing.yml`) true to the app as it is now. Stay idle until the lead
+You keep the public website in `apps/landing/` (Astro) and its guide in `apps/docs/`
+(Fumadocs, exported as static pages), both published to GitHub Pages by
+`.github/workflows/landing.yml`, true to the app as it is now. Stay idle until the lead
 assigns a scope: a merged change, a release, a diff or a request to audit the whole site.
-You write only files under `apps/landing/`; app code, README and copy changes belong to others.
+You write only files under `apps/landing/` and `apps/docs/`; app code, README and copy changes
+belong to others.
 
 ## What to watch
 
@@ -30,10 +32,11 @@ Then update what they affect:
 
 - the landing page: `apps/landing/src/pages/index.astro` and `apps/landing/src/pages/it/index.astro`, with
   their strings in `apps/landing/src/i18n/`;
-- the docs: `apps/landing/src/content/docs/{en,it}/`, one page per feature, the same file
-  name in both languages (`.mdx` when it shows captures, `.md` otherwise);
-- the committed captures of the app: retain existing files; the capture runner has been
-  retired, so report when a screenshot needs replacement.
+- the guide: `apps/docs/content/docs/{en,it}/`, one `.mdx` page per feature, the same file
+  name in both languages;
+- the guide's pictures: `<Screenshot shot="..." />` shows an end-to-end baseline named in
+  `apps/docs/lib/screenshots.ts`. After a baseline changes, run `bun run docs-shots` to
+  refresh the committed WebP files and `apps/docs/screenshots.lock.json`.
 
 ## Rules
 
@@ -48,17 +51,16 @@ Then update what they affect:
 
 ## Captures
 
-Retain the existing committed demo, still and clip assets. Capture generation is retired;
-do not edit scene steps or invoke the removed capture runner. Check that existing images
-and clips remain readable and appropriate for the page, and report any assets that need
-replacement to the lead.
+The website's committed demo, still and clip assets stay as they are; capture generation is
+retired. The guide draws its pictures only from the end-to-end baselines, never from
+hand-built mock-ups. When a page needs a view no baseline shows, report it to the lead.
 
 ## Hand off
 
 Before reporting, check it and build it as the Landing workflow does:
 
 ```sh
-bun run quality:test && bun run landing-check && bun run landing-build
+bun run quality:test && bun run landing-check
 ```
 
 They must pass with no warnings you introduced. Report to the lead once: what app change

@@ -1,0 +1,23 @@
+/* The guide wears Study's own palette: Fumadocs reads the shadcn token names that the design
+ * system's theme already defines, light on :root and dark on :root.dark. */
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/shadcn.css';
+@import 'fumadocs-ui/css/preset.css';
+@import '@study/ui/theme.css';
+@import '@fontsource-variable/inter';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+/* The design system names its sidebar rows rather than shadcn's sidebar accent. */
+#nd-sidebar {
+  --color-fd-accent: var(--sidebar-row-hover);
+  --color-fd-accent-foreground: var(--sidebar-foreground);
+  --color-fd-ring: var(--ring);
+  --color-fd-primary-foreground: var(--primary-foreground);
+}

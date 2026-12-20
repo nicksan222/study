@@ -5,7 +5,9 @@ export { cardCount, questionCount, questionNumber, reviewProgress, sourceCount }
 export { joined, mediaSize, secondsTaken } from './formatting.ts';
 export type { StaticMessageKey } from './i18n.ts';
 export { countText, createLocalization, text } from './i18n.ts';
-export { landingCopy, utilityExampleCopy } from './landing.ts';
+export { consentCopy } from './consent.ts';
+export { docsCopy } from './docs.ts';
+export { landingCopy } from './landing.ts';
 export { mentionLabel } from './mentions.ts';
 export { age, duration, elapsed, moment } from './time.ts';
 export { noteEditorLabels, structuredEditorLabels } from './editor-labels.ts';

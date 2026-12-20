@@ -151,8 +151,16 @@
         "patterns": ["packages/client/src/**", "packages/client/index.html"]
       },
       {
+        "name": "consent",
+        "patterns": ["packages/consent/src/**"]
+      },
+      {
         "name": "landing",
         "patterns": ["apps/landing/src/**"]
+      },
+      {
+        "name": "docs",
+        "patterns": ["apps/docs/{app,components,content,lib}/**"]
       },
       {
         "name": "tooling",
@@ -164,7 +172,9 @@
           "packages/client/tsr.config.json",
           "packages/client/*.ts",
           "apps/landing/*.ts",
-          "apps/landing/scripts/**"
+          "apps/landing/scripts/**",
+          "apps/docs/*.ts",
+          "apps/docs/scripts/**"
         ]
       }
     ],
@@ -210,8 +220,16 @@
         "allow": ["contracts", "ui", "icons", "localization", "theme"]
       },
       {
+        "from": "consent",
+        "allow": ["localization"]
+      },
+      {
         "from": "landing",
-        "allow": ["theme", "localization", "ui", "icons", "contracts"]
+        "allow": ["theme", "localization", "ui", "icons", "contracts", "consent"]
+      },
+      {
+        "from": "docs",
+        "allow": ["env", "theme", "localization", "ui", "consent", "docs"]
       },
       {
         "from": "tests",
@@ -227,7 +245,9 @@
           "server-app",
           "server-features",
           "client",
+          "consent",
           "landing",
+          "docs",
           "tooling"
         ]
       },
@@ -245,7 +265,9 @@
           "server-app",
           "server-features",
           "client",
+          "consent",
           "landing",
+          "docs",
           "tooling"
         ]
       }
@@ -283,7 +305,9 @@
     "packages/client/test/e2e/harness/fixtures.types.ts",
     "tooling/testing/integrations/run.ts",
     // Explicit opt-in real speech integration runner; models are supplied by the caller.
-    "tooling/testing/voice/native.integration.ts"
+    "tooling/testing/voice/native.integration.ts",
+    // The guide's loader reads every page under content/docs at build time.
+    "apps/docs/content/**/*.mdx"
   ],
   // Oxlint loads this plugin from the specifier in tooling/oxc-config/lint.ts.
   "framework": [

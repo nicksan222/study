@@ -36,6 +36,8 @@ export const variables = {
   RUNNER_TEMP: 'Set by GitHub Actions: temporary directory cleared after each job.',
   SSL_CERT_FILE: 'Extra trusted CA bundle passed to integration containers behind a TLS proxy.',
   STUDY_DATABASE: 'SQLite path of the library, or `:memory:` for a private database.',
+  STUDY_DOCS_BASE:
+    'Docs build: path the guide is served under; `/study` when unset, `/` at a domain root.',
   STUDY_E2E_APP:
     'Browser journeys: directory of the app under test; defaults to the working directory.',
   STUDY_INTEGRATION_ENVIRONMENT:
@@ -58,7 +60,7 @@ export const variables = {
   TURSO_PLATFORM_TOKEN:
     'Turso Platform API token; remote tests of the Turso engine create and delete databases in its personal organization.',
   VERCEL:
-    'Set to `1` by Vercel builds; the web app then loads Vercel Analytics and Speed Insights.',
+    'Set to `1` by Vercel builds; the web app then asks for consent before loading Vercel Analytics and Speed Insights.',
   WAYLAND_DISPLAY: 'Name of the Wayland socket of the desktop session.',
   XDG_RUNTIME_DIR: 'Per-user runtime directory holding the Wayland socket.'
 } as const;

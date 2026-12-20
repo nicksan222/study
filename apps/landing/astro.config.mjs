@@ -1,5 +1,3 @@
-import mdx from '@astrojs/mdx';
-import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
@@ -12,10 +10,8 @@ export default defineConfig({
     locales: ['en', 'it'],
     routing: { prefixDefaultLocale: false }
   },
-  integrations: [mdx()],
   // The logo masters, fonts and icons are the app's own files, outside this folder.
   vite: {
-    plugins: [tailwindcss()],
     resolve: {
       alias: {
         '#brand': Bun.fileURLToPath(new URL('../../packages/ui/assets', import.meta.url))

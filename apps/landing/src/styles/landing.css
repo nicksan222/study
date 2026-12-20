@@ -343,21 +343,6 @@ html[data-immersive] body {
   margin-top: 8px;
   max-width: 62ch;
 }
-.downloads-guide {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-}
-.downloads-guide .download-heading {
-  max-width: none;
-}
-.downloads-guide .download-heading > h2 {
-  font-size: 32px;
-}
-.downloads-guide .download-body {
-  margin-top: 24px;
-}
 #product,
 #yours,
 #download {
