@@ -276,6 +276,8 @@
     "tooling/scripts/ci/desktop-journey.ts",
     "tooling/scripts/ci/devcontainer-toolchain.ts",
     "tooling/scripts/ci/setup-runner.ts",
+    // `bun run check` and `bun run check:setup` run this by path.
+    "tooling/scripts/development/prerequisites.ts",
     // The speech worker is spawned by path.
     "packages/server/src/core/speech/bun/speech-worker.ts",
     "packages/localization/test/api.types.ts",
