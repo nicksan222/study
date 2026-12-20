@@ -225,22 +225,28 @@ kept in `target/agents/<session>/task.md`. Publishing needs an HTTPS GitHub remo
 login with push access; host credentials are forwarded at container start, never baked into
 the image.
 
+## Website deployment
+
+GitHub Actions decides what ships. Every push to `main` runs CI, and when that run passes,
+the **Landing** workflow publishes the website and web app from that commit to GitHub Pages.
+A red `main` deploys nothing. Vercel builds pull-request previews only; `vercel.json` turns
+off its deployments of `main`.
+
 ## Releases
 
-Releases are manual. Run the **🚀 Release** workflow from the Actions tab (or
-`gh workflow run release.yml -f commit=<sha> -f version=<version>`). It takes two inputs:
+Every push to `main` is released. When CI passes on the commit, the **🚀 Release** workflow
+tags it, builds the desktop app on every platform and publishes the release. A push whose
+CI fails is not released.
 
-- **commit**: a commit on `main`. Leave it blank to release the latest `main` commit.
-  The release waits for the commit's `Test and build` check and requires it to pass.
-- **version**: an exact version such as `1.2.3`, or `patch`, `minor` or `major`. Leave it
-  blank for the next patch after the latest `v*` tag.
-
-The version lives only in the Git tag. [release-it](https://github.com/release-it/release-it)
-(configured in `tooling/scripts/release/release-it.json`) works out the next version, creates the annotated
-`v<version>` tag on the chosen commit, pushes it and opens a draft GitHub release with
-generated notes. No version-bump commit is made. Preview locally with
-`bun run release --dry-run`. The workflow calls release-it through
-`tooling/scripts/release/tag.ts`, and `tooling/scripts/release/publish.ts` publishes the draft.
+The version lives only in the Git tag. A `v1.2.3` tag already on the commit sets the version:
+push it before CI finishes (`git tag v2.0.0 <sha> && git push origin v2.0.0`). Without one,
+[release-it](https://github.com/release-it/release-it) (configured in
+`tooling/scripts/release/release-it.json`) takes the next minor version after the latest
+`v*` tag, creates the annotated `v<version>` tag on the commit and pushes it. Either way the
+workflow opens a draft GitHub release with generated notes. No version-bump commit is made.
+Preview the next version locally with `bun run release --dry-run`. The workflow chooses the
+version in `tooling/scripts/release/tag.ts`, and `tooling/scripts/release/publish.ts`
+publishes the draft.
 
 Use **Re-run failed jobs** on the same run to reuse a draft after a build failure.
 The publisher checks the draft identity and tag before uploading the complete set.

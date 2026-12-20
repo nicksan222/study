@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
+  "git": { "deploymentEnabled": { "main": false } },
   "installCommand": "bash tooling/scripts/release/vercel.sh install",
   "buildCommand": "bash tooling/scripts/release/vercel.sh build",
   "outputDirectory": "apps/landing/dist",
