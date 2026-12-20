@@ -326,3 +326,28 @@ test('release checks ancestry before executing any of the commit code', async ({
   expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
   expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });
+
+test('preview addresses follow only Vercel builds of this repository', async ({ expect }) => {
+  const preview = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/preview-domain.yml', root)).text()
+  ) as Workflow & { on: Record<string, unknown> };
+  const { assign, remove } = preview.jobs;
+
+  expect(preview.on).toEqual({ status: null, pull_request_target: { types: ['closed'] } });
+  expect(assign!.if).toBe(
+    [
+      "github.event_name == 'status'",
+      "github.event.context == 'Vercel'",
+      "github.event.state == 'success'",
+      "github.event.sender.login == 'vercel[bot]'"
+    ].join(' && ')
+  );
+  expect(remove!.if).toContain(
+    'github.event.pull_request.head.repo.full_name == github.repository'
+  );
+  // Neither job runs code from the pull request: status runs the default branch, close the base.
+  expect(assign!.steps![0]!.with!.ref).toBeUndefined();
+  expect(remove!.steps![0]!.with!.ref).toBe('${{ github.event.pull_request.base.sha }}');
+  expect(assign!.steps!.at(-1)!.run).toBe('bash tooling/scripts/release/preview-domain.sh assign');
+  expect(remove!.steps!.at(-1)!.run).toBe('bash tooling/scripts/release/preview-domain.sh remove');
+});

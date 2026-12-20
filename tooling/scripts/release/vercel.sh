@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the website with the guide under /docs/ and /it/docs/ and the web app under /app/ for
 # Vercel, whose GitHub app deploys every pull request as a preview and links it in a comment.
+# preview-domain.sh then gives that preview the address pr-<number>.usestudy.app.
 # vercel.json runs `install`, then `build`, and turns off deployments of main: the Landing
 # workflow publishes the site once CI passes on main.
 #

@@ -239,8 +239,10 @@ that run passes, the **🚀 Deploy & release** workflow takes the same commit an
 - tags the commit, builds the desktop app on every platform and publishes the release.
 
 A red `main` deploys and releases nothing. Vercel builds pull-request previews only;
-`vercel.json` turns off its own deployments of `main`. The Vercel job needs a
-`VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
+`vercel.json` turns off its own deployments of `main`. Once a preview is ready, the
+**🔗 Preview domain** workflow points `pr-<number>.usestudy.app` at it, keeps that address on the
+latest commit, links it in a comment and removes it when the pull request closes. Both workflows
+need a `VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
 
 The version lives only in the Git tag. A `v1.2.3` tag already on the commit sets the version:
 push it before CI finishes (`git tag v2.0.0 <sha> && git push origin v2.0.0`). Without one,

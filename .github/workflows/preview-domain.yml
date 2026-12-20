@@ -1,0 +1,62 @@
+name: 🔗 Preview domain
+
+# Gives each pull request's Vercel preview the stable address pr-<number>.usestudy.app once
+# Vercel reports a successful build, and removes it when the pull request closes. Both events run
+# this file and the script from the default branch, never code from the pull request.
+on:
+  status:
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_TEAM_ID: team_Dw6yA5oLvrbFabgtybBdSP2X
+  VERCEL_PROJECT_ID: prj_kq4abfJNSYPtX4gCF9yJL0wa8fdy
+  DOMAIN: usestudy.app
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  assign:
+    if: >-
+      github.event_name == 'status' &&
+      github.event.context == 'Vercel' &&
+      github.event.state == 'success' &&
+      github.event.sender.login == 'vercel[bot]'
+    name: Assign the preview address
+    runs-on: ubuntu-24.04
+    # A later build of the same commit replaces an earlier one; the script skips stale commits.
+    concurrency:
+      group: preview-domain-${{ github.event.sha }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Point pr-<number>.usestudy.app at the preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.sha }}
+          TARGET_URL: ${{ github.event.target_url }}
+        run: bash tooling/scripts/release/preview-domain.sh assign
+
+  remove:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    name: Remove the preview address
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Remove pr-<number>.usestudy.app
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: bash tooling/scripts/release/preview-domain.sh remove
