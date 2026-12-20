@@ -135,6 +135,25 @@ async function startDocker() {
   console.log(`Started dockerd; its log is ${log}.`);
 }
 
+/** Browser journeys need the Chromium build of the locked Playwright, not any installed one. */
+async function missingPlaywrightBrowsers() {
+  const plan = await $`bun --bun playwright install --dry-run chromium`.cwd(root).nothrow().quiet();
+
+  if (plan.exitCode !== 0) return 'the locked Playwright cannot run';
+
+  const locations = [...plan.stdout.toString().matchAll(/Install location:\s+(\S+)/g)].map(
+    (match) => match[1] ?? ''
+  );
+  const present = await Promise.all(
+    locations.map(
+      async (location) => (await $`test -d ${location}`.nothrow().quiet()).exitCode === 0
+    )
+  );
+  const missing = locations.filter((_, index) => !present[index]);
+
+  return missing.length === 0 ? undefined : `${missing.join(', ')} not installed`;
+}
+
 export function checks(miseToml: string): Check[] {
   const denyVersion = pinnedVersion(miseToml, 'cargo-deny');
 
@@ -148,6 +167,14 @@ export function checks(miseToml: string): Check[] {
           ? undefined
           : 'node_modules cannot be installed from bun.lock',
       fix: 'bun install --frozen-lockfile, and update bun.lock with bun install if package.json changed'
+    },
+    {
+      name: 'Playwright Chromium',
+      problem: missingPlaywrightBrowsers,
+      fix: 'bun --bun playwright install chromium',
+      install: async () => {
+        await $`bun --bun playwright install chromium`.cwd(root);
+      }
     },
     {
       name: 'Rust toolchain',
