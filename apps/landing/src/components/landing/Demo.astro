@@ -1,13 +1,20 @@
 ---
-// The hero's working sample: generate a quiz from five materials, answer it, see the score.
-// Every question is in the page; scripts/landing.ts only moves between them.
+// The hero's working sample: four open-access papers to open and read, a quiz generated from
+// them, and a source for every answer. Every question is in the page; scripts/landing.ts only
+// moves between them and opens the reader.
 import Icon from '../Icon.astro';
+import Source from './Source.astro';
+import { byline, papers } from '#landing/papers/index.ts';
 import { t } from '#landing/i18n/strings.ts';
 import type { Lang } from '#landing/i18n/strings.ts';
 
 interface Props { lang: Lang }
 
-const d = t(Astro.props.lang).home.demo;
+const { lang } = Astro.props;
+
+const d = t(lang).home.demo;
+
+const pages = t(lang).home.reader.pages;
 
 const total = d.questions.length;
 
@@ -25,12 +32,13 @@ const fill = (text: string, values: Record<string, number>) =>
   <div class="demo-body">
     <div class="demo-side">
       <p class="demo-side-title">{d.materialsTitle}</p>
-      {d.materials.map((material) => (
-        <div class="material">
-          <span class="kind mono">{material.kind}</span>
-          <span class="material-name">{material.name}</span>
+      {papers.map((paper) => (
+        <button class="material" type="button" data-paper={paper.id}>
+          <span class="kind mono">PDF</span>
+          <span class="material-name">{paper.title}</span>
+          <span class="material-meta">{byline(paper)} · {fill(pages, { count: paper.pages })}</span>
           <span class="material-ready">{d.ready}</span>
-        </div>
+        </button>
       ))}
     </div>
     <div class="demo-main">
@@ -62,8 +70,8 @@ const fill = (text: string, values: Record<string, number>) =>
             </div>
             <div class="feedback" data-feedback hidden>
               <p class="verdict" data-verdict data-correct-text={d.correct} data-wrong-text={d.wrong}></p>
-              <p><span class="mark-fill">{question.quote}</span></p>
-              <p class="feedback-source">{question.source}</p>
+              <p><span class="mark-fill">{question.source.quote}</span></p>
+              <p class="feedback-source"><Source lang={lang} source={question.source} /></p>
             </div>
             <div class="question-next" data-next-row hidden>
               <button class="action" type="button" data-next>{index === total - 1 ? d.result : d.next}</button>

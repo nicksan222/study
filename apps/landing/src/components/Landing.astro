@@ -7,6 +7,7 @@ import Features from './landing/Features.astro';
 import Steps from './landing/Steps.astro';
 import Principles from './landing/Principles.astro';
 import Download from './landing/Download.astro';
+import Reader from './landing/Reader.astro';
 import { t } from '../i18n/strings';
 import type { Lang } from '../i18n/strings';
 import '../styles/landing.css';
@@ -30,6 +31,7 @@ const s = t(lang);
     <Principles lang={lang} />
     <Download lang={lang} />
   </main>
+  <Reader lang={lang} />
 </Base>
 
 <script>

@@ -1,14 +1,23 @@
 ---
 import Icon from '../Icon.astro';
 import Marked from '../Marked.astro';
+import Source from './Source.astro';
+import { cite } from '#landing/papers/index.ts';
 import { t } from '#landing/i18n/strings.ts';
 import type { Lang } from '#landing/i18n/strings.ts';
 
 interface Props { lang: Lang }
 
-const c = t(Astro.props.lang).home;
+const { lang } = Astro.props;
+
+const c = t(lang).home;
 
 const f = c.features;
+
+const passage = { paper: f.assistant.paper, quote: f.assistant.passage[1] ?? '' };
+
+// The highlighted words are quoted, and so is the passage around them.
+cite({ paper: passage.paper, quote: f.assistant.passage.join('') });
 ---
 
 <section class="section frame" id="product" aria-labelledby="features-title">
@@ -22,7 +31,12 @@ const f = c.features;
     <article class="card" id="notes">
       <div class="card-sample note" data-note>
         <p class="note-title">{f.notes.sampleTitle}</p>
-        {f.notes.sample.map(([plain, sourced]) => <p>{plain}<span class="mark-toggle">{sourced}</span></p>)}
+        {f.notes.sample.map((line) => (
+          <p>{line.text}<span class="mark-toggle">{line.sourced}</span></p>
+        ))}
+        <ol class="note-sources" data-note-sources hidden>
+          {f.notes.sample.map((line) => <li><Source lang={lang} source={line.source} /></li>)}
+        </ol>
         <button class="action action-small" type="button" data-note-toggle>
           <span data-when="off">{f.notes.show}</span><span data-when="on" hidden>{f.notes.hide}</span>
         </button>
@@ -37,9 +51,10 @@ const f = c.features;
         <span class="deck-under" aria-hidden="true"></span>
         <button class="flashcard" type="button" data-flashcard>
           <span class="face" data-face="front"><strong>{f.flashcards.question}</strong><small>{f.flashcards.hint}</small></span>
-          <span class="face" data-face="back" hidden><span>{f.flashcards.answer}</span><small class="mark-fill">{f.flashcards.source}</small></span>
+          <span class="face" data-face="back" hidden><span>{f.flashcards.answer}</span><small class="mark-fill">{f.flashcards.source.quote}</small></span>
         </button>
       </div>
+      <Source lang={lang} source={f.flashcards.source} class="deck-source" hidden />
       <h3>{f.flashcards.title}</h3>
       <p>{f.flashcards.body}</p>
     </article>
@@ -53,6 +68,7 @@ const f = c.features;
           ))}
         </div>
         <p class="mini-note" role="status" data-note-text data-correct-text={f.quizzes.correct} data-wrong-text={f.quizzes.wrong}></p>
+        <Source lang={lang} source={f.quizzes.source} hidden />
       </div>
       <h3>{f.quizzes.title}</h3>
       <p>{f.quizzes.body}</p>
@@ -73,7 +89,7 @@ const f = c.features;
         <button class="cite" type="button" data-cite aria-pressed="true" aria-label={f.assistant.cite}>1</button>
       </p>
       <div class="passage">
-        <p class="passage-source"><span class="kind mono">{f.assistant.sourceKind}</span>{f.assistant.source}</p>
+        <p class="passage-source"><span class="kind mono">PDF</span><Source lang={lang} source={passage} /></p>
         <p>{f.assistant.passage[0]}<span class="mark-toggle is-on" data-passage>{f.assistant.passage[1]}</span>{f.assistant.passage[2]}</p>
       </div>
       <div class="assistant-actions">
