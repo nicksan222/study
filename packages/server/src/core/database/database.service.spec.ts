@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
-import { SqliteStrategy } from './bun/strategies/sqlite/sqlite.strategy.ts';
+import { SqliteStrategy } from './bun/sqlite.strategy.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseService } from './database.service.ts';
 import type { ChangeHint } from './database.types.ts';

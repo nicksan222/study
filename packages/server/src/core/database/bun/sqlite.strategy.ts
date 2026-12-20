@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 
-import { DatabaseStrategy } from '../../../strategies/database.strategy.ts';
-import type { Library, LibraryDatabase } from '../../../strategies/database.strategy.ts';
-import { proxyDatabase } from '../../../strategies/proxy-database.ts';
-import { Db } from '../../db.ts';
-import type { SqliteBinding, SqliteRow } from '../../sqlite-runtime.ts';
+import { DatabaseStrategy } from '../strategies/database.strategy.ts';
+import type { Library, LibraryDatabase } from '../strategies/database.strategy.ts';
+import { proxyDatabase } from '../strategies/proxy-database.ts';
+import { Db } from './db.ts';
+import type { SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 
 /** A synchronous Bun SQLite connection served through Drizzle's asynchronous proxy driver. */
 export function serveSqlite({ sqlite }: Db): LibraryDatabase {

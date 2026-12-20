@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { projects } from '../../../schema.ts';
-import { temporaryDirectory } from '../../files.ts';
+import { projects } from '../schema.ts';
+import { temporaryDirectory } from './files.ts';
 import { SqliteStrategy } from './sqlite.strategy.ts';
 
 const sqliteStrategy = new SqliteStrategy();
