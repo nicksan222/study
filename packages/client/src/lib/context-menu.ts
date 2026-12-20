@@ -23,7 +23,7 @@ const nativeTargets = [
 ].join(',');
 
 /** Classifies a right-click so menus defer to editing and selected text. */
-export function contextMenuTargetRegion(event: {
+function contextMenuTargetRegion(event: {
   target: EventTarget | null;
 }): ContextMenuRegion | undefined {
   const target = event.target instanceof Element ? event.target : null;

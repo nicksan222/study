@@ -29,12 +29,7 @@ export function AssistantMessage({
 }) {
   const { t } = useI18n();
   const copy = useCopyAction();
-  const version = message.versions.find((version) => version.id === message.activeVersionId);
-  // A reply's text is only final, and worth copying, once it completes.
-  const text =
-    (message.role === 'user' || version?.status === 'complete') && version?.text
-      ? version.text
-      : undefined;
+  const text = copyableText(message);
 
   return (
     <ContextMenu disabled={!text}>
@@ -45,22 +40,9 @@ export function AssistantMessage({
         onContextMenu={deferContextMenu}
       >
         {message.role === 'assistant' ? (
-          <Assistant.Reply>
-            <AssistantToolActivity message={message} />
-            <AssistantBody message={message} requestId={requestId} />
-            <AssistantCreatedPages message={message} />
-          </Assistant.Reply>
+          <AssistantReplyMessage message={message} requestId={requestId} text={text} />
         ) : (
-          <Assistant.UserBubble>{version?.text ?? ''}</Assistant.UserBubble>
-        )}
-        {message.role === 'assistant' && version?.status === 'complete' && version.text && (
-          <Assistant.MessageActions>
-            <CodeBlockCopyButton
-              value={version.text}
-              copyLabel={t('CopyText')}
-              copiedLabel={t('MaterialCopied')}
-            />
-          </Assistant.MessageActions>
+          <Assistant.UserBubble>{text ?? ''}</Assistant.UserBubble>
         )}
       </ContextMenuTrigger>
       <ContextMenuPopup>
@@ -70,6 +52,46 @@ export function AssistantMessage({
         </ContextMenuItem>
       </ContextMenuPopup>
     </ContextMenu>
+  );
+}
+
+/** A message's text once it is final, and so worth copying. */
+function copyableText(message: NoteMessage) {
+  const version = message.versions.find((version) => version.id === message.activeVersionId);
+
+  if (message.role === 'user' || version?.status === 'complete') return version?.text || undefined;
+
+  return undefined;
+}
+
+function AssistantReplyMessage({
+  message,
+  requestId,
+  text
+}: {
+  message: NoteMessage;
+  requestId?: string;
+  text: string | undefined;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <>
+      <Assistant.Reply>
+        <AssistantToolActivity message={message} />
+        <AssistantBody message={message} requestId={requestId} />
+        <AssistantCreatedPages message={message} />
+      </Assistant.Reply>
+      {text && (
+        <Assistant.MessageActions>
+          <CodeBlockCopyButton
+            value={text}
+            copyLabel={t('CopyText')}
+            copiedLabel={t('MaterialCopied')}
+          />
+        </Assistant.MessageActions>
+      )}
+    </>
   );
 }
 

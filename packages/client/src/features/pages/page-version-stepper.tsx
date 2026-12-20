@@ -38,6 +38,8 @@ export function PageVersionStepper({
   const { t } = useI18n();
   const history = usePageVersionNavigation(pageId, version, onChange);
   const { previous, next, busy, older } = history;
+  const olderDisabled = pending || busy || !previous;
+  const newerDisabled = pending || busy || !next;
   const showNext = () => {
     if (next) onChange(next.id);
   };
@@ -53,8 +55,7 @@ export function PageVersionStepper({
             variant="ghost-muted"
             size="icon-sm"
             label={t('NotePreviousVersion')}
-
-            disabled={pending || busy || !previous}
+            disabled={olderDisabled}
             onClick={older}
           >
             <PreviousVersionIcon size={14} aria-hidden="true" />
@@ -64,32 +65,20 @@ export function PageVersionStepper({
             variant="ghost-muted"
             size="icon-sm"
             label={t('NoteNextVersion')}
-
-            disabled={pending || busy || !next}
+            disabled={newerDisabled}
             onClick={showNext}
           >
             <NextVersionIcon size={14} aria-hidden="true" />
           </IconButton>
         </ContextMenuTrigger>
-        <ContextMenuPopup>
-          <ContextMenuItem disabled={pending || busy || !previous} onClick={() => void older()}>
-            <PreviousVersionIcon aria-hidden="true" />
-            {t('NotePreviousVersion')}
-          </ContextMenuItem>
-          <ContextMenuItem disabled={pending || busy || !next} onClick={showNext}>
-            <NextVersionIcon aria-hidden="true" />
-            {t('NoteNextVersion')}
-          </ContextMenuItem>
-          <ContextMenuItem
-            disabled={pending || !headVersionId || version?.id === headVersionId}
-            onClick={() => {
-              if (headVersionId) onChange(headVersionId);
-            }}
-          >
-            <HistoryIcon aria-hidden="true" />
-            {t('NoteVersionLatest')}
-          </ContextMenuItem>
-        </ContextMenuPopup>
+        <PageVersionMenu
+          olderDisabled={olderDisabled}
+          newerDisabled={newerDisabled}
+          latest={pending || version?.id === headVersionId ? null : headVersionId}
+          older={older}
+          newer={showNext}
+          onChange={onChange}
+        />
       </ContextMenu>
       <CursorWindowActions
         {...history.window}
@@ -101,6 +90,47 @@ export function PageVersionStepper({
         <ContentReadError error={history.query.error} retry={() => void history.query.refetch()} />
       )}
     </>
+  );
+}
+
+/** The stepper's actions, plus a jump back to the page's current version. */
+function PageVersionMenu({
+  olderDisabled,
+  newerDisabled,
+  latest,
+  older,
+  newer,
+  onChange
+}: {
+  olderDisabled: boolean;
+  newerDisabled: boolean;
+  latest: PageVersionId | null;
+  older: () => Promise<void>;
+  newer: () => void;
+  onChange: (id: PageVersionId) => void;
+}) {
+  const { t } = useI18n();
+
+  return (
+    <ContextMenuPopup>
+      <ContextMenuItem disabled={olderDisabled} onClick={() => void older()}>
+        <PreviousVersionIcon aria-hidden="true" />
+        {t('NotePreviousVersion')}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={newerDisabled} onClick={newer}>
+        <NextVersionIcon aria-hidden="true" />
+        {t('NoteNextVersion')}
+      </ContextMenuItem>
+      <ContextMenuItem
+        disabled={!latest}
+        onClick={() => {
+          if (latest) onChange(latest);
+        }}
+      >
+        <HistoryIcon aria-hidden="true" />
+        {t('NoteVersionLatest')}
+      </ContextMenuItem>
+    </ContextMenuPopup>
   );
 }
 

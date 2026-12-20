@@ -1,4 +1,4 @@
-import { ChecklistIcon, FlashcardsIcon, HistoryIcon, PageIcon } from '@study/icons';
+import { ChecklistIcon, FlashcardsIcon } from '@study/icons';
 import type { MaterialId, ProjectId } from '@study/server/api';
 import {
   ContextMenu,
@@ -12,16 +12,15 @@ import {
   Practice
 } from '@study/ui';
 import type { FlashcardRating } from '@study/ui';
-import { Link, useRouter } from '@tanstack/react-router';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
+import { deferContextMenu } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
-import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { AttemptsDialog } from './history-dialog';
+import { PracticeMaterialMenuItems } from './material-menu-items';
 
 /** The card on screen, published by the review so the page menu can act on it. */
 type CardActions = {
@@ -71,16 +70,12 @@ export function MaterialContextMenu({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const router = useRouter();
   const current = useRef<CardActions | undefined>(undefined);
   const publish = useCallback((actions: CardActions | undefined) => {
     current.current = actions;
   }, []);
   const [card, setCard] = useState<CardActions>();
   const [history, setHistory] = useState(false);
-  const search = projectSearch(project);
-  const params = { materialId: String(id) };
-  const destination = kind === 'flashcards' ? '/flashcards/$materialId' : '/practice/$materialId';
 
   return (
     <CurrentCard value={publish}>
@@ -115,26 +110,12 @@ export function MaterialContextMenu({
             </ContextMenuSubmenu>
           )}
           {card && <ContextMenuSeparator />}
-          <ContextMenuItem
-            render={<Link to="/materials/$materialId" params={params} search={search} />}
-          >
-            <PageIcon aria-hidden="true" />
-            {t('PracticeViewMaterial')}
-          </ContextMenuItem>
-          {kind === 'quiz' && (
-            <ContextMenuItem onClick={() => setHistory(true)}>
-              <HistoryIcon aria-hidden="true" />
-              {t('PracticeAttempts')}
-            </ContextMenuItem>
-          )}
-          <CopySubmenu
-            choices={[
-              {
-                label: 'CopyLink',
-                value: appUrl(router.buildLocation({ to: destination, params, search }).href)
-              },
-              { label: 'CopyTitle', value: title }
-            ]}
+          <PracticeMaterialMenuItems
+            materialId={String(id)}
+            kind={kind}
+            title={title}
+            search={projectSearch(project)}
+            onAttempts={() => setHistory(true)}
           />
         </ContextMenuPopup>
       </ContextMenu>

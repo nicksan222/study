@@ -79,42 +79,7 @@ export function MessageContextMenu({
               {children}
             </ContextMenuTrigger>
             <ContextMenuPopup finalFocus={workOpen || deletion.open ? false : trigger}>
-              {actions
-                .filter(({ mode }) => mode !== 'edit' || model.message.role === 'user')
-                .map(({ mode, label, icon: Icon }) => (
-                  <ContextMenuItem
-                    key={mode}
-                    disabled={
-                      (mode !== 'edit' && mode !== 'activate' && model.readiness !== 'ready') ||
-                      model.blocked ||
-                      !!model.draft.mode ||
-                      (mode === 'activate' ? model.active : !model.active)
-                    }
-                    onClick={() => {
-                      model.open(mode);
-                      model.launcher.current = trigger.current;
-                    }}
-                  >
-                    <Icon aria-hidden="true" />
-                    {model.t(label)}
-                  </ContextMenuItem>
-                ))}
-              {model.conversion.available && (
-                <ContextMenuItem
-                  disabled={
-                    !model.active ||
-                    model.blocked ||
-                    !!model.draft.mode ||
-                    model.conversion.readiness !== 'ready' ||
-                    model.conversion.blocked ||
-                    model.conversion.mutation.isPending
-                  }
-                  onClick={model.conversion.convert}
-                >
-                  <ConvertToTextIcon aria-hidden="true" />
-                  {model.t('NoteConvertText')}
-                </ContextMenuItem>
-              )}
+              <MessageActionItems model={model} />
               <ContextMenuSeparator />
               <CopySubmenu choices={[{ label: 'CopyText', value: text }]} />
               {onVersionChange && (
@@ -153,6 +118,51 @@ export function MessageContextMenu({
         target={workTarget}
         finalFocus={trigger}
       />
+    </>
+  );
+}
+
+/** An action is unavailable while another runs, and only some apply to the shown version. */
+function actionDisabled(model: Model, mode: (typeof actions)[number]['mode']) {
+  if (model.blocked || model.draft.mode) return true;
+
+  if (mode === 'activate') return model.active;
+
+  return !model.active || (mode !== 'edit' && model.readiness !== 'ready');
+}
+
+/** The message's edit, rewrite and conversion actions. */
+function MessageActionItems({ model }: { model: Model }) {
+  const { conversion } = model;
+  const conversionDisabled =
+    actionDisabled(model, 'edit') ||
+    conversion.readiness !== 'ready' ||
+    conversion.blocked ||
+    conversion.mutation.isPending;
+
+  return (
+    <>
+      {actions
+        .filter(({ mode }) => mode !== 'edit' || model.message.role === 'user')
+        .map(({ mode, label, icon: Icon }) => (
+          <ContextMenuItem
+            key={mode}
+            disabled={actionDisabled(model, mode)}
+            onClick={() => {
+              model.open(mode);
+              model.launcher.current = model.origin.current;
+            }}
+          >
+            <Icon aria-hidden="true" />
+            {model.t(label)}
+          </ContextMenuItem>
+        ))}
+      {conversion.available && (
+        <ContextMenuItem disabled={conversionDisabled} onClick={conversion.convert}>
+          <ConvertToTextIcon aria-hidden="true" />
+          {model.t('NoteConvertText')}
+        </ContextMenuItem>
+      )}
     </>
   );
 }

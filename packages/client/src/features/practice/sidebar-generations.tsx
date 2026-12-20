@@ -94,7 +94,6 @@ function GenerationCard({
 }) {
   const { t } = useI18n();
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const router = useRouter();
   const location = {
     to: '/practice/generations/$requestId',
     params: { requestId: generation.id },
@@ -140,33 +139,7 @@ function GenerationCard({
             render={<div />}
           />
         </ContextMenuTrigger>
-        <ContextMenuPopup>
-          <ContextMenuItem render={<Link {...location} />}>
-            <OpenIcon aria-hidden="true" />
-            {t('PracticeOpenGeneration')}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => setDetailsOpen(true)}>
-            <WorkActivityIcon aria-hidden="true" />
-            {t('AgentActivityDetails')}
-          </ContextMenuItem>
-          {failed && (
-            <ContextMenuItem disabled={stop.isPending} onClick={retryGeneration}>
-              <RetryIcon aria-hidden="true" />
-              {t('PracticeGenerationRetryAction')}
-            </ContextMenuItem>
-          )}
-          <CopySubmenu
-            choices={[
-              { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
-              { label: 'CopyTitle', value: generation.title }
-            ]}
-          />
-          <ContextMenuSeparator />
-          <ContextMenuItem disabled={stop.isPending} onClick={stopGeneration}>
-            {failed ? <CloseIcon aria-hidden="true" /> : <StopIcon aria-hidden="true" />}
-            {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
-          </ContextMenuItem>
-        </ContextMenuPopup>
+        <GenerationMenu {...actions} location={location} onDetails={() => setDetailsOpen(true)} />
       </ContextMenu>
       <AgentActivityDetails
         correlationId={generation.id}
@@ -189,6 +162,57 @@ type GenerationActions = {
   onRetry: () => void;
   onStop: () => void;
 };
+
+/** The generation's destinations, then the same retry and stop the row offers. */
+function GenerationMenu({
+  failed,
+  busy,
+  title,
+  onRetry,
+  onStop,
+  location,
+  onDetails
+}: GenerationActions & {
+  location: {
+    to: '/practice/generations/$requestId';
+    params: { requestId: string };
+    search: { project: string };
+  };
+  onDetails: () => void;
+}) {
+  const { t } = useI18n();
+  const router = useRouter();
+
+  return (
+    <ContextMenuPopup>
+      <ContextMenuItem render={<Link {...location} />}>
+        <OpenIcon aria-hidden="true" />
+        {t('PracticeOpenGeneration')}
+      </ContextMenuItem>
+      <ContextMenuItem onClick={onDetails}>
+        <WorkActivityIcon aria-hidden="true" />
+        {t('AgentActivityDetails')}
+      </ContextMenuItem>
+      {failed && (
+        <ContextMenuItem disabled={busy} onClick={onRetry}>
+          <RetryIcon aria-hidden="true" />
+          {t('PracticeGenerationRetryAction')}
+        </ContextMenuItem>
+      )}
+      <CopySubmenu
+        choices={[
+          { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
+          { label: 'CopyTitle', value: title }
+        ]}
+      />
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={busy} onClick={onStop}>
+        {failed ? <CloseIcon aria-hidden="true" /> : <StopIcon aria-hidden="true" />}
+        {t(failed ? 'PracticeGenerationDismiss' : 'PracticeGenerationStopAction')}
+      </ContextMenuItem>
+    </ContextMenuPopup>
+  );
+}
 
 function GenerationControls({ failed, busy, title, onRetry, onStop }: GenerationActions) {
   const { t } = useI18n();
