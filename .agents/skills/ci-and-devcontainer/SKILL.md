@@ -36,8 +36,8 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   without coordination.
 - Keep the committed website captures. The Playwright visual-reference workflow in
   `.github/CONTRIBUTING.md` covers browser journey screenshots.
-- The manual Release workflow uses release-it to tag a checked main commit and create
-  a draft. It uses Tauri bundling and tauri-action on native Linux/macOS/Windows runners.
+- The Release and Landing workflows run after CI passes on a push to main. Release tags
+  the commit (its own `v*` tag, else release-it's next minor) and creates a draft. It uses Tauri bundling and tauri-action on native Linux/macOS/Windows runners.
   `apps/desktop/src-tauri/tauri.conf.json` owns packaging; `createUpdaterArtifacts` produces
   signed updater assets. Platform jobs retain isolated artifacts; `tooling/scripts/release` verifies
   every signature and the four-platform set, preserves stable website download names, and

@@ -1,16 +1,12 @@
 name: 🚀 Release
 
+# Every push to main is released once CI has passed on it. A `v1.2.3` tag pushed on the commit
+# before then sets its version; otherwise it is the next minor version.
 on:
-  workflow_dispatch:
-    inputs:
-      commit:
-        description: Commit on main to release (blank releases the latest main commit)
-        required: false
-        type: string
-      version:
-        description: Version such as 1.2.3, or patch, minor or major (blank bumps the patch)
-        required: false
-        type: string
+  workflow_run:
+    workflows: ['🧪 CI']
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -21,12 +17,15 @@ concurrency:
 
 jobs:
   version:
-    if: github.ref == 'refs/heads/main'
+    # A pull request from a fork can name its branch main, so require a push to this repository.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     name: 🔖 Tag & draft release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      checks: read
     outputs:
       commit: ${{ steps.target.outputs.commit }}
       version: ${{ steps.tag.outputs.version }}
@@ -36,21 +35,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Resolve the selected commit without running its code
+      - name: Resolve the commit CI passed without running its code
         id: target
         env:
-          REQUEST: ${{ inputs.commit }}
+          REQUEST: ${{ github.event.workflow_run.head_sha }}
         run: |
-          commit=$(git rev-parse --verify --end-of-options "${REQUEST:-HEAD}^{commit}")
+          commit=$(git rev-parse --verify --end-of-options "$REQUEST^{commit}")
           git merge-base --is-ancestor "$commit" HEAD
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-      - name: Require Test and build to have passed
-        uses: lewagon/wait-on-check-action@v1.9.1
-        with:
-          ref: ${{ steps.target.outputs.commit }}
-          check-name: Test and build
-          allowed-conclusions: success
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
       - uses: ./.github/actions/setup-javascript
       - id: tag
         name: Tag the commit and open a draft release
@@ -63,8 +55,7 @@ jobs:
           STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
           STUDY_RELEASE_COMMIT: ${{ steps.target.outputs.commit }}
           HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY != '' }}
-          VERSION: ${{ inputs.version }}
-        run: bun tooling/scripts/release/tag.ts "$VERSION"
+        run: bun tooling/scripts/release/tag.ts
 
   linux_x64:
     name: 🐧 Linux x64
