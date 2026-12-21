@@ -76,6 +76,10 @@
     scale 0.15s ease;
 }
 
+.ui-notice-link-short {
+  display: none;
+}
+
 .ui-notice-link > svg {
   width: 0.875rem;
   height: 0.875rem;

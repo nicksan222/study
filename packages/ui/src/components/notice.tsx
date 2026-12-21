@@ -42,8 +42,17 @@ export function Notice({
   );
 }
 
-/** The trailing action of a notice: a quiet pill with a forward arrow, as a button or `render` link. */
-export function NoticeAction({ render, children, ...props }: useRender.ComponentProps<'button'>) {
+/**
+ * The trailing action of a notice: a quiet pill with a forward arrow, as a button or `render` link.
+ * `shortLabel` names the whole notice in a word or two; a narrow host can show it alone in
+ * place of the sentence and the full label.
+ */
+export function NoticeAction({
+  render,
+  children,
+  shortLabel,
+  ...props
+}: useRender.ComponentProps<'button'> & { shortLabel?: ReactNode }) {
   return useRender({
     defaultTagName: 'button',
     props: mergeProps<'button'>(
@@ -52,7 +61,14 @@ export function NoticeAction({ render, children, ...props }: useRender.Component
         ...props,
         children: (
           <>
-            {children}
+            {shortLabel ? (
+              <>
+                <span className="ui-notice-link-label">{children}</span>
+                <span className="ui-notice-link-short">{shortLabel}</span>
+              </>
+            ) : (
+              children
+            )}
             <NextIcon aria-hidden="true" />
           </>
         )

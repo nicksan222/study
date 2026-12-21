@@ -281,6 +281,7 @@ export const english = Object.freeze({
   AiReadinessUnavailable: 'Couldn’t reach your AI provider settings. Try again in a moment.',
   AiReadinessSetup: 'Connect an AI provider to continue.',
   AiReadinessOpenSettings: 'Open Settings',
+  AiReadinessConnectShort: 'Connect AI',
   AssistantThinking: 'Thinking…',
   AssistantLoading: 'Loading your conversation…',
   AssistantEarlier: 'Earlier messages',

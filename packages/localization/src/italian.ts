@@ -287,6 +287,7 @@ export const italian = Object.freeze({
   AiReadinessUnavailable: 'Impossibile leggere le impostazioni del provider IA. Riprova tra poco.',
   AiReadinessSetup: 'Collega un provider IA per continuare.',
   AiReadinessOpenSettings: 'Apri Impostazioni',
+  AiReadinessConnectShort: 'Collega IA',
   AssistantThinking: 'Sto pensando…',
   AssistantLoading: 'Caricamento della conversazione…',
   AssistantEarlier: 'Messaggi precedenti',

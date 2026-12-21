@@ -40,9 +40,11 @@ export function AiReadinessNotice({
       icon={<SparklesIcon />}
       action={
         onOpenSettings ? (
-          <NoticeAction onClick={onOpenSettings}>{t('AiReadinessOpenSettings')}</NoticeAction>
+          <NoticeAction onClick={onOpenSettings} shortLabel={t('AiReadinessConnectShort')}>
+            {t('AiReadinessOpenSettings')}
+          </NoticeAction>
         ) : (
-          <NoticeAction render={<Link to="/settings" />}>
+          <NoticeAction render={<Link to="/settings" />} shortLabel={t('AiReadinessConnectShort')}>
             {t('AiReadinessOpenSettings')}
           </NoticeAction>
         )
