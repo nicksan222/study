@@ -18,6 +18,8 @@ type Workflow = {
       };
       uses?: string;
       with?: Record<string, unknown>;
+      permissions?: Record<string, string>;
+      environment?: { name: string };
       steps?: {
         id?: string;
         run?: string;
@@ -37,6 +39,10 @@ const workflow = Bun.YAML.parse(
   await Bun.file(new URL('.github/workflows/ci.yml', root)).text()
 ) as Workflow;
 
+const workflows = Array.from(
+  new Bun.Glob('*.{yml,yaml}').scanSync(new URL('.github/workflows/', root).pathname)
+);
+
 const lanes = [
   'hygiene',
   'types',
@@ -51,7 +57,9 @@ const lanes = [
   'native',
   'integrations',
   'remote',
-  'landing'
+  'landing',
+  'desktop_e2e',
+  'devcontainer'
 ];
 
 const prerequisites: Record<string, string[]> = {
@@ -105,7 +113,7 @@ test('the required merge gate covers every lane and gates heavy suites on static
     assert.deepEqual(job.needs, prerequisites[name]);
     assert.isUndefined(job.if);
 
-    if (!['browser', 'server_tests', 'client_unit', 'tooling_unit'].includes(name))
+    if (!['browser', 'server_tests', 'client_unit', 'tooling_unit', 'desktop_e2e'].includes(name))
       assert.isUndefined(job.strategy);
   }
 });
@@ -163,7 +171,7 @@ test.for([
 test('every CI artifact expires within a week', ({ assert: assertions }) => {
   const assert: UnitAssert = assertions;
 
-  for (const job of Object.values(workflow.jobs))
+  for (const job of Object.values(workflow.jobs).filter((job) => !deploys.includes(job)))
     for (const step of job.steps ?? [])
       if (step.uses?.startsWith('actions/upload-artifact@'))
         assert.isAtMost(Number(step.with?.['retention-days']), 7, step.with?.name as string);
@@ -178,52 +186,104 @@ test('the required merge gate runs the tested lane summary over exactly these la
   assert.equal(workflow.jobs.check!.steps!.at(-1)!.run, 'bun tooling/scripts/ci/required-lanes.ts');
 });
 
-test('release publication waits for every platform and the packaged macOS WebView', async ({
-  assert: assertions
+/** The deployment stages, in the order they run after the gate. */
+const stages = [
+  'release_version',
+  'vercel',
+  'pages_build',
+  'pages',
+  'bundle',
+  'macos_webview',
+  'publish'
+];
+
+const deploys = stages.map((name) => workflow.jobs[name]!);
+
+const pushToMain = "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}";
+
+test('one workflow holds every check and every deployment', ({ expect }) => {
+  expect(workflows).toEqual(['ci.yml']);
+  expect(Object.keys(workflow.jobs).slice(-stages.length)).toEqual(stages);
+});
+
+test('deployment starts only after every check passes on a push to main, then runs in order', ({
+  expect
 }) => {
-  const assert: UnitAssert = assertions;
+  const [first, ...rest] = stages;
 
-  const release = Bun.YAML.parse(
-    await Bun.file(new URL('.github/workflows/release.yml', root)).text()
-  ) as Workflow;
-  const platforms = ['linux_x64', 'linux_arm64', 'macos', 'windows'];
+  expect(workflow.jobs[first!]!.needs).toBe('check');
+  expect(workflow.jobs[first!]!.if).toBe(pushToMain);
 
-  assert.sameMembers(release.jobs.publish!.needs as string[], [
-    'version',
-    ...platforms,
-    'macos_webview'
+  // Each later stage needs the one before it, so the push-to-main condition carries through.
+  rest.forEach((name, index) => {
+    const needs = [workflow.jobs[name]!.needs].flat();
+
+    expect(needs).toContain(stages[index]);
+    expect(workflow.jobs[name]!.if).toBeUndefined();
+  });
+});
+
+test('release publication waits for every platform and the packaged macOS WebView', ({
+  expect
+}) => {
+  const { bundle, macos_webview: webview, publish } = workflow.jobs;
+  const platforms = (bundle!.strategy!.matrix as { include: { platform: string }[] }).include;
+
+  expect(platforms.map(({ platform }) => platform)).toEqual([
+    'linux-x86_64',
+    'linux-aarch64',
+    'macos-aarch64',
+    'windows-x86_64'
   ]);
-
-  const webview = release.jobs.macos_webview!;
-
-  assert.isTrue(webview.steps!.some((step) => step.uses?.startsWith('oven-sh/setup-bun@')));
-  const platform = await Bun.file(new URL('.github/workflows/release-platform.yml', root)).text();
-
-  assert.include(platform, "hashFiles('tooling/scripts/release/smoke-runtime.ts') != ''");
-  assert.include(platform, "hashFiles('tooling/scripts/release/smoke-runtime.ts') == ''");
-  assert.include(platform, 'bun tooling/scripts/release/smoke-runtime.ts "$RUNTIME"');
-  assert.include(platform, 'python3 tooling/scripts/release/smoke_runtime.py "$RUNTIME"');
-  assert.equal(webview.needs, 'macos');
-  assert.equal(webview['runs-on'], 'xcode-27');
-  assert.equal(
-    webview.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name,
-    'bundle-macos-aarch64'
-  );
-  assert.isTrue(
-    webview.steps!.some((step) =>
+  expect(webview!.needs).toBe('bundle');
+  expect(webview!['runs-on']).toBe('xcode-27');
+  expect(
+    webview!.steps!.find((step) => step.uses?.startsWith('actions/download-artifact@'))?.with?.name
+  ).toBe('bundle-macos-aarch64');
+  expect(
+    webview!.steps!.some((step) =>
       step.run?.includes('smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg')
     )
+  ).toBe(true);
+  expect(
+    bundle!.steps!.some(
+      (step) => step.run === 'bun tooling/scripts/release/smoke-runtime.ts "$RUNTIME"'
+    )
+  ).toBe(true);
+  expect(publish!.needs).toEqual(['release_version', 'macos_webview']);
+  expect(publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
+  expect(publish!.steps!.at(-1)!.run).toContain('publish.ts');
+});
+
+test('Vercel and GitHub Pages deploy the commit that passed, and only from the pipeline', async ({
+  expect
+}) => {
+  const vercel = (await Bun.file(new URL('vercel.json', root)).json()) as {
+    git?: { deploymentEnabled?: Record<string, boolean> };
+  };
+  const { vercel: production, pages } = workflow.jobs;
+
+  expect(production!.environment!.name).toBe('production');
+  expect(production!.steps!.some((step) => step.run?.includes('deploy --prebuilt --prod'))).toBe(
+    true
   );
+  expect(pages!.environment!.name).toBe('github-pages');
+  expect(pages!.permissions).toEqual({ pages: 'write', 'id-token': 'write' });
 
-  for (const name of platforms) {
-    const job = release.jobs[name]!;
+  // Every deployment builds the checked-out commit of this run, never another ref.
+  for (const job of deploys)
+    for (const step of job.steps ?? [])
+      if (step.uses?.startsWith('actions/checkout@')) expect(step.with?.ref).toBeUndefined();
 
-    assert.equal(job.needs, 'version');
-    assert.equal(job.uses, './.github/workflows/release-platform.yml');
-    assert.isUndefined(job.if);
+  expect(vercel.git?.deploymentEnabled?.main).toBe(false);
+});
 
-    assert.isUndefined(job.strategy);
-  }
+test('only the jobs that need it can write to the repository', ({ expect }) => {
+  const writers = Object.entries(workflow.jobs)
+    .filter(([, job]) => Object.values(job.permissions ?? {}).includes('write'))
+    .map(([name]) => name);
+
+  expect(writers).toEqual(['dependabot', 'release_version', 'pages', 'publish']);
 });
 
 test('releasing an older commit still increments from the latest repository tag', async ({
@@ -235,94 +295,21 @@ test('releasing an older commit still increments from the latest repository tag'
   assert.isTrue(config.git.getLatestTagFromAllRefs);
 });
 
-test('Dependabot runs base tooling against the pull request checkout', async ({
-  assert: assertions
-}) => {
+test('Dependabot runs base tooling against the pull request checkout', ({ assert: assertions }) => {
   const assert: UnitAssert = assertions;
-  const merge = Bun.YAML.parse(
-    await Bun.file(new URL('.github/workflows/dependabot-auto-merge.yml', root)).text()
-  ) as Workflow;
-  const steps = merge.jobs['auto-merge']!.steps!;
+  const job = workflow.jobs.dependabot!;
+  const steps = job.steps!;
   const checkout = (ref: string) =>
     steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.ref === ref);
   const base = checkout('${{ github.event.pull_request.base.sha }}')!;
   const head = checkout('${{ github.event.pull_request.head.sha }}')!;
   const sync = steps.find((step) => step.run?.includes('dependabot-merge.ts'))!;
 
+  assert.include(job.if, "github.event.pull_request.user.login == 'dependabot[bot]'");
+  assert.include(job.if, 'github.event.pull_request.head.repo.full_name == github.repository');
   assert.isString(base.with!.path);
   assert.equal(head.with!.path, 'pr');
   assert.notEqual(base.with!.path, head.with!.path);
   assert.equal(sync['working-directory'], base.with!.path);
   assert.equal(sync.run, 'bun tooling/scripts/ci/dependabot-merge.ts');
-});
-
-type Deployment = Workflow & {
-  on: { workflow_run?: Record<string, unknown>; workflow_call?: Record<string, unknown> };
-};
-
-async function deployment(name: string): Promise<Deployment> {
-  return Bun.YAML.parse(
-    await Bun.file(new URL(`.github/workflows/${name}`, root)).text()
-  ) as Deployment;
-}
-
-const { name: ciName } = Bun.YAML.parse(
-  await Bun.file(new URL('.github/workflows/ci.yml', root)).text()
-) as { name: string };
-
-// The `branches` filter alone also matches a fork's pull request from a branch named main.
-const passedPushToMain = [
-  "github.event.workflow_run.conclusion == 'success'",
-  "github.event.workflow_run.event == 'push'",
-  'github.event.workflow_run.head_repository.full_name == github.repository'
-].join(' && ');
-
-test('the one deployment pipeline runs only after CI passes on a push to main', async ({
-  expect
-}) => {
-  const { on, jobs } = await deployment('release.yml');
-  const [first] = Object.values(jobs);
-  const landing = await deployment('landing.yml');
-
-  expect(on).toEqual({
-    workflow_run: { workflows: [ciName], types: ['completed'], branches: ['main'] }
-  });
-  expect(first!.if).toBe(passedPushToMain);
-  // The website workflow has no trigger of its own, so nothing deploys outside the pipeline.
-  expect(Object.keys(landing.on)).toEqual(['workflow_call']);
-});
-
-test('Vercel and GitHub Pages deploy the commit CI passed, and only from the pipeline', async ({
-  expect
-}) => {
-  const { jobs } = await deployment('release.yml');
-  const landing = await deployment('landing.yml');
-  const vercel = (await Bun.file(new URL('vercel.json', root)).json()) as {
-    git?: { deploymentEnabled?: Record<string, boolean> };
-  };
-  const commit = '${{ needs.version.outputs.commit }}';
-  const steps = jobs.vercel!.steps!;
-
-  expect(jobs.vercel!.needs).toBe('version');
-  expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))!.with!.ref).toBe(commit);
-  expect(steps.some((step) => step.run?.includes('deploy --prebuilt --prod'))).toBe(true);
-  expect(jobs.pages!.needs).toBe('version');
-  expect(jobs.pages!.uses).toBe('./.github/workflows/landing.yml');
-  expect(jobs.pages!.with!.commit).toBe(commit);
-  expect(landing.jobs.build!.steps![0]!.with!.ref).toBe('${{ inputs.commit }}');
-  expect(landing.jobs.deploy!.needs).toBe('build');
-  expect(vercel.git?.deploymentEnabled?.main).toBe(false);
-});
-
-test('release checks ancestry before executing any of the commit code', async ({ expect }) => {
-  const { jobs } = await deployment('release.yml');
-  const [checkout, resolve, setup] = jobs.version!.steps!;
-
-  expect(workflow.jobs).not.toHaveProperty('release');
-  expect(checkout!.with!.ref).toBeUndefined();
-  expect(resolve!.env!.REQUEST).toBe('${{ github.event.workflow_run.head_sha }}');
-  expect(resolve!.run).toContain('git merge-base --is-ancestor "$commit" HEAD');
-  expect(setup!.uses).toBe('./.github/actions/setup-javascript');
-  expect(jobs.publish!.steps!.at(-2)!.run).toContain('release.sh assemble');
-  expect(jobs.publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });

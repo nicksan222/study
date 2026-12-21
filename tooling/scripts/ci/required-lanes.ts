@@ -21,7 +21,9 @@ export const lanes: Readonly<Record<string, string>> = {
   native: '🦀 Desktop & runtime',
   integrations: '🔌 Provider integrations',
   remote: '🌐 Remote services',
-  landing: '🌍 Landing page'
+  landing: '🌍 Landing page',
+  desktop_e2e: '🖥️ Desktop E2E',
+  devcontainer: '🐳 Devcontainer'
 };
 
 const icons: Readonly<Record<string, string>> = {

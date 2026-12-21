@@ -29,7 +29,7 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   type/tests/build, generated database drift, tooling tests, server checks, and the
   landing Bun check. CI runs equivalent gates; `Test and build` is the required aggregate.
 - Run `bun run web:e2e` in the devcontainer for the Playwright browser journeys. They use
-  the built client with isolated SQLite and oRPC. Use the Desktop E2E workflow for
+  the built client with isolated SQLite and oRPC. Use the CI Desktop E2E job for
   native WebView coverage.
 - Use local web in the browser for roughly 99% of app work. Check localhost:5173 first;
   only start `bun dev` if Study is not already working locally. Reuse running servers.
@@ -39,7 +39,8 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
   without coordination.
 - Keep the committed website captures. The Playwright visual-reference workflow in
   `.github/CONTRIBUTING.md` covers browser journey screenshots.
-- The Release and Landing workflows run after CI passes on a push to main. Release tags
+- `.github/workflows/ci.yml` is the only workflow: checks first, then, on a push to main,
+  the deployment jobs in sequence (tag, Vercel, Pages, desktop bundles, publish). Release tags
   the commit (its own `v*` tag, else release-it's next minor) and creates a draft. It uses Tauri bundling and tauri-action on native Linux/macOS/Windows runners.
   `apps/desktop/src-tauri/tauri.conf.json` owns packaging; `createUpdaterArtifacts` produces
   signed updater assets. Platform jobs retain isolated artifacts; `tooling/scripts/release` verifies

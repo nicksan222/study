@@ -4,7 +4,7 @@ import type { UnitAssert } from '@study/tooling/testing/unit';
 import { devcontainerCli, execArgs, toolchain } from './devcontainer-toolchain';
 
 const workflow = Bun.YAML.parse(
-  await Bun.file(new URL('../../../.github/workflows/devcontainer.yml', import.meta.url)).text()
+  await Bun.file(new URL('../../../.github/workflows/ci.yml', import.meta.url)).text()
 ) as { jobs: Record<string, { steps: { run?: string }[] }> };
 
 test('toolchain checks run inside the devcontainer the workflow started', ({

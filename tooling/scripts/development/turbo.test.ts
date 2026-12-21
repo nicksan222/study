@@ -26,7 +26,10 @@ const taskIds = (plan: Plan) => plan.tasks.map((task) => task.taskId);
 const planned = (plan: Plan, id: string) => plan.tasks.find((task) => task.taskId === id);
 
 type Workflow = {
-  jobs: Record<string, { steps?: { run?: string; with?: { runCmd?: string } }[] }>;
+  jobs: Record<
+    string,
+    { needs?: string[]; steps?: { run?: string; with?: { runCmd?: string } }[] }
+  >;
 };
 
 async function fixture({
@@ -167,6 +170,9 @@ function ciTurboScript(command: string | undefined) {
   // The required server lane's explicit model fixture steps are checked in ci.test.ts.
   if (script === 'voice:fixtures' || script === 'voice:test') return undefined;
 
+  // Desktop E2E packages the native app in its workspace; the local check does not bundle it.
+  if (script === '--cwd') return undefined;
+
   // The hosted-service suite needs repository secrets, so it stays out of the local check.
   if (script === 'remote:e2e') return undefined;
 
@@ -193,8 +199,9 @@ test('CI gate groups cover the full check, including the packaged runtime', asyn
   ) as Workflow;
   const groups: Plan[] = [];
 
-  for (const job of Object.values(workflow.jobs)) {
-    for (const step of job.steps ?? []) {
+  // The deployments after the gate build release outputs; they are not check lanes.
+  for (const name of workflow.jobs.check!.needs!) {
+    for (const step of workflow.jobs[name]!.steps ?? []) {
       const script = ciTurboScript(step.run ?? step.with?.runCmd);
 
       if (!script) continue;

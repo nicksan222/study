@@ -45,7 +45,7 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 The devcontainer (`.devcontainer/`) installs every tool. Its Dockerfile-specific ignore
 file admits only tool setup inputs; dependencies and build outputs stay outside the image
-build context. The Devcontainer workflow verifies the allowlist against Docker’s real
+build context. The CI devcontainer job verifies the allowlist against Docker’s real
 ignore matcher with `bash tooling/scripts/devcontainer/test-build-context.sh`. Open the folder in VS Code and
 reopen it in the container, or use the devcontainer CLI:
 
@@ -88,8 +88,8 @@ its image build and workspace setup.
 The first build takes a while. Use `cargo clean` when you explicitly want to remove native build artifacts;
 development commands do not prune the Cargo cache automatically. Direct Cargo commands,
 editors and package scripts all default to `target/devcontainer`, including `cargo clean`. Desktop IPC tests use `swaymsg` from the `sway` package.
-The Devcontainer workflow can also be run manually in GitHub Actions to build and start the
-image independently of its path filters.
+The CI devcontainer job builds and starts the image on every pull request and push to
+`main`, then checks the toolchain inside it.
 
 ### Everyday commands
 
@@ -231,14 +231,18 @@ the image.
 
 ## Deployment and releases
 
-GitHub Actions decides what ships, in one pipeline. Every push to `main` runs CI, and when
-that run passes, the **🚀 Deploy & release** workflow takes the same commit and:
+GitHub Actions decides what ships, in one workflow: `.github/workflows/ci.yml` is the only
+workflow file. Pull requests run its checks. On a push to `main`, once every check and
+**Test and build** pass, the same run continues with its deployment jobs, one after another:
 
-- deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
-- publishes the same site to GitHub Pages through the **Landing** workflow, which it calls;
-- tags the commit, builds the desktop app on every platform and publishes the release.
+1. tags the commit and opens a draft release;
+2. deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
+3. builds the same site and publishes it to GitHub Pages;
+4. builds the desktop app on every platform and inspects the macOS WebView build;
+5. publishes the release.
 
-A red `main` deploys and releases nothing. Vercel builds pull-request previews only;
+A failed step stops everything after it, and a red `main` deploys and releases nothing.
+Runs on `main` queue rather than cancel each other. Vercel builds pull-request previews only;
 `vercel.json` turns off its own deployments of `main`. The Vercel job needs a
 `VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
 
@@ -404,7 +408,7 @@ The server suite runs a Bun-hosted server against a disposable database, kills i
 
 ### Browser journeys and visual references
 
-The Desktop E2E workflow builds Study with the opt-in `desktop-e2e` Cargo feature
+The CI Desktop E2E job builds Study with the opt-in `desktop-e2e` Cargo feature
 and runs the client's Home navigation journey in the native WebView on each desktop
 release platform. Both runners use the same navigation assertions. Screenshot comparisons
 run in Chromium. To run the native journey against a test build on a desktop session,
@@ -565,8 +569,8 @@ per-lane test reports even on failure. Browser CI keeps Playwright traces only f
 tests and uploads its diagnostics only when a shard fails. Every CI artifact expires within
 a week, since stored artifacts are billed Actions storage.
 
-Release builds use four explicit parallel jobs for Linux x64, Linux ARM64, macOS ARM64
-and Windows x64. They call the same reusable platform workflow without a matrix. The
+Release builds run one desktop bundle job per platform, in parallel, for Linux x64, Linux
+ARM64, macOS ARM64 and Windows x64. The
 single publisher waits for every platform, verifies the complete signed artifact set,
 and only then publishes the release.
 
