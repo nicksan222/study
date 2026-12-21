@@ -289,9 +289,10 @@ export const italian = Object.freeze({
   AssistantEmptyDescription:
     'Fai una domanda o condividi ciò su cui stai lavorando. La conversazione viene salvata su questo dispositivo.',
   AiReadinessChecking: 'Verifica del provider IA…',
-  AiReadinessUnavailable:
-    'Impossibile verificare il provider IA. Riprova quando le impostazioni sono disponibili.',
-  AiReadinessSetup: 'Configura un provider IA nelle Impostazioni per continuare.',
+  AiReadinessUnavailable: 'Impossibile leggere le impostazioni del provider IA. Riprova tra poco.',
+  AiReadinessSetup: 'Collega un provider IA per continuare.',
+  AiReadinessOpenSettings: 'Apri Impostazioni',
+  AiReadinessConnectShort: 'Collega IA',
   AssistantThinking: 'Sto pensando…',
   AssistantLoading: 'Caricamento della conversazione…',
   AssistantEarlier: 'Messaggi precedenti',

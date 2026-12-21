@@ -20,6 +20,7 @@
 @import './components/error-state.css';
 @import './components/run-steps.css';
 @import './components/state-message.css';
+@import './components/notice.css';
 @import './components/generation-preview.css';
 @import './components/search-field.css';
 @import './components/sidebar.css';

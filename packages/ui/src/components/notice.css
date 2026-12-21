@@ -1,0 +1,121 @@
+.ui-notice {
+  --notice-tone: var(--muted-foreground);
+
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  animation: ui-notice-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ui-notice[data-tone='warning'] {
+  --notice-tone: var(--warning-foreground);
+}
+
+.ui-notice[data-appearance='plain'] {
+  flex-wrap: nowrap;
+}
+
+.ui-notice[data-appearance='callout'] {
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in oklab, var(--foreground) 3%, var(--card));
+}
+
+.ui-notice[data-appearance='callout'][data-tone='warning'] {
+  border-color: color-mix(in oklab, var(--warning) 28%, var(--border));
+  background: color-mix(in oklab, var(--warning-surface) 55%, var(--card));
+}
+
+.ui-notice-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--notice-tone);
+}
+
+.ui-notice-icon > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.ui-notice-text {
+  min-width: 0;
+  flex: 1 1 12rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.ui-notice-action {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.ui-notice-link {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  height: 1.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem 0 0.625rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    scale 0.15s ease;
+}
+
+.ui-notice-link-short {
+  display: none;
+}
+
+.ui-notice-link > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+  transition: translate 0.15s ease;
+}
+
+.ui-notice-link:hover {
+  background: color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.ui-notice-link:hover > svg {
+  translate: 2px 0;
+}
+
+.ui-notice-link:active {
+  scale: 0.97;
+}
+
+.ui-notice-link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@keyframes ui-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-notice,
+  .ui-notice-link,
+  .ui-notice-link > svg {
+    animation: none;
+    transition: none;
+  }
+}
