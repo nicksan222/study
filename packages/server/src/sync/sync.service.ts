@@ -227,7 +227,7 @@ export class SyncService
 
       try {
         const result = await this.engine.sync(
-          strategy.remote(session.fetch),
+          strategy.remote(session.fetch, session.unsigned),
           { last: state.lastManifest, local: state.lastLocal, pending: state.pendingPush },
           { resolve, intend: (manifest) => save({ ...saved, pendingPush: manifest }) }
         );

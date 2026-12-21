@@ -10,3 +10,13 @@ export abstract class RemoteStore {
   abstract put(name: string, bytes: Uint8Array, ifVersion?: string | 'absent'): Promise<string>;
   abstract list(prefix: string): Promise<readonly string[]>;
 }
+
+/**
+ * A `list` prefix split into the folder whose entries it lists, `''` for the root or a path
+ * ending in `/`, and the start every listed name in that folder shares.
+ */
+export function listedFolder(prefix: string): { folder: string; start: string } {
+  const slash = prefix.lastIndexOf('/');
+
+  return { folder: prefix.slice(0, slash + 1), start: prefix.slice(slash + 1) };
+}

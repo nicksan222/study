@@ -45,5 +45,6 @@ export abstract class SyncProvider {
   abstract readonly oauth: SyncOAuth;
   /** A label for the connected account, such as its email address. */
   abstract account(request: Fetch): Promise<string>;
-  abstract remote(request: Fetch): RemoteStore;
+  /** The account's store; `unsigned` reaches addresses the provider hands out without the token. */
+  abstract remote(request: Fetch, unsigned: Fetch): RemoteStore;
 }

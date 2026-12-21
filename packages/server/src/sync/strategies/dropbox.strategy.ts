@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { Fetch } from '#core/http';
 
 import { providerFailed, syncConflict } from '../errors.ts';
-import { RemoteStore } from '../support/remote-store.ts';
+import { decoded, failure } from '../support/provider-response.ts';
+import { listedFolder, RemoteStore } from '../support/remote-store.ts';
 import type { RemoteObject } from '../sync.types.ts';
 import { SyncProvider, SyncProviderStrategy } from './sync-provider.strategy.ts';
 import type { SyncOAuth } from './sync-provider.strategy.ts';
@@ -47,20 +48,6 @@ async function conflictSummary(response: Response): Promise<string> {
   } catch {
     return '';
   }
-}
-
-async function failure(response: Response): Promise<never> {
-  if (!response.bodyUsed) await response.body?.cancel();
-
-  throw providerFailed(response.status, response.headers.get('Retry-After'));
-}
-
-async function decoded<S extends z.ZodType>(response: Response, schema: S): Promise<z.output<S>> {
-  const parsed = schema.safeParse(await response.json());
-
-  if (!parsed.success) throw providerFailed(response.status);
-
-  return parsed.data;
 }
 
 /** The app folder as a flat store: object `name` is the file `/<name>`, its version the `rev`. */
@@ -119,9 +106,7 @@ class DropboxStore extends RemoteStore {
   }
 
   async list(prefix: string): Promise<readonly string[]> {
-    const slash = prefix.lastIndexOf('/');
-    const folder = prefix.slice(0, slash + 1);
-    const start = prefix.slice(slash + 1);
+    const { folder, start } = listedFolder(prefix);
     const names: string[] = [];
     // The app folder's root is "", any folder under it `/<path>`; a folder never written is empty.
     let response = await this.call('files/list_folder', {

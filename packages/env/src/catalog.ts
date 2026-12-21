@@ -46,6 +46,8 @@ export const variables = {
     '`true` inside the integration container, the only place provider integrations run.',
   STUDY_MODEL_UPDATE_NOTICES: 'Server: `0` turns off notices about newer models.',
   STUDY_OBSERVE: 'Server: `1` exports telemetry to the configured observability endpoint.',
+  STUDY_ONEDRIVE_CLIENT_ID:
+    'Server: application (client) id of the Microsoft Entra app library sync signs in to OneDrive with; a public client whose mobile and desktop platform registers `http://127.0.0.1:47392/auth/callback` as a redirect URI.',
   STUDY_PROBE_URL: 'Release smoke test: URL the packaged runtime probe requests.',
   STUDY_RELEASE_COMMIT: 'Release: commit the release tag must point at.',
   STUDY_RELEASE_DRAFT: 'Release: id of the draft GitHub release to publish.',

@@ -4,6 +4,7 @@ import { DiscoveryModule } from '@nestjs/core';
 import { ChatGptModule } from '#core/ai';
 
 import { DropboxSyncProvider } from './strategies/dropbox.strategy.ts';
+import { OneDriveSyncProvider } from './strategies/onedrive.strategy.ts';
 import { SyncEngine } from './sync-engine.service.ts';
 import { SyncController } from './sync.controller.ts';
 import { SyncService } from './sync.service.ts';
@@ -15,7 +16,7 @@ import { SyncService } from './sync.service.ts';
 @Module({
   imports: [DiscoveryModule, ChatGptModule],
   controllers: [SyncController],
-  providers: [SyncEngine, SyncService, DropboxSyncProvider],
+  providers: [SyncEngine, SyncService, DropboxSyncProvider, OneDriveSyncProvider],
   exports: [SyncService]
 })
 export class SyncModule {}
