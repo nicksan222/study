@@ -25,7 +25,7 @@ import {
 } from '#client/features/note-workspace/index.ts';
 import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
-import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
+import { appUrl, deferContextMenu, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
@@ -53,6 +53,7 @@ export function SidebarNoteActions({
     search: projectSearch(project)
   } as const;
   const note = useQuery({ ...orpc.notes.get.queryOptions({ input: { id } }), enabled: open });
+  const link = appUrl(router.buildLocation(location).href);
 
   return (
     <>
@@ -77,8 +78,12 @@ export function SidebarNoteActions({
           </ContextMenuItem>
           <CopySubmenu
             choices={[
-              { label: 'CopyLink', value: appUrl(router.buildLocation(location).href) },
-              { label: 'CopyTitle', value: note.data?.title }
+              { label: 'CopyLink', value: link },
+              { label: 'CopyTitle', value: note.data?.title },
+              {
+                label: 'CopyMarkdownLink',
+                value: note.data?.title && markdownLink(note.data.title, link)
+              }
             ]}
           />
           <NoteSubjectsSubmenu id={id} projectIds={note.data?.projectIds} />

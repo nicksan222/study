@@ -79,7 +79,9 @@ test('a chat row menu offers opening and copying, renames and deletes the chat',
 
   fireEvent.contextMenu(row);
   expect(await screen.findByRole('menuitem', { name: en.AssistantOpenChat })).toBeInTheDocument();
-  expect(screen.getByRole('menuitem', { name: en.CopyTitle })).toBeEnabled();
+  fireEvent.click(screen.getByRole('menuitem', { name: en.Copy }));
+  expect(await screen.findByRole('menuitem', { name: en.CopyTitle })).toBeEnabled();
+  expect(screen.getByRole('menuitem', { name: en.ContextMenuCopyPreview })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('menuitem', { name: en.AssistantDeleteChat }));
   expect(await screen.findByText(`delete ${chat.id}`)).toBeInTheDocument();
 

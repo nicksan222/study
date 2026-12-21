@@ -82,3 +82,17 @@ export function deferContextMenu(
 export async function copyText(value: string): Promise<void> {
   await navigator.clipboard.writeText(value);
 }
+
+/** A Markdown link to an in-app URL, with the label's brackets escaped so it stays one link. */
+export function markdownLink(label: string, url: string): string {
+  return `[${label.replace(/[[\]\\]/g, '\\$&')}](${url.replaceAll('(', '%28').replaceAll(')', '%29')})`;
+}
+
+/** Quotes text as a Markdown block quote, keeping blank lines inside the quote. */
+export function markdownQuote(text: string): string {
+  return text
+    .trim()
+    .split('\n')
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n');
+}

@@ -13,7 +13,7 @@ import {
 import { Link, useRouter, useSearch } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
-import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
+import { appUrl, deferContextMenu, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useCopyAction } from '../document-presentation';
@@ -71,6 +71,9 @@ export function MaterialReaderContextMenu({
               {t('CopyLink')}
             </ContextMenuItem>
             <ContextMenuItem onClick={() => copy(title)}>{t('CopyTitle')}</ContextMenuItem>
+            <ContextMenuItem onClick={() => copy(markdownLink(title, link()))}>
+              {t('CopyMarkdownLink')}
+            </ContextMenuItem>
           </ContextMenuSubmenuPopup>
         </ContextMenuSubmenu>
         <ContextMenuSubmenu>
