@@ -17,7 +17,7 @@ import { useRef } from 'react';
 import type { ReactElement } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
-import { appUrl, deferContextMenu } from '#client/lib/context-menu.ts';
+import { appUrl, deferContextMenu, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { sourceLocation } from '#client/lib/navigation/source-location.ts';
 
@@ -133,6 +133,13 @@ function SourceMenuPopup({
           </ContextMenuItem>
           <ContextMenuItem onClick={() => copy(source.name)}>
             {t('ContextMenuCopyName')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            onClick={() =>
+              copy(markdownLink(source.name, appUrl(router.buildLocation(location).href)))
+            }
+          >
+            {t('CopyMarkdownLink')}
           </ContextMenuItem>
         </ContextMenuSubmenuPopup>
       </ContextMenuSubmenu>

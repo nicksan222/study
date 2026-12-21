@@ -12,9 +12,12 @@ import { OwnershipService } from './ownership.service.ts';
 import { RestoreActivation } from './restore-activation.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { DatabaseStrategy } from './strategies/database.strategy.ts';
-import type { Library, Transaction } from './strategies/database.strategy.ts';
+import type { Library, LibraryDatabase, Transaction } from './strategies/database.strategy.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';
+
+/** The revision generation of a copy that left its device; see `forgetRevisions`. */
+const COPIED_GENERATION = '00000000-0000-0000-0000-000000000000';
 
 /**
  * The one library connection, served by the host's strategy. Work gets the plain Drizzle
@@ -90,6 +93,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     return this.exclusive((library) => library.copy(path, maximumBytes));
   }
 
+  /**
+   * Runs `work` on the connection between operations and outside any transaction, for work that
+   * manages the connection itself, such as a checkpoint followed by a pinned read of the file.
+   */
+  attached<T>(work: (orm: LibraryDatabase) => Promise<T>): Promise<T> {
+    return this.exclusive(({ orm }) => work(orm));
+  }
+
   async transaction<T>(changes: readonly DependencyScope[], work: Work<T>): Promise<T> {
     const { result, changed } = await this.live(async (db) => {
       const before = await this.revisionRepository.read(db);
@@ -132,6 +143,15 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   revisions(): Promise<RevisionSnapshot> {
     return this.live((tx) => this.revisionRepository.read(tx));
+  }
+
+  /**
+   * Clears the live-query counters in a copy of the library that leaves the device. They only
+   * describe what this device's clients have seen, and the device that opens the copy rotates
+   * them anyway, so equal content stays equal across devices.
+   */
+  forgetRevisions(tx: Transaction): Promise<void> {
+    return this.revisionRepository.rotate(tx, COPIED_GENERATION);
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */

@@ -1,14 +1,14 @@
-import { LinkIcon, OpenIcon } from '@study/icons';
+import { CopyIcon, LinkIcon, CodeIcon, OpenIcon } from '@study/icons';
 import { ContextMenu, ContextMenuTrigger, ContextMenuPopup, ContextMenuItem } from '@study/ui';
 import { Link, useRouter } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
 
-import { appUrl, copyText } from '#client/lib/context-menu.ts';
+import { appUrl, copyText, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 type Destination = '/notes' | '/uploads' | '/practice' | '/assistant' | '/projects';
 
-/** Opens a sidebar destination or copies its link, keeping the subject scope of the link. */
+/** Opens a sidebar destination or copies its name or link, keeping the subject scope of the link. */
 export function NavigationLinkMenu({
   to,
   search,
@@ -24,6 +24,7 @@ export function NavigationLinkMenu({
 }) {
   const { t } = useI18n();
   const router = useRouter();
+  const url = () => appUrl(router.buildLocation({ to, search }).href);
 
   return (
     <ContextMenu>
@@ -33,11 +34,17 @@ export function NavigationLinkMenu({
           <OpenIcon aria-hidden="true" />
           {t('ContextMenuOpen')}
         </ContextMenuItem>
-        <ContextMenuItem
-          onClick={() => void copyText(appUrl(router.buildLocation({ to, search }).href))}
-        >
+        <ContextMenuItem onClick={() => void copyText(url())}>
           <LinkIcon aria-hidden="true" />
           {t('CopyLink')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void copyText(markdownLink(label, url()))}>
+          <CodeIcon aria-hidden="true" />
+          {t('CopyMarkdownLink')}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => void copyText(label)}>
+          <CopyIcon aria-hidden="true" />
+          {t('ContextMenuCopyName')}
         </ContextMenuItem>
       </ContextMenuPopup>
     </ContextMenu>

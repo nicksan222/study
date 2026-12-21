@@ -1,4 +1,4 @@
-import type { Type } from '@nestjs/common';
+import type { ModuleMetadata, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModuleBuilder } from '@nestjs/testing';
 import { createStudyClient } from '@study/server/api';
@@ -45,6 +45,8 @@ export interface TestAppOptions extends Partial<Omit<StudyOptions, 'databasePath
   readonly fetch?: Fetch;
   /** The ChatGPT account model work runs on; omitted, the application stays signed out. */
   readonly account?: ChatGptAccount;
+  /** Extra modules compiled with the application, such as test-only providers it discovers. */
+  readonly imports?: ModuleMetadata['imports'];
 }
 
 export interface TestApp extends AsyncDisposable {
@@ -93,14 +95,25 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 type ResolvedOptions = TestAppOptions & { readonly databasePath: string };
 
 async function listenTestApp(options: ResolvedOptions) {
-  const { clock, port, configure, speechModelId, fetch, account, ...settings } = options;
+  const {
+    clock,
+    port,
+    configure,
+    speechModelId,
+    fetch,
+    account,
+    imports = [],
+    ...settings
+  } = options;
   // Loaded on first use: scripts that only take `OwnershipService` never evaluate feature decorators.
   const [{ AppModule }, { BunModule }, { applicationOptions, listen }] = await Promise.all([
     import('../../src/app.module.ts'),
     import('../../src/bun.module.ts'),
     import('../../src/bootstrap.ts')
   ]);
-  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(settings, BunModule)] });
+  let builder = Test.createTestingModule({
+    imports: [AppModule.forRoot(settings, BunModule), ...imports]
+  });
 
   if (clock) builder = builder.overrideProvider(Clock).useValue(clock);
 

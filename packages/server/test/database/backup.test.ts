@@ -53,7 +53,7 @@ test('online backup during a concurrent transaction yields one coherent committe
       );
 
     const target = `${location.dir}/snapshot.sqlite`;
-    const copying = db.snapshot(target, 8 * 1024 * 1024);
+    const copying = db.snapshot(target);
 
     writer.exec('BEGIN IMMEDIATE; UPDATE backup_pair SET revision=2; COMMIT;');
     await copying;
@@ -110,17 +110,4 @@ test('supported snapshots reject extra executable schema before writable acquisi
   assert.strictEqual(db.schemaIdentity().length, 64);
 });
 
-test('snapshot allocation bounds reject before creating a destination file', async ({
-  databases,
-  assert: assertions
-}) => {
-  const assert: DatabaseAssert = assertions;
-
-  const location = await databases();
-  const db = await location.open();
-  const target = `${location.dir}/bounded.sqlite`;
-
-  assert.throws(() => db.snapshot(target, 1), RangeError);
-  assert.strictEqual(await Bun.file(target).exists(), false);
-});
 import { spawnScopedProcess } from '../testing/support/process.ts';

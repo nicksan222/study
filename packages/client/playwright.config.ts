@@ -22,6 +22,7 @@ export default defineConfig({
   preserveOutput: optionalEnvironment('E2E_REVIEW') ? 'always' : 'failures-only',
   reporter: [
     ['list'],
+    ['./test/e2e/harness/shard.ts'],
     ['html', { outputFolder: `${appUnderTest}/test-results/report`, open: 'never' }]
   ],
   use: {

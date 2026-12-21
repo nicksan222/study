@@ -2,7 +2,7 @@ import { HistoryIcon, PageIcon } from '@study/icons';
 import { ContextMenuItem } from '@study/ui';
 import { Link, useRouter } from '@tanstack/react-router';
 
-import { appUrl } from '#client/lib/context-menu.ts';
+import { appUrl, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { CopySubmenu } from '../note-workspace/copy-submenu';
@@ -25,6 +25,7 @@ export function PracticeMaterialMenuItems({
   const router = useRouter();
   const params = { materialId };
   const destination = kind === 'flashcards' ? '/flashcards/$materialId' : '/practice/$materialId';
+  const link = appUrl(router.buildLocation({ to: destination, params, search }).href);
 
   return (
     <>
@@ -42,11 +43,9 @@ export function PracticeMaterialMenuItems({
       )}
       <CopySubmenu
         choices={[
-          {
-            label: 'CopyLink',
-            value: appUrl(router.buildLocation({ to: destination, params, search }).href)
-          },
-          { label: 'CopyTitle', value: title }
+          { label: 'CopyLink', value: link },
+          { label: 'CopyTitle', value: title },
+          { label: 'CopyMarkdownLink', value: markdownLink(title, link) }
         ]}
       />
     </>

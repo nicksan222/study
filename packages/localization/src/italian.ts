@@ -122,6 +122,50 @@ export const italian = Object.freeze({
   ServerConnectionRetry: 'Riprova',
   IntegrationResume: 'Riprendi importazione',
 
+  SyncTitle: 'Sincronizzazione',
+  SyncIntro:
+    'Conserva una copia della libreria in un account cloud che colleghi. Study la tiene in una propria cartella dell’app e sincronizza solo quando lo chiedi.',
+  SyncNotConfigured: 'Non disponibile in questa versione di Study.',
+  SyncNotConnected: 'Non collegato',
+  SyncConnect: 'Collega',
+  SyncDisconnect: 'Scollega',
+  SyncNow: 'Sincronizza ora',
+  SyncSyncing: 'Sincronizzazione…',
+  SyncWaiting: 'In attesa che tu consenta l’accesso.',
+  SyncOpenConsent: 'Apri la pagina di accesso',
+  SyncNeverSynced: 'Non ancora sincronizzata',
+  SyncLastSynced: 'Ultima sincronizzazione: {time}',
+  SyncPushed: 'Libreria caricata.',
+  SyncPulled:
+    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT.',
+  SyncNothing: 'Già aggiornata.',
+  SyncConflict:
+    'Questa libreria e la copia nel cloud sono cambiate entrambe dall’ultima corrispondenza. Non è stato trasferito nulla.',
+  SyncRestartRequired: 'Una libreria scaricata è pronta. Riavvia Study per usarla.',
+  SyncNoProviders: 'Nessun servizio di sincronizzazione disponibile.',
+  SyncLoadFailed: 'Impossibile caricare lo stato della sincronizzazione.',
+  SyncFailed: 'La sincronizzazione non è stata completata.',
+  SyncConnectUnsupported:
+    'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi collega di nuovo.',
+  SyncConnectPortBusy:
+    'Un altro programma sta usando la porta con cui Study esegue l’accesso. Chiudilo, poi collega di nuovo.',
+  SyncBrowserUnavailable:
+    'La sincronizzazione non è disponibile nel browser. Usa l’app desktop per sincronizzare la libreria.',
+  SyncReconnectRequired:
+    'L’account non consente più l’accesso. Collegalo di nuovo per continuare a sincronizzare.',
+  SyncReconnect: 'Ricollega',
+  SyncRecoveryPending:
+    'La copia di recupero di una libreria sostituita in precedenza è ancora conservata. Eliminala in Dati e backup, poi sincronizza di nuovo.',
+  SyncUseCloud: 'Usa la copia nel cloud',
+  SyncUseCloudTitle: 'Sostituire questa libreria con la copia nel cloud?',
+  SyncUseCloudWarning:
+    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
+  SyncKeepLocal: 'Mantieni questa libreria',
+  SyncKeepLocalTitle: 'Sostituire la copia nel cloud con questa libreria?',
+  SyncKeepLocalWarning:
+    'Le modifiche che altri dispositivi hanno sincronizzato nella copia nel cloud dall’ultima sincronizzazione di questo dispositivo vengono sostituite. Gli altri dispositivi riceveranno questa libreria alla prossima sincronizzazione.',
+  SyncReplaceConfirmationWord: 'sostituisci',
+
   IntegrationsTitle: 'Integrazioni',
   IntegrationIntro:
     'Importa un vault Obsidian in Study. Ogni nota diventa una pagina modificabile in una nota. Le importazioni sono unidirezionali e non modificano il vault.',
@@ -1501,7 +1545,7 @@ export const italian = Object.freeze({
   OnboardingSubjectLater:
     'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
   OnboardingUsername: 'Nome utente',
-  OnboardingUsernameHint: 'Se attivi la sincronizzazione, darà il nome al database.',
+  OnboardingUsernameHint: 'Il tuo nome in Study. La sincronizzazione non dipende da questo.',
   OnboardingUsernameInvalid:
     'Usa da 3 a 40 lettere (a–z) o numeri. Separa le parole con un solo trattino.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',
@@ -1882,6 +1926,16 @@ export const italian = Object.freeze({
   // Context menus: shared
   CopyLink: 'Copia link',
   CopyTitle: 'Copia titolo',
+  CopyMarkdownLink: 'Copia link Markdown',
+  ContextMenuBack: 'Indietro',
+  ContextMenuForward: 'Avanti',
+  ContextMenuRefresh: 'Aggiorna',
+  ContextMenuCopyPageLink: 'Copia link della pagina',
+  ContextMenuView: 'Vista',
+  ContextMenuZoomIn: 'Aumenta zoom',
+  ContextMenuZoomOut: 'Riduci zoom',
+  ContextMenuZoomReset: 'Ripristina zoom ({zoom}%)',
+  ContextMenuCopyPreview: 'Copia anteprima',
   // Context menus: shell, sidebar and projects
   ContextMenuGoTo: 'Vai a',
   ContextMenuOpen: 'Apri',

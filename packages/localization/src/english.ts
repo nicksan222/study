@@ -117,6 +117,49 @@ export const english = Object.freeze({
   ServerConnectionRetry: 'Try again',
   IntegrationResume: 'Resume import',
 
+  SyncTitle: 'Sync',
+  SyncIntro:
+    'Keep a copy of your library in a cloud account you connect. Study keeps it in its own app folder and syncs only when you ask.',
+  SyncNotConfigured: 'Not available in this version of Study.',
+  SyncNotConnected: 'Not connected',
+  SyncConnect: 'Connect',
+  SyncDisconnect: 'Disconnect',
+  SyncNow: 'Sync now',
+  SyncSyncing: 'Syncing…',
+  SyncWaiting: 'Waiting for you to allow access.',
+  SyncOpenConsent: 'Open sign-in',
+  SyncNeverSynced: 'Not synced yet',
+  SyncLastSynced: 'Last synced {time}',
+  SyncPushed: 'Library uploaded.',
+  SyncPulled:
+    'A newer library was downloaded. Restart Study to use it, then connect accounts such as ChatGPT again.',
+  SyncNothing: 'Already up to date.',
+  SyncConflict:
+    'This library and the cloud copy both changed since they last matched. Nothing was transferred.',
+  SyncRestartRequired: 'A downloaded library is ready. Restart Study to use it.',
+  SyncNoProviders: 'No sync services are available.',
+  SyncLoadFailed: 'Could not load sync status.',
+  SyncFailed: 'Sync did not complete.',
+  SyncConnectUnsupported:
+    'Open Study through a forwarded local HTTP port, or use the desktop app, then connect again.',
+  SyncConnectPortBusy:
+    'Another program is using the port Study signs in through. Close it, then connect again.',
+  SyncBrowserUnavailable:
+    'Sync is not available in the browser. Use the desktop app to sync your library.',
+  SyncReconnectRequired: 'The account stopped allowing access. Connect it again to keep syncing.',
+  SyncReconnect: 'Reconnect',
+  SyncRecoveryPending:
+    'The recovery copy of a library that was replaced earlier is still kept. Discard it in Data & backups, then sync again.',
+  SyncUseCloud: 'Use cloud copy',
+  SyncUseCloudTitle: 'Replace this library with the cloud copy?',
+  SyncUseCloudWarning:
+    'Changes made on this device since it last synced are replaced when Study restarts. The replaced library is kept as a recovery copy in Data & backups until you discard it. Accounts signed in on this device, such as ChatGPT, are signed out and must be connected again.',
+  SyncKeepLocal: 'Keep this library',
+  SyncKeepLocalTitle: 'Replace the cloud copy with this library?',
+  SyncKeepLocalWarning:
+    'Changes other devices synced to the cloud copy since this device last synced are replaced. They take this library at their next sync.',
+  SyncReplaceConfirmationWord: 'replace',
+
   IntegrationsTitle: 'Integrations',
   IntegrationIntro:
     'Bring an Obsidian vault into Study. Each note becomes an editable note page. Imports are one-way and never change the vault.',
@@ -1462,7 +1505,7 @@ export const english = Object.freeze({
   OnboardingSuggestionArtHistory: 'Art history',
   OnboardingSubjectLater: 'You can add more subjects, rename them or pick an icon later.',
   OnboardingUsername: 'Username',
-  OnboardingUsernameHint: 'This names your database if you turn on sync.',
+  OnboardingUsernameHint: 'Your name in Study. Sync does not depend on it.',
   OnboardingUsernameInvalid:
     'Use 3–40 letters (a–z) or numbers. Separate words with a single hyphen.',
   OnboardingWelcomeTitle: 'Welcome to Study',
@@ -1840,6 +1883,16 @@ export const english = Object.freeze({
   // Context menus: shared
   CopyLink: 'Copy link',
   CopyTitle: 'Copy title',
+  CopyMarkdownLink: 'Copy Markdown link',
+  ContextMenuBack: 'Back',
+  ContextMenuForward: 'Forward',
+  ContextMenuRefresh: 'Refresh',
+  ContextMenuCopyPageLink: 'Copy page link',
+  ContextMenuView: 'View',
+  ContextMenuZoomIn: 'Zoom in',
+  ContextMenuZoomOut: 'Zoom out',
+  ContextMenuZoomReset: 'Reset zoom ({zoom}%)',
+  ContextMenuCopyPreview: 'Copy preview',
   // Context menus: shell, sidebar and projects
   ContextMenuGoTo: 'Go to',
   ContextMenuOpen: 'Open',

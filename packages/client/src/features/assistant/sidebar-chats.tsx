@@ -1,4 +1,4 @@
-import { AssistantMessageIcon, CopyIcon, DeleteIcon, OpenIcon, RenameIcon } from '@study/icons';
+import { AssistantMessageIcon, DeleteIcon, OpenIcon, RenameIcon } from '@study/icons';
 import { age } from '@study/localization';
 import type { NoteId } from '@study/server/api';
 import {
@@ -17,11 +17,11 @@ import {
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 
-import { useCopyAction } from '#client/features/document-presentation/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useNarrowLayout } from '#client/lib/viewport.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
+import { CopySubmenu } from '../note-workspace/copy-submenu';
 import { useAssistantChats } from './assistant.queries';
 import { useAssistantSelection } from './note';
 import { RenameChatDialog } from './rename-chat-dialog';
@@ -119,7 +119,7 @@ export function AssistantSidebarChats({
   );
 }
 
-/** A saved chat's actions: open it, rename it, copy its title, then delete it. */
+/** A saved chat's actions: open it, rename it, copy its title or preview, then delete it. */
 function ChatContextMenu({
   chat,
   title,
@@ -127,14 +127,13 @@ function ChatContextMenu({
   deleteDialog: DeleteChatDialog,
   children
 }: {
-  chat: { id: NoteId; title: string };
+  chat: { id: NoteId; title: string; preview?: string | null };
   title: string;
   onOpen: () => void;
   deleteDialog?: DeleteDialog;
   children: ReactElement;
 }) {
   const { t } = useI18n();
-  const copy = useCopyAction();
   const [dialog, setDialog] = useState<'rename' | 'delete'>();
   const change = (next: 'rename' | 'delete') => (open: boolean) =>
     setDialog(open ? next : undefined);
@@ -152,10 +151,12 @@ function ChatContextMenu({
             <RenameIcon aria-hidden="true" />
             {t('AssistantRenameChat')}
           </ContextMenuItem>
-          <ContextMenuItem onClick={() => copy(title)}>
-            <CopyIcon aria-hidden="true" />
-            {t('CopyTitle')}
-          </ContextMenuItem>
+          <CopySubmenu
+            choices={[
+              { label: 'CopyTitle', value: title },
+              { label: 'ContextMenuCopyPreview', value: chat.preview }
+            ]}
+          />
           {DeleteChatDialog && (
             <>
               <ContextMenuSeparator />
