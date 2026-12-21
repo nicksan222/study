@@ -2,7 +2,7 @@ import { defaultAppearancePreferences } from '@study/server/api';
 import type { NoteId, PageId } from '@study/server/api';
 import { useQuery } from '@tanstack/react-query';
 
-import { orpc } from '#client/lib/api/index.ts';
+import { orpc, queryClient } from '#client/lib/api/index.ts';
 import { localFamily, useLocalCell } from '#client/lib/local-state.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
@@ -64,12 +64,17 @@ function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
   return { ...value, dock, visible: true, expanded: false, active };
 }
 
+const noteAppearanceOptions = () =>
+  orpc.settings.appearancePreferences.queryOptions({ input: {} });
+
+/** Notes render with the stored layout from their first frame instead of the defaults. */
+export async function loadNoteAppearance() {
+  await queryClient.ensureQueryData(noteAppearanceOptions()).catch(() => {});
+}
+
 /** Note layout preferences shared by the new-note starter and an open note. */
 export function useNoteAppearance() {
-  return (
-    useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} })).data ??
-    defaultAppearancePreferences
-  );
+  return useQuery(noteAppearanceOptions()).data ?? defaultAppearancePreferences;
 }
 
 /** Retains page tabs and unsent pages across note navigation without mixing them with chat drafts. */
