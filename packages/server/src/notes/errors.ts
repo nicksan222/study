@@ -32,3 +32,21 @@ export function temporarilyUnavailable(message: string, options?: StudyErrorOpti
 export function unsupported(message: string) {
   return new StudyError('unsupported', message);
 }
+
+export function importTooLarge() {
+  return new StudyError('invalid_input', 'The file is too large to import', {
+    reason: 'note_import.too_large'
+  });
+}
+
+export function nothingToImport() {
+  return new StudyError('invalid_input', 'There is nothing to import', {
+    reason: 'note_import.empty'
+  });
+}
+
+export function unsupportedImportFormat() {
+  return new StudyError('unsupported', 'This format cannot be imported as a note', {
+    reason: 'note_import.unsupported_format'
+  });
+}

@@ -10,6 +10,7 @@ import { AssistantNotesTools } from './assistant/tools/assistant-notes.tool.ts';
 import { NotebookAssistantTools } from './assistant/tools/notebook-assistant.tool.ts';
 import { NoteContextModule } from './context/note-context.module.ts';
 import { NotePagesService } from './context/note-pages.service.ts';
+import { NoteImportModule } from './import/note-import.module.ts';
 import { NoteLibraryModule } from './library/note-library.module.ts';
 import { NoteMessagesService } from './library/note-messages.service.ts';
 import { NoteMetadataModule } from './metadata/note-metadata.module.ts';
@@ -28,6 +29,7 @@ import { RecordingPostWorkflow } from './workflows/recording-post.workflow.ts';
     SourcesModule,
     NoteAssistantModule,
     NoteContextModule,
+    NoteImportModule,
     NoteLibraryModule,
     NoteMetadataModule,
     NoteRepliesModule

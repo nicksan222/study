@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { noteIdSchema, projectIdSchema, sourceIdSchema, versionIdSchema } from '#api/ids';
+import { binaryBytesSchema } from '#api/wire';
 
 export const noteIdInputSchema = z.object({ id: noteIdSchema });
 
@@ -25,6 +26,23 @@ export const createUntitledNoteInputSchema = z.object({
 });
 
 export type CreateUntitledNoteInput = z.infer<typeof createUntitledNoteInputSchema>;
+
+/** A note made from an uploaded file or from the page at a web address. */
+export const importNoteInputSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('file'),
+    project: projectIdSchema.optional(),
+    name: z.string().trim().min(1).max(255),
+    bytes: binaryBytesSchema
+  }),
+  z.object({
+    kind: z.literal('url'),
+    project: projectIdSchema.optional(),
+    url: z.string().trim().min(1).max(2048)
+  })
+]);
+
+export type ImportNoteInput = z.infer<typeof importNoteInputSchema>;
 
 export const renameNoteInputSchema = z.object({ id: noteIdSchema, title: z.string() });
 

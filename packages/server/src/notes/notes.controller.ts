@@ -1,5 +1,5 @@
 import { RequiresAccount } from '#core/ai';
-import { Contract, Input } from '#core/rpc';
+import { Contract, Input, Signal } from '#core/rpc';
 import type { ContractImplementation, ContractInput } from '#core/rpc';
 
 import { NotesService } from './notes.service.ts';
@@ -108,6 +108,10 @@ export class NotesController implements ContractImplementation<'notes'> {
 
   createUntitledNote(@Input() input: NotesInput<'createUntitledNote'>) {
     return this.notes.createUntitledNote(input);
+  }
+
+  importNote(@Input() input: NotesInput<'importNote'>, @Signal() signal?: AbortSignal) {
+    return this.notes.importNote(input, signal);
   }
 
   @RequiresAccount('tiny')

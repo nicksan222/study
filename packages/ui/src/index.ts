@@ -60,6 +60,7 @@ export { Disclosure } from './components/disclosure.tsx';
 export { ErrorState } from './components/error-state.tsx';
 export { EvidenceExcerpt } from './components/evidence-target.tsx';
 export { Field } from './components/field.tsx';
+export { FileDropZone } from './components/file-drop-zone.tsx';
 export { GenerationPreview } from './components/generation-preview.tsx';
 export { IconButton } from './components/icon-button.tsx';
 export { IconChoices } from './components/icon-choices.tsx';
