@@ -123,9 +123,11 @@ test.for([
     artifact: 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}',
     matrix: {
       app: ['desktop'],
-      shard: [1, 2, 3],
-      include: [{ shards: 3 }, { app: 'web', shard: 1, shards: 1 }]
+      shard: [1, 2, 3, 4, 5],
+      include: [{ shards: 5 }, { app: 'web', shard: 1, shards: 1 }]
     },
+    // Journeys are dealt evenly, so every shard runs at once and more shards finish sooner.
+    unthrottled: true,
     // Browser traces are large; passing runs upload none.
     upload: '${{ failure() }}'
   },
@@ -136,14 +138,14 @@ test.for([
   }
 ])(
   '$lane shards run without cancelling sibling diagnostics',
-  ({ lane, command, artifact, upload, matrix }, { assert: assertions }) => {
+  ({ lane, command, artifact, upload, matrix, unthrottled }, { assert: assertions }) => {
     const assert: UnitAssert = assertions;
 
     const job = workflow.jobs[lane]!;
 
     assert.deepEqual(job.strategy, {
       'fail-fast': false,
-      'max-parallel': 3,
+      ...(unthrottled ? {} : { 'max-parallel': 3 }),
       matrix: matrix ?? { shard: [1, 2, 3] }
     });
     const runner = job.steps!.find((step) => step.with?.runCmd ?? step.run);

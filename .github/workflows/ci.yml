@@ -226,13 +226,14 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 3
       # Desktop runs the shared journey suite. Web runs its own, with the server in a browser worker.
+      # Desktop shards deal journeys in turn (packages/client/test/e2e/harness/shard.ts), so they stay
+      # even and another shard shortens the slowest one.
       matrix:
         app: [desktop]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
         include:
-          - shards: 3
+          - shards: 5
           - app: web
             shard: 1
             shards: 1
