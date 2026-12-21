@@ -572,7 +572,7 @@ async function checkSettingsExit(
   const copy = catalogs.english;
   const draft = cases.english.incomplete;
   const confirm = page.getByRole('dialog', { name: copy.WrittenExamExitTitle });
-  const settings = exam.getByRole('button', { name: copy.Settings, exact: true });
+  const settings = exam.getByRole('button', { name: copy.AiReadinessOpenSettings, exact: true });
 
   await answer.fill(draft);
   await rpc.client.auth.signOut({});
