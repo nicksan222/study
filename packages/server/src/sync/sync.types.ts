@@ -51,6 +51,8 @@ export interface LocalImage {
 /** The manifests this device and the remote agreed on: the last confirmed, and one in flight. */
 export interface Agreed {
   readonly last?: string;
+  /** The local image this device held at `last`, where a start rewrote it; `last` otherwise. */
+  readonly local?: string;
   /** A manifest this device was about to make the remote head; agreed if the head names it. */
   readonly pending?: string;
 }
@@ -66,6 +68,8 @@ export interface SyncResult {
   readonly action: Exclude<SyncAction, 'conflict'>;
   /** The manifest both sides agree on, once a pulled copy is applied. */
   readonly manifest: string;
+  /** The local image that agreement stands for; a pull's is known once a start applied it. */
+  readonly local?: string;
   /** The restore a pull staged; the pulled copy is the library once it is applied. */
   readonly restore?: BackupId;
 }

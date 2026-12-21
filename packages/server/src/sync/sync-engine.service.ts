@@ -96,21 +96,29 @@ export class SyncEngine {
 
     return this.image.open(this.prepare, async (pages) => {
       const local = await describe(pages);
-      const last =
-        head !== undefined && head.manifest === agreed.pending ? agreed.pending : agreed.last;
-      const decided = decide(last, head?.manifest, local.hash);
+      const decided =
+        head !== undefined && head.manifest === agreed.pending
+          ? decide(agreed.pending, head.manifest, local.hash)
+          : decide(agreed.last, head?.manifest, local.hash, agreed.local ?? agreed.last);
       const action = decided === 'nothing' ? decided : (options.resolve ?? decided);
 
       if (action === 'conflict') throw syncConflict();
 
       if (action === 'push') {
-        return { action, manifest: await this.push(remote, pages, local, head, options) };
+        const manifest = await this.push(remote, pages, local, head, options);
+
+        return { action, manifest, local: manifest };
       }
 
       if (action === 'pull') return { action, ...(await this.pull(remote, pages, local, head)) };
 
-      return { action, manifest: local.hash };
+      return { action, manifest: head?.manifest ?? local.hash, local: local.hash };
     });
+  }
+
+  /** The hash naming the library's image as it would be sent now. */
+  imageHash(): Promise<string> {
+    return this.image.open(this.prepare, async (pages) => (await describe(pages)).hash);
   }
 
   /** Uploads the chunks the remote lacks, then moves `head` from `expected` to the new manifest. */

@@ -8,21 +8,13 @@ import type { StudyOptions } from './study-options.ts';
 describe('studyOptions', () => {
   test('reads the environment and applies defaults', () => {
     expect(
-      studyOptions(
-        {},
-        {
-          STUDY_DATABASE: '/data/study.sqlite',
-          STUDY_MODEL_UPDATE_NOTICES: '0',
-          STUDY_DROPBOX_APP_KEY: 'app-key'
-        }
-      )
+      studyOptions({}, { STUDY_DATABASE: '/data/study.sqlite', STUDY_MODEL_UPDATE_NOTICES: '0' })
     ).toMatchObject({
       databasePath: '/data/study.sqlite',
       modelUpdateNotices: false,
       reconciliationMs: 1_000,
-      syncClients: { dropbox: 'app-key' }
+      syncClients: {}
     });
-    expect(studyOptions({}, { STUDY_DATABASE: '/data/study.sqlite' }).syncClients).toEqual({});
   });
 
   test('explicit options win over the environment', () => {

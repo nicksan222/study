@@ -159,6 +159,8 @@ class DropboxStore extends RemoteStore {
 @Injectable()
 export class DropboxSyncProvider extends SyncProvider {
   readonly id = 'dropbox';
+  readonly name = 'Dropbox';
+  readonly clientIdVariable = 'STUDY_DROPBOX_APP_KEY';
 
   readonly oauth: SyncOAuth = {
     authorizeUrl: 'https://www.dropbox.com/oauth2/authorize',

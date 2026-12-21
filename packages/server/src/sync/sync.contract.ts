@@ -6,6 +6,7 @@ import {
   beginConnectInputSchema,
   cancelConnectInputSchema,
   completeConnectInputSchema,
+  syncNowInputSchema,
   syncProviderInputSchema
 } from './dto/sync.dto.ts';
 import {
@@ -25,5 +26,5 @@ export const syncContract = {
   completeConnect: mutation(completeConnectInputSchema, syncStatusSchema, external),
   cancelConnect: mutation(cancelConnectInputSchema, z.boolean(), external),
   disconnect: mutation(syncProviderInputSchema, syncStatusSchema, external),
-  syncNow: mutation(syncProviderInputSchema, syncOutcomeSchema, external)
+  syncNow: mutation(syncNowInputSchema, syncOutcomeSchema, external)
 };

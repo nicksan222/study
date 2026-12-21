@@ -1,18 +1,24 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { BeforeApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type {
+  BeforeApplicationShutdown,
+  OnApplicationBootstrap,
+  OnModuleInit
+} from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 
 import { StudyError } from '#api/errors';
 import { ChatGptSignInService } from '#core/ai';
+import { BackupsService } from '#core/backups';
 import { Clock } from '#core/clock';
-import { STUDY_OPTIONS } from '#core/config';
-import type { StudyOptions } from '#core/config';
+import { STUDY_ENVIRONMENT, STUDY_OPTIONS } from '#core/config';
+import type { StudyEnvironment, StudyOptions } from '#core/config';
 import { HttpFetch } from '#core/http';
 
 import type {
   BeginConnectInput,
   CancelConnectInput,
   CompleteConnectInput,
+  SyncNowInput,
   SyncProviderInput
 } from './dto/sync.dto.ts';
 import { SyncValidation } from './dto/sync.validation.ts';
@@ -37,10 +43,15 @@ const outcomes = { push: 'pushed', pull: 'pulled', nothing: 'nothing' } as const
 /**
  * Connects the registered sync providers and syncs the library with them. Every provider runs
  * the same PKCE sign-in, token refresh and state handling here; a provider only describes its
- * endpoints and store. Syncs run one at a time, and a conflict is recorded, never overwritten.
+ * endpoints and store. Syncs run one at a time, and a conflict is recorded, never overwritten
+ * unless the user settles it for one side. A pulled copy is agreed on only once a start has
+ * applied it.
  */
 @Injectable()
-export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
+export class SyncService
+  implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
+{
+  private readonly logger = new Logger(SyncService.name);
   private readonly providers = new Map<string, SyncProvider>();
   private active?: ConnectAttempt;
   private closing = false;
@@ -53,7 +64,11 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
     private readonly signIns: ChatGptSignInService,
     private readonly http: HttpFetch,
     private readonly clock: Clock,
-    @Inject(STUDY_OPTIONS) private readonly options: StudyOptions
+    private readonly backups: BackupsService,
+    @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
+    @Optional()
+    @Inject(STUDY_ENVIRONMENT)
+    private readonly environment: StudyEnvironment = {}
   ) {}
 
   onModuleInit(): void {
@@ -71,35 +86,48 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
     }
   }
 
+  /** Settles the pulls a start has just applied or dropped. */
+  async onApplicationBootstrap(): Promise<void> {
+    for (const id of this.providers.keys()) await this.serialized(() => this.settle(id));
+  }
+
   async status(): Promise<SyncStatus> {
     const providers: SyncProviderStatus[] = [];
 
-    for (const id of [...this.providers.keys()].sort()) {
+    for (const [id, provider] of [...this.providers].sort(([a], [b]) => a.localeCompare(b))) {
       const state = await this.state.read(id);
 
       providers.push({
         id,
-        configured: this.options.syncClients[id] !== undefined,
+        name: provider.name,
+        configured: this.configuredClientId(provider) !== undefined,
         connected: state !== undefined,
         account: state?.account ?? null,
         lastSyncedAt: state?.lastSyncedAt ?? null,
-        conflict: state?.conflict ?? false
+        conflict: state?.conflict ?? false,
+        reconnectRequired: state?.reconnect ?? false
       });
     }
 
-    return { restartRequired: await this.engine.restartPending(), providers };
+    return {
+      restartRequired: await this.engine.restartPending(),
+      capabilities: this.engine.capabilities,
+      providers
+    };
   }
 
   /** Starts the provider's authorization; the browser completes it at the returned URL. */
-  beginConnect({ provider, callbackUrl }: BeginConnectInput): SyncConnectAttempt {
+  beginConnect({ provider }: BeginConnectInput): SyncConnectAttempt {
     if (this.closing) throw featureErrors.connectCancelled();
+
+    if (!this.engine.capabilities.connect) throw featureErrors.syncUnavailable();
 
     const strategy = this.provider(provider);
     const clientId = this.clientId(provider);
 
     this.cancel();
 
-    const signin = this.signIns.authorize(codeGrant(strategy.oauth, clientId), callbackUrl);
+    const signin = this.signIns.authorize(codeGrant(strategy.oauth, clientId));
     const id = crypto.randomUUID();
 
     this.active = { id, provider, signin, finishing: false };
@@ -143,11 +171,10 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
 
       await this.serialized(() =>
         this.state.write(attempt.provider, {
+          ...(same ? previous : { conflict: false }),
           account,
           tokens: current,
-          lastManifest: same ? previous.lastManifest : undefined,
-          lastSyncedAt: same ? previous.lastSyncedAt : undefined,
-          conflict: same ? previous.conflict : false
+          reconnect: undefined
         })
       );
 
@@ -175,8 +202,11 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
     return this.status();
   }
 
-  /** Pushes, pulls or does nothing; a pull applies at the next start. */
-  syncNow({ provider }: SyncProviderInput, signal?: AbortSignal): Promise<SyncOutcome> {
+  /**
+   * Pushes, pulls or does nothing; a pull applies at the next start. `resolve` settles a conflict
+   * for one side, replacing the other.
+   */
+  syncNow({ provider, resolve }: SyncNowInput, signal?: AbortSignal): Promise<SyncOutcome> {
     const strategy = this.provider(provider);
 
     return this.serialized(async () => {
@@ -185,28 +215,53 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
       if (!state) throw featureErrors.notConnected();
 
       let saved: SyncState = state;
-      const session = this.session(provider, state.tokens, signal, async (tokens) => {
-        saved = { ...saved, tokens };
+      const save = async (next: SyncState) => {
+        saved = next;
         await this.state.write(provider, saved);
-      });
+      };
+      const session = this.session(provider, state.tokens, signal, (tokens) =>
+        save({ ...saved, tokens })
+      );
 
       try {
-        const { action, manifest } = await this.engine.sync(strategy.remote(session.fetch), {
-          last: state.lastManifest
-        });
+        const result = await this.engine.sync(
+          strategy.remote(session.fetch),
+          { last: state.lastManifest, local: state.lastLocal, pending: state.pendingPush },
+          { resolve, intend: (manifest) => save({ ...saved, pendingPush: manifest }) }
+        );
+        const now = this.clock.now();
 
-        await this.state.write(provider, {
-          ...saved,
-          lastManifest: manifest,
-          lastSyncedAt: this.clock.now(),
-          conflict: false
-        });
+        await save(
+          result.restore === undefined
+            ? {
+                ...saved,
+                lastManifest: result.manifest,
+                lastLocal: result.local === result.manifest ? undefined : result.local,
+                lastSyncedAt: now,
+                conflict: false,
+                pendingPush: undefined
+              }
+            : {
+                ...saved,
+                pendingPull: {
+                  manifest: result.manifest,
+                  restore: result.restore,
+                  forced: resolve === 'pull',
+                  at: now
+                },
+                pendingPush: undefined
+              }
+        );
 
-        return { outcome: outcomes[action] };
+        return { outcome: outcomes[result.action] };
       } catch (error) {
-        if (!(error instanceof StudyError && error.reason === 'sync.conflict')) throw error;
+        if (!(error instanceof StudyError)) throw error;
 
-        await this.state.write(provider, { ...saved, conflict: true });
+        if (error.reason === 'sync.reconnect_required') await save({ ...saved, reconnect: true });
+
+        if (error.reason !== 'sync.conflict') throw error;
+
+        await save({ ...saved, conflict: true });
 
         return { outcome: 'conflict' };
       }
@@ -226,8 +281,53 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
     return provider;
   }
 
+  /**
+   * Promotes a pulled copy the last start applied to the manifest both sides agree on, or drops
+   * one it abandoned, so a sync after it compares against what the library really holds.
+   */
+  private async settle(id: string): Promise<void> {
+    const state = await this.state.read(id);
+    const pulled = state?.pendingPull;
+
+    if (!state || !pulled) return;
+
+    const restore = await this.engine.restoreState(pulled.restore);
+
+    if (restore === 'pending') return;
+
+    if (restore === 'abandoned') {
+      await this.state.write(id, { ...state, pendingPull: undefined });
+
+      return;
+    }
+
+    // Measured after the start's own writes, which the providers' modules finish first.
+    const local = await this.engine.imageHash();
+
+    await this.state.write(id, {
+      ...state,
+      pendingPull: undefined,
+      lastManifest: pulled.manifest,
+      lastLocal: local === pulled.manifest ? undefined : local,
+      lastSyncedAt: pulled.at,
+      conflict: false
+    });
+
+    // An ordinary pull replaced a library that held nothing unsynced, so its recovery copy
+    // only blocks the next pull; a forced pull's copy waits for the user to discard it. A copy
+    // that cannot be discarded now stays, and the next pull names it.
+    if (!pulled.forced)
+      await this.backups.discardRecovery().catch((error: unknown) => {
+        this.logger.warn(`The recovery copy of a pulled library was kept: ${String(error)}`);
+      });
+  }
+
+  private configuredClientId(provider: SyncProvider): string | undefined {
+    return this.options.syncClients[provider.id] ?? this.environment[provider.clientIdVariable];
+  }
+
   private clientId(id: string): string {
-    const clientId = this.options.syncClients[id];
+    const clientId = this.configuredClientId(this.provider(id));
 
     if (clientId === undefined) throw featureErrors.providerNotConfigured();
 

@@ -226,12 +226,20 @@ describe('library sync', () => {
 
     const pushed = await a.sync.push();
 
-    expect(await a.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
+    expect(await a.sync.sync(pushed)).toEqual({
+      action: 'nothing',
+      manifest: pushed,
+      local: pushed
+    });
 
     const active = await pulled(a, b);
 
     // The pulled copy, rewritten by its activation, is still the copy both sides agree on.
-    expect(await active.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
+    expect(await active.sync.sync(pushed)).toEqual({
+      action: 'nothing',
+      manifest: pushed,
+      local: pushed
+    });
   });
 
   test('a small change moves only the chunks it touched', async () => {
@@ -533,7 +541,7 @@ test('the remote stores page 1 in rollback mode while the library stays in WAL m
   expect(await format(Bun.file(active.path).bytes())).toEqual([2, 2]);
 });
 
-test.each<[string | undefined, string | undefined, string, SyncAction]>([
+test.each<[string | undefined, string | undefined, string, SyncAction, string?]>([
   [undefined, undefined, 'a', 'push'],
   [undefined, 'a', 'a', 'nothing'],
   [undefined, 'b', 'a', 'conflict'],
@@ -543,10 +551,18 @@ test.each<[string | undefined, string | undefined, string, SyncAction]>([
   ['a', 'b', 'b', 'nothing'],
   ['a', 'b', 'c', 'conflict'],
   ['a', undefined, 'a', 'push'],
-  ['a', undefined, 'b', 'push']
-])('decide(last %s, remote %s, local %s) is %s', (last, remote, local, action) => {
-  expect(decide(last, remote, local)).toBe(action);
-});
+  ['a', undefined, 'b', 'push'],
+  // A start rewrote the agreed copy to `a2`: that is no edit of this device's own.
+  ['a', 'a', 'a2', 'nothing', 'a2'],
+  ['a', 'a', 'b', 'push', 'a2'],
+  ['a', 'b', 'a2', 'pull', 'a2'],
+  ['a', 'b', 'c', 'conflict', 'a2']
+])(
+  'decide(last %s, remote %s, local %s) is %s with the local copy agreed as %s',
+  (last, remote, local, action, agreedLocal) => {
+    expect(decide(last, remote, local, agreedLocal)).toBe(action);
+  }
+);
 
 test.each([24, 40, 92, 96])(
   'page 1 bytes that differ only in header field %i store equally',

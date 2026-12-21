@@ -5,6 +5,7 @@ import type {
   BeginConnectInput,
   CancelConnectInput,
   CompleteConnectInput,
+  SyncNowInput,
   SyncProviderInput
 } from './dto/sync.dto.ts';
 import { SyncService } from './sync.service.ts';
@@ -33,7 +34,7 @@ export class SyncController implements ContractImplementation<'sync'> {
     return this.sync.disconnect(input);
   }
 
-  syncNow(@Input() input: SyncProviderInput, @Signal() signal?: AbortSignal) {
+  syncNow(@Input() input: SyncNowInput, @Signal() signal?: AbortSignal) {
     return this.sync.syncNow(input, signal);
   }
 }

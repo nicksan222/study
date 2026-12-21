@@ -75,17 +75,24 @@ export type SyncAction = 'push' | 'pull' | 'conflict' | 'nothing';
 
 /**
  * What to do given the manifest both sides last agreed on, the remote head and the local image.
- * A side has changed when it differs from `last`; when both have, the caller resolves it.
+ * The remote has changed when it differs from `last`, and the local image when it differs from
+ * `agreedLocal`: the image this device held at that agreement, which a start can rewrite without
+ * any edit. When both have changed, the caller resolves it.
  */
 export function decide(
   last: string | undefined,
   remote: string | undefined,
-  local: string
+  local: string,
+  agreedLocal: string | undefined = last
 ): SyncAction {
   if (remote === local) return 'nothing';
 
   // A remote that lost its copy takes this one back.
-  if (remote === undefined || remote === last) return 'push';
+  if (remote === undefined) return 'push';
 
-  return local === last ? 'pull' : 'conflict';
+  const localChanged = local !== agreedLocal;
+
+  if (remote === last) return localChanged ? 'push' : 'nothing';
+
+  return localChanged ? 'conflict' : 'pull';
 }

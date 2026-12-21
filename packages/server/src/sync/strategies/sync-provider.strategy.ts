@@ -1,5 +1,6 @@
 import { DiscoveryService } from '@nestjs/core';
 
+import type { EnvironmentVariable } from '#core/config';
 import type { Fetch } from '#core/http';
 
 import type { RemoteStore } from '../support/remote-store.ts';
@@ -26,12 +27,21 @@ export interface SyncOAuth {
 
 /**
  * A cloud service the library syncs with. The shared code runs the sign-in, keeps and refreshes
- * the tokens and drives the sync; a provider only names its endpoints and maps the store's four
+ * the tokens and drives the sync; a provider only names its endpoints and maps the store's
  * operations onto its API. `request` already carries the account's access token.
+ *
+ * Adding a provider takes three steps and touches nothing else:
+ * 1. A strategy file beside this one: a `@SyncProviderStrategy()` class extending this one.
+ * 2. That class in the sync module's `providers`.
+ * 3. Its client id variable in `@study/env`'s catalog, saying what to set it to.
  */
 export abstract class SyncProvider {
-  /** A lowercase slug; the client keys the provider's display name on it. */
+  /** A lowercase slug naming the provider in requests and in its saved state. */
   abstract readonly id: string;
+  /** The service's own name, shown as is in every language. */
+  abstract readonly name: string;
+  /** The catalogued variable holding the public OAuth client id; unset, the provider is off. */
+  abstract readonly clientIdVariable: EnvironmentVariable;
   abstract readonly oauth: SyncOAuth;
   /** A label for the connected account, such as its email address. */
   abstract account(request: Fetch): Promise<string>;
