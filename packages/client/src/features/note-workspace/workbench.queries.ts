@@ -64,8 +64,7 @@ function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
   return { ...value, dock, visible: true, expanded: false, active };
 }
 
-const noteAppearanceOptions = () =>
-  orpc.settings.appearancePreferences.queryOptions({ input: {} });
+const noteAppearanceOptions = () => orpc.settings.appearancePreferences.queryOptions({ input: {} });
 
 /** Notes render with the stored layout from their first frame instead of the defaults. */
 export async function loadNoteAppearance() {
