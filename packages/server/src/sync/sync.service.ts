@@ -86,8 +86,10 @@ export class SyncService
     }
   }
 
-  /** Settles the pulls a start has just applied or dropped. */
+  /** Settles the pulls a start has just applied or dropped; a host that cannot apply has none. */
   async onApplicationBootstrap(): Promise<void> {
+    if (!this.engine.capabilities.apply) return;
+
     for (const id of this.providers.keys()) await this.serialized(() => this.settle(id));
   }
 
