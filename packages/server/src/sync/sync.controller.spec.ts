@@ -220,6 +220,35 @@ test('redirects to the loopback port the provider registered, and names a taken 
   }
 });
 
+test('a disconnected account leaves no tokens behind and reconnects where it left off', async () => {
+  shared = new MemoryRemoteStore();
+  await using app = await syncApp();
+  const tokens = `${app.databasePath}.sync/fake.json`;
+  const fake = async () =>
+    (await app.client.sync.status({})).providers.find(({ id }) => id === 'fake');
+
+  await connect(app);
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'pushed' });
+  expect(await Bun.file(tokens).text()).toContain('refresh');
+
+  // A connection started and cancelled while connected leaves the account as it was.
+  const attempt = await app.client.sync.beginConnect({ provider: 'fake' });
+
+  expect(await app.client.sync.cancelConnect({ attemptId: attempt.attemptId })).toBe(true);
+  expect(await fake()).toMatchObject({ connected: true, account: 'reader@example.com' });
+
+  await app.client.sync.disconnect({ provider: 'fake' });
+  expect(await Bun.file(tokens).exists()).toBe(false);
+  await expect(app.client.sync.syncNow({ provider: 'fake' })).rejects.toMatchObject({
+    reason: 'sync.not_connected'
+  });
+
+  // Reconnected, the remote already holds this library, so there is nothing to move.
+  await connect(app);
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'nothing' });
+  expect(await fake()).toMatchObject({ connected: true, conflict: false });
+});
+
 test('a cancelled connection cannot be completed', async () => {
   shared = new MemoryRemoteStore();
   await using app = await syncApp();

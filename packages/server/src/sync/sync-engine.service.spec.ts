@@ -313,6 +313,34 @@ describe('library sync', () => {
 
     await pulled(winner, c);
   });
+
+  test('a push interrupted before the head swap leaves the previous copy whole', async () => {
+    const { remote, opened } = await devices('bun', 'bun');
+    const [a, b] = opened;
+
+    await addProjects(a.db, 1000);
+
+    const base = await a.sync.push();
+    const head = await remote.get('head');
+    const before = await projects(a.db);
+
+    await a.db.transaction(['projects'], (tx) =>
+      tx.run(sql`UPDATE projects SET name = 'Unpublished' WHERE id = 1`)
+    );
+    remote.beforeHead = async () => {
+      throw new Error('Connection lost');
+    };
+    await expect(a.sync.sync(base)).rejects.toThrow('Connection lost');
+    remote.beforeHead = undefined;
+
+    expect(await remote.get('head')).toStrictEqual(head);
+    const kept = await b.sync.pull().then(() => b.restart());
+
+    expect(await projects(kept.db)).toEqual(before);
+    // The retry finds its chunks already uploaded and publishes the change.
+    expect(await a.sync.sync(base)).toMatchObject({ action: 'push' });
+    await pulled(a, kept);
+  });
 });
 
 test('a library pushed from the browser pulls into the desktop intact', async () => {

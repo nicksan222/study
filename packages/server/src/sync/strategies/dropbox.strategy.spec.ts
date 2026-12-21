@@ -199,3 +199,32 @@ test('refreshes an expired access token once, saves it and retries the request',
     stub.requests('download').map(({ headers }) => headers.get('Authorization'))
   ).toStrictEqual(['Bearer stale', 'Bearer fresh']);
 });
+
+test('a refused refresh asks for the account again and keeps the stored tokens', async () => {
+  const { server } = appFolder();
+
+  await using stub = server;
+  const dropboxProvider = await provider();
+  const saved: SyncTokens[] = [];
+
+  stub.once('token', { status: 400, error: { error: 'invalid_grant' } });
+  const session = new TokenSession(
+    { accessToken: 'expired', refreshToken: 'revoked', expiresAt: 0 },
+    {
+      request: routed(stub),
+      oauth: dropboxProvider.oauth,
+      clientId: 'app-key',
+      now: () => 1_000,
+      save: async (tokens) => {
+        saved.push(tokens);
+      }
+    }
+  );
+
+  await expect(dropboxProvider.remote(session.fetch).get('head')).rejects.toMatchObject({
+    kind: 'auth',
+    reason: 'sync.reconnect_required'
+  });
+  expect(saved).toStrictEqual([]);
+  expect(stub.requests('download')).toStrictEqual([]);
+});
