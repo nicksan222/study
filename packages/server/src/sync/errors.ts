@@ -86,19 +86,20 @@ export function reconnectRequired(cause?: unknown) {
 
 /** The provider answered a request with a status the store does not expect. */
 export function providerFailed(status: number, retryAfter?: string | null) {
-  if (status === 429) {
-    const seconds = Number(retryAfter);
+  const seconds = Number(retryAfter);
+  // A throttled 429, or a 503 while the service sheds load, says when to try again.
+  const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
 
+  if (status === 429)
     return new StudyError('rate_limited', 'The sync provider is rate limiting requests', {
-      retryAfterMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null,
+      retryAfterMs,
       reason: 'sync.provider_failed'
     });
-  }
 
   return new StudyError(
     status >= 500 ? 'transient' : 'internal',
     `The sync provider answered ${status}`,
-    { reason: 'sync.provider_failed' }
+    { retryAfterMs: status >= 500 ? retryAfterMs : null, reason: 'sync.provider_failed' }
   );
 }
 

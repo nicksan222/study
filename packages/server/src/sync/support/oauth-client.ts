@@ -127,13 +127,12 @@ export class TokenSession {
   ) {}
 
   readonly fetch: Fetch = async (input, init) => {
-    const { signal } = this.options;
     const send = (tokens: SyncTokens) => {
       const headers = new Headers(init?.headers);
 
       headers.set('Authorization', `Bearer ${tokens.accessToken}`);
 
-      return this.options.request(input, { ...init, headers, signal: init?.signal ?? signal });
+      return this.unsigned(input, { ...init, headers });
     };
     const current = this.tokens;
     const response = await send(
@@ -155,6 +154,10 @@ export class TokenSession {
 
     return retried;
   };
+
+  /** Sends without the access token, cancelled together with the signed requests. */
+  readonly unsigned: Fetch = (input, init) =>
+    this.options.request(input, { ...init, signal: init?.signal ?? this.options.signal });
 
   /** Refreshes `stale` unless another request already replaced it. */
   private refresh(stale: SyncTokens): Promise<SyncTokens> {

@@ -171,7 +171,8 @@ test('lists every discovered provider by name and whether this build can connect
     capabilities: { connect: true, apply: true },
     providers: [
       { ...unconnected, id: 'dropbox', name: 'Dropbox' },
-      { ...unconnected, id: 'fake', name: 'Fake Drive', configured: true }
+      { ...unconnected, id: 'fake', name: 'Fake Drive', configured: true },
+      { ...unconnected, id: 'onedrive', name: 'OneDrive' }
     ]
   });
   await expect(app.client.sync.beginConnect({ provider: 'dropbox' })).rejects.toMatchObject({
