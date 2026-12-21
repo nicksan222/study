@@ -1,6 +1,8 @@
 /** Stages the private server, its production dependencies, initial database and native Bun runtime. */
 import { $ } from 'bun';
 
+import { releaseValues } from './release-values.ts';
+
 if (!process.versions.bun) throw new Error('Run through bun run desktop:runtime');
 
 $.throws(true);
@@ -51,6 +53,13 @@ for (const path of [
   await $`mkdir -p ${target.slice(0, target.lastIndexOf('/'))}`;
   await $`cp -R ${root}${path} ${target}`;
 }
+
+// An installed app's server inherits only the environment the app was opened with, so the release
+// carries the build's values of the variables the server lists, such as the public OAuth clients of
+// library sync. A variable the build leaves unset or empty stays unset.
+const release = `${server}/packages/server/src/core/config/bun/release-environment.json`;
+
+await Bun.write(release, JSON.stringify(releaseValues(await Bun.file(release).json())));
 
 // The desktop host runs `bun src/main.ts` from the staged server package directory.
 if (!(await Bun.file(`${server}/packages/server/src/main.ts`).exists()))
