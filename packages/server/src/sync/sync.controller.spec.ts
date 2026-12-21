@@ -36,6 +36,7 @@ class FakeSyncProvider extends SyncProvider {
   readonly name = 'Fake Drive';
   // The tests supply the client id through `syncClients`; any catalogued variable will do here.
   readonly clientIdVariable = 'STUDY_DROPBOX_APP_KEY';
+  readonly clientSecretVariable = 'STUDY_GOOGLE_CLIENT_SECRET';
 
   get oauth() {
     return {
@@ -88,17 +89,22 @@ class ObservedStore extends RemoteStore {
 @Module({ providers: [FakeSyncProvider] })
 class FakeSyncModule {}
 
+/** The form bodies the fake provider's token endpoint received. */
+let tokenRequests: URLSearchParams[] = [];
+
 /** The fake provider's token and account endpoints; every other request answers empty JSON. */
 const fakeService: Fetch = async (input, init) => {
   const url = String(input);
 
-  if (url === 'https://fake.test/token' && revoked)
-    return Response.json({ error: 'invalid_grant' }, { status: 400 });
+  if (url === 'https://fake.test/token') {
+    tokenRequests.push(new URLSearchParams(String(init?.body)));
+
+    return revoked
+      ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+      : Response.json({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+  }
 
   if (url === 'https://fake.test/files' && revoked) return new Response(null, { status: 401 });
-
-  if (url === 'https://fake.test/token')
-    return Response.json({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
 
   if (url === 'https://fake.test/me')
     return new Response(
@@ -110,11 +116,18 @@ const fakeService: Fetch = async (input, init) => {
   return Response.json({});
 };
 
-/** A device on the shared remote; `environment` stands in for the process environment. */
-function syncApp(environment: Record<string, string> = {}): Promise<TestApp> {
+/**
+ * A device on the shared remote; `environment` stands in for the process environment and
+ * `syncClientSecrets` supplies the fake provider's secret unless a test withholds it.
+ */
+function syncApp(
+  environment: Record<string, string> = {},
+  syncClientSecrets: Record<string, string> = { fake: 'fake-secret' }
+): Promise<TestApp> {
   return createTestApp({
     modelUpdateNotices: false,
     syncClients: { fake: 'fake-client' },
+    syncClientSecrets,
     fetch: fakeService,
     imports: [FakeSyncModule],
     configure: (builder) => builder.overrideProvider(STUDY_ENVIRONMENT).useValue(environment)
@@ -126,6 +139,7 @@ function freshRemote(): void {
   shared = new MemoryRemoteStore();
   remoteFor = () => shared;
   revoked = false;
+  tokenRequests = [];
 }
 
 async function fakeStatus(app: TestApp) {
@@ -172,6 +186,7 @@ test('lists every discovered provider by name and whether this build can connect
     providers: [
       { ...unconnected, id: 'dropbox', name: 'Dropbox' },
       { ...unconnected, id: 'fake', name: 'Fake Drive', configured: true },
+      { ...unconnected, id: 'google-drive', name: 'Google Drive' },
       { ...unconnected, id: 'onedrive', name: 'OneDrive' }
     ]
   });
@@ -196,6 +211,32 @@ test('a provider takes its client id from the catalogued variable it declares', 
   expect((await app.client.sync.status({})).providers).toContainEqual(
     expect.objectContaining({ id: 'dropbox', configured: true })
   );
+});
+
+test('a provider that declares a client secret is configured only once the secret is set', async () => {
+  freshRemote();
+  await using withoutSecret = await syncApp({}, {});
+
+  expect(await fakeStatus(withoutSecret)).toMatchObject({ configured: false });
+  await expect(withoutSecret.client.sync.beginConnect({ provider: 'fake' })).rejects.toMatchObject({
+    kind: 'config'
+  });
+
+  await using fromEnvironment = await syncApp(
+    { STUDY_GOOGLE_CLIENT_SECRET: 'installed-secret' },
+    {}
+  );
+
+  expect(await fakeStatus(fromEnvironment)).toMatchObject({ configured: true });
+  await connect(fromEnvironment);
+
+  await using fromOptions = await syncApp();
+
+  await connect(fromOptions);
+  expect(tokenRequests.map((body) => body.get('client_secret'))).toStrictEqual([
+    'installed-secret',
+    'fake-secret'
+  ]);
 });
 
 /** The library image `head` names, reassembled from its chunks as another device would. */
@@ -482,6 +523,70 @@ test('a push whose answer was lost is agreed once the head names it', async () =
 
   expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'pushed' });
   expect(await fakeStatus(app)).toMatchObject({ conflict: false });
+});
+
+/** The shared remote, recording each agreed version the engine places a head against. */
+class RelatingStore extends ObservedStore {
+  constructor(private readonly placed: string[]) {
+    super(async () => undefined);
+  }
+
+  override relation(earlier: string): 'follows' {
+    this.placed.push(earlier);
+
+    return 'follows';
+  }
+}
+
+async function headVersion(): Promise<string | undefined> {
+  return (await shared.get('head'))?.version;
+}
+
+test('the head version a sync agreed on is the one the next sync starts from', async () => {
+  freshRemote();
+  const placed: string[] = [];
+
+  remoteFor = () => new RelatingStore(placed);
+  await using first = await syncApp();
+
+  await connect(first);
+  await first.client.projects.create({ name: 'From the first device' });
+  expect(await first.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({
+    outcome: 'pushed'
+  });
+  const pushed = await headVersion();
+
+  // Saved across a restart.
+  await using reopened = await first.reopen();
+
+  await reopened.client.projects.create({ name: 'Changed on the first device' });
+
+  await using second = await syncApp();
+
+  await connect(second);
+  await second.client.projects.create({ name: 'From the second device' });
+  await second.client.sync.syncNow({ provider: 'fake', resolve: 'push' });
+  const replaced = await headVersion();
+
+  // Kept through a conflict.
+  for (const _ of [1, 2])
+    expect(await reopened.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({
+      outcome: 'conflict'
+    });
+
+  expect(await reopened.client.sync.syncNow({ provider: 'fake', resolve: 'pull' })).toStrictEqual({
+    outcome: 'pulled'
+  });
+  expect(placed).toStrictEqual([pushed, pushed, pushed]);
+
+  // The pulled copy's version is agreed once the restart applies it.
+  placed.length = 0;
+  await using restarted = await reopened.reopen();
+
+  expect(await restarted.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({
+    outcome: 'nothing'
+  });
+  expect(placed).toStrictEqual([replaced]);
 });
 
 test('a revoked grant asks for the account to be connected again', async () => {

@@ -38,7 +38,12 @@ const studyOptionsSchema = z.object({
    * Public OAuth client ids of library sync providers, by provider id. Each wins over the
    * catalogued variable its provider declares; a provider with neither is off.
    */
-  syncClients: z.record(z.string(), z.string().min(1)).readonly().default({})
+  syncClients: z.record(z.string(), z.string().min(1)).readonly().default({}),
+  /**
+   * Client secrets of library sync providers that issue installed apps one, by provider id. Each
+   * wins over the catalogued variable its provider declares; without either none is sent.
+   */
+  syncClientSecrets: z.record(z.string(), z.string().min(1)).readonly().default({})
 });
 
 export type StudyOptions = z.output<typeof studyOptionsSchema>;

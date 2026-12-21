@@ -13,7 +13,8 @@ describe('studyOptions', () => {
       databasePath: '/data/study.sqlite',
       modelUpdateNotices: false,
       reconciliationMs: 1_000,
-      syncClients: {}
+      syncClients: {},
+      syncClientSecrets: {}
     });
   });
 
