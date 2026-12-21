@@ -60,6 +60,7 @@ export { Disclosure } from './components/disclosure.tsx';
 export { ErrorState } from './components/error-state.tsx';
 export { EvidenceExcerpt } from './components/evidence-target.tsx';
 export { Field } from './components/field.tsx';
+export { FileDropZone } from './components/file-drop-zone.tsx';
 export { GenerationPreview } from './components/generation-preview.tsx';
 export { IconButton } from './components/icon-button.tsx';
 export { IconChoices } from './components/icon-choices.tsx';
@@ -125,6 +126,7 @@ export {
   RecordingSummary,
   recordingTime
 } from './components/recording-controls.tsx';
+export { Notice, NoticeAction } from './components/notice.tsx';
 export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
 export type { StructuredEditorLabels } from './components/structured-editor-types.ts';

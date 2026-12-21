@@ -62,10 +62,6 @@ export class WasmSqliteStrategy extends DatabaseStrategy {
   private sqlite: Promise<Sqlite3Static> | undefined;
   private pool: Promise<SAHPoolUtil> | undefined;
 
-  async serves(): Promise<boolean> {
-    return true;
-  }
-
   async open(path: string): Promise<Library> {
     const sqlite = await (this.sqlite ??= init());
     const db = await this.connect(sqlite, path);
@@ -76,7 +72,6 @@ export class WasmSqliteStrategy extends DatabaseStrategy {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       db.exec('PRAGMA foreign_keys = OFF;');
       await migrateAsync(migrations, orm);
-      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
       db.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;');
 
       return {

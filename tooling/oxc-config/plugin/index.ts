@@ -49,7 +49,6 @@ import testGuardAssertions from './rules/test-guard-assertions.ts';
 import testInfrastructure from './rules/test-infrastructure.ts';
 import themeColors from './rules/theme-colors.ts';
 import transactionNoIo from './rules/transaction-no-io.ts';
-import tursoCompatibleSql from './rules/turso-compatible-sql.ts';
 import webE2eHarness from './rules/web-e2e-harness.ts';
 import webPageContract from './rules/web-page-contract.ts';
 import webPresentationPurity from './rules/web-presentation-purity.ts';
@@ -109,7 +108,6 @@ export default definePlugin({
     'test-infrastructure': testInfrastructure,
     'theme-colors': themeColors,
     'transaction-no-io': transactionNoIo,
-    'turso-compatible-sql': tursoCompatibleSql,
     'web-e2e-harness': webE2eHarness,
     'web-page-contract': webPageContract,
     'web-presentation': webPresentation,

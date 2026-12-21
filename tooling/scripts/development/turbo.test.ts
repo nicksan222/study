@@ -173,9 +173,6 @@ function ciTurboScript(command: string | undefined) {
   // Desktop E2E packages the native app in its workspace; the local check does not bundle it.
   if (script === '--cwd') return undefined;
 
-  // The hosted-service suite needs repository secrets, so it stays out of the local check.
-  if (script === 'remote:e2e') return undefined;
-
   // Comparison and per-app runs forward CLI flags to Playwright over the same journeys.
   return script === 'web:e2e:compare' || script === 'web:e2e:app' ? 'web:e2e' : script;
 }

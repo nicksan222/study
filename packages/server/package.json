@@ -55,7 +55,6 @@
     "integrations": "bun ../../tooling/testing/integrations/run.ts",
     "gen": "bun --bun drizzle-kit generate && bun ../../tooling/scripts/development/generate-migrations.ts",
     "gen:check": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database/schema.test.ts -t \"Drizzle generation\"",
-    "test:remote": "bun --bun vp test run --config ../../vite.config.ts --project remote",
     "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database"
   },
   "dependencies": {
@@ -82,8 +81,6 @@
     "@study/env": "*",
     "@study/localization": "*",
     "@study/theme": "*",
-    "@tursodatabase/api": "2.0.6",
-    "@tursodatabase/sync": "0.8.4",
     "@zip.js/zip.js": "2.27.0",
     "ai": "7.1.0",
     "cheerio": "1.2.0",

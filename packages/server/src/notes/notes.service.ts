@@ -53,6 +53,7 @@ import type {
   CountNotesInput,
   CreateNoteInput,
   CreateUntitledNoteInput,
+  ImportNoteInput,
   MergeNotesInput,
   NoteBodyInput,
   NoteIdInput,
@@ -103,6 +104,7 @@ import type {
 } from './entities/reply.entity.ts';
 import type { TitleRequest, TitleSnapshot } from './entities/title.entity.ts';
 import * as featureErrors from './errors.ts';
+import { NoteImportService } from './import/note-import.service.ts';
 import { NoteDeletionService } from './library/note-deletion.service.ts';
 import { NoteMergeRepository } from './library/note-merge.repository.ts';
 import type { MergedLinks } from './library/note-merge.types.ts';
@@ -192,6 +194,7 @@ export class NotesService {
     private readonly pages: PagesService,
     private readonly sources: SourcesService,
     private readonly recordings: RecordingsService,
+    private readonly imports: NoteImportService,
     private readonly modules: ModuleRef
   ) {}
 
@@ -453,6 +456,46 @@ export class NotesService {
       }
 
       if (initial && (await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes)
+        await this.titles.scheduleAutomaticTitle(tx, note.id);
+
+      return this.repository.requireNote(tx, note.id);
+    });
+  }
+
+  /**
+   * Creates a note whose notebook body is an imported file or web page. The source is read before
+   * the write transaction, so a slow page or large document never holds the database.
+   */
+  async importNote(input: ImportNoteInput, signal?: AbortSignal): Promise<Note> {
+    const imported = await this.imports.read(
+      input.kind === 'file'
+        ? { kind: 'file', name: input.name, bytes: input.bytes }
+        : { kind: 'url', url: input.url },
+      signal
+    );
+
+    return this.database.transaction(changes, async (tx) => {
+      const note = await this.createNote(
+        tx,
+        imported.title === null
+          ? {
+              project: input.project,
+              title: text(await this.settings.appLanguage(tx), 'NewNote'),
+              titleSource: 'provisional'
+            }
+          : { project: input.project, title: imported.title, titleSource: 'user' }
+      );
+
+      await this.bodies.saveInTransaction(tx, {
+        noteId: note.id,
+        text: imported.markdown,
+        expectedVersionId: null
+      });
+
+      if (
+        imported.title === null &&
+        (await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes
+      )
         await this.titles.scheduleAutomaticTitle(tx, note.id);
 
       return this.repository.requireNote(tx, note.id);

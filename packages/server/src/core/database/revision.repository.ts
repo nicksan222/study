@@ -59,7 +59,6 @@ export class RevisionRepository {
 
   async totalChanges(db: Transaction): Promise<bigint> {
     // Callers only ask whether the count moved; triggers write only after a statement writes.
-    // oxlint-disable-next-line study/turso-compatible-sql -- Turso counts that statement write.
     const row: { n: bigint } | undefined = await db.get(sql`SELECT total_changes() AS n`);
 
     if (!row) throw new Error('SQLite returned no total_changes() row');

@@ -684,5 +684,14 @@
     "folderMillis": 1797420177000,
     "hash": "1108ec7980998a6d025df071efd1c4f35bfce8e4d17acecfaee524660bb85c9c",
     "name": "20261216112257_library_sync_binding"
+  },
+  {
+    "sql": [
+      "DROP TABLE `sync_binding`;"
+    ],
+    "bps": true,
+    "folderMillis": 1797788011000,
+    "hash": "de69b5946a8071efc9891d1bb1abbf827c8a103c384c0d8c51b9955f8d9b1edc",
+    "name": "20261220173331_retire_library_sync_binding"
   }
 ]

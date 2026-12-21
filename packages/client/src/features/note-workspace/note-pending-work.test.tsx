@@ -196,5 +196,5 @@ test('shows actionable guidance for configuration waits', async ({ expect }) => 
   });
   mount({ rpcHandlersTransport, render });
   expect(await screen.findByText('NoteWaitModel')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Settings' })).toBeEnabled();
+  expect(screen.getByRole('link', { name: 'AiReadinessOpenSettings' })).toBeEnabled();
 });

@@ -1,8 +1,8 @@
 import { Global, Module } from '@nestjs/common';
 
-import { DATABASE_STRATEGIES } from '../database.service.ts';
 import { OwnershipService } from '../ownership.service.ts';
 import { RestoreActivation } from '../restore-activation.ts';
+import { DatabaseStrategy } from '../strategies/database.strategy.ts';
 import { WasmSqliteStrategy } from './wasm-sqlite.strategy.ts';
 import { WebLockOwnershipService } from './web-lock-ownership.service.ts';
 import { WebRestoreActivation } from './web-restore-activation.ts';
@@ -13,13 +13,8 @@ import { WebRestoreActivation } from './web-restore-activation.ts';
   providers: [
     { provide: OwnershipService, useClass: WebLockOwnershipService },
     { provide: RestoreActivation, useClass: WebRestoreActivation },
-    WasmSqliteStrategy,
-    {
-      provide: DATABASE_STRATEGIES,
-      useFactory: (wasm: WasmSqliteStrategy) => [wasm],
-      inject: [WasmSqliteStrategy]
-    }
+    { provide: DatabaseStrategy, useClass: WasmSqliteStrategy }
   ],
-  exports: [OwnershipService, RestoreActivation, DATABASE_STRATEGIES]
+  exports: [OwnershipService, RestoreActivation, DatabaseStrategy]
 })
 export class WebDatabaseModule {}

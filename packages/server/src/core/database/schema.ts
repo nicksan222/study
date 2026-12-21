@@ -120,4 +120,3 @@ export * from './schema/integrations/integration-import-files.ts';
 export * from './schema/integrations/integration-receipts.ts';
 export * from './schema/reactive-revisions/reactive-generation.ts';
 export * from './schema/reactive-revisions/reactive-revisions.ts';
-export * from './schema/sync-binding.ts';

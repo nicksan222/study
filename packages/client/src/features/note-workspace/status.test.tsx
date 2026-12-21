@@ -127,10 +127,9 @@ test('explains a configuration wait and offers settings', async ({ expect }) => 
   await screen.findByText('Rewrite page');
   screen.getByText('Rewrite page').click();
   expect(await screen.findByText(catalogs.english.NoteWaitAuth)).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: catalogs.english.Settings })).toHaveAttribute(
-    'href',
-    '/settings'
-  );
+  expect(
+    screen.getByRole('link', { name: catalogs.english.AiReadinessOpenSettings })
+  ).toHaveAttribute('href', '/settings');
 });
 
 test('labels an unsupported workflow as a failure', async ({ expect }) => {

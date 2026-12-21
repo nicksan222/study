@@ -27,6 +27,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import type { ReactNode, Ref } from 'react';
 
+import { ImportNoteAction } from '#client/features/note-workspace/index.ts';
 import {
   PracticeGenerationAction,
   ArchivedPracticeAction
@@ -572,6 +573,7 @@ function SidebarCreationControl({
           <PracticeGenerationAction projectId={project} disabled={disabled} />
         </>
       )}
+      {metadata.title === 'Notes' && <ImportNoteAction project={project} disabled={disabled} />}
       {metadata.title === 'Notes' && (
         <IconButton
           size="icon-sm"

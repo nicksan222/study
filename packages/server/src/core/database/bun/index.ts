@@ -33,4 +33,4 @@ export {
 } from './snapshots/backup-snapshots.store.ts';
 export { activatePendingRestore } from './snapshots/restore-activation.ts';
 export { SocketOwnershipService } from './socket-ownership.service.ts';
-export { serveSqlite } from './strategies/sqlite/sqlite.strategy.ts';
+export { serveSqlite } from './sqlite.strategy.ts';
