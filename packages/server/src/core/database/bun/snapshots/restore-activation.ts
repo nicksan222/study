@@ -1,11 +1,10 @@
 /** Applies an accepted restore before the database is opened; never replaces an open connection. */
 
-import { backupIdSchema, MAX_BACKUP_BYTES } from '#system/api';
+import { backupIdSchema } from '#system/api';
 
-import { digest, readJournal, writeJournal } from './backup-artifact.ts';
+import { fileDigest, readJournal, writeJournal } from './backup-artifact.ts';
 import type { Journal } from './backup-artifact.ts';
 import {
-  boundedRead,
   exists,
   invalidBackup,
   isDirectory,
@@ -55,7 +54,9 @@ class StagedRestore {
 
   /** Throws unless the staged bytes and content still match what the restore accepted. */
   async verify(): Promise<void> {
-    if (digest(await boundedRead(this.path, MAX_BACKUP_BYTES)) !== this.journal.sha256)
+    const stat = await Bun.file(this.path).stat();
+
+    if (!stat.isFile() || (await fileDigest(this.path)) !== this.journal.sha256)
       throw invalidBackup();
 
     await withSnapshot(this.path, (snapshot) => {
@@ -112,7 +113,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
 
     await staged.verify();
     await removeDatabase(recovery);
-    await current.copy(recovery, MAX_BACKUP_BYTES);
+    current.copy(recovery);
     await restrict(recovery, 0o600);
     current.detach();
     current.close();

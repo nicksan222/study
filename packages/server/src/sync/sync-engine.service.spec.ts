@@ -7,16 +7,19 @@ import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { BackupParticipant, BackupParticipants } from '#core/backups';
+import { BunBackupsModule, FileBackupsService } from '#core/backups/bun';
 import { Clock } from '#core/clock';
 import { studyConfig } from '#core/config';
 import type { Transaction } from '#core/database';
 import { DatabaseModule, DatabaseService } from '#core/database';
+import { Db } from '#core/database/bun';
 import { WebDatabaseModule } from '#core/database/web';
+import { MAX_BACKUP_BYTES } from '#system/api';
 
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
 import { BunSyncModule } from './bun/index.ts';
-import { decide, remoteChunk } from './support/manifest.ts';
+import { decide, encodeManifest, remoteChunk, sha256 } from './support/manifest.ts';
 import type { SyncAction } from './support/manifest.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
 import type { RemoteStore } from './support/remote-store.ts';
@@ -71,8 +74,10 @@ class WebDatabaseTestingModule {}
 
 /** The engine bound to the devices' shared remote. */
 interface DeviceSync {
-  sync(last: string | undefined): ReturnType<SyncEngine['sync']>;
+  sync(last: string | undefined, pending?: string): ReturnType<SyncEngine['sync']>;
+  /** Replaces the remote copy with this library. */
   push(): Promise<string>;
+  /** Stages the remote copy to replace this library at the next start. */
   pull(): Promise<string>;
 }
 
@@ -82,6 +87,8 @@ interface Device {
   readonly path: string;
   /** Closes and reopens the library, which activates a pulled copy on Bun. */
   restart(): Promise<Device>;
+  /** Drops the copy of the library a pulled copy replaced, as Data settings does. */
+  discardRecovery(): Promise<void>;
 }
 
 const modules = new Set<TestingModule>();
@@ -113,15 +120,19 @@ function bound(module: TestingModule, remote: RemoteStore): DeviceSync {
   const engine = module.get(SyncEngine);
 
   return {
-    sync: (last) => engine.sync(remote, last),
-    push: () => engine.push(remote),
-    pull: () => engine.pull(remote)
+    sync: (last, pending) => engine.sync(remote, { last, pending }),
+    push: async () => (await engine.sync(remote, {}, { resolve: 'push' })).manifest,
+    pull: async () => (await engine.sync(remote, {}, { resolve: 'pull' })).manifest
   };
 }
 
 const hosts = {
   async bun(remote: RemoteStore, path: string): Promise<Device> {
-    const module = await start([DatabaseTestingModule.forRoot(path), BunSyncModule]);
+    const module = await start([
+      DatabaseTestingModule.forRoot(path),
+      BunBackupsModule,
+      BunSyncModule
+    ]);
 
     return {
       sync: bound(module, remote),
@@ -132,7 +143,8 @@ const hosts = {
         modules.delete(module);
 
         return hosts.bun(remote, path);
-      }
+      },
+      discardRecovery: () => module.get(FileBackupsService).discardRecovery()
     };
   },
   async web(remote: RemoteStore, path: string): Promise<Device> {
@@ -146,7 +158,8 @@ const hosts = {
       sync: bound(module, remote),
       db: module.get(DatabaseService),
       path,
-      restart: async () => device
+      restart: async () => device,
+      discardRecovery: async () => {}
     };
 
     return device;
@@ -194,6 +207,7 @@ async function pulled(from: Device, device: Device): Promise<Device> {
 
   expect(await pragma(active.db, 'integrity_check')).toEqual({ integrity_check: 'ok' });
   expect(await projects(active.db)).toEqual(await projects(from.db));
+  await active.discardRecovery();
 
   return active;
 }
@@ -337,25 +351,14 @@ describe('library sync', () => {
     const kept = await b.sync.pull().then(() => b.restart());
 
     expect(await projects(kept.db)).toEqual(before);
+    await kept.discardRecovery();
     // The retry finds its chunks already uploaded and publishes the change.
     expect(await a.sync.sync(base)).toMatchObject({ action: 'push' });
     await pulled(a, kept);
   });
 });
 
-test('a library pushed from the browser pulls into the desktop intact', async () => {
-  const { opened } = await devices('web', 'bun');
-  const [a, b] = opened;
-
-  await addProjects(a.db, 12_000);
-
-  const pushed = await a.sync.push();
-
-  expect(await a.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
-  await pulled(a, b);
-});
-
-test.each<Host>(['bun', 'web'])(
+test.each<Host>(['bun'])(
   'what a participant removes leaves no trace in the %s image and stays on the device',
   async (host) => {
     const { remote, opened } = await devices(host);
@@ -413,19 +416,100 @@ test('a pulled copy replaces what the device kept, as a restored backup does', a
   ).toEqual([]);
 });
 
-test('the browser refuses to apply a pulled copy and keeps its library', async () => {
-  const { opened } = await devices('bun', 'web');
+test('the browser neither sends nor replaces its library', async () => {
+  const { remote, opened } = await devices('bun', 'web');
   const [a, b] = opened;
+
+  await addProjects(b.db, 10);
+
+  for (const attempt of [() => b.sync.push(), () => b.sync.sync(undefined)])
+    await expect(attempt()).rejects.toMatchObject({
+      kind: 'unsupported',
+      reason: 'sync.unavailable'
+    });
+
+  expect(await remote.get('head')).toBeUndefined();
 
   await addProjects(a.db, 100);
   await a.sync.push();
 
-  await expect(b.sync.pull()).rejects.toMatchObject({
-    kind: 'unsupported',
-    reason: 'sync.apply_unavailable'
-  });
-  expect(await pragma(b.db, 'integrity_check')).toEqual({ integrity_check: 'ok' });
-  expect(await projects(b.db)).toEqual([]);
+  await expect(b.sync.pull()).rejects.toMatchObject({ reason: 'sync.unavailable' });
+  expect(await projects(b.db)).toHaveLength(10);
+});
+
+/** Publishes `bytes` as the remote library, as another device would, bypassing its checks. */
+async function publish(remote: RemoteStore, bytes: Uint8Array, pageSize: number) {
+  const chunks: string[] = [];
+
+  for (let offset = 0, index = 0; offset < bytes.length; offset += 1 << 20, index++) {
+    const chunk = remoteChunk(index, bytes.slice(offset, offset + (1 << 20)));
+    const hash = await sha256(chunk);
+
+    await remote.put(`chunks/${hash}`, chunk);
+    chunks.push(hash);
+  }
+
+  const manifest = encodeManifest({ pageSize, pageCount: bytes.length / pageSize, chunks });
+  const hash = await sha256(manifest);
+  const head = await remote.get('head');
+
+  await remote.put(`manifests/${hash}`, manifest);
+  await remote.put('head', new TextEncoder().encode(hash), head?.version ?? 'absent');
+}
+
+/** The remote image as one file, assembled from its chunks. */
+async function remoteImage(remote: CountingStore): Promise<Uint8Array> {
+  const parts = await Promise.all(
+    (await remote.manifest()).chunks.map(
+      async (hash) => (await remote.get(`chunks/${hash}`))!.bytes
+    )
+  );
+
+  return Buffer.concat(parts);
+}
+
+test.each<[string, (a: Device, remote: CountingStore) => Promise<void>]>([
+  [
+    'with another schema',
+    async (a, remote) => {
+      const pageSize = Number((await pragma(a.db, 'page_size'))!.page_size);
+      const path = `${a.path}.intruder`;
+
+      await a.db.attached((orm) => orm.run(sql`VACUUM INTO ${path}`));
+
+      const other = await Db.open(path);
+
+      other.orm.run(sql`CREATE TABLE intruder(id INTEGER PRIMARY KEY)`);
+      other.close();
+      await publish(remote, await Bun.file(path).bytes(), pageSize);
+    }
+  ],
+  [
+    'with corrupt pages',
+    async (a, remote) => {
+      const pageSize = Number((await pragma(a.db, 'page_size'))!.page_size);
+      const bytes = await remoteImage(remote);
+
+      // Pages past the schema's overwritten: the tables' b-trees no longer parse.
+      bytes.fill(0xa5, pageSize * 2, pageSize * 6);
+      await publish(remote, bytes, pageSize);
+    }
+  ]
+])('a pulled copy %s is refused before it can replace the library', async (_, damage) => {
+  const { remote, opened } = await devices('bun', 'bun');
+  const [a, b] = opened;
+
+  await addProjects(a.db, 1000);
+  await addProjects(b.db, 10);
+  await a.sync.push();
+  await damage(a, remote);
+
+  await expect(b.sync.pull()).rejects.toMatchObject({ kind: 'invalid_input' });
+
+  const kept = await b.restart();
+
+  expect(await projects(kept.db)).toHaveLength(10);
+  expect(await pragma(kept.db, 'integrity_check')).toEqual({ integrity_check: 'ok' });
 });
 
 test('the remote stores page 1 in rollback mode while the library stays in WAL mode', async () => {
@@ -475,3 +559,28 @@ test.each([24, 40, 92, 96])(
     expect(remoteChunk(0, other)).toEqual(remoteChunk(0, image()));
   }
 );
+
+test('a library larger than a managed backup syncs', async () => {
+  const { opened } = await devices('bun', 'bun');
+  const [a, b] = opened;
+
+  // 72 values of 1 MiB: past the 64 MiB a managed backup holds.
+  await a.db.transaction([], (tx) =>
+    tx.run(sql`
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 72)
+      INSERT INTO preferences(scope, key, value)
+      SELECT 'sync-test.bulk', i, json_quote(hex(randomblob(524288))) FROM n`)
+  );
+  expect(Bun.file(a.path).size).toBeGreaterThan(MAX_BACKUP_BYTES);
+
+  await a.sync.push();
+
+  const bulk = (db: DatabaseService) =>
+    db.read((tx) =>
+      tx.all(sql`SELECT key, length(value) FROM preferences WHERE scope = 'sync-test.bulk'`)
+    );
+  const active = await pulled(a, b);
+
+  expect(await bulk(active.db)).toEqual(await bulk(a.db));
+  expect(await bulk(active.db)).toHaveLength(72);
+});

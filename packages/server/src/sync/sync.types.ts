@@ -1,4 +1,6 @@
-import type { Manifest } from './support/manifest.ts';
+import type { BackupId } from '#system/api';
+
+import type { Manifest, SyncAction } from './support/manifest.ts';
 
 /** A stored object and the opaque version a conditional write compares against. */
 export interface RemoteObject {
@@ -6,22 +8,33 @@ export interface RemoteObject {
   readonly version: string;
 }
 
+/** What this host can do with sync: complete a provider's loopback sign-in and apply a pull. */
+export interface SyncCapabilities {
+  readonly connect: boolean;
+  readonly apply: boolean;
+}
+
+/** A pulled copy staged as a restore: waiting for the next start, applied, or dropped there. */
+export type RestoreState = 'pending' | 'applied' | 'abandoned';
+
 /** One consistent byte image of the library file, held for the duration of `LibraryImage.open`. */
 export interface LibraryPages {
   readonly pageSize: number;
   readonly pageCount: number;
   /** Up to `length` bytes of the image from `offset`, as stored in the file. */
-  read(offset: number, length: number): Promise<Uint8Array>;
+  read(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>;
   /**
-   * Replaces the 1 MiB chunks at the given indices and resizes the image to `pageCount` pages of
-   * `pageSize` bytes, atomically; chunks past the new end are dropped. The image must not have
-   * changed since it was diffed.
+   * Writes an image of `pageCount` pages of `pageSize` bytes, one 1 MiB chunk at a time: the
+   * chunk `chunk(index)` returns, or this image's own chunk at `index` in the remote format when
+   * it returns `undefined`. The image is staged to replace the library at the next start, but
+   * only while the library still holds what this image was copied from. Returns the staged
+   * restore's id.
    */
   apply(
     pageSize: number,
     pageCount: number,
-    chunks: ReadonlyMap<number, Uint8Array>
-  ): Promise<void>;
+    chunk: (index: number) => Promise<Uint8Array | undefined>
+  ): Promise<BackupId>;
 }
 
 export interface Head {
@@ -29,9 +42,30 @@ export interface Head {
   readonly version: string;
 }
 
-/** The local image as a manifest, and the chunks `keep` selects by hash. */
+/** The local image as a manifest and the hash that names it. */
 export interface LocalImage {
   readonly manifest: Manifest;
   readonly hash: string;
-  readonly kept: ReadonlyMap<string, Uint8Array<ArrayBuffer>>;
+}
+
+/** The manifests this device and the remote agreed on: the last confirmed, and one in flight. */
+export interface Agreed {
+  readonly last?: string;
+  /** A manifest this device was about to make the remote head; agreed if the head names it. */
+  readonly pending?: string;
+}
+
+export interface SyncOptions {
+  /** Settles a conflict, or forces a direction: replace the remote copy or the local one. */
+  readonly resolve?: 'push' | 'pull';
+  /** Runs before a push moves the head, with the manifest it will name. */
+  readonly intend?: (manifest: string) => Promise<void>;
+}
+
+export interface SyncResult {
+  readonly action: Exclude<SyncAction, 'conflict'>;
+  /** The manifest both sides agree on, once a pulled copy is applied. */
+  readonly manifest: string;
+  /** The restore a pull staged; the pulled copy is the library once it is applied. */
+  readonly restore?: BackupId;
 }

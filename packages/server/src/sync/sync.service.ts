@@ -191,10 +191,9 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
       });
 
       try {
-        const { action, manifest } = await this.engine.sync(
-          strategy.remote(session.fetch),
-          state.lastManifest
-        );
+        const { action, manifest } = await this.engine.sync(strategy.remote(session.fetch), {
+          last: state.lastManifest
+        });
 
         await this.state.write(provider, {
           ...saved,

@@ -4,8 +4,15 @@ import { BackupParticipants } from '#core/backups';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 import { backupDigestSchema } from '#system/api';
+import type { BackupId } from '#system/api';
 
-import { invalidLibrary, invalidRemote, remoteMissing, syncConflict } from './errors.ts';
+import {
+  invalidLibrary,
+  invalidRemote,
+  remoteMissing,
+  syncConflict,
+  syncUnavailable
+} from './errors.ts';
 import { LibraryImage } from './library-image.repository.ts';
 import {
   CHUNK_BYTES,
@@ -16,45 +23,48 @@ import {
   remoteChunk,
   sha256
 } from './support/manifest.ts';
-import type { SyncAction } from './support/manifest.ts';
 import type { RemoteStore } from './support/remote-store.ts';
-import type { Head, LibraryPages, LocalImage } from './sync.types.ts';
+import type {
+  Agreed,
+  Head,
+  LibraryPages,
+  LocalImage,
+  RestoreState,
+  SyncCapabilities,
+  SyncOptions,
+  SyncResult
+} from './sync.types.ts';
 
 const HEAD = 'head';
 
-async function describe(
-  pages: LibraryPages,
-  keep: (hash: string) => boolean = () => false
-): Promise<LocalImage> {
+async function describe(pages: LibraryPages): Promise<LocalImage> {
   const { pageSize, pageCount } = pages;
   const size = pageSize * pageCount;
   const chunks: string[] = [];
-  const kept = new Map<string, Uint8Array<ArrayBuffer>>();
 
   for (let index = 0; index * CHUNK_BYTES < size; index++) {
-    const bytes = remoteChunk(
-      index,
-      new Uint8Array(await pages.read(index * CHUNK_BYTES, chunkLength(size, index)))
-    );
-    const hash = await sha256(bytes);
-
-    chunks.push(hash);
-
-    if (keep(hash)) kept.set(hash, bytes);
+    chunks.push(await sha256(await localChunk(pages, index)));
   }
 
   const manifest = { pageSize, pageCount, chunks };
 
-  return { manifest, hash: await sha256(encodeManifest(manifest)), kept };
+  return { manifest, hash: await sha256(encodeManifest(manifest)) };
+}
+
+async function localChunk(pages: LibraryPages, index: number): Promise<Uint8Array<ArrayBuffer>> {
+  const size = pages.pageSize * pages.pageCount;
+
+  return remoteChunk(index, await pages.read(index * CHUNK_BYTES, chunkLength(size, index)));
 }
 
 /**
  * Keeps the library file in step with a remote copy: fixed 1 MiB chunks named by SHA-256, a
  * manifest per image, and a `head` naming the current manifest, swapped conditionally. Only
- * chunks the other side lacks are transferred. Diverged copies are reported, never merged.
- * The remote is the caller's: each provider's connected account supplies its own store.
- * The image is prepared as a backup is: every backup participant removes what must stay on the
- * device, such as credentials, so neither the remote nor a device pulling from it ever has them.
+ * chunks the other side lacks are transferred. Diverged copies are reported, never merged,
+ * unless the caller resolves them. The remote is the caller's: each provider's connected
+ * account supplies its own store. The image is prepared as a backup is: every backup
+ * participant removes what must stay on the device, such as credentials, so neither the
+ * remote nor a device pulling from it ever has them.
  */
 @Injectable()
 export class SyncEngine {
@@ -64,82 +74,105 @@ export class SyncEngine {
     private readonly database: DatabaseService
   ) {}
 
+  get capabilities(): SyncCapabilities {
+    return this.image.capabilities;
+  }
+
   /** A pulled copy waits for a restart; the library cannot be read for sync until then. */
   restartPending(): Promise<boolean> {
     return this.image.restartPending();
   }
 
+  restoreState(id: BackupId): Promise<RestoreState> {
+    return this.image.restoreState(id);
+  }
+
   /**
-   * Pushes, pulls or does nothing depending on `last`, the manifest both sides last agreed on,
-   * and returns the manifest they agree on now. Rejects with `syncConflict()` when both changed.
+   * Pushes, pulls or does nothing depending on what both sides last agreed on. Rejects with
+   * `syncConflict()` when both changed, unless `options.resolve` picks the side that wins.
    */
-  async sync(
-    remote: RemoteStore,
-    last: string | undefined
-  ): Promise<{ action: Exclude<SyncAction, 'conflict'>; manifest: string }> {
+  async sync(remote: RemoteStore, agreed: Agreed, options: SyncOptions = {}): Promise<SyncResult> {
     const head = await this.head(remote);
-    const local = await this.image.open(this.prepare, (pages) => describe(pages));
-    const action = decide(last, head?.manifest, local.hash);
 
-    if (action === 'conflict') throw syncConflict();
+    return this.image.open(this.prepare, async (pages) => {
+      const local = await describe(pages);
+      const last =
+        head !== undefined && head.manifest === agreed.pending ? agreed.pending : agreed.last;
+      const decided = decide(last, head?.manifest, local.hash);
+      const action = decided === 'nothing' ? decided : (options.resolve ?? decided);
 
-    if (action === 'push') return { action, manifest: await this.push(remote, head) };
+      if (action === 'conflict') throw syncConflict();
 
-    if (action === 'pull') return { action, manifest: await this.pull(remote, head) };
+      if (action === 'push') {
+        return { action, manifest: await this.push(remote, pages, local, head, options) };
+      }
 
-    return { action, manifest: local.hash };
+      if (action === 'pull') return { action, ...(await this.pull(remote, pages, local, head)) };
+
+      return { action, manifest: local.hash };
+    });
   }
 
   /** Uploads the chunks the remote lacks, then moves `head` from `expected` to the new manifest. */
-  async push(remote: RemoteStore, expected?: Head): Promise<string> {
+  private async push(
+    remote: RemoteStore,
+    pages: LibraryPages,
+    local: LocalImage,
+    expected: Head | undefined,
+    options: SyncOptions
+  ): Promise<string> {
     const stored = new Set(
       (await remote.list('chunks/')).map((name) => name.slice('chunks/'.length))
     );
-    const local = await this.image.open(this.prepare, (pages) =>
-      describe(pages, (hash) => !stored.has(hash))
-    );
 
-    for (const [hash, bytes] of local.kept) await remote.put(`chunks/${hash}`, bytes);
+    for (const [index, hash] of local.manifest.chunks.entries()) {
+      if (stored.has(hash)) continue;
+
+      await remote.put(`chunks/${hash}`, await localChunk(pages, index));
+      stored.add(hash);
+    }
 
     await remote.put(`manifests/${local.hash}`, encodeManifest(local.manifest));
+    await options.intend?.(local.hash);
     await remote.put(HEAD, new TextEncoder().encode(local.hash), expected?.version ?? 'absent');
 
     return local.hash;
   }
 
-  /** Downloads the chunks that differ from the local image and applies them over it. */
-  async pull(remote: RemoteStore, head?: Head): Promise<string> {
-    const current = head ?? (await this.head(remote));
+  /**
+   * Writes the remote image from the chunks that differ from the local one, downloaded one at a
+   * time, and stages it to replace the library at the next start.
+   */
+  private async pull(
+    remote: RemoteStore,
+    pages: LibraryPages,
+    local: LocalImage,
+    head: Head | undefined
+  ): Promise<{ manifest: string; restore: BackupId }> {
+    if (!this.image.capabilities.apply) throw syncUnavailable();
 
-    if (!current) throw remoteMissing();
+    if (!head) throw remoteMissing();
 
-    const manifest = decodeManifest(await this.verified(remote, 'manifests/', current.manifest));
+    const manifest = decodeManifest(await this.verified(remote, 'manifests/', head.manifest));
 
     if (!manifest) throw invalidRemote();
 
-    const local = await this.image.open(this.prepare, (pages) => describe(pages));
-
     const size = manifest.pageSize * manifest.pageCount;
-    const changed = new Map<number, Uint8Array>();
+    const restore = await pages.apply(manifest.pageSize, manifest.pageCount, async (index) => {
+      const hash = manifest.chunks[index];
 
-    for (const [index, hash] of manifest.chunks.entries()) {
-      if (local.manifest.chunks[index] === hash) continue;
+      if (hash === undefined) throw invalidRemote();
+
+      if (local.manifest.chunks[index] === hash) return undefined;
 
       const bytes = await this.verified(remote, 'chunks/', hash);
 
       if (bytes.length !== chunkLength(size, index)) throw invalidRemote();
 
-      changed.set(index, bytes);
-    }
-
-    await this.image.open(this.prepare, async (pages) => {
-      // The image must still be the one diffed above, or unchanged chunks would be wrong.
-      if ((await describe(pages)).hash !== local.hash) throw syncConflict();
-
-      await pages.apply(manifest.pageSize, manifest.pageCount, changed);
+      return bytes;
     });
 
-    return current.manifest;
+    return { manifest: head.manifest, restore };
   }
 
   private readonly prepare = async (tx: Transaction): Promise<void> => {

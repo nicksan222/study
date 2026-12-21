@@ -28,17 +28,10 @@ export function invalidLibrary() {
   });
 }
 
-/** The library exceeds the size a staged restore accepts. */
-export function libraryTooLarge() {
-  return new StudyError('unsupported', 'The library is too large to sync', {
-    reason: 'sync.too_large'
-  });
-}
-
-/** The browser host reads its library but cannot replace it with a pulled copy. */
-export function applyUnavailable() {
-  return new StudyError('unsupported', 'A synced library cannot be applied in the browser', {
-    reason: 'sync.apply_unavailable'
+/** This host cannot sync: it can neither take a provider's sign-in nor apply a pulled copy. */
+export function syncUnavailable() {
+  return new StudyError('unsupported', 'Library sync is not available here', {
+    reason: 'sync.unavailable'
   });
 }
 

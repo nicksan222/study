@@ -20,6 +20,15 @@ export const maxArtifact = MAX_BACKUP_BYTES + 16384;
 
 export const digest = (bytes: Uint8Array) => new CryptoHasher('sha256').update(bytes).digest('hex');
 
+/** The SHA-256 of a file, read in pieces so its size never bounds memory. */
+export async function fileDigest(path: string): Promise<string> {
+  const hasher = new CryptoHasher('sha256');
+
+  for await (const piece of Bun.file(path).stream()) hasher.update(piece);
+
+  return hasher.digest('hex');
+}
+
 const journalSchema = z.object({
   state: z.enum(['restart-required', 'applied', 'target-changed', 'activation-failed']),
   token: restoreTokenSchema,

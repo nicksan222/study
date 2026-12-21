@@ -18,6 +18,6 @@ import { FileBackupsService } from './file-backups.service.ts';
     BackupSnapshotsRepository,
     BackupParticipants
   ],
-  exports: [BackupsService, BackupParticipants]
+  exports: [BackupsService, FileBackupsService, BackupParticipants]
 })
 export class BunBackupsModule {}

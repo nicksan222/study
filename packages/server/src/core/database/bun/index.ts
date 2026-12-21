@@ -6,6 +6,7 @@ export {
   decodeArtifact,
   digest,
   encodeArtifact,
+  fileDigest,
   maxArtifact,
   readJournal,
   writeJournal
@@ -18,6 +19,7 @@ export {
   invalidBackup,
   join,
   privateDirectory,
+  rename,
   readDirectory,
   remove,
   removeDatabase,
