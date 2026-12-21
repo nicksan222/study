@@ -12,7 +12,7 @@ import { OwnershipService } from './ownership.service.ts';
 import { RestoreActivation } from './restore-activation.ts';
 import { RevisionRepository } from './revision.repository.ts';
 import { DatabaseStrategy } from './strategies/database.strategy.ts';
-import type { Library, Transaction } from './strategies/database.strategy.ts';
+import type { Library, LibraryDatabase, Transaction } from './strategies/database.strategy.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';
 
@@ -88,6 +88,14 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
     return this.exclusive((library) => library.copy(path, maximumBytes));
+  }
+
+  /**
+   * Runs `work` on the connection between operations and outside any transaction, for work that
+   * manages the connection itself, such as a checkpoint followed by a pinned read of the file.
+   */
+  attached<T>(work: (orm: LibraryDatabase) => Promise<T>): Promise<T> {
+    return this.exclusive(({ orm }) => work(orm));
   }
 
   async transaction<T>(changes: readonly DependencyScope[], work: Work<T>): Promise<T> {
