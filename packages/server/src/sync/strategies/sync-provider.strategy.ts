@@ -33,11 +33,13 @@ export interface SyncOAuth {
  * the tokens and drives the sync; a provider only names its endpoints and maps the store's
  * operations onto its API. `request` already carries the account's access token.
  *
- * Adding a provider takes three steps and touches nothing else:
+ * Adding a provider takes four steps and touches nothing else:
  * 1. A strategy file beside this one: a `@SyncProviderStrategy()` class extending this one.
  * 2. That class in the sync module's `providers`.
  * 3. Its client id variable, and any client secret variable, in `@study/env`'s catalog, saying
  *    what to set them to.
+ * 4. Those variables in the server's `release-environment.json` and the desktop bundle job of
+ *    the CI workflow, so desktop releases carry the repository variables of the same names.
  */
 export abstract class SyncProvider {
   /** A lowercase slug naming the provider in requests and in its saved state. */

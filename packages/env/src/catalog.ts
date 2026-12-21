@@ -39,19 +39,19 @@ export const variables = {
   STUDY_DOCS_BASE:
     'Docs build: path the guide is served under; `/study` when unset, `/` at a domain root.',
   STUDY_DROPBOX_APP_KEY:
-    'Server: app key of the Dropbox app library sync signs in to; the app registers `http://127.0.0.1:47391/auth/callback` as a redirect URI.',
+    'Server: app key of the Dropbox app library sync signs in to; the app registers `http://127.0.0.1:47391/auth/callback` as a redirect URI. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_E2E_APP:
     'Browser journeys: directory of the app under test; defaults to the working directory.',
   STUDY_GOOGLE_CLIENT_ID:
-    'Server: client id of the Google Cloud OAuth client library sync signs in to Google Drive with; a Desktop app client, which accepts the loopback redirect `http://127.0.0.1:47393/auth/callback`, with the Drive API enabled.',
+    'Server: client id of the Google Cloud OAuth client library sync signs in to Google Drive with; a Desktop app client, which accepts the loopback redirect `http://127.0.0.1:47393/auth/callback`, with the Drive API enabled. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_GOOGLE_CLIENT_SECRET:
-    'Server: client secret of that Desktop app client. Google issues installed apps this secret without treating it as confidential; library sync sends it with token requests when set.',
+    'Server: client secret of that Desktop app client. Google issues installed apps this secret without treating it as confidential; library sync sends it with token requests when set. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_INTEGRATION_ENVIRONMENT:
     '`true` inside the integration container, the only place provider integrations run.',
   STUDY_MODEL_UPDATE_NOTICES: 'Server: `0` turns off notices about newer models.',
   STUDY_OBSERVE: 'Server: `1` exports telemetry to the configured observability endpoint.',
   STUDY_ONEDRIVE_CLIENT_ID:
-    'Server: application (client) id of the Microsoft Entra app library sync signs in to OneDrive with; a public client whose mobile and desktop platform registers `http://127.0.0.1:47392/auth/callback` as a redirect URI.',
+    'Server: application (client) id of the Microsoft Entra app library sync signs in to OneDrive with; a public client whose mobile and desktop platform registers `http://127.0.0.1:47392/auth/callback` as a redirect URI. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_PROBE_URL: 'Release smoke test: URL the packaged runtime probe requests.',
   STUDY_RELEASE_COMMIT: 'Release: commit the release tag must point at.',
   STUDY_RELEASE_DRAFT: 'Release: id of the draft GitHub release to publish.',

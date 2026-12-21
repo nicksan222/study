@@ -555,6 +555,11 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
       STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
       STUDY_UPDATE_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+      # Public OAuth clients of library sync, which the staged server carries; unset leaves one off.
+      STUDY_DROPBOX_APP_KEY: ${{ vars.STUDY_DROPBOX_APP_KEY }}
+      STUDY_GOOGLE_CLIENT_ID: ${{ vars.STUDY_GOOGLE_CLIENT_ID }}
+      STUDY_GOOGLE_CLIENT_SECRET: ${{ vars.STUDY_GOOGLE_CLIENT_SECRET }}
+      STUDY_ONEDRIVE_CLIENT_ID: ${{ vars.STUDY_ONEDRIVE_CLIENT_ID }}
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
