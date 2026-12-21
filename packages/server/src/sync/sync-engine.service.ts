@@ -76,7 +76,7 @@ export class SyncEngine {
   async sync(
     remote: RemoteStore,
     last: string | undefined
-  ): Promise<{ action: SyncAction; manifest: string }> {
+  ): Promise<{ action: Exclude<SyncAction, 'conflict'>; manifest: string }> {
     const head = await this.head(remote);
     const local = await this.image.open(this.prepare, (pages) => describe(pages));
     const action = decide(last, head?.manifest, local.hash);

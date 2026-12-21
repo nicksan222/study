@@ -196,8 +196,6 @@ export class SyncService implements OnModuleInit, BeforeApplicationShutdown {
           state.lastManifest
         );
 
-        if (action === 'conflict') throw featureErrors.syncConflict();
-
         await this.state.write(provider, {
           ...saved,
           lastManifest: manifest,
