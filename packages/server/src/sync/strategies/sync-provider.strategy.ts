@@ -11,7 +11,10 @@ import type { RemoteStore } from '../support/remote-store.ts';
  */
 export const SyncProviderStrategy = DiscoveryService.createDecorator();
 
-/** The provider's OAuth 2 authorization-code endpoints; every grant is PKCE for a public client. */
+/**
+ * The provider's OAuth 2 authorization-code endpoints; every grant is PKCE for a public client,
+ * which sends a client secret only when its provider declares one.
+ */
 export interface SyncOAuth {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
@@ -33,7 +36,8 @@ export interface SyncOAuth {
  * Adding a provider takes three steps and touches nothing else:
  * 1. A strategy file beside this one: a `@SyncProviderStrategy()` class extending this one.
  * 2. That class in the sync module's `providers`.
- * 3. Its client id variable in `@study/env`'s catalog, saying what to set it to.
+ * 3. Its client id variable, and any client secret variable, in `@study/env`'s catalog, saying
+ *    what to set them to.
  */
 export abstract class SyncProvider {
   /** A lowercase slug naming the provider in requests and in its saved state. */
@@ -42,6 +46,12 @@ export abstract class SyncProvider {
   abstract readonly name: string;
   /** The catalogued variable holding the public OAuth client id; unset, the provider is off. */
   abstract readonly clientIdVariable: EnvironmentVariable;
+  /**
+   * The catalogued variable holding the client secret, for a provider that issues installed apps
+   * one without treating it as confidential. The provider is off until it is set too, and it is
+   * sent only to the token endpoint.
+   */
+  readonly clientSecretVariable?: EnvironmentVariable;
   abstract readonly oauth: SyncOAuth;
   /** A label for the connected account, such as its email address. */
   abstract account(request: Fetch): Promise<string>;

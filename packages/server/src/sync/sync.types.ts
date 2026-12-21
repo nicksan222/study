@@ -55,6 +55,8 @@ export interface Agreed {
   readonly local?: string;
   /** A manifest this device was about to make the remote head; agreed if the head names it. */
   readonly pending?: string;
+  /** The head's version at `last`, which a later head must follow to be pulled. */
+  readonly version?: string;
 }
 
 export interface SyncOptions {
@@ -72,4 +74,6 @@ export interface SyncResult {
   readonly local?: string;
   /** The restore a pull staged; the pulled copy is the library once it is applied. */
   readonly restore?: BackupId;
+  /** The head's version that agreement stands for. */
+  readonly version?: string;
 }

@@ -58,8 +58,22 @@ async function tokenRequest(
   throw providerFailed(response.status, response.headers.get('Retry-After'));
 }
 
-/** The provider's PKCE code grant for a public client, redeemed for tokens that can refresh. */
-export function codeGrant(oauth: SyncOAuth, clientId: string): OAuthGrant<SyncTokens> {
+/** The client's credentials for a token request: the secret only when the provider issued one. */
+function client(clientId: string, clientSecret: string | undefined): Record<string, string> {
+  return clientSecret === undefined
+    ? { client_id: clientId }
+    : { client_id: clientId, client_secret: clientSecret };
+}
+
+/**
+ * The provider's PKCE code grant, redeemed for tokens that can refresh. `clientSecret` is for a
+ * provider that issues installed apps a secret it does not treat as confidential.
+ */
+export function codeGrant(
+  oauth: SyncOAuth,
+  clientId: string,
+  clientSecret?: string
+): OAuthGrant<SyncTokens> {
   return {
     loopbackPort: oauth.loopbackPort,
     authorize({ redirect, state, challenge }) {
@@ -87,7 +101,7 @@ export function codeGrant(oauth: SyncOAuth, clientId: string): OAuthGrant<SyncTo
           code,
           redirect_uri: redirect,
           code_verifier: verifier,
-          client_id: clientId
+          ...client(clientId, clientSecret)
         },
         signal
       );
@@ -108,6 +122,8 @@ export interface TokenSessionOptions {
   readonly request: Fetch;
   readonly oauth: SyncOAuth;
   readonly clientId: string;
+  /** Sent with every refresh when the provider issued the app a secret. */
+  readonly clientSecret?: string;
   readonly now: () => number;
   readonly save: (tokens: SyncTokens) => Promise<void>;
   readonly signal?: AbortSignal;
@@ -171,11 +187,15 @@ export class TokenSession {
   }
 
   private async renew(stale: SyncTokens): Promise<SyncTokens> {
-    const { request, oauth, clientId, now, save, signal } = this.options;
+    const { request, oauth, clientId, clientSecret, now, save, signal } = this.options;
     const granted = await tokenRequest(
       request,
       oauth,
-      { grant_type: 'refresh_token', refresh_token: stale.refreshToken, client_id: clientId },
+      {
+        grant_type: 'refresh_token',
+        refresh_token: stale.refreshToken,
+        ...client(clientId, clientSecret)
+      },
       signal
     );
     const tokens = {

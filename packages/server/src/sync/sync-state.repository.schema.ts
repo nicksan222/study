@@ -23,6 +23,8 @@ export const syncStateSchema = z.object({
    * revision generation, which is not an edit to send back.
    */
   lastLocal: z.string().optional(),
+  /** The remote head's version at that agreement, where the provider reports one. */
+  lastVersion: z.string().optional(),
   lastSyncedAt: z.number().optional(),
   /** Both sides changed since they last agreed; nothing is transferred until that is resolved. */
   conflict: z.boolean(),
@@ -36,7 +38,8 @@ export const syncStateSchema = z.object({
       manifest: z.string(),
       restore: backupIdSchema,
       forced: z.boolean(),
-      at: z.number()
+      at: z.number(),
+      version: z.string().optional()
     })
     .optional(),
   /** A manifest a push was about to make the head; agreed if the head turns out to name it. */

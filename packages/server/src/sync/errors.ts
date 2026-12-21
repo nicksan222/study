@@ -14,6 +14,13 @@ export function restartRequired() {
   });
 }
 
+/** The remote answered an older head than this device last agreed on; its listing lags. */
+export function remoteBehind() {
+  return new StudyError('transient', 'The remote library copy is not up to date yet', {
+    reason: 'sync.remote_behind'
+  });
+}
+
 /** The remote holds an object that does not match the name or manifest that refers to it. */
 export function invalidRemote() {
   return new StudyError('internal', 'The remote library copy is invalid', {

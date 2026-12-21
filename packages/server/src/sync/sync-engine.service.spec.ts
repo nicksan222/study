@@ -22,15 +22,27 @@ import { BunSyncModule } from './bun/index.ts';
 import { decide, encodeManifest, remoteChunk, sha256 } from './support/manifest.ts';
 import type { SyncAction } from './support/manifest.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
-import type { RemoteStore } from './support/remote-store.ts';
+import type { RemoteStore, VersionRelation } from './support/remote-store.ts';
 import { SyncEngine } from './sync-engine.service.ts';
+import type { Agreed, RemoteObject, SyncOptions } from './sync.types.ts';
 import { WebSyncModule } from './web/index.ts';
 
-/** Counts chunk transfers and can hold a head swap until a test releases it. */
+/**
+ * Counts chunk transfers and can hold a head swap until a test releases it. `relationTo` is how
+ * it places every head against the agreed version: a lagging read is `'behind'`, and a head on
+ * a line of writes the agreed version is not on is `'diverged'`.
+ */
 class CountingStore extends MemoryRemoteStore {
   uploaded = 0;
   downloaded = 0;
+  relationTo: VersionRelation = 'follows';
+  /** A head a lagging read still answers. */
+  staleHead?: RemoteObject;
   beforeHead?: () => Promise<void>;
+
+  override relation(): VersionRelation {
+    return this.relationTo;
+  }
 
   override async put(name: string, bytes: Uint8Array, ifVersion?: string): Promise<string> {
     if (name.startsWith('chunks/')) this.uploaded++;
@@ -42,6 +54,8 @@ class CountingStore extends MemoryRemoteStore {
 
   override async get(name: string) {
     if (name.startsWith('chunks/')) this.downloaded++;
+
+    if (name === 'head' && this.staleHead) return this.staleHead;
 
     return super.get(name);
   }
@@ -75,6 +89,8 @@ class WebDatabaseTestingModule {}
 /** The engine bound to the devices' shared remote. */
 interface DeviceSync {
   sync(last: string | undefined, pending?: string): ReturnType<SyncEngine['sync']>;
+  /** Syncs from a full agreed baseline. */
+  from(agreed: Agreed, options?: SyncOptions): ReturnType<SyncEngine['sync']>;
   /** Replaces the remote copy with this library. */
   push(): Promise<string>;
   /** Stages the remote copy to replace this library at the next start. */
@@ -121,6 +137,7 @@ function bound(module: TestingModule, remote: RemoteStore): DeviceSync {
 
   return {
     sync: (last, pending) => engine.sync(remote, { last, pending }),
+    from: (agreed, options) => engine.sync(remote, agreed, options),
     push: async () => (await engine.sync(remote, {}, { resolve: 'push' })).manifest,
     pull: async () => (await engine.sync(remote, {}, { resolve: 'pull' })).manifest
   };
@@ -229,7 +246,8 @@ describe('library sync', () => {
     expect(await a.sync.sync(pushed)).toEqual({
       action: 'nothing',
       manifest: pushed,
-      local: pushed
+      local: pushed,
+      version: expect.any(String)
     });
 
     const active = await pulled(a, b);
@@ -238,8 +256,93 @@ describe('library sync', () => {
     expect(await active.sync.sync(pushed)).toEqual({
       action: 'nothing',
       manifest: pushed,
-      local: pushed
+      local: pushed,
+      version: expect.any(String)
     });
+  });
+
+  test('a head that diverged from the agreed version is a conflict rather than a pull', async () => {
+    const { remote, opened } = await devices('bun', 'bun', 'bun');
+    const [a, b, c] = opened;
+
+    await addProjects(a.db, 100);
+    const base = await a.sync.from({}, { resolve: 'push' });
+    const agreed = { last: base.manifest, version: base.version };
+    const [moved, kept] = [await pulled(a, b), await pulled(a, c)];
+
+    await addProjects(a.db, 100);
+    expect((await a.sync.from(agreed)).action).toBe('push');
+
+    remote.relationTo = 'diverged';
+    await expect(moved.sync.from(agreed)).rejects.toMatchObject({ reason: 'sync.conflict' });
+    // Choosing the remote side still takes it.
+    expect((await moved.sync.from(agreed, { resolve: 'pull' })).action).toBe('pull');
+
+    remote.relationTo = 'follows';
+    expect((await kept.sync.from(agreed)).action).toBe('pull');
+  });
+
+  test('a head read behind the agreed version is retried later, neither pulled nor pushed over', async () => {
+    const { remote, opened } = await devices('bun', 'bun', 'bun');
+    const [a, b, c] = opened;
+
+    await addProjects(a.db, 100);
+    const base = await a.sync.from({}, { resolve: 'push' });
+    const agreed = { last: base.manifest, version: base.version };
+    const [lagging, changed] = [await pulled(a, b), await pulled(a, c)];
+
+    await addProjects(a.db, 100);
+    expect((await a.sync.from(agreed)).action).toBe('push');
+    const head = await remote.get('head');
+
+    remote.relationTo = 'behind';
+    remote.reset();
+    await expect(lagging.sync.from(agreed)).rejects.toMatchObject({
+      kind: 'transient',
+      reason: 'sync.remote_behind'
+    });
+    await addProjects(changed.db, 100);
+    await expect(changed.sync.from(agreed, { resolve: 'push' })).rejects.toMatchObject({
+      reason: 'sync.remote_behind'
+    });
+    expect(await remote.get('head')).toStrictEqual(head);
+    expect([remote.uploaded, remote.downloaded]).toStrictEqual([0, 0]);
+
+    // Once the read catches up, the change is pulled as usual.
+    remote.relationTo = 'follows';
+    expect((await lagging.sync.from(agreed)).action).toBe('pull');
+  });
+
+  test("a push refused over a head read as it was before this device's pending push is retried later", async () => {
+    const { remote, opened } = await devices('bun');
+    const [a] = opened;
+
+    await addProjects(a.db, 100);
+    const base = await a.sync.from({}, { resolve: 'push' });
+    const before = { last: base.manifest, version: base.version };
+    const stale = await remote.get('head');
+
+    // The push lands, but the state saying so was never written.
+    await addProjects(a.db, 100);
+    const landed = await a.sync.from(before);
+    const agreed = { ...before, pending: landed.manifest };
+
+    remote.staleHead = stale;
+    await expect(a.sync.from(agreed)).rejects.toMatchObject({
+      kind: 'transient',
+      reason: 'sync.remote_behind'
+    });
+
+    // Once the read shows it, the push is the agreed copy.
+    remote.staleHead = undefined;
+    expect(await a.sync.from(agreed)).toMatchObject({ action: 'nothing', version: landed.version });
+
+    // A pending push the head does not show and nothing refuses is pushed again, as a store
+    // whose reads do not lag sees one that never landed.
+    await addProjects(a.db, 100);
+    const next = { last: landed.manifest, version: landed.version, pending: 'interrupted' };
+
+    expect((await a.sync.from(next)).action).toBe('push');
   });
 
   test('a small change moves only the chunks it touched', async () => {

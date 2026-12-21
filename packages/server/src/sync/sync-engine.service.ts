@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { StudyError } from '#api/errors';
 import { BackupParticipants } from '#core/backups';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
@@ -9,6 +10,7 @@ import type { BackupId } from '#system/api';
 import {
   invalidLibrary,
   invalidRemote,
+  remoteBehind,
   remoteMissing,
   syncConflict,
   syncUnavailable
@@ -60,20 +62,39 @@ async function localChunk(pages: LibraryPages, index: number): Promise<Uint8Arra
 
 /**
  * What to do from the agreed baseline. A head that is this device's own interrupted push is
- * judged against that push. A chosen side wins unless the two copies already match.
+ * judged against that push. A head on another line than the agreed version may have dropped
+ * writes this device made, so it is a conflict rather than a pull. A chosen side wins unless the
+ * two copies already match.
  */
 function settle(
   agreed: Agreed,
-  head: string | undefined,
+  head: Head | undefined,
   local: string,
-  resolve: SyncOptions['resolve']
+  options: SyncOptions & { diverged: boolean }
 ): SyncAction {
   const decided =
-    head !== undefined && head === agreed.pending
-      ? decide(agreed.pending, head, local)
-      : decide(agreed.last, head, local, agreed.local ?? agreed.last);
+    head !== undefined && head.manifest === agreed.pending
+      ? decide(agreed.pending, head.manifest, local)
+      : decide(agreed.last, head?.manifest, local, agreed.local ?? agreed.last);
+  const action = decided === 'pull' && options.diverged ? 'conflict' : decided;
 
-  return decided === 'nothing' ? decided : (resolve ?? decided);
+  return action === 'nothing' ? action : (options.resolve ?? action);
+}
+
+/**
+ * Whether a push refused as a conflict may have met this device's own interrupted push: one
+ * pending, over a head still read as the version agreed before it. A store whose reads lag can
+ * have taken that push without showing it yet; one whose reads do not was moved by another
+ * device, which the next sync reads. Either way, retrying later decides it on a read that shows
+ * what the remote holds, rather than recording a conflict with itself.
+ */
+function interrupted(error: unknown, agreed: Agreed, head: Head | undefined): boolean {
+  return (
+    error instanceof StudyError &&
+    error.reason === 'sync.conflict' &&
+    agreed.pending !== undefined &&
+    head?.version === agreed.version
+  );
 }
 
 /**
@@ -112,22 +133,42 @@ export class SyncEngine {
    */
   async sync(remote: RemoteStore, agreed: Agreed, options: SyncOptions = {}): Promise<SyncResult> {
     const head = await this.head(remote);
+    const relation =
+      head && agreed.version !== undefined
+        ? remote.relation(agreed.version, head.version)
+        : 'follows';
+
+    // A lagging read is no change to act on, and nothing about it is worth saving.
+    if (relation === 'behind') throw remoteBehind();
 
     return this.image.open(this.prepare, async (pages) => {
       const local = await describe(pages);
-      const action = settle(agreed, head?.manifest, local.hash, options.resolve);
+      const action = settle(agreed, head, local.hash, {
+        ...options,
+        diverged: relation === 'diverged'
+      });
 
       if (action === 'conflict') throw syncConflict();
 
       if (action === 'push') {
-        const manifest = await this.push(remote, pages, local, head, options);
+        const version = await this.push(remote, pages, local, head, options).catch(
+          (error: unknown) => {
+            throw interrupted(error, agreed, head) ? remoteBehind() : error;
+          }
+        );
 
-        return { action, manifest, local: manifest };
+        return { action, manifest: local.hash, local: local.hash, version };
       }
 
-      if (action === 'pull') return { action, ...(await this.pull(remote, pages, local, head)) };
+      if (action === 'pull')
+        return { action, ...(await this.pull(remote, pages, local, head)), version: head?.version };
 
-      return { action, manifest: head?.manifest ?? local.hash, local: local.hash };
+      return {
+        action,
+        manifest: head?.manifest ?? local.hash,
+        local: local.hash,
+        version: head?.version
+      };
     });
   }
 
@@ -136,7 +177,10 @@ export class SyncEngine {
     return this.image.open(this.prepare, async (pages) => (await describe(pages)).hash);
   }
 
-  /** Uploads the chunks the remote lacks, then moves `head` from `expected` to the new manifest. */
+  /**
+   * Uploads the chunks the remote lacks, then moves `head` from `expected` to the new manifest;
+   * answers the head's new version.
+   */
   private async push(
     remote: RemoteStore,
     pages: LibraryPages,
@@ -157,9 +201,8 @@ export class SyncEngine {
 
     await remote.put(`manifests/${local.hash}`, encodeManifest(local.manifest));
     await options.intend?.(local.hash);
-    await remote.put(HEAD, new TextEncoder().encode(local.hash), expected?.version ?? 'absent');
 
-    return local.hash;
+    return remote.put(HEAD, new TextEncoder().encode(local.hash), expected?.version ?? 'absent');
   }
 
   /**

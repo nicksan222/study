@@ -129,7 +129,9 @@ export class SyncService
 
     this.cancel();
 
-    const signin = this.signIns.authorize(codeGrant(strategy.oauth, clientId));
+    const signin = this.signIns.authorize(
+      codeGrant(strategy.oauth, clientId, this.clientSecret(strategy))
+    );
     const id = crypto.randomUUID();
 
     this.active = { id, provider, signin, finishing: false };
@@ -228,7 +230,12 @@ export class SyncService
       try {
         const result = await this.engine.sync(
           strategy.remote(session.fetch, session.unsigned),
-          { last: state.lastManifest, local: state.lastLocal, pending: state.pendingPush },
+          {
+            last: state.lastManifest,
+            local: state.lastLocal,
+            pending: state.pendingPush,
+            version: state.lastVersion
+          },
           { resolve, intend: (manifest) => save({ ...saved, pendingPush: manifest }) }
         );
         const now = this.clock.now();
@@ -239,6 +246,7 @@ export class SyncService
                 ...saved,
                 lastManifest: result.manifest,
                 lastLocal: result.local === result.manifest ? undefined : result.local,
+                lastVersion: result.version,
                 lastSyncedAt: now,
                 conflict: false,
                 pendingPush: undefined
@@ -249,7 +257,8 @@ export class SyncService
                   manifest: result.manifest,
                   restore: result.restore,
                   forced: resolve === 'pull',
-                  at: now
+                  at: now,
+                  version: result.version
                 },
                 pendingPush: undefined
               }
@@ -311,6 +320,7 @@ export class SyncService
       pendingPull: undefined,
       lastManifest: pulled.manifest,
       lastLocal: local === pulled.manifest ? undefined : local,
+      lastVersion: pulled.version,
       lastSyncedAt: pulled.at,
       conflict: false
     });
@@ -324,8 +334,22 @@ export class SyncService
       });
   }
 
+  /** The provider's client id, once its sign-in has all it needs: a secret too if it declares one. */
   private configuredClientId(provider: SyncProvider): string | undefined {
+    if (provider.clientSecretVariable !== undefined && this.clientSecret(provider) === undefined)
+      return undefined;
+
     return this.options.syncClients[provider.id] ?? this.environment[provider.clientIdVariable];
+  }
+
+  /** The provider's optional client secret: the options win over its catalogued variable. */
+  private clientSecret(provider: SyncProvider): string | undefined {
+    const variable = provider.clientSecretVariable;
+
+    return (
+      this.options.syncClientSecrets[provider.id] ??
+      (variable === undefined ? undefined : this.environment[variable])
+    );
   }
 
   private clientId(id: string): string {
@@ -346,6 +370,7 @@ export class SyncService
       request: this.http.fetch,
       oauth: this.provider(provider).oauth,
       clientId: this.clientId(provider),
+      clientSecret: this.clientSecret(this.provider(provider)),
       now: () => this.clock.now(),
       save,
       signal
