@@ -15,9 +15,17 @@ export async function pageGeometry(
   return { pageSize: Number(row?.pageSize), pageCount: Number(row?.pageCount) };
 }
 
-/** The host port over the open library's file image. */
+/**
+ * The host port over the library's file image. `open` runs `prepare` in a transaction over a
+ * private copy of the library and gives `work` that copy's pages; the live library is never
+ * written. What `prepare` deletes leaves no trace in the pages, so it can remove what must
+ * not leave the device.
+ */
 export abstract class LibraryImage {
-  abstract open<T>(work: (pages: LibraryPages) => Promise<T>): Promise<T>;
+  abstract open<T>(
+    prepare: (tx: Transaction) => Promise<void>,
+    work: (pages: LibraryPages) => Promise<T>
+  ): Promise<T>;
   /** A pulled copy is staged and becomes the library at the next start. */
   abstract restartPending(): Promise<boolean>;
 }

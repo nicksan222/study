@@ -8,6 +8,14 @@ export const CHUNK_BYTES = 1 << 20;
 /** The remote stores page 1 in rollback-journal mode, whatever journal mode the local file uses. */
 const FILE_FORMAT_OFFSETS = [18, 19] as const;
 
+/**
+ * Header fields a commit or rebuild rewrites without changing the content: the change counter,
+ * the schema cookie and the version the in-header size is valid for. Fixed values keep equal
+ * content at equal bytes, so a pulled copy is not pushed back as a change. A remote copy is only
+ * ever opened afresh, where these values carry no meaning.
+ */
+const COUNTER_OFFSETS = [24, 40, 92] as const;
+
 const manifestSchema = z
   .object({
     pageSize: z
@@ -35,7 +43,11 @@ export function remoteChunk(
   index: number,
   bytes: Uint8Array<ArrayBuffer>
 ): Uint8Array<ArrayBuffer> {
-  if (index === 0) for (const offset of FILE_FORMAT_OFFSETS) bytes[offset] = 1;
+  if (index === 0) {
+    for (const offset of FILE_FORMAT_OFFSETS) bytes[offset] = 1;
+
+    for (const offset of COUNTER_OFFSETS) bytes.set([0, 0, 0, 1], offset);
+  }
 
   return bytes;
 }

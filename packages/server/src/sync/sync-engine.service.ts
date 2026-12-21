@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
+import { BackupParticipants } from '#core/backups';
+import { DatabaseService } from '#core/database';
+import type { Transaction } from '#core/database';
 import { backupDigestSchema } from '#system/api';
 
-import { invalidRemote, remoteMissing, syncConflict } from './errors.ts';
+import { invalidLibrary, invalidRemote, remoteMissing, syncConflict } from './errors.ts';
 import { LibraryImage } from './library-image.repository.ts';
 import {
   CHUNK_BYTES,
@@ -50,10 +53,16 @@ async function describe(
  * manifest per image, and a `head` naming the current manifest, swapped conditionally. Only
  * chunks the other side lacks are transferred. Diverged copies are reported, never merged.
  * The remote is the caller's: each provider's connected account supplies its own store.
+ * The image is prepared as a backup is: every backup participant removes what must stay on the
+ * device, such as credentials, so neither the remote nor a device pulling from it ever has them.
  */
 @Injectable()
 export class SyncEngine {
-  constructor(private readonly image: LibraryImage) {}
+  constructor(
+    private readonly image: LibraryImage,
+    private readonly participants: BackupParticipants,
+    private readonly database: DatabaseService
+  ) {}
 
   /** A pulled copy waits for a restart; the library cannot be read for sync until then. */
   restartPending(): Promise<boolean> {
@@ -69,7 +78,7 @@ export class SyncEngine {
     last: string | undefined
   ): Promise<{ action: SyncAction; manifest: string }> {
     const head = await this.head(remote);
-    const local = await this.image.open((pages) => describe(pages));
+    const local = await this.image.open(this.prepare, (pages) => describe(pages));
     const action = decide(last, head?.manifest, local.hash);
 
     if (action === 'conflict') throw syncConflict();
@@ -86,7 +95,9 @@ export class SyncEngine {
     const stored = new Set(
       (await remote.list('chunks/')).map((name) => name.slice('chunks/'.length))
     );
-    const local = await this.image.open((pages) => describe(pages, (hash) => !stored.has(hash)));
+    const local = await this.image.open(this.prepare, (pages) =>
+      describe(pages, (hash) => !stored.has(hash))
+    );
 
     for (const [hash, bytes] of local.kept) await remote.put(`chunks/${hash}`, bytes);
 
@@ -106,7 +117,7 @@ export class SyncEngine {
 
     if (!manifest) throw invalidRemote();
 
-    const local = await this.image.open((pages) => describe(pages));
+    const local = await this.image.open(this.prepare, (pages) => describe(pages));
 
     const size = manifest.pageSize * manifest.pageCount;
     const changed = new Map<number, Uint8Array>();
@@ -121,7 +132,7 @@ export class SyncEngine {
       changed.set(index, bytes);
     }
 
-    await this.image.open(async (pages) => {
+    await this.image.open(this.prepare, async (pages) => {
       // The image must still be the one diffed above, or unchanged chunks would be wrong.
       if ((await describe(pages)).hash !== local.hash) throw syncConflict();
 
@@ -130,6 +141,12 @@ export class SyncEngine {
 
     return current.manifest;
   }
+
+  private readonly prepare = async (tx: Transaction): Promise<void> => {
+    if (!(await this.participants.sanitize(tx))) throw invalidLibrary();
+
+    await this.database.forgetRevisions(tx);
+  };
 
   private async head(remote: RemoteStore): Promise<Head | undefined> {
     const stored = await remote.get(HEAD);

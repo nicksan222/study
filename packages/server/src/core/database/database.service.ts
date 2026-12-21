@@ -16,6 +16,9 @@ import type { Library, LibraryDatabase, Transaction } from './strategies/databas
 
 export type { Transaction } from './strategies/database.strategy.ts';
 
+/** The revision generation of a copy that left its device; see `forgetRevisions`. */
+const COPIED_GENERATION = '00000000-0000-0000-0000-000000000000';
+
 /**
  * The one library connection, served by the host's strategy. Work gets the plain Drizzle
  * transaction. Operations run one at a time, so a backup or shutdown cannot split a transaction.
@@ -140,6 +143,15 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
 
   revisions(): Promise<RevisionSnapshot> {
     return this.live((tx) => this.revisionRepository.read(tx));
+  }
+
+  /**
+   * Clears the live-query counters in a copy of the library that leaves the device. They only
+   * describe what this device's clients have seen, and the device that opens the copy rotates
+   * them anyway, so equal content stays equal across devices.
+   */
+  forgetRevisions(tx: Transaction): Promise<void> {
+    return this.revisionRepository.rotate(tx, COPIED_GENERATION);
   }
 
   /** Restore changes identity even if the restored counters equal values already observed. */

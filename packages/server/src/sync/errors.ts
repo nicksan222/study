@@ -21,9 +21,11 @@ export function invalidRemote() {
   });
 }
 
-/** The write-ahead log could not be emptied while readers or writers held it. */
-export function libraryBusy() {
-  return new StudyError('transient', 'The library is busy', { reason: 'sync.library_busy' });
+/** A backup participant found the library in a state it cannot prepare for leaving the device. */
+export function invalidLibrary() {
+  return new StudyError('internal', 'The library cannot be prepared for sync', {
+    reason: 'sync.invalid_library'
+  });
 }
 
 /** The library exceeds the size a staged restore accepts. */

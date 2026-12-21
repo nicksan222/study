@@ -1,12 +1,15 @@
 import { Global, Module } from '@nestjs/common';
 import type { ModuleMetadata } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
+import { BackupParticipant, BackupParticipants } from '#core/backups';
 import { Clock } from '#core/clock';
 import { studyConfig } from '#core/config';
+import type { Transaction } from '#core/database';
 import { DatabaseModule, DatabaseService } from '#core/database';
 import { WebDatabaseModule } from '#core/database/web';
 
@@ -52,6 +55,16 @@ class CountingStore extends MemoryRemoteStore {
   }
 }
 
+/** A participant that keeps one preference scope on the device, as sign-in does its credentials. */
+@BackupParticipant()
+class DeviceSecrets {
+  static readonly scope = 'private.sync-test';
+
+  async sanitizeBackup(tx: Transaction): Promise<void> {
+    await tx.run(sql`DELETE FROM preferences WHERE scope = ${DeviceSecrets.scope}`);
+  }
+}
+
 @Global()
 @Module({ imports: [DatabaseModule], providers: [Clock], exports: [Clock, DatabaseModule] })
 class WebDatabaseTestingModule {}
@@ -86,8 +99,8 @@ afterEach(async () => {
 
 async function start(imports: NonNullable<ModuleMetadata['imports']>) {
   const module = await Test.createTestingModule({
-    imports,
-    providers: [SyncEngine]
+    imports: [DiscoveryModule, ...imports],
+    providers: [SyncEngine, BackupParticipants, DeviceSecrets]
   }).compile();
 
   modules.add(module);
@@ -200,7 +213,11 @@ describe('library sync', () => {
     const pushed = await a.sync.push();
 
     expect(await a.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
-    await pulled(a, b);
+
+    const active = await pulled(a, b);
+
+    // The pulled copy, rewritten by its activation, is still the copy both sides agree on.
+    expect(await active.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
   });
 
   test('a small change moves only the chunks it touched', async () => {
@@ -309,6 +326,43 @@ test('a library pushed from the browser pulls into the desktop intact', async ()
   expect(await a.sync.sync(pushed)).toEqual({ action: 'nothing', manifest: pushed });
   await pulled(a, b);
 });
+
+test.each<Host>(['bun', 'web'])(
+  'what a participant removes leaves no trace in the %s image and stays on the device',
+  async (host) => {
+    const { remote, opened } = await devices(host);
+    const [a] = opened;
+    const secret = `secret-${crypto.randomUUID()}`;
+    const kept = () =>
+      a.db.read((tx) =>
+        tx.all(sql`SELECT value FROM preferences WHERE scope = ${DeviceSecrets.scope}`)
+      );
+
+    await addProjects(a.db, 100);
+    await a.db.transaction([], (tx) =>
+      tx.run(
+        sql`INSERT INTO preferences(scope, key, value) VALUES (${DeviceSecrets.scope}, 'key', ${JSON.stringify(secret)})`
+      )
+    );
+    await a.sync.push();
+
+    const latin1 = new TextDecoder('latin1');
+    const image = (
+      await Promise.all(
+        (await remote.manifest()).chunks.map(async (hash) =>
+          latin1.decode((await remote.get(`chunks/${hash}`))!.bytes)
+        )
+      )
+    ).join('');
+    const [project] = await a.db.read((tx) =>
+      tx.all<{ name: string }>(sql`SELECT name FROM projects LIMIT 1`)
+    );
+
+    expect(image.includes(secret)).toBe(false);
+    expect(image.includes(project!.name)).toBe(true);
+    expect(await kept()).toEqual([{ value: JSON.stringify(secret) }]);
+  }
+);
 
 test('the browser refuses to apply a pulled copy and keeps its library', async () => {
   const { opened } = await devices('bun', 'web');

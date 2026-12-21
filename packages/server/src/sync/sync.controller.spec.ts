@@ -1,10 +1,14 @@
 import { Injectable, Module } from '@nestjs/common';
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService } from '#core/database';
+import { withSnapshot } from '#core/database/bun';
 import type { Fetch } from '#core/http';
 
+import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
 import { SyncProvider, SyncProviderStrategy } from './strategies/sync-provider.strategy.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
 import type { RemoteStore } from './support/remote-store.ts';
@@ -116,6 +120,70 @@ test('lists every discovered provider and whether this build can connect it', as
   await expect(app.client.sync.syncNow({ provider: 'fake' })).rejects.toMatchObject({
     kind: 'invalid_input'
   });
+});
+
+/** The library image `head` names, reassembled from its chunks as another device would. */
+async function remoteImage(store: MemoryRemoteStore): Promise<Uint8Array> {
+  const text = async (name: string) => new TextDecoder().decode((await store.get(name))!.bytes);
+  const manifest: { chunks: string[] } = JSON.parse(await text(`manifests/${await text('head')}`));
+  const chunks = await Promise.all(
+    manifest.chunks.map(async (hash) => (await store.get(`chunks/${hash}`))!.bytes)
+  );
+  const image = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+
+  for (const [index, chunk] of chunks.entries()) image.set(chunk, index * chunks[0]!.length);
+
+  return image;
+}
+
+test('the pushed library carries no credentials and the device keeps its own', async () => {
+  shared = new MemoryRemoteStore();
+  await using app = await syncApp();
+  const refreshToken = `refresh-${crypto.randomUUID()}`;
+  const apiKey = `key-${crypto.randomUUID()}`;
+
+  await connect(app);
+  await app
+    .get(DatabaseService)
+    .transaction([], (tx) =>
+      tx.run(
+        sql`INSERT INTO preferences(scope, key, value) VALUES ('private.chatgpt', 'account', ${JSON.stringify(
+          { subject: 'reader', clientId: 'client', refreshToken, sharing: false }
+        )})`
+      )
+    );
+  await app.client.auth.saveApiKey({ provider: 'groq', apiKey });
+  await app.client.projects.create({ name: 'Synced project' });
+
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({ outcome: 'pushed' });
+  expect(await app.client.sync.syncNow({ provider: 'fake' })).toStrictEqual({
+    outcome: 'nothing'
+  });
+
+  const image = await remoteImage(shared);
+  const text = new TextDecoder('latin1').decode(image);
+
+  expect({ refreshToken: text.includes(refreshToken), apiKey: text.includes(apiKey) }).toEqual({
+    refreshToken: false,
+    apiKey: false
+  });
+
+  await using directory = await temporaryTestDirectory();
+  const path = `${directory.path}/remote.sqlite`;
+
+  await Bun.write(path, image);
+
+  await withSnapshot(path, (snapshot) => {
+    expect(snapshot.orm.get(sql`PRAGMA integrity_check`)).toEqual({ integrity_check: 'ok' });
+    expect(snapshot.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Synced project' }]);
+    expect(
+      snapshot.orm.get(sql`SELECT count(*) AS n FROM preferences WHERE scope LIKE 'private.%'`)
+    ).toEqual({ n: 0n });
+  });
+
+  expect(await app.client.auth.providers({})).toContainEqual(
+    expect.objectContaining({ id: 'groq', configured: true })
+  );
 });
 
 test('a cancelled connection cannot be completed', async () => {
