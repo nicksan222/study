@@ -25,7 +25,7 @@ type Os = (typeof platforms)[number]['os'];
 
 export const downloadUrl = (file: string) => `${latest}/${file}`;
 
-/** The web app, which the Landing workflow publishes beside the site. */
+/** The web app, which CI publishes beside the site. */
 export const webApp = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/app/`;
 
 /** A path inside the site, with the base and the language prefix. */

@@ -231,14 +231,19 @@ the image.
 
 ## Deployment and releases
 
-GitHub Actions decides what ships, in one pipeline. Every push to `main` runs CI, and when
-that run passes, the **🚀 Deploy & release** workflow takes the same commit and:
+GitHub Actions decides what ships, in one workflow: every deployment is a job in
+`.github/workflows/ci.yml`, after its checks. Desktop E2E, Devcontainer and Dependabot
+auto-merge run as their own workflows and do not gate deployment. On a push to `main`, once every check and
+**Test and build** pass, the same run continues with its deployment jobs, one after another:
 
-- deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
-- publishes the same site to GitHub Pages through the **Landing** workflow, which it calls;
-- tags the commit, builds the desktop app on every platform and publishes the release.
+1. tags the commit and opens a draft release;
+2. deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
+3. builds the same site and publishes it to GitHub Pages;
+4. builds the desktop app on every platform and inspects the macOS WebView build;
+5. publishes the release.
 
-A red `main` deploys and releases nothing. Vercel builds pull-request previews only;
+A failed step stops everything after it, and a red `main` deploys and releases nothing.
+Runs on `main` queue rather than cancel each other. Vercel builds pull-request previews only;
 `vercel.json` turns off its own deployments of `main`. The Vercel job needs a
 `VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
 
@@ -565,8 +570,8 @@ per-lane test reports even on failure. Browser CI keeps Playwright traces only f
 tests and uploads its diagnostics only when a shard fails. Every CI artifact expires within
 a week, since stored artifacts are billed Actions storage.
 
-Release builds use four explicit parallel jobs for Linux x64, Linux ARM64, macOS ARM64
-and Windows x64. They call the same reusable platform workflow without a matrix. The
+Release builds run one desktop bundle job per platform, in parallel, for Linux x64, Linux
+ARM64, macOS ARM64 and Windows x64. The
 single publisher waits for every platform, verifies the complete signed artifact set,
 and only then publishes the release.
 
