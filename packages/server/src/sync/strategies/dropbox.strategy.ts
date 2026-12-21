@@ -169,7 +169,9 @@ export class DropboxSyncProvider extends SyncProvider {
       'files.content.write',
       'files.metadata.read'
     ],
-    authorizeParams: { token_access_type: 'offline' }
+    authorizeParams: { token_access_type: 'offline' },
+    // Dropbox compares the redirect with the app's registered URIs exactly, port included.
+    loopbackPort: 47_391
   };
 
   async account(request: Fetch): Promise<string> {

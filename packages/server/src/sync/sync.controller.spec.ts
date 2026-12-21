@@ -9,6 +9,7 @@ import { withSnapshot } from '#core/database/bun';
 import type { Fetch } from '#core/http';
 
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
+import { dropbox } from './strategies/dropbox.stub.ts';
 import { SyncProvider, SyncProviderStrategy } from './strategies/sync-provider.strategy.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
 import type { RemoteStore } from './support/remote-store.ts';
@@ -16,17 +17,23 @@ import type { RemoteStore } from './support/remote-store.ts';
 /** Every application in a test syncs with this one remote, as two devices would. */
 let shared = new MemoryRemoteStore();
 
+/** The loopback port the fake provider's registration fixes; any free port when unset. */
+let loopbackPort: number | undefined;
+
 /** A provider the sync feature has never heard of, registered only by its decorator. */
 @SyncProviderStrategy()
 @Injectable()
 class FakeSyncProvider extends SyncProvider {
   readonly id = 'fake';
 
-  readonly oauth = {
-    authorizeUrl: 'https://fake.test/authorize',
-    tokenUrl: 'https://fake.test/token',
-    scopes: ['files']
-  };
+  get oauth() {
+    return {
+      authorizeUrl: 'https://fake.test/authorize',
+      tokenUrl: 'https://fake.test/token',
+      scopes: ['files'],
+      loopbackPort
+    };
+  }
 
   async account(request: Fetch): Promise<string> {
     const response = await request('https://fake.test/me');
@@ -184,6 +191,33 @@ test('the pushed library carries no credentials and the device keeps its own', a
   expect(await app.client.auth.providers({})).toContainEqual(
     expect.objectContaining({ id: 'groq', configured: true })
   );
+});
+
+test('redirects to the loopback port the provider registered, and names a taken one', async () => {
+  shared = new MemoryRemoteStore();
+  await using app = await syncApp();
+  // Any local server holds the port; the Dropbox stub is one already declared.
+  const holder = dropbox.start();
+  const port = Number(holder.url.port);
+
+  loopbackPort = port;
+
+  try {
+    await expect(app.client.sync.beginConnect({ provider: 'fake' })).rejects.toMatchObject({
+      kind: 'transient',
+      reason: 'signin.port_busy'
+    });
+    await holder[Symbol.asyncDispose]();
+    const attempt = await app.client.sync.beginConnect({ provider: 'fake' });
+
+    await app.client.sync.cancelConnect({ attemptId: attempt.attemptId });
+    expect(new URL(attempt.url).searchParams.get('redirect_uri')).toBe(
+      `http://127.0.0.1:${port}/auth/callback`
+    );
+  } finally {
+    loopbackPort = undefined;
+    await holder[Symbol.asyncDispose]();
+  }
 });
 
 test('a cancelled connection cannot be completed', async () => {

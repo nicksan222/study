@@ -8,6 +8,9 @@ import { SignInCallbackListener } from '../providers/chatgpt/signin-callback-lis
 @Injectable()
 export class WebSignInCallbackListener extends SignInCallbackListener {
   listen(): never {
-    throw new StudyError('unsupported', 'ChatGPT sign-in is unavailable in the browser');
+    throw new StudyError(
+      'unsupported',
+      'Signing in through a loopback redirect is unavailable in the browser'
+    );
   }
 }

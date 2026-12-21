@@ -148,16 +148,30 @@ test('leaving the page cancels a pending connection', async ({ expect }) => {
   );
 });
 
-test('explains a host that cannot receive the consent redirect', async ({ expect }) => {
-  vi.spyOn(window, 'open').mockReturnValue(null);
-  const { api } = server({ restartRequired: false, providers: [provider({ id: 'dropbox' })] });
+test.for([
+  {
+    cause: 'a host without loopback',
+    error: new StudyError('unsupported', 'No loopback'),
+    message: en.SyncConnectUnsupported
+  },
+  {
+    cause: 'a taken sign-in port',
+    error: new StudyError('transient', 'Port taken', { reason: 'signin.port_busy' }),
+    message: en.SyncConnectPortBusy
+  }
+])(
+  'explains $cause that keeps the consent redirect from arriving',
+  async ({ error, message }, { expect }) => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const { api } = server({ restartRequired: false, providers: [provider({ id: 'dropbox' })] });
 
-  api.beginConnect.mockRejectedValueOnce(new StudyError('unsupported', 'No loopback'));
-  fireEvent.click(await screen.findByRole('button', { name: en.SyncConnect }));
+    api.beginConnect.mockRejectedValueOnce(error);
+    fireEvent.click(await screen.findByRole('button', { name: en.SyncConnect }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(en.SyncConnectUnsupported);
-  expect(screen.getByRole('button', { name: en.SyncConnect })).toBeEnabled();
-});
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('button', { name: en.SyncConnect })).toBeEnabled();
+  }
+);
 
 test.for([
   { outcome: 'pushed', message: en.SyncPushed },

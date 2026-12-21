@@ -17,6 +17,11 @@ export interface SyncOAuth {
   readonly scopes: readonly string[];
   /** Extra authorize parameters the provider needs, such as one asking for a refresh token. */
   readonly authorizeParams?: Readonly<Record<string, string>>;
+  /**
+   * The loopback port of the redirect, for a provider that only accepts redirect URIs registered
+   * exactly; the app registration lists `http://127.0.0.1:<port>/auth/callback`.
+   */
+  readonly loopbackPort?: number;
 }
 
 /**

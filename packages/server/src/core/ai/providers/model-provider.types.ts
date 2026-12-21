@@ -20,6 +20,11 @@ export interface GrantExchange {
  * the redirect, state and challenge, and the grant builds the authorize URL and redeems the code.
  */
 export interface OAuthGrant<R> {
+  /**
+   * The loopback port the redirect must use, for a service that matches redirect URIs exactly
+   * against its app registration; without it the listener takes any free port.
+   */
+  readonly loopbackPort?: number;
   authorize(request: AuthorizationRequest): string;
   exchange(exchange: GrantExchange): Promise<R>;
 }

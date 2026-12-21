@@ -142,6 +142,8 @@ export const english = Object.freeze({
   SyncFailed: 'Sync did not complete.',
   SyncConnectUnsupported:
     'Open Study through a forwarded local HTTP port, or use the desktop app, then connect again.',
+  SyncConnectPortBusy:
+    'Another program is using the port Study signs in through. Close it, then connect again.',
   SyncTransferUnsupported:
     'Downloading a library is not available in the browser yet. Use the desktop app to sync.',
 

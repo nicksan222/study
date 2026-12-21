@@ -111,6 +111,8 @@ export class ChatGptSignIn<R = ChatGptSignInResult> {
 
     if (options.callbackUrl) this.redirect = options.callbackUrl;
     else {
+      const port = 'grant' in options ? options.grant.loopbackPort : undefined;
+
       this.server = listener.listen((params) => {
         const accepted = this.receive(params);
 
@@ -122,7 +124,7 @@ export class ChatGptSignIn<R = ChatGptSignInResult> {
             'referrer-policy': 'no-referrer'
           }
         });
-      });
+      }, port);
       this.redirect = this.server.url;
     }
 

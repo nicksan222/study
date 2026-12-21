@@ -132,9 +132,11 @@ function SyncFailure({ model }: { model: SyncModel }) {
 
   const message = connection.unsupported
     ? 'SyncConnectUnsupported'
-    : model.transferUnsupported
-      ? 'SyncTransferUnsupported'
-      : 'SyncFailed';
+    : connection.portBusy
+      ? 'SyncConnectPortBusy'
+      : model.transferUnsupported
+        ? 'SyncTransferUnsupported'
+        : 'SyncFailed';
 
   return (
     <Settings.Status

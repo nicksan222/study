@@ -119,6 +119,7 @@ function useConnection() {
     busy: begin.isPending || attempt !== undefined,
     cancelling: cancel.isPending,
     unsupported: isUnsupported(failure),
+    portBusy: hasReason(failure, 'signin.port_busy'),
     error: failure !== undefined,
     reset: () => setFailure(undefined),
     start: (provider: string) => {
@@ -128,6 +129,12 @@ function useConnection() {
     },
     cancel: abandon
   };
+}
+
+function hasReason(error: unknown, reason: string) {
+  return (
+    typeof error === 'object' && error !== null && 'reason' in error && error.reason === reason
+  );
 }
 
 function isUnsupported(error: unknown) {

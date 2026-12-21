@@ -147,6 +147,8 @@ export const italian = Object.freeze({
   SyncFailed: 'La sincronizzazione non è stata completata.',
   SyncConnectUnsupported:
     'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi collega di nuovo.',
+  SyncConnectPortBusy:
+    'Un altro programma sta usando la porta con cui Study esegue l’accesso. Chiudilo, poi collega di nuovo.',
   SyncTransferUnsupported:
     'Il download di una libreria non è ancora disponibile nel browser. Usa l’app desktop per sincronizzare.',
 

@@ -61,6 +61,7 @@ async function tokenRequest(
 /** The provider's PKCE code grant for a public client, redeemed for tokens that can refresh. */
 export function codeGrant(oauth: SyncOAuth, clientId: string): OAuthGrant<SyncTokens> {
   return {
+    loopbackPort: oauth.loopbackPort,
     authorize({ redirect, state, challenge }) {
       const url = new URL(oauth.authorizeUrl);
 
