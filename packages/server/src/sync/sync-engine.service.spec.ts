@@ -364,6 +364,27 @@ test.each<Host>(['bun', 'web'])(
   }
 );
 
+test('a pulled copy replaces what the device kept, as a restored backup does', async () => {
+  const { opened } = await devices('bun', 'bun');
+  const [a, b] = opened;
+
+  await b.db.transaction([], (tx) =>
+    tx.run(
+      sql`INSERT INTO preferences(scope, key, value) VALUES (${DeviceSecrets.scope}, 'key', '"b"')`
+    )
+  );
+  await addProjects(a.db, 10);
+  await a.sync.push();
+
+  const active = await pulled(a, b);
+
+  expect(
+    await active.db.read((tx) =>
+      tx.all(sql`SELECT key FROM preferences WHERE scope = ${DeviceSecrets.scope}`)
+    )
+  ).toEqual([]);
+});
+
 test('the browser refuses to apply a pulled copy and keeps its library', async () => {
   const { opened } = await devices('bun', 'web');
   const [a, b] = opened;
