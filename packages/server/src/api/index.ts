@@ -255,6 +255,12 @@ export {
   uploadedSourceOrigins
 } from '#sources/api';
 export {
+  type SyncConnectAttempt,
+  type SyncOutcome,
+  type SyncProviderStatus,
+  type SyncStatus
+} from '#sync/api';
+export {
   type AcceptRestoreInput,
   type BackupId,
   type BackupManifest,

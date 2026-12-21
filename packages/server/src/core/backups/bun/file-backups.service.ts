@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/common';
-import { DiscoveryService } from '@nestjs/core';
 
 import { StudyError } from '#api/errors';
 import { Clock } from '#core/clock';
@@ -9,6 +8,7 @@ import {
   decodeArtifact,
   digest,
   encodeArtifact,
+  fileDigest,
   maxArtifact,
   readJournal,
   writeJournal,
@@ -22,6 +22,7 @@ import {
   readDirectory,
   remove,
   removeDatabase,
+  rename,
   restrict,
   writeExclusive,
   compactSnapshot,
@@ -48,13 +49,19 @@ import type {
   RestoreStatus
 } from '#system/api';
 
-import { BackupParticipant } from '../backup-participant.decorator.ts';
 import type { BackupHooks } from '../backup-participant.decorator.ts';
+import { BackupParticipants } from '../backup-participants.service.ts';
 import { BackupsService } from '../backups.service.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 
 const conflict = () =>
   new StudyError('invalid_input', 'Backup operation conflicts with current state');
+
+/** A restore left a recovery copy that the user has not discarded; another would replace it. */
+const recoveryPending = () =>
+  new StudyError('invalid_input', 'A recovery copy from an earlier restore is still kept', {
+    reason: 'backup.recovery_pending'
+  });
 
 const base64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
@@ -68,7 +75,6 @@ export class FileBackupsService
   extends BackupsService
   implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
-  private participants: BackupHooks[] = [];
   private scopeOwner?: Required<Pick<BackupHooks, 'backupScope' | 'backupRestoreBlocked'>>;
   private active: Promise<void> | undefined;
   private closed = false;
@@ -76,7 +82,7 @@ export class FileBackupsService
 
   constructor(
     private readonly db: BackupSnapshotsRepository,
-    private readonly discovery: DiscoveryService,
+    private readonly participants: BackupParticipants,
     private readonly clock: Clock
   ) {
     super();
@@ -87,12 +93,7 @@ export class FileBackupsService
   }
 
   onApplicationBootstrap(): void {
-    this.participants = this.discovery
-      .getProviders({ metadataKey: BackupParticipant.KEY })
-      .map((wrapper) => wrapper.instance as BackupHooks | undefined)
-      .filter((instance): instance is BackupHooks => !!instance);
-
-    const owners = this.participants.filter(
+    const owners = this.participants.all.filter(
       (participant) => participant.backupScope && participant.backupRestoreBlocked
     );
 
@@ -275,8 +276,7 @@ export class FileBackupsService
         )
           throw conflict();
 
-        if (await exists(join(this.root, 'recovery.sqlite'))) throw conflict();
-
+        await this.assertNoRecovery();
         await durableWrite(join(this.root, 'restore.sqlite'), artifact.sqlite);
         await writeJournal(this.root, {
           state: 'restart-required',
@@ -291,6 +291,40 @@ export class FileBackupsService
         return this.statusUnsafe();
       })
     );
+  }
+
+  /**
+   * Accepts the database file at `path` as a restore of the library whose content identity is
+   * `target`, under the same checks as `accept`: exact schema, integrity and every participant.
+   * The file is moved into place and applied at the next start. Returns the restore's id.
+   */
+  stageRestore(path: string, target: string): Promise<BackupId> {
+    return this.exclusive(async () => {
+      await this.assertMutable();
+      await this.assertNoRecovery();
+      await inspectSnapshot(path, (tx) => this.validateParticipants(tx));
+
+      const restored = await snapshotIdentity(path);
+      const sha256 = await fileDigest(path);
+      const backupId = backupIdSchema.parse(crypto.randomUUID());
+      const staged = join(this.root, 'restore.sqlite');
+
+      await remove(staged + '.writing');
+      await rename(path, staged + '.writing');
+      await restrict(staged + '.writing', 0o600);
+      await rename(staged + '.writing', staged);
+      await writeJournal(this.root, {
+        state: 'restart-required',
+        token: restoreTokenSchema.parse(crypto.randomUUID()),
+        backupId,
+        target,
+        restored,
+        sha256
+      });
+      this.preview = undefined;
+
+      return backupId;
+    });
   }
 
   status(): Promise<RestoreStatus> {
@@ -342,6 +376,10 @@ export class FileBackupsService
 
   private async assertMutable(): Promise<void> {
     if ((await readJournal(this.root))?.state === 'restart-required') throw conflict();
+  }
+
+  private async assertNoRecovery(): Promise<void> {
+    if (await exists(join(this.root, 'recovery.sqlite'))) throw recoveryPending();
   }
 
   private async capacity(): Promise<void> {
@@ -399,8 +437,7 @@ export class FileBackupsService
   /** Exact schema, then every participant; a manifest must describe the snapshot exactly. */
   private async validateSnapshot(path: string, manifest?: BackupManifest) {
     const scope = await inspectSnapshot(path, async (tx) => {
-      for (const participant of this.participants)
-        if ((await participant.validateBackup?.(tx)) === false) throw invalidBackup();
+      await this.validateParticipants(tx);
 
       return this.scope(tx);
     });
@@ -418,14 +455,14 @@ export class FileBackupsService
     });
   }
 
+  private async validateParticipants(tx: Transaction): Promise<void> {
+    if (!(await this.participants.validate(tx))) throw invalidBackup();
+  }
+
   /** Content is validated as it is. Participants that sanitize do so instead. */
   private prepare(path: string): Promise<void> {
     return inspectSnapshot(path, async (tx) => {
-      for (const participant of this.participants)
-        if (!participant.sanitizeBackup && (await participant.validateBackup?.(tx)) === false)
-          throw invalidBackup();
-
-      for (const participant of this.participants) await participant.sanitizeBackup?.(tx);
+      if (!(await this.participants.sanitize(tx))) throw invalidBackup();
     });
   }
 

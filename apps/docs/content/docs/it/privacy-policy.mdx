@@ -28,7 +28,7 @@ Questi dati locali comprendono:
 - i token di accesso o le chiavi API del fornitore di IA che colleghi, e l'indirizzo email o il nome utente comunicato da quel fornitore. Sono salvati nel database locale, non nel portachiavi di sistema, e sono esclusi dai backup;
 - un registro diagnostico degli eventi recenti dell'applicazione. Lascia il dispositivo solo se lo esporti e lo invii a qualcuno.
 
-Study non ha sincronizzazione cloud, segnalazione automatica degli errori né telemetria d'uso. La pagina **Analisi** nelle impostazioni dell'applicazione mostra il registro diagnostico locale e non invia nulla.
+Study non ha segnalazione automatica degli errori né telemetria d'uso, e non sincronizza nulla se non colleghi un account di sincronizzazione. La pagina **Analisi** nelle impostazioni dell'applicazione mostra il registro diagnostico locale e non invia nulla.
 
 Poiché questi dati si trovano solo sul tuo dispositivo, proteggerli spetta a te: blocca il dispositivo e conserva i [backup](./privacy.mdx) in un luogo sicuro.
 
@@ -55,6 +55,7 @@ Alcune funzioni collegano il tuo dispositivo direttamente a terzi. Queste connes
 - **Il tuo fornitore di IA.** Il lavoro dei modelli usa l'account che colleghi: ChatGPT (OpenAI), Hugging Face, OpenRouter, oppure una chiave API di NVIDIA o di Alibaba Cloud Model Studio. Una volta collegato un fornitore, Study gli invia i contenuti necessari all'attività, come pagine e immagini delle fonti, note, le tue istruzioni e le tue risposte. In parte questo avviene in background, per esempio per dare un titolo a una nota. Per interromperlo, scollega il fornitore in **Impostazioni**.
 - **Link importati.** Study scarica l'indirizzo che indichi, quindi quel sito vede il tuo indirizzo IP.
 - **Modello vocale.** Dettatura e registrazioni sono trascritte sul tuo dispositivo. Se scegli di installare il modello vocale, viene scaricato da Hugging Face. L'audio non viene inviato a un fornitore di IA.
+- **Sincronizzazione.** Se colleghi un account di sincronizzazione come Dropbox in **Impostazioni**, i suoi token di accesso restano sul tuo dispositivo accanto al database, non al suo interno. Ogni volta che scegli **Sincronizza ora**, Study carica una copia dell'intero database locale descritto sopra nella cartella dell'app di Study in quell'account, oppure scarica la copia che vi è conservata. Per interrompere, scollega l'account in **Impostazioni**; la copia resta nell'account finché non la elimini lì.
 - **Elenco dei modelli.** Aprendo le impostazioni dell'IA viene scaricato da models.dev un catalogo pubblico di modelli. Non viene inviato nulla su di te o sul tuo lavoro.
 - **Aggiornamenti e download.** All'avvio l'applicazione desktop controlla su GitHub se esiste una nuova versione, e i programmi di installazione si scaricano da GitHub. GitHub vede il tuo indirizzo IP. Un aggiornamento viene installato solo dopo il tuo consenso.
 

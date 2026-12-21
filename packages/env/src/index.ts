@@ -45,6 +45,17 @@ export function optionalEnvironment(name: Variable): string | undefined {
   return read(name);
 }
 
+/** Every catalogued variable that is set, for a host that hands the environment on as a whole. */
+export function catalogEnvironment(): Partial<Record<Variable, string>> {
+  return Object.fromEntries(
+    Object.keys(variables).flatMap((name) => {
+      const value = read(name as Variable);
+
+      return value === undefined ? [] : [[name, value]];
+    })
+  );
+}
+
 /** Sets a variable for this process and the processes it starts; `undefined` removes it. */
 export function setEnvironment(name: Variable, value: string | undefined) {
   if (value === undefined) delete environment[name];

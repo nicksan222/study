@@ -30,9 +30,17 @@ export function replaceFile(path: string, bytes: Uint8Array): Promise<void> {
   return publishPrivateFile(path, bytes, '-f');
 }
 
+/** Lets `write` fill an empty owner-only file beside the target, then renames it over the target. */
+export function replaceFileWith(
+  path: string,
+  write: (temporary: string) => void | Promise<void>
+): Promise<void> {
+  return publishPrivateFile(path, write, '-f');
+}
+
 async function publishPrivateFile(
   path: string,
-  contents: BunFile | Uint8Array | string,
+  contents: BunFile | Uint8Array | string | ((temporary: string) => void | Promise<void>),
   mode: '-n' | '-f'
 ): Promise<void> {
   const temporary = `${path}.${crypto.randomUUID()}.partial`;
@@ -40,7 +48,7 @@ async function publishPrivateFile(
   try {
     await Bun.write(temporary, '');
     await restrictToOwner(temporary);
-    await Bun.write(temporary, contents);
+    await (typeof contents === 'function' ? contents(temporary) : Bun.write(temporary, contents));
     await $`mv ${mode} ${temporary} ${path}`.quiet();
   } finally {
     if (await Bun.file(temporary).exists()) await Bun.file(temporary).delete();

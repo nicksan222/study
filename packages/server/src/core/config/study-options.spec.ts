@@ -12,7 +12,8 @@ describe('studyOptions', () => {
     ).toMatchObject({
       databasePath: '/data/study.sqlite',
       modelUpdateNotices: false,
-      reconciliationMs: 1_000
+      reconciliationMs: 1_000,
+      syncClients: {}
     });
   });
 

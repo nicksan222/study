@@ -20,6 +20,7 @@ import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
 import { BackupParticipant } from '../backup-participant.decorator.ts';
+import { BackupParticipants } from '../backup-participants.service.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import { FileBackupsService } from './file-backups.service.ts';
 
@@ -60,7 +61,13 @@ class Content {
 async function open(path: string) {
   const module = await Test.createTestingModule({
     imports: [DiscoveryModule, DatabaseTestingModule.forRoot(path)],
-    providers: [ScopeOwner, Content, FileBackupsService, BackupSnapshotsRepository]
+    providers: [
+      ScopeOwner,
+      Content,
+      FileBackupsService,
+      BackupSnapshotsRepository,
+      BackupParticipants
+    ]
   }).compile();
 
   module.useLogger(false);

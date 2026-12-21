@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
+import type { Variable } from '@study/env';
 import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
@@ -32,7 +33,12 @@ const studyOptionsSchema = z.object({
     .min(10, 'reconciliationMs must be between 10 and 60000')
     .max(60_000, 'reconciliationMs must be between 10 and 60000')
     .default(1_000),
-  modelUpdateNotices: z.boolean().default(true)
+  modelUpdateNotices: z.boolean().default(true),
+  /**
+   * Public OAuth client ids of library sync providers, by provider id. Each wins over the
+   * catalogued variable its provider declares; a provider with neither is off.
+   */
+  syncClients: z.record(z.string(), z.string().min(1)).readonly().default({})
 });
 
 export type StudyOptions = z.output<typeof studyOptionsSchema>;
@@ -42,10 +48,16 @@ export type StudyOptionsInput = Partial<z.input<typeof studyOptionsSchema>>;
 export const STUDY_OPTIONS = Symbol('STUDY_OPTIONS');
 
 /**
- * Host port, optional: the environment variables, as a record of names to raw values, that
- * supply the options the caller leaves unset.
+ * Host port, optional: the catalogued environment variables, as a record of names to raw values,
+ * that supply the options the caller leaves unset and the settings features declare by name.
  */
 export const STUDY_ENVIRONMENT = Symbol('STUDY_ENVIRONMENT');
+
+/** A variable of the `@study/env` catalog, which a feature can declare by name. */
+export type EnvironmentVariable = Variable;
+
+/** What `STUDY_ENVIRONMENT` holds. */
+export type StudyEnvironment = Partial<Record<Variable, string>>;
 
 @Module({})
 class StudyConfigModule {}

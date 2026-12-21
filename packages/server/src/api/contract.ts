@@ -9,6 +9,7 @@ import { projectsContract } from '#projects/api';
 import { recordingsContract } from '#recordings/api';
 import { settingsContract, themesContract } from '#settings/api';
 import { sourcesContract } from '#sources/api';
+import { syncContract } from '#sync/api';
 import { systemContract } from '#system/api';
 import { voiceContract } from '#voice/api';
 import { workflowsContract } from '#workflows/api';
@@ -24,6 +25,7 @@ export const contract = {
   recordings: recordingsContract,
   settings: settingsContract,
   sources: sourcesContract,
+  sync: syncContract,
   system: systemContract,
   themes: themesContract,
   voice: voiceContract,

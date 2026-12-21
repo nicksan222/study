@@ -518,6 +518,8 @@ function Skeleton({ label, rows = 4 }: { label: string; rows?: number }) {
 
 export const Settings = {
   Actions: semanticPart('div', 'settings-actions settings-form-actions'),
+  /** Places a row's several controls on one line, wrapping on narrow widths. */
+  RowActions: semanticPart('div', 'settings-actions'),
   Form: semanticPart('form', 'settings-inline-form'),
   Intro: semanticPart('p', 'settings-intro'),
   Feedback: semanticPart('p', 'settings-feedback'),

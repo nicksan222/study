@@ -147,9 +147,12 @@ export class AuthService implements AiCredentials, BackupHooks, BeforeApplicatio
     return { url: signin.url, attemptId: id };
   }
 
-  /** A browser callback forwarded by the client; only the pending attempt's state is accepted. */
+  /**
+   * A browser callback forwarded by the client; only a pending flow's own state is accepted,
+   * whether the flow is this sign-in or another feature's authorization.
+   */
   receiveSignInCallback(query: URLSearchParams): boolean {
-    const accepted = this.active?.signin.acceptCallback(query) ?? false;
+    const accepted = this.chatGpt.deliver(query);
 
     if (!accepted) this.logger.warn('auth.callback.rejected');
 
