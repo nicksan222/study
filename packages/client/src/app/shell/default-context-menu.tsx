@@ -1,6 +1,8 @@
 import {
   AssistantIcon,
   CompassIcon,
+  FlashcardsIcon,
+  EditIcon,
   OpenProjectIcon,
   QuizIcon,
   HelpIcon,
@@ -32,12 +34,20 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { projectSearch } from '#client/lib/navigation/search-project.ts';
 
 import { SubjectSwitchSubmenu } from './subject-switch-submenu';
+import {
+  AppearanceSubmenu,
+  HistoryMenuItems,
+  LanguageSubmenu,
+  ViewSubmenu
+} from './workspace-menu-extras';
 
 const destinations = [
   ['/notes', 'Notes', NoteIcon],
   ['/uploads', 'UploadedMaterials', SourcesIcon],
   ['/practice', 'Practice', QuizIcon],
-  ['/assistant', 'Assistant', AssistantIcon]
+  ['/assistant', 'Assistant', AssistantIcon],
+  ['/flashcards', 'Flashcards', FlashcardsIcon],
+  ['/practice/written-exam', 'WrittenExam', EditIcon]
 ] as const;
 
 const globalDestinations = [
@@ -74,6 +84,8 @@ export function DefaultContextMenu({
           {children}
         </ContextMenuTrigger>
         <ContextMenuPopup aria-label={t('WorkspaceShortcuts')}>
+          <HistoryMenuItems />
+          <ContextMenuSeparator />
           <ContextMenuItem
             disabled={disabled}
             onClick={() => void navigate({ to: '/notes', search })}
@@ -116,6 +128,10 @@ export function DefaultContextMenu({
             current={project}
             onSelect={(id) => void navigate({ to: subjectDestination, search: projectSearch(id) })}
           />
+          <ContextMenuSeparator />
+          <ViewSubmenu />
+          <AppearanceSubmenu />
+          <LanguageSubmenu />
           <ContextMenuSeparator />
           <ContextMenuItem disabled={!replay} onClick={() => replay?.()}>
             <HelpIcon aria-hidden="true" />

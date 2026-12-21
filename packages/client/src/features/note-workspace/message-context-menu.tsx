@@ -25,7 +25,7 @@ import {
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { deferContextMenu } from '#client/lib/context-menu.ts';
+import { deferContextMenu, markdownQuote } from '#client/lib/context-menu.ts';
 
 import { ArchiveMenuItem } from './archive-menu-item';
 import { CopySubmenu } from './copy-submenu';
@@ -81,7 +81,12 @@ export function MessageContextMenu({
             <ContextMenuPopup finalFocus={workOpen || deletion.open ? false : trigger}>
               <MessageActionItems model={model} />
               <ContextMenuSeparator />
-              <CopySubmenu choices={[{ label: 'CopyText', value: text }]} />
+              <CopySubmenu
+                choices={[
+                  { label: 'CopyText', value: text },
+                  { label: 'ContextCopyQuote', value: text && markdownQuote(text) }
+                ]}
+              />
               {onVersionChange && (
                 <MessageVersionSubmenu
                   model={model}

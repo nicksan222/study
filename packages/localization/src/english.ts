@@ -1883,6 +1883,16 @@ export const english = Object.freeze({
   // Context menus: shared
   CopyLink: 'Copy link',
   CopyTitle: 'Copy title',
+  CopyMarkdownLink: 'Copy Markdown link',
+  ContextMenuBack: 'Back',
+  ContextMenuForward: 'Forward',
+  ContextMenuRefresh: 'Refresh',
+  ContextMenuCopyPageLink: 'Copy page link',
+  ContextMenuView: 'View',
+  ContextMenuZoomIn: 'Zoom in',
+  ContextMenuZoomOut: 'Zoom out',
+  ContextMenuZoomReset: 'Reset zoom ({zoom}%)',
+  ContextMenuCopyPreview: 'Copy preview',
   // Context menus: shell, sidebar and projects
   ContextMenuGoTo: 'Go to',
   ContextMenuOpen: 'Open',
