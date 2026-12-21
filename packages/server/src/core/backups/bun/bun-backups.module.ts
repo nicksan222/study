@@ -3,6 +3,7 @@ import { DiscoveryModule } from '@nestjs/core';
 
 import { DatabaseModule } from '#core/database';
 
+import { BackupParticipants } from '../backup-participants.service.ts';
 import { BackupsService } from '../backups.service.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import { FileBackupsService } from './file-backups.service.ts';
@@ -14,8 +15,9 @@ import { FileBackupsService } from './file-backups.service.ts';
   providers: [
     FileBackupsService,
     { provide: BackupsService, useExisting: FileBackupsService },
-    BackupSnapshotsRepository
+    BackupSnapshotsRepository,
+    BackupParticipants
   ],
-  exports: [BackupsService]
+  exports: [BackupsService, BackupParticipants]
 })
 export class BunBackupsModule {}

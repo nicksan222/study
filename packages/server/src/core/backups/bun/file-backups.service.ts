@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import type { BeforeApplicationShutdown, OnApplicationBootstrap } from '@nestjs/common';
-import { DiscoveryService } from '@nestjs/core';
 
 import { StudyError } from '#api/errors';
 import { Clock } from '#core/clock';
@@ -48,8 +47,8 @@ import type {
   RestoreStatus
 } from '#system/api';
 
-import { BackupParticipant } from '../backup-participant.decorator.ts';
 import type { BackupHooks } from '../backup-participant.decorator.ts';
+import { BackupParticipants } from '../backup-participants.service.ts';
 import { BackupsService } from '../backups.service.ts';
 import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 
@@ -68,7 +67,6 @@ export class FileBackupsService
   extends BackupsService
   implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
-  private participants: BackupHooks[] = [];
   private scopeOwner?: Required<Pick<BackupHooks, 'backupScope' | 'backupRestoreBlocked'>>;
   private active: Promise<void> | undefined;
   private closed = false;
@@ -76,7 +74,7 @@ export class FileBackupsService
 
   constructor(
     private readonly db: BackupSnapshotsRepository,
-    private readonly discovery: DiscoveryService,
+    private readonly participants: BackupParticipants,
     private readonly clock: Clock
   ) {
     super();
@@ -87,12 +85,7 @@ export class FileBackupsService
   }
 
   onApplicationBootstrap(): void {
-    this.participants = this.discovery
-      .getProviders({ metadataKey: BackupParticipant.KEY })
-      .map((wrapper) => wrapper.instance as BackupHooks | undefined)
-      .filter((instance): instance is BackupHooks => !!instance);
-
-    const owners = this.participants.filter(
+    const owners = this.participants.all.filter(
       (participant) => participant.backupScope && participant.backupRestoreBlocked
     );
 
@@ -399,8 +392,7 @@ export class FileBackupsService
   /** Exact schema, then every participant; a manifest must describe the snapshot exactly. */
   private async validateSnapshot(path: string, manifest?: BackupManifest) {
     const scope = await inspectSnapshot(path, async (tx) => {
-      for (const participant of this.participants)
-        if ((await participant.validateBackup?.(tx)) === false) throw invalidBackup();
+      if (!(await this.participants.validate(tx))) throw invalidBackup();
 
       return this.scope(tx);
     });
@@ -421,11 +413,7 @@ export class FileBackupsService
   /** Content is validated as it is. Participants that sanitize do so instead. */
   private prepare(path: string): Promise<void> {
     return inspectSnapshot(path, async (tx) => {
-      for (const participant of this.participants)
-        if (!participant.sanitizeBackup && (await participant.validateBackup?.(tx)) === false)
-          throw invalidBackup();
-
-      for (const participant of this.participants) await participant.sanitizeBackup?.(tx);
+      if (!(await this.participants.sanitize(tx))) throw invalidBackup();
     });
   }
 
