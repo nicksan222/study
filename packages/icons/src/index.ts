@@ -163,6 +163,7 @@ export {
   AlignLeft as SummarizeIcon,
   Superscript as SuperscriptIcon,
   ChevronsUpDown as SwitchSubjectIcon,
+  CloudSync as SyncIcon,
   Grid2X2 as TableGridIcon,
   Brain as ThinkingIcon,
   PanelLeft as ToggleSidebarIcon,

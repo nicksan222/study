@@ -177,6 +177,7 @@ test('groups settings navigation and shows relevant cross-section search results
     'True or false',
     'Subjects',
     'Data & backups',
+    'Sync',
     'Integrations'
   ]);
   expect(

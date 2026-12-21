@@ -28,7 +28,7 @@ This local data includes:
 - the sign-in tokens or API keys of the AI provider you connect, and the email address or username that provider reports. They are stored in the local database, not in the system keychain, and are left out of backups;
 - a diagnostic log of recent application events. It leaves your device only if you export it and send it to someone.
 
-Study has no cloud sync, no crash reporting and no usage telemetry. The **Analytics** page in the application's settings shows the local diagnostic log; it sends nothing.
+Study has no crash reporting and no usage telemetry, and it syncs nothing unless you connect a sync account. The **Analytics** page in the application's settings shows the local diagnostic log; it sends nothing.
 
 Because this data is only on your device, protecting it is up to you: lock your device, and keep [backups](./privacy.mdx) somewhere safe.
 
@@ -56,6 +56,7 @@ Some features connect your device straight to a third party. These connections d
 - **Links you import.** Study fetches the address you give it, so that site sees your IP address.
 - **Speech model.** Dictation and recording are transcribed on your device. If you choose to install the speech model, it is downloaded from Hugging Face. Audio is not sent to an AI provider.
 - **Model list.** Opening the AI settings downloads a public catalogue of models from models.dev. Nothing about you or your work is sent.
+- **Sync.** If you connect a sync account such as Dropbox in **Settings**, its sign-in tokens are kept on your device beside the database, not in it. Each time you choose **Sync now**, Study uploads a copy of the whole local database described above to Study's app folder in that account, or downloads the copy kept there. Disconnect the account in **Settings** to stop; the copy stays in the account until you delete it there.
 - **Updates and downloads.** The desktop application checks GitHub for a new release when it starts, and installers are downloaded from GitHub. GitHub sees your IP address. An update is installed only after you agree.
 
 Review the material you select before starting model work, especially when it contains personal data about you or other people.

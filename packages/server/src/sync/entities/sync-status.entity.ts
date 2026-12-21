@@ -6,6 +6,7 @@ const syncProviderStatusSchema = z.object({
   configured: z.boolean(),
   connected: z.boolean(),
   account: z.string().nullable(),
+  /** Milliseconds since the epoch of the last transfer both sides agreed on. */
   lastSyncedAt: z.number().nullable(),
   /** Both sides changed since they last agreed; syncing transfers nothing until resolved. */
   conflict: z.boolean()

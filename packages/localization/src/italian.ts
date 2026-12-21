@@ -122,6 +122,34 @@ export const italian = Object.freeze({
   ServerConnectionRetry: 'Riprova',
   IntegrationResume: 'Riprendi importazione',
 
+  SyncTitle: 'Sincronizzazione',
+  SyncIntro:
+    'Conserva una copia della libreria in un account cloud che colleghi. Study la tiene in una propria cartella dell’app e sincronizza solo quando lo chiedi.',
+  SyncDropbox: 'Dropbox',
+  SyncNotConfigured: 'Non disponibile in questa versione di Study.',
+  SyncNotConnected: 'Non collegato',
+  SyncConnect: 'Collega',
+  SyncDisconnect: 'Scollega',
+  SyncNow: 'Sincronizza ora',
+  SyncSyncing: 'Sincronizzazione…',
+  SyncWaiting: 'In attesa che tu consenta l’accesso.',
+  SyncOpenConsent: 'Apri la pagina di accesso',
+  SyncNeverSynced: 'Non ancora sincronizzata',
+  SyncLastSynced: 'Ultima sincronizzazione: {time}',
+  SyncPushed: 'Libreria caricata.',
+  SyncPulled: 'È stata scaricata una libreria più recente. Riavvia Study per usarla.',
+  SyncNothing: 'Già aggiornata.',
+  SyncConflict:
+    'Questa libreria e la copia nel cloud sono cambiate entrambe dall’ultima corrispondenza. Non è stato trasferito nulla.',
+  SyncRestartRequired: 'Una libreria scaricata è pronta. Riavvia Study per usarla.',
+  SyncNoProviders: 'Nessun servizio di sincronizzazione disponibile.',
+  SyncLoadFailed: 'Impossibile caricare lo stato della sincronizzazione.',
+  SyncFailed: 'La sincronizzazione non è stata completata.',
+  SyncConnectUnsupported:
+    'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi collega di nuovo.',
+  SyncTransferUnsupported:
+    'Il download di una libreria non è ancora disponibile nel browser. Usa l’app desktop per sincronizzare.',
+
   IntegrationsTitle: 'Integrazioni',
   IntegrationIntro:
     'Importa un vault Obsidian in Study. Ogni nota diventa una pagina modificabile in una nota. Le importazioni sono unidirezionali e non modificano il vault.',
@@ -1501,7 +1529,7 @@ export const italian = Object.freeze({
   OnboardingSubjectLater:
     'Puoi aggiungere altre materie, rinominarle o scegliere un’icona in seguito.',
   OnboardingUsername: 'Nome utente',
-  OnboardingUsernameHint: 'Se attivi la sincronizzazione, darà il nome al database.',
+  OnboardingUsernameHint: 'Il tuo nome in Study. La sincronizzazione non dipende da questo.',
   OnboardingUsernameInvalid:
     'Usa da 3 a 40 lettere (a–z) o numeri. Separa le parole con un solo trattino.',
   OnboardingWelcomeTitle: 'Benvenuto in Study',

@@ -22,6 +22,7 @@ import {
   MatchingIcon,
   TrueFalseIcon,
   IntegrationsIcon,
+  SyncIcon,
   DownloadIcon,
   MicrophoneIcon
 } from '@study/icons';
@@ -46,6 +47,7 @@ import { InterfaceSettings, NoteAppearanceSettings } from './interface-settings'
 import { PerformanceSettings } from './performance';
 import { StudySettings } from './study';
 import { QuizSettings } from './study/quiz-settings';
+import { SyncSettings } from './sync';
 import { ColorScheme, ThemeLibrary } from './theme-library';
 import { UpdatesSettings } from './updates';
 import { UsageSettings } from './usage';
@@ -264,6 +266,12 @@ const sections = [
     label: 'IntegrationsTitle',
     Icon: IntegrationsIcon,
     keywords: ['IntegrationObsidian', 'IntegrationChooseVault']
+  },
+  {
+    id: 'sync',
+    label: 'SyncTitle',
+    Icon: SyncIcon,
+    keywords: ['SyncDropbox', 'SyncNow', 'SyncConnect']
   }
 ] as const satisfies readonly {
   id: string;
@@ -295,7 +303,7 @@ const navigationGroups = [
       'true_false'
     ]
   },
-  { label: 'SettingsGroupLibrary', ids: ['projects', 'data', 'integrations'] }
+  { label: 'SettingsGroupLibrary', ids: ['projects', 'data', 'sync', 'integrations'] }
 ] as const satisfies readonly { label: StaticMessageKey; ids: readonly SettingsSectionId[] }[];
 
 /** Composes settings navigation and passes subject identity and committed deletion outcomes to its section. */
@@ -446,6 +454,7 @@ function SectionContent({
     projects: <ProjectSettings initialProject={initialProject} onDeleted={onProjectDeleted} />,
     data: <DataSettings />,
     integrations: <IntegrationsSettings />,
+    sync: <SyncSettings />,
     appearance: <AppearanceContent model={model} search={search} />,
     general: <GeneralSettings />,
     updates: <UpdatesSettings />,
