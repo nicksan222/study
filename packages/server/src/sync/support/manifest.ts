@@ -10,11 +10,12 @@ const FILE_FORMAT_OFFSETS = [18, 19] as const;
 
 /**
  * Header fields a commit or rebuild rewrites without changing the content: the change counter,
- * the schema cookie and the version the in-header size is valid for. Fixed values keep equal
+ * the schema cookie, the version the in-header size is valid for and the SQLite version that
+ * last wrote the file. Fixed values keep equal
  * content at equal bytes, so a pulled copy is not pushed back as a change. A remote copy is only
  * ever opened afresh, where these values carry no meaning.
  */
-const COUNTER_OFFSETS = [24, 40, 92] as const;
+const COUNTER_OFFSETS = [24, 40, 92, 96] as const;
 
 const manifestSchema = z
   .object({

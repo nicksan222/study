@@ -16,7 +16,7 @@ import { WebDatabaseModule } from '#core/database/web';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
 import { temporaryTestDirectory } from '../../test/testing/support/resources.ts';
 import { BunSyncModule } from './bun/index.ts';
-import { decide } from './support/manifest.ts';
+import { decide, remoteChunk } from './support/manifest.ts';
 import type { SyncAction } from './support/manifest.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
 import type { RemoteStore } from './support/remote-store.ts';
@@ -463,3 +463,15 @@ test.each<[string | undefined, string | undefined, string, SyncAction]>([
 ])('decide(last %s, remote %s, local %s) is %s', (last, remote, local, action) => {
   expect(decide(last, remote, local)).toBe(action);
 });
+
+test.each([24, 40, 92, 96])(
+  'page 1 bytes that differ only in header field %i store equally',
+  (offset) => {
+    const image = () => new Uint8Array(512).fill(7);
+    const other = image();
+
+    other.set([0x00, 0x2d, 0xe2, 0x1c], offset);
+
+    expect(remoteChunk(0, other)).toEqual(remoteChunk(0, image()));
+  }
+);
