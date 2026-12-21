@@ -19,7 +19,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_TARGET_DIR: target/devcontainer
+  # Absolute, so builds run from apps/desktop share the root target directory.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target/devcontainer
 
 # Start static checks first. Browser and server jobs require both static checks to pass.
 jobs:
