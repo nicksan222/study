@@ -64,12 +64,18 @@ function showEditor(value: Workbench, dock: 'side' | 'bottom'): Workbench {
   return { ...value, dock, visible: true, expanded: false, active };
 }
 
+/** Note layout preferences shared by the new-note starter and an open note. */
+export function useNoteAppearance() {
+  return (
+    useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} })).data ??
+    defaultAppearancePreferences
+  );
+}
+
 /** Retains page tabs and unsent pages across note navigation without mixing them with chat drafts. */
 export function useWorkbench(id: NoteId) {
   const preferences = useWorkspacePreferences();
-  const appearance =
-    useQuery(orpc.settings.appearancePreferences.queryOptions({ input: {} })).data ??
-    defaultAppearancePreferences;
+  const appearance = useNoteAppearance();
   const cell = workbenchState(id);
   const model = useLocalCell(cell);
   const messages = useThreadPage(id).data?.items ?? [];

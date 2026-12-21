@@ -14,13 +14,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
-import { orpc, toStudyError } from '#client/lib/api/index.ts';
+import { orpc, queryClient, toStudyError } from '#client/lib/api/index.ts';
 import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useLocalCell } from '#client/lib/local-state.ts';
 import { searchProjectId } from '#client/lib/navigation/search-project.ts';
 
 import { starterTransfer } from './body-autosave.queries';
+import { deletionReceiptOptions } from './deletion.queries';
 import { NoteEditor } from './note-editor';
 import { useNoteList } from './note-reads';
 import {
@@ -31,6 +32,7 @@ import {
 } from './start-drafts.queries';
 import { creationFlow } from './start.queries';
 import { NoteError, NoteReadError } from './status';
+import { useNoteAppearance } from './workbench.queries';
 import { WorkspaceHeader } from './workspace-header';
 
 type StartInput = { project?: ProjectId; draftKey: string; text: string };
@@ -64,7 +66,9 @@ function useStarterNavigation(
       await navigate({
         to: '/notes/$noteId',
         params: { noteId: id },
-        search: project ? { project } : {}
+        search: project ? { project } : {},
+        // The starter becomes the note in place; a page crossfade would flash the same text.
+        viewTransition: false
       });
       dismissStartDraft(project ?? undefined);
       creationFlow.set({});
@@ -105,11 +109,20 @@ function useStarterNavigation(
       deferred.current = { id, scope: project ?? null };
       creationFlow.set({ id, scope: project ?? null });
     } else {
+      await preloadNote(id);
       await select(id, project ?? null);
     }
   }
 
   return { editor, navigationError, openCreated, select };
+}
+
+/** Reads the note page needs before it can show the editor, so the starter turns into it without a loading frame. */
+async function preloadNote(id: NoteId) {
+  await Promise.all([
+    queryClient.ensureQueryData(orpc.notes.get.queryOptions({ input: { id } })),
+    queryClient.ensureQueryData(deletionReceiptOptions(id))
+  ]).catch(() => {});
 }
 
 function hasWritingFocus(editor: HTMLDivElement | null) {
@@ -210,6 +223,7 @@ export function NoteStart() {
   const view = useNoteStart();
   const { state, flow } = view;
   const owner = useListedSubject(view.project);
+  const appearance = useNoteAppearance();
 
   if (state.isError && !flow.data.uncertain && !flow.data.id) {
     return <NoteReadError error={state.error} retry={() => void state.refetch()} layout="page" />;
@@ -218,7 +232,12 @@ export function NoteStart() {
   return (
     <WorkspaceSurface.Root variant="desk">
       <WorkspaceHeader owner={owner} title={t('NewNote')} />
-      <Desk.Root open={false} expanded={false}>
+      <Desk.Root
+        open={false}
+        expanded={false}
+        dock={appearance.noteEditorDock}
+        contentWidth={appearance.noteWidth}
+      >
         <Desk.Notebook>
           <Desk.ScrollArea>
             <Desk.NotebookLayout>
@@ -237,7 +256,6 @@ export function NoteStart() {
                         targetKey={view.draftKey}
                         label={t('NoteCompose')}
                         value={view.draft.data}
-                        disabled={!!flow.data.id && flow.data.pending}
                         onChange={(text) => {
                           startDraft(view.draftKey).set(text);
                           const { id, scope } = flow.data;
