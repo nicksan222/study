@@ -132,7 +132,12 @@ export function lostRows(db: Db, original: string): string[] {
   return tableNames(db, 'original').flatMap((table) => {
     const current = new Set(columnNames(db, 'main', table));
 
-    if (!current.size) return [`${table}: table dropped`];
+    // A migration may retire a table; only rows it held are lost.
+    if (!current.size) {
+      const dropped = countRows(db, table);
+
+      return dropped ? [`${table}: table dropped with ${dropped} row(s)`] : [];
+    }
 
     const shared = columnNames(db, 'original', table).filter((column) => current.has(column));
     const lost = countLostRows(db, table, shared);
@@ -157,6 +162,12 @@ function countLostRows(db: Db, table: string, columns: string[]) {
     )`)!;
 
   return lost;
+}
+
+function countRows(db: Db, table: string) {
+  return db.orm.get<{ rows: number }>(
+    sql`SELECT count(*) AS rows FROM original.${sql.identifier(table)}`
+  )!.rows;
 }
 
 function tableNames(db: Db, schema: 'main' | 'original') {

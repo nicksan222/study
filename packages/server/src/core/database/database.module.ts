@@ -4,7 +4,7 @@ import { ChangeFeedService } from './change-feed.service.ts';
 import { DatabaseService } from './database.service.ts';
 import { RevisionRepository } from './revision.repository.ts';
 
-/** The host module provides `DATABASE_STRATEGIES`, `OwnershipService` and `RestoreActivation`. */
+/** The host module provides `DatabaseStrategy`, `OwnershipService` and `RestoreActivation`. */
 @Module({
   providers: [ChangeFeedService, DatabaseService, RevisionRepository],
   exports: [DatabaseService, ChangeFeedService]

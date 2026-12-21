@@ -40,13 +40,7 @@ const runtimeGlobals = new Set([
 
 const runtimeModule = /^(?:bun(?::|$)|node:)/;
 
-const hostPackages = [
-  'yauzl',
-  'express',
-  '@nestjs/platform-express',
-  '@tursodatabase/sync',
-  'drizzle-orm/bun-sqlite'
-];
+const hostPackages = ['yauzl', 'express', '@nestjs/platform-express', 'drizzle-orm/bun-sqlite'];
 
 const instead = `Use a Web API, or declare a host port and implement it under ${runtimeHost}/.`;
 

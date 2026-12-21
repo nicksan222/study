@@ -11,15 +11,13 @@ import type { DatabaseLease, RevisionSnapshot, Work } from './database.types.ts'
 import { OwnershipService } from './ownership.service.ts';
 import { RestoreActivation } from './restore-activation.ts';
 import { RevisionRepository } from './revision.repository.ts';
-import type { DatabaseStrategy, Library, Transaction } from './strategies/database.strategy.ts';
+import { DatabaseStrategy } from './strategies/database.strategy.ts';
+import type { Library, Transaction } from './strategies/database.strategy.ts';
 
 export type { Transaction } from './strategies/database.strategy.ts';
 
-/** Host port: the strategies that can open a library, in order of preference. */
-export const DATABASE_STRATEGIES = Symbol('DATABASE_STRATEGIES');
-
 /**
- * The one library connection, whichever strategy serves it. Work gets the plain Drizzle
+ * The one library connection, served by the host's strategy. Work gets the plain Drizzle
  * transaction. Operations run one at a time, so a backup or shutdown cannot split a transaction.
  * A transaction that writes advances the revision of each scope it names in the same commit;
  * hints are published only after commit.
@@ -33,7 +31,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions,
     private readonly ownership: OwnershipService,
     private readonly restore: RestoreActivation,
-    @Inject(DATABASE_STRATEGIES) private readonly strategies: readonly DatabaseStrategy[],
+    private readonly strategy: DatabaseStrategy,
     private readonly feed: ChangeFeedService,
     private readonly revisionRepository: RevisionRepository
   ) {}
@@ -52,9 +50,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     try {
       // An accepted restore can replace the file while the lease is held and SQLite is closed.
       await this.restore.activate(lease.path);
-      const strategy = await this.select(lease.path);
-
-      this.opened = { library: await strategy.open(lease.path), lease };
+      this.opened = { library: await this.strategy.open(lease.path), lease };
     } catch (error) {
       await lease.release();
 
@@ -149,12 +145,6 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     });
 
     if (changed) this.feed.publish(allDependencies);
-  }
-
-  private async select(path: string): Promise<DatabaseStrategy> {
-    for (const strategy of this.strategies) if (await strategy.serves(path)) return strategy;
-
-    throw new Error('No database strategy serves this library');
   }
 
   private exclusive<T>(work: (library: Library) => Promise<T>): Promise<T> {

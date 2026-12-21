@@ -187,7 +187,6 @@ test('retiring search indexes preserves messages, citations and snapshot compati
     DELETE FROM __drizzle_migrations WHERE name >= '20261213160814_retire_full_text_search';
     DROP INDEX message_versions_history_idx;
     CREATE UNIQUE INDEX message_versions_message_id_number_unique ON message_versions(message_id, number);
-    DROP TABLE sync_binding;
     UPDATE __drizzle_migrations
       SET hash='1913e639009ee87ebb01b8d6f492144e43f60529b02f13ce82a545c350e18917'
       WHERE name='20261205051416_workflow-listing';
@@ -214,6 +213,44 @@ test('retiring search indexes preserves messages, citations and snapshot compati
     db.all(sql`SELECT name FROM sqlite_schema WHERE name IN ('message_fts', 'message_fts_ai')`)
   ).toStrictEqual([]);
   expect(db.select().from(schema.message_versions).get()?.text).toBe('photosynthesis');
+  expect(await Db.validateSnapshot(path)).toBe(connection.schemaIdentity());
+});
+
+test('retiring the library sync binding drops a stored binding and keeps the library', async ({
+  onTestFinished,
+  temporaryDirectory,
+  expect
+}) => {
+  const folder = await temporaryDirectory({ prefix: 'study-constraint-migration-' });
+  const path = `${folder.path}/study.db`;
+
+  onTestFinished(() => folder[Symbol.asyncDispose]());
+  const first = await Db.open(path);
+  const { note } = seed(first.orm);
+
+  // Recreate a library at the previous migration that holds a binding.
+  first.exec(`
+    DELETE FROM __drizzle_migrations WHERE name = '20261220173331_retire_library_sync_binding';
+    CREATE TABLE sync_binding (
+      id integer PRIMARY KEY,
+      provider text NOT NULL,
+      url text NOT NULL,
+      token text NOT NULL,
+      database_name text NOT NULL,
+      CONSTRAINT "sync_binding_singleton" CHECK(id = 1),
+      CONSTRAINT "sync_binding_provider" CHECK(provider IN ('turso'))
+    );
+    INSERT INTO sync_binding VALUES (1, 'turso', 'turso://library.turso.io', 'token', 'library');
+  `);
+  first.close();
+
+  const connection = await Db.open(path);
+
+  onTestFinished(() => connection.close());
+  const db = connection.orm;
+
+  expect(db.all(sql`SELECT name FROM sqlite_schema WHERE name = 'sync_binding'`)).toStrictEqual([]);
+  expect(db.select().from(schema.notes).get()?.id).toBe(note.id);
   expect(await Db.validateSnapshot(path)).toBe(connection.schemaIdentity());
 });
 

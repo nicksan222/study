@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
-import { projects } from '../../../schema.ts';
-import { temporaryDirectory } from '../../files.ts';
+import { projects } from '../schema.ts';
+import { temporaryDirectory } from './files.ts';
 import { SqliteStrategy } from './sqlite.strategy.ts';
 
 const sqliteStrategy = new SqliteStrategy();
@@ -69,5 +69,34 @@ test('the SQLite strategy distinguishes an empty result from a row containing SQ
     ]);
   } finally {
     await local.close();
+  }
+});
+
+test('the SQLite strategy commits, rolls back and reads raw values exactly', async () => {
+  await using dir = await temporaryDirectory('study-strategy-');
+  const library = await sqliteStrategy.open(dir.path + '/library.db');
+
+  try {
+    const row = await library.orm.transaction(async (tx) =>
+      tx.insert(projects).values({ name: 'Kept', created_at: 1n, updated_at: 1n }).returning().get()
+    );
+
+    await expect(
+      library.orm.transaction(async (tx) => {
+        await tx.insert(projects).values({ name: 'Undone', created_at: 2n, updated_at: 2n }).run();
+
+        throw new Error('Undo');
+      })
+    ).rejects.toThrow('Undo');
+
+    expect(row?.id).toBe(1n);
+    expect(await library.orm.select().from(projects).get()).toEqual(row);
+    expect(await library.orm.select().from(projects).all()).toEqual([row]);
+    expect(await library.orm.all(sql`SELECT name FROM projects`)).toEqual([{ name: 'Kept' }]);
+    expect(
+      await library.orm.get(sql`SELECT x'0102' AS bytes, ${true} AS flag, ${2n ** 60n} AS big`)
+    ).toEqual({ bytes: new Uint8Array([1, 2]), flag: 1n, big: 2n ** 60n });
+  } finally {
+    await library.close();
   }
 });

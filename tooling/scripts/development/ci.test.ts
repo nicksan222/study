@@ -50,7 +50,6 @@ const lanes = [
   'materials_gallery',
   'native',
   'integrations',
-  'remote',
   'landing'
 ];
 
@@ -78,16 +77,6 @@ test('the required recognition lane prepares pinned speech assets and runs the r
       if: "${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}"
     }
   ]);
-});
-
-test('the required remote lane hands the hosted-service suite its repository secrets', ({
-  expect
-}) => {
-  expect(workflow.jobs.remote!.steps!.find((step) => step.run === 'bun run remote:e2e')).toEqual({
-    name: '🌐 Run tests against real hosted services',
-    run: 'bun run remote:e2e',
-    env: { TURSO_PLATFORM_TOKEN: '${{ secrets.TURSO_PLATFORM_TOKEN }}' }
-  });
 });
 
 test('the required merge gate covers every lane and gates heavy suites on static checks', ({

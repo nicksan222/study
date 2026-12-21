@@ -13,7 +13,7 @@ export function pageById<T extends { readonly id: unknown }>(
 
 export { ChangeFeedService, changedRevisionScopes } from './change-feed.service.ts';
 export { DatabaseModule } from './database.module.ts';
-export { DATABASE_STRATEGIES, DatabaseService } from './database.service.ts';
+export { DatabaseService } from './database.service.ts';
 export type { DatabaseLease } from './database.types.ts';
 export { contentInputColumns } from './exact-content-input.ts';
 export {

@@ -9,10 +9,6 @@ export function invalidConfiguration(message: string, options?: StudyErrorOption
   return new StudyError('config', message, options);
 }
 
-export function invalidDatabaseProvider(message: string) {
-  return new StudyError('internal', message);
-}
-
 export function invalidInput(message: string, options?: StudyErrorOptions) {
   return new StudyError('invalid_input', message, options);
 }

@@ -1,12 +1,11 @@
 import { CryptoHasher } from 'bun';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
-import { migrateAsync, migrateSync } from 'drizzle-orm/sqlite-core';
+import { migrateSync } from 'drizzle-orm/sqlite-core';
 
 import migrations from '../generated/migrations.json' with { type: 'json' };
 import { libraryCodecs } from '../library-codecs.ts';
 import { databaseRelations } from '../relations.ts';
-import type { LibraryDatabase } from '../strategies/database.strategy.ts';
 import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
@@ -61,11 +60,6 @@ export class Db {
     return preparePrivateFile(path, initialLibrary);
   }
 
-  /** Apply this build's migrations through a strategy's own connection. */
-  static async migrate(orm: LibraryDatabase): Promise<void> {
-    await migrateAsync(migrations, orm);
-  }
-
   static async open(path: string): Promise<Db> {
     if (path !== ':memory:') await Db.prepare(path);
 
@@ -73,7 +67,6 @@ export class Db {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       db.sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
       migrateSync(migrations, db.database._.session);
-      // oxlint-disable-next-line study/turso-compatible-sql -- The local file also fires delete guards under REPLACE.
       db.sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
@@ -238,7 +231,6 @@ export class Db {
     try {
       const reference = await Db.supportedSnapshotSchema();
 
-      // oxlint-disable-next-line study/turso-compatible-sql -- Hardens reading an untrusted local snapshot file.
       sqlite.exec('PRAGMA trusted_schema = OFF;');
 
       if (candidate.schemaSqlIdentity() !== reference.sql)
@@ -249,7 +241,6 @@ export class Db {
       if (candidate.schemaIdentity() !== expected)
         throw new TypeError('Unsupported snapshot schema');
 
-      // oxlint-disable-next-line study/turso-compatible-sql -- Restores the local snapshot file's defaults.
       sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
 
       const integrity = candidate.sqlite.query<SqliteRow, []>('PRAGMA integrity_check').all();
@@ -257,7 +248,6 @@ export class Db {
       if (
         integrity.length !== 1 ||
         integrity[0]?.integrity_check !== 'ok' ||
-        // oxlint-disable-next-line study/turso-compatible-sql -- Validates a local SQLite snapshot file.
         sqlite.prepare('PRAGMA foreign_key_check').all().length
       )
         throw new TypeError('Invalid snapshot integrity');
@@ -273,7 +263,6 @@ export class Db {
     await Db.validateSnapshot(path);
 
     return Db.connect(path, (db) =>
-      // oxlint-disable-next-line study/turso-compatible-sql -- Local snapshot file; see open.
       db.sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON;')
     );
   }
