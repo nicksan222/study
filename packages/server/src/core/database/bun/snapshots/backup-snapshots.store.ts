@@ -28,8 +28,8 @@ export interface Snapshot {
   /** Folds the write-ahead log into the file and leaves it as one self-contained file. */
   detach(): void;
   contentIdentity(): string;
-  /** Copies the snapshot to `path` page by page, whatever its size. */
-  copy(path: string): void;
+  /** Writes the snapshot to an owner-only file at `path`, whatever its size. */
+  copy(path: string): Promise<void>;
   close(): void;
 }
 
@@ -42,9 +42,7 @@ export async function openSnapshot(path: string): Promise<Snapshot> {
       db.orm.run(sql`PRAGMA journal_mode = 'delete'`);
     },
     contentIdentity: () => db.contentIdentity(),
-    copy: (target) => {
-      db.orm.run(sql`VACUUM INTO ${target}`);
-    },
+    copy: (target) => db.snapshot(target),
     close: () => db.close()
   };
 }

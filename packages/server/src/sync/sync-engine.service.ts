@@ -23,6 +23,7 @@ import {
   remoteChunk,
   sha256
 } from './support/manifest.ts';
+import type { SyncAction } from './support/manifest.ts';
 import type { RemoteStore } from './support/remote-store.ts';
 import type {
   Agreed,
@@ -55,6 +56,24 @@ async function localChunk(pages: LibraryPages, index: number): Promise<Uint8Arra
   const size = pages.pageSize * pages.pageCount;
 
   return remoteChunk(index, await pages.read(index * CHUNK_BYTES, chunkLength(size, index)));
+}
+
+/**
+ * What to do from the agreed baseline. A head that is this device's own interrupted push is
+ * judged against that push. A chosen side wins unless the two copies already match.
+ */
+function settle(
+  agreed: Agreed,
+  head: string | undefined,
+  local: string,
+  resolve: SyncOptions['resolve']
+): SyncAction {
+  const decided =
+    head !== undefined && head === agreed.pending
+      ? decide(agreed.pending, head, local)
+      : decide(agreed.last, head, local, agreed.local ?? agreed.last);
+
+  return decided === 'nothing' ? decided : (resolve ?? decided);
 }
 
 /**
@@ -96,11 +115,7 @@ export class SyncEngine {
 
     return this.image.open(this.prepare, async (pages) => {
       const local = await describe(pages);
-      const decided =
-        head !== undefined && head.manifest === agreed.pending
-          ? decide(agreed.pending, head.manifest, local.hash)
-          : decide(agreed.last, head?.manifest, local.hash, agreed.local ?? agreed.last);
-      const action = decided === 'nothing' ? decided : (options.resolve ?? decided);
+      const action = settle(agreed, head?.manifest, local.hash, options.resolve);
 
       if (action === 'conflict') throw syncConflict();
 

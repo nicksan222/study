@@ -113,7 +113,7 @@ export async function activatePendingRestore(path: string): Promise<void> {
 
     await staged.verify();
     await removeDatabase(recovery);
-    current.copy(recovery);
+    await current.copy(recovery);
     await restrict(recovery, 0o600);
     current.detach();
     current.close();

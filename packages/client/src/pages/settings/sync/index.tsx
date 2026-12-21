@@ -126,62 +126,64 @@ function useDescription(provider: SyncProviderStatus) {
   return provider.account ? `${provider.account} · ${synced}` : synced;
 }
 
-function ProviderActions({
-  model,
-  provider,
-  onResolve
-}: {
+type ActionsProps = {
   model: SyncModel;
   provider: SyncProviderStatus;
   onResolve: (resolution: Resolution) => void;
-}) {
+};
+
+function ProviderActions({ model, provider, onResolve }: ActionsProps) {
+  if (!provider.configured) return null;
+
+  if (model.connection.attempt?.provider === provider.id) return <ConsentActions model={model} />;
+
+  if (!provider.connected || provider.reconnectRequired)
+    return <ConnectActions model={model} provider={provider} />;
+
+  return <SyncActions model={model} provider={provider} onResolve={onResolve} />;
+}
+
+/** While the provider's consent page is open: a spinner, or its link when the popup was blocked. */
+function ConsentActions({ model }: { model: SyncModel }) {
   const { t } = useI18n();
   const { connection } = model;
 
-  if (!provider.configured) return null;
+  if (!connection.attempt || !connection.popupBlocked)
+    return <Spinner size="md" label={t('SyncWaiting')} />;
 
-  if (connection.attempt?.provider === provider.id) {
-    if (!connection.popupBlocked) return <Spinner size="md" label={t('SyncWaiting')} />;
+  return (
+    <SignInActions url={connection.attempt.url} linkLabel={t('SyncOpenConsent')}>
+      <Button variant="ghost" disabled={connection.cancelling} onClick={connection.cancel}>
+        {t('Cancel')}
+      </Button>
+    </SignInActions>
+  );
+}
 
-    return (
-      <SignInActions url={connection.attempt.url} linkLabel={t('SyncOpenConsent')}>
-        <Button variant="ghost" disabled={connection.cancelling} onClick={connection.cancel}>
-          {t('Cancel')}
-        </Button>
-      </SignInActions>
-    );
-  }
-
-  if (!provider.connected || provider.reconnectRequired) {
-    const reconnect = provider.connected && provider.reconnectRequired;
-
-    return (
-      <Settings.RowActions>
-        {reconnect && (
-          <Button
-            variant="ghost"
-            disabled={model.busy}
-            onClick={() => model.disconnect(provider.id)}
-          >
-            {t('SyncDisconnect')}
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          disabled={model.busy}
-          onClick={() => connection.start(provider.id)}
-        >
-          {t(reconnect ? 'SyncReconnect' : 'SyncConnect')}
-        </Button>
-      </Settings.RowActions>
-    );
-  }
+function ConnectActions({ model, provider }: Omit<ActionsProps, 'onResolve'>) {
+  const { t } = useI18n();
+  const reconnect = provider.connected && provider.reconnectRequired;
 
   return (
     <Settings.RowActions>
-      <Button variant="ghost" disabled={model.busy} onClick={() => model.disconnect(provider.id)}>
-        {t('SyncDisconnect')}
+      {reconnect && <DisconnectButton model={model} provider={provider} />}
+      <Button
+        variant="outline"
+        disabled={model.busy}
+        onClick={() => model.connection.start(provider.id)}
+      >
+        {t(reconnect ? 'SyncReconnect' : 'SyncConnect')}
       </Button>
+    </Settings.RowActions>
+  );
+}
+
+function SyncActions({ model, provider, onResolve }: ActionsProps) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.RowActions>
+      <DisconnectButton model={model} provider={provider} />
       {provider.conflict ? (
         <>
           <Button variant="outline" disabled={model.busy} onClick={() => onResolve('push')}>
@@ -201,6 +203,16 @@ function ProviderActions({
         </Button>
       )}
     </Settings.RowActions>
+  );
+}
+
+function DisconnectButton({ model, provider }: Omit<ActionsProps, 'onResolve'>) {
+  const { t } = useI18n();
+
+  return (
+    <Button variant="ghost" disabled={model.busy} onClick={() => model.disconnect(provider.id)}>
+      {t('SyncDisconnect')}
+    </Button>
   );
 }
 

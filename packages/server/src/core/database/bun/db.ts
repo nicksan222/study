@@ -6,7 +6,7 @@ import { migrateSync } from 'drizzle-orm/sqlite-core';
 import migrations from '../generated/migrations.json' with { type: 'json' };
 import { libraryCodecs } from '../library-codecs.ts';
 import { databaseRelations } from '../relations.ts';
-import { preparePrivateFile, replaceFile, temporaryDirectory } from './files.ts';
+import { preparePrivateFile, replaceFileWith, temporaryDirectory } from './files.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
 
@@ -28,14 +28,6 @@ function schemaSqlText(value: string): string {
       ? token.replaceAll('\r\n', '\n')
       : token
   );
-}
-
-function pageMetric(sqlite: Sqlite, name: 'page_size' | 'page_count'): number {
-  const value = sqlite.query<SqliteRow, []>(`PRAGMA ${name}`).get()?.[name];
-
-  if (typeof value !== 'bigint') throw new TypeError(`Invalid SQLite ${name}`);
-
-  return Number(value);
 }
 
 /** A SQLite file on Drizzle's synchronous Bun driver: migration, snapshots and validation. */
@@ -103,33 +95,14 @@ export class Db {
     }
   }
 
-  /** SQLite's online backup includes committed WAL pages in one consistent snapshot. */
-  snapshot(path: string, maximumBytes?: number): Promise<number> {
-    const pageSize = pageMetric(this.sqlite, 'page_size');
-
-    const checkSize = (pages: number) => {
-      if (maximumBytes !== undefined && pages * pageSize > maximumBytes)
-        throw new RangeError('Snapshot exceeds size bound');
-    };
-
-    checkSize(pageMetric(this.sqlite, 'page_count'));
-
-    // Reserve writers while checking size and serializing so the allocation cannot outgrow its bound.
-    this.sqlite.exec('BEGIN IMMEDIATE');
-    let bytes: Uint8Array;
-
-    try {
-      checkSize(pageMetric(this.sqlite, 'page_count'));
-      bytes = this.sqlite.serialize();
-      checkSize(Math.ceil(bytes.byteLength / pageSize));
-      this.sqlite.exec('COMMIT');
-    } catch (error) {
-      this.sqlite.exec('ROLLBACK');
-
-      throw error;
-    }
-
-    return replaceFile(path, bytes).then(() => bytes.byteLength / pageSize);
+  /**
+   * Writes one consistent, compacted copy of the committed library, WAL pages included, to an
+   * owner-only file at `path`. SQLite streams it page by page, so no size bound is needed.
+   */
+  snapshot(path: string): Promise<void> {
+    return replaceFileWith(path, (temporary) => {
+      this.sqlite.query('VACUUM INTO ?').run(temporary);
+    });
   }
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
