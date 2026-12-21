@@ -11,7 +11,7 @@ Before the matching work, you MUST read:
 
 You keep the public website in `apps/landing/` (Astro) and its guide in `apps/docs/`
 (Fumadocs, exported as static pages), both published to GitHub Pages by
-`.github/workflows/landing.yml`, true to the app as it is now. Stay idle until the lead
+the deployment jobs in `.github/workflows/ci.yml`, true to the app as it is now. Stay idle until the lead
 assigns a scope: a merged change, a release, a diff or a request to audit the whole site.
 You write only files under `apps/landing/` and `apps/docs/`; app code, README and copy changes
 belong to others.
@@ -25,7 +25,7 @@ When prior commits exist, use their diff as additional context:
 - renamed or reworded UI copy in `packages/localization` (the site uses the app's
   words for buttons, pages and settings);
 - `README.md`, which states the pitch and positioning the site follows;
-- releases: version, supported platforms and download links (`.github/workflows/release.yml`,
+- releases: version, supported platforms and download links (`.github/workflows/ci.yml`,
   `apps/desktop/src-tauri/tauri.conf.json`).
 
 Then update what they affect:
@@ -57,7 +57,7 @@ hand-built mock-ups. When a page needs a view no baseline shows, report it to th
 
 ## Hand off
 
-Before reporting, check it and build it as the Landing workflow does:
+Before reporting, check it and build it as the CI Pages build does:
 
 ```sh
 bun run quality:test && bun run landing-check

@@ -1,5 +1,8 @@
 name: 🧪 CI
 
+# Every check runs on pull requests and pushes; `Test and build` summarizes them. On a push to
+# main the deployment jobs at the end then run in order on the same commit. Desktop E2E, the
+# devcontainer build and Dependabot auto-merge keep their own workflows.
 on:
   push:
     branches: [main]
@@ -9,13 +12,16 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Runs on main share one group and never
+# cancel, so one deployment finishes before the next starts.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.ref == 'refs/heads/main' && 'main' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_TARGET_DIR: target/devcontainer
+  # Absolute, so builds run from apps/desktop share the root target directory.
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target/devcontainer
 
 # Start static checks first. Browser and server jobs require both static checks to pass.
 jobs:
@@ -388,3 +394,341 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: bun tooling/scripts/ci/required-lanes.ts
+
+  # Deployment. Once every check has passed on a push to main, the same run deploys that commit,
+  # one stage after another: tag and draft release, Vercel production, GitHub Pages, the four
+  # desktop bundles, the packaged macOS WebView, and the published release. A `v1.2.3` tag pushed
+  # on the commit before then sets its version; otherwise it is the next minor version.
+  release_version:
+    name: 🔖 Tag & draft release
+    needs: check
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      tag: ${{ steps.tag.outputs.tag }}
+      draft: ${{ steps.tag.outputs.draft }}
+    steps:
+      - name: 📥 Check out repository with its tags
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        uses: ./.github/actions/setup-javascript
+      - name: 🔖 Tag the commit and open a draft release
+        id: tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
+          STUDY_RELEASE_COMMIT: ${{ github.sha }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY != '' }}
+        run: bun tooling/scripts/release/tag.ts
+
+  vercel:
+    name: ▲ Vercel production
+    needs: release_version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      # vercel.json turns off Vercel's own deployments of main, so this job is the only one.
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: team_Dw6yA5oLvrbFabgtybBdSP2X
+      VERCEL_PROJECT_ID: prj_kq4abfJNSYPtX4gCF9yJL0wa8fdy
+      VERCEL_TELEMETRY_DISABLED: '1'
+      VERCEL_CLI: vercel@69.6.0
+    steps:
+      - name: 🔑 Require a Vercel token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add a VERCEL_TOKEN repository secret (a Vercel access token for the study project's team) to deploy production."
+            exit 1
+          fi
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      # vercel.json's install command requires the Bun release package.json pins.
+      - name: 🥟 Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # The Vercel CLI requires Node 22 or later.
+      - name: 🟢 Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: ⚙️ Pull the production project settings and environment
+        run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token "$VERCEL_TOKEN"
+      - name: 🔨 Build with vercel.json's install and build commands
+        run: npx --yes "$VERCEL_CLI" build --prod --token "$VERCEL_TOKEN"
+      - name: ▲ Deploy the build to production
+        id: deploy
+        run: |
+          url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+  # The website in apps/landing/ at https://nicksan222.github.io/study/ (astro.config sets
+  # `base: '/study'`), with the guide in apps/docs/ at /study/docs/ and /study/it/docs/ and the
+  # web app in apps/web/, which runs its server in the browser, at /study/app/.
+  pages_build:
+    name: 📄 GitHub Pages build
+    needs: vercel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: ♻️ Restore Turbo task cache
+        uses: ./.github/actions/turbo-cache
+      # The same pin as the setup action's, which this job does not otherwise need.
+      - name: 🥟 Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: apps/landing/package.json
+      - name: 📦 Install workspace dependencies
+        run: bun install --frozen-lockfile
+      - name: 🌍 Build the website
+        run: bun run landing-build
+      - name: 📚 Build the guide
+        run: bun run --cwd apps/docs build
+      - name: 📚 Place the guide under /docs and /it/docs
+        run: |
+          cp -R apps/docs/out/docs apps/docs/out/_next apps/landing/dist/
+          cp -R apps/docs/out/it/docs apps/landing/dist/it/
+      - name: 🌐 Build the web app
+        run: bun run --cwd apps/web build
+      - name: 🌐 Place the web app under /app
+        run: cp -R apps/web/dist apps/landing/dist/app
+      - name: 📤 Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/landing/dist
+          retention-days: 1
+
+  pages:
+    name: 📄 GitHub Pages deploy
+    needs: pages_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 📄 Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  bundle:
+    name: 📦 Desktop bundle, ${{ matrix.platform }}
+    needs: [release_version, pages]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - platform: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+          - platform: windows-x86_64
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+    env:
+      RUNTIME: target/devcontainer/${{ matrix.target }}/release
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
+      STUDY_UPDATE_ENDPOINT: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 🧰 Prepare Rust, Bun and desktop build libraries
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/setup
+        with:
+          packages: patchelf file
+          optimize-dependencies: 'true'
+      - name: 🥟 Set up Bun
+        if: runner.os != 'Linux'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: 🦀 Install Rust
+        if: runner.os != 'Linux'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: ♻️ Restore native build cache
+        if: runner.os != 'Linux'
+        uses: Swatinem/rust-cache@v2
+      - name: 🍺 Native build tools
+        if: runner.os == 'macOS'
+        run: brew install cmake pkg-config python sqlite
+      - name: 📦 Install frontend dependencies
+        if: runner.os != 'Linux'
+        run: bun install --frozen-lockfile
+      - name: 🐧 Verify Bun survives AppImage ELF rewriting
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          probe=$(mktemp -d)
+          trap 'rm -rf "$probe"' EXIT
+          cp "$(command -v bun)" "$probe/bun"
+          strip "$probe/bun"
+          for rpath in '$ORIGIN' '$ORIGIN/../lib:$ORIGIN'; do
+            "$PATCHELF" --set-rpath "$rpath" "$probe/bun"
+            ldd "$probe/bun"
+            "$probe/bun" --version
+          done
+      - name: ⚙️ Prepare effective signed updater configuration
+        id: config
+        shell: bash
+        env:
+          STUDY_RELEASE_VERSION: ${{ needs.release_version.outputs.version }}
+        run: |
+          config=$(bash tooling/scripts/release/release.sh configure "$STUDY_RELEASE_VERSION" target/release-config.json)
+          printf 'path=%s\n' "$config" >> "$GITHUB_OUTPUT"
+      - name: 🍎 Normalize optional Apple credentials
+        shell: bash
+        if: runner.os == 'macOS'
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash tooling/scripts/release/release.sh apple-environment
+      - name: 🔨 Build signed Tauri bundles and updater assets
+        id: build
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY || secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: >-
+            ${{ case(secrets.TAURI_SIGNING_PRIVATE_KEY != '',
+                     secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD,
+                     secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD) }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: bun --bun tauri
+          includeUpdaterJson: false
+          args: --verbose --config "${{ steps.config.outputs.path }}" --target ${{ matrix.target }} -- --locked
+      - name: 🎙️ Verify signed macOS microphone permission metadata
+        shell: bash
+        if: runner.os == 'macOS'
+        env:
+          STUDY_ARTIFACT_PATHS: ${{ steps.build.outputs.artifactPaths }}
+        run: bash tooling/scripts/release/release.sh verify-macos
+      - name: 💨 Smoke-test Tauri's copied private server resources
+        shell: bash
+        run: bun tooling/scripts/release/smoke-runtime.ts "$RUNTIME"
+      - name: 📦 Prepare stable platform downloads
+        shell: bash
+        env:
+          STUDY_ARTIFACT_PATHS: ${{ steps.build.outputs.artifactPaths }}
+          STUDY_RELEASE_VERSION: ${{ needs.release_version.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+        run: bash tooling/scripts/release/release.sh prepare "$PLATFORM" "$STUDY_RELEASE_VERSION" "target/release-stage/$PLATFORM"
+      - name: 📏 Measure release payload and downloads
+        shell: bash
+        env:
+          STUDY_ARTIFACT_PATHS: ${{ steps.build.outputs.artifactPaths }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          app="target/devcontainer/$TARGET/release/study"
+          if [ "$RUNNER_OS" = Windows ]; then app="$app.exe"; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            app=$(printf '%s' "$STUDY_ARTIFACT_PATHS" | jq -er '.[] | select(endswith(".app"))')
+          fi
+          stage="target/release-stage/$PLATFORM"
+          installer=$(jq -r .installer "$stage/manifest.json" | tr -d '\r')
+          update=$(jq -r .update "$stage/manifest.json" | tr -d '\r')
+          python3 tooling/scripts/release/size_report.py --runtime target/desktop-runtime --app "$app" \
+            --artifact "$stage/$installer" --artifact "$stage/$update" > "target/size-report-$PLATFORM.json"
+      - name: 📎 Retain size analysis
+        uses: actions/upload-artifact@v7
+        with:
+          name: size-report-${{ matrix.platform }}
+          path: target/size-report-${{ matrix.platform }}.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: 📎 Retain this platform for single-writer release assembly
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-${{ matrix.platform }}
+          path: target/release-stage/${{ matrix.platform }}/
+          if-no-files-found: error
+          retention-days: 3
+
+  macos_webview:
+    name: 🍎 Verify the macOS release WebView on macOS 27
+    needs: bundle
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: 📥 Download the macOS bundle
+        uses: actions/download-artifact@v8
+        with:
+          name: bundle-macos-aarch64
+          path: target/macos-release
+      - name: 🍎 Launch Study from the release disk image
+        shell: bash
+        run: bun tooling/scripts/release/smoke-macos-webview.ts target/macos-release/study-macos-aarch64.dmg
+
+  publish:
+    name: 🚀 Verify & publish release
+    needs: [release_version, macos_webview]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🧰 Prepare Bun and minisign
+        uses: ./.github/actions/setup
+        with:
+          packages: minisign
+      - name: 📥 Download all platform build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bundle-*
+          path: target/release-input
+      - name: 🔏 Assemble one complete cryptographically verified update feed
+        env:
+          STUDY_UPDATE_PUBLIC_KEY: ${{ vars.STUDY_UPDATE_PUBLIC_KEY }}
+          STUDY_RELEASE_VERSION: ${{ needs.release_version.outputs.version }}
+          STUDY_RELEASE_TAG: ${{ needs.release_version.outputs.tag }}
+        run: bash tooling/scripts/release/release.sh assemble target/release-input target/release-output "$STUDY_RELEASE_VERSION" "$GITHUB_REPOSITORY" "$STUDY_RELEASE_TAG"
+      - name: 🚀 Publish the verified artifacts to the original draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STUDY_RELEASE_TAG: ${{ needs.release_version.outputs.tag }}
+          STUDY_RELEASE_COMMIT: ${{ github.sha }}
+          STUDY_RELEASE_DRAFT: ${{ needs.release_version.outputs.draft }}
+        run: bun tooling/scripts/release/publish.ts
