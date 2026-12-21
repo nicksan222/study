@@ -170,9 +170,6 @@ function ciTurboScript(command: string | undefined) {
   // The required server lane's explicit model fixture steps are checked in ci.test.ts.
   if (script === 'voice:fixtures' || script === 'voice:test') return undefined;
 
-  // Desktop E2E packages the native app in its workspace; the local check does not bundle it.
-  if (script === '--cwd') return undefined;
-
   // Comparison and per-app runs forward CLI flags to Playwright over the same journeys.
   return script === 'web:e2e:compare' || script === 'web:e2e:app' ? 'web:e2e' : script;
 }

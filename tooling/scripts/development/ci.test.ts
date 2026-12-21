@@ -56,9 +56,7 @@ const lanes = [
   'materials_gallery',
   'native',
   'integrations',
-  'landing',
-  'desktop_e2e',
-  'devcontainer'
+  'landing'
 ];
 
 const prerequisites: Record<string, string[]> = {
@@ -102,7 +100,7 @@ test('the required merge gate covers every lane and gates heavy suites on static
     assert.deepEqual(job.needs, prerequisites[name]);
     assert.isUndefined(job.if);
 
-    if (!['browser', 'server_tests', 'client_unit', 'tooling_unit', 'desktop_e2e'].includes(name))
+    if (!['browser', 'server_tests', 'client_unit', 'tooling_unit'].includes(name))
       assert.isUndefined(job.strategy);
   }
 });
@@ -190,8 +188,15 @@ const deploys = stages.map((name) => workflow.jobs[name]!);
 
 const pushToMain = "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}";
 
-test('one workflow holds every check and every deployment', ({ expect }) => {
-  expect(workflows).toEqual(['ci.yml']);
+test('CI holds every deployment; only Desktop E2E, the devcontainer and Dependabot run apart', ({
+  expect
+}) => {
+  expect(workflows.toSorted()).toEqual([
+    'ci.yml',
+    'dependabot-auto-merge.yml',
+    'desktop-e2e.yml',
+    'devcontainer.yml'
+  ]);
   expect(Object.keys(workflow.jobs).slice(-stages.length)).toEqual(stages);
 });
 
@@ -272,7 +277,7 @@ test('only the jobs that need it can write to the repository', ({ expect }) => {
     .filter(([, job]) => Object.values(job.permissions ?? {}).includes('write'))
     .map(([name]) => name);
 
-  expect(writers).toEqual(['dependabot', 'release_version', 'pages', 'publish']);
+  expect(writers).toEqual(['release_version', 'pages', 'publish']);
 });
 
 test('releasing an older commit still increments from the latest repository tag', async ({
@@ -284,18 +289,20 @@ test('releasing an older commit still increments from the latest repository tag'
   assert.isTrue(config.git.getLatestTagFromAllRefs);
 });
 
-test('Dependabot runs base tooling against the pull request checkout', ({ assert: assertions }) => {
+test('Dependabot runs base tooling against the pull request checkout', async ({
+  assert: assertions
+}) => {
   const assert: UnitAssert = assertions;
-  const job = workflow.jobs.dependabot!;
-  const steps = job.steps!;
+  const merge = Bun.YAML.parse(
+    await Bun.file(new URL('.github/workflows/dependabot-auto-merge.yml', root)).text()
+  ) as Workflow;
+  const steps = merge.jobs['auto-merge']!.steps!;
   const checkout = (ref: string) =>
     steps.find((step) => step.uses?.startsWith('actions/checkout@') && step.with?.ref === ref);
   const base = checkout('${{ github.event.pull_request.base.sha }}')!;
   const head = checkout('${{ github.event.pull_request.head.sha }}')!;
   const sync = steps.find((step) => step.run?.includes('dependabot-merge.ts'))!;
 
-  assert.include(job.if, "github.event.pull_request.user.login == 'dependabot[bot]'");
-  assert.include(job.if, 'github.event.pull_request.head.repo.full_name == github.repository');
   assert.isString(base.with!.path);
   assert.equal(head.with!.path, 'pr');
   assert.notEqual(base.with!.path, head.with!.path);

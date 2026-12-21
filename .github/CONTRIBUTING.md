@@ -45,7 +45,7 @@ Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 The devcontainer (`.devcontainer/`) installs every tool. Its Dockerfile-specific ignore
 file admits only tool setup inputs; dependencies and build outputs stay outside the image
-build context. The CI devcontainer job verifies the allowlist against Docker’s real
+build context. The Devcontainer workflow verifies the allowlist against Docker’s real
 ignore matcher with `bash tooling/scripts/devcontainer/test-build-context.sh`. Open the folder in VS Code and
 reopen it in the container, or use the devcontainer CLI:
 
@@ -88,8 +88,8 @@ its image build and workspace setup.
 The first build takes a while. Use `cargo clean` when you explicitly want to remove native build artifacts;
 development commands do not prune the Cargo cache automatically. Direct Cargo commands,
 editors and package scripts all default to `target/devcontainer`, including `cargo clean`. Desktop IPC tests use `swaymsg` from the `sway` package.
-The CI devcontainer job builds and starts the image on every pull request and push to
-`main`, then checks the toolchain inside it.
+The Devcontainer workflow can also be run manually in GitHub Actions to build and start the
+image independently of its path filters.
 
 ### Everyday commands
 
@@ -231,8 +231,9 @@ the image.
 
 ## Deployment and releases
 
-GitHub Actions decides what ships, in one workflow: `.github/workflows/ci.yml` is the only
-workflow file. Pull requests run its checks. On a push to `main`, once every check and
+GitHub Actions decides what ships, in one workflow: every deployment is a job in
+`.github/workflows/ci.yml`, after its checks. Desktop E2E, Devcontainer and Dependabot
+auto-merge run as their own workflows and do not gate deployment. On a push to `main`, once every check and
 **Test and build** pass, the same run continues with its deployment jobs, one after another:
 
 1. tags the commit and opens a draft release;
@@ -408,7 +409,7 @@ The server suite runs a Bun-hosted server against a disposable database, kills i
 
 ### Browser journeys and visual references
 
-The CI Desktop E2E job builds Study with the opt-in `desktop-e2e` Cargo feature
+The Desktop E2E workflow builds Study with the opt-in `desktop-e2e` Cargo feature
 and runs the client's Home navigation journey in the native WebView on each desktop
 release platform. Both runners use the same navigation assertions. Screenshot comparisons
 run in Chromium. To run the native journey against a test build on a desktop session,

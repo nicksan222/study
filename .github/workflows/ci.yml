@@ -1,7 +1,8 @@
 name: 🧪 CI
 
-# The one workflow. Every check runs on pull requests and pushes; `Test and build` summarizes
-# them, and on a push to main the deployment jobs at the end then run in order on the same commit.
+# Every check runs on pull requests and pushes; `Test and build` summarizes them. On a push to
+# main the deployment jobs at the end then run in order on the same commit. Desktop E2E, the
+# devcontainer build and Dependabot auto-merge keep their own workflows.
 on:
   push:
     branches: [main]
@@ -359,122 +360,6 @@ jobs:
       - name: 🌍 Validate and build the localized website
         run: bun run landing-check
 
-  desktop_e2e:
-    name: 🖥️ Desktop E2E (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, xcode-27, windows-2022]
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🧰 Prepare Rust, Bun and desktop build libraries
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/setup
-        with:
-          packages: xvfb xauth
-          optimize-dependencies: 'true'
-          target-dir: target/devcontainer
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        if: runner.os != 'Linux'
-        uses: ./.github/actions/setup-javascript
-      - name: 🦀 Install Rust
-        if: runner.os != 'Linux'
-        uses: dtolnay/rust-toolchain@stable
-      - name: ♻️ Restore native build cache
-        if: runner.os != 'Linux'
-        uses: Swatinem/rust-cache@v2
-      - name: 🍺 Install SQLite
-        if: runner.os == 'macOS'
-        run: brew install sqlite
-      - name: 🔨 Build Study with the test-only WebDriver
-        if: matrix.runner != 'xcode-27'
-        shell: bash
-        run: >-
-          bun run --cwd apps/desktop tauri build --no-bundle --features desktop-e2e
-          --config src-tauri/tauri.bundle.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
-      - name: 🧭 Run the client journey in the native WebView
-        if: matrix.runner != 'xcode-27'
-        shell: bash
-        run: bun tooling/scripts/ci/desktop-journey.ts
-      - name: 💿 Build the macOS release candidate disk image
-        if: matrix.runner == 'xcode-27'
-        shell: bash
-        env:
-          APPLE_SIGNING_IDENTITY: '-'
-          MACOSX_DEPLOYMENT_TARGET: '12.0'
-        run: >-
-          bun run --cwd apps/desktop tauri build --bundles dmg
-          --config src-tauri/tauri.bundle.conf.json --config '{"bundle":{"createUpdaterArtifacts":false}}' -- --locked
-      - name: 🍎 Verify the packaged WebView reaches the server
-        if: matrix.runner == 'xcode-27'
-        shell: bash
-        run: bun tooling/scripts/release/smoke-macos-webview.ts target/devcontainer/release/bundle/dmg/*.dmg
-
-  devcontainer:
-    name: 🐳 Devcontainer
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - name: 📦 Verify the Docker build context allowlist
-        run: bash tooling/scripts/devcontainer/test-build-context.sh
-      - name: 🐳 Build, start and run the lifecycle commands
-        run: bunx --bun --package @devcontainers/cli@0.89.0 devcontainer up --workspace-folder .
-      - name: 🧰 Verify the shared toolchain inside
-        run: bun tooling/scripts/ci/devcontainer-toolchain.ts
-
-  # Not a check: it keeps a Dependabot pull request's bun.lock in step and queues auto-merge,
-  # which then waits for Test and build like any other pull request.
-  dependabot:
-    name: 🤖 Dependabot lockfile & auto-merge
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft == false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: write
-      contents: write
-      pull-requests: write
-    steps:
-      # Older pull requests may predate the script. Always run the base copy.
-      - name: 📥 Check out auto-merge tooling
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: base
-          persist-credentials: false
-      - name: 📥 Check out the pull request
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: pr
-          fetch-depth: 0
-          persist-credentials: false
-      - name: 🥟 Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: base/package.json
-      - name: 🔒 Sync the lockfile and enable auto-merge
-        working-directory: base
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: bun tooling/scripts/ci/dependabot-merge.ts
-
   check:
     # Required by the main branch ruleset; keep this exact name.
     name: Test and build
@@ -492,9 +377,7 @@ jobs:
         materials_gallery,
         native,
         integrations,
-        landing,
-        desktop_e2e,
-        devcontainer
+        landing
       ]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
