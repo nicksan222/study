@@ -31,11 +31,15 @@ export class BunLibraryImage extends LibraryImage {
     super();
   }
 
+  async restartPending(): Promise<boolean> {
+    return (await readJournal(this.database.path + '.backups'))?.state === 'restart-required';
+  }
+
   async open<T>(work: (pages: LibraryPages) => Promise<T>): Promise<T> {
     const path = this.database.path;
     const root = path + '.backups';
 
-    if ((await readJournal(root))?.state === 'restart-required') throw restartRequired();
+    if (await this.restartPending()) throw restartRequired();
 
     return this.database.attached(async (orm) => {
       const checkpoint = await orm.get<{ busy: bigint; log: bigint }>(

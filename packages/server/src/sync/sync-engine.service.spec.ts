@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import type { DynamicModule, ModuleMetadata } from '@nestjs/common';
+import type { ModuleMetadata } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
@@ -16,9 +16,8 @@ import { BunSyncModule } from './bun/index.ts';
 import { decide } from './support/manifest.ts';
 import type { SyncAction } from './support/manifest.ts';
 import { MemoryRemoteStore } from './support/memory-remote-store.ts';
-import { RemoteStore } from './support/remote-store.ts';
-import { SyncModule } from './sync.module.ts';
-import { SyncService } from './sync.service.ts';
+import type { RemoteStore } from './support/remote-store.ts';
+import { SyncEngine } from './sync-engine.service.ts';
 import { WebSyncModule } from './web/index.ts';
 
 /** Counts chunk transfers and can hold a head swap until a test releases it. */
@@ -53,24 +52,19 @@ class CountingStore extends MemoryRemoteStore {
   }
 }
 
-@Module({})
-class RemoteTestingModule {}
-
-function remoteModule(remote: RemoteStore): DynamicModule {
-  return {
-    module: RemoteTestingModule,
-    global: true,
-    providers: [{ provide: RemoteStore, useValue: remote }],
-    exports: [RemoteStore]
-  };
-}
-
 @Global()
 @Module({ imports: [DatabaseModule], providers: [Clock], exports: [Clock, DatabaseModule] })
 class WebDatabaseTestingModule {}
 
+/** The engine bound to the devices' shared remote. */
+interface DeviceSync {
+  sync(last: string | undefined): ReturnType<SyncEngine['sync']>;
+  push(): Promise<string>;
+  pull(): Promise<string>;
+}
+
 interface Device {
-  readonly sync: SyncService;
+  readonly sync: DeviceSync;
   readonly db: DatabaseService;
   readonly path: string;
   /** Closes and reopens the library, which activates a pulled copy on Bun. */
@@ -90,9 +84,10 @@ afterEach(async () => {
   }
 });
 
-async function start(imports: NonNullable<ModuleMetadata['imports']>, remote: RemoteStore) {
+async function start(imports: NonNullable<ModuleMetadata['imports']>) {
   const module = await Test.createTestingModule({
-    imports: [...imports, SyncModule, remoteModule(remote)]
+    imports,
+    providers: [SyncEngine]
   }).compile();
 
   modules.add(module);
@@ -101,12 +96,22 @@ async function start(imports: NonNullable<ModuleMetadata['imports']>, remote: Re
   return module;
 }
 
+function bound(module: TestingModule, remote: RemoteStore): DeviceSync {
+  const engine = module.get(SyncEngine);
+
+  return {
+    sync: (last) => engine.sync(remote, last),
+    push: () => engine.push(remote),
+    pull: () => engine.pull(remote)
+  };
+}
+
 const hosts = {
   async bun(remote: RemoteStore, path: string): Promise<Device> {
-    const module = await start([DatabaseTestingModule.forRoot(path), BunSyncModule], remote);
+    const module = await start([DatabaseTestingModule.forRoot(path), BunSyncModule]);
 
     return {
-      sync: module.get(SyncService),
+      sync: bound(module, remote),
       db: module.get(DatabaseService),
       path,
       restart: async () => {
@@ -118,17 +123,14 @@ const hosts = {
     };
   },
   async web(remote: RemoteStore, path: string): Promise<Device> {
-    const module = await start(
-      [
-        studyConfig({ databasePath: ':memory:' }),
-        WebDatabaseModule,
-        { module: WebDatabaseTestingModule },
-        WebSyncModule
-      ],
-      remote
-    );
+    const module = await start([
+      studyConfig({ databasePath: ':memory:' }),
+      WebDatabaseModule,
+      { module: WebDatabaseTestingModule },
+      WebSyncModule
+    ]);
     const device: Device = {
-      sync: module.get(SyncService),
+      sync: bound(module, remote),
       db: module.get(DatabaseService),
       path,
       restart: async () => device

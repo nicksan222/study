@@ -10,5 +10,5 @@ export async function removeDatabase(path: string): Promise<void> {
     if (await handle.exists()) await handle.delete();
   }
 
-  await Bun.$`rm -rf ${path + '.backups'} ${path + '.device'}`.quiet();
+  await Bun.$`rm -rf ${path + '.backups'} ${path + '.device'} ${path + '.sync'}`.quiet();
 }

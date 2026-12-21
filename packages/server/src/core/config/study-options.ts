@@ -14,6 +14,8 @@ const desktopOrigins = [
 /** The host environment the server reads; every variable is optional when options supply it. */
 const environmentSchema = z.object({
   STUDY_DATABASE: z.string().min(1).optional(),
+  /** The public OAuth client id library sync uses for Dropbox. */
+  STUDY_DROPBOX_APP_KEY: z.string().min(1).optional(),
   /** `0` turns off notices about newer models. */
   STUDY_MODEL_UPDATE_NOTICES: z.enum(['0', '1']).optional()
 });
@@ -32,7 +34,9 @@ const studyOptionsSchema = z.object({
     .min(10, 'reconciliationMs must be between 10 and 60000')
     .max(60_000, 'reconciliationMs must be between 10 and 60000')
     .default(1_000),
-  modelUpdateNotices: z.boolean().default(true)
+  modelUpdateNotices: z.boolean().default(true),
+  /** The public OAuth client id of each library sync provider; a provider without one is off. */
+  syncClients: z.record(z.string(), z.string().min(1)).readonly().default({})
 });
 
 export type StudyOptions = z.output<typeof studyOptionsSchema>;
@@ -76,11 +80,12 @@ export function studyOptions(
   if (!validated.success)
     throw new StudyError('invalid_input', 'Invalid Study environment', { cause: validated.error });
 
-  const { STUDY_DATABASE, STUDY_MODEL_UPDATE_NOTICES } = validated.data;
+  const { STUDY_DATABASE, STUDY_DROPBOX_APP_KEY, STUDY_MODEL_UPDATE_NOTICES } = validated.data;
   const parsed = studyOptionsSchema.safeParse({
     databasePath: STUDY_DATABASE,
     modelUpdateNotices:
       STUDY_MODEL_UPDATE_NOTICES === undefined ? undefined : STUDY_MODEL_UPDATE_NOTICES !== '0',
+    syncClients: STUDY_DROPBOX_APP_KEY ? { dropbox: STUDY_DROPBOX_APP_KEY } : undefined,
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined))
   });
 

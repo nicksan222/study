@@ -6,6 +6,7 @@ import { signInCallbackUrlSchema } from '#auth/api';
 import { sha256 } from '#core/crypto';
 
 import type { ChatGptAccount } from '../../ai.tokens.ts';
+import type { GrantExchange, OAuthGrant } from '../model-provider.types.ts';
 import { modelProviders } from '../model-providers.ts';
 import { readBounded } from './bounded-read.ts';
 import { issuerUrl, TokenEndpointStatus } from './chatgpt-session.service.ts';
@@ -58,6 +59,18 @@ export interface ChatGptSignInOptions {
   readonly now?: () => number;
 }
 
+/** Another service's code grant run by the same flow; see `ChatGptSignIn.authorize`. */
+export interface GrantSignInOptions<R> {
+  readonly grant: OAuthGrant<R>;
+  readonly callbackUrl?: string;
+  readonly listener: SignInCallbackListener;
+  readonly fetch?: Fetch;
+  readonly lifetimeMs?: number;
+  readonly now?: () => number;
+}
+
+type SignInOptions<R> = ChatGptSignInOptions | GrantSignInOptions<R>;
+
 export interface ChatGptSignInResult {
   readonly account: ChatGptAccount;
   readonly accessToken: string;
@@ -72,8 +85,9 @@ interface Callback {
 /**
  * A single-use loopback OAuth authorization with PKCE. The caller opens `url`, then awaits
  * `finish()`, and disposes the flow when it is cancelled; it disposes itself when it expires.
+ * ChatGPT and the model providers are built in; `authorize` runs any other service's grant.
  */
-export class ChatGptSignIn {
+export class ChatGptSignIn<R = ChatGptSignInResult> {
   readonly url: string;
   private readonly verifier = random();
   private readonly state = random();
@@ -87,15 +101,17 @@ export class ChatGptSignIn {
   private delivered = false;
   private used = false;
 
-  private constructor(private readonly options: ChatGptSignInOptions) {
+  private constructor(private readonly options: SignInOptions<R>) {
     this.callback = new Promise<Callback>((resolve, reject) => {
       this.settle = { resolve, reject };
     });
     void this.callback.catch(() => {});
 
+    const listener: SignInCallbackListener = options.listener;
+
     if (options.callbackUrl) this.redirect = options.callbackUrl;
     else {
-      this.server = options.listener.listen((params) => {
+      this.server = listener.listen((params) => {
         const accepted = this.receive(params);
 
         return new Response(signInCallbackPage(accepted), {
@@ -121,13 +137,27 @@ export class ChatGptSignIn {
   static start(options: ChatGptSignInOptions): ChatGptSignIn {
     new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
 
+    return new ChatGptSignIn(ChatGptSignIn.checked(options));
+  }
+
+  /** Runs `grant` through the same redirect, state and PKCE handling as ChatGPT sign-in. */
+  static authorize<R>(options: GrantSignInOptions<R>): ChatGptSignIn<R> {
+    return new ChatGptSignIn(ChatGptSignIn.checked(options));
+  }
+
+  private static checked<O extends SignInOptions<unknown>>(options: O): O {
     if (
       options.callbackUrl !== undefined &&
       !signInCallbackUrlSchema.safeParse(options.callbackUrl).success
     )
       throw new StudyError('invalid_input', 'Invalid sign-in callback');
 
-    return new ChatGptSignIn(options);
+    return options;
+  }
+
+  /** The flow has finished, expired or been cancelled and takes no more callbacks. */
+  get closed(): boolean {
+    return this.controller.signal.aborted;
   }
 
   /** Only the configured browser callback transport may submit the matching pending state. */
@@ -153,7 +183,7 @@ export class ChatGptSignIn {
     this.server?.stop();
   }
 
-  async finish(timeoutMs: number, signal?: AbortSignal): Promise<ChatGptSignInResult> {
+  async finish(timeoutMs: number, signal?: AbortSignal): Promise<R> {
     if (this.used) throw new Error('Sign-in already finished');
 
     this.used = true;
@@ -179,25 +209,39 @@ export class ChatGptSignIn {
     }
   }
 
-  private async exchange(callback: Callback, abort: AbortSignal): Promise<ChatGptSignInResult> {
-    const provider = this.options.provider;
+  private exchange(callback: Callback, abort: AbortSignal): Promise<R> {
+    const options = this.options;
+    const exchange = {
+      request: options.fetch ?? fetch,
+      code: callback.code,
+      verifier: this.verifier,
+      redirect: this.redirect,
+      signal: abort,
+      now: options.now?.() ?? Date.now()
+    };
 
-    if (provider && provider !== 'chatgpt')
-      return modelProviders[provider].exchange({
-        request: this.options.fetch ?? fetch,
-        code: callback.code,
-        verifier: this.verifier,
-        redirect: this.redirect,
-        signal: abort,
-        now: this.options.now?.() ?? Date.now()
-      });
+    if ('grant' in options) return options.grant.exchange(exchange);
 
-    const clientId = callback.clientId ?? this.options.clientId ?? dynamicClient;
+    // Without a grant the options are ChatGPT's, and `start` typed the result as its own.
+    return this.exchangeBuiltIn(options, callback, exchange) as Promise<R>;
+  }
+
+  private async exchangeBuiltIn(
+    options: ChatGptSignInOptions,
+    callback: Callback,
+    exchange: GrantExchange
+  ): Promise<ChatGptSignInResult> {
+    const provider = options.provider;
+
+    if (provider && provider !== 'chatgpt') return modelProviders[provider].exchange(exchange);
+
+    const abort = exchange.signal;
+    const clientId = callback.clientId ?? options.clientId ?? dynamicClient;
 
     if (clientId === dynamicClient) throw new StudyError('config', 'OpenAI issued no client id');
 
-    const response = await (this.options.fetch ?? fetch)(
-      issuerUrl(this.options.issuer, '/api/accounts/oauth/token'),
+    const response = await exchange.request(
+      issuerUrl(options.issuer, '/api/accounts/oauth/token'),
       {
         method: 'POST',
         headers: {
@@ -219,7 +263,7 @@ export class ChatGptSignIn {
 
     TokenEndpointStatus.accept(response.status, 'Sign-in token exchange failed');
 
-    return this.result(await readBounded(response, 1024 * 1024), clientId);
+    return this.result(options, await readBounded(response, 1024 * 1024), clientId);
   }
 
   private receive(params: URLSearchParams): boolean {
@@ -246,18 +290,18 @@ export class ChatGptSignIn {
   }
 
   private authorizeUrl(): string {
-    const provider = this.options.provider;
+    const options = this.options;
     const challenge = sha256().update(this.verifier).digest('base64url');
+    const request = { redirect: this.redirect, state: this.state, challenge };
 
-    if (provider && provider !== 'chatgpt')
-      return modelProviders[provider].authorize({
-        redirect: this.redirect,
-        state: this.state,
-        challenge
-      });
+    if ('grant' in options) return options.grant.authorize(request);
 
-    const clientId = this.options.clientId ?? dynamicClient;
-    const url = new URL(issuerUrl(this.options.issuer, '/api/accounts/authorize'));
+    const provider = options.provider;
+
+    if (provider && provider !== 'chatgpt') return modelProviders[provider].authorize(request);
+
+    const clientId = options.clientId ?? dynamicClient;
+    const url = new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
     const params: Record<string, string> = {
       response_type: 'code',
       client_id: clientId,
@@ -268,25 +312,29 @@ export class ChatGptSignIn {
       state: this.state,
       nonce: this.nonce,
       resource,
-      ext_agent_host_id: this.options.hostId
+      ext_agent_host_id: options.hostId
     };
 
     if (clientId === dynamicClient) params.agent_name_hint = 'Study';
 
-    if (this.options.reconsent) params.force_reconsent = 'true';
+    if (options.reconsent) params.force_reconsent = 'true';
 
     url.search = new URLSearchParams(params).toString();
 
     return url.toString();
   }
 
-  private verifiedClaims(idToken: string | undefined, clientId: string): Claims {
+  private verifiedClaims(
+    options: ChatGptSignInOptions,
+    idToken: string | undefined,
+    clientId: string
+  ): Claims {
     const claims = readIdClaims(idToken);
     const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    const now = this.options.now?.() ?? Date.now();
+    const now = options.now?.() ?? Date.now();
 
     if (
-      issuerUrl(claims.iss, '') !== issuerUrl(this.options.issuer, '') ||
+      issuerUrl(claims.iss, '') !== issuerUrl(options.issuer, '') ||
       !audience.includes(clientId) ||
       claims.nonce !== this.nonce ||
       !claims.sub ||
@@ -297,7 +345,11 @@ export class ChatGptSignIn {
     return claims;
   }
 
-  private result(bytes: Uint8Array, clientId: string): ChatGptSignInResult {
+  private result(
+    options: ChatGptSignInOptions,
+    bytes: Uint8Array,
+    clientId: string
+  ): ChatGptSignInResult {
     let tokens: z.output<typeof tokenSchema>;
 
     try {
@@ -306,7 +358,7 @@ export class ChatGptSignIn {
       throw new Error('Invalid sign-in token response');
     }
 
-    const claims = this.verifiedClaims(tokens.id_token, clientId);
+    const claims = this.verifiedClaims(options, tokens.id_token, clientId);
 
     if (!tokens.access_token) throw new Error('Empty ChatGPT access token');
 

@@ -18,6 +18,11 @@ export class WebLibraryImage extends LibraryImage {
     super();
   }
 
+  /** Pulls are never applied here, so nothing waits for a restart. */
+  async restartPending(): Promise<boolean> {
+    return false;
+  }
+
   open<T>(work: (pages: LibraryPages) => Promise<T>): Promise<T> {
     return this.database.attached((orm) =>
       orm.transaction(async (tx) => {

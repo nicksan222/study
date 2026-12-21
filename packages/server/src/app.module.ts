@@ -14,6 +14,7 @@ import { ProjectsModule } from '#projects';
 import { RecordingsModule } from '#recordings';
 import { SettingsModule } from '#settings';
 import { SourcesModule } from '#sources';
+import { SyncModule } from '#sync';
 import { SystemModule } from '#system';
 import { VoiceModule } from '#voice';
 import { WorkflowsModule } from '#workflows';
@@ -31,6 +32,7 @@ import { WorkflowsModule } from '#workflows';
     RecordingsModule,
     SettingsModule,
     SourcesModule,
+    SyncModule,
     SystemModule,
     VoiceModule,
     WorkflowsModule

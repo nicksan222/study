@@ -18,4 +18,6 @@ export async function pageGeometry(
 /** The host port over the open library's file image. */
 export abstract class LibraryImage {
   abstract open<T>(work: (pages: LibraryPages) => Promise<T>): Promise<T>;
+  /** A pulled copy is staged and becomes the library at the next start. */
+  abstract restartPending(): Promise<boolean>;
 }

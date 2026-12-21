@@ -1,10 +1,21 @@
 import { Module } from '@nestjs/common';
+import { DiscoveryModule } from '@nestjs/core';
 
+import { ChatGptModule } from '#core/ai';
+
+import { DropboxSyncProvider } from './strategies/dropbox.strategy.ts';
+import { SyncEngine } from './sync-engine.service.ts';
+import { SyncController } from './sync.controller.ts';
 import { SyncService } from './sync.service.ts';
 
-/** Library sync. The host supplies `LibraryImage` and the provider supplies `RemoteStore`. */
+/**
+ * Library sync with cloud storage. The host supplies `LibraryImage` and `SyncStateStore`; each
+ * provider listed here is discovered by its `@SyncProviderStrategy()` and needs nothing else.
+ */
 @Module({
-  providers: [SyncService],
+  imports: [DiscoveryModule, ChatGptModule],
+  controllers: [SyncController],
+  providers: [SyncEngine, SyncService, DropboxSyncProvider],
   exports: [SyncService]
 })
 export class SyncModule {}

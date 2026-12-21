@@ -38,6 +38,8 @@ export const variables = {
   STUDY_DATABASE: 'SQLite path of the library, or `:memory:` for a private database.',
   STUDY_DOCS_BASE:
     'Docs build: path the guide is served under; `/study` when unset, `/` at a domain root.',
+  STUDY_DROPBOX_APP_KEY:
+    'Server: app key of the Dropbox app, with the loopback redirect URIs, that library sync signs in to.',
   STUDY_E2E_APP:
     'Browser journeys: directory of the app under test; defaults to the working directory.',
   STUDY_INTEGRATION_ENVIRONMENT:

@@ -11,6 +11,7 @@ import { STUDY_ENVIRONMENT } from '../study-options.ts';
       provide: STUDY_ENVIRONMENT,
       useFactory: () => ({
         STUDY_DATABASE: optionalEnvironment('STUDY_DATABASE'),
+        STUDY_DROPBOX_APP_KEY: optionalEnvironment('STUDY_DROPBOX_APP_KEY'),
         STUDY_MODEL_UPDATE_NOTICES: optionalEnvironment('STUDY_MODEL_UPDATE_NOTICES')
       })
     }

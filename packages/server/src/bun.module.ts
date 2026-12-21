@@ -5,9 +5,17 @@ import { BunBackupsModule } from '#core/backups/bun';
 import { BunConfigModule } from '#core/config/bun';
 import { BunDatabaseModule } from '#core/database/bun';
 import { BunSpeechModule } from '#core/speech/bun';
+import { BunSyncModule } from '#sync/bun';
 
 /** The host module for the Bun process: every host port, implemented on Bun. */
 @Module({
-  imports: [BunConfigModule, BunDatabaseModule, BunBackupsModule, BunSpeechModule, BunAiModule]
+  imports: [
+    BunConfigModule,
+    BunDatabaseModule,
+    BunBackupsModule,
+    BunSpeechModule,
+    BunAiModule,
+    BunSyncModule
+  ]
 })
 export class BunModule {}
