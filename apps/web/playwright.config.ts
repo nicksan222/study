@@ -13,7 +13,7 @@ export default defineConfig({
   testMatch: /\.test\.ts$/,
   forbidOnly: true,
   fullyParallel: true,
-  workers: testPolicy.browserWorkers[optionalEnvironment('CI') ? 'ci' : 'local'],
+  workers: testPolicy.workers.local,
   timeout: testPolicy.tests.browser,
   expect: { timeout: testPolicy.asyncTimeout },
   outputDir: './test-results/playwright',

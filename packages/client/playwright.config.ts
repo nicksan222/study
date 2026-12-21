@@ -14,7 +14,7 @@ export default defineConfig({
   updateSnapshots: 'none',
   snapshotPathTemplate: '{testDir}/baselines/{arg}{ext}',
   fullyParallel: true,
-  workers: testPolicy.browserWorkers[optionalEnvironment('CI') ? 'ci' : 'local'],
+  workers: testPolicy.workers.local,
   timeout: testPolicy.tests.browser,
   expect: { timeout: testPolicy.asyncTimeout },
   grep: await workflowSelection(import.meta.filename, optionalEnvironment('E2E_UPDATE')),
@@ -22,6 +22,7 @@ export default defineConfig({
   preserveOutput: optionalEnvironment('E2E_REVIEW') ? 'always' : 'failures-only',
   reporter: [
     ['list'],
+    ['./test/e2e/harness/shard.ts'],
     ['html', { outputFolder: `${appUnderTest}/test-results/report`, open: 'never' }]
   ],
   use: {

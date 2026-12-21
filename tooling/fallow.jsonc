@@ -340,12 +340,13 @@
       "name": "study-oxlint",
       "enablers": ["vite-plus"],
       "toolingDependencies": ["@stylistic/eslint-plugin"],
-      // Test runners consume these default exports as fixture configuration and global setup.
+      // Test runners consume these default exports as fixture configuration, global setup and a reporter.
       "configPatterns": [
         "packages/server/test/testing/dom-environment.ts",
         "packages/client/playwright.config.ts",
         "packages/client/test/e2e/harness/environment.ts",
-        "packages/client/test/e2e/harness/preflight.ts"
+        "packages/client/test/e2e/harness/preflight.ts",
+        "packages/client/test/e2e/harness/shard.ts"
       ]
     }
   ]
