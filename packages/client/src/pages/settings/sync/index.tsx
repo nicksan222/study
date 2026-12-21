@@ -2,6 +2,7 @@ import type { StaticMessageKey } from '@study/localization';
 import type { SyncOutcome, SyncProviderStatus } from '@study/server/api';
 import {
   Button,
+  DangerDialog,
   ErrorState,
   Loading,
   RetryButton,
@@ -9,14 +10,12 @@ import {
   SignInActions,
   Spinner
 } from '@study/ui';
+import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useSync } from './use-sync';
 import type { SyncModel } from './use-sync';
-
-/** Display names of known providers; any other registered provider appears under its id. */
-const providerNames: Partial<Record<string, StaticMessageKey>> = { dropbox: 'SyncDropbox' };
 
 const outcomes = {
   pushed: 'SyncPushed',
@@ -24,6 +23,23 @@ const outcomes = {
   nothing: 'SyncNothing',
   conflict: 'SyncConflict'
 } as const satisfies Record<SyncOutcome['outcome'], StaticMessageKey>;
+
+/** What to tell the user for a failure the server named; anything else is `SyncFailed`. */
+const failures: Partial<Record<string, StaticMessageKey>> = {
+  'signin.port_busy': 'SyncConnectPortBusy',
+  'sync.unavailable': 'SyncBrowserUnavailable',
+  'sync.reconnect_required': 'SyncReconnectRequired',
+  'sync.restart_required': 'SyncRestartRequired',
+  'backup.recovery_pending': 'SyncRecoveryPending'
+};
+
+/** The confirmation for settling a conflict by replacing one side with the other. */
+const resolutions = {
+  pull: { action: 'SyncUseCloud', title: 'SyncUseCloudTitle', warning: 'SyncUseCloudWarning' },
+  push: { action: 'SyncKeepLocal', title: 'SyncKeepLocalTitle', warning: 'SyncKeepLocalWarning' }
+} as const satisfies Record<'pull' | 'push', Record<string, StaticMessageKey>>;
+
+type Resolution = keyof typeof resolutions;
 
 export function SyncSettings() {
   const model = useSync();
@@ -40,13 +56,21 @@ export function SyncSettings() {
           action={<RetryButton label={t('Retry')} onClick={model.retry} />}
         />
       )}
+      {status && !status.capabilities.connect && (
+        <Settings.Feedback role="status">{t('SyncBrowserUnavailable')}</Settings.Feedback>
+      )}
       {status?.restartRequired && (
         <Settings.Feedback role="status">{t('SyncRestartRequired')}</Settings.Feedback>
       )}
       {status && (
         <Settings.Group>
           {status.providers.map((provider) => (
-            <ProviderRow key={provider.id} model={model} provider={provider} />
+            <ProviderRow
+              key={provider.id}
+              model={model}
+              provider={provider}
+              available={status.capabilities.connect}
+            />
           ))}
         </Settings.Group>
       )}
@@ -59,13 +83,26 @@ export function SyncSettings() {
   );
 }
 
-function ProviderRow({ model, provider }: { model: SyncModel; provider: SyncProviderStatus }) {
-  const { t } = useI18n();
-  const name = providerNames[provider.id];
+function ProviderRow({
+  model,
+  provider,
+  available
+}: {
+  model: SyncModel;
+  provider: SyncProviderStatus;
+  available: boolean;
+}) {
+  const [resolving, setResolving] = useState<Resolution>();
 
   return (
-    <Settings.Row title={name ? t(name) : provider.id} description={useDescription(provider)}>
-      <ProviderActions model={model} provider={provider} />
+    <Settings.Row title={provider.name} description={useDescription(provider)}>
+      {available && <ProviderActions model={model} provider={provider} onResolve={setResolving} />}
+      <ResolveDialog
+        model={model}
+        provider={provider}
+        resolution={resolving}
+        onClose={() => setResolving(undefined)}
+      />
     </Settings.Row>
   );
 }
@@ -77,6 +114,8 @@ function useDescription(provider: SyncProviderStatus) {
 
   if (!provider.connected) return t('SyncNotConnected');
 
+  if (provider.reconnectRequired) return t('SyncReconnectRequired');
+
   if (provider.conflict) return t('SyncConflict');
 
   const synced =
@@ -87,7 +126,15 @@ function useDescription(provider: SyncProviderStatus) {
   return provider.account ? `${provider.account} · ${synced}` : synced;
 }
 
-function ProviderActions({ model, provider }: { model: SyncModel; provider: SyncProviderStatus }) {
+function ProviderActions({
+  model,
+  provider,
+  onResolve
+}: {
+  model: SyncModel;
+  provider: SyncProviderStatus;
+  onResolve: (resolution: Resolution) => void;
+}) {
   const { t } = useI18n();
   const { connection } = model;
 
@@ -105,22 +152,93 @@ function ProviderActions({ model, provider }: { model: SyncModel; provider: Sync
     );
   }
 
-  if (!provider.connected)
+  if (!provider.connected || provider.reconnectRequired) {
+    const reconnect = provider.connected && provider.reconnectRequired;
+
     return (
-      <Button variant="outline" disabled={model.busy} onClick={() => connection.start(provider.id)}>
-        {t('SyncConnect')}
-      </Button>
+      <Settings.RowActions>
+        {reconnect && (
+          <Button
+            variant="ghost"
+            disabled={model.busy}
+            onClick={() => model.disconnect(provider.id)}
+          >
+            {t('SyncDisconnect')}
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          disabled={model.busy}
+          onClick={() => connection.start(provider.id)}
+        >
+          {t(reconnect ? 'SyncReconnect' : 'SyncConnect')}
+        </Button>
+      </Settings.RowActions>
     );
+  }
 
   return (
     <Settings.RowActions>
       <Button variant="ghost" disabled={model.busy} onClick={() => model.disconnect(provider.id)}>
         {t('SyncDisconnect')}
       </Button>
-      <Button variant="outline" disabled={model.busy} onClick={() => model.syncNow(provider.id)}>
-        {t(model.syncing === provider.id ? 'SyncSyncing' : 'SyncNow')}
-      </Button>
+      {provider.conflict ? (
+        <>
+          <Button variant="outline" disabled={model.busy} onClick={() => onResolve('push')}>
+            {t(resolutions.push.action)}
+          </Button>
+          <Button variant="outline" disabled={model.busy} onClick={() => onResolve('pull')}>
+            {t(resolutions.pull.action)}
+          </Button>
+        </>
+      ) : (
+        <Button
+          variant="outline"
+          disabled={model.busy}
+          onClick={() => void model.syncNow(provider.id)}
+        >
+          {t(model.syncing === provider.id ? 'SyncSyncing' : 'SyncNow')}
+        </Button>
+      )}
     </Settings.RowActions>
+  );
+}
+
+/** Settles a conflict for one side once the user types the confirmation word. */
+function ResolveDialog({
+  model,
+  provider,
+  resolution,
+  onClose
+}: {
+  model: SyncModel;
+  provider: SyncProviderStatus;
+  resolution: Resolution | undefined;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const copy = resolutions[resolution ?? 'pull'];
+
+  return (
+    <DangerDialog
+      open={resolution !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t(copy.title)}
+      description={t(copy.warning)}
+      confirmLabel={t(copy.action)}
+      cancelLabel={t('Cancel')}
+      pending={model.syncing === provider.id}
+      confirmation={{
+        identity: `${provider.id}/${resolution ?? ''}`,
+        value: t('SyncReplaceConfirmationWord'),
+        label: t('DeleteConfirmationInstruction', { word: t('SyncReplaceConfirmationWord') })
+      }}
+      onConfirm={async () => {
+        if (resolution && (await model.syncNow(provider.id, resolution))) onClose();
+      }}
+    />
   );
 }
 
@@ -130,13 +248,10 @@ function SyncFailure({ model }: { model: SyncModel }) {
 
   if (!model.error && !connection.error) return null;
 
-  const message = connection.unsupported
-    ? 'SyncConnectUnsupported'
-    : connection.portBusy
-      ? 'SyncConnectPortBusy'
-      : model.transferUnsupported
-        ? 'SyncTransferUnsupported'
-        : 'SyncFailed';
+  const reason = connection.error ? connection.failure : model.failure;
+  const message =
+    (reason === undefined ? undefined : failures[reason]) ??
+    (connection.error && connection.unsupported ? 'SyncConnectUnsupported' : 'SyncFailed');
 
   return (
     <Settings.Status

@@ -271,7 +271,7 @@ const sections = [
     id: 'sync',
     label: 'SyncTitle',
     Icon: SyncIcon,
-    keywords: ['SyncDropbox', 'SyncNow', 'SyncConnect']
+    keywords: ['SyncNow', 'SyncConnect', 'SyncUseCloud']
   }
 ] as const satisfies readonly {
   id: string;

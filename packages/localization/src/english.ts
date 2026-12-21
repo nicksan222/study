@@ -120,7 +120,6 @@ export const english = Object.freeze({
   SyncTitle: 'Sync',
   SyncIntro:
     'Keep a copy of your library in a cloud account you connect. Study keeps it in its own app folder and syncs only when you ask.',
-  SyncDropbox: 'Dropbox',
   SyncNotConfigured: 'Not available in this version of Study.',
   SyncNotConnected: 'Not connected',
   SyncConnect: 'Connect',
@@ -132,7 +131,8 @@ export const english = Object.freeze({
   SyncNeverSynced: 'Not synced yet',
   SyncLastSynced: 'Last synced {time}',
   SyncPushed: 'Library uploaded.',
-  SyncPulled: 'A newer library was downloaded. Restart Study to use it.',
+  SyncPulled:
+    'A newer library was downloaded. Restart Study to use it, then connect accounts such as ChatGPT again.',
   SyncNothing: 'Already up to date.',
   SyncConflict:
     'This library and the cloud copy both changed since they last matched. Nothing was transferred.',
@@ -144,8 +144,21 @@ export const english = Object.freeze({
     'Open Study through a forwarded local HTTP port, or use the desktop app, then connect again.',
   SyncConnectPortBusy:
     'Another program is using the port Study signs in through. Close it, then connect again.',
-  SyncTransferUnsupported:
-    'Downloading a library is not available in the browser yet. Use the desktop app to sync.',
+  SyncBrowserUnavailable:
+    'Sync is not available in the browser. Use the desktop app to sync your library.',
+  SyncReconnectRequired: 'The account stopped allowing access. Connect it again to keep syncing.',
+  SyncReconnect: 'Reconnect',
+  SyncRecoveryPending:
+    'The recovery copy of a library that was replaced earlier is still kept. Discard it in Data & backups, then sync again.',
+  SyncUseCloud: 'Use cloud copy',
+  SyncUseCloudTitle: 'Replace this library with the cloud copy?',
+  SyncUseCloudWarning:
+    'Changes made on this device since it last synced are replaced when Study restarts. The replaced library is kept as a recovery copy in Data & backups until you discard it. Accounts signed in on this device, such as ChatGPT, are signed out and must be connected again.',
+  SyncKeepLocal: 'Keep this library',
+  SyncKeepLocalTitle: 'Replace the cloud copy with this library?',
+  SyncKeepLocalWarning:
+    'Changes other devices synced to the cloud copy since this device last synced are replaced. They take this library at their next sync.',
+  SyncReplaceConfirmationWord: 'replace',
 
   IntegrationsTitle: 'Integrations',
   IntegrationIntro:

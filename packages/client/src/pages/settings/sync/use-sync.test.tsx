@@ -22,7 +22,9 @@ const attempt: SyncConnectAttempt = {
 
 function provider(values: Partial<SyncProviderStatus> & { id: string }): SyncProviderStatus {
   return {
+    name: values.id === 'dropbox' ? 'Dropbox' : values.id,
     configured: true,
+    reconnectRequired: false,
     connected: false,
     account: null,
     lastSyncedAt: null,
@@ -31,8 +33,10 @@ function provider(values: Partial<SyncProviderStatus> & { id: string }): SyncPro
   };
 }
 
-function server(status: SyncStatus) {
-  let current = status;
+const desktop = { connect: true, apply: true };
+
+function server(status: Omit<SyncStatus, 'capabilities'> & Partial<SyncStatus>) {
+  let current: SyncStatus = { capabilities: desktop, ...status };
   const api = {
     beginConnect: vi.fn(async (): Promise<SyncConnectAttempt> => attempt),
     completeConnect: vi.fn(
@@ -57,9 +61,9 @@ function server(status: SyncStatus) {
     api,
     view,
     /** The provider's redirect arrives and the server reports the new connection. */
-    connected(next: SyncStatus) {
-      current = next;
-      settle.complete?.(next);
+    connected(next: Omit<SyncStatus, 'capabilities'>) {
+      current = { capabilities: desktop, ...next };
+      settle.complete?.(current);
     }
   };
 }
@@ -68,20 +72,20 @@ function row(name: string) {
   return screen.getByRole('group', { name });
 }
 
-test('lists every registered provider, naming unknown ones by id', async ({ expect }) => {
+test('lists every registered provider under the name it declares', async ({ expect }) => {
   server({
     restartRequired: false,
     providers: [
       provider({ id: 'dropbox', configured: false }),
-      provider({ id: 'fake' }),
+      provider({ id: 'fake', name: 'Fake Drive' }),
       provider({ id: 'other', connected: true, account: 'ada@example.com', conflict: true })
     ]
   });
 
-  await screen.findByRole('group', { name: en.SyncDropbox });
-  expect(within(row(en.SyncDropbox)).getByText(en.SyncNotConfigured)).toBeInTheDocument();
-  expect(within(row(en.SyncDropbox)).queryByRole('button')).not.toBeInTheDocument();
-  expect(within(row('fake')).getByRole('button', { name: en.SyncConnect })).toBeEnabled();
+  await screen.findByRole('group', { name: 'Dropbox' });
+  expect(within(row('Dropbox')).getByText(en.SyncNotConfigured)).toBeInTheDocument();
+  expect(within(row('Dropbox')).queryByRole('button')).not.toBeInTheDocument();
+  expect(within(row('Fake Drive')).getByRole('button', { name: en.SyncConnect })).toBeEnabled();
   expect(within(row('other')).getByText(en.SyncConflict)).toBeInTheDocument();
 });
 
@@ -108,7 +112,7 @@ test('connects through the consent page and shows the connected account', async 
 
   expect(await screen.findByRole('button', { name: en.SyncNow })).toBeEnabled();
   expect(
-    within(row(en.SyncDropbox)).getByText(`ada@example.com · ${en.SyncNeverSynced}`)
+    within(row('Dropbox')).getByText(`ada@example.com · ${en.SyncNeverSynced}`)
   ).toBeInTheDocument();
   expect(popup.close).toHaveBeenCalled();
   expect(api.cancelConnect).not.toHaveBeenCalled();
@@ -158,6 +162,11 @@ test.for([
     cause: 'a taken sign-in port',
     error: new StudyError('transient', 'Port taken', { reason: 'signin.port_busy' }),
     message: en.SyncConnectPortBusy
+  },
+  {
+    cause: 'a host that cannot sync',
+    error: new StudyError('unsupported', 'No sync', { reason: 'sync.unavailable' }),
+    message: en.SyncBrowserUnavailable
   }
 ])(
   'explains $cause that keeps the consent redirect from arriving',
@@ -191,16 +200,97 @@ test.for([
   expect(api.syncNow).toHaveBeenCalledWith({ provider: 'dropbox' });
 });
 
-test('explains a download the browser cannot apply and recovers on retry', async ({ expect }) => {
-  const { api } = server({
-    restartRequired: true,
-    providers: [provider({ id: 'dropbox', connected: true })]
+test.for([
+  { reason: 'sync.unavailable', kind: 'unsupported', message: en.SyncBrowserUnavailable },
+  { reason: 'sync.reconnect_required', kind: 'auth', message: en.SyncReconnectRequired },
+  { reason: 'sync.restart_required', kind: 'invalid_input', message: en.SyncRestartRequired },
+  { reason: 'backup.recovery_pending', kind: 'invalid_input', message: en.SyncRecoveryPending },
+  { reason: 'sync.provider_failed', kind: 'transient', message: en.SyncFailed }
+] as const)(
+  'explains a sync refused with $reason and recovers on retry',
+  async ({ reason, kind, message }, { expect }) => {
+    const { api } = server({
+      restartRequired: false,
+      providers: [provider({ id: 'dropbox', connected: true })]
+    });
+
+    api.syncNow.mockRejectedValueOnce(new StudyError(kind, 'Refused', { reason }));
+    fireEvent.click(await screen.findByRole('button', { name: en.SyncNow }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    fireEvent.click(screen.getByRole('button', { name: en.Retry }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  }
+);
+
+test('the browser lists providers without offering to connect them', async ({ expect }) => {
+  server({
+    restartRequired: false,
+    capabilities: { connect: false, apply: false },
+    providers: [provider({ id: 'dropbox' })]
   });
 
-  expect(await screen.findByText(en.SyncRestartRequired)).toBeInTheDocument();
-  api.syncNow.mockRejectedValueOnce(new StudyError('unsupported', 'No browser pull'));
-  fireEvent.click(screen.getByRole('button', { name: en.SyncNow }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(en.SyncTransferUnsupported);
-  fireEvent.click(screen.getByRole('button', { name: en.Retry }));
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(await screen.findByText(en.SyncBrowserUnavailable)).toBeInTheDocument();
+  expect(within(row('Dropbox')).queryByRole('button')).not.toBeInTheDocument();
 });
+
+test('a refused grant offers to reconnect the account', async ({ expect }) => {
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  const { api } = server({
+    restartRequired: false,
+    providers: [provider({ id: 'dropbox', connected: true, reconnectRequired: true })]
+  });
+
+  expect(
+    await within(await screen.findByRole('group', { name: 'Dropbox' })).findByText(
+      en.SyncReconnectRequired
+    )
+  ).toBeInTheDocument();
+  expect(
+    within(row('Dropbox')).queryByRole('button', { name: en.SyncNow })
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(row('Dropbox')).getByRole('button', { name: en.SyncReconnect }));
+  await waitFor(() => expect(api.beginConnect).toHaveBeenCalledWith({ provider: 'dropbox' }));
+});
+
+test.for([
+  {
+    resolve: 'pull',
+    action: en.SyncUseCloud,
+    warning: en.SyncUseCloudWarning,
+    done: en.SyncPulled
+  },
+  {
+    resolve: 'push',
+    action: en.SyncKeepLocal,
+    warning: en.SyncKeepLocalWarning,
+    done: en.SyncPushed
+  }
+] as const)(
+  'settles a conflict with $resolve once the replacement is confirmed',
+  async ({ resolve, action, warning, done }, { expect }) => {
+    const { api } = server({
+      restartRequired: false,
+      providers: [provider({ id: 'dropbox', connected: true, conflict: true })]
+    });
+
+    api.syncNow.mockResolvedValueOnce({ outcome: resolve === 'pull' ? 'pulled' : 'pushed' });
+    expect(await screen.findByRole('button', { name: en.SyncUseCloud })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: en.SyncNow })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: action }));
+
+    const dialog = await screen.findByRole('alertdialog');
+
+    expect(dialog).toHaveTextContent(warning);
+    const confirm = within(dialog).getByRole('button', { name: action });
+
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: en.SyncReplaceConfirmationWord }
+    });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(api.syncNow).toHaveBeenCalledWith({ provider: 'dropbox', resolve });
+    expect(screen.getByText(done)).toBeInTheDocument();
+  }
+);

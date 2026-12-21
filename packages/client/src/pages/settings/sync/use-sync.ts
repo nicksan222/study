@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
-import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
+import { prepareSignInBrowser } from '#client/lib/host.ts';
 import type { SignInBrowser } from '#client/lib/host.ts';
 
 /** Reads every registered sync provider and runs one connection or transfer at a time. */
@@ -20,7 +20,8 @@ export function useSync() {
     outcome,
     syncing: transfer.isPending ? transfer.variables.provider : undefined,
     busy: connection.busy || transfer.isPending || disconnect.isPending,
-    transferUnsupported: isUnsupported(transfer.error),
+    /** Why the last transfer or disconnection failed, when the server named a reason. */
+    failure: reasonOf(transfer.error ?? disconnect.error),
     error: transfer.isError || disconnect.isError,
     retry: () => {
       transfer.reset();
@@ -28,12 +29,19 @@ export function useSync() {
       connection.reset();
       void status.refetch();
     },
-    syncNow: (provider: string) => {
+    /** `resolve` settles a conflict by replacing the other side; resolves once it is done. */
+    syncNow: async (provider: string, resolve?: 'pull' | 'push') => {
       setOutcome(undefined);
-      void transfer
-        .mutateAsync({ provider })
-        .then((value) => setOutcome(value.outcome))
-        .catch(() => {});
+
+      try {
+        const value = await transfer.mutateAsync(resolve ? { provider, resolve } : { provider });
+
+        setOutcome(value.outcome);
+
+        return true;
+      } catch {
+        return false;
+      }
     },
     disconnect: (provider: string) => {
       setOutcome(undefined);
@@ -84,7 +92,7 @@ function useConnection() {
     page.current = browser;
 
     try {
-      const value = await begin.mutateAsync({ ...signInOptions(), provider });
+      const value = await begin.mutateAsync({ provider });
 
       if (!live()) {
         await cancel.mutateAsync({ attemptId: value.attemptId });
@@ -119,7 +127,7 @@ function useConnection() {
     busy: begin.isPending || attempt !== undefined,
     cancelling: cancel.isPending,
     unsupported: isUnsupported(failure),
-    portBusy: hasReason(failure, 'signin.port_busy'),
+    failure: reasonOf(failure),
     error: failure !== undefined,
     reset: () => setFailure(undefined),
     start: (provider: string) => {
@@ -131,10 +139,13 @@ function useConnection() {
   };
 }
 
-function hasReason(error: unknown, reason: string) {
-  return (
-    typeof error === 'object' && error !== null && 'reason' in error && error.reason === reason
-  );
+function reasonOf(error: unknown): string | undefined {
+  return typeof error === 'object' &&
+    error !== null &&
+    'reason' in error &&
+    typeof error.reason === 'string'
+    ? error.reason
+    : undefined;
 }
 
 function isUnsupported(error: unknown) {

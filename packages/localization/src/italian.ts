@@ -125,7 +125,6 @@ export const italian = Object.freeze({
   SyncTitle: 'Sincronizzazione',
   SyncIntro:
     'Conserva una copia della libreria in un account cloud che colleghi. Study la tiene in una propria cartella dell’app e sincronizza solo quando lo chiedi.',
-  SyncDropbox: 'Dropbox',
   SyncNotConfigured: 'Non disponibile in questa versione di Study.',
   SyncNotConnected: 'Non collegato',
   SyncConnect: 'Collega',
@@ -137,7 +136,8 @@ export const italian = Object.freeze({
   SyncNeverSynced: 'Non ancora sincronizzata',
   SyncLastSynced: 'Ultima sincronizzazione: {time}',
   SyncPushed: 'Libreria caricata.',
-  SyncPulled: 'È stata scaricata una libreria più recente. Riavvia Study per usarla.',
+  SyncPulled:
+    'È stata scaricata una libreria più recente. Riavvia Study per usarla, poi collega di nuovo account come ChatGPT.',
   SyncNothing: 'Già aggiornata.',
   SyncConflict:
     'Questa libreria e la copia nel cloud sono cambiate entrambe dall’ultima corrispondenza. Non è stato trasferito nulla.',
@@ -149,8 +149,22 @@ export const italian = Object.freeze({
     'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi collega di nuovo.',
   SyncConnectPortBusy:
     'Un altro programma sta usando la porta con cui Study esegue l’accesso. Chiudilo, poi collega di nuovo.',
-  SyncTransferUnsupported:
-    'Il download di una libreria non è ancora disponibile nel browser. Usa l’app desktop per sincronizzare.',
+  SyncBrowserUnavailable:
+    'La sincronizzazione non è disponibile nel browser. Usa l’app desktop per sincronizzare la libreria.',
+  SyncReconnectRequired:
+    'L’account non consente più l’accesso. Collegalo di nuovo per continuare a sincronizzare.',
+  SyncReconnect: 'Ricollega',
+  SyncRecoveryPending:
+    'La copia di recupero di una libreria sostituita in precedenza è ancora conservata. Eliminala in Dati e backup, poi sincronizza di nuovo.',
+  SyncUseCloud: 'Usa la copia nel cloud',
+  SyncUseCloudTitle: 'Sostituire questa libreria con la copia nel cloud?',
+  SyncUseCloudWarning:
+    'Le modifiche fatte su questo dispositivo dall’ultima sincronizzazione vengono sostituite al riavvio di Study. La libreria sostituita resta come copia di recupero in Dati e backup finché non la elimini. Gli account collegati su questo dispositivo, come ChatGPT, vengono disconnessi e vanno collegati di nuovo.',
+  SyncKeepLocal: 'Mantieni questa libreria',
+  SyncKeepLocalTitle: 'Sostituire la copia nel cloud con questa libreria?',
+  SyncKeepLocalWarning:
+    'Le modifiche che altri dispositivi hanno sincronizzato nella copia nel cloud dall’ultima sincronizzazione di questo dispositivo vengono sostituite. Gli altri dispositivi riceveranno questa libreria alla prossima sincronizzazione.',
+  SyncReplaceConfirmationWord: 'sostituisci',
 
   IntegrationsTitle: 'Integrazioni',
   IntegrationIntro:
