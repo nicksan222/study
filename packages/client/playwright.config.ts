@@ -14,7 +14,7 @@ export default defineConfig({
   updateSnapshots: 'none',
   snapshotPathTemplate: '{testDir}/baselines/{arg}{ext}',
   fullyParallel: true,
-  workers: testPolicy.workers.local,
+  workers: testPolicy.browserWorkers[optionalEnvironment('CI') ? 'ci' : 'local'],
   timeout: testPolicy.tests.browser,
   expect: { timeout: testPolicy.asyncTimeout },
   grep: await workflowSelection(import.meta.filename, optionalEnvironment('E2E_UPDATE')),
