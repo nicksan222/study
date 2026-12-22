@@ -15,7 +15,7 @@
   border-block-end: 1px solid var(--border);
 }
 
-.note-sources-title {
+.note-sources .note-sources-title {
   flex: 1;
   min-inline-size: 0;
   margin: 0;
@@ -34,6 +34,21 @@
 
 .note-sources .source-reader {
   overflow-y: auto;
+}
+
+/* The reader's text starts on the same edge as the panel's header and quote bar. */
+.note-sources .source-markdown {
+  box-sizing: border-box;
+  padding-inline: 0.75rem;
+}
+
+/* The tab strip above already draws the rule over the first row. */
+.note-sources .groam-list-root {
+  border-block-start: 0;
+}
+
+.note-sources .groam-list-icon {
+  inline-size: 18px;
 }
 
 .note-sources-quote {

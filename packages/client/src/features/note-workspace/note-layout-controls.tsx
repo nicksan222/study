@@ -26,14 +26,6 @@ export function NoteLayoutControls({ id }: { id: NoteId }) {
       >
         <GenerateIcon aria-hidden="true" />
       </IconButton>
-      <IconButton
-        size="icon-sm"
-        variant={toggleVariant(showing('sources'))}
-        label={t('NoteSourcesOpen')}
-        onClick={() => model.open({ kind: 'sources' })}
-      >
-        <SourcesIcon aria-hidden="true" />
-      </IconButton>
       <WorkspaceCard.Toggle
         label={t('NoteActions')}
         open={model.cardVisible}
@@ -64,6 +56,15 @@ export function NoteLayoutControls({ id }: { id: NoteId }) {
           <DockBesideIcon aria-hidden="true" />
         </IconButton>
       </Desk.DesktopControls>
+      {/* Last, where an unsaved note shows its only control, so saving leaves it in place. */}
+      <IconButton
+        size="icon-sm"
+        variant={toggleVariant(showing('sources'))}
+        label={t('NoteSourcesOpen')}
+        onClick={() => model.open({ kind: 'sources' })}
+      >
+        <SourcesIcon aria-hidden="true" />
+      </IconButton>
     </Desk.LayoutControls>
   );
 }

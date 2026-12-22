@@ -139,7 +139,7 @@
   display: flex;
   align-items: center;
   flex: none;
-  padding-inline: 0.75rem;
+  padding-inline: 0.75rem 2px;
   white-space: nowrap;
 }
 

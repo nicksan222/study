@@ -1,6 +1,7 @@
 import { noteSchema, defaultWorkspacePreferences } from '@study/server/api';
 import {
   createRootRoute,
+  createRoute,
   createRouter,
   createMemoryHistory,
   RouterProvider
@@ -166,6 +167,50 @@ test('shows one draft before saved notes and reveals the next retained draft aft
   } finally {
     olderDraft.set('');
     recentDraft.set('');
+    startDrafts.set([]);
+  }
+});
+
+test('marks only the open note while an unsent draft stays listed', async ({ expect }) => {
+  const { startDraft, startDrafts } = await import('#client/features/note-workspace/index.ts');
+  const view = fixture({ rpcTestTransport });
+  const draft = startDraft('unassigned');
+
+  draft.set('Unsent draft');
+  startDrafts.set(['unassigned']);
+  const root = createRootRoute({
+    component: () => (
+      <RichSidebarNotes
+        notes={notes}
+        subjects={[]}
+        project={undefined}
+        selectedNote={String(notes[0]?.id)}
+      />
+    )
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([
+      createRoute({ getParentRoute: () => root, path: '/notes' }),
+      createRoute({ getParentRoute: () => root, path: '/notes/$noteId' })
+    ]),
+    history: createMemoryHistory({ initialEntries: [`/notes/${notes[0]?.id}`] })
+  });
+
+  try {
+    render(
+      <view.wrapper>
+        <RouterProvider router={router} />
+      </view.wrapper>
+    );
+    const row = await screen.findByRole('link', { name: /Unsent draft/ });
+
+    expect(row).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: /Note 1/ })).toHaveAttribute('aria-current', 'page');
+
+    await userEvent.setup().click(row);
+    await waitFor(() => expect(row).toHaveAttribute('aria-current', 'page'));
+  } finally {
+    draft.set('');
     startDrafts.set([]);
   }
 });

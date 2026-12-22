@@ -54,7 +54,10 @@ function DraftRow({ scope, subjects }: { scope: string; subjects: Props['subject
         description={t('SidebarDraft')}
         aria-current={active ? 'page' : undefined}
         title={label}
-        render={<Link to="/notes" search={projectSearch(project)} />}
+        // Every open note sits beneath this path; only the draft's own page marks it current.
+        render={
+          <Link to="/notes" search={projectSearch(project)} activeOptions={{ exact: true }} />
+        }
       />
       <Sidebar.NoteRowActions>
         <IconButton

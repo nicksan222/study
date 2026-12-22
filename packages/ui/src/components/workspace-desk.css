@@ -50,9 +50,12 @@
   flex: none;
   border-block-end: 1px solid var(--border);
   background: var(--background);
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.625rem;
   gap: 0.375rem;
-  min-height: 3.3125rem;
+  /* The rule sits outside the row's height, as under the writing toolbar beside it:
+     a height that includes it rounds to another pixel at fractional zooms. */
+  box-sizing: content-box;
+  min-height: 2.25rem;
 }
 .workspace-desk-tabs {
   display: flex;
@@ -75,11 +78,11 @@
   color: var(--accent-foreground);
 }
 .workspace-desk-tab > button {
-  border: 0;
+  border: 1px solid transparent;
   background: transparent;
   color: inherit;
-  padding: 0.375rem 0.5rem;
-  min-height: 1.875rem;
+  padding: 0 0.5rem;
+  height: 1.75rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -90,7 +93,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.8125rem;
+  /* The toolbar's text size, so both labels keep one cap line and baseline at every zoom. */
+  font-size: 0.875rem;
   line-height: 1.25rem;
 }
 .workspace-desk-tab:hover:not(:has([aria-selected='true'])) {

@@ -205,7 +205,7 @@
 }
 
 .writing-surface .rich-note-content :is(ul, ol):not([data-type='taskList']) {
-  padding-inline-start: 2rem;
+  padding-inline-start: 1.625rem;
 }
 
 .writing-surface .rich-note-content li {
@@ -229,7 +229,7 @@
   text-underline-offset: 3px;
 }
 
-.writing-surface .rich-note-content .tableWrapper {
+.writing-surface .rich-note-content :is(.tableWrapper, pre) {
   margin-block: 0.625rem;
 }
 
@@ -239,14 +239,20 @@
   table-layout: auto;
 }
 
-.writing-surface .rich-note-content .tiptap > h2:first-child {
+.writing-surface .rich-note-content .tiptap > :is(h1, h2):first-child {
   margin-block-start: 0.5rem;
 }
 
-.writing-surface .rich-note-content h2 {
+.writing-surface .rich-note-content h1 {
   font-size: 1.765em;
   line-height: 1.27;
-  margin-block: 1.75rem 0.5rem;
+  margin-block: 2rem 0.5rem;
+}
+
+.writing-surface .rich-note-content h2 {
+  font-size: 1.5em;
+  line-height: 1.3;
+  margin-block: 1.5rem 0.5rem;
 }
 
 .writing-surface .rich-note-content h3 {
@@ -298,6 +304,11 @@
 }
 
 @container (max-width: 600px) {
+  .writing-surface .rich-note-content h1 {
+    font-size: 1.625rem;
+    line-height: 2.125rem;
+  }
+
   .writing-surface .rich-note-content h2 {
     font-size: 1.375rem;
     line-height: 1.875rem;
