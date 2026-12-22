@@ -17,6 +17,7 @@ import { orpc } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 import { toAppearanceMode } from '#client/lib/appearance-mode.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { useWebInstall } from '#client/lib/web-install.ts';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';
 import { GeneralSettings } from '#client/pages/settings/general/index.tsx';
@@ -24,9 +25,12 @@ import { useGeneralSettings } from '#client/pages/settings/general/use-general.t
 import { ColorScheme } from '#client/pages/settings/theme-library.tsx';
 import { useAppearance } from '#client/pages/settings/use-page.ts';
 
-const slides = [
+import { InstallStep } from './install-step.tsx';
+
+const allSlides = [
   { id: 'welcome', title: 'OnboardingWelcomeTitle', description: 'OnboardingWelcomeIntro' },
   { id: 'language', title: 'GeneralSettingsLanguage', description: 'OnboardingLanguageIntro' },
+  { id: 'install', title: 'OnboardingInstallTitle', description: 'OnboardingInstallDescription' },
   { id: 'appearance', title: 'ColorScheme', description: 'OnboardingAppearanceIntro' },
   {
     id: 'subjects',
@@ -46,6 +50,18 @@ const slides = [
   },
   { id: 'ai', title: 'OnboardingConnectTitle', description: 'OnboardingConnectDescription' }
 ] as const;
+
+type Slide = (typeof allSlides)[number];
+
+/** The install slide follows the browser until the welcome is left, then the steps stay put. */
+function useSlides() {
+  const install = useWebInstall();
+  const [settled, setSettled] = useState<readonly Slide[]>();
+  const installable = install !== 'installed' && install !== 'unavailable';
+  const slides = settled ?? allSlides.filter(({ id }) => id !== 'install' || installable);
+
+  return { slides, settle: () => setSettled(slides), reset: () => setSettled(undefined) };
+}
 
 function useFirstRunUsername(saved: string | undefined, replaying: boolean) {
   const { t } = useI18n();
@@ -99,6 +115,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const pending = save.isPending || subject.isPending;
   const saveError = save.isError || subject.isError ? t('OnboardingSaveFailed') : undefined;
   const open = replaying || (!dismissed && settings.data?.onboarded === false);
+  const { slides, settle, reset } = useSlides();
   const slide = slides[step]!;
   const finish = async (withSubject: boolean) => {
     if (pending || !settings.data) return;
@@ -115,13 +132,20 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   };
 
   function advance() {
-    if (step === slides.length - 1) void finish(true).catch(() => {});
-    else setStep((value) => value + 1);
+    if (step === slides.length - 1) {
+      void finish(true).catch(() => {});
+
+      return;
+    }
+
+    settle();
+    setStep((value) => value + 1);
   }
 
   return (
     <ReplayContext
       value={() => {
+        reset();
         setStep(0);
         setReplaying(true);
       }}
@@ -144,7 +168,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         steps={slides.map((item) => t(item.title))}
         step={step}
         backLabel={t('Back')}
-        nextLabel={t(nextLabel(step, pending))}
+        nextLabel={t(nextLabel(step === slides.length - 1, pending))}
         skipLabel={t('OnboardingSkip')}
         closeLabel={t('Close')}
         pending={pending}
@@ -168,7 +192,7 @@ function WelcomeVisual({
   setSubject,
   pending
 }: {
-  kind: (typeof slides)[number]['id'];
+  kind: Slide['id'];
   username: ReturnType<typeof useFirstRunUsername>['field'];
   subject: string;
   setSubject: (value: string) => void;
@@ -177,6 +201,8 @@ function WelcomeVisual({
   const { t } = useI18n();
 
   if (kind === 'welcome') return <WelcomeSettings username={username} pending={pending} />;
+
+  if (kind === 'install') return <InstallStep />;
 
   if (kind === 'subjects')
     return (
@@ -299,10 +325,10 @@ function Personalize() {
   );
 }
 
-function nextLabel(step: number, pending: boolean) {
+function nextLabel(last: boolean, pending: boolean) {
   if (pending) return 'Saving';
 
-  if (step === slides.length - 1) return 'OnboardingFinish';
+  if (last) return 'OnboardingFinish';
 
   return 'OnboardingNext';
 }

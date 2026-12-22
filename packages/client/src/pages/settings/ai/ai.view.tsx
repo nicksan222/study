@@ -2,6 +2,7 @@ import { isInferenceKeyProvider, chatGptModelIds, LlmModel } from '@study/server
 import type { TierSetup } from '@study/server/api';
 import { RetryButton, Button, Loading, Settings, SignInActions, Spinner } from '@study/ui';
 
+import { signInNeedsDesktop } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { ProviderKeyRow } from './provider-settings';
@@ -103,6 +104,10 @@ function AccountRow({
 }) {
   const { t } = useI18n();
   const connected = status.signedIn && (status.provider ?? 'chatgpt') === account.provider;
+
+  if (!connected && signInNeedsDesktop(account.provider))
+    return <DesktopOnlyRow account={account} />;
+
   const description = connected
     ? (status[account.identity] ?? t('AiSettingsConnected'))
     : t(account.description);
@@ -112,6 +117,22 @@ function AccountRow({
   return (
     <Settings.Row title={t(account.title)} description={description}>
       <AccountActions model={model} label={label} onClick={action} />
+    </Settings.Row>
+  );
+}
+
+/** Offers the app that can complete the sign-in instead of a button that cannot. */
+function DesktopOnlyRow({ account }: { account: AccountProvider }) {
+  const { t } = useI18n();
+
+  return (
+    <Settings.Row title={t(account.title)} description={t('AiSettingsDesktopOnly')}>
+      <Button
+        variant="outline"
+        render={<a href={t('DesktopDownloadUrl')} target="_blank" rel="noopener noreferrer" />}
+      >
+        {t('AiSettingsGetDesktopApp')}
+      </Button>
     </Settings.Row>
   );
 }
