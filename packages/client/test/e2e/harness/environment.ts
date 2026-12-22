@@ -1,4 +1,4 @@
-import { missingCaptureFonts } from './fonts.ts';
+import { missingCaptureFonts } from '@study/tooling/testing/capture-fonts';
 
 /** The baselines were rendered on Linux x64. */
 export function assertCapturePlatform(

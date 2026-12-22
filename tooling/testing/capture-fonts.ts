@@ -1,5 +1,7 @@
 /** The font configuration every capture uses in place of the host's. */
-export const fontConfiguration = Bun.fileURLToPath(new URL('./fonts.conf', import.meta.url));
+export const fontConfiguration = Bun.fileURLToPath(
+  new URL('./capture-fonts.conf', import.meta.url)
+);
 
 /** One file of each font package the configuration draws on. */
 const fonts = [

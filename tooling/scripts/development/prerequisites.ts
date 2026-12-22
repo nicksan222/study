@@ -12,7 +12,8 @@
 /* oxlint-disable study/environment -- this runs before `bun install`, so @study/env may not be available yet. */
 import { $ } from 'bun';
 
-import { missingCaptureFonts } from '../../../packages/client/test/e2e/harness/fonts.ts';
+import { missingCaptureFonts } from '#tooling/testing/capture-fonts';
+
 import { aptPackages } from '../ci/setup-runner.ts';
 
 const root = Bun.fileURLToPath(new URL('../../../', import.meta.url));
@@ -179,7 +180,7 @@ async function pullBaselines() {
   await $`git lfs pull`.cwd(root);
 }
 
-/** The devcontainer's font packages, which `fonts.conf` in the browser harness draws from. */
+/** The devcontainer's font packages, which `capture-fonts.conf` draws from. */
 const fontPackages = (await Bun.file(`${root}tooling/scripts/setup/apt-packages.txt`).text())
   .split('\n')
   .filter((name) => name.startsWith('fonts-'));

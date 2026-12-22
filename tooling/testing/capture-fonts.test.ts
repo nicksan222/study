@@ -1,10 +1,9 @@
 import { test } from 'vite-plus/test';
 
-import { missingCaptureFonts } from './fonts.ts';
-import { launchOptions } from './launch.ts';
+import { fontConfiguration, missingCaptureFonts } from './capture-fonts.ts';
 
-test('captures replace the host font configuration', async ({ expect }) => {
-  const configuration = await Bun.file(String(launchOptions.env?.FONTCONFIG_FILE)).text();
+test('the capture configuration reads nothing the host can change', async ({ expect }) => {
+  const configuration = await Bun.file(fontConfiguration).text();
 
   expect(configuration).toContain('<include>/usr/share/fontconfig/conf.avail/');
   expect(configuration).not.toMatch(/<(?:include|dir)[^>]*>(?!\/usr\/share\/font)/);
