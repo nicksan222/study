@@ -97,6 +97,11 @@
   flex-shrink: 0;
 }
 
+/* The microphone sits under the page header's last control. */
+.writing-toolbar > .rich-note-toolbar-end {
+  padding-inline-end: 2px;
+}
+
 .writing-toolbar-secondary {
   display: contents;
 }
