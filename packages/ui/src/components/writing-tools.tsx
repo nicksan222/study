@@ -57,6 +57,10 @@ export function WritingTools({
   const host = use(WritingToolsHost);
   const [dialog, setDialog] = useState<'table' | 'link' | null>(null);
   const [formula, setFormula] = useState<FormulaTarget | null>(null);
+  const cell = useEditorState({
+    editor,
+    selector: ({ editor: current }) => current.isActive('table')
+  });
   const addFormula = () => setFormula(newFormula(editor));
   const ribbon = (
     <WritingToolbar
@@ -81,29 +85,35 @@ export function WritingTools({
         sections={[
           {
             label: labels.insertText,
-            items: slashText.map(([id, hint]) => ({
-              id,
-              hint,
-              label: labels[id],
-              Icon: richNoteCommands[id].Icon,
-              run: () => runRichNoteCommand(editor, id)
-            }))
+            items: cell
+              ? []
+              : slashText.map(([id, hint]) => ({
+                  id,
+                  hint,
+                  label: labels[id],
+                  Icon: richNoteCommands[id].Icon,
+                  run: () => runRichNoteCommand(editor, id)
+                }))
           },
           {
             label: labels.insertContent,
             items: [
               { id: 'formula', label: labels.formula, Icon: SigmaIcon, run: addFormula },
-              {
-                id: 'table',
-                label: labels.insertTable,
-                Icon: InsertTableIcon,
-                run: () =>
-                  editor
-                    .chain()
-                    .focus()
-                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                    .run()
-              },
+              ...(cell
+                ? []
+                : [
+                    {
+                      id: 'table',
+                      label: labels.insertTable,
+                      Icon: InsertTableIcon,
+                      run: () =>
+                        void editor
+                          .chain()
+                          .focus()
+                          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                          .run()
+                    }
+                  ]),
               ...insertActions
             ]
           }
@@ -112,6 +122,7 @@ export function WritingTools({
       <StructuredTableDialog
         editor={editor}
         labels={labels}
+        markdown
         open={dialog === 'table'}
         onOpenChange={(open) => setDialog(open ? 'table' : null)}
       />
@@ -148,11 +159,15 @@ function WritingToolbar({
   onLink: () => void;
   onTable: () => void;
 }) {
-  const code = useEditorState({
+  const { code, cell } = useEditorState({
     editor,
-    selector: ({ editor: current }) => current.isActive('codeBlock')
+    selector: ({ editor: current }) => ({
+      code: current.isActive('codeBlock'),
+      cell: current.isActive('table')
+    })
   });
   const formats = { editor, labels, disabled };
+  const blocks = { ...formats, disabled: disabled || cell };
   const insertions = [
     { id: 'formula', Icon: SigmaIcon, run: onFormula },
     { id: 'link', Icon: LinkIcon, run: onLink }
@@ -163,16 +178,16 @@ function WritingToolbar({
       <div className="rich-note-toolbar" role="group" aria-label={labels.formatting}>
         <HistoryButtons {...formats} />
         <ToolbarDivider />
-        <TextStyleMenu {...formats} clearable />
+        <TextStyleMenu {...blocks} clearable />
         <ToolbarDivider />
         <FormatButtons ids={['bold', 'italic']} {...formats} />
         <span className="writing-toolbar-secondary">
           <FormatButtons ids={secondaryInline} {...formats} />
         </span>
         <ToolbarDivider />
-        <FormatButtons ids={['bullets', 'checklist']} {...formats} />
+        <FormatButtons ids={['bullets', 'checklist']} {...blocks} />
         <span className="writing-toolbar-secondary">
-          <FormatButtons ids={secondaryBlocks} {...formats} />
+          <FormatButtons ids={secondaryBlocks} {...blocks} />
           <ToolbarDivider />
           {insertions.map(({ id, Icon, run }) => (
             <FormatButton
@@ -188,7 +203,7 @@ function WritingToolbar({
           editor={editor}
           labels={labels}
           disabled={disabled || code}
-          mergeable={false}
+          markdown
           onInsert={onTable}
         />
       </div>
@@ -210,9 +225,14 @@ function WritingToolbar({
         <MenuPopup align="end">
           {[...secondaryInline, ...secondaryBlocks].map((id) => {
             const { Icon } = richNoteCommands[id];
+            const block = secondaryBlocks.some((candidate) => candidate === id);
 
             return (
-              <MenuItem key={id} onClick={() => runRichNoteCommand(editor, id)}>
+              <MenuItem
+                key={id}
+                disabled={cell && block}
+                onClick={() => runRichNoteCommand(editor, id)}
+              >
                 <Icon aria-hidden="true" />
                 {labels[id]}
               </MenuItem>

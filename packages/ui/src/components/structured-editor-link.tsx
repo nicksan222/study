@@ -53,9 +53,10 @@ function DialogForm({
 
           if (!valid) return;
 
+          const { empty } = editor.state.selection;
           const chain = editor.chain().focus().extendMarkRange('link');
 
-          if (editor.state.selection.empty && !editor.isActive('link'))
+          if (empty && !editor.isActive('link'))
             chain
               .insertContent({
                 type: 'text',
@@ -64,6 +65,10 @@ function DialogForm({
               })
               .run();
           else chain.setLink({ href: url }).run();
+
+          // Text typed next continues after the link instead of joining or replacing it.
+          if (empty)
+            editor.chain().setTextSelection(editor.state.selection.to).unsetMark('link').run();
 
           onOpenChange(false);
         }}

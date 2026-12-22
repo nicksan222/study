@@ -1,6 +1,5 @@
-import { generateText, Node } from '@tiptap/core';
+import { generateText } from '@tiptap/core';
 import type { JSONContent } from '@tiptap/core';
-import { Table, TableKit } from '@tiptap/extension-table';
 import { Markdown, MarkdownManager } from '@tiptap/markdown';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
@@ -29,7 +28,9 @@ import { editorSettled } from './editor-settled';
 import { insertEditorText } from './editor-text';
 import type { EditorTextOptions } from './editor-text';
 import { noteChecklist } from './note-checklist';
+import { noteMarkdown } from './note-markdown';
 import { blockNoteMath, inlineNoteMath, NoteMath, writingNoteMath } from './note-math';
+import { noteTables } from './note-table';
 import { RichNoteFormatting } from './rich-note-formatting';
 import type { RichNoteLabels } from './rich-note-labels';
 import type { WritingEditorLabels, WritingInsertAction } from './writing-editor-types';
@@ -110,21 +111,13 @@ const readingMarkdown = new MarkdownManager({
   markedOptions: { breaks: true }
 });
 
-// The default lexer already emits GFM tables. Keep the extension's optional
-// tokenizer from registering on the shared MarkdownManager lexer.
-const readingTable = Node.create({ ...Table.config, markdownTokenizer: undefined }).configure({
-  renderWrapper: true
-});
-
-const notebookTables = [TableKit.configure({ table: false }), readingTable];
-
-const notebookReadingExtensions = [...readingExtensions, ...notebookTables, ...noteChecklist()];
+const notebookReadingExtensions = [...readingExtensions, ...noteTables, ...noteChecklist()];
 
 /** Reads and saves the same Markdown as the notebook, with controls for editing it in place. */
 const writingExtensions = (labels: WritingEditorLabels) => [
   noteStarterKit.configure({ link: { openOnClick: false } }),
   ...writingNoteMath,
-  ...notebookTables,
+  ...noteTables,
   ...noteChecklist(labels.checklistItem)
 ];
 
@@ -270,7 +263,7 @@ export function RichNoteEditor({
       }
     },
     onUpdate: ({ editor: current }) => {
-      latest.current = current.isEmpty ? '' : current.getMarkdown();
+      latest.current = noteMarkdown(current);
       onChange(latest.current);
     }
   });

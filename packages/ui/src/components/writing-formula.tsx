@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import katex from 'katex';
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 
@@ -112,12 +112,24 @@ export function FormulaDialog({
   target: FormulaTarget | null;
   onClose: () => void;
 }) {
+  const close = () => {
+    const position = target?.position;
+
+    // An edited formula is still selected, so the next key typed would replace it.
+    if (position !== undefined)
+      editor.commands.command(({ tr }) => {
+        tr.setSelection(Selection.near(tr.doc.resolve(position + 1)));
+
+        return true;
+      });
+
+    onClose();
+  };
+
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={target !== null} onOpenChange={(open) => !open && close()}>
       <DialogPopup closeLabel={labels.cancel} className="structured-editor-insert-dialog">
-        {target && (
-          <FormulaForm editor={editor} labels={labels} target={target} onClose={onClose} />
-        )}
+        {target && <FormulaForm editor={editor} labels={labels} target={target} onClose={close} />}
       </DialogPopup>
     </Dialog>
   );
