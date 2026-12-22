@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import type { ComponentProps, ReactNode, Ref } from 'react';
 
-/** A flat writing page with a document title and a quiet persistence status. */
+import { WritingToolsHost } from './writing-tools';
+
+/** A writing page: its editor's tools across the top, then the title, text and saved status. */
 export function WritingSurface({
   ref,
   heading,
@@ -12,12 +15,17 @@ export function WritingSurface({
   status?: ReactNode;
   children: ReactNode;
 }) {
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+
   return (
     <div className="writing-surface" ref={ref}>
-      <div className="writing-surface-heading">{heading}</div>
-      {children}
-      <div className="writing-surface-status" role="status" aria-atomic="true">
-        {status}
+      <div className="writing-surface-tools" ref={setTools} />
+      <div className="writing-surface-page">
+        <div className="writing-surface-heading">{heading}</div>
+        <WritingToolsHost value={tools}>{children}</WritingToolsHost>
+        <div className="writing-surface-status" role="status" aria-atomic="true">
+          {status}
+        </div>
       </div>
     </div>
   );

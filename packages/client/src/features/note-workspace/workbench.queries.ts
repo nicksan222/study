@@ -12,11 +12,12 @@ import type { PageTarget } from './page-identity';
 
 export type WorkbenchTarget =
   | { kind: 'assistant' }
+  | { kind: 'sources' }
   | PageTarget
   | { kind: 'page'; pageId: PageId; title: string };
 
 export function workbenchIdentity(target: WorkbenchTarget) {
-  if (target.kind === 'assistant') return 'assistant';
+  if (target.kind === 'assistant' || target.kind === 'sources') return target.kind;
 
   return target.kind === 'page' ? `page:${target.pageId}` : pageIdentity(target);
 }
@@ -44,6 +45,11 @@ function open(value: Workbench, target: WorkbenchTarget): Workbench {
   const tabs = hasTab(value, active) ? value.tabs : [...value.tabs, target];
 
   return { ...value, tabs, active, visible: true };
+}
+
+/** Opens a tab in a note that is not on screen yet, such as one a draft is becoming. */
+export function openWorkbench(id: NoteId, target: WorkbenchTarget) {
+  workbenchState(id).update((value) => open(value, target));
 }
 
 /** Closing the active tab selects its neighbour; the workbench hides once no tab remains. */
@@ -87,7 +93,7 @@ export function useWorkbench(id: NoteId) {
   const expanded = model.expanded ?? preferences.expandPages;
 
   const tabs = model.tabs.map((tab) => {
-    if (tab.kind === 'assistant' || tab.kind === 'page') return tab;
+    if (tab.kind === 'assistant' || tab.kind === 'sources' || tab.kind === 'page') return tab;
 
     const identity = workbenchIdentity(tab);
     const message = messages.find(

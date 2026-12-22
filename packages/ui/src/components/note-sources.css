@@ -1,0 +1,65 @@
+.note-sources {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.note-sources-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.note-sources-title {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-sources-list {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+}
+
+.note-sources .source-reader {
+  overflow-y: auto;
+}
+
+.note-sources-quote {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.note-sources-quote > button {
+  flex: none;
+}
+
+.note-sources-hint {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-sources-hint:not([data-selected]) {
+  white-space: normal;
+}

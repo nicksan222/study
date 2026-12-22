@@ -1,24 +1,10 @@
-import {
-  BoldIcon,
-  UnderlineIcon,
-  StrikethroughIcon,
-  ExpandIcon,
-  ClearFormattingIcon,
-  ItalicIcon,
-  BulletListIcon,
-  NumberedListIcon,
-  BlockquoteIcon,
-  CodeBlockIcon,
-  UndoIcon,
-  RedoIcon
-} from '@study/icons';
 import { generateText, Node } from '@tiptap/core';
 import type { JSONContent } from '@tiptap/core';
 import { Table, TableKit } from '@tiptap/extension-table';
 import { Markdown, MarkdownManager } from '@tiptap/markdown';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
+import { EditorContent, useEditor } from '@tiptap/react';
 import type { Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { renderToReactElement } from '@tiptap/static-renderer/pm/react';
@@ -26,23 +12,29 @@ import {
   cloneElement,
   isValidElement,
   createContext,
-  Fragment,
   useContext,
+  useId,
   useImperativeHandle,
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from 'react';
 import type { ReactElement, ReactNode, Ref } from 'react';
 
-import { Button } from './button';
 import { captureEditorSelection, restoreEditorNodeSelection } from './editor-selection';
 import type { RichNoteSelection } from './editor-selection';
 import { insertEditorText } from './editor-text';
 import type { EditorTextOptions } from './editor-text';
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from './menu';
-import { blockNoteMath, inlineNoteMath, NoteMath } from './note-math';
+import { noteChecklist } from './note-checklist';
+import { blockNoteMath, inlineNoteMath, NoteMath, writingNoteMath } from './note-math';
+import { RichNoteFormatting } from './rich-note-formatting';
+import type { RichNoteLabels } from './rich-note-labels';
+import type { WritingEditorLabels, WritingInsertAction } from './writing-editor-types';
+import { insertNoteQuote } from './writing-quote';
+import type { RichNoteQuote } from './writing-quote';
+import { WritingTools } from './writing-tools';
 
 /** Paragraph markers escape only in saved Markdown; actual formatting and code keep their own serializers. */
 const noteStarterKit = StarterKit.extend({
@@ -123,10 +115,16 @@ const readingTable = Node.create({ ...Table.config, markdownTokenizer: undefined
   renderWrapper: true
 });
 
-const notebookReadingExtensions = [
-  ...readingExtensions,
-  TableKit.configure({ table: false }),
-  readingTable
+const notebookTables = [TableKit.configure({ table: false }), readingTable];
+
+const notebookReadingExtensions = [...readingExtensions, ...notebookTables, ...noteChecklist()];
+
+/** Reads and saves the same Markdown as the notebook, with controls for editing it in place. */
+const writingExtensions = (labels: WritingEditorLabels) => [
+  noteStarterKit.configure({ link: { openOnClick: false } }),
+  ...writingNoteMath,
+  ...notebookTables,
+  ...noteChecklist(labels.checklistItem)
 ];
 
 const notebookMarkdown = new MarkdownManager({
@@ -197,25 +195,7 @@ export function revealRichNoteHeading(container: HTMLElement | null, index: numb
   });
 }
 
-export type RichNoteLabels = Record<
-  | 'formatting'
-  | 'bold'
-  | 'italic'
-  | 'underline'
-  | 'strike'
-  | 'paragraph'
-  | 'textStyle'
-  | 'clear'
-  | 'heading'
-  | 'subheading'
-  | 'bullets'
-  | 'numbered'
-  | 'quote'
-  | 'code'
-  | 'undo'
-  | 'redo',
-  string
->;
+export type { RichNoteLabels } from './rich-note-labels';
 
 export type { RichNoteSelection } from './editor-selection';
 
@@ -224,6 +204,7 @@ export type RichNoteEditorHandle = {
   focusEnd?: () => void;
   selection: () => RichNoteSelection;
   restoreSelection: (selection: RichNoteSelection, options?: { focus: boolean }) => void;
+  insertQuote?: (quote: RichNoteQuote) => void;
 };
 
 /** Edits Markdown through Tiptap while keeping the caller's versioned text as the only persisted value. */
@@ -233,32 +214,34 @@ export function RichNoteEditor({
   onChange,
   label,
   placeholder,
-  labels,
   toolbarEnd,
-  variant,
   disabled = false,
   spellcheck = true,
-  fontSize = 16
+  fontSize = 16,
+  ...editing
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
   placeholder: string;
-  labels: RichNoteLabels;
   toolbarEnd?: ReactNode;
-  variant?: 'notebook' | 'writing';
   ref?: Ref<RichNoteEditorHandle>;
   disabled?: boolean;
   spellcheck?: boolean;
   fontSize?: number;
-}) {
+} & (
+  | { variant?: 'notebook'; labels: RichNoteLabels }
+  | { variant: 'writing'; labels: WritingEditorLabels; insertActions?: WritingInsertAction[] }
+)) {
   const latest = useRef(value);
-  const documentStyle = variant !== undefined;
+  const documentStyle = editing.variant !== undefined;
+  const [documentExtensions] = useState(() => {
+    if (editing.variant === 'writing') return writingExtensions(editing.labels);
+
+    return documentStyle ? notebookReadingExtensions : extensions;
+  });
   const editor = useEditor({
-    extensions: [
-      ...(documentStyle ? notebookReadingExtensions : extensions),
-      Markdown.configure({ markedOptions: { breaks: true } })
-    ],
+    extensions: [...documentExtensions, Markdown.configure({ markedOptions: { breaks: true } })],
     content: value,
     contentType: 'markdown',
     textDirection: documentStyle ? 'auto' : undefined,
@@ -289,7 +272,8 @@ export function RichNoteEditor({
       },
       selection: () => captureRichNoteSelection(editor),
       restoreSelection: (selection, { focus } = { focus: true }) =>
-        restoreRichNoteSelection(editor, selection, focus)
+        restoreRichNoteSelection(editor, selection, focus),
+      insertQuote: (quote) => insertNoteQuote(editor, quote)
     }),
     [editor]
   );
@@ -304,10 +288,20 @@ export function RichNoteEditor({
   return (
     <RichNoteEditorSurface
       editor={editor}
-      labels={labels}
+      labels={editing.labels}
       disabled={disabled}
       toolbarEnd={toolbarEnd}
-      mode={variant === 'writing' ? 'minimal' : undefined}
+      tools={
+        editing.variant === 'writing' && (
+          <WritingTools
+            editor={editor}
+            labels={editing.labels}
+            disabled={disabled}
+            insertActions={editing.insertActions}
+            end={toolbarEnd}
+          />
+        )
+      }
       spellcheck={spellcheck}
       fontSize={fontSize}
     />
@@ -358,6 +352,7 @@ export function RichNoteEditorSurface({
   toolbarEnd,
   structured = false,
   mode,
+  tools,
   controls,
   notice,
   children,
@@ -369,7 +364,9 @@ export function RichNoteEditorSurface({
   disabled: boolean;
   toolbarEnd?: ReactNode;
   structured?: boolean;
-  mode?: 'minimal' | 'read-only';
+  mode?: 'read-only';
+  /** Replaces the formatting ribbon. */
+  tools?: ReactNode;
   controls?: ReactNode;
   notice?: ReactNode;
   children?: ReactNode;
@@ -378,13 +375,12 @@ export function RichNoteEditorSurface({
 }) {
   useRichNotePreferences(editor, disabled, spellcheck, fontSize);
   const readOnly = mode === 'read-only';
-  const minimal = mode === 'minimal';
 
   return (
     <div className="rich-note-editor" data-disabled={(disabled && !readOnly) || undefined}>
-      {!readOnly && (
-        <div className="rich-note-ribbon" data-minimal={minimal || undefined}>
-          {!minimal && (
+      {tools ||
+        (!readOnly && (
+          <div className="rich-note-ribbon">
             <RichNoteFormatting
               editor={editor}
               labels={labels}
@@ -392,10 +388,9 @@ export function RichNoteEditorSurface({
               structured={structured}
               controls={controls}
             />
-          )}
-          {toolbarEnd && <div className="rich-note-toolbar-end">{toolbarEnd}</div>}
-        </div>
-      )}
+            {toolbarEnd && <div className="rich-note-toolbar-end">{toolbarEnd}</div>}
+          </div>
+        ))}
       {notice}
       {children ?? <EditorContent editor={editor} className="rich-note-content" />}
     </div>
@@ -450,6 +445,19 @@ const readingNodeMapping = {
     <ol start={node.attrs.start}>{children}</ol>
   ),
   listItem: ({ children }: ReadingNodeProps) => <li>{children}</li>,
+  taskList: ({ children }: ReadingNodeProps) => <ul data-type="taskList">{children}</ul>,
+  taskItem: function ReadingTask({ node, children }: ReadingNodeProps) {
+    const text = useId();
+
+    return (
+      <li data-checked={node.attrs.checked}>
+        <label>
+          <input type="checkbox" checked={node.attrs.checked} disabled aria-labelledby={text} />
+        </label>
+        <div id={text}>{children}</div>
+      </li>
+    );
+  },
   blockquote: ({ children }: ReadingNodeProps) => <blockquote>{children}</blockquote>,
   inlineNoteMath: ({ node }: ReadingNodeProps) => <NoteMath latex={node.attrs.latex} />,
   blockNoteMath: ({ node }: ReadingNodeProps) => <NoteMath latex={node.attrs.latex} display />,
@@ -540,149 +548,5 @@ export function RichNoteContent({
         {content}
       </div>
     </ReadingContext>
-  );
-}
-
-function RichNoteFormatting({
-  editor,
-  labels,
-  disabled,
-  structured = false,
-  controls
-}: {
-  editor: Editor;
-  labels: RichNoteLabels;
-  disabled: boolean;
-  structured?: boolean;
-  controls?: ReactNode;
-}) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: current }) => ({
-      bold: current.isActive('bold'),
-      underline: current.isActive('underline'),
-      strike: current.isActive('strike'),
-      italic: current.isActive('italic'),
-      heading: current.isActive('heading', { level: 1 }),
-      subheading: current.isActive('heading', { level: 2 }),
-      bullets: current.isActive('bulletList'),
-      numbered: current.isActive('orderedList'),
-      quote: current.isActive('blockquote'),
-      code: current.isActive('codeBlock'),
-      undo: current.can().undo(),
-      redo: current.can().redo()
-    })
-  });
-  const actions = [
-    { id: 'bold', Icon: BoldIcon, run: () => editor.chain().focus().toggleBold().run() },
-    { id: 'italic', Icon: ItalicIcon, run: () => editor.chain().focus().toggleItalic().run() },
-    {
-      id: 'underline',
-      Icon: UnderlineIcon,
-      run: () => editor.chain().focus().toggleUnderline().run()
-    },
-    {
-      id: 'strike',
-      Icon: StrikethroughIcon,
-      run: () => editor.chain().focus().toggleStrike().run()
-    },
-    {
-      id: 'bullets',
-      Icon: BulletListIcon,
-      run: () => editor.chain().focus().toggleBulletList().run()
-    },
-    {
-      id: 'numbered',
-      Icon: NumberedListIcon,
-      run: () => editor.chain().focus().toggleOrderedList().run()
-    },
-    {
-      id: 'quote',
-      Icon: BlockquoteIcon,
-      run: () => editor.chain().focus().toggleBlockquote().run()
-    },
-    { id: 'code', Icon: CodeBlockIcon, run: () => editor.chain().focus().toggleCodeBlock().run() }
-  ] as const;
-
-  return (
-    <div className="rich-note-toolbar" role="group" aria-label={labels.formatting}>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              variant="ghost-muted"
-              size="sm"
-              disabled={disabled}
-              aria-label={`${labels.textStyle}: ${labels[state.heading ? 'heading' : state.subheading ? 'subheading' : 'paragraph']}`}
-            />
-          }
-        >
-          {labels[state.heading ? 'heading' : state.subheading ? 'subheading' : 'paragraph']}
-          <ExpandIcon size={14} aria-hidden="true" />
-        </MenuTrigger>
-        <MenuPopup align="start">
-          <MenuItem onClick={() => editor.chain().focus().setParagraph().run()}>
-            {labels.paragraph}
-          </MenuItem>
-          <MenuItem onClick={() => editor.chain().focus().setHeading({ level: 1 }).run()}>
-            {labels.heading}
-          </MenuItem>
-          <MenuItem onClick={() => editor.chain().focus().setHeading({ level: 2 }).run()}>
-            {labels.subheading}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-      <span className="rich-note-toolbar-divider" aria-hidden="true" />
-      {actions
-        .filter(({ id }) => !structured || (id !== 'underline' && id !== 'quote'))
-        .map(({ id, Icon, run }) => (
-          <Fragment key={id}>
-            {id === 'bullets' && <span className="rich-note-toolbar-divider" aria-hidden="true" />}
-            <Button
-              size="icon-sm"
-              variant="ghost-muted"
-              aria-label={labels[id]}
-              title={labels[id]}
-              aria-pressed={state[id]}
-              disabled={disabled}
-              onClick={run}
-            >
-              <Icon size={16} aria-hidden="true" />
-            </Button>
-          </Fragment>
-        ))}
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={labels.clear}
-        title={labels.clear}
-        disabled={disabled}
-        onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
-      >
-        <ClearFormattingIcon size={16} aria-hidden="true" />
-      </Button>
-      {controls}
-      <span className="rich-note-toolbar-divider" aria-hidden="true" />
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={labels.undo}
-        title={labels.undo}
-        disabled={disabled || !state.undo}
-        onClick={() => editor.chain().focus().undo().run()}
-      >
-        <UndoIcon size={16} aria-hidden="true" />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost-muted"
-        aria-label={labels.redo}
-        title={labels.redo}
-        disabled={disabled || !state.redo}
-        onClick={() => editor.chain().focus().redo().run()}
-      >
-        <RedoIcon size={16} aria-hidden="true" />
-      </Button>
-    </div>
   );
 }

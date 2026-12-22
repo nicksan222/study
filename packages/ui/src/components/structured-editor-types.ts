@@ -1,4 +1,4 @@
-import type { RichNoteLabels } from './rich-note';
+import type { RichNoteLabels } from './rich-note-labels';
 
 export type EditorImageReference = { sourceId: string; revision: number; alt: string };
 

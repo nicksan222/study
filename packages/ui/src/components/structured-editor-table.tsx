@@ -14,11 +14,14 @@ export function StructuredTableControls({
   editor,
   labels,
   disabled,
+  mergeable = true,
   onInsert
 }: {
   editor: Editor;
   labels: StructuredEditorLabels;
   disabled: boolean;
+  /** Markdown has no merged cells, so notes leave merging and splitting out. */
+  mergeable?: boolean;
   onInsert: () => void;
 }) {
   const state = useEditorState({
@@ -30,7 +33,10 @@ export function StructuredTableControls({
       selection: current.state.selection.toJSON()
     })
   });
-  const actions = tableEditorActions(editor).filter((action) => action.key !== 'deleteTable');
+  const actions = tableEditorActions(editor).filter(
+    ({ key }) =>
+      key !== 'deleteTable' && (mergeable || (key !== 'mergeCells' && key !== 'splitCell'))
+  );
 
   return (
     <>

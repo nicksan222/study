@@ -14,6 +14,6 @@ export const defaultAppearancePreferences: AppearancePreferences = {
   contrast: 100,
   glassOpacity: 80,
   animationDurationMs: 150,
-  noteWidth: 'full',
+  noteWidth: 'comfortable',
   noteEditorDock: 'side'
 };

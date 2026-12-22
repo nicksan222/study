@@ -1,5 +1,6 @@
 import { Node } from '@tiptap/core';
 import katex from 'katex';
+import type { KatexOptions } from 'katex';
 import { memo } from 'react';
 
 import 'katex/dist/katex.min.css';
@@ -61,14 +62,9 @@ function serializeBlockMath(latex: string) {
   return `${open}\n${latex}${separator}${close}`;
 }
 
-export const NoteMath = memo(function NoteMath({
-  latex,
-  display = false
-}: {
-  latex: string;
-  display?: boolean;
-}) {
-  const html = katex.renderToString(latex, {
+/** Notes can hold any text, so invalid or hostile math must neither throw nor load anything. */
+function noteMathOptions(display: boolean): KatexOptions {
+  return {
     displayMode: display,
     throwOnError: false,
     trust: false,
@@ -76,7 +72,51 @@ export const NoteMath = memo(function NoteMath({
     maxExpand: 200,
     maxSize: 20,
     errorColor: 'currentColor'
-  });
+  };
+}
+
+/** Shows formulas typeset while a note is being written; the stored text stays LaTeX. */
+export const writingNoteMath = [inlineNoteMath, blockNoteMath].map((math) =>
+  math.extend({
+    addNodeView:
+      () =>
+      ({ node }) => {
+        const display = !node.isInline;
+        const dom = document.createElement(display ? 'div' : 'span');
+        let latex: string | undefined;
+        const render = (next: string) => {
+          if (next !== latex) katex.render(next, dom, noteMathOptions(display));
+
+          latex = next;
+        };
+
+        dom.className = 'rich-note-math';
+        dom.dataset.noteMath = '';
+        render(node.attrs.latex);
+
+        return {
+          dom,
+          ignoreMutation: () => true,
+          update: (next) => {
+            if (next.type !== node.type) return false;
+
+            render(next.attrs.latex);
+
+            return true;
+          }
+        };
+      }
+  })
+);
+
+export const NoteMath = memo(function NoteMath({
+  latex,
+  display = false
+}: {
+  latex: string;
+  display?: boolean;
+}) {
+  const html = katex.renderToString(latex, noteMathOptions(display));
   const Tag = display ? 'div' : 'span';
 
   return <Tag className="rich-note-math" dangerouslySetInnerHTML={{ __html: html }} />;

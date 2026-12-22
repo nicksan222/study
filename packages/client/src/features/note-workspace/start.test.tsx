@@ -2,6 +2,7 @@ import {
   StudyError,
   noteIdSchema,
   noteSchema,
+  defaultAppearancePreferences,
   defaultWorkspacePreferences
 } from '@study/server/api';
 import { WorkspaceCard } from '@study/ui';
@@ -14,7 +15,15 @@ import {
   Outlet,
   RouterProvider
 } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
 import type * as SidebarNoteDraftsModule from '#client/app/shell/sidebar-note-drafts.tsx';
@@ -25,6 +34,7 @@ import { test } from '#client/test/scenarios.tsx';
 import type { starterTransfer as starterTransferCell } from './body-autosave.queries';
 import type * as StartModule from './start';
 import type * as StartDraftsQueriesModule from './start-drafts.queries';
+import type * as WorkbenchQueriesModule from './workbench.queries';
 
 let SidebarNoteDrafts: typeof SidebarNoteDraftsModule.SidebarNoteDrafts;
 
@@ -33,6 +43,8 @@ let NoteStart: typeof StartModule.NoteStart;
 let startDraftsQueries: typeof StartDraftsQueriesModule;
 
 let starterTransfer: typeof starterTransferCell;
+
+let useWorkbench: typeof WorkbenchQueriesModule.useWorkbench;
 
 let api: ReturnType<typeof createApi>;
 
@@ -46,6 +58,9 @@ function mount({
     'notes.createUntitledNote': ({ project, initialMessage }) =>
       api.create(project, initialMessage),
     'notes.list': async () => ({ items: [], next: null }),
+    'notes.thread': async () => ({ items: [], next: null }),
+    'settings.appearancePreferences': async () => defaultAppearancePreferences,
+    'sources.list': async () => ({ items: [], next: null }),
     'projects.list': async () => ({ items: [], next: null }),
     'settings.workspacePreferences': async () => defaultWorkspacePreferences
   });
@@ -93,7 +108,7 @@ function mount({
     </Provider>
   );
 
-  return { router, ...view };
+  return { router, wrapper: Provider, ...view };
 }
 
 function createApi() {
@@ -129,6 +144,7 @@ test.beforeEach(async ({ moduleMocks }) => {
   ({ NoteStart } = await import('./start'));
   startDraftsQueries = await import('./start-drafts.queries');
   ({ starterTransfer } = await import('./body-autosave.queries'));
+  ({ useWorkbench } = await import('./workbench.queries'));
 });
 
 // Starter drafts live for the whole client session, so every case begins by discarding them.
@@ -213,6 +229,36 @@ test('idle autosave creates once and hands later typing to the saved notebook', 
     submitted: 'Lecture notes',
     text: 'Newer notes'
   });
+});
+
+test('the saved note takes over the materials opened beside its draft', async ({ expect }) => {
+  api.create.mockResolvedValue(
+    noteSchema.parse({
+      id,
+      title: 'Lecture',
+      titleSource: 'user',
+      archivedAt: null,
+      projectIds: [1n],
+      createdAt: 1n,
+      updatedAt: 1n
+    })
+  );
+  const { router, wrapper } = mount({ rpcHandlersTransport, render });
+  const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'NoteSourcesOpen' }));
+  expect(await screen.findByText('NoteSourcesEmpty')).toBeVisible();
+  fireEvent.change(input, { target: { value: 'Lecture notes' } });
+  await screen.findByText('Saved note');
+
+  const workbench = renderHook(() => useWorkbench(id), { wrapper });
+
+  expect(workbench.result.current).toMatchObject({ visible: true, tabs: [{ kind: 'sources' }] });
+  await act(async () => {
+    await router.navigate({ to: '/notes', search: { project: '1' } });
+  });
+  expect(await screen.findByRole('button', { name: 'NoteSourcesOpen' })).toBeVisible();
+  expect(screen.queryByText('NoteSourcesEmpty')).toBeNull();
 });
 
 test('lost creation receipts retain the draft and prevent duplicate creation across remount', async ({

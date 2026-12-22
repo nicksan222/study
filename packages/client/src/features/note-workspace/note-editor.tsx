@@ -1,5 +1,5 @@
 import { RichNoteEditor } from '@study/ui';
-import type { RichNoteEditorHandle } from '@study/ui';
+import type { RichNoteEditorHandle, WritingInsertAction } from '@study/ui';
 import { useLayoutEffect, useRef } from 'react';
 import type { Ref, ReactNode } from 'react';
 
@@ -7,8 +7,23 @@ import { DictationButton } from '#client/features/voice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
-import { useNoteLabels } from '../document-presentation';
+import { useNoteLabels, useWritingEditorLabels } from '../document-presentation';
 import { useEditorDictation } from './use-editor-dictation';
+
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (typeof ref === 'function') ref(value);
+  else if (ref) ref.current = value;
+}
+
+function useVariantProps(variant: 'notebook' | 'writing', insertActions?: WritingInsertAction[]) {
+  const { t } = useI18n();
+  const labels = useNoteLabels();
+  const writingLabels = useWritingEditorLabels();
+
+  return variant === 'writing'
+    ? { variant, labels: writingLabels, insertActions, placeholder: t('NoteWritingPlaceholder') }
+    : { labels, placeholder: t('NotePagePlaceholder') };
+}
 
 /** Adapts the shared text editor to the note's bilingual controls. */
 export function NoteEditor({
@@ -19,7 +34,8 @@ export function NoteEditor({
   label,
   toolbarEnd,
   restoreFocus,
-  variant,
+  variant = 'notebook',
+  insertActions,
   targetKey
 }: {
   ref?: Ref<RichNoteEditorHandle>;
@@ -29,11 +45,13 @@ export function NoteEditor({
   label?: string;
   toolbarEnd?: ReactNode;
   variant?: 'notebook' | 'writing';
+  /** What the "/" menu offers besides the editor's own insertions. Writing editors only. */
+  insertActions?: WritingInsertAction[];
   restoreFocus?: boolean;
   targetKey: string | number | bigint;
 }) {
   const { t } = useI18n();
-  const labels = useNoteLabels();
+  const variantProps = useVariantProps(variant, insertActions);
   const preferences = useWorkspacePreferences();
 
   const editor = useRef<RichNoteEditorHandle>(null);
@@ -48,8 +66,7 @@ export function NoteEditor({
       ref={(handle) => {
         editor.current = handle;
 
-        if (typeof ref === 'function') ref(handle);
-        else if (ref) ref.current = handle;
+        assignRef(ref, handle);
       }}
       toolbarEnd={
         <>
@@ -63,9 +80,7 @@ export function NoteEditor({
       spellcheck={preferences.spellcheck}
       fontSize={preferences.editorFontSize}
       label={label ?? t('NotePageEditor')}
-      variant={variant}
-      placeholder={t('NotePagePlaceholder')}
-      labels={labels}
+      {...variantProps}
     />
   );
 }

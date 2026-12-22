@@ -8,6 +8,7 @@ import {
   WritingSurface,
   WorkspaceDeskSurface as Desk
 } from '@study/ui';
+import type { RichNoteEditorHandle } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -24,15 +25,18 @@ import { starterTransfer } from './body-autosave.queries';
 import { deletionReceiptOptions } from './deletion.queries';
 import { NoteEditor } from './note-editor';
 import { useNoteList } from './note-reads';
+import { useSourceInsertAction } from './source-insert-action';
 import {
   startDraftKey,
   startDraft,
   openStartDraft,
   dismissStartDraft
 } from './start-drafts.queries';
+import { StartSourcesPanel, StartSourcesToggle } from './start-sources';
+import { closedSources, startSources } from './start-sources.queries';
 import { creationFlow } from './start.queries';
 import { NoteError, NoteReadError } from './status';
-import { useNoteAppearance } from './workbench.queries';
+import { openWorkbench, useNoteAppearance } from './workbench.queries';
 import { WorkspaceHeader } from './workspace-header';
 
 type StartInput = { project?: ProjectId; draftKey: string; text: string };
@@ -62,6 +66,8 @@ function useStarterNavigation(
   async function select(id: NoteId, project = scope ?? null) {
     creationFlow.set({ id, scope: project, pending: true });
 
+    if (startSources.get().open) openWorkbench(id, { kind: 'sources' });
+
     try {
       await navigate({
         to: '/notes/$noteId',
@@ -71,6 +77,7 @@ function useStarterNavigation(
         viewTransition: false
       });
       dismissStartDraft(project ?? undefined);
+      startSources.set(closedSources);
       creationFlow.set({});
       setNavigationError(undefined);
     } catch (error) {
@@ -140,6 +147,7 @@ function useNoteStart() {
   const flow = { data: useLocalCell(creationFlow) };
   const [reviewed, setReviewed] = useState(false);
   const submission = useDictationSubmission();
+  const sources = useLocalCell(startSources);
   const { editor, navigationError, openCreated, select } = useStarterNavigation(
     search.project,
     submission
@@ -210,6 +218,7 @@ function useNoteStart() {
     create,
     editor,
     submission,
+    sources,
     select
   };
 }
@@ -224,6 +233,10 @@ export function NoteStart() {
   const { state, flow } = view;
   const owner = useListedSubject(view.project);
   const appearance = useNoteAppearance();
+  const editor = useRef<RichNoteEditorHandle>(null);
+  const insertActions = useSourceInsertAction(() =>
+    startSources.set({ ...closedSources, open: true })
+  );
 
   if (state.isError && !flow.data.uncertain && !flow.data.id) {
     return <NoteReadError error={state.error} retry={() => void state.refetch()} layout="page" />;
@@ -231,10 +244,12 @@ export function NoteStart() {
 
   return (
     <WorkspaceSurface.Root variant="desk">
-      <WorkspaceHeader owner={owner} title={t('NewNote')} />
+      <WorkspaceHeader owner={owner} title={t('NewNote')}>
+        <StartSourcesToggle sources={view.sources} onChange={startSources.set} />
+      </WorkspaceHeader>
       <Desk.Root
-        open={false}
-        expanded={false}
+        open={view.sources.open}
+        expanded={view.sources.expanded}
         dock={appearance.noteEditorDock}
         contentWidth={appearance.noteWidth}
       >
@@ -252,6 +267,8 @@ export function NoteStart() {
                     <CreationStatus view={view} />
                     <DictationSubmissionScope value={view.submission.scope}>
                       <NoteEditor
+                        ref={editor}
+                        insertActions={insertActions}
                         key={view.draftKey}
                         targetKey={view.draftKey}
                         label={t('NoteCompose')}
@@ -275,6 +292,12 @@ export function NoteStart() {
           </Desk.ScrollArea>
           <Desk.NavigationHost />
         </Desk.Notebook>
+        <StartSourcesPanel
+          project={view.project}
+          sources={view.sources}
+          onChange={startSources.set}
+          onQuote={(quote) => editor.current?.insertQuote?.(quote)}
+        />
       </Desk.Root>
     </WorkspaceSurface.Root>
   );
