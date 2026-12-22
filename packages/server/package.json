@@ -62,6 +62,7 @@
     "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@ai-sdk/openai": "4.0.129",
     "@echogarden/rnnoise-wasm": "0.2.0",
     "@nestjs/ai": "1.0.0",
