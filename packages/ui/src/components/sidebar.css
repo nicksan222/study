@@ -95,8 +95,7 @@
 }
 .study-subject-actions {
   flex: none;
-  margin-top: 6px;
-  padding: 6px 0 0;
+  padding: 6px;
   border-top: 1px solid var(--ui-divider-border);
 }
 .study-sidebar-toolbar {
@@ -477,23 +476,115 @@
 }
 
 .study-subject-menu.study-combobox-popup {
+  --picker-ease: cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--popover);
   backdrop-filter: none;
-  padding: 6px;
+  box-shadow: none;
+  padding: 0;
+  clip-path: inset(0 round 14px);
+  transition-property: clip-path, opacity;
+  transition-duration:
+    calc(var(--ui-animation-duration) * 2.25), calc(var(--ui-animation-duration) * 0.5);
+  transition-timing-function: var(--picker-ease), linear;
+}
+/* The open menu covers its trigger, whose tighter corners would show behind the menu's. */
+.study-shell:not([data-sidebar-collapsed='true']) .study-subject-switcher[data-popup-open] {
+  opacity: 0;
+  transition: opacity 0s calc(var(--ui-animation-duration) * 0.5);
+}
+/* The clip that unfolds the menu would cut off its own shadow, so the positioner casts it. */
+[data-slot='combobox-positioner']:has(> .study-subject-menu) {
+  filter: drop-shadow(0 1px 1px rgb(20 20 19 / 5%)) drop-shadow(0 14px 22px rgb(20 20 19 / 16%));
+}
+.dark [data-slot='combobox-positioner']:has(> .study-subject-menu) {
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 50%));
+}
+/* The menu starts and ends as the outline of its trigger. */
+.study-subject-menu.study-combobox-popup:is([data-starting-style], [data-ending-style]) {
+  scale: none;
+  clip-path: inset(
+    0 max(0px, 100% - var(--anchor-width)) max(0px, 100% - var(--anchor-height)) 0 round 8px
+  );
+}
+.study-subject-menu.study-combobox-popup[data-side='top']:is(
+    [data-starting-style],
+    [data-ending-style]
+  ) {
+  clip-path: inset(
+    max(0px, 100% - var(--anchor-height)) max(0px, 100% - var(--anchor-width)) 0 0 round 8px
+  );
+}
+.study-subject-menu.study-combobox-popup[data-ending-style] {
+  transition-duration:
+    calc(var(--ui-animation-duration) * 1.35), calc(var(--ui-animation-duration) * 0.5);
+  transition-delay: 0s, calc(var(--ui-animation-duration) * 0.85);
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1), linear;
 }
 .study-sidebar-picker-list {
+  position: relative;
   min-height: 0;
   flex: 1;
-  padding: 2px 0;
+  padding: 6px;
+}
+.study-sidebar-picker-list[data-empty] {
+  display: none;
+}
+.study-sidebar-picker-highlight {
+  position: absolute;
+  inset: 0 6px auto;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--contrast-foreground) 8%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+/* It appears in place and slides only while it stays visible. */
+.study-sidebar-picker-highlight[data-visible] {
+  opacity: 1;
+  transition: translate calc(var(--ui-animation-duration) * 1.45) cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .study-sidebar-picker-item {
+  position: relative;
   min-height: 2.5rem;
-  padding: 0.375rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.8125rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.5rem;
+  border-radius: 9px;
+  font-size: 0.84375rem;
   font-weight: 500;
+  transition-property: opacity, translate;
+  transition-duration: calc(var(--ui-animation-duration) * 2);
+  transition-timing-function: var(--picker-ease);
+  transition-delay: calc(var(--ui-animation-duration) * (0.33 + var(--picker-row, 0) * 0.19));
+}
+.study-subject-menu[data-starting-style] .study-sidebar-picker-item {
+  opacity: 0;
+  translate: 0 -10px;
+}
+.study-subject-menu > .study-subject-actions {
+  transition: opacity calc(var(--ui-animation-duration) * 1.45) ease-out
+    var(--ui-animation-duration);
+}
+.study-subject-menu[data-starting-style] > .study-subject-actions {
+  opacity: 0;
+}
+.study-sidebar-picker-item [data-slot='combobox-item-indicator'] {
+  animation: study-sidebar-picker-tick calc(var(--ui-animation-duration) * 1.35)
+    cubic-bezier(0.2, 1.5, 0.4, 1) var(--ui-animation-duration) backwards;
+}
+@keyframes study-sidebar-picker-tick {
+  from {
+    scale: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-subject-menu.study-combobox-popup[data-ending-style],
+  .study-sidebar-picker-item,
+  .study-subject-menu > .study-subject-actions {
+    transition-delay: 0s;
+  }
+  .study-sidebar-picker-item [data-slot='combobox-item-indicator'] {
+    animation: none;
+  }
 }
 .study-sidebar-picker-option {
   display: flex;
@@ -591,34 +682,24 @@
   color: var(--contrast-foreground);
   font-weight: 500;
 }
-.study-sidebar-picker-heading {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.5rem 0.375rem;
-  color: var(--contrast-muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 500;
-}
 .study-sidebar-picker-option .study-subject-mark {
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 6px;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 7px;
   background: color-mix(in srgb, currentColor 14%, transparent);
   color: var(--contrast-muted-foreground);
   font-size: 0.875rem;
 }
-.study-sidebar-picker-copy {
-  min-width: 0;
-  flex: 1;
-  line-height: 1.5rem;
-}
-.study-sidebar-picker-description {
+.study-sidebar-picker-detail {
+  flex: none;
   color: var(--contrast-muted-foreground);
   font-size: 0.75rem;
   font-weight: 400;
-  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+/* The tick takes the place of the detail on the current item. */
+.study-sidebar-picker-item[data-selected] .study-sidebar-picker-detail {
+  display: none;
 }
 .study-shell[data-sidebar-collapsed='true'] .study-note-meta > .study-subject-mark {
   display: grid;
@@ -643,16 +724,13 @@
 }
 
 .study-sidebar-picker-name {
+  min-width: 0;
+  flex: 1;
   color: var(--contrast-foreground);
 }
-.study-sidebar-picker-item[data-selected] {
-  background: color-mix(in srgb, var(--contrast-foreground) 6%, transparent);
-}
-.study-sidebar-picker-item:is(:hover, [data-highlighted]) {
-  background: color-mix(in srgb, var(--contrast-foreground) 9%, transparent);
-}
-.study-sidebar-picker-item:is([data-selected], [data-highlighted]) .study-sidebar-picker-name {
-  color: var(--contrast-foreground);
+/* The sliding highlight marks the active row and the tick marks the current one. */
+.study-sidebar-picker-item:is(:hover, [data-highlighted], [data-selected]) {
+  background: transparent;
 }
 
 .study-sidebar-navigation {
@@ -730,17 +808,20 @@
   height: 1.5rem;
   color: var(--contrast-sidebar-muted-foreground);
 }
-.study-sidebar-picker-shortcuts {
+.study-sidebar-picker-toolbar {
   display: flex;
-  gap: 4px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--ui-divider-border);
+  align-items: center;
+  gap: 2px;
 }
-.study-sidebar-picker-shortcuts > [data-slot='button'] {
+.study-sidebar-picker-toolbar > [data-slot='button'] {
   width: auto;
   min-width: 0;
   flex: 1;
+  font-weight: 500;
+}
+.study-sidebar-picker-toolbar .ui-action-tooltip > [data-slot='button'] {
+  width: 2rem;
+  padding: 0;
 }
 .study-sidebar-picker-item [data-slot='combobox-item-indicator'] {
   color: var(--contrast-muted-foreground);
@@ -991,15 +1072,16 @@
 }
 /* Keep the picker on the same compact scale as the workspace navigation. */
 .study-subject-menu .study-combobox-search {
-  gap: 0.5rem;
-  margin: 2px 2px 6px;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--contrast-popover-foreground) 3%, transparent);
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--ui-divider-border);
+  border-radius: 0;
+  background: transparent;
 }
 .study-subject-menu .study-combobox-search:focus-within {
-  background: var(--accent);
+  background: transparent;
 }
 .study-subject-menu .study-combobox-search > svg {
   width: 0.875rem;
@@ -1016,21 +1098,15 @@
   opacity: 1;
 }
 .study-subject-menu .study-sidebar-picker-option .ui-identity {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.study-subject-menu .study-sidebar-picker-copy {
-  line-height: 1.25rem;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 7px;
 }
 .study-subject-menu .study-subject-actions [data-slot='button'] > svg {
   width: 1rem;
   height: 1rem;
   margin: 0;
   color: var(--contrast-muted-foreground);
-}
-.study-subject-menu .study-sidebar-picker-shortcuts > [data-slot='button'] {
-  color: var(--contrast-muted-foreground);
-  font-size: 0.75rem;
 }
 
 .study-subject-switcher .ui-identity[data-kind='emoji'],

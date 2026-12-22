@@ -104,8 +104,8 @@ test('clamps a restored width and tracks smaller viewports without losing the pr
 test('searches subject identities while preserving their metadata and current selection', async () => {
   const user = userEvent.setup();
   const subjects = [
-    { id: 'biology', name: 'Biology', description: 'Exam 12 Dec 2026' },
-    { id: 'history', name: 'History', description: 'Updated 1 Nov 2026' }
+    { id: 'biology', name: 'Biology', exam: '12 Dec', description: 'Exam 12 Dec 2026' },
+    { id: 'history', name: 'History', exam: undefined, description: undefined }
   ];
   const onValueChange = vi.fn();
 
@@ -115,6 +115,7 @@ test('searches subject identities while preserving their metadata and current se
       value={subjects[0]!}
       getLabel={(item) => item.name}
       getValue={(item) => item.id}
+      getDetail={(item) => item.exam}
       getDescription={(item) => item.description}
       listLabel="Subjects"
       onValueChange={onValueChange}
@@ -130,7 +131,8 @@ test('searches subject identities while preserving their metadata and current se
   expect(screen.getByRole('option', { name: 'Biology' })).toHaveAccessibleDescription(
     'Exam 12 Dec 2026'
   );
-  expect(screen.getByText('Exam 12 Dec 2026')).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Biology' })).toHaveTextContent('12 Dec');
+  expect(screen.getByRole('listbox', { name: 'Subjects' })).toBeInTheDocument();
   await user.type(screen.getByRole('combobox', { name: 'Find subject' }), 'History');
   expect(screen.queryByRole('option', { name: /Biology/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('option', { name: /History/ }));

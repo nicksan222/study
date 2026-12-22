@@ -8,6 +8,9 @@ import { Input } from './input';
 // Single-select pieces adapted from coss/ui's MIT-licensed combobox.
 export const Combobox: typeof Primitive.Root = Primitive.Root;
 
+/** Renders the filtered items beside other content inside a `ComboboxList`. */
+export const ComboboxCollection: typeof Primitive.Collection = Primitive.Collection;
+
 export function ComboboxTrigger({ className, ...props }: Primitive.Trigger.Props) {
   return <Primitive.Trigger className={className} data-slot="combobox-trigger" {...props} />;
 }
