@@ -129,7 +129,14 @@ function DesktopOnlyRow({ account }: { account: AccountProvider }) {
     <Settings.Row title={t(account.title)} description={t('AiSettingsDesktopOnly')}>
       <Button
         variant="outline"
-        render={<a href={t('DesktopDownloadUrl')} target="_blank" rel="noopener noreferrer" />}
+        render={
+          <a
+            href={t('DesktopDownloadUrl')}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('AiSettingsGetDesktopApp')}
+          />
+        }
       >
         {t('AiSettingsGetDesktopApp')}
       </Button>

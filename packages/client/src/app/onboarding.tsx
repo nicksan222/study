@@ -57,10 +57,25 @@ type Slide = (typeof allSlides)[number];
 function useSlides() {
   const install = useWebInstall();
   const [settled, setSettled] = useState<readonly Slide[]>();
+  const [step, setStep] = useState(0);
   const installable = install !== 'installed' && install !== 'unavailable';
   const slides = settled ?? allSlides.filter(({ id }) => id !== 'install' || installable);
 
-  return { slides, settle: () => setSettled(slides), reset: () => setSettled(undefined) };
+  return {
+    slides,
+    step,
+    slide: slides[step]!,
+    last: step === slides.length - 1,
+    back: () => setStep((value) => Math.max(0, value - 1)),
+    next: () => {
+      setSettled(slides);
+      setStep((value) => value + 1);
+    },
+    restart: () => {
+      setSettled(undefined);
+      setStep(0);
+    }
+  };
 }
 
 function useFirstRunUsername(saved: string | undefined, replaying: boolean) {
@@ -108,15 +123,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const settings = useQuery(appSettingsQueryOptions());
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [step, setStep] = useState(0);
   const username = useFirstRunUsername(settings.data?.username, replaying);
   const subject = useFirstSubject();
   const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
   const pending = save.isPending || subject.isPending;
   const saveError = save.isError || subject.isError ? t('OnboardingSaveFailed') : undefined;
   const open = replaying || (!dismissed && settings.data?.onboarded === false);
-  const { slides, settle, reset } = useSlides();
-  const slide = slides[step]!;
+  const { slides, step, slide, last, back, next, restart } = useSlides();
   const finish = async (withSubject: boolean) => {
     if (pending || !settings.data) return;
 
@@ -132,21 +145,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   };
 
   function advance() {
-    if (step === slides.length - 1) {
-      void finish(true).catch(() => {});
-
-      return;
-    }
-
-    settle();
-    setStep((value) => value + 1);
+    if (last) void finish(true).catch(() => {});
+    else next();
   }
 
   return (
     <ReplayContext
       value={() => {
-        reset();
-        setStep(0);
+        restart();
         setReplaying(true);
       }}
     >
@@ -168,12 +174,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         steps={slides.map((item) => t(item.title))}
         step={step}
         backLabel={t('Back')}
-        nextLabel={t(nextLabel(step === slides.length - 1, pending))}
+        nextLabel={t(nextLabel(last, pending))}
         skipLabel={t('OnboardingSkip')}
         closeLabel={t('Close')}
         pending={pending}
         error={username.error ?? saveError}
-        onBack={() => setStep((value) => Math.max(0, value - 1))}
+        onBack={back}
         onNext={nextAction(pending, username.error, advance)}
         onClose={() => void finish(false).catch(() => {})}
       />
