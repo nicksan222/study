@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { StudyOptionsInput } from '#core/config';
 import { serveRpcPort } from '#core/rpc';
 import type { RpcPort } from '#core/rpc';
+import { installNodeTimers } from '#core/workflows/web';
 
 import { AppModule } from './app.module.ts';
 import { WebModule } from './web.module.ts';
@@ -22,6 +23,8 @@ export async function servePort(
   port: RpcPort,
   options: StudyOptionsInput = {}
 ): Promise<PortServer> {
+  installNodeTimers();
+
   const app = await NestFactory.createApplicationContext(AppModule.forRoot(options, WebModule), {
     logger: ['error', 'warn'],
     abortOnError: false

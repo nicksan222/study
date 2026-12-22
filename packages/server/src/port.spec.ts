@@ -1,6 +1,7 @@
 import { createORPCClient } from '@orpc/client';
 import { createStudyPortLink } from '@study/server/api';
 import type { StudyClient } from '@study/server/api';
+import { testPolicy } from '@study/server/testing/support';
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test';
 
 import { servePort } from './port.ts';
@@ -12,7 +13,23 @@ let server: PortServer;
 
 let client: StudyClient;
 
+const { setTimeout, setInterval, clearTimeout, clearInterval } = globalThis;
+
+/**
+ * Gives this process a browser's timers: a timer is a number, and clearing one converts its
+ * argument to a number.
+ */
+function useBrowserTimers() {
+  Object.assign(globalThis, {
+    setTimeout: (callback: () => void, delay?: number) => Number(setTimeout(callback, delay)),
+    setInterval: (callback: () => void, delay?: number) => Number(setInterval(callback, delay)),
+    clearTimeout: (timer: unknown) => clearTimeout(Number(timer)),
+    clearInterval: (timer: unknown) => clearInterval(Number(timer))
+  });
+}
+
 beforeAll(async () => {
+  useBrowserTimers();
   port1.start();
   port2.start();
   server = await servePort(port1, { databasePath: ':memory:' });
@@ -25,6 +42,7 @@ afterAll(async () => {
   } finally {
     port1.close();
     port2.close();
+    Object.assign(globalThis, { setTimeout, setInterval, clearTimeout, clearInterval });
   }
 });
 
@@ -39,3 +57,29 @@ test('a rejected call reaches the caller as its failure kind', async () => {
     kind: 'invalid_input'
   });
 });
+
+test(
+  'an uploaded file is extracted on a host whose timers are numbers',
+  async () => {
+    const controller = new AbortController();
+    const changes = await client.system.changes({}, { signal: controller.signal });
+
+    try {
+      const source = await client.sources.create({
+        projectId: null,
+        name: 'counts.txt',
+        bytes: new TextEncoder().encode('Sample counts')
+      });
+
+      for await (const _change of changes)
+        if (await client.sources.currentExtraction({ id: source.id })) break;
+
+      const extraction = await client.sources.currentExtraction({ id: source.id });
+
+      expect(extraction?.document.blocks).toHaveLength(1);
+    } finally {
+      controller.abort();
+    }
+  },
+  testPolicy.asyncTimeout
+);
