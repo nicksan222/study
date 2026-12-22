@@ -181,7 +181,7 @@ function Panel({
                 title={tab.closeLabel}
                 onClick={() => onClose(tab.id)}
               >
-                <CloseIcon size={13} aria-hidden="true" />
+                <CloseIcon size={14} aria-hidden="true" />
               </button>
             </div>
           ))}

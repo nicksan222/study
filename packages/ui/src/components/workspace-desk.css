@@ -91,6 +91,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.8125rem;
+  line-height: 1.25rem;
 }
 .workspace-desk-tab:hover:not(:has([aria-selected='true'])) {
   background: var(--accent);
