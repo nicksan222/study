@@ -22,6 +22,9 @@ export function loopbackPortBusy(port: number, cause?: unknown) {
  * `loopbackPortBusy`; a host that cannot listen on loopback throws `unsupported`.
  */
 export abstract class SignInCallbackListener {
+  /** Whether a client page of this host at `callbackUrl` can forward the redirect. */
+  abstract receives(callbackUrl: string): boolean;
+
   abstract listen(
     respond: (params: URLSearchParams) => Response,
     port?: number

@@ -67,11 +67,11 @@ for (const origin of ['https://host.example', 'http://192.168.1.2:5173', 'https:
   });
 
 test('only browser sign-in overrides the native callback listener', ({ expect }) => {
-  expect(host.signInOptions()).toEqual({
+  expect(host.signInOptions('openrouter-signin')).toEqual({
     callbackUrl: host.browserSignInCallbackUrl(window.location.origin)
   });
   native.enabled = true;
-  expect(host.signInOptions()).toEqual({});
+  expect(host.signInOptions('openrouter-signin')).toEqual({});
 });
 
 test('browser sign-in reserves a detached popup synchronously before authorization', async ({

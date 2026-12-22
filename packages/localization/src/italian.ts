@@ -1400,7 +1400,7 @@ export const italian = Object.freeze({
   AiSettingsSignIn: 'Accedi a ChatGPT',
   AiSettingsSignOut: 'Esci',
   AiSettingsSignInLocalOnly:
-    'L’accesso con un account non è disponibile a questo indirizzo web. Usa l’app desktop di Study per accedere.',
+    'Questo account non può accedere a questo indirizzo web. Usa l’app desktop di Study o scegli un altro provider.',
   AiSettingsOpenSignIn: 'Apri la pagina di accesso',
   AiSettingsCancelSignIn: 'Annulla accesso',
   AiSettingsWaiting: 'In attesa dell’accesso.',
@@ -1908,6 +1908,7 @@ export const italian = Object.freeze({
   TextSize: 'Dimensione del testo',
   LoadingSettings: 'Caricamento delle tue impostazioni…',
   Transcription: 'Trascrizione',
+  SignInReturnToStudy: 'Torna a Study per completare l’accesso.',
   LlmChatGptBrowserDone: 'Accesso eseguito. Puoi chiudere questa scheda e tornare a Study.',
   LlmChatGptBrowserFailed: "L'accesso non è riuscito. Torna a Study per riprovare.",
   System: 'Questo computer',

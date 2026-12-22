@@ -6,6 +6,7 @@ import { apiKeyInputSchema } from './dto/save-api-key.dto.ts';
 import {
   cancelSignInInputSchema,
   finishSignInInputSchema,
+  receiveSignInCallbackInputSchema,
   startSignInInputSchema
 } from './dto/sign-in.dto.ts';
 import { aiProviderSchema } from './entities/ai-provider.entity.ts';
@@ -22,6 +23,7 @@ export const authContract = {
   saveApiKey: mutation(apiKeyInputSchema, z.void(), writes),
   status: query(z.object({}), signInStatusSchema, reads),
   startSignIn: mutation(startSignInInputSchema, signInAttemptSchema, external),
+  receiveSignInCallback: mutation(receiveSignInCallbackInputSchema, z.boolean(), external),
   finishSignIn: mutation(finishSignInInputSchema, signInStatusSchema, writes),
   cancelSignIn: mutation(cancelSignInInputSchema, z.boolean(), external),
   signOut: mutation(z.object({}), z.void(), writes)

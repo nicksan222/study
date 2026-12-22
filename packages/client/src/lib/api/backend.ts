@@ -14,21 +14,36 @@ export interface Backend {
    * recognition when the server runs in a page without native speech support.
    */
   readonly speech: Speech;
+  /**
+   * Where a provider's sign-in redirect lands: at the server, which answers it over HTTP, or on
+   * the app's callback page when the server runs in a page and cannot be reached.
+   */
+  readonly signInReturn: SignInReturn;
 }
 
 /** The engine dictation uses for the connected backend. */
 export type Speech = 'server' | 'browser';
 
+/** What receives the sign-in redirect for the connected backend. */
+export type SignInReturn = 'server' | 'page';
+
 let connectedSpeech: Speech = 'server';
+
+let connectedSignInReturn: SignInReturn = 'server';
 
 /** The speech engine of the connected backend. */
 export function backendSpeech(): Speech {
   return connectedSpeech;
 }
 
+/** What receives the sign-in redirect for the connected backend. */
+export function backendSignInReturn(): SignInReturn {
+  return connectedSignInReturn;
+}
+
 /** A Study server reached over HTTP at `origin`. */
 export function remote(origin: ServerOrigin): Backend {
-  return { link: createServerLink({ url: origin }), speech: 'server' };
+  return { link: createServerLink({ url: origin }), speech: 'server', signInReturn: 'server' };
 }
 
 /**
@@ -40,7 +55,8 @@ export function worker(start: () => Worker | MessagePort): Backend {
 
   return {
     link: new DynamicLink(() => (link ??= createStudyPortLink(start(), toStudyError))),
-    speech: 'browser'
+    speech: 'browser',
+    signInReturn: 'page'
   };
 }
 
@@ -49,9 +65,11 @@ export function connectBackend(backend: Backend): () => void {
   const disconnect = connectServerLink(backend.link);
 
   connectedSpeech = backend.speech;
+  connectedSignInReturn = backend.signInReturn;
 
   return () => {
     connectedSpeech = 'server';
+    connectedSignInReturn = 'server';
     disconnect();
   };
 }

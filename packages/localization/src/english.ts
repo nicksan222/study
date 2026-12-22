@@ -1365,7 +1365,7 @@ export const english = Object.freeze({
   AiSettingsSignIn: 'Sign in to ChatGPT',
   AiSettingsSignOut: 'Sign out',
   AiSettingsSignInLocalOnly:
-    'Account sign-in is not available at this web address. Use the Study desktop app to sign in.',
+    'This account cannot sign in at this web address. Use the Study desktop app, or choose another provider.',
   AiSettingsOpenSignIn: 'Open sign-in',
   AiSettingsCancelSignIn: 'Cancel sign-in',
   AiSettingsWaiting: 'Waiting for sign-in.',
@@ -1865,6 +1865,7 @@ export const english = Object.freeze({
   TextSize: 'Text size',
   LoadingSettings: 'Loading your settings…',
   Transcription: 'Transcription',
+  SignInReturnToStudy: 'Return to Study to finish signing in.',
   LlmChatGptBrowserDone: 'Signed in. You can close this tab and return to Study.',
   LlmChatGptBrowserFailed: 'The sign-in did not complete. Return to Study to try again.',
   System: 'This computer',

@@ -3,7 +3,12 @@ import type { ContractImplementation } from '#core/rpc';
 
 import { AuthService } from './auth.service.ts';
 import type { ApiKeyInput } from './dto/save-api-key.dto.ts';
-import type { CancelSignInInput, FinishSignInInput, StartSignInInput } from './dto/sign-in.dto.ts';
+import type {
+  CancelSignInInput,
+  FinishSignInInput,
+  ReceiveSignInCallbackInput,
+  StartSignInInput
+} from './dto/sign-in.dto.ts';
 import { ApiKeyInputPipe } from './pipes/api-key-input.pipe.ts';
 
 @Contract('auth')
@@ -24,6 +29,10 @@ export class AuthController implements ContractImplementation<'auth'> {
 
   startSignIn(@Input() input: StartSignInInput) {
     return this.auth.startSignIn(input);
+  }
+
+  receiveSignInCallback(@Input() { query }: ReceiveSignInCallbackInput) {
+    return this.auth.receiveSignInCallback(new URLSearchParams(query));
   }
 
   finishSignIn(@Input() input: FinishSignInInput, @Signal() signal?: AbortSignal) {

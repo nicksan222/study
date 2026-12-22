@@ -296,7 +296,12 @@ export {
   agentRunIdSchema
 } from '#workflows/api';
 export { wire, wireJsonSerializers } from './wire.ts';
-export { type AiProvider, type SignInAttempt, apiKeyInputSchema } from '#auth/api';
+export {
+  type AiProvider,
+  type SignInAttempt,
+  type StartSignInInput,
+  apiKeyInputSchema
+} from '#auth/api';
 export {
   type UsageQuery,
   type AppearancePreferencesPatch,

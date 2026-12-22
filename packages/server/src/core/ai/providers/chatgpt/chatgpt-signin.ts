@@ -2,7 +2,7 @@ import { text } from '@study/localization';
 import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
-import { signInCallbackUrlSchema } from '#auth/api';
+import { loopbackCallbackUrlSchema } from '#auth/api';
 import { sha256 } from '#core/crypto';
 
 import type { ChatGptAccount } from '../../ai.tokens.ts';
@@ -48,7 +48,7 @@ export interface ChatGptSignInOptions {
   readonly provider?: 'chatgpt' | keyof typeof modelProviders;
   readonly hostId: string;
   readonly clientId?: string;
-  /** A loopback page of the client that forwards the callback; without it `listener` receives it. */
+  /** A page of the client that forwards the callback; without it `listener` receives it. */
   readonly callbackUrl?: string;
   readonly listener: SignInCallbackListener;
   readonly reconsent?: boolean;
@@ -139,6 +139,13 @@ export class ChatGptSignIn<R = ChatGptSignInResult> {
   static start(options: ChatGptSignInOptions): ChatGptSignIn {
     new URL(issuerUrl(options.issuer, '/api/accounts/authorize'));
 
+    if (
+      (options.provider ?? 'chatgpt') === 'chatgpt' &&
+      options.callbackUrl !== undefined &&
+      !loopbackCallbackUrlSchema.safeParse(options.callbackUrl).success
+    )
+      throw new StudyError('unsupported', 'OpenAI returns ChatGPT sign-in only to loopback');
+
     return new ChatGptSignIn(ChatGptSignIn.checked(options));
   }
 
@@ -148,10 +155,9 @@ export class ChatGptSignIn<R = ChatGptSignInResult> {
   }
 
   private static checked<O extends SignInOptions<unknown>>(options: O): O {
-    if (
-      options.callbackUrl !== undefined &&
-      !signInCallbackUrlSchema.safeParse(options.callbackUrl).success
-    )
+    const listener: SignInCallbackListener = options.listener;
+
+    if (options.callbackUrl !== undefined && !listener.receives(options.callbackUrl))
       throw new StudyError('invalid_input', 'Invalid sign-in callback');
 
     return options;
