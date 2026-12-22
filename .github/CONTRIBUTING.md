@@ -57,7 +57,7 @@ devcontainer exec --workspace-folder . bash
 `bun run landing-check` checks and builds the website in both languages, checks that the
 guide's screenshots match their end-to-end baselines and builds the guide in `apps/docs`, so
 rendering failures are caught by pull-request CI before deployment. `bun run docs-site`
-serves the guide at `http://localhost:3000/study/docs/`.
+serves the guide at `http://localhost:3000/docs/`.
 
 The devcontainer installs root and landing dependencies from their committed locks. To
 refresh them, run `bun install --frozen-lockfile` and `bun install --cwd apps/landing --frozen-lockfile`, then
@@ -238,9 +238,8 @@ auto-merge run as their own workflows and do not gate deployment. On a push to `
 
 1. tags the commit and opens a draft release;
 2. deploys the website and web app to Vercel production (usestudy.app) with the Vercel CLI;
-3. builds the same site and publishes it to GitHub Pages;
-4. builds the desktop app on every platform and inspects the macOS WebView build;
-5. publishes the release.
+3. builds the desktop app on every platform and inspects the macOS WebView build;
+4. publishes the release.
 
 A failed step stops everything after it, and a red `main` deploys and releases nothing.
 Runs on `main` queue rather than cancel each other. Vercel builds pull-request previews only;
@@ -477,10 +476,13 @@ devcontainer exec --workspace-folder . bun run web:e2e:update home-navigation-re
 
 Inside the container, use ordinary `bun run web:e2e`, `web:e2e:compare`,
 `web:e2e:update` and `web:e2e:capacity` commands. There is no screenshot-specific
-container launcher, host rendering profile, runtime image attestation or fallback.
-Before launching Chromium, both comparison and update runs reject platforms other than
-Linux x64. This guard prevents accidental incompatible captures; use of the canonical
-devcontainer and its fonts remains a repository convention, not image attestation.
+container launcher, runtime image attestation or fallback. Before launching Chromium, both
+comparison and update runs reject platforms other than Linux x64 and name any capture font
+that is not installed. Chromium then reads only
+`packages/client/test/e2e/harness/fonts.conf`: a host's own font aliases, hinting and extra
+fonts cannot change a screenshot. When a font package changes in
+`tooling/scripts/setup/apt-packages.txt`, update the directories there and the files
+`fonts.ts` checks.
 Journeys start in English with the system dark theme and Study's default 100% text size.
 Before each capture the harness checks the device viewport and waits for the zoom the
 device should show: handheld devices always use 100%, the desktop uses the saved text size.

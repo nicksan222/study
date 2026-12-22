@@ -9,8 +9,8 @@
 Write notes, upload your course material, and turn it into study notes, flashcards and
 quizzes with answers that cite your sources.
 
-[Website](https://nicksan222.github.io/study/) ·
-[First steps](https://nicksan222.github.io/study/docs/first-steps/) ·
+[Website](https://www.usestudy.app/) ·
+[First steps](https://www.usestudy.app/docs/first-steps/) ·
 [Download](https://github.com/nicksan222/study/releases)
 
 </div>

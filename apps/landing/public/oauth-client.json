@@ -1,11 +1,10 @@
 {
-  "client_id": "https://nicksan222.github.io/study/oauth-client.json",
+  "client_id": "https://www.usestudy.app/oauth-client.json",
   "client_name": "Study",
-  "client_uri": "https://nicksan222.github.io/study/",
+  "client_uri": "https://www.usestudy.app/",
   "redirect_uris": [
     "http://127.0.0.1/auth/callback",
-    "https://www.usestudy.app/app/auth/callback.html",
-    "https://nicksan222.github.io/study/app/auth/callback.html"
+    "https://www.usestudy.app/app/auth/callback.html"
   ],
   "token_endpoint_auth_method": "none",
   "scope": "openid profile inference-api"

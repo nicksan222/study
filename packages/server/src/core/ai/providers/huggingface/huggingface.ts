@@ -5,7 +5,7 @@ import { StudyError } from '#api/errors';
 import { readBounded } from '../chatgpt/bounded-read.ts';
 import type { GrantExchange, AuthorizationRequest } from '../model-provider.types.ts';
 
-const huggingFaceClient = 'https://nicksan222.github.io/study/oauth-client.json';
+const huggingFaceClient = 'https://www.usestudy.app/oauth-client.json';
 
 const huggingFaceModel = 'Qwen/Qwen4-35B-A3B:venice';
 

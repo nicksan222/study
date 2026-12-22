@@ -1,9 +1,15 @@
+import { inheritedEnvironment } from '@study/env';
 import type { LaunchOptions } from 'playwright';
+
+import { fontConfiguration } from './fonts.ts';
 
 // Chromium drops LCD text antialiasing whenever a layer is re-rastered, so captures under
 // load would flicker between colour fringes and greyscale on the same glyph edge.
 /** Browser launch options every capture shares. */
-export const launchOptions: LaunchOptions = { args: ['--disable-lcd-text'] };
+export const launchOptions: LaunchOptions = {
+  args: ['--disable-lcd-text'],
+  env: inheritedEnvironment({ FONTCONFIG_FILE: fontConfiguration })
+};
 
 /** Replays the recorded voice sample as a granted microphone. */
 export const recordedMicrophoneArgs = [
