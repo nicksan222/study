@@ -582,6 +582,9 @@
   .study-subject-menu > .study-subject-actions {
     transition-delay: 0s;
   }
+  .study-shell:not([data-sidebar-collapsed='true']) .study-subject-switcher[data-popup-open] {
+    transition: none;
+  }
   .study-sidebar-picker-item [data-slot='combobox-item-indicator'] {
     animation: none;
   }
