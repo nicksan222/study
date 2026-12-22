@@ -1,4 +1,4 @@
-import { serverWorker, studyApp } from '@study/client/vite';
+import { serverWorker, signInCallbackPage, studyApp } from '@study/client/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 import { vercelInsights } from './vercel.ts';
@@ -9,6 +9,7 @@ export default studyApp(import.meta.url, {
   base: '/study/app/',
   plugins: [
     vercelInsights(),
+    signInCallbackPage(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
@@ -23,7 +24,9 @@ export default studyApp(import.meta.url, {
       workbox: {
         // Everything the app needs offline, the server's worker and SQLite included.
         globPatterns: ['**/*.{html,js,css,wasm,woff2,svg,png,ico}'],
-        globIgnores: ['pdf-assets/**'],
+        // The sign-in callback page is a file of its own, never the app's page.
+        globIgnores: ['pdf-assets/**', 'auth/**'],
+        navigateFallbackDenylist: [/\/auth\/callback\.html/],
         maximumFileSizeToCacheInBytes: 32 * 1024 * 1024,
         // PDF fonts and character maps are many and rarely needed: keep them once fetched.
         runtimeCaching: [

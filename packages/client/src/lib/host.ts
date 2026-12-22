@@ -1,15 +1,22 @@
 import { StudyError } from '@study/server/api';
+import type { StartSignInInput } from '@study/server/api';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
+
+import { backendSignInReturn } from './api/backend.ts';
+import { listenForSignInCallback, signInCallbackPath } from './sign-in-callback.ts';
 
 export type SignInBrowser = {
   open: (url: string) => Promise<boolean>;
   close: () => void;
 };
 
-/** Reserve web popups during the user gesture; native hosts use the system browser. */
-export function prepareSignInBrowser(): SignInBrowser {
+/**
+ * Reserve web popups during the user gesture; native hosts use the system browser. Until it is
+ * closed, `receive` gets the redirects that land on the app's own callback page.
+ */
+export function prepareSignInBrowser(receive?: (query: string) => Promise<boolean>): SignInBrowser {
   if (isTauri())
     return {
       open: async (url) => {
@@ -20,6 +27,8 @@ export function prepareSignInBrowser(): SignInBrowser {
       close: () => {}
     };
 
+  const stopListening =
+    receive && backendSignInReturn() === 'page' ? listenForSignInCallback(receive) : undefined;
   const popup = window.open('about:blank', '_blank');
 
   if (popup) popup.opener = null;
@@ -32,7 +41,10 @@ export function prepareSignInBrowser(): SignInBrowser {
 
       return true;
     },
-    close: () => popup?.close()
+    close: () => {
+      stopListening?.();
+      popup?.close();
+    }
   };
 }
 
@@ -65,7 +77,7 @@ export function browserSignInCallbackUrl(origin: string): string {
   if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname))
     throw new StudyError(
       'unsupported',
-      'ChatGPT sign-in requires Study on an HTTP loopback origin'
+      'Account sign-in requires Study on an HTTP loopback origin'
     );
 
   url.hostname = '127.0.0.1';
@@ -73,8 +85,24 @@ export function browserSignInCallbackUrl(origin: string): string {
   return new URL('/auth/callback', url).href;
 }
 
-export function signInOptions(): { callbackUrl?: string } {
-  return isTauri() ? {} : { callbackUrl: browserSignInCallbackUrl(window.location.origin) };
+/** The account sign-ins a person can start. */
+export type SignInProvider = NonNullable<StartSignInInput['provider']>;
+
+/** Where `provider` returns to, unless the desktop's server chooses a listener of its own. */
+export function signInOptions(
+  provider: SignInProvider,
+  origin = window.location.origin
+): { callbackUrl?: string } {
+  if (isTauri()) return {};
+
+  if (backendSignInReturn() === 'server') return { callbackUrl: browserSignInCallbackUrl(origin) };
+
+  if (provider === 'chatgpt')
+    throw new StudyError('unsupported', 'OpenAI returns ChatGPT sign-in only to loopback');
+
+  const base = new URL(import.meta.env.BASE_URL, origin);
+
+  return { callbackUrl: new URL(signInCallbackPath, base).href };
 }
 
 export const desktopUpdateStatus = () =>

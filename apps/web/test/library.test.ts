@@ -59,6 +59,50 @@ test('The library lives in the browser and opens again without a network', async
   await expect(editor).toContainText('The water level was low this morning.');
 });
 
+test('An OpenRouter account signs in through the page the provider returns to', async ({
+  page,
+  context
+}) => {
+  const exchanges: unknown[] = [];
+
+  // Stands in for the provider: it grants at once, then trades the code for a key.
+  await context.route('https://openrouter.ai/**', async (route) => {
+    const url = new URL(route.request().url());
+
+    if (url.pathname === '/auth') {
+      const callback = new URL(url.searchParams.get('callback_url')!);
+
+      callback.searchParams.set('code', 'granted');
+
+      return route.fulfill({ status: 302, headers: { location: callback.href } });
+    }
+
+    if (url.pathname !== '/api/v1/auth/keys') return route.fulfill({ json: { data: [] } });
+
+    exchanges.push(route.request().postDataJSON());
+
+    return route.fulfill({ json: { key: 'granted-key', user_id: 'student' } });
+  });
+
+  await page.goto('notes');
+  await finishSetup(page);
+  // The active service worker answers navigations, and must leave the callback page alone.
+  await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+  await page.goto('settings');
+  await page.getByRole('button', { name: copy.AiSettingsAccount, exact: true }).click();
+  await page.getByRole('combobox', { name: copy.AiSettingsProvider, exact: true }).click();
+  await page.getByRole('option', { name: copy.AiSettingsOpenRouterAccount, exact: true }).click();
+
+  const opened = context.waitForEvent('page');
+
+  await page.getByRole('button', { name: 'Sign in to OpenRouter', exact: true }).click();
+  const signIn = await opened;
+
+  await expect(page.getByRole('button', { name: copy.AiSettingsSignOut })).toBeVisible();
+  await expect.poll(() => signIn.isClosed()).toBe(true);
+  expect(exchanges).toEqual([expect.objectContaining({ code: 'granted' })]);
+});
+
 test('A browser can install the app', async ({ page, request }) => {
   await page.goto('');
 

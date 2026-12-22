@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
+import { loopbackCallbackUrlSchema } from '#auth/api';
+
 import {
   loopbackPortBusy,
   SignInCallbackListener
@@ -31,6 +33,10 @@ function serve(respond: (params: URLSearchParams) => Response, port: number) {
 
 @Injectable()
 export class BunSignInCallbackListener extends SignInCallbackListener {
+  receives(callbackUrl: string): boolean {
+    return loopbackCallbackUrlSchema.safeParse(callbackUrl).success;
+  }
+
   listen(respond: (params: URLSearchParams) => Response, port = 0): SignInCallbackListening {
     const server = serve(respond, port);
 

@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
-import type { SignInBrowser } from '#client/lib/host.ts';
+import type { SignInBrowser, SignInProvider } from '#client/lib/host.ts';
 
 import { useProviderSettings } from './use-provider-settings';
 
@@ -81,6 +81,7 @@ function useAccountSignIn() {
   const owned = useRef<SignInAttempt | undefined>(undefined);
   const mounted = useRef(true);
   const start = useMutation(orpc.auth.startSignIn.mutationOptions());
+  const receive = useMutation(orpc.auth.receiveSignInCallback.mutationOptions());
   const finish = useMutation(orpc.auth.finishSignIn.mutationOptions());
   const cancel = useMutation(orpc.auth.cancelSignIn.mutationOptions());
 
@@ -106,23 +107,23 @@ function useAccountSignIn() {
   }, []);
   const mutations = [start, finish, cancel];
 
-  function startSignIn(provider: 'chatgpt' | 'huggingface' | 'openrouter-signin' = 'chatgpt') {
+  function startSignIn(provider: SignInProvider = 'chatgpt') {
     finish.reset();
     cancel.reset();
     setBrowserError(false);
     setStartError(undefined);
-    browser.current = prepareSignInBrowser();
     setPopupBlocked(false);
     let options: ReturnType<typeof signInOptions>;
 
     try {
-      options = signInOptions();
+      options = signInOptions(provider);
     } catch (error) {
       setStartError(error);
-      closeBrowser();
 
       return;
     }
+
+    browser.current = prepareSignInBrowser((query) => receive.mutateAsync({ query }));
 
     void start
       .mutateAsync({ ...options, provider })
@@ -170,17 +171,19 @@ function useAccountSignIn() {
   }
 
   return {
-    signInUnsupported: unsupported(start.error) || unsupported(startError),
+    signInUnsupported: [start.error, startError].some(unsupported),
     pending: [start.isPending, attempt !== undefined && finish.isPending, cancel.isPending].some(
       Boolean
     ),
-    error: mutations.some((mutation) => mutation.isError) || browserError,
+    error:
+      mutations.some((mutation) => mutation.isError) || browserError || startError !== undefined,
     cancelling: cancel.isPending,
     attempt,
     popupBlocked,
     retry: () => {
       mutations.forEach((mutation) => mutation.reset());
       setBrowserError(false);
+      setStartError(undefined);
     },
     start: startSignIn,
     cancel: () => {

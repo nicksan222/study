@@ -19,6 +19,8 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { defineConfig, mergeConfig, normalizePath } from 'vite-plus';
 import type { UserConfig } from 'vite-plus';
 
+export { signInCallbackPage } from './sign-in-page.ts';
+
 /** A path inside the client package. */
 const here = (path: string) => Bun.fileURLToPath(new URL(path, import.meta.url));
 

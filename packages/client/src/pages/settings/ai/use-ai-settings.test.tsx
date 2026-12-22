@@ -2,17 +2,19 @@ import { catalogs, createLocalization } from '@study/localization';
 import { apiKeyInputSchema, saveModelTierSchema, StudyError } from '@study/server/api';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { vi } from 'vite-plus/test';
+import { onTestFinished, vi } from 'vite-plus/test';
 
-import { connectServerLink } from '#client/lib/api/index.ts';
+import type { Backend } from '#client/lib/api/backend.ts';
+import type * as Api from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type * as Host from '#client/lib/host.ts';
+import { signInCallbackChannel } from '#client/lib/sign-in-callback.ts';
 import type * as AiSettingsModule from '#client/pages/settings/ai/index.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
 function createRuntime() {
-  return { native: false, openUrl: vi.fn() };
+  return { native: false, origin: 'http://localhost:5173', openUrl: vi.fn() };
 }
 
 let runtime: ReturnType<typeof createRuntime>;
@@ -23,6 +25,7 @@ function createOperations() {
     readModelCatalog: vi.fn(() => ({ models: {}, recommendations: [] })),
     refreshModelCatalog: vi.fn(),
     startChatGptSignIn: vi.fn(),
+    receiveSignInCallback: vi.fn(),
     finishChatGptSignIn: vi.fn(),
     cancelChatGptSignIn: vi.fn(),
     signOutChatGpt: vi.fn(),
@@ -35,6 +38,8 @@ let operations: ReturnType<typeof createOperations>;
 
 let aiSettings: typeof AiSettingsModule;
 
+let api: typeof Api;
+
 test.beforeEach(async ({ moduleMocks }) => {
   runtime = createRuntime();
   operations = createOperations();
@@ -44,7 +49,8 @@ test.beforeEach(async ({ moduleMocks }) => {
 
       return {
         ...host,
-        prepareSignInBrowser: () =>
+        signInOptions: (provider) => host.signInOptions(provider, runtime.origin),
+        prepareSignInBrowser: (receive) =>
           runtime.native
             ? {
                 open: async (url: string) => {
@@ -54,8 +60,8 @@ test.beforeEach(async ({ moduleMocks }) => {
                 },
                 close: () => {}
               }
-            : host.prepareSignInBrowser()
-      };
+            : host.prepareSignInBrowser(receive)
+      } satisfies typeof Host;
     })
   );
   moduleMocks.use(
@@ -64,6 +70,7 @@ test.beforeEach(async ({ moduleMocks }) => {
     }))
   );
   aiSettings = await import('./index');
+  api = await import('#client/lib/api/index.ts');
 });
 
 test.beforeEach(() => {
@@ -79,7 +86,8 @@ const settings = {
 
 function mount(
   { vi, rpcTestTransport, render }: Pick<ClientTestContext, 'vi' | 'rpcTestTransport' | 'render'>,
-  Section = aiSettings.AiAccountSettings
+  Section = aiSettings.AiAccountSettings,
+  signInReturn: Backend['signInReturn'] = 'server'
 ) {
   vi.mocked(operations.loadAiSettings).mockResolvedValue({
     settings,
@@ -97,7 +105,9 @@ function mount(
   const fixture = rpcTestTransport(async (tag, input) => {
     if (Object.hasOwn(reads, tag)) return reads[tag as keyof typeof reads]();
 
-    if (tag === 'auth.startSignIn') return operations.startChatGptSignIn();
+    if (tag === 'auth.startSignIn') return operations.startChatGptSignIn(input);
+
+    if (tag === 'auth.receiveSignInCallback') return operations.receiveSignInCallback(input);
 
     if (tag === 'auth.finishSignIn') {
       const value = await operations.finishChatGptSignIn(
@@ -123,7 +133,7 @@ function mount(
     throw new Error(tag);
   });
 
-  connectServerLink(fixture.transport);
+  onTestFinished(api.connectBackend({ link: fixture.transport, speech: 'server', signInReturn }));
 
   return render(<Section />, { wrapper: fixture.wrapper });
 }
@@ -365,3 +375,76 @@ test('a native browser launch failure cancels its attempt instead of waiting for
   await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
   expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
 });
+
+async function chooseAccount(provider: string, label: string) {
+  const user = userEvent.setup();
+
+  await user.click(
+    await screen.findByRole('combobox', { name: catalogs.english.AiSettingsProvider })
+  );
+  await user.click(await screen.findByRole('option', { name: provider }));
+  fireEvent.click(await screen.findByRole('button', { name: label }));
+}
+
+test('a hosted page explains that ChatGPT cannot return to it without opening a tab', async ({
+  expect
+}) => {
+  runtime.origin = 'https://study.example';
+  const { open } = browserWindow({ vi });
+
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiAccountSettings, 'page');
+  await chooseAccount('ChatGPT', 'Sign in to ChatGPT');
+  expect(await screen.findByText(catalogs.english.AiSettingsSignInLocalOnly)).toBeInTheDocument();
+  expect(open).not.toHaveBeenCalled();
+  expect(operations.startChatGptSignIn).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
+  expect(screen.queryByText(catalogs.english.AiSettingsSignInLocalOnly)).not.toBeInTheDocument();
+});
+
+test.for([
+  ['Hugging Face', 'Sign in to Hugging Face', 'huggingface'],
+  ['OpenRouter account', 'Sign in to OpenRouter', 'openrouter-signin']
+] as const)(
+  'on a hosted page %s returns through the callback page until the sign-in ends',
+  async ([name, label, provider], { expect }) => {
+    runtime.origin = 'https://study.example';
+    const { open } = browserWindow({ vi });
+
+    pendingSignIn({ vi });
+    operations.receiveSignInCallback.mockImplementation(({ query }) => query === '?state=ours');
+    const page = new BroadcastChannel(signInCallbackChannel);
+
+    onTestFinished(() => page.close());
+    const answer = new Promise((resolve) =>
+      page.addEventListener('message', ({ data }) => resolve(data), { once: true })
+    );
+    const view = mount({ vi, rpcTestTransport, render }, aiSettings.AiAccountSettings, 'page');
+
+    await chooseAccount(name, label);
+    expect(open).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(operations.startChatGptSignIn).toHaveBeenCalledWith({
+        provider,
+        callbackUrl: 'https://study.example/auth/callback.html'
+      })
+    );
+    page.postMessage({ query: '?state=another' });
+    page.postMessage({ query: '?state=ours' });
+    expect(await answer).toEqual({ accepted: '?state=ours' });
+    expect(operations.receiveSignInCallback).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalled());
+    page.postMessage({ query: '?state=late' });
+    // A second listener on the channel sees the late message once every earlier one had its turn.
+    await new Promise<void>((resolve) => {
+      const other = new BroadcastChannel(signInCallbackChannel);
+
+      other.addEventListener('message', () => {
+        other.close();
+        resolve();
+      });
+      page.postMessage({ query: '?state=last' });
+    });
+    expect(operations.receiveSignInCallback).toHaveBeenCalledTimes(2);
+  }
+);
