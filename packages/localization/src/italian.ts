@@ -1400,7 +1400,7 @@ export const italian = Object.freeze({
   AiSettingsSignIn: 'Accedi a ChatGPT',
   AiSettingsSignOut: 'Esci',
   AiSettingsSignInLocalOnly:
-    'Apri Study tramite una porta HTTP locale inoltrata oppure usa l’app desktop, poi accedi di nuovo.',
+    'L’accesso con un account non è disponibile a questo indirizzo web. Usa l’app desktop di Study per accedere.',
   AiSettingsOpenSignIn: 'Apri la pagina di accesso',
   AiSettingsCancelSignIn: 'Annulla accesso',
   AiSettingsWaiting: 'In attesa dell’accesso.',

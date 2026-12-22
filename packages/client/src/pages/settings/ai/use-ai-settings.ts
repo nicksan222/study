@@ -111,7 +111,6 @@ function useAccountSignIn() {
     cancel.reset();
     setBrowserError(false);
     setStartError(undefined);
-    browser.current = prepareSignInBrowser();
     setPopupBlocked(false);
     let options: ReturnType<typeof signInOptions>;
 
@@ -119,10 +118,11 @@ function useAccountSignIn() {
       options = signInOptions();
     } catch (error) {
       setStartError(error);
-      closeBrowser();
 
       return;
     }
+
+    browser.current = prepareSignInBrowser();
 
     void start
       .mutateAsync({ ...options, provider })
@@ -174,13 +174,15 @@ function useAccountSignIn() {
     pending: [start.isPending, attempt !== undefined && finish.isPending, cancel.isPending].some(
       Boolean
     ),
-    error: mutations.some((mutation) => mutation.isError) || browserError,
+    error:
+      mutations.some((mutation) => mutation.isError) || browserError || startError !== undefined,
     cancelling: cancel.isPending,
     attempt,
     popupBlocked,
     retry: () => {
       mutations.forEach((mutation) => mutation.reset());
       setBrowserError(false);
+      setStartError(undefined);
     },
     start: startSignIn,
     cancel: () => {

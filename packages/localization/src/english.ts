@@ -1365,7 +1365,7 @@ export const english = Object.freeze({
   AiSettingsSignIn: 'Sign in to ChatGPT',
   AiSettingsSignOut: 'Sign out',
   AiSettingsSignInLocalOnly:
-    'Open Study through a forwarded local HTTP port, or use the desktop app, then sign in again.',
+    'Account sign-in is not available at this web address. Use the Study desktop app to sign in.',
   AiSettingsOpenSignIn: 'Open sign-in',
   AiSettingsCancelSignIn: 'Cancel sign-in',
   AiSettingsWaiting: 'Waiting for sign-in.',

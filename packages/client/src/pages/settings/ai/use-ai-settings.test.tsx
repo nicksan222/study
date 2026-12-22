@@ -12,7 +12,7 @@ import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
 function createRuntime() {
-  return { native: false, openUrl: vi.fn() };
+  return { native: false, origin: 'http://localhost:5173', openUrl: vi.fn() };
 }
 
 let runtime: ReturnType<typeof createRuntime>;
@@ -44,6 +44,7 @@ test.beforeEach(async ({ moduleMocks }) => {
 
       return {
         ...host,
+        signInOptions: () => ({ callbackUrl: host.browserSignInCallbackUrl(runtime.origin) }),
         prepareSignInBrowser: () =>
           runtime.native
             ? {
@@ -365,3 +366,29 @@ test('a native browser launch failure cancels its attempt instead of waiting for
   await waitFor(() => expect(operations.cancelChatGptSignIn).toHaveBeenCalledWith(signInAttemptId));
   expect(await screen.findByRole('button', { name: 'Sign in to ChatGPT' })).toBeEnabled();
 });
+
+test.for([
+  ['ChatGPT', 'Sign in to ChatGPT'],
+  ['Hugging Face', 'Sign in to Hugging Face'],
+  ['OpenRouter account', 'Sign in to OpenRouter']
+] as const)(
+  'on a hosted page %s explains that sign-in is unavailable without opening a tab',
+  async ([provider, label], { expect }) => {
+    runtime.origin = 'https://study.example';
+    const { open } = browserWindow({ vi });
+
+    mount({ vi, rpcTestTransport, render });
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole('combobox', { name: catalogs.english.AiSettingsProvider })
+    );
+    await user.click(await screen.findByRole('option', { name: provider }));
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(await screen.findByText(catalogs.english.AiSettingsSignInLocalOnly)).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    expect(operations.startChatGptSignIn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
+    expect(screen.queryByText(catalogs.english.AiSettingsSignInLocalOnly)).not.toBeInTheDocument();
+  }
+);
