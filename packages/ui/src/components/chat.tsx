@@ -17,7 +17,7 @@ function useChatScroll({ itemCount, firstItemKey }: { itemCount: number; firstIt
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
-  const previous = useRef({ count: itemCount, first: firstItemKey, height: 0 });
+  const previous = useRef({ count: itemCount, first: firstItemKey, height: 0, top: 0 });
   const [showJump, setShowJump] = useState(false);
 
   useLayoutEffect(() => {
@@ -31,7 +31,12 @@ function useChatScroll({ itemCount, firstItemKey }: { itemCount: number; firstIt
     else if (itemCount > before.count && firstItemKey !== before.first)
       viewport.scrollTop += viewport.scrollHeight - before.height;
 
-    previous.current = { count: itemCount, first: firstItemKey, height: viewport.scrollHeight };
+    previous.current = {
+      count: itemCount,
+      first: firstItemKey,
+      height: viewport.scrollHeight,
+      top: viewport.scrollTop
+    };
   }, [itemCount, firstItemKey]);
 
   useEffect(() => {
@@ -40,20 +45,33 @@ function useChatScroll({ itemCount, firstItemKey }: { itemCount: number; firstIt
 
     if (!viewport || !content) return;
 
-    function onScroll() {
+    function measure() {
       const viewport = readingViewport(viewportRef.current);
 
       if (!viewport) return;
 
       atBottom.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 64;
       previous.current.height = viewport.scrollHeight;
+      previous.current.top = viewport.scrollTop;
       setShowJump(!atBottom.current);
+    }
+
+    /**
+     * The event for a followed scroll can arrive after a resize and before its observer. The
+     * reader has not moved then, so the new size must not count as leaving the end.
+     */
+    function onScroll() {
+      const viewport = readingViewport(viewportRef.current);
+
+      if (atBottom.current && viewport?.scrollTop === previous.current.top) return;
+
+      measure();
     }
 
     const observer = new ResizeObserver(() => {
       if (atBottom.current) viewport.scrollTop = viewport.scrollHeight;
 
-      onScroll();
+      measure();
     });
 
     viewport.addEventListener('scroll', onScroll);
