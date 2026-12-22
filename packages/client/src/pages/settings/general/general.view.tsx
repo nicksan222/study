@@ -2,6 +2,7 @@ import { Language } from '@study/server/api';
 import { RetryButton, Loading, Settings } from '@study/ui';
 
 import { ReplayOnboarding } from '#client/features/onboarding/index.tsx';
+import { InstallSetting } from '#client/features/onboarding/install.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import type { useGeneralSettings } from './use-general';
@@ -40,6 +41,7 @@ export function GeneralSettingsView({
             onValueChange={model.setLanguage}
             disabled={model.pending}
           />
+          {showReplay && <InstallSetting />}
           {showReplay && <ReplayOnboarding />}
         </Settings.Group>
       )}

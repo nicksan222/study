@@ -1492,6 +1492,8 @@ export const english = Object.freeze({
   InstallDockDescription: 'In Safari, open the File menu, then choose Add to Dock.',
   InstallSeparateLibrary:
     'The installed app keeps its own library, separate from this page. To use it, install it now and continue there.',
+  InstallStartsEmpty:
+    'The installed app starts with an empty library. Your current work stays in this browser.',
   InstallDoneTitle: 'Study is installed',
   InstallDoneDescription: 'Open it with your other apps.',
   InstallLaterTitle: 'Study was not installed',

@@ -11,6 +11,11 @@ interface InstallPromptEvent extends Event {
  */
 export type WebInstall = 'prompt' | 'home-screen' | 'dock' | 'installed' | 'unavailable';
 
+/** Whether the person can install the app from here now. */
+export function isInstallable(install: WebInstall): boolean {
+  return install !== 'installed' && install !== 'unavailable';
+}
+
 let current: WebInstall = 'unavailable';
 
 let offer: InstallPromptEvent | undefined;

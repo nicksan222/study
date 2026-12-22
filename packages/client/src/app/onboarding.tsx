@@ -13,19 +13,18 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
+import { InstallStep } from '#client/features/onboarding/install.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 import { toAppearanceMode } from '#client/lib/appearance-mode.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { useWebInstall } from '#client/lib/web-install.ts';
+import { isInstallable, useWebInstall } from '#client/lib/web-install.ts';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';
 import { GeneralSettings } from '#client/pages/settings/general/index.tsx';
 import { useGeneralSettings } from '#client/pages/settings/general/use-general.ts';
 import { ColorScheme } from '#client/pages/settings/theme-library.tsx';
 import { useAppearance } from '#client/pages/settings/use-page.ts';
-
-import { InstallStep } from './install-step.tsx';
 
 const allSlides = [
   { id: 'welcome', title: 'OnboardingWelcomeTitle', description: 'OnboardingWelcomeIntro' },
@@ -58,7 +57,7 @@ function useSlides() {
   const install = useWebInstall();
   const [settled, setSettled] = useState<readonly Slide[]>();
   const [step, setStep] = useState(0);
-  const installable = install !== 'installed' && install !== 'unavailable';
+  const installable = isInstallable(install);
   const slides = settled ?? allSlides.filter(({ id }) => id !== 'install' || installable);
 
   return {

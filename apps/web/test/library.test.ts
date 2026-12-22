@@ -32,6 +32,19 @@ async function finishSetup(page: Page) {
   await expect(account).toBeHidden();
 }
 
+/** Headless browsers make no install offer of their own; the person's answer is stubbed too. */
+async function offerInstall(page: Page) {
+  await page.evaluate(() => {
+    const prompt = async () => {
+      window.dispatchEvent(new Event('appinstalled'));
+
+      return { outcome: 'accepted' };
+    };
+
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt }));
+  });
+}
+
 test('The library lives in the browser and opens again without a network', async ({
   page,
   context
@@ -115,21 +128,26 @@ test('A browser can install the app', async ({ page, request }) => {
     expect((await request.get(new URL(icon.src, new URL(link!, page.url())).href)).ok()).toBe(true);
 });
 
+test('Settings offers to install the app after setup', async ({ page }) => {
+  await page.goto('notes');
+  await finishSetup(page);
+  await page.goto('settings');
+  await page.getByRole('button', { name: copy.GeneralSettingsTitle, exact: true }).click();
+  await expect(page.getByRole('combobox', { name: copy.GeneralSettingsLanguage })).toBeVisible();
+  await offerInstall(page);
+
+  const row = page.getByRole('group', { name: copy.OnboardingInstallTitle, exact: true });
+
+  await row.getByRole('button', { name: copy.InstallAction, exact: true }).click();
+  await expect(page.getByRole('group', { name: copy.InstallDoneTitle, exact: true })).toBeVisible();
+});
+
 test('Setup offers to install the app and sends ChatGPT to the desktop app', async ({ page }) => {
   await page.goto('notes');
   const next = page.getByRole('button', { name: copy.OnboardingNext, exact: true });
 
   await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toBeVisible();
-  // Headless browsers make no install offer of their own; the person's answer is stubbed too.
-  await page.evaluate(() => {
-    const prompt = async () => {
-      window.dispatchEvent(new Event('appinstalled'));
-
-      return { outcome: 'accepted' };
-    };
-
-    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt }));
-  });
+  await offerInstall(page);
   await next.click();
   await page
     .getByRole('dialog', { name: copy.GeneralSettingsLanguage, exact: true })
