@@ -26,15 +26,14 @@ type Os = (typeof platforms)[number]['os'];
 export const downloadUrl = (file: string) => `${latest}/${file}`;
 
 /** The web app, which CI publishes beside the site. */
-export const webApp = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/app/`;
+export const webApp = '/app/';
 
-/** A path inside the site, with the base and the language prefix. */
+/** A path inside the site, with the language prefix. */
 export function href(lang: Lang, path = ''): string {
-  const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   const prefix = lang === 'en' ? '' : `/${lang}`;
   const clean = path.replace(/^\//, '');
 
-  return `${base}${prefix}/${clean}`;
+  return `${prefix}/${clean}`;
 }
 
 const en = {

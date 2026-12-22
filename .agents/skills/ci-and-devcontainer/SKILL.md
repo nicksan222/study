@@ -40,7 +40,7 @@ description: Use when changing Rust toolchain setup, Linux GUI dependencies, CI,
 - Keep the committed website captures. The Playwright visual-reference workflow in
   `.github/CONTRIBUTING.md` covers browser journey screenshots.
 - Every deployment lives in `.github/workflows/ci.yml`: checks first, then, on a push to main,
-  the deployment jobs in sequence (tag, Vercel, Pages, desktop bundles, publish). Desktop E2E,
+  the deployment jobs in sequence (tag, Vercel, desktop bundles, publish). Desktop E2E,
   Devcontainer and Dependabot auto-merge stay separate workflows. Release tags
   the commit (its own `v*` tag, else release-it's next minor) and creates a draft. It uses Tauri bundling and tauri-action on native Linux/macOS/Windows runners.
   `apps/desktop/src-tauri/tauri.conf.json` owns packaging; `createUpdaterArtifacts` produces

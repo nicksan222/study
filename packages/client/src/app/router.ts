@@ -8,7 +8,7 @@ import { RouteError, RoutePending } from './shell/route-feedback';
 export function createAppRouter(history = createBrowserHistory()) {
   const router = createRouter({
     routeTree,
-    // An app can be served under a path, as the web app is on GitHub Pages.
+    // An app can be served under a path, as the web app is under /app.
     basepath: import.meta.env.BASE_URL,
     origin: routerOrigin(),
     rewrite: projectUrlRewrite,

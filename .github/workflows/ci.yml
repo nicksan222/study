@@ -396,8 +396,8 @@ jobs:
         run: bun tooling/scripts/ci/required-lanes.ts
 
   # Deployment. Once every check has passed on a push to main, the same run deploys that commit,
-  # one stage after another: tag and draft release, Vercel production, GitHub Pages, the four
-  # desktop bundles, the packaged macOS WebView, and the published release. A `v1.2.3` tag pushed
+  # one stage after another: tag and draft release, Vercel production, the four desktop
+  # bundles, the packaged macOS WebView, and the published release. A `v1.2.3` tag pushed
   # on the commit before then sets its version; otherwise it is the next minor version.
   release_version:
     name: 🔖 Tag & draft release
@@ -475,63 +475,9 @@ jobs:
           url=$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token "$VERCEL_TOKEN")
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
-  # The website in apps/landing/ at https://nicksan222.github.io/study/ (astro.config sets
-  # `base: '/study'`), with the guide in apps/docs/ at /study/docs/ and /study/it/docs/ and the
-  # web app in apps/web/, which runs its server in the browser, at /study/app/.
-  pages_build:
-    name: 📄 GitHub Pages build
-    needs: vercel
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: ♻️ Restore Turbo task cache
-        uses: ./.github/actions/turbo-cache
-      # The same pin as the setup action's, which this job does not otherwise need.
-      - name: 🥟 Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: apps/landing/package.json
-      - name: 📦 Install workspace dependencies
-        run: bun install --frozen-lockfile
-      - name: 🌍 Build the website
-        run: bun run landing-build
-      - name: 📚 Build the guide
-        run: bun run --cwd apps/docs build
-      - name: 📚 Place the guide under /docs and /it/docs
-        run: |
-          cp -R apps/docs/out/docs apps/docs/out/_next apps/landing/dist/
-          cp -R apps/docs/out/it/docs apps/landing/dist/it/
-      - name: 🌐 Build the web app
-        run: bun run --cwd apps/web build
-      - name: 🌐 Place the web app under /app
-        run: cp -R apps/web/dist apps/landing/dist/app
-      - name: 📤 Upload the site
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: apps/landing/dist
-          retention-days: 1
-
-  pages:
-    name: 📄 GitHub Pages deploy
-    needs: pages_build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: 📄 Deploy
-        id: deployment
-        uses: actions/deploy-pages@v5
-
   bundle:
     name: 📦 Desktop bundle, ${{ matrix.platform }}
-    needs: [release_version, pages]
+    needs: [release_version, vercel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:

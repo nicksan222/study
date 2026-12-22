@@ -109,7 +109,7 @@ test('A browser can install the app', async ({ page, request }) => {
   const link = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = await (await request.get(link!)).json();
 
-  expect(manifest).toMatchObject({ name: 'Study', display: 'standalone', scope: '/study/app/' });
+  expect(manifest).toMatchObject({ name: 'Study', display: 'standalone', scope: '/app/' });
 
   for (const icon of manifest.icons)
     expect((await request.get(new URL(icon.src, new URL(link!, page.url())).href)).ok()).toBe(true);

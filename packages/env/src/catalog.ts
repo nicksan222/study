@@ -36,8 +36,6 @@ export const variables = {
   RUNNER_TEMP: 'Set by GitHub Actions: temporary directory cleared after each job.',
   SSL_CERT_FILE: 'Extra trusted CA bundle passed to integration containers behind a TLS proxy.',
   STUDY_DATABASE: 'SQLite path of the library, or `:memory:` for a private database.',
-  STUDY_DOCS_BASE:
-    'Docs build: path the guide is served under; `/study` when unset, `/` at a domain root.',
   STUDY_DROPBOX_APP_KEY:
     'Server: app key of the Dropbox app library sync signs in to; the app registers `http://127.0.0.1:47391/auth/callback` as a redirect URI. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_E2E_APP:

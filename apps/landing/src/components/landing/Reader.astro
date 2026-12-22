@@ -8,15 +8,13 @@ import type { Lang } from '#landing/i18n/strings.ts';
 interface Props { lang: Lang }
 
 const r = t(Astro.props.lang).home.reader;
-
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <dialog
   class="reader"
   aria-labelledby="reader-title"
   data-reader
-  data-papers={`${base}/papers/`}
+  data-papers="/papers/"
   data-page={r.page}
   data-pages={r.pages}
 >

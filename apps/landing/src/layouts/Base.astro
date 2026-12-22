@@ -29,10 +29,6 @@ const canonical = new URL(href(lang, path), Astro.site);
 const cardText = s.home.title.join(' ');
 
 const ogImage = new URL(href(lang, 'og.png'), Astro.site);
-
-// Vercel serves the site from the root and, with the visitor's consent, counts its page views;
-// the GitHub Pages copy under /study has no counter and no banner.
-const countsVisits = import.meta.env.BASE_URL === '/';
 ---
 
 <!doctype html>
@@ -63,7 +59,7 @@ const countsVisits = import.meta.env.BASE_URL === '/';
     <meta property="og:locale" content={lang === 'en' ? 'en_US' : 'it_IT'} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content={cardText} />
-    {countsVisits && <Consent />}
+    <Consent />
   </head>
   <body>
     <a class="skip button button-quiet" href="#main">{s.skip}</a>
@@ -82,13 +78,7 @@ const countsVisits = import.meta.env.BASE_URL === '/';
           <li><a href={repo}>{s.nav.github}</a></li>
           <li><a href={href(lang, 'docs/privacy-policy/')}>{s.footer.privacy}</a></li>
           <li><a href={href(lang, 'docs/terms/')}>{s.footer.terms}</a></li>
-          {
-            countsVisits && (
-              <li>
-                <a href={privacySettingsHref}>{consentCopy[lang].privacySettings}</a>
-              </li>
-            )
-          }
+          <li><a href={privacySettingsHref}>{consentCopy[lang].privacySettings}</a></li>
           <li><a href={href(other, path)} hreflang={other} lang={other}>{s.otherLang}</a></li>
         </ul>
         <p class="footer-license">{s.footer.license}</p>
