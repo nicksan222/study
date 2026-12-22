@@ -1,9 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 
 import { test } from '#client/test/scenarios.tsx';
 
-import { LanguageProvider, useI18n } from './i18n.tsx';
+import { LanguageProvider, rememberedLocale, useI18n, useLanguage } from './i18n.tsx';
 
 function Copy({ name }: { name: string }) {
   const { t, number, locale } = useI18n();
@@ -38,6 +38,20 @@ test.describe('desktop language provider', () => {
     rendered.rerender(view('english'));
     expect(screen.getByTestId('first').textContent).toBe('english:Overview:1,234');
     cleanup();
+  });
+
+  test('the language last chosen is remembered for the next visit', ({
+    expect,
+    onTestFinished
+  }) => {
+    onTestFinished(() => localStorage.clear());
+    expect(rememberedLocale()).toBeUndefined();
+    const { result } = renderHook(useLanguage, {
+      wrapper: ({ children }) => <LanguageProvider locale="english">{children}</LanguageProvider>
+    });
+
+    act(() => result.current.setLocale('italian'));
+    expect(rememberedLocale()).toBe('italian');
   });
 
   test('defaults to English outside a provider', ({ expect }) => {

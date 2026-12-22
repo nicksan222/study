@@ -59,6 +59,43 @@ test('The library lives in the browser and opens again without a network', async
   await expect(editor).toContainText('The water level was low this morning.');
 });
 
+test('A second tab explains that Study is open elsewhere and takes over when the first closes', async ({
+  page,
+  context
+}) => {
+  await page.goto('notes');
+  await finishSetup(page);
+  await page
+    .getByRole('textbox', { name: copy.NoteCompose, exact: true })
+    .fill('Tide table\n\nHigh water at noon.');
+  await expect(page).toHaveURL(/\/notes\/\d+$/);
+  await expect(page.getByRole('status').filter({ hasText: copy.Saved })).toBeVisible();
+
+  const second = await context.newPage();
+
+  await second.goto(page.url());
+  await expect(second.getByRole('alert')).toContainText(copy.OpenElsewhereTitle);
+  await expect(second.getByRole('alert')).toContainText(copy.OpenElsewhereDescription);
+
+  await page.close();
+  await expect(
+    second.getByRole('textbox', { name: copy.NotePageEditor, exact: true })
+  ).toContainText('High water at noon.');
+  await expect(second.getByText(copy.OpenElsewhereTitle)).toHaveCount(0);
+
+  // The waiting tab cannot read the library, yet speaks the language chosen in it.
+  await second.goto('settings');
+  await second.getByRole('button', { name: copy.GeneralSettingsTitle, exact: true }).click();
+  await second.getByRole('combobox', { name: copy.GeneralSettingsLanguage, exact: true }).click();
+  await second.getByRole('option', { name: copy.ItalianOwnName, exact: true }).click();
+  await expect(second.locator('html')).toHaveAttribute('lang', 'it');
+
+  const third = await context.newPage();
+
+  await third.goto('notes');
+  await expect(third.getByRole('alert')).toContainText(catalogs.italian.OpenElsewhereTitle);
+});
+
 test('An OpenRouter account signs in through the page the provider returns to', async ({
   page,
   context

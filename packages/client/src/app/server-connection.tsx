@@ -3,11 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Activity, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-import { orpc, useChangeStreamStatus } from '#client/lib/api/index.ts';
+import { orpc, useChangeStreamStatus, useOpenElsewhere } from '#client/lib/api/index.ts';
 import { reportServerConnected } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-/** One endpoint outage screen preserves the mounted application and never replays writes. */
+/**
+ * One screen covers the application while its server is lost, or waits for another tab to close.
+ * It preserves the mounted application and never replays writes.
+ */
 export function ServerConnection({
   children,
   onReconnect,
@@ -20,6 +23,7 @@ export function ServerConnection({
   const { t } = useI18n();
   const health = useQuery(orpc.system.health.queryOptions({ input: {} }));
   const stream = useChangeStreamStatus();
+  const openElsewhere = useOpenElsewhere();
   const connected = stream !== 'reconnecting' && !health.isError;
   const previous = useRef(connected);
   const reported = useRef(false);
@@ -40,8 +44,15 @@ export function ServerConnection({
 
   return (
     <>
-      <Activity mode={connected ? 'visible' : 'hidden'}>{children}</Activity>
-      {!connected && (
+      <Activity mode={connected && !openElsewhere ? 'visible' : 'hidden'}>{children}</Activity>
+      {openElsewhere && (
+        <ErrorState
+          layout="screen"
+          title={t('OpenElsewhereTitle')}
+          description={t('OpenElsewhereDescription')}
+        />
+      )}
+      {!connected && !openElsewhere && (
         <ErrorState
           layout="screen"
           title={t('ServerConnectionTitle')}

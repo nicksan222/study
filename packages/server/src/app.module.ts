@@ -41,12 +41,13 @@ import { WorkflowsModule } from '#workflows';
 export class AppModule {
   /**
    * `host` is the global module implementing every host port for the runtime the application
-   * starts in. Options not given here come from the validated process environment.
+   * starts in; `extra` adds what one entry provides, such as telemetry. Options not given here
+   * come from the validated process environment.
    */
-  static forRoot(options: StudyOptionsInput, host: Type, observe?: DynamicModule): DynamicModule {
+  static forRoot(options: StudyOptionsInput, host: Type, extra?: DynamicModule): DynamicModule {
     return {
       module: AppModule,
-      imports: [studyConfig(options), host, ...(observe ? [observe] : [])]
+      imports: [studyConfig(options), host, ...(extra ? [extra] : [])]
     };
   }
 }

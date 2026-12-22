@@ -115,6 +115,8 @@ export const english = Object.freeze({
   ServerConnectionTitle: 'Could not connect to server',
   ServerConnectionDescription: 'Study will reconnect automatically. Your drafts are kept.',
   ServerConnectionRetry: 'Try again',
+  OpenElsewhereTitle: 'Study is already open in another tab',
+  OpenElsewhereDescription: 'Close the other tab to use Study here. It will open by itself.',
   IntegrationResume: 'Resume import',
 
   SyncTitle: 'Sync',

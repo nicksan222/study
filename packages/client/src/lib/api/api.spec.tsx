@@ -2,16 +2,16 @@ import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { RPCHandler as PortRPCHandler } from '@orpc/server/message-port';
-import { StudyError, wireJsonSerializers } from '@study/server/api';
+import { libraryStatusMessage, StudyError, wireJsonSerializers } from '@study/server/api';
 import type { Change } from '@study/server/api';
 import { createControlledOperation } from '@study/server/testing/support';
 import { QueryObserver, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test';
 
 import { createReactHarness } from '#client/test/react.ts';
 
-import { worker } from './backend.ts';
+import { connectBackend, useOpenElsewhere, worker } from './backend.ts';
 import { createServerLink, orpc } from './index.ts';
 import type { ServerLink } from './index.ts';
 import { ApiProvider, useChangeStreamStatus } from './provider.tsx';
@@ -314,6 +314,37 @@ test('transient failures retry after their hint and other kinds fail at once', a
   await waitFor(() => expect(view.result.current.projects.error?.kind).toBe('not_found'));
   expect(server.calls('settings.modelUpdates')).toBe(2);
   expect(server.calls('projects.list')).toBe(1);
+});
+
+test('a call made while another tab holds the library is answered once that tab lets go', async () => {
+  const router = { system: { health: os.handler(() => ({ workersRunning: true })) } };
+  const channel = new MessageChannel();
+
+  channel.port1.start();
+  const backend = worker(() => channel.port1);
+
+  onTestFinished(connectBackend(backend));
+  onTestFinished(() => {
+    channel.port1.close();
+    channel.port2.close();
+  });
+  const harness = createReactHarness();
+
+  harnesses.push(harness);
+  const { result } = harness.renderHook(() => useOpenElsewhere());
+  const answer = backend.link.call(['system', 'health'], {}, { context: {} });
+
+  expect(result.current).toBe(false);
+  channel.port2.postMessage(libraryStatusMessage('waiting'));
+  await waitFor(() => expect(result.current).toBe(true));
+
+  // The held call is still queued on the port, and is read once the server starts it.
+  channel.port2.postMessage(libraryStatusMessage('ready'));
+  new PortRPCHandler(router, { customJsonSerializers: wireJsonSerializers }).upgrade(channel.port2);
+  channel.port2.start();
+
+  expect(await answer).toStrictEqual({ workersRunning: true });
+  await waitFor(() => expect(result.current).toBe(false));
 });
 
 test('server failures decode to their public kind over HTTP and message ports, and transport failures are transient', async () => {

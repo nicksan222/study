@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { vi } from 'vite-plus/test';
 
+import { connectBackend } from '#client/lib/api/index.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import * as host from '#client/lib/host.ts';
 import { LanguageProvider } from '#client/lib/i18n.tsx';
+import { localCell } from '#client/lib/local-state.ts';
 import { useNativeAction } from '#client/lib/native-task.ts';
 import { test } from '#client/test/scenarios.tsx';
 
@@ -77,5 +79,42 @@ test.for(['english', 'italian'] as const)(
     expect(reconnect).toHaveBeenCalledOnce();
     expect(save).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
+  }
+);
+
+test.for(['english', 'italian'] as const)(
+  'a library open in another tab is explained in %s until that tab closes',
+  async (locale, { expect, onTestFinished }) => {
+    const fixture = rpcTestTransport(async () => healthy);
+    const openElsewhere = localCell(true);
+    const reconnect = vi.fn();
+
+    onTestFinished(
+      connectBackend({
+        link: fixture.transport,
+        speech: 'browser',
+        signInReturn: 'page',
+        openElsewhere
+      })
+    );
+    render(
+      <LanguageProvider locale={locale}>
+        <fixture.wrapper>
+          <ServerConnection onReconnect={reconnect}>
+            <p>Library</p>
+          </ServerConnection>
+        </fixture.wrapper>
+      </LanguageProvider>
+    );
+    const notice = screen.getByRole('alert');
+
+    expect(notice).toHaveTextContent(catalogs[locale].OpenElsewhereTitle);
+    expect(notice).toHaveTextContent(catalogs[locale].OpenElsewhereDescription);
+    expect(screen.getByText('Library')).not.toBeVisible();
+
+    act(() => openElsewhere.set(false));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('Library')).toBeVisible();
+    expect(reconnect).not.toHaveBeenCalled();
   }
 );
