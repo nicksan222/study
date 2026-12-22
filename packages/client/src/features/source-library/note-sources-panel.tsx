@@ -13,7 +13,7 @@ import {
   toastManager
 } from '@study/ui';
 import type { RichNoteQuote } from '@study/ui';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
@@ -35,7 +35,7 @@ import { useSourceExtraction } from './source-panel.queries';
 
 type Quote = (quote: RichNoteQuote) => void;
 
-/** Reads a subject's materials beside a note and quotes the passage selected in them. */
+/** Reads the subject's materials, or all of them, beside a note and quotes from them. */
 export function NoteSourcesPanel({ project, onQuote }: { project?: ProjectId; onQuote?: Quote }) {
   const cell = openMaterial(String(project ?? ''));
   const open = useLocalCell(cell);
@@ -56,6 +56,45 @@ export function NoteSourcesPanel({ project, onQuote }: { project?: ProjectId; on
   );
 }
 
+/** Files belong to a subject, so a note without one offers the subjects first. */
+function MaterialsEmpty({ project }: { project: ProjectId | undefined }) {
+  const { t } = useI18n();
+
+  if (project === undefined)
+    return (
+      <StateMessage
+        tone="empty"
+        art="file"
+        placement="page"
+        title={t('NoteSourcesEmptyAll')}
+        body={t('NoteSourcesEmptyAllHint')}
+        actions={
+          <Button variant="outline" render={<Link to="/projects" search={{}} />}>
+            {t('AllProjects')}
+          </Button>
+        }
+      />
+    );
+
+  return (
+    <StateMessage
+      tone="empty"
+      art="file"
+      placement="page"
+      title={t('NoteSourcesEmpty')}
+      body={t('NoteSourcesEmptyHint')}
+      actions={
+        <Button
+          variant="outline"
+          render={<Link to="/uploads" search={{ project: String(project) }} />}
+        >
+          {t('UploadedMaterialsAdd')}
+        </Button>
+      }
+    />
+  );
+}
+
 function MaterialList({
   project,
   onOpen
@@ -67,24 +106,11 @@ function MaterialList({
   const window = useCursorWindow<SourceId>(String(project ?? ''));
   const state = useQuery(
     orpc.sources.list.queryOptions({
-      input:
-        project === undefined
-          ? skipToken
-          : { uploadedFor: project, limit: window.limit, before: window.cursor }
+      input: { uploadedFor: project ?? null, limit: window.limit, before: window.cursor }
     })
   );
 
   useCursorRecovery(window, state.error);
-
-  if (project === undefined)
-    return (
-      <StateMessage
-        tone="empty"
-        art="file"
-        title={t('NoteSourcesTitle')}
-        body={t('NoteSourcesNoSubject')}
-      />
-    );
 
   if (state.error)
     return (
@@ -97,22 +123,7 @@ function MaterialList({
   if (!state.data) return <Loading label={t('LoadingStudy')} />;
 
   if (state.data.items.length === 0 && !window.hasPrevious)
-    return (
-      <StateMessage
-        tone="empty"
-        art="file"
-        title={t('NoteSourcesEmpty')}
-        body={t('NoteSourcesEmptyHint')}
-        actions={
-          <Button
-            variant="outline"
-            render={<Link to="/uploads" search={{ project: String(project) }} />}
-          >
-            {t('UploadedMaterials')}
-          </Button>
-        }
-      />
-    );
+    return <MaterialsEmpty project={project} />;
 
   return (
     <NoteSources.List>

@@ -85,15 +85,34 @@ test('a selection outside the material cannot be quoted', async ({ expect }) => 
   expect(screen.getByRole('button', quote)).toBeDisabled();
 });
 
-test('a note without a subject has no materials to read', async ({ expect }) => {
-  const harness = rpcHandlersTransport(materialRpc({ vi }));
+test('a note without a subject reads the materials of every subject', async ({ expect }) => {
+  const rpc = withMaterial();
+  const harness = rpcHandlersTransport(rpc);
 
   render(
     <harness.wrapper>
       <NoteSourcesPanel />
     </harness.wrapper>
   );
-  expect(await screen.findByText(copy.NoteSourcesNoSubject)).toBeVisible();
+  expect(await screen.findByRole('button', { name: importedSource.name })).toBeVisible();
+  expect(rpc['sources.list'].mock.lastCall?.[0]).toMatchObject({ uploadedFor: null });
+});
+
+test('a note without a subject offers the subjects when there are no materials', async ({
+  expect,
+  renderInRouter
+}) => {
+  const harness = rpcHandlersTransport(materialRpc({ vi }));
+
+  renderInRouter(
+    <harness.wrapper>
+      <NoteSourcesPanel />
+    </harness.wrapper>
+  );
+  expect(await screen.findByRole('link', { name: copy.AllProjects })).toHaveAttribute(
+    'href',
+    '/projects'
+  );
 });
 
 test('a failed list can be read again', async ({ expect }) => {

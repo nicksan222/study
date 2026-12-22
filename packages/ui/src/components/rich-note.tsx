@@ -25,6 +25,7 @@ import type { ReactElement, ReactNode, Ref } from 'react';
 
 import { captureEditorSelection, restoreEditorNodeSelection } from './editor-selection';
 import type { RichNoteSelection } from './editor-selection';
+import { editorSettled } from './editor-settled';
 import { insertEditorText } from './editor-text';
 import type { EditorTextOptions } from './editor-text';
 import { noteChecklist } from './note-checklist';
@@ -199,11 +200,19 @@ export type { RichNoteLabels } from './rich-note-labels';
 
 export type { RichNoteSelection } from './editor-selection';
 
+/** The exact document, and the caret while it has focus, for continuing in another editor. Markdown would lose detail. */
+export type RichNoteSnapshot = { document: JSONContent; selection?: RichNoteSelection };
+
 export type RichNoteEditorHandle = {
   insertPlainText: (text: string, options?: EditorTextOptions) => void;
-  focusEnd?: () => void;
   selection: () => RichNoteSelection;
-  restoreSelection: (selection: RichNoteSelection, options?: { focus: boolean }) => void;
+  snapshot?: () => RichNoteSnapshot;
+  restoreSelection: (
+    selection: RichNoteSelection,
+    options?: { focus: boolean; reveal?: boolean }
+  ) => void;
+  /** Resolves when no menu, dialog or composed character would be lost with this editor. */
+  settled?: () => Promise<void>;
   insertQuote?: (quote: RichNoteQuote) => void;
 };
 
@@ -211,6 +220,7 @@ export type RichNoteEditorHandle = {
 export function RichNoteEditor({
   ref,
   value,
+  resume,
   onChange,
   label,
   placeholder,
@@ -221,6 +231,8 @@ export function RichNoteEditor({
   ...editing
 }: {
   value: string;
+  /** Starts from another editor's document, which `value` is the Markdown of. */
+  resume?: RichNoteSnapshot;
   onChange: (value: string) => void;
   label: string;
   placeholder: string;
@@ -242,8 +254,8 @@ export function RichNoteEditor({
   });
   const editor = useEditor({
     extensions: [...documentExtensions, Markdown.configure({ markedOptions: { breaks: true } })],
-    content: value,
-    contentType: 'markdown',
+    content: resume?.document ?? value,
+    contentType: resume ? 'json' : 'markdown',
     textDirection: documentStyle ? 'auto' : undefined,
     editable: !disabled,
     shouldRerenderOnTransaction: false,
@@ -267,12 +279,17 @@ export function RichNoteEditor({
     ref,
     () => ({
       insertPlainText: (text, options) => insertEditorText(editor, text, options),
-      focusEnd: () => {
-        editor.commands.focus('end');
-      },
       selection: () => captureRichNoteSelection(editor),
-      restoreSelection: (selection, { focus } = { focus: true }) =>
-        restoreRichNoteSelection(editor, selection, focus),
+      snapshot: () => ({
+        document: editor.getJSON(),
+        selection: editor.view.hasFocus() ? captureRichNoteSelection(editor) : undefined
+      }),
+      restoreSelection: (selection, { focus, reveal } = { focus: true }) => {
+        restoreRichNoteSelection(editor, selection, focus);
+
+        if (reveal) editor.commands.scrollIntoView();
+      },
+      settled: () => editorSettled(editor),
       insertQuote: (quote) => insertNoteQuote(editor, quote)
     }),
     [editor]

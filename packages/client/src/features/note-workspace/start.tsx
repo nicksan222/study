@@ -12,6 +12,7 @@ import type { RichNoteEditorHandle } from '@study/ui';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 
 import { useListedSubject } from '#client/features/subjects/index.ts';
 import { DictationSubmissionScope, useDictationSubmission } from '#client/features/voice/index.ts';
@@ -55,12 +56,12 @@ function useStartDraft(project: string | undefined) {
 
 function useStarterNavigation(
   scope: string | undefined,
-  submission: ReturnType<typeof useDictationSubmission>
+  submission: ReturnType<typeof useDictationSubmission>,
+  writing: RefObject<RichNoteEditorHandle | null>
 ) {
   const navigate = useNavigate();
   const router = useRouter();
   const deferred = useRef<{ id: NoteId; scope: string | null } | undefined>(undefined);
-  const editor = useRef<HTMLDivElement>(null);
   const [navigationError, setNavigationError] = useState<unknown>();
 
   async function select(id: NoteId, project = scope ?? null) {
@@ -100,42 +101,50 @@ function useStarterNavigation(
 
   async function openCreated(id: NoteId, input: StartInput) {
     const project = input.project ? String(input.project) : undefined;
-    const location = router.state.location;
-    const active = /^\/notes\/?$/.test(location.pathname) && location.search.project === project;
+    const flow = { id, scope: project ?? null };
+    const isActive = () => {
+      const { pathname, search } = router.state.location;
 
-    starterTransfer(id).set({
-      submitted: input.text,
-      text: startDraft(input.draftKey).get(),
-      focus: active && hasWritingFocus(editor.current)
-    });
+      return /^\/notes\/?$/.test(pathname) && search.project === project;
+    };
+    const transfer = () =>
+      starterTransfer(id).set({
+        submitted: input.text,
+        text: startDraft(input.draftKey).get(),
+        snapshot: isActive() ? writing.current?.snapshot?.() : undefined
+      });
 
-    if (!active) {
+    transfer();
+
+    if (isActive() && !submission.isBlocked()) {
+      creationFlow.set({ ...flow, pending: true });
+      await preloadNote(id);
+      // A menu, dialog or accent opened meanwhile finishes in the editor it began in.
+      await writing.current?.settled?.();
+      transfer();
+    }
+
+    if (!isActive()) {
       creationFlow.set({});
       dismissStartDraft(project);
     } else if (submission.isBlocked()) {
-      deferred.current = { id, scope: project ?? null };
-      creationFlow.set({ id, scope: project ?? null });
+      deferred.current = flow;
+      creationFlow.set(flow);
     } else {
-      await preloadNote(id);
       await select(id, project ?? null);
     }
   }
 
-  return { editor, navigationError, openCreated, select };
+  return { navigationError, openCreated, select };
 }
 
 /** Reads the note page needs before it can show the editor, so the starter turns into it without a loading frame. */
 async function preloadNote(id: NoteId) {
   await Promise.all([
     queryClient.ensureQueryData(orpc.notes.get.queryOptions({ input: { id } })),
+    queryClient.ensureQueryData(orpc.notes.body.queryOptions({ input: { noteId: id } })),
     queryClient.ensureQueryData(deletionReceiptOptions(id))
   ]).catch(() => {});
-}
-
-function hasWritingFocus(editor: HTMLDivElement | null) {
-  const focused = document.activeElement;
-
-  return !!focused?.matches('[contenteditable="true"]') && !!editor?.contains(focused);
 }
 
 /** Keeps one creation attempt in flight and hands subsequent typing to the new note. */
@@ -148,9 +157,11 @@ function useNoteStart() {
   const [reviewed, setReviewed] = useState(false);
   const submission = useDictationSubmission();
   const sources = useLocalCell(startSources);
-  const { editor, navigationError, openCreated, select } = useStarterNavigation(
+  const writing = useRef<RichNoteEditorHandle>(null);
+  const { navigationError, openCreated, select } = useStarterNavigation(
     search.project,
-    submission
+    submission,
+    writing
   );
 
   const create = useMutation({
@@ -216,7 +227,7 @@ function useNoteStart() {
     reviewed,
     setReviewed,
     create,
-    editor,
+    writing,
     submission,
     sources,
     select
@@ -233,7 +244,6 @@ export function NoteStart() {
   const { state, flow } = view;
   const owner = useListedSubject(view.project);
   const appearance = useNoteAppearance();
-  const editor = useRef<RichNoteEditorHandle>(null);
   const insertActions = useSourceInsertAction(() =>
     startSources.set({ ...closedSources, open: true })
   );
@@ -259,7 +269,6 @@ export function NoteStart() {
               <Desk.Board>
                 <Desk.BoardBody>
                   <WritingSurface
-                    ref={view.editor}
                     heading={<h1>{t('NewNote')}</h1>}
                     status={flow.data.pending ? t('NoteAutosaving') : undefined}
                   >
@@ -267,7 +276,7 @@ export function NoteStart() {
                     <CreationStatus view={view} />
                     <DictationSubmissionScope value={view.submission.scope}>
                       <NoteEditor
-                        ref={editor}
+                        ref={view.writing}
                         insertActions={insertActions}
                         key={view.draftKey}
                         targetKey={view.draftKey}
@@ -279,7 +288,12 @@ export function NoteStart() {
 
                           if (id && scope === (view.search.project ?? null))
                             starterTransfer(id).update(
-                              (pending) => pending && { ...pending, text }
+                              (pending) =>
+                                pending && {
+                                  ...pending,
+                                  text,
+                                  snapshot: view.writing.current?.snapshot?.()
+                                }
                             );
                         }}
                         variant="writing"
@@ -296,7 +310,7 @@ export function NoteStart() {
           project={view.project}
           sources={view.sources}
           onChange={startSources.set}
-          onQuote={(quote) => editor.current?.insertQuote?.(quote)}
+          onQuote={(quote) => view.writing.current?.insertQuote?.(quote)}
         />
       </Desk.Root>
     </WorkspaceSurface.Root>

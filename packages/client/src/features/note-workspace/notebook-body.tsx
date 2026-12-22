@@ -51,7 +51,7 @@ function NotebookWriting({
   heading: ReactNode;
 }) {
   const { t } = useI18n();
-  const { draft, focus, setText, retry, acceptSaved } = useBodyAutosave(id, saved);
+  const { draft, resume, setText, retry, acceptSaved } = useBodyAutosave(id, saved);
   const insertActions = useSourceInsertAction(onOpenSources);
   const status = draft.pending
     ? 'NoteAutosaving'
@@ -70,7 +70,7 @@ function NotebookWriting({
         targetKey={id}
         value={draft.text}
         onChange={setText}
-        restoreFocus={focus}
+        resume={resume}
         variant="writing"
       />
     </WritingSurface>

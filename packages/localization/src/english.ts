@@ -1179,7 +1179,9 @@ export const english = Object.freeze({
   NoteSourcesClose: 'Close materials',
   NoteSourcesEmpty: 'No materials in this subject yet',
   NoteSourcesEmptyHint: 'Add a PDF, slides or a recording to read it beside your note.',
-  NoteSourcesNoSubject: 'Choose a subject to see its materials here.',
+  NoteSourcesEmptyAll: 'No materials yet',
+  NoteSourcesEmptyAllHint:
+    'Files belong to a subject. Choose one to add them, then read them here.',
   NoteSourcesBack: 'All materials',
   NoteSourcesQuote: 'Quote in note',
   NoteSourcesQuoteHint: 'Select a passage to quote it in your note.',

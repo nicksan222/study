@@ -1,5 +1,5 @@
 import { RichNoteEditor } from '@study/ui';
-import type { RichNoteEditorHandle, WritingInsertAction } from '@study/ui';
+import type { RichNoteEditorHandle, RichNoteSnapshot, WritingInsertAction } from '@study/ui';
 import { useLayoutEffect, useRef } from 'react';
 import type { Ref, ReactNode } from 'react';
 
@@ -33,7 +33,7 @@ export function NoteEditor({
   disabled,
   label,
   toolbarEnd,
-  restoreFocus,
+  resume,
   variant = 'notebook',
   insertActions,
   targetKey
@@ -47,7 +47,8 @@ export function NoteEditor({
   variant?: 'notebook' | 'writing';
   /** What the "/" menu offers besides the editor's own insertions. Writing editors only. */
   insertActions?: WritingInsertAction[];
-  restoreFocus?: boolean;
+  /** What writing continues from when this editor replaces the one it began in. */
+  resume?: RichNoteSnapshot;
   targetKey: string | number | bigint;
 }) {
   const { t } = useI18n();
@@ -58,8 +59,9 @@ export function NoteEditor({
   const dictation = useEditorDictation(editor, value);
 
   useLayoutEffect(() => {
-    if (restoreFocus) editor.current?.focusEnd?.();
-  }, [restoreFocus]);
+    if (resume?.selection)
+      editor.current?.restoreSelection(resume.selection, { focus: true, reveal: true });
+  }, [resume]);
 
   return (
     <RichNoteEditor
@@ -75,6 +77,7 @@ export function NoteEditor({
         </>
       }
       value={value}
+      resume={resume}
       onChange={onChange}
       disabled={disabled}
       spellcheck={preferences.spellcheck}

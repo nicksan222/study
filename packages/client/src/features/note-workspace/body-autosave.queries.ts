@@ -1,5 +1,6 @@
 import { StudyError } from '@study/server/api';
 import type { NoteId, VersionId } from '@study/server/api';
+import type { RichNoteSnapshot } from '@study/ui';
 import { useEffect, useState } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
@@ -23,7 +24,7 @@ const drafts = localFamily<NoteId, BodyDraft | undefined>(() => undefined);
 
 export const starterTransfer = localFamily<
   NoteId,
-  { text: string; submitted: string; focus: boolean } | undefined
+  { text: string; submitted: string; snapshot?: RichNoteSnapshot } | undefined
 >(() => undefined);
 
 function storageKey(id: NoteId) {
@@ -168,10 +169,15 @@ async function persistBody(id: NoteId, retry = false) {
 export function useBodyAutosave(id: NoteId, saved: SavedBody) {
   const { autosaveIntervalSeconds } = useWorkspacePreferences();
   const cell = drafts(id);
-  const [focus] = useState(() => starterTransfer(id).get()?.focus ?? false);
   const [initial] = useState(() => initialDraft(id, saved));
   const stored = useLocalCell(cell);
   const draft = stored ?? initial;
+  const [resume] = useState(() => {
+    const transfer = starterTransfer(id).get();
+
+    // The snapshot is of the transferred text, so newer text opens from its Markdown instead.
+    return transfer?.text === draft.text ? transfer.snapshot : undefined;
+  });
 
   useEffect(() => {
     syncBody(id, saved, initial);
@@ -197,7 +203,7 @@ export function useBodyAutosave(id: NoteId, saved: SavedBody) {
 
   return {
     draft,
-    focus,
+    resume,
     setText: (text: string) => updateBody(id, { ...(cell.get() ?? draft), text }),
     retry: () => void persistBody(id, true),
     acceptSaved: () => {

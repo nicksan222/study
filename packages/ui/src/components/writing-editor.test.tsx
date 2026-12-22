@@ -43,7 +43,14 @@ function mount(value: string, insertActions?: WritingInsertAction[]) {
     editor,
     type(text: string) {
       for (const character of text)
-        act(() => editor.view.dispatch(editor.state.tr.insertText(character)));
+        act(() => {
+          const { view, state } = editor;
+          const { from, to } = state.selection;
+          const insert = () => state.tr.insertText(character);
+
+          if (!view.someProp('handleTextInput', (run) => run(view, from, to, character, insert)))
+            view.dispatch(insert());
+        });
     },
     press: (key: string) => fireEvent.keyDown(input, { key })
   };
@@ -99,6 +106,22 @@ test('filters the slash menu and replaces the slash with the chosen block', asyn
   expect(screen.queryByRole('listbox')).toBeNull();
   type('Read');
   expect(saved.value.trim()).toBe('- [ ] Read');
+});
+
+test.each([
+  ['an open task', '- [ ] ', '- [ ] Read'],
+  ['a finished task', '- [x] ', '- [x] Read'],
+  ['a task below a plain item', '- Plan\n[ ] ', '- Plan\n\n- [ ] Read']
+])('turns a typed list marker and box into %s', (_, typed, markdown) => {
+  const { type, press, saved } = mount('');
+
+  typed.split('\n').forEach((line, index) => {
+    if (index > 0) press('Enter');
+
+    type(line);
+  });
+  type('Read');
+  expect(saved.value.trim()).toBe(markdown);
 });
 
 test('leaves the text alone when the slash menu is dismissed', async () => {

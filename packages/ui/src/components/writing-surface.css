@@ -18,9 +18,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  width: min(100%, var(--desk-content-width, 46rem));
+  width: min(100%, calc(var(--desk-content-width, 46rem) + 4rem));
   margin-inline: auto;
-  padding: clamp(1.5rem, 5cqi, 2.5rem) clamp(1rem, 3cqi, 1.5rem) 0;
+  padding: clamp(1.5rem, 5cqi, 2.5rem)
+    clamp(1rem, calc(10cqi - 1.5rem), var(--desk-page-gutter, 3.5rem)) 0;
 }
 
 .writing-surface-heading {
@@ -192,15 +193,19 @@
 
 .writing-surface .rich-note-content {
   font-size: 1.0625rem;
-  line-height: 1.75rem;
+  line-height: 1.625rem;
 }
 
 .writing-surface .rich-note-content p {
-  margin-block: 0 0.5rem;
+  margin-block: 0 0.25rem;
 }
 
-.writing-surface .rich-note-content :is(ul, ol, blockquote) {
-  margin-block: 0 0.5rem;
+.writing-surface .rich-note-content :is(ul, ol) {
+  margin-block: 0 0.25rem;
+}
+
+.writing-surface .rich-note-content :is(ul, ol):not([data-type='taskList']) {
+  padding-inline-start: 2rem;
 }
 
 .writing-surface .rich-note-content li {
@@ -251,12 +256,10 @@
 }
 
 .writing-surface .rich-note-content blockquote {
-  margin-block: 0.75rem;
-  border: 0;
-  border-radius: var(--radius);
-  padding: 0.875rem 1rem;
-  color: var(--contrast-muted-foreground);
-  background: var(--card);
+  margin-block: 0.5rem;
+  border-inline-start: 3px solid color-mix(in srgb, var(--foreground) 40%, transparent);
+  padding-inline-start: 1rem;
+  color: var(--foreground);
 }
 
 .writing-surface .rich-note-content blockquote > p:last-child {
@@ -282,13 +285,16 @@
 .writing-surface-status {
   position: sticky;
   bottom: 0;
-  align-self: end;
-  max-width: 100%;
-  padding-block-end: 1rem;
+  padding-block: 0.5rem 1rem;
+  text-align: end;
   color: var(--contrast-muted-foreground);
   background: var(--background);
   font-size: 0.75rem;
   line-height: 1rem;
+}
+
+.writing-surface-status:empty {
+  padding: 0;
 }
 
 @container (max-width: 600px) {

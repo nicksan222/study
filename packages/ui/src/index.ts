@@ -102,6 +102,7 @@ export { Practice } from './components/practice.tsx';
 export type {
   RichNoteLabels,
   RichNoteSelection,
+  RichNoteSnapshot,
   RichNoteEditorHandle
 } from './components/rich-note.tsx';
 export {

@@ -1,7 +1,8 @@
-import { Node } from '@tiptap/core';
+import { InputRule, Node } from '@tiptap/core';
 import type { JSONContent, MarkdownToken } from '@tiptap/core';
 import { TaskItem } from '@tiptap/extension-list/task-item';
 import { TaskList } from '@tiptap/extension-list/task-list';
+import { TextSelection } from '@tiptap/pm/state';
 
 /** Marked reads an item with no text after its box as ordinary text. */
 const emptyTask = /^\[([ xX])\]\s*$/;
@@ -13,6 +14,43 @@ function taskState(item: MarkdownToken) {
 
   return empty ? empty[1] !== ' ' : undefined;
 }
+
+/**
+ * Turns `- [ ] ` into a task as it is typed. The dash has already made a list item by the time the
+ * box is complete, and the extension's own rule only wraps text outside a list.
+ */
+const typedTask = new InputRule({
+  find: /^\[([ xX]?)\]\s$/,
+  handler: ({ state, range, match }) => {
+    const { tr, schema } = state;
+    const $box = state.doc.resolve(range.from);
+    const depth = $box.depth - 1;
+    const list = depth > 1 ? $box.node(depth - 1) : undefined;
+    const { taskList, taskItem } = schema.nodes;
+
+    if (list?.type.name !== 'bulletList' || $box.index(depth) !== 0 || !taskList || !taskItem)
+      return null;
+
+    const item = tr.delete(range.from, range.to).doc.resolve(range.from).node(depth);
+    const items = tr.doc.resolve(range.from).node(depth - 1);
+    const index = $box.index(depth - 1);
+    const before = items.content.cut(0, $box.before(depth) - $box.start(depth - 1));
+    const after = items.content.cut(before.size + item.nodeSize);
+    const task = taskItem.create({ checked: /x/i.test(match[1] ?? '') }, item.content);
+    const pieces = [
+      ...(index > 0 ? [list.copy(before)] : []),
+      taskList.create(null, task),
+      ...(after.size > 0 ? [list.copy(after)] : [])
+    ];
+    const start = $box.before(depth - 1);
+
+    tr.replaceWith(start, start + items.nodeSize, pieces);
+    // The task list, its item and its paragraph each open one position before the text.
+    tr.setSelection(TextSelection.create(tr.doc, start + (index > 0 ? before.size + 2 : 0) + 3));
+
+    return undefined;
+  }
+});
 
 /** The box is state on the item, so its token is not part of the item's text. */
 function taskTokens(item: MarkdownToken): MarkdownToken[] {
@@ -49,6 +87,7 @@ const noteTaskList = Node.create({
   priority: 110,
   markdownTokenName: 'list',
   markdownTokenizer: undefined,
+  addInputRules: () => [typedTask],
   parseMarkdown: (token, helpers) => {
     const runs = token.ordered ? [] : taskRuns(token.items ?? []);
 

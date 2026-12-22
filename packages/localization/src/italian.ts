@@ -1208,7 +1208,9 @@ export const italian = Object.freeze({
   NoteSourcesEmpty: 'Ancora nessun materiale in questa materia',
   NoteSourcesEmptyHint:
     'Aggiungi un PDF, delle slide o una registrazione per leggerli accanto alla nota.',
-  NoteSourcesNoSubject: 'Scegli una materia per vedere qui i suoi materiali.',
+  NoteSourcesEmptyAll: 'Ancora nessun materiale',
+  NoteSourcesEmptyAllHint:
+    'I file appartengono a una materia. Scegline una per aggiungerli, poi leggili qui.',
   NoteSourcesBack: 'Tutti i materiali',
   NoteSourcesQuote: 'Cita nella nota',
   NoteSourcesQuoteHint: 'Seleziona un passaggio per citarlo nella nota.',

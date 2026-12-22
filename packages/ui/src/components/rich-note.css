@@ -45,7 +45,7 @@
 .rich-note-content ::selection {
   background: color-mix(in srgb, var(--primary) 28%, transparent);
 }
-.rich-note-content .tiptap:has(> p:only-child > br:only-child)::before {
+.rich-note-content .tiptap:has(> p:only-child > br.ProseMirror-trailingBreak:only-child)::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;
