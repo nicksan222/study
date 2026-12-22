@@ -1,4 +1,3 @@
-import { base } from '@/lib/base';
 import { devices, published, screenshots } from '@/lib/screenshots';
 import type { Shot } from '@/lib/screenshots';
 
@@ -24,23 +23,18 @@ export function Screenshot({ shot, alt }: ScreenshotProps) {
           <img
             {...image}
             alt={alt}
-            src={base + published(shot, 'light')}
+            src={published(shot, 'light')}
             className="block h-auto w-full dark:hidden"
           />
           <img
             {...image}
             alt={alt}
-            src={base + published(shot, 'dark')}
+            src={published(shot, 'dark')}
             className="hidden h-auto w-full dark:block"
           />
         </>
       ) : (
-        <img
-          {...image}
-          alt={alt}
-          src={base + published(shot, 'dark')}
-          className="block h-auto w-full"
-        />
+        <img {...image} alt={alt} src={published(shot, 'dark')} className="block h-auto w-full" />
       )}
     </figure>
   );

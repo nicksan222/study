@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the website with the guide under /docs/ and /it/docs/ and the web app under /app/ for
 # Vercel, whose GitHub app deploys every pull request as a preview and links it in a comment.
-# vercel.json runs `install`, then `build`, and turns off deployments of main: the Landing
-# workflow publishes the site once CI passes on main.
+# vercel.json runs `install`, then `build`, and turns off deployments of main: the
+# Vercel job in ci.yml publishes the site once CI passes on main.
 #
 # Vercel picks the Bun release that wrote bun.lock, so install stops if it differs from the one
 # the root package.json pins.
@@ -22,11 +22,11 @@ case "${1:-}" in
     bun install --frozen-lockfile
     ;;
   build)
-    bun run landing-build --base /
-    STUDY_DOCS_BASE=/ bun run --cwd apps/docs build
+    bun run landing-build
+    bun run --cwd apps/docs build
     cp -R apps/docs/out/docs apps/docs/out/_next apps/landing/dist/
     cp -R apps/docs/out/it/docs apps/landing/dist/it/
-    bun run --cwd apps/web build --base /app/
+    bun run --cwd apps/web build
     cp -R apps/web/dist apps/landing/dist/app
     ;;
   *)

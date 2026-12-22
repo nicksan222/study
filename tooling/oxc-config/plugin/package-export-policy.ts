@@ -22,7 +22,7 @@ const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
   ],
   // Apps build the client with `./vite` and declare their server with `./backend`.
   client: ['vite', 'backend'],
-  tooling: ['development/rpc-proxy', 'testing/unit']
+  tooling: ['development/rpc-proxy', 'testing/capture-fonts', 'testing/unit']
 };
 
 function explicitSourceTarget(prefix: string, value: unknown): boolean {
@@ -89,7 +89,7 @@ function exportEntryIssues(
 }
 
 function facetPrefix(path: string, key: string, fallback: string): string {
-  if (path === 'tooling' && key === './testing/unit') return './testing/';
+  if (path === 'tooling' && key.startsWith('./testing/')) return './testing/';
 
   if (path === 'packages/client' && key === './vite') return './';
 

@@ -5,7 +5,7 @@ import { defineConfig } from 'playwright/test';
 const port = 4174;
 
 // The path the app is deployed under, set as `base` in vite.config.ts.
-const origin = `http://localhost:${port}/study/app/`;
+const origin = `http://localhost:${port}/app/`;
 
 // The journeys in packages/client drive a separate server process. Here the server runs in the page's own worker.
 export default defineConfig({

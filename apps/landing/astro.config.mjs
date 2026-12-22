@@ -1,8 +1,7 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  site: 'https://nicksan222.github.io',
-  base: '/study',
+  site: 'https://www.usestudy.app',
   trailingSlash: 'always',
   devToolbar: { enabled: false },
   i18n: {

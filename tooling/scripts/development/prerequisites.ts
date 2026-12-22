@@ -12,6 +12,8 @@
 /* oxlint-disable study/environment -- this runs before `bun install`, so @study/env may not be available yet. */
 import { $ } from 'bun';
 
+import { missingCaptureFonts } from '#tooling/testing/capture-fonts';
+
 import { aptPackages } from '../ci/setup-runner.ts';
 
 const root = Bun.fileURLToPath(new URL('../../../', import.meta.url));
@@ -178,6 +180,11 @@ async function pullBaselines() {
   await $`git lfs pull`.cwd(root);
 }
 
+/** The devcontainer's font packages, which `capture-fonts.conf` draws from. */
+const fontPackages = (await Bun.file(`${root}tooling/scripts/setup/apt-packages.txt`).text())
+  .split('\n')
+  .filter((name) => name.startsWith('fonts-'));
+
 export function checks(miseToml: string): Check[] {
   const denyVersion = pinnedVersion(miseToml, 'cargo-deny');
 
@@ -206,6 +213,20 @@ export function checks(miseToml: string): Check[] {
       fix: 'install git-lfs, then `git lfs install --local && git lfs pull`',
       install: pullBaselines
     },
+    ...(process.platform === 'linux'
+      ? [
+          {
+            name: 'screenshot fonts',
+            problem: async () => {
+              const missing = await missingCaptureFonts();
+
+              return missing.length === 0 ? undefined : `${missing.join(', ')} not installed`;
+            },
+            fix: `bun run check:setup, or sudo apt-get install ${fontPackages.join(' ')}`,
+            apt: fontPackages
+          }
+        ]
+      : []),
     {
       name: 'Rust toolchain',
       problem: async () =>

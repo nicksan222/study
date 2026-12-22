@@ -3,10 +3,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 import { vercelInsights } from './vercel.ts';
 
-// GitHub Pages serves the app beside the website, at https://nicksan222.github.io/study/app/.
+// Vercel serves the app beside the website, at https://www.usestudy.app/app/.
 export default studyApp(import.meta.url, {
   ...serverWorker(),
-  base: '/study/app/',
+  base: '/app/',
   plugins: [
     vercelInsights(),
     signInCallbackPage(),

@@ -1,4 +1,5 @@
 import {
+  AddIcon,
   HomeIcon,
   SourcesIcon,
   ProjectIcon,
@@ -22,7 +23,8 @@ import {
   Loading,
   Sidebar as SidebarUI,
   Spinner,
-  StudyBrand
+  StudyBrand,
+  useNowMinute
 } from '@study/ui';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode, Ref } from 'react';
@@ -185,6 +187,7 @@ function SidebarSubjectPicker(model: SidebarViewModel) {
     projectPages
   } = model;
   const { t, date } = useI18n();
+  const now = useNowMinute();
   const materials = model.metadata.section === 'uploads';
 
   return (
@@ -194,6 +197,7 @@ function SidebarSubjectPicker(model: SidebarViewModel) {
       getLabel={(item) => item.name}
       getValue={(item) => String(item.id)}
       getIcon={subjectPickerIcon}
+      getDetail={(item) => subjectExamDay(item, now, date)}
       getDescription={(item) => subjectPickerDescription(item, t, date)}
       listLabel={t('SidebarPolishSubjects')}
       onValueChange={(item) => selectSubject(item.id)}
@@ -235,7 +239,8 @@ function SidebarPickerActions(model: SidebarViewModel) {
     setPickerOpen,
     openNewSubject,
     clearSearch,
-    setSettingsProject
+    setSettingsProject,
+    replay
   } = model;
   const { t } = useI18n();
   const leave = () => {
@@ -255,79 +260,61 @@ function SidebarPickerActions(model: SidebarViewModel) {
           {t('UploadedMaterialsAll')}
         </Button>
       )}
-      <Button
-        variant="ghost-muted"
-        layout="navigation"
-        onClick={() => {
-          setPickerOpen(false);
-          openNewSubject();
-        }}
-      >
-        <CreateProjectIcon aria-hidden="true" />
-        {t('NewProject')}
-      </Button>
-      <Button
-        variant="ghost-muted"
-        layout="navigation"
-        render={<Link to="/projects" search={{}} onClick={leave} />}
-      >
-        <ProjectIcon aria-hidden="true" />
-        {t('Projects')}
-      </Button>
-      {subject && (
+      <SidebarUI.PickerToolbar>
         <Button
           variant="ghost-muted"
           layout="navigation"
           onClick={() => {
             setPickerOpen(false);
-            setSettingsProject(subject.id);
+            openNewSubject();
           }}
         >
-          <GeneralSettingsIcon aria-hidden="true" />
-          {t('SubjectSettings')}
+          <AddIcon aria-hidden="true" />
+          {t('NewProject')}
         </Button>
-      )}
-      <SidebarPickerShortcuts {...model} />
+        <IconButton
+          size="icon-sm"
+          variant="ghost-muted"
+          label={t('Projects')}
+          render={<Link to="/projects" search={{}} onClick={leave} />}
+        >
+          <ProjectIcon aria-hidden="true" />
+        </IconButton>
+        {subject && (
+          <IconButton
+            size="icon-sm"
+            variant="ghost-muted"
+            label={t('SubjectSettings')}
+            onClick={() => {
+              setPickerOpen(false);
+              setSettingsProject(subject.id);
+            }}
+          >
+            <GeneralSettingsIcon aria-hidden="true" />
+          </IconButton>
+        )}
+        <IconButton
+          size="icon-sm"
+          variant="ghost-muted"
+          label={t('Home')}
+          render={<Link to="/notes" search={projectSearch(requestedProject)} onClick={leave} />}
+        >
+          <HomeIcon aria-hidden="true" />
+        </IconButton>
+        <IconButton
+          size="icon-sm"
+          variant="ghost-muted"
+          label={t('Help')}
+          disabled={!replay}
+          onClick={() => {
+            leave();
+            replay?.();
+          }}
+        >
+          <HelpIcon aria-hidden="true" />
+        </IconButton>
+      </SidebarUI.PickerToolbar>
     </>
-  );
-}
-
-/** Closes the picker before navigating home or replaying onboarding. */
-function SidebarPickerShortcuts({
-  requestedProject,
-  setPickerOpen,
-  clearSearch,
-  replay
-}: SidebarViewModel) {
-  const { t } = useI18n();
-  const leave = () => {
-    setPickerOpen(false);
-    clearSearch();
-  };
-
-  return (
-    <SidebarUI.PickerShortcuts>
-      <Button
-        variant="ghost-muted"
-        layout="navigation"
-        render={<Link to="/notes" search={projectSearch(requestedProject)} onClick={leave} />}
-      >
-        <HomeIcon aria-hidden="true" />
-        {t('Home')}
-      </Button>
-      <Button
-        variant="ghost-muted"
-        layout="navigation"
-        disabled={!replay}
-        onClick={() => {
-          leave();
-          replay?.();
-        }}
-      >
-        <HelpIcon aria-hidden="true" />
-        {t('Help')}
-      </Button>
-    </SidebarUI.PickerShortcuts>
   );
 }
 
@@ -537,6 +524,32 @@ function subjectPickerIcon(item: SidebarModel['subjects'][number]) {
   return <SubjectIdentity name={item.name} icon={item.icon} />;
 }
 
+/** Days until an exam's date needs its year to be unambiguous. */
+const YEARLESS_EXAM_DAYS = 330;
+
+function examDate(examOn: string) {
+  return new Date(`${examOn}T12:00:00Z`);
+}
+
+/** Shows an upcoming exam's day and month, with the year only for past or distant exams. */
+function subjectExamDay(
+  item: SidebarModel['subjects'][number],
+  now: number,
+  date: ReturnType<typeof useI18n>['date']
+) {
+  if (!item.examOn) return undefined;
+
+  const exam = examDate(item.examOn);
+  const days = (exam.getTime() / 1000 - now) / 86_400;
+
+  return date(exam.getTime() / 1000, {
+    day: 'numeric',
+    month: 'short',
+    year: days > -1 && days < YEARLESS_EXAM_DAYS ? undefined : 'numeric',
+    timeZone: 'UTC'
+  });
+}
+
 function subjectPickerDescription(
   item: SidebarModel['subjects'][number],
   t: ReturnType<typeof useI18n>['t'],
@@ -545,7 +558,7 @@ function subjectPickerDescription(
   if (!item.examOn) return undefined;
 
   return t('SidebarPolishExam', {
-    date: date(new Date(`${item.examOn}T12:00:00Z`).getTime() / 1000, {
+    date: date(examDate(item.examOn).getTime() / 1000, {
       dateStyle: 'medium',
       timeZone: 'UTC'
     })

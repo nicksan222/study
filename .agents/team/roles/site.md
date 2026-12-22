@@ -10,7 +10,7 @@ Before the matching work, you MUST read:
   `packages/ui` before changing the website's layout or styling.
 
 You keep the public website in `apps/landing/` (Astro) and its guide in `apps/docs/`
-(Fumadocs, exported as static pages), both published to GitHub Pages by
+(Fumadocs, exported as static pages), both published to Vercel by
 the deployment jobs in `.github/workflows/ci.yml`, true to the app as it is now. Stay idle until the lead
 assigns a scope: a merged change, a release, a diff or a request to audit the whole site.
 You write only files under `apps/landing/` and `apps/docs/`; app code, README and copy changes
@@ -47,7 +47,7 @@ Then update what they affect:
   code or `README.md`; when you cannot verify one, leave it out and tell the
   lead. Describe what the app does today, not plans.
 - Remove or rewrite what a change made false rather than adding next to it.
-- Links work under the `/study` base path; use the helpers the site already has.
+- Build links with the helpers the site already has, so they keep the language prefix.
 
 ## Captures
 

@@ -14,6 +14,7 @@ import {
   ComboboxSearchInput,
   ComboboxList,
   ComboboxItem,
+  ComboboxCollection,
   ComboboxEmpty
 } from './combobox.tsx';
 import type { InputProps } from './input.tsx';
@@ -280,8 +281,9 @@ function SwitcherActions({ className, ...props }: ComponentProps<'div'>) {
   return <div {...props} className={cn('study-subject-actions', className)} />;
 }
 
-function PickerShortcuts({ className, ...props }: ComponentProps<'div'>) {
-  return <div {...props} className={cn('study-sidebar-picker-shortcuts', className)} />;
+/** Puts the picker's main action and its icon-only shortcuts on one row. */
+function PickerToolbar({ className, ...props }: ComponentProps<'div'>) {
+  return <div {...props} className={cn('study-sidebar-picker-toolbar', className)} />;
 }
 
 function Main({ className, ...props }: ComponentProps<'main'>) {
@@ -675,9 +677,13 @@ type PickerProps<T> = {
   value: T | null;
   getLabel: (item: T) => string;
   getValue: (item: T) => string;
+  /** Short text shown at the end of a row, hidden from assistive technology. */
+  getDetail?: (item: T) => string | undefined;
+  /** Full accessible description that spells out the detail. */
   getDescription?: (item: T) => string | undefined;
   getIcon?: (item: T) => ReactNode;
-  listLabel?: ReactNode;
+  /** Accessible name of the list of options. */
+  listLabel?: string;
   onValueChange: (item: T) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -733,44 +739,82 @@ function PickerSelection<T>({
 
 function PickerOption<T>({
   item,
+  index,
   label,
+  detail,
   description,
   icon
 }: {
   item: T;
+  index: number;
   label: string;
+  detail?: string;
   description?: string;
   icon?: ReactNode;
 }) {
   return (
-    <ComboboxItem value={item} aria-description={description} className="study-sidebar-picker-item">
+    <ComboboxItem
+      value={item}
+      aria-description={description}
+      className="study-sidebar-picker-item"
+      style={{ '--picker-row': Math.min(index, LAST_STAGGERED_ROW) } as CSSProperties}
+    >
       <span className="study-sidebar-picker-option">
         {icon ?? <Identity label={label} />}
-        <span className="study-sidebar-picker-copy">
-          <span className="study-sidebar-picker-name">{label}</span>
-          {description && (
-            <span className="study-sidebar-picker-description" aria-hidden="true">
-              {description}
-            </span>
-          )}
-        </span>
+        <span className="study-sidebar-picker-name">{label}</span>
+        {detail && (
+          <span className="study-sidebar-picker-detail" aria-hidden="true">
+            {detail}
+          </span>
+        )}
       </span>
     </ComboboxItem>
   );
 }
 
-/** Labels a nonempty picker group and announces its item count. */
+/** Rows past the visible part of the list arrive together, so a long list does not lag. */
+const LAST_STAGGERED_ROW = 8;
 
-function PickerHeading({ count, label }: { count: number; label?: ReactNode }) {
-  if (!count || !label) return null;
+/**
+ * One highlight that slides between rows. The combobox marks the highlighted row in the DOM
+ * and filtering moves rows without changing it, so this follows the list itself.
+ */
+function PickerHighlight() {
+  const ref = useRef<HTMLSpanElement>(null);
 
-  return (
-    <div className="study-sidebar-picker-heading">
-      <span>{label}</span>
-      <span aria-hidden="true">{count}</span>
-    </div>
-  );
+  useLayoutEffect(() => {
+    const highlight = ref.current;
+    const list = highlight?.parentElement;
+
+    if (!highlight || !list) return;
+
+    const follow = () => {
+      const row = list.querySelector<HTMLElement>('[data-highlighted]');
+
+      if (row) {
+        highlight.style.height = `${row.offsetHeight}px`;
+        highlight.style.translate = `0 ${row.offsetTop}px`;
+      }
+
+      highlight.toggleAttribute('data-visible', row !== null);
+    };
+    const observer = new MutationObserver(follow);
+
+    follow();
+    observer.observe(list, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-highlighted']
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
+  return <span ref={ref} className="study-sidebar-picker-highlight" aria-hidden="true" />;
 }
+
+/** Lays the menu over its trigger, so opening reads as the trigger growing. */
+const coverTrigger = ({ anchor }: { anchor: { height: number } }) => -anchor.height;
 
 /** Provides searchable identity selection with controlled opening and optional management actions. */
 
@@ -780,6 +824,7 @@ function Picker<T>(props: PickerProps<T>) {
     value,
     getLabel,
     getValue,
+    getDetail,
     getDescription,
     getIcon,
     listLabel,
@@ -810,22 +855,26 @@ function Picker<T>(props: PickerProps<T>) {
       <ComboboxPopup
         className="study-subject-menu"
         side={collapsed ? 'right' : 'bottom'}
-        sideOffset={8}
+        sideOffset={collapsed ? 8 : coverTrigger}
       >
         <ComboboxSearchInput aria-label={searchLabel} placeholder={searchLabel} />
         {status}
-        <PickerHeading count={items.length} label={listLabel} />
         <ComboboxEmpty>{empty}</ComboboxEmpty>
-        <ComboboxList className="study-sidebar-picker-list">
-          {(item: T) => (
-            <PickerOption
-              key={getValue(item)}
-              item={item}
-              label={getLabel(item)}
-              description={getDescription?.(item)}
-              icon={getIcon?.(item)}
-            />
-          )}
+        <ComboboxList className="study-sidebar-picker-list" aria-label={listLabel}>
+          <PickerHighlight />
+          <ComboboxCollection>
+            {(item: T, index: number) => (
+              <PickerOption
+                key={getValue(item)}
+                item={item}
+                index={index}
+                label={getLabel(item)}
+                detail={getDetail?.(item)}
+                description={getDescription?.(item)}
+                icon={getIcon?.(item)}
+              />
+            )}
+          </ComboboxCollection>
         </ComboboxList>
         {children && <SwitcherActions>{children}</SwitcherActions>}
       </ComboboxPopup>
@@ -856,7 +905,7 @@ export const Sidebar = {
   Toggle,
   Identity,
   Picker,
-  PickerShortcuts,
+  PickerToolbar,
   Search: SearchField,
   FormFields,
   Main,

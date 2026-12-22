@@ -176,15 +176,7 @@ test('the required merge gate runs the tested lane summary over exactly these la
 });
 
 /** The deployment stages, in the order they run after the gate. */
-const stages = [
-  'release_version',
-  'vercel',
-  'pages_build',
-  'pages',
-  'bundle',
-  'macos_webview',
-  'publish'
-];
+const stages = ['release_version', 'vercel', 'bundle', 'macos_webview', 'publish'];
 
 const deploys = stages.map((name) => workflow.jobs[name]!);
 
@@ -251,20 +243,16 @@ test('release publication waits for every platform and the packaged macOS WebVie
   expect(publish!.steps!.at(-1)!.run).toContain('publish.ts');
 });
 
-test('Vercel and GitHub Pages deploy the commit that passed, and only from the pipeline', async ({
-  expect
-}) => {
+test('Vercel deploys the commit that passed, and only from the pipeline', async ({ expect }) => {
   const vercel = (await Bun.file(new URL('vercel.json', root)).json()) as {
     git?: { deploymentEnabled?: Record<string, boolean> };
   };
-  const { vercel: production, pages } = workflow.jobs;
+  const { vercel: production } = workflow.jobs;
 
   expect(production!.environment!.name).toBe('production');
   expect(production!.steps!.some((step) => step.run?.includes('deploy --prebuilt --prod'))).toBe(
     true
   );
-  expect(pages!.environment!.name).toBe('github-pages');
-  expect(pages!.permissions).toEqual({ pages: 'write', 'id-token': 'write' });
 
   // Every deployment builds the checked-out commit of this run, never another ref.
   for (const job of deploys)
@@ -279,7 +267,7 @@ test('only the jobs that need it can write to the repository', ({ expect }) => {
     .filter(([, job]) => Object.values(job.permissions ?? {}).includes('write'))
     .map(([name]) => name);
 
-  expect(writers).toEqual(['release_version', 'pages', 'publish']);
+  expect(writers).toEqual(['release_version', 'publish']);
 });
 
 test('releasing an older commit still increments from the latest repository tag', async ({

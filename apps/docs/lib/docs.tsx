@@ -12,7 +12,6 @@ import { LegalOperator } from '@/components/legal-operator';
 import { getMDXComponents } from '@/components/mdx';
 import { Provider } from '@/components/provider';
 
-import { base, measured } from './base.ts';
 import { interfaceCopy } from './i18n.ts';
 import type { Language } from './i18n.ts';
 import { repo } from './legal.ts';
@@ -30,28 +29,24 @@ export function DocsRoot({ language, children }: { language: Language; children:
   return (
     <html lang={language} suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <Provider base={base} i18n={interfaceCopy.provider(language)}>
+        <Provider i18n={interfaceCopy.provider(language)}>
           <DocsLayout
             tree={source.getPageTree(language)}
             nav={{ title: copy.home, url: language === 'it' ? '/it/' : '/' }}
             githubUrl={repo}
-            links={
-              measured
-                ? [
-                    {
-                      text: consentCopy[language].privacySettings,
-                      url: privacySettingsHref,
-                      active: 'none',
-                      on: 'menu'
-                    }
-                  ]
-                : []
-            }
+            links={[
+              {
+                text: consentCopy[language].privacySettings,
+                url: privacySettingsHref,
+                active: 'none',
+                on: 'menu'
+              }
+            ]}
           >
             {children}
           </DocsLayout>
         </Provider>
-        {measured && <Consent language={language} />}
+        <Consent language={language} />
       </body>
     </html>
   );
@@ -104,6 +99,6 @@ export function docsMetadata(language: Language, slug: Slug): Metadata {
   return {
     title: slug?.length ? `${entry.data.title} – ${copy.title}` : copy.title,
     description: entry.data.description,
-    icons: { icon: `${base}/favicon.svg` }
+    icons: { icon: '/favicon.svg' }
   };
 }
