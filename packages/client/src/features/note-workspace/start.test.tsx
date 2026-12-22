@@ -231,6 +231,25 @@ test('idle autosave creates once and hands later typing to the saved notebook', 
   });
 });
 
+test('writing without a pause still saves the draft', async ({ expect }) => {
+  api.create.mockReturnValue(new Promise(() => {}));
+  mount({ rpcHandlersTransport, render });
+  const input = await screen.findByRole('textbox', { name: 'NoteCompose' });
+
+  vi.useFakeTimers();
+
+  try {
+    for (let typed = 1; typed <= 10; typed += 1) {
+      fireEvent.change(input, { target: { value: 'a'.repeat(typed) } });
+      await act(() => vi.advanceTimersByTimeAsync(300));
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+
+  expect(api.create).toHaveBeenCalledOnce();
+});
+
 test('the saved note takes over the materials opened beside its draft', async ({ expect }) => {
   api.create.mockResolvedValue(
     noteSchema.parse({

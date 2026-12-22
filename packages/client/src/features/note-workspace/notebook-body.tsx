@@ -2,7 +2,7 @@ import type { NoteId } from '@study/server/api';
 import { Loading, WritingSurface } from '@study/ui';
 import type { RichNoteEditorHandle } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -14,7 +14,10 @@ import { SaveRecoveryNotice } from './save-recovery';
 import { useSourceInsertAction } from './source-insert-action';
 import { NoteReadError } from './status';
 
-type WritingControls = { editor: Ref<RichNoteEditorHandle>; onOpenSources: () => void };
+type WritingControls = {
+  editor: RefObject<RichNoteEditorHandle | null>;
+  onOpenSources: () => void;
+};
 
 export function NotebookBody({
   id,
@@ -23,7 +26,18 @@ export function NotebookBody({
 }: { id: NoteId; title: string } & WritingControls) {
   const { t } = useI18n();
   const body = useQuery(orpc.notes.body.queryOptions({ input: { noteId: id } }));
-  const heading = <NoteTitleEdit id={id} title={title} />;
+  const heading = (
+    <NoteTitleEdit
+      key={String(id)}
+      id={id}
+      title={title}
+      onEnter={() => {
+        const writing = controls.editor.current;
+
+        writing?.restoreSelection(writing.selection(), { focus: true, reveal: true });
+      }}
+    />
+  );
 
   if (body.data)
     return <NotebookWriting id={id} saved={body.data} heading={heading} {...controls} />;

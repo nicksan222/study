@@ -37,7 +37,7 @@ test('Writes and autosaves a single notebook page', async ({
   await setDevice('phone');
   await title.fill('River field observations and end-of-season measurements');
   await title.press('Enter');
-  await expect(title).not.toBeFocused();
+  await expect(editor).toBeFocused();
   await expect(title).toHaveValue('River field observations and end-of-season measurements');
   await expect.poll(async () => (await title.boundingBox())?.height ?? 0).toBeGreaterThan(60);
   await editor.fill('River field notes revised');

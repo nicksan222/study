@@ -66,6 +66,7 @@ test('quotes the selected passage and keeps the material open', async ({ expect 
     text: 'Historical extraction',
     source: importedSource.name
   });
+  expect(screen.getByText(copy.NoteSourcesQuoted)).toBeVisible();
 
   cleanup();
   mount(withMaterial());

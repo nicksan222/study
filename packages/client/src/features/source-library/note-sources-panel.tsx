@@ -9,8 +9,7 @@ import {
   NoteSources,
   RetryButton,
   SourceReader,
-  StateMessage,
-  toastManager
+  StateMessage
 } from '@study/ui';
 import type { RichNoteQuote } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -239,6 +238,8 @@ function QuoteAction({
 }) {
   const { t } = useI18n();
   const [passage, setPassage] = useState<Passage>();
+  const [quoted, setQuoted] = useState<string>();
+  const added = !!quoted && (!passage || passage.text === quoted);
 
   useEffect(() => {
     const update = () => setPassage(selectedPassage(reader.current));
@@ -250,8 +251,11 @@ function QuoteAction({
 
   return (
     <NoteSources.Quote>
-      <NoteSources.Hint data-selected={passage ? '' : undefined}>
-        {passage ? passage.text : t('NoteSourcesQuoteHint')}
+      <NoteSources.Hint
+        aria-live={added ? 'polite' : 'off'}
+        data-selected={passage && !added ? '' : undefined}
+      >
+        {added ? t('NoteSourcesQuoted') : (passage?.text ?? t('NoteSourcesQuoteHint'))}
       </NoteSources.Hint>
       <Button
         size="sm"
@@ -264,7 +268,7 @@ function QuoteAction({
           const page = passage.page && t('SourceAnchorPage', { page: passage.page });
 
           onQuote({ text: passage.text, source: page ? `${name}, ${page}` : name });
-          toastManager.add({ type: 'success', title: t('NoteSourcesQuoted') });
+          setQuoted(passage.text);
         }}
       >
         {t('NoteSourcesQuote')}

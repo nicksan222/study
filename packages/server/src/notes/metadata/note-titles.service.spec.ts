@@ -286,6 +286,9 @@ describe('note authoring', () => {
       })
     ]);
     expect(noteExcerpt('   ')).toBeNull();
+    expect(noteExcerpt('&nbsp;\n\n<u>Atoms</u> cost \\$5 \\*each\\*<br>&#97;nd **x &lt; y**')).toBe(
+      'Atoms cost $5 *each* and x < y'
+    );
     const validate = async () => database.read((tx) => validator.validateBackup(tx));
 
     expect(await validate()).toBe(true);

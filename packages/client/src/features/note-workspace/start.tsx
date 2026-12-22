@@ -216,6 +216,17 @@ function useNoteStart() {
     return () => window.clearTimeout(timer);
   }, [draft.data, draftKey, blocked, submission.blocked]);
 
+  const written = !!draft.data.trim();
+
+  // Someone who writes without pausing still gets a saved note.
+  useEffect(() => {
+    if (!written || blocked || submission.blocked) return;
+
+    const timer = window.setTimeout(onIdle, 2000);
+
+    return () => window.clearTimeout(timer);
+  }, [written, draftKey, blocked, submission.blocked]);
+
   return {
     search,
     project,

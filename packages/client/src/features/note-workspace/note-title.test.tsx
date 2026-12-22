@@ -46,7 +46,11 @@ function mount({
     };
   });
 
-  render(<NoteTitleEdit id={id} title="Biology" />, { wrapper: fixture.wrapper });
+  const onEnter = vi.fn();
+  const element = (title: string) => <NoteTitleEdit id={id} title={title} onEnter={onEnter} />;
+  const view = render(element('Biology'), { wrapper: fixture.wrapper });
+
+  return { onEnter, unmount: view.unmount, show: (title: string) => view.rerender(element(title)) };
 }
 
 test('saves a trimmed title for the exact note and refreshes navigation', async ({ expect }) => {
@@ -76,4 +80,60 @@ test('keeps a failed rename available to retry and rejects an empty title', asyn
   await screen.findByText('NoteRequestError');
   expect(input).toHaveValue('My title');
   expect(input).not.toHaveAttribute('readonly');
+});
+
+test('saves the title while it keeps focus and stays editable', async ({ expect }) => {
+  api.rename.mockImplementation(async (input: object) => input);
+  const { show } = mount({ rpcTestTransport, render });
+  const input = screen.getByRole('textbox', { name: 'NoteName' });
+
+  fireEvent.change(input, { target: { value: 'Cell ' } });
+  await waitFor(() => expect(api.rename).toHaveBeenCalledExactlyOnceWith({ id, title: 'Cell' }));
+  expect(input).not.toHaveAttribute('readonly');
+  show('Cell');
+  expect(input).toHaveValue('Cell ');
+  fireEvent.change(input, { target: { value: 'Cell division' } });
+  await waitFor(() => expect(api.rename).toHaveBeenLastCalledWith({ id, title: 'Cell division' }));
+  expect(input).toHaveValue('Cell division');
+  expect(api.rename).toHaveBeenCalledTimes(2);
+});
+
+test('a title typed while another is saving is saved after it', async ({ expect }) => {
+  let finish!: () => void;
+
+  api.rename.mockImplementationOnce(
+    (input: object) => new Promise((resolve) => (finish = () => resolve(input)))
+  );
+  api.rename.mockImplementation(async (input: object) => input);
+  mount({ rpcTestTransport, render });
+  const input = screen.getByRole('textbox', { name: 'NoteName' });
+
+  fireEvent.change(input, { target: { value: 'Cell' } });
+  fireEvent.blur(input);
+  await waitFor(() => expect(api.rename).toHaveBeenCalledTimes(1));
+  fireEvent.change(input, { target: { value: 'Biology' } });
+  fireEvent.blur(input);
+  expect(api.rename).toHaveBeenCalledTimes(1);
+  finish();
+  await waitFor(() => expect(api.rename).toHaveBeenLastCalledWith({ id, title: 'Biology' }));
+});
+
+test('leaving the note saves the title being typed', async ({ expect }) => {
+  api.rename.mockImplementation(async (input: object) => input);
+  const { unmount } = mount({ rpcTestTransport, render });
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'NoteName' }), {
+    target: { value: 'Cell division' }
+  });
+  unmount();
+  await waitFor(() =>
+    expect(api.rename).toHaveBeenCalledExactlyOnceWith({ id, title: 'Cell division' })
+  );
+});
+
+test('Enter continues in the note', async ({ expect }) => {
+  const { onEnter } = mount({ rpcTestTransport, render });
+
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'NoteName' }), { key: 'Enter' });
+  expect(onEnter).toHaveBeenCalledOnce();
 });
