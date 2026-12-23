@@ -1,18 +1,37 @@
 .writing-surface {
   display: flex;
   flex-direction: column;
-  width: min(100%, var(--desk-content-width, 57rem));
   min-height: var(--notebook-viewport-height, calc(100dvh - var(--workspace-topbar-height)));
+}
+
+.writing-surface-tools {
+  position: sticky;
+  /* Above the text it scrolls over, below the drawer, dock and cards. */
+  z-index: 3;
+  inset-block-start: 0;
+  container: writing-tools / inline-size;
+  min-height: 3rem;
+  border-block-end: 1px solid var(--border);
+  background: var(--background);
+}
+
+.writing-surface-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: min(100%, calc(var(--desk-content-width, 46rem) + 4rem));
   margin-inline: auto;
-  padding: clamp(1.5rem, 5cqi, 2.5rem) clamp(1rem, 3cqi, 1.5rem) 0;
+  padding: clamp(1.5rem, 5cqi, 2.5rem)
+    clamp(1rem, calc(10cqi - 1.5rem), var(--desk-page-gutter, 3.5rem)) 0;
 }
 
 .writing-surface-heading {
   min-width: 0;
-  font-size: clamp(1.875rem, 5.5cqi, 2.75rem);
+  font-size: clamp(1.75rem, 5cqi, 2.375rem);
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.01em;
+  margin-block-end: 0.75rem;
   overflow-wrap: anywhere;
 }
 
@@ -61,15 +80,107 @@
   flex-direction: column;
 }
 
-.writing-surface .rich-note-ribbon[data-minimal] {
-  min-height: 3.5rem;
-  margin-block-end: 1.25rem;
-  border-color: var(--border);
+.writing-toolbar.rich-note-ribbon {
+  align-items: center;
+  min-height: 3rem;
+  margin: 0;
+  border: 0;
+  padding-inline: 0.625rem;
 }
 
-.writing-surface .rich-note-toolbar-end {
+.writing-toolbar > .rich-note-toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.writing-toolbar > .rich-note-toolbar > * {
+  flex-shrink: 0;
+}
+
+/* The microphone sits under the page header's last control. */
+.writing-toolbar > .rich-note-toolbar-end {
+  padding-inline-end: 2px;
+}
+
+.writing-toolbar-secondary {
+  display: contents;
+}
+
+.writing-toolbar-more {
+  display: none;
+}
+
+@container writing-tools (max-width: 47.5rem) {
+  .writing-toolbar-secondary {
+    display: none;
+  }
+
+  .writing-toolbar-more {
+    display: inline-flex;
+  }
+}
+
+@media (pointer: coarse) {
+  .writing-toolbar button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* Touch targets need a wider toolbar before every tool fits. */
+  @container writing-tools (max-width: 64rem) {
+    .writing-toolbar-secondary {
+      display: none;
+    }
+
+    .writing-toolbar-more {
+      display: inline-flex;
+    }
+  }
+}
+
+.writing-slash-menu {
+  width: min(18rem, var(--available-width));
+}
+
+.writing-slash-menu .study-menu-item {
+  width: 100%;
+  text-align: start;
+}
+
+.writing-slash-section {
+  padding: 0.375rem 0.5rem 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+.writing-slash-hint {
   margin-inline-start: auto;
-  padding-inline: 0;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.writing-formula-source {
+  font-family: var(--font-mono);
+}
+
+.writing-formula-preview {
+  display: grid;
+  place-items: center;
+  min-height: 4.5rem;
+  overflow-x: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.writing-surface .rich-note-content .tiptap .rich-note-math {
+  border-radius: 0.25rem;
+  cursor: pointer;
 }
 
 .writing-surface .rich-note-content,
@@ -88,15 +199,19 @@
 
 .writing-surface .rich-note-content {
   font-size: 1.0625rem;
-  line-height: 1.75rem;
+  line-height: 1.625rem;
 }
 
 .writing-surface .rich-note-content p {
-  margin-block: 0 0.5rem;
+  margin-block: 0 0.25rem;
 }
 
-.writing-surface .rich-note-content :is(ul, ol, blockquote) {
-  margin-block: 0 0.5rem;
+.writing-surface .rich-note-content :is(ul, ol) {
+  margin-block: 0 0.25rem;
+}
+
+.writing-surface .rich-note-content :is(ul, ol):not([data-type='taskList']) {
+  padding-inline-start: 1.625rem;
 }
 
 .writing-surface .rich-note-content li {
@@ -120,7 +235,7 @@
   text-underline-offset: 3px;
 }
 
-.writing-surface .rich-note-content .tableWrapper {
+.writing-surface .rich-note-content :is(.tableWrapper, pre) {
   margin-block: 0.625rem;
 }
 
@@ -130,14 +245,20 @@
   table-layout: auto;
 }
 
-.writing-surface .rich-note-content .tiptap > h2:first-child {
+.writing-surface .rich-note-content .tiptap > :is(h1, h2):first-child {
   margin-block-start: 0.5rem;
 }
 
-.writing-surface .rich-note-content h2 {
+.writing-surface .rich-note-content h1 {
   font-size: 1.765em;
   line-height: 1.27;
-  margin-block: 1.75rem 0.5rem;
+  margin-block: 2rem 0.5rem;
+}
+
+.writing-surface .rich-note-content h2 {
+  font-size: 1.5em;
+  line-height: 1.3;
+  margin-block: 1.5rem 0.5rem;
 }
 
 .writing-surface .rich-note-content h3 {
@@ -147,9 +268,10 @@
 }
 
 .writing-surface .rich-note-content blockquote {
-  border-inline-start-width: 2px;
-  padding-block: 0.125rem;
-  color: var(--muted-foreground);
+  margin-block: 0.5rem;
+  border-inline-start: 3px solid color-mix(in srgb, var(--foreground) 40%, transparent);
+  padding-inline-start: 1rem;
+  color: var(--foreground);
 }
 
 .writing-surface .rich-note-content blockquote > p:last-child {
@@ -175,16 +297,24 @@
 .writing-surface-status {
   position: sticky;
   bottom: 0;
-  align-self: end;
-  max-width: 100%;
-  padding-block-end: 1rem;
+  padding-block: 0.5rem 1rem;
+  text-align: end;
   color: var(--contrast-muted-foreground);
   background: var(--background);
   font-size: 0.75rem;
   line-height: 1rem;
 }
 
+.writing-surface-status:empty {
+  padding: 0;
+}
+
 @container (max-width: 600px) {
+  .writing-surface .rich-note-content h1 {
+    font-size: 1.625rem;
+    line-height: 2.125rem;
+  }
+
   .writing-surface .rich-note-content h2 {
     font-size: 1.375rem;
     line-height: 1.875rem;

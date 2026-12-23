@@ -116,4 +116,15 @@ test('updates Latest after resizing while preserving readers and following the e
   await act(async () => resize(content));
   expect(host.scrollTop).toBe(800);
   expect(screen.queryByRole('button', { name: 'Latest' })).not.toBeInTheDocument();
+  dimensions(host, 1400, 150);
+  fireEvent.scroll(host);
+  await act(async () => resize(host));
+  expect(host.scrollTop).toBe(1250);
+  expect(screen.queryByRole('button', { name: 'Latest' })).not.toBeInTheDocument();
+  dimensions(host, 1600, 150);
+  host.scrollTop = 900;
+  fireEvent.scroll(host);
+  await act(async () => resize(content));
+  expect(host.scrollTop).toBe(900);
+  expect(screen.getByRole('button', { name: 'Latest' })).toBeVisible();
 });

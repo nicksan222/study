@@ -438,13 +438,13 @@ function MaterialDetailsSheet({ children }: { children: ReactNode }) {
   );
 }
 
-function useSourceRecord(id: SourceId, enabled: boolean) {
+export function useSourceRecord(id: SourceId, enabled: boolean) {
   return useQuery(orpc.sources.get.queryOptions({ input: enabled ? { id } : skipToken }));
 }
 
 type SourceQuery = ReturnType<typeof useSourceRecord>;
 
-function SourcePanelContent({
+export function SourcePanelContent({
   source,
   extraction
 }: {

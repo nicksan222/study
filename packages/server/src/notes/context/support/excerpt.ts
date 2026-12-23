@@ -4,6 +4,14 @@ const structural = /^(#{1,6}\s|\||-{3,}$|\*{3,}$|_{3,}$|!\[)/;
 
 const marker = /^(?:>\s*)*(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)?/;
 
+const escaped = /\\([!-/:-@[-`{-~])/g;
+
+const tag = /<\/?(?:br|u|s|b|i|em|strong|del|ins|sub|sup|mark|kbd|p|span)(?:\s[^<>]*)?\/?>/gi;
+
+const entity = /&(?:#(\d{1,6})|(nbsp|amp|lt|gt|quot));/g;
+
+const named: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"' };
+
 const inline: readonly (readonly [RegExp, string])[] = [
   [/!\[([^\]]*)\]\([^)]*\)/g, '$1'],
   [/\[([^\]]*)\]\([^)]*\)/g, '$1'],
@@ -27,7 +35,14 @@ export function noteExcerpt(markdown: string): string | null {
     const text = inline
       .reduce(
         (value, [pattern, replacement]) => value.replace(pattern, replacement),
-        line.replace(marker, '')
+        line
+          .replace(marker, '')
+          // An escaped character is text, so it waits as an entity until the marks are gone.
+          .replace(escaped, (_, character: string) => `&#${character.charCodeAt(0)};`)
+          .replace(tag, (match) => (/^<br/i.test(match) ? ' ' : ''))
+      )
+      .replace(entity, (_, code: string | undefined, name: string) =>
+        code ? String.fromCodePoint(Number(code)) : (named[name] ?? '')
       )
       .replace(/\s+/g, ' ')
       .trim();

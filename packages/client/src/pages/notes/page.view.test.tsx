@@ -16,7 +16,7 @@ test.for(['english', 'italian'] as const)(
 
     expect(input).toBeVisible();
     expect(input).toHaveAttribute('contenteditable', 'true');
-    expect(input).toHaveAttribute('data-placeholder', copy.NotePagePlaceholder);
+    expect(input).toHaveAttribute('data-placeholder', copy.NoteWritingPlaceholder);
     expect(surface.getByRole('heading', { name: copy.NewNote, level: 1 })).toBeVisible();
     expect(main.queryByRole('button', { name: copy.NoteActions })).not.toBeInTheDocument();
     expect(main.queryByRole('button', { name: copy.NoteSaveNote })).not.toBeInTheDocument();

@@ -102,6 +102,7 @@ export { Practice } from './components/practice.tsx';
 export type {
   RichNoteLabels,
   RichNoteSelection,
+  RichNoteSnapshot,
   RichNoteEditorHandle
 } from './components/rich-note.tsx';
 export {
@@ -130,6 +131,11 @@ export { Notice, NoticeAction } from './components/notice.tsx';
 export { StateMessage } from './components/state-message.tsx';
 export { StatusMessage } from './components/status-message.tsx';
 export type { StructuredEditorLabels } from './components/structured-editor-types.ts';
+export type {
+  WritingEditorLabels,
+  WritingInsertAction
+} from './components/writing-editor-types.ts';
+export type { RichNoteQuote } from './components/writing-quote.ts';
 export type { StructuredEditorValue } from './components/structured-editor.tsx';
 export { StructuredEditor } from './components/structured-editor.tsx';
 export type { StructuredEditorInstance } from './components/structured-editor.tsx';
@@ -178,6 +184,7 @@ export { QuizResultsView } from './components/quiz-results-view.tsx';
 export { QuizSessionView, QuizFinishView } from './components/quiz-session-view.tsx';
 export { SidebarSearchResults } from './components/sidebar-search-results.tsx';
 export { DelimitedGrid } from './components/lazy-delimited-grid.ts';
+export { NoteSources } from './components/note-sources.tsx';
 export { SourceContent, SourceReader } from './components/source-content.tsx';
 export { MatchingReviewView } from './components/matching-review-view.tsx';
 export { OrderingResultView } from './components/ordering-result-view.tsx';

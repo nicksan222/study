@@ -1,6 +1,7 @@
 import { BackIcon } from '@study/icons';
 import type { NoteId, PageId, ProjectId } from '@study/server/api';
 import { Notebook, WorkspaceDeskSurface as Desk, RichNoteSummary } from '@study/ui';
+import type { RichNoteEditorHandle, RichNoteQuote } from '@study/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
@@ -9,6 +10,7 @@ import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { NoteAssistantPanel } from '../assistant';
+import { NoteSourcesPanel } from '../source-library';
 import { History } from './history';
 import { NotePagePanel } from './note-page-panel';
 import { useLinkedPages } from './note-page.queries';
@@ -25,6 +27,8 @@ function TabLabel({ target }: { target: WorkbenchTarget }) {
   const { t } = useI18n();
 
   if (target.kind === 'assistant') return t('NoteAssistant');
+
+  if (target.kind === 'sources') return t('NoteSourcesTitle');
 
   if (target.kind === 'page') return <PageTab target={target} />;
 
@@ -111,6 +115,7 @@ export function NoteWorkbench({
   const pages = useLinkedPages(id);
   const thread = useThreadPage(id);
   const body = useRef<HTMLDivElement>(null);
+  const editor = useRef<RichNoteEditorHandle>(null);
   const active = model.tabs.find((tab) => workbenchIdentity(tab) === model.active);
   const openPage = (material: { id: PageId; title: string }) =>
     model.open({ kind: 'page', pageId: material.id, title: material.title });
@@ -139,7 +144,12 @@ export function NoteWorkbench({
                     onBack={() => setHistory(false)}
                   />
                 ) : (
-                  <NotebookBody id={id} title={title} />
+                  <NotebookBody
+                    id={id}
+                    title={title}
+                    editor={editor}
+                    onOpenSources={() => model.open({ kind: 'sources' })}
+                  />
                 )}
               </Desk.BoardBody>
             </Desk.Board>
@@ -171,17 +181,27 @@ export function NoteWorkbench({
         <Desk.NavigationHost />
       </Desk.Notebook>
 
-      <EditorPanel id={id} model={model} active={active} />
+      <EditorPanel
+        id={id}
+        projectId={projectId}
+        model={model}
+        active={active}
+        onQuote={history ? undefined : (quote) => editor.current?.insertQuote?.(quote)}
+      />
     </Desk.Root>
   );
 }
 
 function EditorPanel({
   id,
+  projectId,
   model,
-  active
+  active,
+  onQuote
 }: {
   id: NoteId;
+  projectId?: ProjectId;
+  onQuote?: (quote: RichNoteQuote) => void;
   model: ReturnType<typeof useWorkbench>;
   active: WorkbenchTarget | undefined;
 }) {
@@ -208,6 +228,8 @@ function EditorPanel({
     >
       {active.kind === 'assistant' ? (
         <NoteAssistantPanel key={String(id)} noteId={id} />
+      ) : active.kind === 'sources' ? (
+        <NoteSourcesPanel project={projectId} onQuote={onQuote} />
       ) : active.kind === 'page' ? (
         <NotePagePanel key={workbenchIdentity(active)} pageId={active.pageId} />
       ) : (

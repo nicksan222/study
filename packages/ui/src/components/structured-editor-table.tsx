@@ -10,15 +10,20 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from './menu';
 import { tableEditorActions } from './structured-editor-table-actions';
 import type { StructuredEditorLabels } from './structured-editor-types';
 
+const beyondMarkdown = new Set<string>(['toggleHeaderRow', 'mergeCells', 'splitCell']);
+
 export function StructuredTableControls({
   editor,
   labels,
   disabled,
+  markdown = false,
   onInsert
 }: {
   editor: Editor;
   labels: StructuredEditorLabels;
   disabled: boolean;
+  /** Offers only what a Markdown table can hold: one header row, and no merged or nested cells. */
+  markdown?: boolean;
   onInsert: () => void;
 }) {
   const state = useEditorState({
@@ -30,7 +35,9 @@ export function StructuredTableControls({
       selection: current.state.selection.toJSON()
     })
   });
-  const actions = tableEditorActions(editor).filter((action) => action.key !== 'deleteTable');
+  const actions = tableEditorActions(editor).filter(
+    ({ key }) => key !== 'deleteTable' && !(markdown && beyondMarkdown.has(key))
+  );
 
   return (
     <>
@@ -39,7 +46,7 @@ export function StructuredTableControls({
         variant="ghost-muted"
         aria-label={labels.insertTable}
         title={labels.insertTable}
-        disabled={disabled}
+        disabled={disabled || (markdown && state.active)}
         onClick={onInsert}
       >
         <InsertTableIcon size={16} aria-hidden="true" />
@@ -82,11 +89,14 @@ export function StructuredTableControls({
 export function StructuredTableDialog({
   editor,
   labels,
+  markdown = false,
   open,
   onOpenChange
 }: {
   editor: Editor;
   labels: StructuredEditorLabels;
+  /** A Markdown table always has a header row, so there is nothing to choose. */
+  markdown?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -96,7 +106,12 @@ export function StructuredTableDialog({
         <DialogHeader>
           <DialogTitle>{labels.insertTable}</DialogTitle>
         </DialogHeader>
-        <TableForm editor={editor} labels={labels} close={() => onOpenChange(false)} />
+        <TableForm
+          editor={editor}
+          labels={labels}
+          headerOption={!markdown}
+          close={() => onOpenChange(false)}
+        />
       </DialogPopup>
     </Dialog>
   );
@@ -105,10 +120,12 @@ export function StructuredTableDialog({
 function TableForm({
   editor,
   labels,
+  headerOption,
   close
 }: {
   editor: Editor;
   labels: StructuredEditorLabels;
+  headerOption: boolean;
   close: () => void;
 }) {
   const [rows, setRows] = useState('3');
@@ -156,14 +173,16 @@ function TableForm({
             />
           </label>
         </div>
-        <label className="structured-editor-header-option">
-          <input
-            type="checkbox"
-            checked={header}
-            onChange={(event) => setHeader(event.target.checked)}
-          />
-          {labels.headerRow}
-        </label>
+        {headerOption && (
+          <label className="structured-editor-header-option">
+            <input
+              type="checkbox"
+              checked={header}
+              onChange={(event) => setHeader(event.target.checked)}
+            />
+            {labels.headerRow}
+          </label>
+        )}
       </div>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={close}>

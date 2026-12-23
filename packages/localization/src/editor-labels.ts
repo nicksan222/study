@@ -64,3 +64,21 @@ export function structuredEditorLabels(t: Translate) {
     superscript: t('PageEditorSuperscript')
   };
 }
+
+export function writingEditorLabels(t: Translate) {
+  return {
+    ...structuredEditorLabels(t),
+    checklist: t('NoteFormatChecklist'),
+    checklistItem: t('NoteChecklistItem'),
+    moreTools: t('NoteMoreTools'),
+    insertMenu: t('NoteInsertMenu'),
+    insertText: t('NoteInsertText'),
+    insertContent: t('NoteInsertContent'),
+    formula: t('NoteFormula'),
+    formulaLatex: t('NoteFormulaLatex'),
+    formulaPreview: t('NoteFormulaPreview'),
+    formulaInvalid: t('NoteFormulaInvalid'),
+    insertFormula: t('NoteFormulaInsert'),
+    saveFormula: t('NoteFormulaSave')
+  };
+}

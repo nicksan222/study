@@ -27,6 +27,7 @@ if (typeof window !== 'undefined') {
   Element.prototype.getAnimations = () => [];
 
   window.scrollTo = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
 }
 
 // ProseMirror reads selection geometry; jsdom provides no layout boxes.

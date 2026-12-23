@@ -10,6 +10,6 @@ export { docsCopy } from './docs.ts';
 export { landingCopy } from './landing.ts';
 export { mentionLabel } from './mentions.ts';
 export { age, duration, elapsed, moment } from './time.ts';
-export { noteEditorLabels, structuredEditorLabels } from './editor-labels.ts';
+export { noteEditorLabels, structuredEditorLabels, writingEditorLabels } from './editor-labels.ts';
 export { interfaceControlLabels } from './appearance-labels.ts';
 export { createPracticePresentation } from './practice-labels.ts';

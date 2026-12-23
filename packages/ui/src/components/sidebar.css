@@ -301,14 +301,15 @@
   background: var(--app-chrome-background);
   color: var(--contrast-muted-foreground);
   font-size: 14px;
-  transition:
-    box-shadow 0.2s ease,
-    border-bottom-color 0.2s ease;
+  transition: box-shadow 0.2s ease;
 }
 /* Content scrolled beneath the header lifts it off the page. */
 .study-workspace-header[data-scrolled] {
-  border-bottom-color: transparent;
   box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--theme-black) 55%, transparent);
+}
+/* A writing page's tools stay against the header, so its text scrolls beneath them instead. */
+.study-workspace-header[data-scrolled]:has(~ * .writing-surface-tools) {
+  box-shadow: none;
 }
 .study-workspace-header > span:first-child {
   font-size: 13px;
@@ -387,6 +388,7 @@
   color: var(--contrast-foreground);
   font-size: inherit;
   font-weight: 600;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
