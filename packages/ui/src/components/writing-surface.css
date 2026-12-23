@@ -6,7 +6,8 @@
 
 .writing-surface-tools {
   position: sticky;
-  z-index: 10;
+  /* Above the text it scrolls over, below the drawer, dock and cards. */
+  z-index: 3;
   inset-block-start: 0;
   container: writing-tools / inline-size;
   min-height: 3rem;
