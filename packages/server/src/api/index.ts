@@ -212,7 +212,6 @@ export {
   projectSchema,
   projectSymbols
 } from '#projects/api';
-export type { LibraryStatus } from './library-status.ts';
 export { libraryStatusMessage, readLibraryStatus } from './library-status.ts';
 export type { Change, DependencyScope, Policy } from './protocol.ts';
 export { allDependencies, policyOf, procedureAt, rpcPath } from './protocol.ts';
