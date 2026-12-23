@@ -307,6 +307,10 @@
 .study-workspace-header[data-scrolled] {
   box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--theme-black) 55%, transparent);
 }
+/* A writing page's tools stay against the header, so its text scrolls beneath them instead. */
+.study-workspace-header[data-scrolled]:has(~ * .writing-surface-tools) {
+  box-shadow: none;
+}
 .study-workspace-header > span:first-child {
   font-size: 13px;
 }
