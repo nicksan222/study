@@ -13,10 +13,12 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
+import { InstallStep } from '#client/features/onboarding/install.tsx';
 import { orpc } from '#client/lib/api/index.ts';
 import { appSettingsQueryOptions } from '#client/lib/app-settings.queries.ts';
 import { toAppearanceMode } from '#client/lib/appearance-mode.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
+import { isInstallable, useWebInstall } from '#client/lib/web-install.ts';
 import { AiAccountSettings } from '#client/pages/settings/ai/index.tsx';
 import { AppearanceStatus } from '#client/pages/settings/appearance-status.tsx';
 import { GeneralSettings } from '#client/pages/settings/general/index.tsx';
@@ -24,9 +26,10 @@ import { useGeneralSettings } from '#client/pages/settings/general/use-general.t
 import { ColorScheme } from '#client/pages/settings/theme-library.tsx';
 import { useAppearance } from '#client/pages/settings/use-page.ts';
 
-const slides = [
+const allSlides = [
   { id: 'welcome', title: 'OnboardingWelcomeTitle', description: 'OnboardingWelcomeIntro' },
   { id: 'language', title: 'GeneralSettingsLanguage', description: 'OnboardingLanguageIntro' },
+  { id: 'install', title: 'OnboardingInstallTitle', description: 'OnboardingInstallDescription' },
   { id: 'appearance', title: 'ColorScheme', description: 'OnboardingAppearanceIntro' },
   {
     id: 'subjects',
@@ -46,6 +49,33 @@ const slides = [
   },
   { id: 'ai', title: 'OnboardingConnectTitle', description: 'OnboardingConnectDescription' }
 ] as const;
+
+type Slide = (typeof allSlides)[number];
+
+/** The install slide follows the browser until the welcome is left, then the steps stay put. */
+function useSlides() {
+  const install = useWebInstall();
+  const [settled, setSettled] = useState<readonly Slide[]>();
+  const [step, setStep] = useState(0);
+  const installable = isInstallable(install);
+  const slides = settled ?? allSlides.filter(({ id }) => id !== 'install' || installable);
+
+  return {
+    slides,
+    step,
+    slide: slides[step]!,
+    last: step === slides.length - 1,
+    back: () => setStep((value) => Math.max(0, value - 1)),
+    next: () => {
+      setSettled(slides);
+      setStep((value) => value + 1);
+    },
+    restart: () => {
+      setSettled(undefined);
+      setStep(0);
+    }
+  };
+}
 
 function useFirstRunUsername(saved: string | undefined, replaying: boolean) {
   const { t } = useI18n();
@@ -92,14 +122,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const settings = useQuery(appSettingsQueryOptions());
   const [replaying, setReplaying] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [step, setStep] = useState(0);
   const username = useFirstRunUsername(settings.data?.username, replaying);
   const subject = useFirstSubject();
   const save = useMutation(orpc.settings.saveAppSettings.mutationOptions());
   const pending = save.isPending || subject.isPending;
   const saveError = save.isError || subject.isError ? t('OnboardingSaveFailed') : undefined;
   const open = replaying || (!dismissed && settings.data?.onboarded === false);
-  const slide = slides[step]!;
+  const { slides, step, slide, last, back, next, restart } = useSlides();
   const finish = async (withSubject: boolean) => {
     if (pending || !settings.data) return;
 
@@ -115,14 +144,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   };
 
   function advance() {
-    if (step === slides.length - 1) void finish(true).catch(() => {});
-    else setStep((value) => value + 1);
+    if (last) void finish(true).catch(() => {});
+    else next();
   }
 
   return (
     <ReplayContext
       value={() => {
-        setStep(0);
+        restart();
         setReplaying(true);
       }}
     >
@@ -144,12 +173,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         steps={slides.map((item) => t(item.title))}
         step={step}
         backLabel={t('Back')}
-        nextLabel={t(nextLabel(step, pending))}
+        nextLabel={t(nextLabel(last, pending))}
         skipLabel={t('OnboardingSkip')}
         closeLabel={t('Close')}
         pending={pending}
         error={username.error ?? saveError}
-        onBack={() => setStep((value) => Math.max(0, value - 1))}
+        onBack={back}
         onNext={nextAction(pending, username.error, advance)}
         onClose={() => void finish(false).catch(() => {})}
       />
@@ -168,7 +197,7 @@ function WelcomeVisual({
   setSubject,
   pending
 }: {
-  kind: (typeof slides)[number]['id'];
+  kind: Slide['id'];
   username: ReturnType<typeof useFirstRunUsername>['field'];
   subject: string;
   setSubject: (value: string) => void;
@@ -177,6 +206,8 @@ function WelcomeVisual({
   const { t } = useI18n();
 
   if (kind === 'welcome') return <WelcomeSettings username={username} pending={pending} />;
+
+  if (kind === 'install') return <InstallStep />;
 
   if (kind === 'subjects')
     return (
@@ -299,10 +330,10 @@ function Personalize() {
   );
 }
 
-function nextLabel(step: number, pending: boolean) {
+function nextLabel(last: boolean, pending: boolean) {
   if (pending) return 'Saving';
 
-  if (step === slides.length - 1) return 'OnboardingFinish';
+  if (last) return 'OnboardingFinish';
 
   return 'OnboardingNext';
 }

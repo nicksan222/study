@@ -1426,6 +1426,10 @@ export const italian = Object.freeze({
     'Usa i tuoi crediti di inferenza Hugging Face. I consumi extra possono comportare addebiti.',
   AiSettingsSignIn: 'Accedi a ChatGPT',
   AiSettingsSignOut: 'Esci',
+  AiSettingsDesktopOnly:
+    'ChatGPT richiede l’app desktop di Study. Nel browser, scegli Hugging Face, OpenRouter o una chiave API.',
+  AiSettingsGetDesktopApp: 'Scarica l’app desktop',
+  DesktopDownloadUrl: 'https://www.usestudy.app/it/#download',
   AiSettingsSignInLocalOnly:
     'Questo account non può accedere a questo indirizzo web. Usa l’app desktop di Study o scegli un altro provider.',
   AiSettingsOpenSignIn: 'Apri la pagina di accesso',
@@ -1542,6 +1546,24 @@ export const italian = Object.freeze({
   OnboardingConnectTitle: 'Collega un provider IA',
   OnboardingConnectDescription:
     'Collega un account o aggiungi una chiave API per fare domande e creare materiale di studio. Puoi farlo anche in seguito dalle Impostazioni.',
+  OnboardingInstallTitle: 'Installa Study su questo dispositivo',
+  OnboardingInstallDescription:
+    'Study si apre in una finestra tutta sua ed è meno probabile che il browser cancelli le note che conservi qui. Questo passaggio è facoltativo.',
+  InstallAction: 'Installa',
+  InstallPromptTitle: 'Aggiungi Study alle tue app',
+  InstallPromptDescription: 'Il browser ti chiede conferma.',
+  InstallHomeScreenTitle: 'Aggiungi alla schermata Home',
+  InstallHomeScreenDescription: 'Apri il menu Condividi, poi scegli Aggiungi alla schermata Home.',
+  InstallDockTitle: 'Aggiungi al Dock',
+  InstallDockDescription: 'In Safari, apri il menu File, poi scegli Aggiungi al Dock.',
+  InstallSeparateLibrary:
+    'L’app installata ha una libreria propria, separata da questa pagina. Per usarla, installala ora e continua da lì.',
+  InstallStartsEmpty:
+    'L’app installata parte con una libreria vuota. Il tuo lavoro attuale resta in questo browser.',
+  InstallDoneTitle: 'Study è installata',
+  InstallDoneDescription: 'Aprila insieme alle tue altre app.',
+  InstallLaterTitle: 'Study non è stata installata',
+  InstallLaterDescription: 'Puoi installarla in seguito dal menu del browser.',
   OnboardingLanguageIntro: 'Scegli la lingua in cui ti senti a casa.',
   OnboardingAppearanceIntro: 'Segui il sistema o scegli il tema chiaro o scuro.',
   OnboardingSubjectsTitle: 'Le materie tengono tutto insieme',

@@ -7,14 +7,21 @@ import './styles.css';
 import backend from 'study:backend';
 
 import { App } from './app/app';
-import { connectBackend } from './lib/api/index.ts';
+import { backendSignInReturn, connectBackend } from './lib/api/backend.ts';
 import { initializeAppearance } from './lib/appearance';
+import { watchWebInstall } from './lib/web-install.ts';
 
 connectBackend(backend);
 
+// Only an app that runs its own server in the page is worth installing.
+const stopWatching = backendSignInReturn() === 'page' ? watchWebInstall() : undefined;
+
 const restoreAppearance = initializeAppearance(document);
 
-import.meta.hot?.dispose(restoreAppearance);
+import.meta.hot?.dispose(() => {
+  stopWatching?.();
+  restoreAppearance();
+});
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

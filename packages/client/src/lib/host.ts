@@ -88,6 +88,11 @@ export function browserSignInCallbackUrl(origin: string): string {
 /** The account sign-ins a person can start. */
 export type SignInProvider = NonNullable<StartSignInInput['provider']>;
 
+/** OpenAI returns ChatGPT sign-in only to loopback, where a page cannot listen. */
+export function signInNeedsDesktop(provider: SignInProvider): boolean {
+  return provider === 'chatgpt' && !isTauri() && backendSignInReturn() === 'page';
+}
+
 /** Where `provider` returns to, unless the desktop's server chooses a listener of its own. */
 export function signInOptions(
   provider: SignInProvider,
@@ -97,8 +102,8 @@ export function signInOptions(
 
   if (backendSignInReturn() === 'server') return { callbackUrl: browserSignInCallbackUrl(origin) };
 
-  if (provider === 'chatgpt')
-    throw new StudyError('unsupported', 'OpenAI returns ChatGPT sign-in only to loopback');
+  if (signInNeedsDesktop(provider))
+    throw new StudyError('unsupported', 'This account signs in only from the desktop app');
 
   const base = new URL(import.meta.env.BASE_URL, origin);
 

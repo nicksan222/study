@@ -32,6 +32,19 @@ async function finishSetup(page: Page) {
   await expect(account).toBeHidden();
 }
 
+/** Headless browsers make no install offer of their own; the person's answer is stubbed too. */
+async function offerInstall(page: Page) {
+  await page.evaluate(() => {
+    const prompt = async () => {
+      window.dispatchEvent(new Event('appinstalled'));
+
+      return { outcome: 'accepted' };
+    };
+
+    window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt }));
+  });
+}
+
 test('The library lives in the browser and opens again without a network', async ({
   page,
   context
@@ -113,4 +126,59 @@ test('A browser can install the app', async ({ page, request }) => {
 
   for (const icon of manifest.icons)
     expect((await request.get(new URL(icon.src, new URL(link!, page.url())).href)).ok()).toBe(true);
+});
+
+test('Settings offers to install the app after setup', async ({ page }) => {
+  await page.goto('notes');
+  await finishSetup(page);
+  await page.goto('settings');
+  await page.getByRole('button', { name: copy.GeneralSettingsTitle, exact: true }).click();
+  await expect(page.getByRole('combobox', { name: copy.GeneralSettingsLanguage })).toBeVisible();
+  await offerInstall(page);
+
+  const row = page.getByRole('group', { name: copy.OnboardingInstallTitle, exact: true });
+
+  await row.getByRole('button', { name: copy.InstallAction, exact: true }).click();
+  await expect(page.getByRole('group', { name: copy.InstallDoneTitle, exact: true })).toBeVisible();
+});
+
+test('Setup offers to install the app and sends ChatGPT to the desktop app', async ({ page }) => {
+  await page.goto('notes');
+  const next = page.getByRole('button', { name: copy.OnboardingNext, exact: true });
+
+  await expect(page.getByRole('dialog', { name: copy.OnboardingWelcomeTitle })).toBeVisible();
+  await offerInstall(page);
+  await next.click();
+  await page
+    .getByRole('dialog', { name: copy.GeneralSettingsLanguage, exact: true })
+    .getByRole('button', { name: copy.OnboardingNext, exact: true })
+    .click();
+  const install = page.getByRole('dialog', { name: copy.OnboardingInstallTitle, exact: true });
+
+  await install.getByRole('button', { name: copy.InstallAction, exact: true }).click();
+  await expect(install.getByText(copy.InstallDoneTitle, { exact: true })).toBeVisible();
+
+  for (const name of [
+    copy.OnboardingInstallTitle,
+    copy.ColorScheme,
+    copy.OnboardingSubjectsTitle,
+    copy.OnboardingNotesTitle,
+    copy.OnboardingPagesTitle,
+    copy.OnboardingWorkflowTitle
+  ])
+    await page
+      .getByRole('dialog', { name, exact: true })
+      .getByRole('button', { name: copy.OnboardingNext, exact: true })
+      .click();
+
+  const account = page.getByRole('dialog', { name: copy.OnboardingConnectTitle, exact: true });
+
+  await account.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'ChatGPT' }).click();
+  await expect(account.getByText(copy.AiSettingsDesktopOnly)).toBeVisible();
+  await expect(account.getByRole('link', { name: copy.AiSettingsGetDesktopApp })).toHaveAttribute(
+    'href',
+    copy.DesktopDownloadUrl
+  );
+  await expect(account.getByRole('button', { name: copy.AiSettingsSignIn })).toHaveCount(0);
 });

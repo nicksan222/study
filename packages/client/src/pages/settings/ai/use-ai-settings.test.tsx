@@ -386,19 +386,20 @@ async function chooseAccount(provider: string, label: string) {
   fireEvent.click(await screen.findByRole('button', { name: label }));
 }
 
-test('a hosted page explains that ChatGPT cannot return to it without opening a tab', async ({
+test('a hosted page offers the desktop app for ChatGPT and leaves other accounts to sign in', async ({
   expect
 }) => {
   runtime.origin = 'https://study.example';
   const { open } = browserWindow({ vi });
 
   mount({ vi, rpcTestTransport, render }, aiSettings.AiAccountSettings, 'page');
-  await chooseAccount('ChatGPT', 'Sign in to ChatGPT');
-  expect(await screen.findByText(catalogs.english.AiSettingsSignInLocalOnly)).toBeInTheDocument();
+  expect(
+    await screen.findByRole('link', { name: catalogs.english.AiSettingsGetDesktopApp })
+  ).toHaveAttribute('href', 'https://www.usestudy.app/#download');
+  expect(screen.getByText(catalogs.english.AiSettingsDesktopOnly)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign in to ChatGPT' })).toBeNull();
   expect(open).not.toHaveBeenCalled();
   expect(operations.startChatGptSignIn).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
-  expect(screen.queryByText(catalogs.english.AiSettingsSignInLocalOnly)).not.toBeInTheDocument();
 });
 
 test.for([

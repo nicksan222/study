@@ -1390,6 +1390,10 @@ export const english = Object.freeze({
     'Uses your Hugging Face inference credits. Extra usage may incur charges.',
   AiSettingsSignIn: 'Sign in to ChatGPT',
   AiSettingsSignOut: 'Sign out',
+  AiSettingsDesktopOnly:
+    'ChatGPT needs the Study desktop app. In the browser, choose Hugging Face, OpenRouter or an API key instead.',
+  AiSettingsGetDesktopApp: 'Get the desktop app',
+  DesktopDownloadUrl: 'https://www.usestudy.app/#download',
   AiSettingsSignInLocalOnly:
     'This account cannot sign in at this web address. Use the Study desktop app, or choose another provider.',
   AiSettingsOpenSignIn: 'Open sign-in',
@@ -1502,6 +1506,24 @@ export const english = Object.freeze({
   OnboardingConnectTitle: 'Connect an AI provider',
   OnboardingConnectDescription:
     'Connect an account or add an API key to ask questions and create study material. You can also do this later in Settings.',
+  OnboardingInstallTitle: 'Install Study on this device',
+  OnboardingInstallDescription:
+    'Study opens in its own window, and your browser is less likely to clear the notes you keep here. This step is optional.',
+  InstallAction: 'Install',
+  InstallPromptTitle: 'Add Study to your apps',
+  InstallPromptDescription: 'Your browser asks you to confirm.',
+  InstallHomeScreenTitle: 'Add to Home Screen',
+  InstallHomeScreenDescription: 'Open the Share menu, then choose Add to Home Screen.',
+  InstallDockTitle: 'Add to Dock',
+  InstallDockDescription: 'In Safari, open the File menu, then choose Add to Dock.',
+  InstallSeparateLibrary:
+    'The installed app keeps its own library, separate from this page. To use it, install it now and continue there.',
+  InstallStartsEmpty:
+    'The installed app starts with an empty library. Your current work stays in this browser.',
+  InstallDoneTitle: 'Study is installed',
+  InstallDoneDescription: 'Open it with your other apps.',
+  InstallLaterTitle: 'Study was not installed',
+  InstallLaterDescription: 'You can install it later from your browser’s menu.',
   OnboardingLanguageIntro: 'Choose the language you feel at home in.',
   OnboardingAppearanceIntro: 'Use your system setting, or pick light or dark.',
   OnboardingSubjectsTitle: 'Subjects keep things together',

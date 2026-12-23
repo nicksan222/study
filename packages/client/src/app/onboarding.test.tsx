@@ -1,10 +1,11 @@
 import { automaticProjectIcon } from '@study/server/api';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { vi } from 'vite-plus/test';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { onTestFinished, vi } from 'vite-plus/test';
 
 import type * as OnboardingModule from '#client/app/onboarding.tsx';
 import type * as ReplayModule from '#client/features/onboarding/index.tsx';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
+import type * as WebInstallModule from '#client/lib/web-install.ts';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 import { test } from '#client/test/scenarios.tsx';
 
@@ -17,6 +18,8 @@ let api: ReturnType<typeof createApi>;
 let ReplayOnboarding: typeof ReplayModule.ReplayOnboarding;
 
 let OnboardingProvider: typeof OnboardingModule.OnboardingProvider;
+
+let webInstall: typeof WebInstallModule;
 
 test.beforeEach(async ({ moduleMocks }) => {
   api = createApi();
@@ -54,6 +57,7 @@ test.beforeEach(async ({ moduleMocks }) => {
   );
   ({ ReplayOnboarding } = await import('#client/features/onboarding/index.tsx'));
   ({ OnboardingProvider } = await import('./onboarding'));
+  webInstall = await import('#client/lib/web-install.ts');
 });
 
 test.afterEach(() => {
@@ -234,4 +238,69 @@ test('keeps first run closed when settings cannot be loaded', async ({ expect })
   mount({ rpcTestTransport, render }, false, true);
   await waitFor(() => expect(api.read).toHaveBeenCalled());
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+function browserOffersInstall(prompt = async () => ({ outcome: 'dismissed' })) {
+  act(() => void window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt })));
+}
+
+function watchInstall() {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  onTestFinished(webInstall.watchWebInstall());
+}
+
+function next() {
+  fireEvent.click(screen.getByRole('button', { name: /OnboardingNext/ }));
+}
+
+test('offers to install the web app once the language is chosen and confirms it', async ({
+  expect
+}) => {
+  watchInstall();
+  mount({ rpcTestTransport, render });
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  browserOffersInstall(async () => {
+    window.dispatchEvent(new Event('appinstalled'));
+
+    return { outcome: 'accepted' };
+  });
+  next();
+  await screen.findByRole('heading', { name: 'GeneralSettingsLanguage' });
+  next();
+  await screen.findByRole('heading', { name: 'OnboardingInstallTitle' });
+  fireEvent.click(screen.getByRole('button', { name: 'InstallAction' }));
+  expect(await screen.findByText('InstallDoneTitle')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'InstallAction' })).toBeNull();
+  next();
+  await screen.findByRole('heading', { name: 'ColorScheme' });
+});
+
+test('a dismissed install offer leaves setup where it was', async ({ expect }) => {
+  watchInstall();
+  mount({ rpcTestTransport, render });
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  browserOffersInstall();
+  next();
+  await screen.findByRole('heading', { name: 'GeneralSettingsLanguage' });
+  next();
+  fireEvent.click(await screen.findByRole('button', { name: 'InstallAction' }));
+  expect(await screen.findByText('InstallLaterTitle')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'OnboardingInstallTitle' })).toBeInTheDocument();
+});
+
+test('an install offer made after the welcome does not move the current step', async ({
+  expect
+}) => {
+  watchInstall();
+  mount({ rpcTestTransport, render });
+  await screen.findByRole('heading', { name: 'OnboardingWelcomeTitle' });
+  next();
+  await screen.findByRole('heading', { name: 'GeneralSettingsLanguage' });
+  browserOffersInstall();
+  expect(screen.getByRole('heading', { name: 'GeneralSettingsLanguage' })).toBeInTheDocument();
+  next();
+  await screen.findByRole('heading', { name: 'ColorScheme' });
 });
