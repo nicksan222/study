@@ -31,7 +31,18 @@ export const tierSetupSchema = z.union([
 
 export type TierSetup = z.infer<typeof tierSetupSchema>;
 
+/** Providers whose saved API key can run any task, in the order they are offered. */
 export const inferenceKeyProviders = {
+  anthropic: 'Anthropic',
+  google: 'Google Gemini',
+  openrouter: 'OpenRouter',
+  deepseek: 'DeepSeek',
+  mistral: 'Mistral AI',
+  groq: 'Groq',
+  xai: 'xAI',
+  together: 'Together AI',
+  fireworks: 'Fireworks AI',
+  cerebras: 'Cerebras',
   nvidia: 'NVIDIA',
   alibaba: 'Alibaba Cloud Model Studio'
 } as const;
@@ -42,6 +53,18 @@ export function isInferenceKeyProvider(
   provider: string | number
 ): provider is InferenceKeyProvider {
   return Object.hasOwn(inferenceKeyProviders, provider);
+}
+
+/** Providers a person signs in to instead of saving a key. */
+export const accountProviders = {
+  huggingface: 'Hugging Face',
+  'openrouter-signin': 'OpenRouter'
+} as const;
+
+export type AccountProvider = keyof typeof accountProviders;
+
+export function isAccountProvider(provider: string | number): provider is AccountProvider {
+  return Object.hasOwn(accountProviders, provider);
 }
 
 export const modelTiers = ['tiny', 'medium', 'smart'] as const;

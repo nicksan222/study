@@ -9,15 +9,22 @@ import type { StudyOptions } from '#core/config';
 import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 
+import { AvailableModelsService } from './available-models.service.ts';
 import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
 import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
 import {
+  isAccountProvider,
   isInferenceKeyProvider,
   llmSettingsSchema,
   LlmProvider,
   modelTiers
 } from './entities/llm-settings.entity.ts';
-import type { LlmSettings, ModelSelection, ModelTier } from './entities/llm-settings.entity.ts';
+import type {
+  AccountProvider,
+  LlmSettings,
+  ModelSelection,
+  ModelTier
+} from './entities/llm-settings.entity.ts';
 import type {
   ModelCatalogRefresh,
   ModelCatalogView,
@@ -96,27 +103,29 @@ export class ModelSettingsService {
     private readonly chatCatalog: ChatGptCatalog,
     private readonly apiCatalog: ApiKeyCatalogStrategy,
     private readonly selection: ModelSelectionService,
+    private readonly available: AvailableModelsService,
     @Inject(STUDY_OPTIONS) private readonly options: StudyOptions
   ) {}
 
   saveModelTier(input: SaveModelTierInput): Promise<Saved> {
     const { tier, setup } = parseSetting(saveModelTierSchema, input, 'Invalid model selection');
 
-    return this.withAccount(async (account) =>
-      this.write(async (tx) => {
+    return this.withAccount(async (account) => {
+      const listed = await this.listedNow({ [tier]: setup }, account);
+
+      return this.write(async (tx) => {
         const current = await this.savedLlmSettings(tx);
 
-        this.selection.validateChoice(
-          setup,
-          current[tier],
-          (await this.visibleCatalog(tx, account)).catalog
-        );
+        this.selection.validateChoice(setup, current[tier], {
+          ...(await this.visibleCatalog(tx, account)).catalog,
+          ...listed
+        });
         await this.repository.replace(tx, 'llm', {
           ...current,
           [tier]: setup
         });
-      })
-    );
+      });
+    });
   }
 
   /** Offers for selections still in place that the user has not dismissed. */
@@ -173,17 +182,19 @@ export class ModelSettingsService {
   saveLlmSettings(input: LlmSettings): Promise<Saved> {
     const value = parseSetting(llmSettingsSchema, input, 'Invalid settings');
 
-    return this.withAccount(async (account) =>
-      this.write(async (tx) => {
-        const catalog = (await this.visibleCatalog(tx, account)).catalog;
+    return this.withAccount(async (account) => {
+      const listed = await this.listedNow(value, account);
+
+      return this.write(async (tx) => {
+        const catalog = { ...(await this.visibleCatalog(tx, account)).catalog, ...listed };
         const current = await this.savedLlmSettings(tx);
 
         for (const tier of modelTiers)
           this.selection.validateChoice(value[tier], current[tier], catalog);
 
         await this.repository.replace(tx, 'llm', value);
-      })
-    );
+      });
+    });
   }
 
   /** The configured model for a tier; a choice that becomes unavailable is a `config` error. */
@@ -191,7 +202,8 @@ export class ModelSettingsService {
     try {
       const selection = this.selection.select(await this.llmSettings(), tier, requiredProvider);
 
-      if (typeof selection.provider === 'string') this.auth.requireProvider(selection.provider);
+      if (typeof selection.provider === 'string' && !isAccountProvider(selection.provider))
+        this.auth.requireProvider(selection.provider);
 
       if (!selection.modelId)
         throw featureErrors.invalidConfiguration('Select a model in settings');
@@ -219,6 +231,47 @@ export class ModelSettingsService {
     return Promise.resolve(
       this.selection.select(await this.llmSettings(), tier, LlmProvider.CHAT_GPT).modelId
     );
+  }
+
+  async accountModel(tier: ModelTier, provider: AccountProvider): Promise<string | undefined> {
+    const setup = (await this.llmSettings())[tier];
+
+    return setup.provider === provider ? setup.model : undefined;
+  }
+
+  /**
+   * Live listings for the choices the stored catalog does not know. They are read before the
+   * write transaction, which must not wait on a provider.
+   */
+  private async listedNow(
+    setups: Partial<LlmSettings>,
+    account: string | null
+  ): Promise<ModelCatalog> {
+    const { current, catalog } = await this.database.read(async (tx) => ({
+      current: await this.savedLlmSettings(tx),
+      catalog: (await this.visibleCatalog(tx, account)).catalog
+    }));
+    const providers = new Set(
+      modelTiers.flatMap((tier) => {
+        const setup = setups[tier];
+
+        return setup && !this.selection.offers(setup, current[tier], catalog)
+          ? [setup.provider]
+          : [];
+      })
+    );
+    const listings = await Promise.all(
+      [...providers].map(async (provider) => {
+        const { models } = await this.available.availableModels({ provider });
+
+        return [
+          String(provider),
+          [...(catalog[String(provider)] ?? []), ...models.map(({ id }) => id)]
+        ] as const;
+      })
+    );
+
+    return Object.fromEntries(listings);
   }
 
   private async write(run: (tx: Transaction) => Promise<void>): Promise<Saved> {

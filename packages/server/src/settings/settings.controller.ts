@@ -1,6 +1,8 @@
 import { Contract, Input } from '#core/rpc';
 import type { ContractImplementation } from '#core/rpc';
 
+import { AvailableModelsService } from './available-models.service.ts';
+import type { AvailableModelsQuery } from './dto/query-available-models.dto.ts';
 import type { UsageQuery } from './dto/query-usage.dto.ts';
 import type { AppearancePreferencesPatch } from './dto/save-appearance-preferences.dto.ts';
 import type { SaveModelTierInput } from './dto/save-model-tier.dto.ts';
@@ -20,7 +22,8 @@ import { SettingsService } from './settings.service.ts';
 export class SettingsController implements ContractImplementation<'settings'> {
   constructor(
     private readonly settings: SettingsService,
-    private readonly models: ModelSettingsService
+    private readonly models: ModelSettingsService,
+    private readonly available: AvailableModelsService
   ) {}
 
   voiceSettings() {
@@ -41,6 +44,10 @@ export class SettingsController implements ContractImplementation<'settings'> {
 
   modelCatalog() {
     return this.models.modelCatalog();
+  }
+
+  availableModels(@Input() input: AvailableModelsQuery) {
+    return this.available.availableModels(input);
   }
 
   refreshModelCatalog() {

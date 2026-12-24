@@ -1,20 +1,16 @@
 import { StudyError } from '#api/errors';
 import type { Fetch } from '#core/http';
-import type { InferenceKeyProvider, ModelTier } from '#settings/api';
+import type { ModelTier } from '#settings/api';
 
 import type { AiCredentials, AiPreferences } from '../ai.tokens.ts';
 import type { ModelPolicyService } from '../model-policy.service.ts';
 import { huggingFaceProvider } from './huggingface/huggingface.ts';
+import { modelStrategies } from './model-strategies.ts';
 import { openrouterProvider } from './openrouter/openrouter.ts';
 
 export const modelProviders = {
   huggingface: huggingFaceProvider,
   'openrouter-signin': openrouterProvider
-};
-
-const keyEndpoints: Record<InferenceKeyProvider, string> = {
-  nvidia: 'https://integrate.api.nvidia.com/v1',
-  alibaba: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1'
 };
 
 export async function tierKeyModel(
@@ -28,7 +24,6 @@ export async function tierKeyModel(
   if (!selected) return undefined;
 
   policy.require(selected.model);
-  const { createOpenAI } = await import('@ai-sdk/openai');
   const authorizedFetch: Fetch = async (input, init) => {
     const current = await preferences.selectedKey(tier);
 
@@ -42,22 +37,34 @@ export async function tierKeyModel(
     return request(input, { ...init, redirect: 'error' });
   };
 
-  return createOpenAI({
-    name: selected.provider,
-    baseURL: keyEndpoints[selected.provider],
-    apiKey: selected.key,
-    fetch: authorizedFetch as typeof globalThis.fetch
-  }).chat(selected.model);
+  return modelStrategies[selected.provider].languageModel(selected.model, {
+    key: selected.key,
+    request: authorizedFetch
+  });
+}
+
+interface SignedInAccess {
+  readonly credentials: AiCredentials;
+  readonly preferences: AiPreferences;
+  readonly policy: Pick<ModelPolicyService, 'require'>;
+  readonly request: Fetch;
+  readonly now: () => number;
 }
 
 /** Bind each model call to the account that authorized it. */
-export async function signedInModel(credentials: AiCredentials, request: Fetch, now: () => number) {
+export async function signedInModel(
+  tier: ModelTier | undefined,
+  { credentials, preferences, policy, request, now }: SignedInAccess
+) {
   const account = (await credentials.account())?.modelGrant;
 
   if (!account) return undefined;
 
-  const provider = modelProviders[account.provider];
-  const { createOpenAI } = await import('@ai-sdk/openai');
+  const chosen = tier && (await preferences.accountModel(tier, account.provider));
+
+  if (chosen) policy.require(chosen);
+
+  const model = chosen ?? modelProviders[account.provider].model;
   const authorizedFetch: Fetch = async (input, init) => {
     const current = (await credentials.account())?.modelGrant;
 
@@ -70,10 +77,8 @@ export async function signedInModel(credentials: AiCredentials, request: Fetch, 
     return request(input, { ...init, redirect: 'error' });
   };
 
-  return createOpenAI({
-    name: account.provider,
-    baseURL: provider.baseURL,
-    apiKey: account.accessToken,
-    fetch: authorizedFetch as typeof globalThis.fetch
-  }).chat(provider.model);
+  return modelStrategies[account.provider].languageModel(model, {
+    key: account.accessToken,
+    request: authorizedFetch
+  });
 }

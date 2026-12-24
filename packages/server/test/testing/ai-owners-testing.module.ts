@@ -23,6 +23,7 @@ import { Language } from '#settings/api';
       useValue: {
         selectedKey: async () => undefined,
         modelFor: async () => undefined,
+        accountModel: async () => undefined,
         agentRule: async () => '',
         language: async () => Language.ENGLISH
       } satisfies AiPreferences

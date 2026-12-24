@@ -7,6 +7,7 @@ import { orpc } from '#client/lib/api/index.ts';
 import { prepareSignInBrowser, signInOptions } from '#client/lib/host.ts';
 import type { SignInBrowser, SignInProvider } from '#client/lib/host.ts';
 
+import { useAvailableModels } from './use-available-models.ts';
 import { useProviderSettings } from './use-provider-settings';
 
 export function useAiSettings() {
@@ -54,7 +55,7 @@ export function useModelSettings() {
 
   return {
     ...model,
-    catalog: catalog.data?.models,
+    available: useAvailableModels(model.data),
     suggestions: catalog.data?.suggestions,
     recommendations: catalog.data?.recommendations,
     refreshing: refresh.isPending,

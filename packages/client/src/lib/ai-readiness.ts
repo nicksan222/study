@@ -1,4 +1,4 @@
-import { LlmProvider, isInferenceKeyProvider } from '@study/server/api';
+import { isInferenceKeyProvider } from '@study/server/api';
 import type { ModelTier } from '@study/server/api';
 
 import { useAiConfiguration } from '#client/lib/ai-settings.queries.ts';
@@ -14,20 +14,16 @@ export function aiReadiness(
   const setup = data.settings[tier];
   const signedIn = data.status.signedIn && data.status.sharing;
 
+  // Work that requires ChatGPT ignores a tier set to an API key, as the server does.
+  if (provider === 'chatgpt' || (provider === 'configured-or-chatgpt' && signedIn)) return signedIn;
+
   if (isInferenceKeyProvider(setup.provider))
     return (
       !!setup.model &&
       data.providers.some((entry) => entry.id === setup.provider && entry.configured)
     );
 
-  if (provider === 'chatgpt' || setup.provider === LlmProvider.CHAT_GPT) return signedIn;
-
-  if (provider === 'configured-or-chatgpt' && signedIn) return true;
-
-  return (
-    !!setup.model &&
-    data.providers.some((provider) => provider.id === setup.provider && provider.configured)
-  );
+  return signedIn;
 }
 
 export type AiReadiness = 'checking' | 'unavailable' | 'setup' | 'ready';

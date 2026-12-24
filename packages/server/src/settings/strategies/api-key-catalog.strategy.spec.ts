@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { afterEach, expect, test } from 'vite-plus/test';
 
 import { ModelPolicyService } from '#core/ai';
+import { Clock } from '#core/clock';
 import { HttpFetch } from '#core/http';
 
 import { ApiKeyCatalogStrategy } from './api-key-catalog.strategy.ts';
@@ -13,7 +14,7 @@ afterEach(() => module?.close());
 
 async function strategy(response: Response) {
   module = await Test.createTestingModule({
-    providers: [ApiKeyCatalogStrategy, HttpFetch, ModelPolicyService]
+    providers: [ApiKeyCatalogStrategy, Clock, HttpFetch, ModelPolicyService]
   })
     .overrideProvider(HttpFetch)
     .useValue({ fetch: () => Promise.resolve(response) })
@@ -90,4 +91,30 @@ test('surfaces invalid catalog data as a transient provider failure', async () =
     message: 'Invalid model catalog',
     cause: expect.objectContaining({ issues: expect.any(Array) })
   });
+});
+
+test('describes models it would not recommend, and says which cannot do the work', async () => {
+  const catalog = await strategy(
+    Response.json({
+      groq: {
+        models: {
+          sparse: { id: 'sparse', name: 'Sparse' },
+          noTools: model('no-tools', '2026-05-01', {
+            tool_call: false,
+            cost: { input: 1, output: 2 }
+          })
+        }
+      }
+    })
+  );
+  const details = await catalog.details('groq');
+
+  expect(details.get('sparse')).toMatchObject({ name: 'Sparse', suitable: true });
+  expect(details.get('no-tools')).toEqual({
+    name: 'no-tools',
+    released: '2026-05-01',
+    price: { input: 1, output: 2 },
+    suitable: false
+  });
+  expect((await catalog.details('together')).size).toBe(0);
 });

@@ -364,6 +364,7 @@ export function PageView({
           search={search}
           initialProject={initialProject}
           onProjectDeleted={onProjectDeleted}
+          onSectionChange={onSectionChange}
         />
       )}
     </Settings.Root>
@@ -442,13 +443,15 @@ function SectionContent({
   model,
   search,
   initialProject,
-  onProjectDeleted
+  onProjectDeleted,
+  onSectionChange
 }: {
   section: SettingsSectionId;
   model: AppearanceModel;
   search: string;
   initialProject?: ProjectId;
   onProjectDeleted?: (id: ProjectId) => void;
+  onSectionChange?: (section: SettingsSectionId) => void;
 }) {
   const content = {
     projects: <ProjectSettings initialProject={initialProject} onDeleted={onProjectDeleted} />,
@@ -463,7 +466,7 @@ function SectionContent({
     voice: <VoiceSettings />,
     reading: <ReadingSettings />,
     account: <AiAccountSettings />,
-    models: <AiModelSettings />,
+    models: <AiModelSettings onConnect={onSectionChange && (() => onSectionChange('account'))} />,
     instructions: <AgentRulesSettings />,
     automation: <AiWritingSettings />,
     performance: <PerformanceSettings />,

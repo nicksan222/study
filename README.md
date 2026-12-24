@@ -16,7 +16,7 @@ quizzes with answers that cite your sources.
 </div>
 
 - **Local.** Your library lives in one database on your computer.
-- In **Settings → AI providers**, save a personal NVIDIA or Alibaba Cloud Model Studio key, then select a model from that provider under **Models by task**. Each selected tier sends its inputs to the provider using your key. For Alibaba Cloud, use an International (Singapore) key.
+- **Pick your models.** In **Settings → AI providers**, save an API key for Anthropic, Google Gemini, OpenRouter, DeepSeek, Mistral AI, Groq, xAI, Together AI, Fireworks AI, Cerebras, NVIDIA or Alibaba Cloud Model Studio. **Models by task** then lists the models that key can use, and each task sends its inputs to the provider you chose for it. For Alibaba Cloud, use an International (Singapore) key.
 - **Use your own AI account.** Sign in with ChatGPT Plus or Pro, or use Hugging Face inference credits. OpenRouter account sign-in also supports Muse Ember 1.1 Free. Hugging Face usage beyond included credits may incur charges.
 - **Free and open source.** For Linux, macOS (Apple Silicon) and Windows.
 

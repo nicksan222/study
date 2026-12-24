@@ -1,7 +1,14 @@
 import { catalogs, createLocalization } from '@study/localization';
-import { apiKeyInputSchema, saveModelTierSchema, StudyError } from '@study/server/api';
+import {
+  apiKeyInputSchema,
+  chatGptModelIds,
+  LlmModel,
+  saveModelTierSchema,
+  StudyError
+} from '@study/server/api';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import type { ComponentType } from 'react';
 import { onTestFinished, vi } from 'vite-plus/test';
 
 import type { Backend } from '#client/lib/api/backend.ts';
@@ -86,7 +93,7 @@ const settings = {
 
 function mount(
   { vi, rpcTestTransport, render }: Pick<ClientTestContext, 'vi' | 'rpcTestTransport' | 'render'>,
-  Section = aiSettings.AiAccountSettings,
+  Section: ComponentType = aiSettings.AiAccountSettings,
   signInReturn: Backend['signInReturn'] = 'server'
 ) {
   vi.mocked(operations.loadAiSettings).mockResolvedValue({
@@ -97,6 +104,12 @@ function mount(
   const reads = {
     'auth.status': async () => (await operations.loadAiSettings()).status,
     'auth.providers': async () => (await operations.loadAiSettings()).providers,
+    'settings.availableModels': () => ({
+      models: [
+        { id: chatGptModelIds[LlmModel.LUNA], name: 'GPT-6 Luna' },
+        { id: chatGptModelIds[LlmModel.SOL], name: 'GPT-6.1 Sol' }
+      ]
+    }),
     'settings.modelCatalog': operations.readModelCatalog,
     'settings.refreshModelCatalog': () =>
       operations.refreshModelCatalog() ?? { apiAvailable: true, chatAvailable: true },
@@ -163,7 +176,9 @@ test('reports a provider catalog failure and retries without disabling model cho
   mount({ vi, rpcTestTransport, render }, aiSettings.AiModelSettings);
 
   await screen.findByText(catalogs.english.AiSettingsCatalogFailed);
-  expect(screen.getByRole('combobox', { name: catalogs.english.AiSettingsMedium })).toBeEnabled();
+  expect(
+    screen.getByRole('button', { name: new RegExp(catalogs.english.AiSettingsMedium) })
+  ).toBeEnabled();
   await userEvent.click(screen.getByRole('button', { name: catalogs.english.Retry }));
   expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(2);
 });
@@ -174,9 +189,9 @@ test('saves a canonical model change while preserving the other tiers', async ({
   const user = userEvent.setup();
 
   await user.click(
-    await screen.findByRole('combobox', { name: catalogs.english.AiSettingsMedium })
+    await screen.findByRole('button', { name: new RegExp(catalogs.english.AiSettingsMedium) })
   );
-  await user.click(await screen.findByRole('option', { name: /ChatGPT — Prefer Sol/ }));
+  await user.click(await screen.findByRole('option', { name: /GPT-6\.1 Sol/ }));
   await waitFor(() =>
     expect(operations.saveAiSettings).toHaveBeenCalledWith({
       tier: 'medium',

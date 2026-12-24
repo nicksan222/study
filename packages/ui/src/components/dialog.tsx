@@ -51,7 +51,8 @@ const popupSizes = {
   sm: 'max-w-[27.5rem]',
   default: 'max-w-[30rem]',
   lg: 'max-w-[35rem]',
-  xl: 'max-w-[45rem]'
+  xl: 'max-w-[45rem]',
+  wide: 'max-w-[60rem]'
 } as const;
 
 const popupClasses = {

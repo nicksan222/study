@@ -17,6 +17,10 @@ export function temporarilyUnavailable(message: string, options?: StudyErrorOpti
   return new StudyError('transient', message, options);
 }
 
+export function providerSignInRequired() {
+  return new StudyError('auth', 'Sign in to the model provider again');
+}
+
 export function invalidThemeFile(cause: unknown) {
   return invalidInput('Invalid theme file', {
     cause,

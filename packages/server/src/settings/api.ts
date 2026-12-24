@@ -26,11 +26,18 @@ export {
   LlmModel,
   LlmProvider,
   chatGptModelIds,
+  accountProviders,
   inferenceKeyProviders,
   isInferenceKeyProvider,
   modelTiers
 } from './entities/llm-settings.entity.ts';
-export type { InferenceKeyProvider, ModelTier, TierSetup } from './entities/llm-settings.entity.ts';
+export type {
+  AccountProvider,
+  InferenceKeyProvider,
+  ModelTier,
+  TierSetup
+} from './entities/llm-settings.entity.ts';
+export type { AvailableModel } from './entities/available-model.entity.ts';
 export type { ModelUpdate } from './entities/model-update.entity.ts';
 export {
   defaultQuizSettings,

@@ -74,7 +74,13 @@ import { WebSearchTool } from './tools/web-search.tool.ts';
             if (selected) return selected;
           }
 
-          return signedInModel(credentials, http.fetch, () => clock.now());
+          return signedInModel(definition.tier, {
+            credentials,
+            preferences,
+            policy,
+            request: http.fetch,
+            now: () => clock.now()
+          });
         }
       })
     },

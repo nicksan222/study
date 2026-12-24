@@ -32,7 +32,7 @@ import {
   defaultConcurrencySettings
 } from './entities/concurrency-settings.entity.ts';
 import type { ConcurrencySettings } from './entities/concurrency-settings.entity.ts';
-import type { ModelTier } from './entities/llm-settings.entity.ts';
+import type { AccountProvider, ModelTier } from './entities/llm-settings.entity.ts';
 import { materialSettingsSchema } from './entities/material-settings.entity.ts';
 import type { MaterialSettings } from './entities/material-settings.entity.ts';
 import { defaultQuizSettings, quizSettingsSchema } from './entities/quiz-settings.entity.ts';
@@ -232,6 +232,10 @@ export class SettingsService implements AiPreferences, OnApplicationBootstrap {
 
   modelFor(tier: ModelTier): Promise<string | undefined> {
     return this.models.modelFor(tier);
+  }
+
+  accountModel(tier: ModelTier, provider: AccountProvider): Promise<string | undefined> {
+    return this.models.accountModel(tier, provider);
   }
 
   async agentRule(key: AgentRuleKey): Promise<string> {

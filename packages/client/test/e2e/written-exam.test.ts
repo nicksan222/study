@@ -377,6 +377,29 @@ async function continueExam(
 
     await page.setViewportSize({ width: 1440, height: 380 });
     await expect(viewport).not.toHaveJSProperty('scrollTop', 0);
+    // A second resize lands before the scroll event of the first, as on a slow device.
+    const distanceFromEnd = await viewport.evaluate(async (element) => {
+      const height = element.clientHeight;
+      const frame = () => new Promise(requestAnimationFrame);
+      const resized = Promise.withResolvers<void>();
+      const observer = new ResizeObserver(() => {
+        if (element.clientHeight === height) element.style.maxHeight = `${height - 20}px`;
+        else if (element.clientHeight === height - 20) element.style.maxHeight = `${height - 40}px`;
+        else resized.resolve();
+      });
+
+      observer.observe(element);
+      await resized.promise;
+      await frame();
+      await frame();
+      observer.disconnect();
+
+      return element.scrollHeight - element.scrollTop - element.clientHeight;
+    });
+
+    expect(distanceFromEnd).toBeLessThanOrEqual(1);
+    await expect(exam.getByRole('button', { name: copy.JumpToLatest })).toHaveCount(0);
+    await viewport.evaluate((element) => element.style.removeProperty('max-height'));
     await viewport.press('Home');
     await expect(viewport).toHaveJSProperty('scrollTop', 0);
     await expect(exam.getByRole('button', { name: copy.JumpToLatest })).toBeVisible();
