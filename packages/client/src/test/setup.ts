@@ -2,6 +2,11 @@ import '@testing-library/jest-dom/vitest';
 import { testPolicy } from '@study/server/testing/support';
 import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vite-plus/test';
+
+declare global {
+  var __UI_SDK_STRICT__: boolean | undefined;
+}
+
 configure({ asyncUtilTimeout: testPolicy.asyncTimeout });
 afterEach(cleanup);
 
@@ -28,6 +33,20 @@ if (typeof window !== 'undefined') {
 
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
+
+  // jsdom has no top layer or layout, which UI SDK popups read. Strict mode reports misused parts.
+  globalThis.__UI_SDK_STRICT__ = true;
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
+  Element.prototype.checkVisibility = () => true;
+  document.elementFromPoint = () => null;
+  document.elementsFromPoint = () => [];
+
+  // jsdom's stylesheet hides every popover, and showPopover above cannot reveal them.
+  const popoverStyle = document.createElement('style');
+
+  popoverStyle.textContent = '[popover]:not([hidden]) { display: block !important }';
+  document.head.append(popoverStyle);
 }
 
 // ProseMirror reads selection geometry; jsdom provides no layout boxes.

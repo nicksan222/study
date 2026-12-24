@@ -113,7 +113,7 @@ export {
   richNoteHeadings
 } from './components/rich-note.tsx';
 export { SearchField } from './components/search-field.tsx';
-export { SelectControl } from './components/select-control.tsx';
+export { SelectControl } from './components/select-control/select-control.tsx';
 export { SelectionSurface } from './components/selection.tsx';
 export { NumberRow, SelectRow, TextareaRow, ToggleRow } from './components/settings-controls.tsx';
 export { Settings } from './components/settings.tsx';

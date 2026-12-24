@@ -8,7 +8,7 @@ import { Input } from './input.tsx';
 import type { InputProps } from './input.tsx';
 import { Label } from './label.tsx';
 import { RichNoteContent } from './rich-note.tsx';
-import { SelectControl } from './select-control.tsx';
+import { SelectControl } from './select-control/select-control.tsx';
 import { StudyBrand } from './study-brand.tsx';
 import { WelcomeArt } from './welcome-art.tsx';
 

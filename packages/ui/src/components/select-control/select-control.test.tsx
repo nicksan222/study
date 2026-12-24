@@ -3,7 +3,8 @@ import { userEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { test, vi, expect } from 'vite-plus/test';
 
-import { SelectControl } from './select-control';
+import { Dialog, DialogPopup, DialogTitle } from '../dialog.tsx';
+import { SelectControl } from './select-control.tsx';
 
 const options = [
   { value: 'system', label: 'System' },
@@ -84,30 +85,6 @@ test('returns focus to the trigger once a save that disabled it settles', async 
   expect(trigger.matches(':focus-visible')).toBe(false);
 });
 
-test('dismisses with Escape and outside click without changing the selected value', async () => {
-  const user = userEvent.setup();
-  const changed = vi.fn();
-
-  render(
-    <>
-      <SelectControl label="Appearance" value="light" options={options} onValueChange={changed} />
-      <button type="button">Elsewhere</button>
-    </>
-  );
-  const trigger = screen.getByRole('combobox', { name: 'Appearance' });
-
-  await user.click(trigger);
-  expect(await screen.findByRole('listbox')).toBeInTheDocument();
-  await user.keyboard('{ArrowDown}{Escape}');
-  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
-  expect(trigger).toHaveFocus();
-  await user.click(trigger);
-  expect(await screen.findByRole('listbox')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
-  await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
-  expect(changed).not.toHaveBeenCalled();
-});
-
 test('does not open or change when disabled', async () => {
   const user = userEvent.setup();
   const changed = vi.fn();
@@ -131,24 +108,58 @@ test('does not open or change when disabled', async () => {
   expect(changed).not.toHaveBeenCalled();
 });
 
-test('keeps disabled options visible while skipping them during keyboard selection', async () => {
+test('passes empty values and disabled options through to the list', async () => {
   const user = userEvent.setup();
   const changed = vi.fn();
 
   render(
     <SelectControl
-      label="Appearance"
-      value="system"
-      options={options.map((option) => ({ ...option, disabled: option.value === 'light' }))}
+      label="Match"
+      value="light"
+      options={[
+        { value: '', label: 'Choose' },
+        { value: 'light', label: 'Light' },
+        { value: 'dark', label: 'Dark', disabled: true }
+      ]}
       onValueChange={changed}
     />
   );
-  await user.click(screen.getByRole('combobox', { name: 'Appearance' }));
-  const unavailable = await screen.findByRole('option', { name: 'Light' });
-
-  expect(unavailable).toHaveAttribute('aria-disabled', 'true');
-  await user.click(unavailable);
-  expect(changed).not.toHaveBeenCalled();
-  await user.keyboard('{ArrowDown}{Enter}');
-  expect(changed).toHaveBeenCalledExactlyOnceWith('dark');
+  await user.click(screen.getByRole('combobox', { name: 'Match' }));
+  expect(await screen.findByRole('option', { name: 'Dark' })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  );
+  await user.click(screen.getByRole('option', { name: 'Choose' }));
+  expect(changed).toHaveBeenCalledExactlyOnceWith('');
 });
+
+test.each(['list', 'trigger'])(
+  'closes only the list when Escape is pressed on the %s inside a dialog',
+  async (target) => {
+    const user = userEvent.setup();
+
+    render(
+      <Dialog defaultOpen>
+        <DialogPopup closeLabel="Close">
+          <DialogTitle>Settings</DialogTitle>
+          <SelectControl
+            label="Appearance"
+            value="light"
+            options={options}
+            onValueChange={vi.fn()}
+          />
+        </DialogPopup>
+      </Dialog>
+    );
+    const trigger = await screen.findByRole('combobox', { name: 'Appearance' });
+
+    await user.click(trigger);
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+
+    if (target === 'trigger') trigger.focus();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+  }
+);

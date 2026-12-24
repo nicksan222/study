@@ -6,7 +6,7 @@ import { Button } from '#ui/components/button.tsx';
 import { Input } from '#ui/components/input.tsx';
 import { PreviousButton } from '#ui/components/navigation-button.tsx';
 import { Practice } from '#ui/components/practice.tsx';
-import { SelectControl } from '#ui/components/select-control.tsx';
+import { SelectControl } from '#ui/components/select-control/select-control.tsx';
 import { Textarea } from '#ui/components/textarea.tsx';
 
 import { choiceText, questionKindCopy, usePracticePresentation } from './practice-presentation';

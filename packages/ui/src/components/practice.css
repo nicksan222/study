@@ -1493,11 +1493,11 @@
 .study-practice-matching-row > span {
   overflow-wrap: anywhere;
 }
-.study-practice-matching-row .study-select-value {
+.study-practice-matching-row .study-select-trigger .study-select-value {
   white-space: normal;
 }
 .study-practice-matching-row .study-select-trigger:focus-visible,
-.study-practice-matching-row .study-select-trigger[data-popup-open] {
+.study-practice-matching-row .study-select-trigger[data-open] {
   border-color: transparent;
   outline: none;
   box-shadow: none;

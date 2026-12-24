@@ -133,6 +133,7 @@ export const lint = {
     'study/shared-ui-variants': 'error',
     'study/shared-ui-patterns': 'error',
     'study/icon-aliases': 'error',
+    'study/ui-primitives': 'error',
     'study/ai-readiness': 'error',
     'study/shared-loading': 'error',
     'study/shared-error-state': 'error',

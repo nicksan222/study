@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 
 import { NumberControl } from './number-control';
 import { RangeControl } from './range-control';
-import { SelectControl } from './select-control';
+import { SelectControl } from './select-control/select-control.tsx';
 import { SettingsRow } from './settings-group';
 import { SwitchControl } from './switch-control';
 import { Textarea } from './textarea';

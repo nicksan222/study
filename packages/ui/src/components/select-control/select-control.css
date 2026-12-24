@@ -1,0 +1,133 @@
+.study-select-trigger {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.6875rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--contrast-foreground);
+  cursor: pointer;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: left;
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--ui-field-border);
+  transition:
+    box-shadow 120ms ease-out,
+    background-color 120ms ease-out;
+  -webkit-app-region: no-drag;
+}
+.study-select-trigger:hover {
+  box-shadow: inset 0 0 0 1px var(--ui-field-border-hover);
+}
+.study-select-trigger:focus-visible,
+.study-select-trigger[data-open] {
+  box-shadow:
+    inset 0 0 0 1px var(--primary),
+    0 0 0 3px var(--ui-focus-ring);
+}
+.study-select-trigger[data-disabled] {
+  background: var(--ui-neutral-fill);
+  box-shadow: inset 0 0 0 1px var(--ui-field-border);
+  opacity: 0.64;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-select-trigger {
+    transition: none;
+  }
+}
+.study-select-value {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.study-select-popup[data-option-text='wrap'] .study-select-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+.study-select-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+}
+/* The popup renders beside its trigger in the top layer, so it resets the text styles it would
+   inherit there and the padding browsers give popovers. */
+.study-select-popup {
+  --select-list-height: var(--available-height);
+
+  position: fixed;
+  display: block;
+  min-width: var(--anchor-width);
+  overflow: hidden;
+  padding: 0;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-align: start;
+  white-space: normal;
+}
+.study-select-list {
+  max-height: min(23rem, var(--select-list-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+  scroll-padding: 0.25rem;
+}
+.study-select-item {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  outline: none;
+  user-select: none;
+  color: var(--contrast-foreground);
+}
+.study-select-item[data-selected] {
+  background: color-mix(in srgb, var(--contrast-foreground) 8%, transparent);
+}
+.study-select-item[data-highlighted] {
+  background: var(--accent);
+}
+.study-select-indicator {
+  display: inline-flex;
+  flex: none;
+}
+.study-select-scroll-arrow {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  background: var(--popover);
+}
+.study-select-scroll-arrow:first-child {
+  top: 0;
+}
+.study-select-scroll-arrow:last-child {
+  bottom: 0;
+}
+@media (min-width: 640px) {
+  .study-select-item {
+    min-height: 1.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}

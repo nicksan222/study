@@ -107,6 +107,10 @@ implementations of its host ports live in its `bun/` directory, registered by a 
 `Bun<Module>Module` exported from `bun/index.ts` and aggregated by `src/bun.module.ts`.
 Browser implementations mirror that in `web/` directories, aggregated by `src/web.module.ts`;
 `src/port.ts` starts the server on them for a Web Worker.
+Each `@study/ui` component lives in `packages/ui/src/components/<name>/` and gets its behavior
+and styles from UI SDK, through `<name>.primitive.ts` and `<name>.style.ts`. Definitions that
+several components use live in `packages/ui/src/primitives`. `study/ui-primitives` enforces this,
+except for the files in `tooling/oxc-config/plugin/ui-component-policy.ts`, which still use Base UI.
 From `packages/server`, use `bun --bun nest generate resource <feature>` to generate and
 register a feature with its entry and package import. The local schematics live in `tooling/nest-schematics`.
 

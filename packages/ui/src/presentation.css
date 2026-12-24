@@ -1,3 +1,4 @@
+@import '@ui-sdk/core/layer.css';
 @import './theme.css';
 @import './utility-theme.css';
 @import './component-tokens.css';
@@ -11,6 +12,7 @@
 @import './components/composer.css';
 @import './components/workspace.css';
 @import './components/menu.css';
+@import './components/select-control/select-control.css';
 @import './components/settings.css';
 @import './components/sidebar.css';
 @import './components/search-field.css';
