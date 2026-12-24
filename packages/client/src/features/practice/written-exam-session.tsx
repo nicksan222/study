@@ -276,6 +276,7 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
   const { t } = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const followedTop = useRef(0);
   const [canJump, setCanJump] = useState(false);
   const current = {
     ...model.current,
@@ -286,7 +287,11 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
     const scroller = viewport.current;
 
     following.current = true;
-    scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+
+    if (!scroller) return;
+
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+    followedTop.current = scroller.scrollTop;
   }, [model.current, model.pending, model.failed]);
 
   useEffect(() => {
@@ -298,6 +303,7 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
       if (following.current) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
 
       following.current = isAtEnd(scroller);
+      followedTop.current = scroller.scrollTop;
       setCanJump(!following.current);
     });
 
@@ -319,7 +325,12 @@ function ExamThread({ model, leave }: { model: Conversation; leave: () => void }
             aria-label={t('WrittenExamConversation')}
             preserveScrollOnPrepend={false}
             onScroll={({ currentTarget }) => {
+              // A followed scroll can report after another resize and before its observer. The
+              // reader has not moved then, so the new size must not count as leaving the end.
+              if (following.current && currentTarget.scrollTop === followedTop.current) return;
+
               following.current = isAtEnd(currentTarget);
+              followedTop.current = currentTarget.scrollTop;
               setCanJump(!following.current);
             }}
           >
