@@ -29,7 +29,7 @@ const maxDescription = 300;
 
 /** Kinds of model named by their id when neither the provider nor the catalog describes them. */
 const otherWork =
-  /embed|whisper|tts|rerank|moderation|guard|image|imagen|veo|dall-e|transcribe|speech|audio|ocr/i;
+  /embed|whisper|tts|rerank|moderation|guard|image|imagen|veo|dall-e|transcribe|speech|audio|ocr|lyria|nano-banana/i;
 
 function unsuitable({ id }: ListedModel, details: ModelDetails | undefined): boolean {
   return details ? !details.suitable : otherWork.test(id);

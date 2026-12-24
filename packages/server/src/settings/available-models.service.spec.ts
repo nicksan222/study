@@ -52,7 +52,7 @@ function listing(...ids: string[]) {
 describe('AvailableModelsService', () => {
   test('adds what the catalog knows and leaves out models that cannot do the work', async () => {
     const { service, auth } = await open(
-      listing('known', 'no-tools', 'new-chat', 'whisper-9').fetch,
+      listing('known', 'no-tools', 'new-chat', 'whisper-9', 'lyria-4', 'nano-banana-3').fetch,
       async () =>
         new Map([
           ['known', known],
