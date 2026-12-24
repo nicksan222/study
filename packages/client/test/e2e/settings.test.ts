@@ -1782,10 +1782,10 @@ test('Models settings retain all tier selections while signed out', async ({
   const selections: string[] = [];
 
   for (const title of tiers) {
-    const tile = dialog.getByRole('button', { name: title });
+    const choice = dialog.getByRole('button', { name: title });
 
-    await expect(tile).toContainText('ChatGPT');
-    selections.push(await tile.innerText());
+    await expect(choice).toContainText('ChatGPT');
+    selections.push(await choice.innerText());
   }
 
   await expectScreenshot('models-sign-in-required', {

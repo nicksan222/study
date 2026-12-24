@@ -31,7 +31,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
 
   await page.goto('/notes');
   const settings = page.getByRole('dialog', { name: copy.Settings });
-  const tile = settings.getByRole('button', { name: copy.AiSettingsMedium });
+  const trigger = settings.getByRole('button', { name: copy.AiSettingsMedium });
   const openModels = async () => {
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     await settings
@@ -41,7 +41,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
   };
 
   await openModels();
-  await tile.click();
+  await trigger.click();
   const picker = page.getByRole('dialog', { name: copy.AiModelPickerTitle });
   const models = picker.getByRole('option');
   const choice = models.filter({ hasText: newest });
@@ -64,11 +64,11 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
     .toBe(newest);
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
-  await expect(tile).toBeFocused();
+  await expect(trigger).toBeFocused();
 
   await page.reload();
   await openModels();
-  await expect(tile).toContainText(newest);
+  await expect(trigger).toContainText(newest);
   const after = await rpc.client.settings.llmSettings({});
 
   expect([after.tiny, after.smart]).toEqual([before.tiny, before.smart]);

@@ -61,6 +61,17 @@ function savedModel(data: AiConfiguration, tier: ModelTier, id: ConnectedProvide
 const providerName = (data: AiConfiguration, id: ConnectedProvider['id']) =>
   data.providers.find((entry) => entry.id === id)?.name ?? accountName(id) ?? String(id);
 
+/** The name of a model no provider lists. ChatGPT's IDs spell out their names: `gpt-6-luna`. */
+function unlistedName(id: ConnectedProvider['id'], model: string) {
+  const name = model.slice(model.lastIndexOf('/') + 1);
+
+  if (id !== 1) return name;
+
+  return name
+    .replace(/^gpt-/, 'GPT-')
+    .replace(/-([a-z])/g, (_, letter: string) => ` ${letter.toUpperCase()}`);
+}
+
 export function currentChoice(
   data: AiConfiguration,
   listings: readonly ProviderModels[],
@@ -77,7 +88,7 @@ export function currentChoice(
       listing ?? { id, name: providerName(data, id) },
       listing?.models.find((entry) => entry.id === model) ?? {
         id: model,
-        name: model.slice(model.lastIndexOf('/') + 1)
+        name: unlistedName(id, model)
       }
     ),
     disconnected: !listing

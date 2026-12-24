@@ -1,3 +1,6 @@
+import { AddIcon } from '@study/icons';
+import type { CSSProperties } from 'react';
+
 import ai2 from '#assets/brands/ai2.svg';
 import alibabaCloud from '#assets/brands/alibaba-cloud.svg';
 import amazon from '#assets/brands/amazon.svg';
@@ -40,54 +43,55 @@ import zAi from '#assets/brands/z-ai.svg';
 
 import { cn } from '../utils.ts';
 
-/** Each logo carries its brand's ink, so it is only ever drawn on the matching brand background. */
+/** Each logo carries its brand's ink, so it is only ever drawn on the light brand gradient. */
 const brands = {
-  ai2: { logo: ai2, background: 'var(--theme-white)' },
-  'alibaba-cloud': { logo: alibabaCloud, background: 'var(--brand-alibaba-cloud)' },
-  amazon: { logo: amazon, background: 'var(--theme-white)' },
-  anthropic: { logo: anthropic, background: 'var(--brand-anthropic)' },
-  arcee: { logo: arcee, background: 'var(--theme-white)' },
-  baidu: { logo: baidu, background: 'var(--theme-white)' },
-  bytedance: { logo: bytedance, background: 'var(--theme-white)' },
-  cerebras: { logo: cerebras, background: 'var(--theme-white)' },
-  claude: { logo: claude, background: 'var(--brand-claude)' },
-  cohere: { logo: cohere, background: 'var(--theme-white)' },
-  deepseek: { logo: deepseek, background: 'var(--brand-deepseek)' },
-  fireworks: { logo: fireworks, background: 'var(--brand-fireworks)' },
-  gemini: { logo: gemini, background: 'var(--theme-white)' },
-  gemma: { logo: gemma, background: 'var(--theme-white)' },
-  google: { logo: google, background: 'var(--theme-white)' },
-  grok: { logo: grok, background: 'var(--theme-black)' },
-  groq: { logo: groq, background: 'var(--brand-groq)' },
-  'hugging-face': { logo: huggingFace, background: 'var(--brand-hugging-face)' },
-  ibm: { logo: ibm, background: 'var(--brand-ibm)' },
-  inception: { logo: inception, background: 'var(--theme-white)' },
-  kimi: { logo: kimi, background: 'var(--brand-kimi)' },
-  liquid: { logo: liquid, background: 'var(--theme-white)' },
-  meta: { logo: meta, background: 'var(--brand-meta)' },
-  microsoft: { logo: microsoft, background: 'var(--theme-white)' },
-  minimax: { logo: minimax, background: 'var(--theme-white)' },
-  mistral: { logo: mistral, background: 'var(--brand-mistral)' },
-  'nous-research': { logo: nousResearch, background: 'var(--theme-white)' },
-  nvidia: { logo: nvidia, background: 'var(--brand-nvidia)' },
-  openai: { logo: openai, background: 'var(--theme-black)' },
-  openrouter: { logo: openrouter, background: 'var(--brand-openrouter)' },
-  perplexity: { logo: perplexity, background: 'var(--brand-perplexity)' },
-  qwen: { logo: qwen, background: 'var(--theme-white)' },
-  stepfun: { logo: stepfun, background: 'var(--theme-white)' },
-  tencent: { logo: tencent, background: 'var(--theme-white)' },
-  together: { logo: together, background: 'var(--theme-white)' },
-  upstage: { logo: upstage, background: 'var(--theme-white)' },
-  xai: { logo: xai, background: 'var(--theme-black)' },
-  xiaomi: { logo: xiaomi, background: 'var(--theme-white)' },
-  'z-ai': { logo: zAi, background: 'var(--brand-z-ai)' }
-} as const satisfies Record<string, { logo: string; background: string }>;
+  ai2,
+  'alibaba-cloud': alibabaCloud,
+  amazon,
+  anthropic,
+  arcee,
+  baidu,
+  bytedance,
+  cerebras,
+  claude,
+  cohere,
+  deepseek,
+  fireworks,
+  gemini,
+  gemma,
+  google,
+  grok,
+  groq,
+  'hugging-face': huggingFace,
+  ibm,
+  inception,
+  kimi,
+  liquid,
+  meta,
+  microsoft,
+  minimax,
+  mistral,
+  'nous-research': nousResearch,
+  nvidia,
+  openai,
+  openrouter,
+  perplexity,
+  qwen,
+  stepfun,
+  tencent,
+  together,
+  upstage,
+  xai,
+  xiaomi,
+  'z-ai': zAi
+} as const satisfies Record<string, string>;
 
 export type BrandId = keyof typeof brands;
 
 /**
- * A brand's logo on its own colours. Decorative: the name always stands beside it.
- * Without a known brand it shows the initial of `name` on a neutral tile.
+ * A brand's logo on a soft gradient of its colours. Decorative: the name always stands beside it.
+ * Without a known brand it shows the initial of `name` on a neutral tile, and without a name
+ * an empty place still to be filled.
  */
 export function BrandMark({
   brand,
@@ -96,24 +100,34 @@ export function BrandMark({
   className
 }: {
   brand?: BrandId;
-  name: string;
+  name?: string;
   /** From a filter chip up to the picker's preview panel. */
-  size?: 'sm' | 'md' | 'card' | 'tile' | 'hero';
+  size?: 'sm' | 'md' | 'card' | 'hero';
   className?: string;
 }) {
-  const mark = brand && brands[brand];
+  const logo = brand && brands[brand];
 
   return (
     <span
       aria-hidden="true"
       className={cn('ui-brand-mark', className)}
       data-size={size}
-      style={mark && { background: mark.background }}
+      data-empty={!name || undefined}
+      data-brand={brand}
+      style={
+        brand &&
+        ({
+          '--brand-1': `var(--brand-${brand}-1)`,
+          '--brand-2': `var(--brand-${brand}-2)`
+        } as CSSProperties)
+      }
     >
-      {mark ? (
-        <img key={brand} src={mark.logo} alt="" draggable={false} />
-      ) : (
+      {logo ? (
+        <img key={brand} src={logo} alt="" draggable={false} />
+      ) : name ? (
         <span>{Array.from(name.trim())[0]?.toLocaleUpperCase()}</span>
+      ) : (
+        <AddIcon />
       )}
     </span>
   );

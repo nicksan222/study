@@ -45,7 +45,7 @@ type Configuration = NonNullable<AiSettingsModel['data']>;
 type Current = Record<ModelTier, CurrentChoice | undefined>;
 
 /** Shows the model each kind of work runs on and opens the picker to change it. */
-export function ModelTiles({
+export function TaskModels({
   model,
   data,
   onConnect,
@@ -70,32 +70,47 @@ export function ModelTiles({
 
   return (
     <>
-      <ModelPicker.Tiles>
+      {available.length === 0 && (
+        <Settings.Group>
+          <Settings.Row
+            title={t('AiModelNotConnected')}
+            description={t('AiModelNotConnectedTasks')}
+          >
+            {onConnect && <Button onClick={onConnect}>{t('AiModelConnectFirst')}</Button>}
+          </Settings.Row>
+        </Settings.Group>
+      )}
+      <Settings.Group>
         {tiers.map((entry) => {
           const choice = current[entry.tier];
 
           return (
-            <ModelPicker.Tile
+            <Settings.Row
               key={entry.tier}
-              brand={choice?.brand.brand}
-              maker={choice?.brand.maker ?? t(entry.title)}
-              model={choice?.model.name ?? t('AiModelNone')}
-              task={t(entry.title)}
+              title={t(entry.title)}
               description={t(entry.description)}
-              warning={
-                choice?.disconnected
-                  ? t('AiModelDisconnected', { provider: choice.provider.name })
-                  : undefined
-              }
-              onClick={() => {
-                setTier(entry.tier);
-                setOpened(opened + 1);
-                setOpen(true);
-              }}
-            />
+            >
+              <ModelPicker.Trigger
+                task={t(entry.title)}
+                brand={choice?.brand.brand}
+                maker={choice?.brand.maker}
+                model={choice?.model.name ?? t('AiModelNone')}
+                provider={choice?.provider.name}
+                warning={
+                  choice?.disconnected && available.length > 0
+                    ? t('AiModelDisconnected', { provider: choice.provider.name })
+                    : undefined
+                }
+                onClick={() => {
+                  setTier(entry.tier);
+                  setOpened(opened + 1);
+                  setOpen(true);
+                }}
+              />
+            </Settings.Row>
           );
         })}
-      </ModelPicker.Tiles>
+      </Settings.Group>
       <Dialog open={open} onOpenChange={setOpen}>
         <PickerPopup
           key={opened}
@@ -268,7 +283,7 @@ function Tasks({
           <ModelPicker.Task
             key={entry.tier}
             brand={choice?.brand.brand}
-            maker={choice?.brand.maker ?? t(entry.title)}
+            maker={choice?.brand.maker}
             model={choice?.model.name ?? t('AiModelNone')}
             task={t(entry.title)}
             selected={entry.tier === tier}
@@ -373,12 +388,7 @@ function Preview({
 
   if (!choice)
     return (
-      <ModelPicker.Preview
-        maker={t(task.title)}
-        name={t('AiModelNone')}
-        description={t(task.description)}
-        facts={[]}
-      />
+      <ModelPicker.Preview name={t('AiModelNone')} description={t(task.description)} facts={[]} />
     );
 
   const { model, provider, brand } = choice;

@@ -13,6 +13,9 @@ interface Branded {
   maker: string;
 }
 
+/** A task's own choice, which has no maker until a model is chosen. */
+type Chosen = Partial<Branded>;
+
 const steps: Partial<Record<string, (columns: number) => number>> = {
   ArrowRight: () => 1,
   ArrowLeft: () => -1,
@@ -47,36 +50,32 @@ function moveFocus(event: KeyboardEvent<HTMLElement>, role: 'option' | 'tab') {
   return target;
 }
 
-/** Lays the task tiles out side by side, or stacked on a phone. */
-function Tiles({ children }: { children: ReactNode }) {
-  return <div className="ui-model-tiles">{children}</div>;
-}
-
-/** One kind of work and the model that does it; opens the picker. */
-function Tile({
+/** The model one kind of task runs on, beside that task's settings row; opens the picker. */
+function Trigger({
   brand,
   maker,
-  model,
   task,
-  description,
+  model,
+  provider,
   warning,
   ...props
-}: Branded & {
-  model: string;
+}: Chosen & {
+  /** Names the button's task for assistive technology; the row already shows it. */
   task: string;
-  description: string;
+  model: string;
+  provider?: string;
+  /** Replaces the provider when it cannot run the model. */
   warning?: string;
 } & Omit<ComponentProps<'button'>, 'children' | 'className' | 'type'>) {
   return (
-    <button type="button" className="ui-model-tile" aria-haspopup="dialog" {...props}>
-      <BrandMark brand={brand} name={maker} size="tile" />
-      <span className="ui-model-tile-name">
-        <span>{model}</span>
-        <ExpandIcon aria-hidden="true" />
+    <button type="button" className="ui-model-trigger" aria-haspopup="dialog" {...props}>
+      <BrandMark brand={brand} name={maker} />
+      <span className="ui-model-trigger-copy">
+        <span className="sr-only">{task} </span>
+        <span className="ui-model-trigger-name">{model} </span>
+        {(warning ?? provider) && <small data-warning={!!warning}>{warning ?? provider}</small>}
       </span>
-      <span className="ui-model-tile-task">{task}</span>
-      <span className="ui-model-tile-description">{description}</span>
-      {warning && <span className="ui-model-tile-warning">{warning}</span>}
+      <ExpandIcon aria-hidden="true" />
     </button>
   );
 }
@@ -112,7 +111,7 @@ function Preview({
   description,
   facts,
   status
-}: Branded & {
+}: Chosen & {
   name: string;
   description?: string;
   facts: readonly { label: string; value: string }[];
@@ -123,17 +122,19 @@ function Preview({
       <BrandMark brand={brand} name={maker} size="hero" />
       <div className="ui-model-preview-words">
         <strong>{name}</strong>
-        <span>{maker}</span>
+        {maker && <span>{maker}</span>}
         <p>{description}</p>
-        <dl>
-          {facts.map((fact) => (
-            <div key={fact.label}>
-              <dt>{fact.label}</dt>
-              <dd>{fact.value}</dd>
-            </div>
-          ))}
-        </dl>
-        {status && <span className="ui-model-preview-status">{status}</span>}
+        {facts.length > 0 && (
+          <dl>
+            {facts.map((fact) => (
+              <div key={fact.label}>
+                <dt>{fact.label}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <span className="ui-model-preview-status">{status}</span>
       </div>
     </aside>
   );
@@ -161,7 +162,7 @@ function Task({
   task,
   selected,
   onSelect
-}: Branded & { model: string; task: string; selected: boolean; onSelect: () => void }) {
+}: Chosen & { model: string; task: string; selected: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -333,8 +334,7 @@ function Empty({
 
 /** Chooses a model for each kind of work from every model the connected providers offer. */
 export const ModelPicker = {
-  Tiles,
-  Tile,
+  Trigger,
   Popup,
   Preview,
   Tasks,

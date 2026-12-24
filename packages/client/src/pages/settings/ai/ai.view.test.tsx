@@ -77,8 +77,12 @@ test('keeps account actions separate from localized model controls without reque
   rerender(<aiSettings.AiModelSettingsView model={model} />);
   expect(screen.queryByText('learner@example.com')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Esci' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /GPT-6 Luna.*Attività rapide/s })).toBeEnabled();
-  expect(screen.getByRole('button', { name: /GPT-6\.1 Sol.*Attività complesse/s })).toBeEnabled();
+  expect(
+    screen.getByRole('button', { name: /^Attività rapide\s*GPT-6 Luna\s*ChatGPT$/ })
+  ).toBeEnabled();
+  expect(
+    screen.getByRole('button', { name: /^Attività complesse\s*GPT-6\.1 Sol\s*ChatGPT$/ })
+  ).toBeEnabled();
   expect(fetch).not.toHaveBeenCalled();
 });
 
@@ -217,17 +221,35 @@ test('a saved model whose provider is not connected stays visible with a warning
   expect(screen.getAllByRole('option')).toHaveLength(2);
 });
 
-test('without a connected provider the popup leads to the account page', async ({ expect }) => {
+test('without a connected provider the page and the popup lead to the account page', async ({
+  expect
+}) => {
   const model = settingsModel({ vi });
   const onConnect = vi.fn();
 
   model.available = [];
   model.data!.status = { signedIn: false, email: null, sharing: false };
   render(<aiSettings.AiModelSettingsView model={model} onConnect={onConnect} />);
-  await open(/Attività rapide/);
   expect(screen.getByText('Nessun provider collegato')).toBeInTheDocument();
+  expect(screen.queryByText('ChatGPT non è collegato.')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Collega un provider' }));
   expect(onConnect).toHaveBeenCalledOnce();
+
+  const dialog = await open(/Attività rapide/);
+
+  expect(within(dialog).getByText('Nessun provider collegato')).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Collega un provider' }));
+  expect(onConnect).toHaveBeenCalledTimes(2);
+});
+
+test('an unlisted ChatGPT model still shows a readable name', ({ expect }) => {
+  const model = settingsModel({ vi });
+
+  model.available = [];
+  model.data!.status = { signedIn: false, email: null, sharing: false };
+  model.data!.settings.tiny = { provider: 1, model: LlmModel.LUNA };
+  render(<aiSettings.AiModelSettingsView model={model} />);
+  expect(screen.getByRole('button', { name: /^Attività rapide\s*GPT-6 Luna/ })).toBeEnabled();
 });
 
 test('one provider failing keeps the others usable and retries alone', async ({ expect }) => {

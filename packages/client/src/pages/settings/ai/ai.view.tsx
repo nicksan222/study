@@ -3,7 +3,7 @@ import { RetryButton, Button, Loading, Settings, SignInActions, Spinner } from '
 import { signInNeedsDesktop } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { ModelTiles } from './model-picker.tsx';
+import { TaskModels } from './model-picker.tsx';
 import { ProviderKeyRow } from './provider-settings';
 import type { AiSettingsModel, ModelSettings } from './use-ai-settings';
 
@@ -184,7 +184,7 @@ export function AiModelSettingsView({
         <Settings.Section title={t('AiSettingsModels')}>
           <Settings.Intro>{t('AiModelIntro')}</Settings.Intro>
           <ModelCatalogStatus model={model} />
-          <ModelTiles model={model} data={model.data} status={status} onConnect={onConnect} />
+          <TaskModels model={model} data={model.data} status={status} onConnect={onConnect} />
         </Settings.Section>
       )}
     </>

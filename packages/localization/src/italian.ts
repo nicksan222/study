@@ -1446,7 +1446,7 @@ export const italian = Object.freeze({
   AiSettingsKeyMissing: 'Nessuna chiave salvata.',
   AiSettingsModels: 'Modelli per attività',
   AiSettingsCatalogFailed: 'Impossibile aggiornare il catalogo dei modelli.',
-  AiModelIntro: 'Scegli un modello per ogni tipo di attività.',
+  AiModelIntro: 'Scegli quale modello usa Study per ogni tipo di attività.',
   AiModelPickerTitle: 'Scegli i tuoi modelli',
   AiModelNone: 'Nessun modello scelto',
   AiModelDisconnected: '{provider} non è collegato.',
@@ -1468,16 +1468,19 @@ export const italian = Object.freeze({
   AiModelNotConnected: 'Nessun provider collegato',
   AiModelNotConnectedDescription:
     'Accedi o aggiungi una chiave API per vedere i modelli disponibili.',
+  AiModelNotConnectedTasks:
+    'Accedi o aggiungi una chiave API per permettere a Study di svolgere queste attività.',
   AiModelConnectFirst: 'Collega un provider',
   AiModelNotFound: 'Nessun modello trovato',
   AiModelNotFoundDescription: 'Prova un altro nome o mostra tutti i provider.',
   AiModelShowAll: 'Mostra tutti i modelli',
   AiSettingsTiny: 'Attività rapide',
-  AiSettingsTinyDescription: 'Per titoli e altre attività brevi.',
+  AiSettingsTinyDescription: 'Dà un titolo alle note e ripulisce il testo dei PDF.',
   AiSettingsMedium: 'Attività quotidiane',
-  AiSettingsMediumDescription: 'Per risposte e attività di studio quotidiane.',
+  AiSettingsMediumDescription:
+    'Risponde alle domande, crea flashcard e quiz e valuta i tuoi esercizi.',
   AiSettingsSmart: 'Attività complesse',
-  AiSettingsSmartDescription: 'Per ragionamento e materiale di studio complesso.',
+  AiSettingsSmartDescription: 'Gestisce le chat con l’assistente, che lavora su note e fonti.',
   GeneralSettingsTitle: 'Generali',
   GeneralSettingsLanguage: 'Lingua',
   GeneralSettingsLanguageDescription:
