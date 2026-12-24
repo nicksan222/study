@@ -55,6 +55,7 @@ export function SelectControl({
       children: (state) => (
         <PartAttributesProvider {...selectControlParts}>
           <Select
+            items={[...options]}
             value={state.value}
             open={state.open}
             disabled={disabled}
@@ -67,9 +68,7 @@ export function SelectControl({
           >
             <SelectTrigger aria-label={label}>
               <SelectValue />
-              <span className={SELECT_ICON_CLASS}>
-                <ScrollOptionsDownIcon aria-hidden="true" size={14} />
-              </span>
+              <ScrollOptionsDownIcon className={SELECT_ICON_CLASS} aria-hidden="true" size={14} />
             </SelectTrigger>
             <SelectContent
               align="start"

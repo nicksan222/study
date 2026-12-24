@@ -1,5 +1,6 @@
 import { createChange, definePrimitive } from '@ui-sdk/core';
-import type { ChangeSource } from '@ui-sdk/core';
+import type { ChangeDetails, ChangeSource } from '@ui-sdk/core';
+import type { SelectOpenChangeReason, SelectValueChangeReason } from '@ui-sdk/core/select';
 
 import { createEscapeContainment } from '#ui/primitives/escape-containment.primitive.ts';
 import { createReturnFocus } from '#ui/primitives/return-focus.primitive.ts';
@@ -21,11 +22,12 @@ export {
 interface SelectControlOptions {
   value: string;
   disabled?: boolean;
-  onValueChange?: (value: string) => void;
+  onValueChange?: (value: string, details: ChangeDetails<SelectValueChangeReason>) => void;
 }
 
-interface ChangeCause {
-  reason: string;
+/** What the select inside reports, passed on so callers hear the original cause. */
+interface ChangeCause<Reason extends string> {
+  reason: Reason;
   event?: Event;
   source?: ChangeSource;
 }
@@ -41,10 +43,11 @@ export const selectControl = definePrimitive({
     const change = createChange(context);
     const returnFocus = createReturnFocus(context, {
       target: () =>
-        context.element('root')?.querySelector<HTMLElement>('[role="combobox"]') ?? undefined
+        context.element('root')?.querySelector<HTMLElement>('[data-slot="select-trigger"]') ??
+        undefined
     });
 
-    function setOpen(open: boolean, cause: ChangeCause) {
+    function setOpen(open: boolean, cause: ChangeCause<SelectOpenChangeReason>) {
       if (open) returnFocus.release();
 
       return change('open', open, { ...cause });
@@ -52,7 +55,7 @@ export const selectControl = definePrimitive({
 
     return {
       setOpen,
-      setValue(value: string, cause: ChangeCause) {
+      setValue(value: string, cause: ChangeCause<SelectValueChangeReason>) {
         returnFocus.hold();
 
         return change('value', value, { ...cause });

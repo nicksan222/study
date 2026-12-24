@@ -1,3 +1,4 @@
+import { isComposing } from '@ui-sdk/core';
 import type { PrimitiveContext } from '@ui-sdk/core';
 
 interface EscapeContainmentOptions {
@@ -17,7 +18,7 @@ export function createEscapeContainment<State extends { open: boolean }>(
   return {
     /** Goes on the root, which hears the key after the popup inside it. */
     keydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.isComposing) return;
+      if (event.key !== 'Escape' || isComposing(event)) return;
 
       const { open } = context.store.get();
 

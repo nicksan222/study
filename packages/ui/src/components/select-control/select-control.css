@@ -60,7 +60,6 @@
 }
 
 .study-select-icon {
-  display: inline-flex;
   flex: none;
   color: var(--muted-foreground);
   opacity: 0.7;
