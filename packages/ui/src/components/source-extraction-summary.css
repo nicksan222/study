@@ -14,8 +14,19 @@
   margin: 0;
 }
 
-[data-materials-reader] .source-reader-details .material-extraction-summary {
-  padding: 0;
-  color: inherit;
-  font-size: inherit;
+/* The extracted text dialog renders outside the reader. */
+.source-reader-details .material-extraction-summary {
+  display: flex;
+  flex-flow: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.source-reader-details .material-extraction-summary > p {
+  margin: 0;
+}
+
+/* A ghost action's label lines up with the status above it. */
+.source-reader-details .material-extraction-summary [data-slot='button'] {
+  margin-inline-start: -0.625rem;
 }

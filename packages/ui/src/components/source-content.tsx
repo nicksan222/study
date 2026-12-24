@@ -107,7 +107,7 @@ function InfoRow({
   icon: ReactNode;
   label: string;
   value: ReactNode;
-  tone?: 'ok' | 'working' | 'failed';
+  tone?: 'ok' | 'working' | 'failed' | 'info';
 }) {
   return (
     <div className="source-info-row" data-tone={tone}>

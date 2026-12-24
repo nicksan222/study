@@ -48,7 +48,7 @@ function extractionTone(job: ExtractionJob) {
 
   if (job.status === 'failed') return 'failed';
 
-  return workingStatuses.has(job.status) ? 'working' : undefined;
+  return workingStatuses.has(job.status) ? 'working' : 'info';
 }
 
 function ExtractionIcon({
