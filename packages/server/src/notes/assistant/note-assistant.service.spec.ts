@@ -277,6 +277,56 @@ describe('assistant chats', () => {
     expect((await notes.get({ id: chat.id })).title).toBe('Exam prep');
   });
 
+  test('regenerates a title from the whole chat, even a renamed one', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'regenerated' });
+    const turns = [
+      ['What divides a cell?', 'Mitosis.'],
+      ['How many cells?', 'Two.']
+    ] as const;
+
+    await notes.rename({ id: chat.id, title: 'Exam prep' });
+
+    for (const [text, answer] of turns) {
+      model.reply(answer);
+      await notes.assistantAsk({ noteId: chat.id, intentKey: text, text });
+      await settle('notes.reply');
+    }
+
+    titles.reply('Cell Division');
+    await notes.requestTitle({ noteId: chat.id });
+    expect(await settle('notes.title')).toBe(1);
+    expect(JSON.parse(titles.lastCall!.lastUserMessage!)).toStrictEqual({
+      title: 'Exam prep',
+      messages: turns.flatMap(([text, answer]) => [
+        { role: 'user', text },
+        { role: 'assistant', text: answer }
+      ])
+    });
+    expect(await notes.get({ id: chat.id })).toMatchObject({
+      title: 'Cell Division',
+      titleSource: 'generated'
+    });
+  });
+
+  test('regenerates a title when the last reply failed', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'failed-reply' });
+    const text = 'What divides a cell?';
+
+    model.reply(new StudyError('invalid_input', 'Reply could not be generated'));
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'one', text });
+    await settle('notes.reply');
+
+    titles.reply('Cell Division');
+    await notes.requestTitle({ noteId: chat.id });
+    await settle('notes.title');
+    expect(JSON.parse(titles.lastCall!.lastUserMessage!).messages).toStrictEqual([
+      { role: 'user', text }
+    ]);
+    expect((await notes.get({ id: chat.id })).title).toBe('Cell Division');
+  });
+
   test('titles notebooks only when the preference asks for it', async () => {
     const { compaction, notes, settle } = await open();
     const notebook = await notes.createUntitledNote({});

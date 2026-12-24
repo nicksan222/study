@@ -22,6 +22,8 @@ import { useNarrowLayout } from '#client/lib/viewport.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { CopySubmenu } from '../note-workspace/copy-submenu';
+import { useRegenerateNoteTitle } from '../note-workspace/note-title.queries';
+import { RegenerateTitleMenuItem } from '../note-workspace/regenerate-title-menu-item';
 import { useAssistantChats } from './assistant.queries';
 import { useAssistantSelection } from './note';
 import { RenameChatDialog } from './rename-chat-dialog';
@@ -119,7 +121,7 @@ export function AssistantSidebarChats({
   );
 }
 
-/** A saved chat's actions: open it, rename it, copy its title or preview, then delete it. */
+/** A saved chat's actions: open, rename, regenerate the title, copy its title or preview, delete. */
 function ChatContextMenu({
   chat,
   title,
@@ -135,6 +137,7 @@ function ChatContextMenu({
 }) {
   const { t } = useI18n();
   const [dialog, setDialog] = useState<'rename' | 'delete'>();
+  const regeneration = useRegenerateNoteTitle(chat.id);
   const change = (next: 'rename' | 'delete') => (open: boolean) =>
     setDialog(open ? next : undefined);
 
@@ -151,6 +154,7 @@ function ChatContextMenu({
             <RenameIcon aria-hidden="true" />
             {t('AssistantRenameChat')}
           </ContextMenuItem>
+          <RegenerateTitleMenuItem title={regeneration} />
           <CopySubmenu
             choices={[
               { label: 'CopyTitle', value: title },

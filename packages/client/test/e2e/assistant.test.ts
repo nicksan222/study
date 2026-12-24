@@ -27,6 +27,7 @@ test('Assistant restores a saved reply and keeps new chats separate', async ({
   const secondQuestion = 'What causes tides?';
   const secondAnswer = 'The Moon’s gravity is the main driver of tides.';
   const secondName = 'Causes of tides';
+  const regeneratedName = 'How the Moon moves the sea';
 
   ai.next(assistant, {
     input: { messages: [{ role: 'user', content: firstQuestion }] },
@@ -53,6 +54,7 @@ test('Assistant restores a saved reply and keeps new chats separate', async ({
 
   const chats = page.getByRole('navigation', { name: copy.AssistantChats, exact: true });
   const firstChat = chats.getByRole('button', { name: firstName });
+  const secondChat = chats.getByRole('button', { name: regeneratedName });
 
   await expect(firstChat).toBeVisible();
 
@@ -82,10 +84,16 @@ test('Assistant restores a saved reply and keeps new chats separate', async ({
   await expect(firstReply).toBeVisible();
   await expect(secondReply).toBeHidden();
 
+  study.notes.titleFromAnswer(secondQuestion, secondAnswer, regeneratedName, secondName);
+  await chats.getByRole('button', { name: secondName }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: copy.RegenerateTitle, exact: true }).click();
+  await expect(secondChat).toBeVisible();
+  await expect(firstChat).toHaveAttribute('aria-current', 'page');
+
   // On a phone the chats sit in the navigation drawer, which closes on the chosen chat.
   await setDevice('phone');
   await main.getByRole('button', { name: copy.ToggleSidebar, exact: true }).click();
-  await chats.getByRole('button', { name: secondName }).click();
+  await secondChat.click();
   await expect(chats).toBeHidden();
   await expect(secondReply).toBeVisible();
 });

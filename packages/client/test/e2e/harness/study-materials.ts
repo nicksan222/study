@@ -73,12 +73,12 @@ function createNoteWorkspace(app: ControlClient, ai: AiMock) {
 
       return { classification, naming };
     },
-    /** Names a chat, or a note, from its first question and answer. */
-    titleFromAnswer: (question: string, answer: string, title: string) =>
+    /** Names a chat, or a note, from its first question and answer; `current` is the name it has. */
+    titleFromAnswer: (question: string, answer: string, title: string, current = question) =>
       ai.next(agents.title, {
         input: {
           prompt: JSON.stringify({
-            title: question,
+            title: current,
             messages: [
               { role: 'user', text: question },
               { role: 'assistant', text: answer }

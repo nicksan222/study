@@ -12,6 +12,7 @@ export { creationFlow } from './start.queries';
 export { loadNoteAppearance } from './workbench.queries';
 
 export { useRegenerateNoteTitle } from './note-title.queries';
+export { RegenerateTitleMenuItem } from './regenerate-title-menu-item';
 
 export { NoteMergeDialog } from './merge';
 export { CopySubmenu } from './copy-submenu';

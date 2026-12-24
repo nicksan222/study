@@ -1,7 +1,6 @@
 import { OpenIcon, ChecklistIcon, DeleteIcon, ProjectIcon } from '@study/icons';
 import type { NoteId, ProjectId } from '@study/server/api';
 import {
-  AiIcon,
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuPopup,
@@ -21,6 +20,7 @@ import type { ReactElement } from 'react';
 import {
   CopySubmenu,
   NoteDeleteDialog,
+  RegenerateTitleMenuItem,
   useRegenerateNoteTitle
 } from '#client/features/note-workspace/index.ts';
 import { subjectListOptions } from '#client/features/subjects/subject-list.queries.ts';
@@ -68,14 +68,7 @@ export function SidebarNoteActions({
             <OpenIcon aria-hidden="true" />
             {t('OpenNote')}
           </ContextMenuItem>
-          <ContextMenuItem
-            disabled={title.pending || title.readiness !== 'ready'}
-            onClick={title.regenerate}
-            title={title.readiness === 'setup' ? t('AiReadinessSetup') : undefined}
-          >
-            <AiIcon working={title.pending} />
-            {t('RegenerateTitle')}
-          </ContextMenuItem>
+          <RegenerateTitleMenuItem title={title} />
           <CopySubmenu
             choices={[
               { label: 'CopyLink', value: link },
