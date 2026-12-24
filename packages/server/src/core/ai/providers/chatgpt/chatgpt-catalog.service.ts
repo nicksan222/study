@@ -7,6 +7,7 @@ import { Clock } from '#core/clock';
 import { HttpFetch } from '#core/http';
 
 import { ModelPolicyService } from '../../model-policy.service.ts';
+import type { ListedModel } from '../model-strategy.types.ts';
 import { readBounded } from './bounded-read.ts';
 import type { Release } from './chatgpt-catalog.service.types.ts';
 import { chatGptApiUrl } from './chatgpt-fetch.ts';
@@ -75,7 +76,7 @@ const catalogRetry = new RetryPolicy({
 /** The models the signed-in account may use, cached for five minutes per account. */
 @Injectable()
 export class ChatGptCatalog {
-  private cached?: { account: string; models: readonly string[]; expiresAt: number };
+  private cached?: { account: string; models: readonly ListedModel[]; expiresAt: number };
 
   constructor(
     private readonly session: ChatGptSession,
@@ -85,6 +86,10 @@ export class ChatGptCatalog {
   ) {}
 
   async models(signal?: AbortSignal): Promise<readonly string[]> {
+    return (await this.availableModels(signal)).map(({ id }) => id);
+  }
+
+  async availableModels(signal?: AbortSignal): Promise<readonly ListedModel[]> {
     const account = await this.session.accountKey();
 
     if (!account) throw new StudyError('auth', 'ChatGPT is not signed in');
@@ -99,7 +104,7 @@ export class ChatGptCatalog {
     return models;
   }
 
-  private async request(signal: AbortSignal): Promise<readonly string[]> {
+  private async request(signal: AbortSignal): Promise<readonly ListedModel[]> {
     for (let attempt = 0; ; attempt++) {
       const token = await this.session.token(signal);
       const response = await this.http
@@ -128,7 +133,7 @@ export class ChatGptCatalog {
   }
 }
 
-async function readModels(response: Response, policy: ModelPolicyService): Promise<string[]> {
+async function readModels(response: Response, policy: ModelPolicyService): Promise<ListedModel[]> {
   const parsed = catalogSchema.safeParse(parseJson(await readBounded(response, 2 * 1024 * 1024)));
 
   if (!parsed.success) throw new StudyError('transient', 'Invalid ChatGPT model catalog');
@@ -138,7 +143,7 @@ async function readModels(response: Response, policy: ModelPolicyService): Promi
       ({ slug, visibility, display_name }) =>
         visibility === 'list' && policy.allows(slug, display_name)
     )
-    .map(({ slug }) => slug);
+    .map(({ slug, display_name }) => ({ id: slug, name: display_name }));
 }
 
 function catalogFailure(status: number): StudyError {

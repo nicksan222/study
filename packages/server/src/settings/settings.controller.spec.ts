@@ -78,6 +78,17 @@ describe('SettingsController over oRPC', () => {
     await expect(app.client.settings.saveWorkspacePreferences(preferences)).resolves.toBeDefined();
   });
 
+  test('available models answer for one provider and classify what they cannot list', async () => {
+    const { client } = app;
+
+    await expect(client.settings.availableModels({ provider: 'anthropic' })).rejects.toMatchObject({
+      kind: 'auth'
+    });
+    await expect(client.settings.availableModels({ provider: 'nobody' })).rejects.toMatchObject({
+      kind: 'invalid_input'
+    });
+  });
+
   test('procedures expose typed settings and leave a failed save unapplied', async () => {
     const { client } = app;
 

@@ -1,9 +1,15 @@
-import type { AgentRuleKey, Language, InferenceKeyProvider, ModelTier } from '#settings/api';
+import type {
+  AccountProvider,
+  AgentRuleKey,
+  InferenceKeyProvider,
+  Language,
+  ModelTier
+} from '#settings/api';
 
 /** A signed-in ChatGPT account whose plan pays for model work. */
 export interface ChatGptAccount {
   readonly modelGrant?: {
-    readonly provider: 'huggingface' | 'openrouter-signin';
+    readonly provider: AccountProvider;
     readonly accessToken: string;
     readonly expiresAt: number | null;
     readonly username?: string;
@@ -41,6 +47,8 @@ export interface AiPreferences {
     tier: ModelTier
   ): Promise<{ provider: InferenceKeyProvider; model: string; key: string } | undefined>;
   modelFor(tier: ModelTier): Promise<string | undefined>;
+  /** The model chosen for a tier on a signed-in provider, or undefined for that provider's own. */
+  accountModel(tier: ModelTier, provider: AccountProvider): Promise<string | undefined>;
   agentRule(key: AgentRuleKey): Promise<string>;
   language(): Promise<Language>;
 }

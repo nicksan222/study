@@ -5,6 +5,7 @@ import { ModelPolicyService } from '#core/ai';
 
 import {
   chatGptModelIds,
+  isAccountProvider,
   LlmModel,
   LlmProvider,
   tierSetupSchema
@@ -15,6 +16,10 @@ import * as featureErrors from './errors.ts';
 import type { ModelCatalog } from './model-selection.service.types.ts';
 
 const defaultModels = { tiny: LlmModel.LUNA, medium: LlmModel.SOL, smart: LlmModel.SOL } as const;
+
+function modelId({ model }: TierSetup): string | undefined {
+  return typeof model === 'number' ? chatGptModelIds[model] : model;
+}
 
 /** Normalizes and resolves the configured model for each settings tier. */
 @Injectable()
@@ -66,17 +71,24 @@ export class ModelSelectionService {
   }
 
   validateChoice(setup: TierSetup, current: TierSetup, catalog: ModelCatalog): void {
-    if (typeof setup.provider === 'string') this.auth.requireProvider(setup.provider);
+    if (typeof setup.provider === 'string' && !isAccountProvider(setup.provider))
+      this.auth.requireProvider(setup.provider);
 
-    if (setup.model === undefined) return;
+    if (!this.policy.allows(modelId(setup)) || !this.offers(setup, current, catalog))
+      throw featureErrors.invalidInput('Unknown provider model');
+  }
 
-    const id = typeof setup.model === 'number' ? chatGptModelIds[setup.model] : setup.model;
+  /** Whether the catalog lists the choice, or it is no change at all. */
+  offers(setup: TierSetup, current: TierSetup, catalog: ModelCatalog): boolean {
+    const id = modelId(setup);
+
+    if (id === undefined || (current.provider === setup.provider && current.model === setup.model))
+      return true;
+
     const available =
       catalog[String(setup.provider)] ??
       (setup.provider === LlmProvider.CHAT_GPT ? Object.values(chatGptModelIds) : []);
-    const unchanged = current.provider === setup.provider && current.model === setup.model;
 
-    if (!this.policy.allows(id) || (!unchanged && !available.includes(id)))
-      throw featureErrors.invalidInput('Unknown provider model');
+    return available.includes(id);
   }
 }

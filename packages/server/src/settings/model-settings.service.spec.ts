@@ -2,6 +2,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { afterEach, describe, expect, test } from 'vite-plus/test';
 
 import { StudyError } from '#api/errors';
+import { AuthService } from '#auth';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 import { openSettingsModule } from '#test/settings-testing';
 
@@ -28,6 +29,8 @@ class Catalogs {
   api: Record<string, { models: string[]; suggestions?: Record<string, string> }> = {};
   chat: string[] = [];
   account: string | undefined;
+  /** What every key provider lists live. */
+  listed: string[] = [];
   chatModels = () => Promise.resolve(this.chat);
 
   readonly apiCatalog = {
@@ -58,8 +61,14 @@ class Catalogs {
   readonly session = { accountKey: () => Promise.resolve(this.account) };
 }
 
-async function open({ apiCatalog, chatCatalog, session }: Catalogs) {
-  module = await openSettingsModule({ databasePath, apiCatalog, chatCatalog, session });
+async function open({ apiCatalog, chatCatalog, session, listed }: Catalogs) {
+  module = await openSettingsModule({
+    databasePath,
+    apiCatalog,
+    chatCatalog,
+    session,
+    fetch: async () => Response.json({ data: listed.map((id) => ({ id })) })
+  });
 
   return module.get(ModelSettingsService);
 }
@@ -162,6 +171,7 @@ describe('ModelSettingsService', () => {
       smart: { provider: LlmProvider.CHAT_GPT }
     };
 
+    await module?.get(AuthService).saveApiKey({ provider: 'anthropic', apiKey: 'key' });
     catalogs.api = { anthropic: { models: ['claude-sonnet-5-5'] } };
     expect(await settings.refreshModelCatalog()).toStrictEqual({
       apiAvailable: true,
@@ -196,6 +206,24 @@ describe('ModelSettingsService', () => {
       settings.saveModelTier({ tier: 'smart', setup: selection.medium })
     ).rejects.toMatchObject(invalid);
     expect(await settings.llmSettings()).toStrictEqual(selection);
+  });
+
+  test('a model only the live listing names can be saved, for connected providers', async () => {
+    const catalogs = new Catalogs();
+    const setup = { provider: 'groq', model: 'openai/gpt-oss-240b' };
+
+    catalogs.listed = [setup.model];
+    const settings = await open(catalogs);
+
+    await expect(settings.saveModelTier({ tier: 'smart', setup })).rejects.toMatchObject({
+      kind: 'auth'
+    });
+    await module?.get(AuthService).saveApiKey({ provider: 'groq', apiKey: 'groq-key' });
+    await settings.saveModelTier({ tier: 'smart', setup });
+    expect(await settings.selectedKey('smart')).toMatchObject({ provider: 'groq' });
+    await expect(
+      settings.saveModelTier({ tier: 'smart', setup: { ...setup, model: 'not-listed' } })
+    ).rejects.toMatchObject(invalid);
   });
 
   test('a refresh keeps the selection pinned and applies only the current recommendation', async () => {

@@ -322,6 +322,7 @@ export {
   type ConcurrencySettings,
   type ModelTier,
   type TierSetup,
+  type AvailableModel,
   isInferenceKeyProvider,
   chatGptModelIds,
   LlmModel,

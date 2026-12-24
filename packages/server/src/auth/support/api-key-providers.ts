@@ -19,16 +19,6 @@ class ApiKeyProviders {
   }
 }
 
-export const apiKeyProviders = new ApiKeyProviders([
-  { id: 'anthropic', name: 'Anthropic' },
-  { id: 'google', name: 'Google Gemini' },
-  { id: 'openrouter', name: 'OpenRouter' },
-  { id: 'deepseek', name: 'DeepSeek' },
-  { id: 'mistral', name: 'Mistral AI' },
-  { id: 'groq', name: 'Groq' },
-  { id: 'xai', name: 'xAI' },
-  { id: 'together', name: 'Together AI' },
-  { id: 'fireworks', name: 'Fireworks AI' },
-  { id: 'cerebras', name: 'Cerebras' },
-  ...Object.entries(inferenceKeyProviders).map(([id, name]) => ({ id, name }))
-]);
+export const apiKeyProviders = new ApiKeyProviders(
+  Object.entries(inferenceKeyProviders).map(([id, name]) => ({ id, name }))
+);

@@ -23,6 +23,7 @@
 @import './components/notice.css';
 @import './components/generation-preview.css';
 @import './components/search-field.css';
+@import './components/model-picker.css';
 @import './components/sidebar.css';
 @import './components/identity.css';
 @import './components/list.css';

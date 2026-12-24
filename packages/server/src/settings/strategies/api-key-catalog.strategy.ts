@@ -2,9 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import { ModelPolicyService } from '#core/ai';
+import { Clock } from '#core/clock';
 import { HttpFetch } from '#core/http';
 
-import { modelIdSchema } from '../entities/llm-settings.entity.ts';
+import {
+  accountProviders,
+  inferenceKeyProviders,
+  modelIdSchema
+} from '../entities/llm-settings.entity.ts';
 import type { ModelTier } from '../entities/llm-settings.entity.ts';
 import * as featureErrors from '../errors.ts';
 import type { CatalogIdentity } from '../settings.repository.types.ts';
@@ -12,8 +17,19 @@ import type { CatalogIdentity } from '../settings.repository.types.ts';
 /** Catalog keys where the public catalog names a provider differently. */
 const catalogIds: Readonly<Record<string, string>> = {
   together: 'togetherai',
-  fireworks: 'fireworks-ai'
+  fireworks: 'fireworks-ai',
+  'openrouter-signin': 'openrouter',
+  '1': 'openai'
 };
+
+/** The catalog keys kept between downloads; the rest of a large file is dropped. */
+const detailedProviders = [
+  ...new Set(
+    ['1', ...Object.keys(inferenceKeyProviders), ...Object.keys(accountProviders)].map(
+      (provider) => catalogIds[provider] ?? provider
+    )
+  )
+];
 
 const catalogUrl = 'https://models.dev/api.json';
 
@@ -49,6 +65,55 @@ export interface ProviderCatalog {
     previous?: readonly CatalogIdentity[]
   ): string | undefined;
 }
+
+/** What a listing may lack; every field is optional so one gap does not hide the others. */
+const detailsSchema = z.object({
+  id: modelIdSchema,
+  name: z.string().optional().catch(undefined),
+  release_date: modelSchema.shape.release_date.optional().catch(undefined),
+  tool_call: z.boolean().optional().catch(undefined),
+  structured_output: z.boolean().optional().catch(undefined),
+  modalities: modelSchema.shape.modalities.optional().catch(undefined),
+  cost: z
+    .object({ input: z.number().min(0), output: z.number().min(0) })
+    .optional()
+    .catch(undefined)
+});
+
+export interface ModelDetails {
+  readonly name: string | undefined;
+  readonly released: string | undefined;
+  readonly price: { readonly input: number; readonly output: number } | undefined;
+  /** It writes text, and nothing says it lacks the tools and structured output Study needs. */
+  readonly suitable: boolean;
+}
+
+function modelDetails(entries: readonly unknown[]): ReadonlyMap<string, ModelDetails> {
+  return new Map(
+    entries.flatMap((entry) => {
+      const { success, data } = detailsSchema.safeParse(entry);
+
+      if (!success) return [];
+
+      return [
+        [
+          data.id,
+          {
+            name: data.name,
+            released: data.release_date,
+            price: data.cost,
+            suitable:
+              data.tool_call !== false &&
+              data.structured_output !== false &&
+              (data.modalities?.output.includes('text') ?? true)
+          }
+        ] as const
+      ];
+    })
+  );
+}
+
+const detailsTtlMs = 60 * 60_000;
 
 const priceBand = { tiny: 0, medium: 1, smart: 2 } as const;
 
@@ -205,21 +270,58 @@ function providerCatalog(
 /** Public model metadata for the API-key providers, read from the models.dev catalog. */
 @Injectable()
 export class ApiKeyCatalogStrategy {
+  private described?: {
+    readonly expiresAt: number;
+    readonly providers: Promise<ReadonlyMap<string, ReadonlyMap<string, ModelDetails>>>;
+  };
+
   constructor(
     private readonly http: HttpFetch,
-    private readonly policy: ModelPolicyService
+    private readonly policy: ModelPolicyService,
+    private readonly clock: Clock
   ) {}
 
-  async catalogs(
-    providers: readonly string[],
-    signal?: AbortSignal
-  ): Promise<(readonly [string, ProviderCatalog])[]> {
+  /** What the catalog knows about a provider's models, by id; one download serves them all. */
+  async details(provider: string): Promise<ReadonlyMap<string, ModelDetails>> {
+    if (!this.described || this.clock.now() >= this.described.expiresAt)
+      this.described = {
+        expiresAt: this.clock.now() + detailsTtlMs,
+        providers: this.describeAll()
+      };
+
+    const { described } = this;
+
+    try {
+      return (await described.providers).get(catalogIds[provider] ?? provider) ?? new Map();
+    } catch (error) {
+      if (this.described === described) this.described = undefined;
+
+      throw error;
+    }
+  }
+
+  private async describeAll() {
+    const catalog = await this.catalog();
+
+    return new Map(
+      detailedProviders.map((id) => [id, modelDetails(Object.values(catalog[id]?.models ?? {}))])
+    );
+  }
+
+  private async catalog(signal?: AbortSignal) {
     const parsed = providersSchema.safeParse(await this.download(signal));
 
     if (!parsed.success)
       throw featureErrors.temporarilyUnavailable('Invalid model catalog', { cause: parsed.error });
 
-    const catalog = parsed.data;
+    return parsed.data;
+  }
+
+  async catalogs(
+    providers: readonly string[],
+    signal?: AbortSignal
+  ): Promise<(readonly [string, ProviderCatalog])[]> {
+    const catalog = await this.catalog(signal);
 
     return providers.flatMap((provider) => {
       const entries = Object.values(catalog[catalogIds[provider] ?? provider]?.models ?? {});

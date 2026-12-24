@@ -195,3 +195,6 @@ export { dictationSpacing } from './components/editor-text-spacing.ts';
 export { WritingSurface, WritingTitle } from './components/writing-surface';
 
 export { StudyBrand } from './components/study-brand.tsx';
+export { BrandMark } from './components/brand-mark.tsx';
+export type { BrandId } from './components/brand-mark.tsx';
+export { ModelPicker } from './components/model-picker.tsx';

@@ -1782,33 +1782,42 @@ test('Models settings retain all tier selections while signed out', async ({
   const selections: string[] = [];
 
   for (const title of tiers) {
-    const select = dialog.getByRole('combobox', { name: title, exact: true });
+    const tile = dialog.getByRole('button', { name: title });
 
-    await expect(select).toBeVisible();
-    await expect(select).toBeDisabled();
-    selections.push(await select.innerText());
+    await expect(tile).toContainText('ChatGPT');
+    selections.push(await tile.innerText());
   }
 
   await expectScreenshot('models-sign-in-required', {
-    ready: () => expect(dialog.getByRole('combobox')).toHaveCount(3)
+    ready: () => expect(dialog.getByRole('button', { name: copy.AiSettingsSmart })).toBeVisible()
   });
   await expectAccessibility('models-signed-out');
+  await dialog.getByRole('button', { name: copy.AiSettingsSmart }).click();
+  const picker = page.getByRole('dialog', { name: copy.AiModelPickerTitle });
+
+  await expect(picker.getByText(copy.AiModelNotConnected, { exact: true })).toBeVisible();
+  await expectScreenshot('model-picker-sign-in-required', {
+    ready: () =>
+      expect(picker.getByRole('button', { name: copy.AiModelConnectFirst })).toBeEnabled()
+  });
+  await expectAccessibility('model-picker-signed-out');
+  await picker.getByRole('button', { name: copy.AiModelConnectFirst }).click();
+  await expect(picker).toBeHidden();
+  await expect(
+    navigation.getByRole('button', { name: copy.AiSettingsAccount, exact: true })
+  ).toHaveAttribute('aria-current', 'page');
   await page.reload();
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();
   await navigation.getByRole('button', { name: copy.AiSettingsModels, exact: true }).click();
 
   for (const [index, title] of tiers.entries()) {
-    const select = dialog.getByRole('combobox', { name: title, exact: true });
-
-    await expect(select).toHaveText(selections[index]!);
-    await expect(select).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: title })).toHaveText(selections[index]!, {
+      useInnerText: true
+    });
   }
 
   await expectScreenshot('models-reloaded', {
-    ready: () =>
-      expect(
-        dialog.getByRole('combobox', { name: copy.AiSettingsSmart, exact: true })
-      ).toBeDisabled()
+    ready: () => expect(dialog.getByRole('button', { name: copy.AiSettingsSmart })).toBeVisible()
   });
 });
 

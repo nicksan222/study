@@ -3,6 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { AuthAccountModule } from '#auth';
 import { AI_PREFERENCES, ChatGptModule } from '#core/ai';
 
+import { AvailableModelsService } from './available-models.service.ts';
 import { ModelSelectionService } from './model-selection.service.ts';
 import { ModelSettingsService } from './model-settings.service.ts';
 import { SettingsController } from './settings.controller.ts';
@@ -21,6 +22,7 @@ import { AssistantSettingsTools } from './tools/assistant-settings.tool.ts';
   providers: [
     SettingsService,
     ModelSettingsService,
+    AvailableModelsService,
     ModelSelectionService,
     SettingsRepository,
     ApiKeyCatalogStrategy,

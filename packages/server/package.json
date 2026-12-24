@@ -62,7 +62,13 @@
     "test:database": "bun --bun vp test run --config ../../vite.config.ts --project database packages/server/test/database"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.115",
+    "@ai-sdk/deepseek": "3.0.94",
+    "@ai-sdk/google": "4.0.133",
+    "@ai-sdk/groq": "4.0.91",
+    "@ai-sdk/mistral": "4.0.95",
     "@ai-sdk/openai": "4.0.129",
+    "@ai-sdk/xai": "5.0.57",
     "@echogarden/rnnoise-wasm": "0.2.0",
     "@nestjs/ai": "1.0.0",
     "@nestjs/common": "12.6.3",

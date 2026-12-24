@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { allDependencies, mutation, query } from '#api/protocol';
 
+import { availableModelsQuerySchema } from './dto/query-available-models.dto.ts';
 import { usageQuerySchema } from './dto/query-usage.dto.ts';
 import { appearancePreferencesPatchSchema } from './dto/save-appearance-preferences.dto.ts';
 import { saveModelTierSchema } from './dto/save-model-tier.dto.ts';
@@ -9,6 +10,7 @@ import { voiceSettingsPatchSchema } from './dto/save-voice-settings.dto.ts';
 import { agentRulesSchema } from './entities/agent-rules.entity.ts';
 import { appSettingsSchema } from './entities/app-settings.entity.ts';
 import { appearancePreferencesSchema } from './entities/appearance-preferences.entity.ts';
+import { availableModelsSchema } from './entities/available-model.entity.ts';
 import { concurrencySettingsSchema } from './entities/concurrency-settings.entity.ts';
 import { llmSettingsSchema } from './entities/llm-settings.entity.ts';
 import {
@@ -38,6 +40,8 @@ export const settingsContract = {
   saveModelTier: mutation(saveModelTierSchema, saved, writes),
   modelUpdates: query(empty, z.array(modelUpdateSchema), modelReads),
   modelCatalog: query(empty, modelCatalogViewSchema, modelReads),
+  /** The models a connected provider offers now; each provider answers or fails on its own. */
+  availableModels: query(availableModelsQuerySchema, availableModelsSchema, modelReads),
   refreshModelCatalog: mutation(empty, modelCatalogRefreshSchema, writes),
   applyModelUpdate: mutation(modelUpdateSchema, saved, writes),
   dismissModelUpdate: mutation(modelUpdateSchema, saved, writes),

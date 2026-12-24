@@ -11,6 +11,25 @@
   --menu-shadow: rgb(0 0 0 / 20%);
 }
 
+/* The backgrounds AI companies set their logos on, the same in every theme. */
+:root {
+  --brand-alibaba-cloud: #ff6a00;
+  --brand-anthropic: #f0eee6;
+  --brand-claude: #f0eee6;
+  --brand-deepseek: #4d6bfe;
+  --brand-fireworks: #5019c5;
+  --brand-groq: #f55036;
+  --brand-hugging-face: #fff8dc;
+  --brand-ibm: #0f62fe;
+  --brand-kimi: #0d0d0d;
+  --brand-meta: #f1f4f7;
+  --brand-mistral: #fff6e0;
+  --brand-nvidia: #76b900;
+  --brand-openrouter: #6566f1;
+  --brand-perplexity: #20808d;
+  --brand-z-ai: #2d2d2d;
+}
+
 :root {
   color-scheme: light;
   --radius: 0.5rem;

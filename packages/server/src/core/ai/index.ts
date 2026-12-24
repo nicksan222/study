@@ -28,6 +28,9 @@ export {
 export { ChatGptSession } from './providers/chatgpt/chatgpt-session.service.ts';
 export { ChatGptSignInService } from './providers/chatgpt/chatgpt-signin.service.ts';
 export type { ChatGptSignIn } from './providers/chatgpt/chatgpt-signin.service.ts';
+export { modelProviders } from './providers/model-providers.ts';
+export { modelStrategies } from './providers/model-strategies.ts';
+export type { ListedModel } from './providers/model-strategy.types.ts';
 export type { OAuthGrant } from './providers/model-provider.types.ts';
 export { ChatGptModule } from './providers/chatgpt/chatgpt.module.ts';
 export { RequiresAccount } from './requires-account.guard.ts';
