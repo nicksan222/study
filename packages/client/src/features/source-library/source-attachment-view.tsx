@@ -70,7 +70,8 @@ function FileOnlyMaterial({ source }: { source: Source }) {
 
   return (
     <StateMessage
-      tone="empty"
+      placement="page"
+      tone="info"
       art="file"
       title={t(archive ? 'MaterialNoPreviewArchiveTitle' : 'MaterialNoPreviewFileTitle')}
       body={t(archive ? 'MaterialNoPreviewArchiveBody' : 'MaterialNoPreviewFileBody')}

@@ -19,6 +19,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { localFamily, useLocalCell } from '#client/lib/local-state.ts';
 
 import { ContentReadError } from '../document-presentation';
+import { useMaterialTopbar } from './material-topbar';
 
 type Draft = {
   revision: number;
@@ -85,9 +86,6 @@ export function EditableMaterial({
 
   return (
     <SourceReader.Root data-materials-reader>
-      <SourceReader.Header>
-        <SourceReader.Title>{source.data.name}</SourceReader.Title>
-      </SourceReader.Header>
       <InlineSourceEditor key={String(id)} source={source.data} draft={draft} />
     </SourceReader.Root>
   );
@@ -96,6 +94,9 @@ export function EditableMaterial({
 function InlineSourceEditor({ source, draft }: { source: Source; draft: Draft }) {
   const { t } = useI18n();
   const [, setDraft] = useSourceDraft(source.id);
+
+  useMaterialTopbar(source);
+
   const pinned = useQuery(
     orpc.sources.exportRevision.queryOptions({
       input: { sourceId: source.id, revision: BigInt(draft.revision) }
