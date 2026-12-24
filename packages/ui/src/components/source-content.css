@@ -424,7 +424,7 @@
   margin-inline: 0;
   border-radius: 0.75rem;
   /* An outline frames the page without changing the fitted width; paper is white in both themes. */
-  outline: 1px solid color-mix(in srgb, black 10%, transparent);
+  outline: 1px solid var(--border);
   outline-offset: -1px;
 }
 
