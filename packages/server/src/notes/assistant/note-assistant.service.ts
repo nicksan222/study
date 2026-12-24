@@ -35,6 +35,9 @@ import { plainPreview } from './support/assistant-text.ts';
 
 const changes = ['notes'] as const;
 
+/** A question names its chat by at most this many characters. */
+const questionTitleLimit = 80;
+
 /** Assistant chats, their compacted memory and the receipts of the actions their tools took. */
 @Injectable()
 export class NoteAssistantService {
@@ -193,6 +196,13 @@ export class NoteAssistantService {
     const { memory, characters } = await this.repository.unsummarized(tx, noteId);
 
     return { memory, characters };
+  }
+
+  /** Names a chat after the question about to open it, until its first answer titles it. */
+  async nameFromFirstQuestion(tx: Transaction, noteId: NoteId, question: string): Promise<void> {
+    const title = [...question.trim()].slice(0, questionTitleLimit).join('').trim();
+
+    if (title) await this.repository.nameUnusedChat(tx, noteId, title);
   }
 
   /** A new chat is named in the app language until its first question names it. */

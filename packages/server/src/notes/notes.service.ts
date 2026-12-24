@@ -341,11 +341,19 @@ export class NotesService {
   }
 
   ask(input: AskInput): Promise<AskResult> {
-    return this.database.transaction(changes, (tx) =>
-      this.replies.ask(tx, input, async () =>
-        this.postMessageInTransaction(tx, { ...input, requestReply: false })
-      )
-    );
+    return this.database.transaction(changes, (tx) => this.askInTransaction(tx, input));
+  }
+
+  private askInTransaction(
+    tx: Transaction,
+    input: AskInput,
+    beforeQuestion?: () => Promise<void>
+  ): Promise<AskResult> {
+    return this.replies.ask(tx, input, async () => {
+      await beforeQuestion?.();
+
+      return this.postMessageInTransaction(tx, { ...input, requestReply: false });
+    });
   }
 
   replyVersion(input: ReplyVersionInput): Promise<ReplyVersion> {
@@ -568,17 +576,18 @@ export class NotesService {
     const note = await this.assistant.assistantNote(
       input.noteId === undefined ? {} : { id: input.noteId }
     );
-    const result = await this.ask({
+    const question = {
       noteId: note.id,
       intentKey: input.intentKey,
       expectedSelectionRevision: 0n,
       text: input.text
-    });
+    };
 
-    if (note.titleSource !== 'user')
-      await this.rename({ id: note.id, title: [...input.text.trim()].slice(0, 80).join('') });
-
-    return result;
+    return this.database.transaction(changes, (tx) =>
+      this.askInTransaction(tx, question, () =>
+        this.assistant.nameFromFirstQuestion(tx, note.id, input.text)
+      )
+    );
   }
 
   noteAssistant(input: NoteAssistantInput): Promise<Note> {

@@ -61,6 +61,7 @@ export const agents = {
     input: questionInputSchema,
     output: questionClassificationSchema
   },
+  title: { id: 'notes.title', input: titleInputSchema },
   sectionTitle: { id: 'notes.section-title', input: titleInputSchema },
   pageTransform: {
     id: 'pages.page-transform',

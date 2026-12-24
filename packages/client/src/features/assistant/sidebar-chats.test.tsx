@@ -1,8 +1,10 @@
 import { catalogs } from '@study/localization';
 import type { NoteId } from '@study/server/api';
 import { defaultWorkspacePreferences } from '@study/server/api';
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, waitFor } from '@testing-library/react';
+import { vi } from 'vite-plus/test';
 
+import { pageTestValues } from '#client/test/page-values.ts';
 import { test } from '#client/test/scenarios.tsx';
 
 import { AssistantProvider } from './note.tsx';
@@ -60,10 +62,7 @@ test('a chat row menu offers opening and copying, renames and deletes the chat',
   react,
   expect
 }) => {
-  rpc.given({
-    'notes.assistantChats': { items: [chat], next: null },
-    'settings.workspacePreferences': defaultWorkspacePreferences
-  });
+  rpc.given({ ...pageTestValues(), 'notes.assistantChats': { items: [chat], next: null } });
   const { screen } = react;
 
   react.render(
@@ -88,4 +87,40 @@ test('a chat row menu offers opening and copying, renames and deletes the chat',
   fireEvent.contextMenu(row);
   fireEvent.click(await screen.findByRole('menuitem', { name: en.AssistantRenameChat }));
   expect(await screen.findByRole('dialog', { name: en.AssistantRenameChat })).toBeInTheDocument();
+});
+
+test('a chat row menu regenerates the title without opening the chat', async ({
+  rpc,
+  react,
+  expect
+}) => {
+  const request = vi.fn((_input: { noteId: bigint }) => ({
+    noteId: chat.id,
+    requestId: 'title-request'
+  }));
+
+  rpc.given({
+    ...pageTestValues(),
+    'auth.status': { signedIn: true, email: null, sharing: true },
+    'notes.assistantChats': { items: [chat], next: null }
+  });
+  rpc.handle({ 'notes.requestTitle': request });
+  const { screen } = react;
+
+  react.render(
+    <AssistantProvider>
+      <AssistantSidebarChats query="" />
+    </AssistantProvider>
+  );
+
+  const row = await screen.findByRole('button', { name: new RegExp(chat.title) });
+
+  fireEvent.contextMenu(row);
+  const item = await screen.findByRole('menuitem', { name: en.RegenerateTitle });
+
+  await waitFor(() => expect(item).not.toHaveAttribute('aria-disabled', 'true'));
+  fireEvent.click(item);
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({ noteId: chat.id }));
+  expect(row).not.toHaveAttribute('aria-current');
 });

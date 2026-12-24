@@ -23,9 +23,11 @@ const apps: TestApp[] = [];
 async function open() {
   const model = new FakeModel();
   const compaction = new FakeModel();
+  const titles = new FakeModel();
   const app = await createTestApp({
     clock: new TestClock(1_000_000),
-    configure: (builder) => overrideModels(builder, { smart: model, medium: compaction })
+    configure: (builder) =>
+      overrideModels(builder, { smart: model, medium: compaction, tiny: titles })
   });
 
   apps.push(app);
@@ -38,7 +40,18 @@ async function open() {
     app,
     model,
     compaction,
+    titles,
     notes,
+    /** Starts the requested runs of a workflow and waits for all of them to finish. */
+    async settle(workflow: string) {
+      await app.get(OutboxDispatcher).dispatch();
+      const control = app.get(WorkflowControlService);
+      const runs = await control.list({ workflow });
+
+      await Promise.allSettled(runs.map((run) => control.result(run.id)));
+
+      return runs.length;
+    },
     replies: app.get(AssistantRepliesService),
     async ask(noteId: NoteId, text: string) {
       return notes.postMessage({ noteId, text, requestReply: false });
@@ -195,6 +208,138 @@ describe('assistant chats', () => {
         { role: 'user', content: 'What does mitosis do?' }
       ])
     ]);
+  });
+
+  test('names a chat from its conversation once the first question is answered', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'named' });
+    const text = 'What divides a cell?\nBriefly.';
+    const question = { noteId: chat.id, intentKey: 'one', text };
+
+    model.reply('Mitosis.');
+    titles.reply('Cell Division');
+    await notes.assistantAsk(question);
+    expect(await notes.get({ id: chat.id })).toMatchObject({
+      title: text,
+      titleSource: 'provisional'
+    });
+
+    await settle('notes.reply');
+    expect(await settle('notes.title')).toBe(1);
+    expect(JSON.parse(titles.lastCall!.lastUserMessage!)).toStrictEqual({
+      title: text,
+      messages: [
+        { role: 'user', text },
+        { role: 'assistant', text: 'Mitosis.' }
+      ]
+    });
+    const named = { title: 'Cell Division', titleSource: 'generated' };
+
+    expect(await notes.get({ id: chat.id })).toMatchObject(named);
+
+    await notes.assistantAsk(question);
+    model.reply('Two.');
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'two', text: 'How many cells?' });
+    await settle('notes.reply');
+    expect(await settle('notes.title')).toBe(1);
+    expect(await notes.get({ id: chat.id })).toMatchObject(named);
+  });
+
+  test('keeps the first question as the title until a later answer names the chat', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'retried' });
+
+    model.reply('Mitosis.');
+    titles.reply(new StudyError('invalid_input', 'Title could not be generated'));
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'one', text: 'What divides a cell?' });
+    await settle('notes.reply');
+    await settle('notes.title');
+
+    model.reply('Two.');
+    titles.reply('Cell Division');
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'two', text: 'How many cells?' });
+    expect((await notes.get({ id: chat.id })).title).toBe('What divides a cell?');
+
+    await settle('notes.reply');
+    expect(await settle('notes.title')).toBe(2);
+    expect((await notes.get({ id: chat.id })).title).toBe('Cell Division');
+  });
+
+  test('leaves a renamed chat alone', async () => {
+    const { model, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'renamed' });
+
+    await notes.rename({ id: chat.id, title: 'Exam prep' });
+    model.reply('Mitosis.');
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'one', text: 'What divides a cell?' });
+    await settle('notes.reply');
+    expect(await settle('notes.title')).toBe(0);
+    expect((await notes.get({ id: chat.id })).title).toBe('Exam prep');
+  });
+
+  test('regenerates a title from the whole chat, even a renamed one', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'regenerated' });
+    const turns = [
+      ['What divides a cell?', 'Mitosis.'],
+      ['How many cells?', 'Two.']
+    ] as const;
+
+    await notes.rename({ id: chat.id, title: 'Exam prep' });
+
+    for (const [text, answer] of turns) {
+      model.reply(answer);
+      await notes.assistantAsk({ noteId: chat.id, intentKey: text, text });
+      await settle('notes.reply');
+    }
+
+    titles.reply('Cell Division');
+    await notes.requestTitle({ noteId: chat.id });
+    expect(await settle('notes.title')).toBe(1);
+    expect(JSON.parse(titles.lastCall!.lastUserMessage!)).toStrictEqual({
+      title: 'Exam prep',
+      messages: turns.flatMap(([text, answer]) => [
+        { role: 'user', text },
+        { role: 'assistant', text: answer }
+      ])
+    });
+    expect(await notes.get({ id: chat.id })).toMatchObject({
+      title: 'Cell Division',
+      titleSource: 'generated'
+    });
+  });
+
+  test('regenerates a title when the last reply failed', async () => {
+    const { model, titles, notes, settle } = await open();
+    const chat = await notes.newAssistantNote({ key: 'failed-reply' });
+    const text = 'What divides a cell?';
+
+    model.reply(new StudyError('invalid_input', 'Reply could not be generated'));
+    await notes.assistantAsk({ noteId: chat.id, intentKey: 'one', text });
+    await settle('notes.reply');
+
+    titles.reply('Cell Division');
+    await notes.requestTitle({ noteId: chat.id });
+    await settle('notes.title');
+    expect(JSON.parse(titles.lastCall!.lastUserMessage!).messages).toStrictEqual([
+      { role: 'user', text }
+    ]);
+    expect((await notes.get({ id: chat.id })).title).toBe('Cell Division');
+  });
+
+  test('titles notebooks only when the preference asks for it', async () => {
+    const { compaction, notes, settle } = await open();
+    const notebook = await notes.createUntitledNote({});
+
+    compaction.reply('Mitosis.');
+    await notes.ask({
+      noteId: notebook.id,
+      intentKey: 'one',
+      expectedSelectionRevision: 0n,
+      text: 'What divides a cell?'
+    });
+    await settle('notes.reply');
+    expect(await settle('notes.title')).toBe(0);
   });
 
   test('refuses an ask whose selection changed', async () => {

@@ -563,11 +563,14 @@ export class NoteRepliesService {
       language: await this.settings.appLanguage(tx)
     });
 
-    if ((await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes)
-      await this.titles.scheduleAutomaticTitle(
-        tx,
-        (await this.state.replyContext(tx, input.requestId)).row.note_id
-      );
+    const noteId = (await this.state.replyContext(tx, input.requestId)).row.note_id;
+
+    // Chats are always named; the preference covers notes.
+    if (
+      (await this.repository.mode(tx, noteId)) === NoteMode.Assistant ||
+      (await this.settings.workspacePreferencesInTransaction(tx)).autoTitleNotes
+    )
+      await this.titles.scheduleAutomaticTitle(tx, noteId);
 
     return versionId;
   }
