@@ -16,13 +16,12 @@ import {
   DialogHeading
 } from '@study/ui';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
-import { sourceIcons } from '#client/lib/source-icons.ts';
-import { InTopbarActions, usePageTopbar, useTopbarActionsContainer } from '#client/lib/topbar.tsx';
+import { InTopbarActions, useTopbarActionsContainer } from '#client/lib/topbar.tsx';
 import { useWideMaterialLayout } from '#client/lib/viewport.ts';
 
 import {
@@ -37,6 +36,7 @@ import { SourceHistory, SourceHistoryDialog } from './history';
 import { SourceHistoryRetirement } from './history-retirement';
 import { EditSourceButton } from './inline-source-editor';
 import { ExtractedTextDialog, MaterialInfo } from './material-info';
+import { useMaterialTopbar } from './material-topbar';
 import { OriginalDownload } from './original-download';
 import { isFileOnlyMaterial, SourceAttachmentView } from './source-attachment-view';
 import { SourceContextMenu } from './source-context-menu';
@@ -202,22 +202,6 @@ function DeleteMaterialRow({ source, onDeleted }: { source: Source; onDeleted: (
       )}
     />
   );
-}
-
-/** Names the open material, with its kind and icon, in the shell top bar. */
-function useMaterialTopbar(data: Source | undefined) {
-  const { t } = useI18n();
-  const name = data?.name;
-  const kind = data?.kind;
-  const topbar = useMemo(() => {
-    if (name === undefined || kind === undefined) return undefined;
-
-    const Icon = sourceIcons[kind];
-
-    return { title: name, icon: <Icon aria-hidden="true" />, kind: t(`sourceKind.${kind}`) };
-  }, [name, kind, t]);
-
-  usePageTopbar(topbar);
 }
 
 /** The material's identity and actions in the shell top bar, with its facts beside or below. */
@@ -431,7 +415,7 @@ function MaterialDetailsSheet({ children }: { children: ReactNode }) {
         <DockBesideIcon aria-hidden="true" />
       </DialogTrigger>
       <SourceReader.DetailsPopup closeLabel={t('Close')}>
-        <DialogHeading title={t('UploadedMaterialsDetails')} />
+        <DialogHeading title={t('UploadedMaterialsDetails')} density="details" />
         {children}
       </SourceReader.DetailsPopup>
     </Dialog>

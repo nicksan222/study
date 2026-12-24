@@ -2,7 +2,8 @@ import { SelectedIcon } from '@study/icons';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 
-type StateMessageTone = 'empty' | 'error';
+/** `empty` invites adding something, `info` only explains, and `error` reports a failure. */
+type StateMessageTone = 'empty' | 'info' | 'error';
 
 type StateMessageArt = 'note' | 'file' | 'cards';
 
@@ -11,7 +12,7 @@ const strong = 'var(--ui-state-art-strong)';
 const soft = 'var(--ui-state-art-soft)';
 
 function NoteArt({ tone }: { tone: StateMessageTone }) {
-  if (tone === 'empty')
+  if (tone !== 'error')
     return (
       <>
         <rect
@@ -147,6 +148,8 @@ function CardsArt({ tone }: { tone: StateMessageTone }) {
 }
 
 function Badge({ tone }: { tone: StateMessageTone }) {
+  if (tone === 'info') return null;
+
   if (tone === 'empty')
     return (
       <>

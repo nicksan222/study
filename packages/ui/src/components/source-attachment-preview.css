@@ -2,7 +2,6 @@
   display: grid;
   gap: 0.875rem;
   min-width: 0;
-  margin-block-start: 1rem;
 }
 
 .source-attachment-paper {
@@ -43,11 +42,8 @@
   aspect-ratio: auto;
 }
 
-.source-reader[data-materials-reader] .ui-attachment-preview[data-kind='audio'] {
-  max-inline-size: 42rem;
-}
-
 .source-reader[data-materials-reader] .ui-attachment-preview[data-kind='video'] video {
+  border-radius: 0.75rem;
   max-block-size: 68dvh;
   aspect-ratio: auto;
 }

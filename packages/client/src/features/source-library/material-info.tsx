@@ -1,11 +1,12 @@
 import {
   CompletedIcon,
   DataStorageIcon,
+  DateAddedIcon,
   DisclosureIcon,
+  DurationIcon,
   ErrorIcon,
   HistoryIcon,
   InfoIcon,
-  PendingIcon,
   RetryIcon
 } from '@study/icons';
 import { mediaSize, secondsTaken } from '@study/localization';
@@ -47,7 +48,7 @@ function extractionTone(job: ExtractionJob) {
 
   if (job.status === 'failed') return 'failed';
 
-  return workingStatuses.has(job.status) ? 'working' : undefined;
+  return workingStatuses.has(job.status) ? 'working' : 'info';
 }
 
 function ExtractionIcon({
@@ -212,6 +213,20 @@ function ExtractionRow({ job, onOpenText }: { job: ExtractionJob; onOpenText: ()
   );
 }
 
+/** The day a material was added, with the exact time in its tooltip. */
+function AddedDate({ source }: { source: Source }) {
+  const { date } = useI18n();
+
+  return (
+    <time
+      dateTime={new Date(Number(source.createdAt) * 1000).toISOString()}
+      title={date(source.createdAt)}
+    >
+      {date(source.createdAt, { dateStyle: 'medium' })}
+    </time>
+  );
+}
+
 /** A material's actions and facts, beside the reader or in the narrow details sheet. */
 export function MaterialInfo({
   source,
@@ -235,7 +250,7 @@ export function MaterialInfo({
   /** Opens the extracted text, which stays open when the side card moves between layouts. */
   onOpenText: () => void;
 }) {
-  const { t, date, locale } = useI18n();
+  const { t, locale } = useI18n();
   const KindIcon = sourceIcons[source.kind];
   const format = useFormat(source, extraction);
   const duration = extraction?.document.meta.durationMs;
@@ -264,13 +279,13 @@ export function MaterialInfo({
           value={mediaSize(locale, Number(source.sizeBytes))}
         />
         <SourceReader.InfoRow
-          icon={<PendingIcon aria-hidden="true" />}
+          icon={<DateAddedIcon aria-hidden="true" />}
           label={t('UploadedMaterialsAdded')}
-          value={date(source.createdAt)}
+          value={<AddedDate source={source} />}
         />
         {duration != null && (
           <SourceReader.InfoRow
-            icon={<PendingIcon aria-hidden="true" />}
+            icon={<DurationIcon aria-hidden="true" />}
             label={t('MaterialMediaDuration')}
             value={secondsTaken(locale, duration / 1000)}
           />
