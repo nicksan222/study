@@ -8,6 +8,8 @@
  * │ rejects components without a folder, files not named after their folder, literal class   │
  * │ names in component markup, and Base UI. Files in ui-component-policy.ts are exempt from  │
  * │ the last four until they are migrated; tests may import UI SDK.                          │
+ * │ A `.primitive.ts` file must import UI SDK and must not import React, so behavior is a    │
+ * │ UI SDK definition or context behavior instead of a hook or a factory of React props.     │
  * │                                                                                          │
  * │ Allowed:                                                                                 │
  * │   components/select-control/select-control.tsx                                           │
@@ -19,6 +21,7 @@
  * │   components/select-control.tsx                                                          │
  * │   import { Select } from '@ui-sdk/react/select'; // in select-control.tsx                │
  * │   <span className="study-select-icon" />                                                 │
+ * │   import { useState } from 'react'; // in select-control.primitive.ts                    │
  * ╰──────────────────────────────────────────────────────────────────────────────────────────╯
  */
 
@@ -31,6 +34,8 @@ import { unmigratedUiComponents } from '../ui-component-policy.ts';
 const uiSdk = /^@ui-sdk\//;
 
 const baseUi = /^@base-ui\//;
+
+const react = /^react(?:-dom)?(?:\/|$)/;
 
 const testFile = /\.(?:test|spec)\.tsx?$/;
 
@@ -94,9 +99,21 @@ export default defineRule({
     const migrated =
       /\/packages\/ui\/src\/(?:components\/[^/]+\/|primitives\/)/.test(path) && !test;
 
+    const primitive = definition && path.endsWith('.primitive.ts');
+    let usesUiSdk = false;
+
     return {
       ...moduleEdges(context, (node, source) => {
         if (!source) return;
+
+        usesUiSdk ||= uiSdk.test(source);
+
+        if (primitive && react.test(source))
+          context.report({
+            node,
+            message:
+              'Define behavior with UI SDK (`definePrimitive` or `create<Thing>(context, options)`), not React.'
+          });
 
         if (uiSdk.test(source) && !definition && !test)
           context.report({
@@ -112,6 +129,10 @@ export default defineRule({
         const message = placementProblem(path);
 
         if (message) context.report({ node, message });
+      },
+      'Program:exit'(node) {
+        if (primitive && !usesUiSdk)
+          context.report({ node, message: 'Build `.primitive.ts` files on UI SDK.' });
       },
       JSXAttribute(node) {
         if (migrated && node.name.name === 'className' && hasLiteralText(node.value))

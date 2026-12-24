@@ -27,7 +27,11 @@ test('components define behavior and styles through UI SDK in their own folder',
     [components + 'plain/plain.tsx']: 'export const view = <i className="study-plain" />;',
     [components + 'chosen/chosen.tsx']:
       "export const view = (on: boolean) => <i className={cn(on && 'study-on')} />;",
-    [components + 'menu-list/menu-list.primitive.ts']: "export * from '@base-ui/react/menu';"
+    [components + 'menu-list/menu-list.primitive.ts']: "export * from '@base-ui/react/menu';",
+    // Behavior written by hand or as React props instead of on UI SDK.
+    [components + 'manual/manual.primitive.ts']: 'export const createManual = () => ({});',
+    [primitives + 'hook.primitive.ts']:
+      "import type { PrimitiveContext } from '@ui-sdk/core'; import { useState } from 'react';"
   };
   const valid = {
     [components + 'choice/choice.primitive.ts']: sdk,

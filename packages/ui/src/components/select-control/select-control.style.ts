@@ -18,3 +18,6 @@ export const selectControlParts = partClasses(select, {
 });
 
 export const SELECT_ICON_CLASS = 'study-select-icon';
+
+/** Keeps the root out of layout, so the trigger sizes against the control's own container. */
+export const SELECT_CONTROL_CLASS = 'study-select-control';

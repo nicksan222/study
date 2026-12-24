@@ -20,6 +20,12 @@
       "repository": "https://github.com/vercel-labs/agent-skills",
       "revision": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "path": "skills/composition-patterns"
+    },
+    {
+      "name": "ui-sdk",
+      "repository": "https://github.com/vercel-labs/ui",
+      "revision": "c6507be6c850ecf69147101ec01d8b8aeff181c6",
+      "path": "packages/core/skills/ui-sdk"
     }
   ]
 }

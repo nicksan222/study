@@ -11,10 +11,13 @@ import {
   SelectScrollUpArrow,
   SelectTrigger,
   SelectValue,
-  useSelectControl
+  selectControl,
+  usePart,
+  usePrimitive
 } from './select-control.primitive.ts';
 import {
   PartAttributesProvider,
+  SELECT_CONTROL_CLASS,
   SELECT_ICON_CLASS,
   selectControlParts
 } from './select-control.style.ts';
@@ -37,49 +40,63 @@ export function SelectControl({
   disabled,
   optionText = 'truncate'
 }: SelectControlProps) {
-  const { rootProps, triggerProps, contentProps } = useSelectControl();
+  const control = usePrimitive(selectControl, {
+    value,
+    disabled,
+    onValueChange: (nextValue) => onValueChange(nextValue)
+  });
 
-  return (
-    <PartAttributesProvider {...selectControlParts}>
-      <Select
-        {...rootProps}
-        value={value}
-        disabled={disabled}
-        onValueChange={(nextValue) => {
-          if (nextValue !== null) onValueChange(nextValue);
-        }}
-      >
-        <SelectTrigger {...triggerProps} aria-label={label}>
-          <SelectValue />
-          <span className={SELECT_ICON_CLASS}>
-            <ScrollOptionsDownIcon aria-hidden="true" size={14} />
-          </span>
-        </SelectTrigger>
-        <SelectContent
-          {...contentProps}
-          align="start"
-          sideOffset={4}
-          data-study-ui-portal=""
-          data-option-text={optionText}
-        >
-          <SelectScrollUpArrow>
-            <ScrollOptionsUpIcon size={16} />
-          </SelectScrollUpArrow>
-          <SelectList>
-            {options.map((option) => (
-              <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-                <SelectItemText>{option.label}</SelectItemText>
-                <SelectItemIndicator>
-                  <SelectedIcon size={16} aria-hidden="true" />
-                </SelectItemIndicator>
-              </SelectItem>
-            ))}
-          </SelectList>
-          <SelectScrollDownArrow>
-            <ScrollOptionsDownIcon size={16} />
-          </SelectScrollDownArrow>
-        </SelectContent>
-      </Select>
-    </PartAttributesProvider>
+  return usePart(
+    control,
+    'root',
+    {},
+    {
+      className: SELECT_CONTROL_CLASS,
+      children: (state) => (
+        <PartAttributesProvider {...selectControlParts}>
+          <Select
+            value={state.value}
+            open={state.open}
+            disabled={disabled}
+            onValueChange={(nextValue, { reason, event, source }) => {
+              if (nextValue !== null) control.api.setValue(nextValue, { reason, event, source });
+            }}
+            onOpenChange={(open, { reason, event, source }) => {
+              control.api.setOpen(open, { reason, event, source });
+            }}
+          >
+            <SelectTrigger aria-label={label}>
+              <SelectValue />
+              <span className={SELECT_ICON_CLASS}>
+                <ScrollOptionsDownIcon aria-hidden="true" size={14} />
+              </span>
+            </SelectTrigger>
+            <SelectContent
+              align="start"
+              sideOffset={4}
+              data-study-ui-portal=""
+              data-option-text={optionText}
+            >
+              <SelectScrollUpArrow>
+                <ScrollOptionsUpIcon size={16} />
+              </SelectScrollUpArrow>
+              <SelectList>
+                {options.map((option) => (
+                  <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+                    <SelectItemText>{option.label}</SelectItemText>
+                    <SelectItemIndicator>
+                      <SelectedIcon size={16} aria-hidden="true" />
+                    </SelectItemIndicator>
+                  </SelectItem>
+                ))}
+              </SelectList>
+              <SelectScrollDownArrow>
+                <ScrollOptionsDownIcon size={16} />
+              </SelectScrollDownArrow>
+            </SelectContent>
+          </Select>
+        </PartAttributesProvider>
+      )
+    }
   );
 }

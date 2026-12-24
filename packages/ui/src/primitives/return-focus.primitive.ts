@@ -1,73 +1,49 @@
-import type { FocusEvent } from 'react';
+import { keepFocus } from '@ui-sdk/core';
+import type { PrimitiveContext } from '@ui-sdk/core';
+
+interface ReturnFocusOptions {
+  /** The part that takes focus back. Read when focus returns, so it may render later. */
+  target: () => HTMLElement | undefined;
+}
 
 /**
- * Returns focus to a popup's trigger after the popup closes.
+ * Returns focus to a control that its own change disabled.
  *
- * Callers commonly disable a control while the chosen value saves. The browser cannot focus a
- * disabled trigger and drops focus that is already on it, so the popup's own return would land on
- * the trigger or the page depending on which happens first. The restore waits until the trigger is
- * enabled again and shows the focus ring only after a keyboard close.
- *
- * Create one per mounted control and keep it for the control's lifetime.
+ * Callers commonly disable a control while the chosen value saves, and the browser drops focus from
+ * a disabled element. Once the control is enabled again focus goes back, unless it has moved
+ * elsewhere in the meantime.
  */
-export function createReturnFocus() {
-  let trigger: HTMLButtonElement | null = null;
-  let content: HTMLElement | null = null;
-  let open = false;
-  let pending: FocusOptions | null = null;
+export function createReturnFocus(
+  context: PrimitiveContext<{ disabled?: boolean }, any, any>,
+  { target }: ReturnFocusOptions
+) {
+  let held = false;
+  let disabled = context.options().disabled ?? false;
 
-  /** Focuses the trigger once it can take focus, unless focus has since moved elsewhere. */
-  function restore() {
-    if (!trigger || !pending || open) return;
+  context.onOptions((options) => {
+    const enabled = disabled && !options.disabled;
 
-    const { activeElement, body } = trigger.ownerDocument;
+    disabled = options.disabled ?? false;
 
-    if (activeElement === trigger) return;
+    if (!enabled || !held) return;
 
-    if (activeElement && activeElement !== body && !content?.contains(activeElement)) {
-      pending = null;
-
-      return;
-    }
-
-    if (!trigger.disabled) trigger.focus(pending);
-  }
+    held = false;
+    keepFocus(target);
+  });
 
   return {
-    onOpenChange(nextOpen: boolean, details: { source: string }) {
-      open = nextOpen;
-      pending = nextOpen
-        ? null
-        : { preventScroll: true, focusVisible: details.source === 'keyboard' };
-
-      if (pending) queueMicrotask(restore);
+    /** Remembers that the control had focus when its value changed. */
+    hold() {
+      held = true;
     },
-    triggerProps: {
-      ref(element: HTMLButtonElement | null) {
-        trigger = element;
-
-        if (!element) return;
-
-        const observer = new MutationObserver(restore);
-
-        observer.observe(element, { attributes: true, attributeFilter: ['disabled'] });
-
-        return () => {
-          observer.disconnect();
-          trigger = null;
-        };
-      },
-      /** Leaving the enabled trigger ends the restore; losing focus to disablement keeps it. */
-      onBlur(event: FocusEvent<HTMLButtonElement>) {
-        if (!event.currentTarget.disabled) pending = null;
-      }
+    release() {
+      held = false;
     },
-    contentProps: {
-      /** The restore above replaces the library's own focus return. */
-      finalFocus: 'none' as const,
-      ref(element: HTMLElement | null) {
-        content = element;
-      }
+    /** Leaving the target ends the hold; a target that lost focus by being disabled keeps it. */
+    focusout(event: FocusEvent) {
+      const element = target();
+
+      if (element && event.target === element && !element.matches(':disabled')) held = false;
     }
   };
 }

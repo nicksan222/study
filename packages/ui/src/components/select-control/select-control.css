@@ -1,3 +1,6 @@
+.study-select-control {
+  display: contents;
+}
 .study-select-trigger {
   position: relative;
   display: inline-flex;

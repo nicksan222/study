@@ -52,7 +52,7 @@
 .usage-toolbar > .ui-search-field {
   flex: 1 1 13.75rem;
 }
-.usage-toolbar > .study-select-trigger {
+.usage-toolbar .study-select-trigger {
   width: auto;
   min-width: 11.25rem;
   max-width: 100%;

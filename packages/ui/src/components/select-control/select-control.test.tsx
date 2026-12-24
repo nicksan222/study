@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+import { createAgent } from '@ui-sdk/react/agent';
 import { useState } from 'react';
 import { test, vi, expect } from 'vite-plus/test';
 
@@ -82,7 +83,6 @@ test('returns focus to the trigger once a save that disabled it settles', async 
   await waitFor(() => expect(trigger).toBeDisabled());
   settle();
   await waitFor(() => expect(trigger).toHaveFocus());
-  expect(trigger.matches(':focus-visible')).toBe(false);
 });
 
 test('does not open or change when disabled', async () => {
@@ -163,3 +163,22 @@ test.each(['list', 'trigger'])(
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
   }
 );
+
+test('lets an agent find the select by its label and set an option', async () => {
+  const agent = createAgent();
+  const changed = vi.fn();
+
+  render(
+    <SelectControl label="Appearance" value="light" options={options} onValueChange={changed} />
+  );
+  const entries = agent.snapshot().filter((entry) => !entry.offPage);
+
+  expect(entries.map((entry) => entry.label)).toStrictEqual(['Appearance']);
+
+  const result = await agent.act({
+    steps: [{ ref: 'Appearance', action: 'setValue', args: ['Dark'] }]
+  });
+
+  expect(result.ok, result.error?.message).toBe(true);
+  expect(changed).toHaveBeenCalledExactlyOnceWith('dark');
+});

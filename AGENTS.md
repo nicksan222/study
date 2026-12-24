@@ -56,7 +56,11 @@ requested for marketing or landing-page art direction.
 Use one visual-design workflow per task; do not combine their aesthetic rules or run Taste
 on the desktop app. Vercel's `vercel-react-best-practices` and
 `vercel-composition-patterns` cover React performance and component APIs, respectively;
-they do not choose the visual direction. Use `see-the-app` for the browser-first inspection
+they do not choose the visual direction. Follow `ui-sdk` when building, migrating or testing a
+component in `packages/ui`: compose UI SDK's own component first, define what it lacks with
+`definePrimitive`, and write behaviors that several components share as `create<Thing>(context, options)`.
+Its documentation for the installed version starts at `node_modules/@ui-sdk/react/docs/llms.txt`.
+When its version changes, update the skill with it. Use `see-the-app` for the browser-first inspection
 workflow: use local web for roughly 99% of app work. Check the existing app at
 `http://localhost:5173` first; only run `bun dev` inside the devcontainer if it is not
 already working locally. Reuse the running server; do not start duplicate dev servers.
