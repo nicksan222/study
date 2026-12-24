@@ -384,8 +384,7 @@ async function continueExam(
       const resized = Promise.withResolvers<void>();
       const observer = new ResizeObserver(() => {
         if (element.clientHeight === height) element.style.maxHeight = `${height - 20}px`;
-        else if (element.clientHeight === height - 20)
-          element.style.maxHeight = `${height - 40}px`;
+        else if (element.clientHeight === height - 20) element.style.maxHeight = `${height - 40}px`;
         else resized.resolve();
       });
 
