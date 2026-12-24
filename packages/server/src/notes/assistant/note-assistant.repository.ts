@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 
 import type { MessageId, NoteId } from '#api/ids';
@@ -50,6 +50,23 @@ export class NoteAssistantRepository {
 
   async bindScope(tx: Transaction, chat: NoteId, scope: NoteId): Promise<void> {
     await tx.update(notes).set({ assistant_for_note_id: scope }).where(eq(notes.id, chat)).run();
+  }
+
+  /** Sets a provisional title on a chat that has no messages and no other title. */
+  async nameUnusedChat(tx: Transaction, id: NoteId, title: string): Promise<void> {
+    await tx
+      .update(notes)
+      .set({ title })
+      .where(
+        and(
+          eq(notes.id, id),
+          eq(notes.title_source, 'provisional'),
+          notExists(
+            tx.select({ id: messages.id }).from(messages).where(eq(messages.note_id, notes.id))
+          )
+        )
+      )
+      .run();
   }
 
   async chatStart(tx: Transaction, key: string): Promise<NoteId | null> {

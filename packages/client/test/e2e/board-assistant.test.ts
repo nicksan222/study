@@ -113,6 +113,7 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
     await rpc.ago(chat.daysAgo * day, async () => {
       const note = await rpc.client.notes.newAssistantNote({ key: crypto.randomUUID() });
 
+      await rpc.client.notes.rename({ id: note.id, title: chat.title });
       ai.next(assistant, { input: asked(chat.question), output: chat.answer });
       const ask = await rpc.client.notes.assistantAsk({
         noteId: note.id,
@@ -121,7 +122,6 @@ async function workspace({ page, rpc, study, ai, expect }: Context) {
       });
 
       await replied(rpc, ask.requestId);
-      await rpc.client.notes.rename({ id: note.id, title: chat.title });
       await rpc.client.projects.addNote({ projectId: project.id, noteId: note.id });
     });
   }
