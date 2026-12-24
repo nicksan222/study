@@ -166,11 +166,16 @@ test.each(['list', 'trigger'])(
 
 test('lets an agent find the select by its label and set an option', async () => {
   const agent = createAgent();
-  const changed = vi.fn();
 
-  render(
-    <SelectControl label="Appearance" value="light" options={options} onValueChange={changed} />
-  );
+  function Example() {
+    const [value, setValue] = useState('light');
+
+    return (
+      <SelectControl label="Appearance" value={value} options={options} onValueChange={setValue} />
+    );
+  }
+
+  render(<Example />);
   const entries = agent.snapshot().filter((entry) => !entry.offPage);
 
   expect(entries.map((entry) => entry.label)).toStrictEqual(['Appearance']);
@@ -180,5 +185,29 @@ test('lets an agent find the select by its label and set an option', async () =>
   });
 
   expect(result.ok, result.error?.message).toBe(true);
-  expect(changed).toHaveBeenCalledExactlyOnceWith('dark');
+  expect(screen.getByRole('combobox', { name: 'Appearance' })).toHaveTextContent('Dark');
+});
+
+test('refuses an agent that picks a disabled option', async () => {
+  const agent = createAgent();
+  const changed = vi.fn();
+
+  render(
+    <SelectControl
+      label="Appearance"
+      value="light"
+      options={[
+        { value: 'light', label: 'Light' },
+        { value: 'dark', label: 'Dark', disabled: true }
+      ]}
+      onValueChange={changed}
+    />
+  );
+  const result = await agent.act({
+    steps: [{ ref: 'Appearance', action: 'setValue', args: ['Dark'] }]
+  });
+
+  expect(result.ok).toBe(false);
+  expect(result.error?.message).toContain('disabled');
+  expect(changed).not.toHaveBeenCalled();
 });

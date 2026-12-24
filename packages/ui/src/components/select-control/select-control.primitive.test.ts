@@ -1,4 +1,4 @@
-import { mount } from '@ui-sdk/core/testing';
+import { checkServer, mount } from '@ui-sdk/core/testing';
 import { expect, test } from 'vite-plus/test';
 
 import { selectControl } from './select-control.primitive.ts';
@@ -37,6 +37,11 @@ test('reports a new value and leaves the state to its controller', () => {
 
   view.api.setValue('dark', { reason: 'item-press' });
   expect(values).toStrictEqual(['dark']);
+  expect(view.changes.at(-1)).toMatchObject({ key: 'value', value: 'dark', reason: 'item-press' });
   expect(view.state.value).toBe('light');
   view.unmount();
+});
+
+test('renders on the server without reading the page', () => {
+  expect(checkServer(selectControl, { value: 'light' }, markup)).toContain('Light');
 });
