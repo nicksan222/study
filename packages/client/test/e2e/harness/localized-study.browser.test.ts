@@ -26,7 +26,8 @@ for (const fixture of [
     text: 'Cooling water vapor condenses and forms clouds.',
     quiz: 'Cloud formation',
     question: 'How do clouds form?',
-    answer: 'Cooling water vapor condenses.'
+    answer: 'Cooling water vapor condenses.',
+    chat: 'How clouds form'
   },
   {
     language: Language.ITALIAN,
@@ -36,7 +37,8 @@ for (const fixture of [
     text: 'Il vapore acqueo si raffredda e si condensa formando le nuvole.',
     quiz: 'Formazione delle nuvole',
     question: 'Come si formano le nuvole?',
-    answer: 'Il vapore acqueo si raffredda e si condensa.'
+    answer: 'Il vapore acqueo si raffredda e si condensa.',
+    chat: 'Nascita delle nuvole'
   }
 ] as const) {
   test(`Study an imported material in ${fixture.locale}`, async ({ page, ai, study, expect }) => {
@@ -73,6 +75,8 @@ for (const fixture of [
       input: { messages: [{ role: 'user', content: fixture.question }] },
       output: fixture.answer
     });
+
+    study.notes.titleFromAnswer(fixture.question, fixture.answer, fixture.chat);
 
     await page.goto('/projects');
     const sidebar = page.getByRole('complementary', { name: copy.SidebarNavigation });
@@ -136,5 +140,10 @@ for (const fixture of [
         .getByText(fixture.answer, { exact: true })
     ).toBeVisible();
     await answer.called;
+    await expect(
+      page
+        .getByRole('navigation', { name: copy.AssistantChats, exact: true })
+        .getByRole('button', { name: fixture.chat })
+    ).toBeVisible();
   });
 }

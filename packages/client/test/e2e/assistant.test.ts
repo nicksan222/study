@@ -1,6 +1,5 @@
 import { catalogs } from '@study/localization';
-import { replyInputSchema, replyOutputSchema, titleInputSchema } from '@study/server/api';
-import { z } from 'zod';
+import { replyInputSchema, replyOutputSchema } from '@study/server/api';
 
 import { test } from './harness/index.ts';
 
@@ -9,19 +8,6 @@ test.use({ aiEnabled: true });
 const copy = catalogs.english;
 
 const assistant = { id: 'notes.assistant', input: replyInputSchema, output: replyOutputSchema };
-
-const title = { id: 'notes.title', input: titleInputSchema, output: z.string() };
-
-/** What the title model reads once a chat's first question is answered. */
-const answered = (question: string, answer: string) => ({
-  prompt: JSON.stringify({
-    title: question,
-    messages: [
-      { role: 'user', text: question },
-      { role: 'assistant', text: answer }
-    ]
-  })
-});
 
 test('Assistant restores a saved reply and keeps new chats separate', async ({
   page,
@@ -46,12 +32,12 @@ test('Assistant restores a saved reply and keeps new chats separate', async ({
     input: { messages: [{ role: 'user', content: firstQuestion }] },
     output: firstAnswer
   });
-  ai.next(title, { input: answered(firstQuestion, firstAnswer), output: firstName });
+  study.notes.titleFromAnswer(firstQuestion, firstAnswer, firstName);
   ai.next(assistant, {
     input: { messages: [{ role: 'user', content: secondQuestion }] },
     output: secondAnswer
   });
-  ai.next(title, { input: answered(secondQuestion, secondAnswer), output: secondName });
+  study.notes.titleFromAnswer(secondQuestion, secondAnswer, secondName);
 
   await page.goto('/assistant');
   const main = page.getByRole('main');
