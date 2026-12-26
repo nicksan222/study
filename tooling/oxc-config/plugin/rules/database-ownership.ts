@@ -42,7 +42,7 @@ export default defineRule({
     // Each host opens and migrates its own connection: Bun's driver, or SQLite WASM in a browser.
     const connectionOwner =
       filename.endsWith('/packages/server/src/core/database/bun/db.ts') ||
-      filename.endsWith('/packages/server/src/core/database/web/wasm-sqlite.strategy.ts');
+      filename.endsWith('/packages/server/src/core/database/web/wasm-sqlite.ts');
     // The speech fixture cache uses SQLite as its own cross-process file lock.
     const runtimeOwner =
       filename.endsWith('/packages/server/src/core/database/bun/sqlite-runtime.ts') ||

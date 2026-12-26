@@ -2,15 +2,8 @@ import { Injectable } from '@nestjs/common';
 
 import { FileBackupsService } from '#core/backups/bun';
 import type { Transaction } from '#core/database';
-import { DatabaseService } from '#core/database';
-import {
-  compactSnapshot,
-  inspectSnapshot,
-  join,
-  readJournal,
-  snapshotIdentity,
-  temporaryDirectory
-} from '#core/database/bun';
+import { DatabaseService, inspectSnapshot, RestoreFiles, SnapshotStore } from '#core/database';
+import { join, temporaryDirectory } from '#core/database/bun';
 import type { BackupId } from '#system/api';
 
 import { restartRequired } from '../errors.ts';
@@ -32,7 +25,8 @@ export class BunLibraryImage extends LibraryImage {
 
   constructor(
     private readonly database: DatabaseService,
-    private readonly backups: FileBackupsService
+    private readonly backups: FileBackupsService,
+    private readonly store: SnapshotStore
   ) {
     super();
   }
@@ -64,10 +58,14 @@ export class BunLibraryImage extends LibraryImage {
     await this.database.copy(path, Number.POSITIVE_INFINITY);
 
     // The library as copied: a pulled image replaces it only while it still has this content.
-    const target = await snapshotIdentity(path);
+    const target = await this.store.use(path, async (snapshot) => {
+      const identity = snapshot.contentIdentity();
 
-    await inspectSnapshot(path, prepare);
-    await compactSnapshot(path);
+      await inspectSnapshot(snapshot, prepare);
+      snapshot.compact();
+
+      return identity;
+    });
 
     const file = Bun.file(path);
     const pageSize = pageSizeOf(await file.slice(16, 18).bytes());
@@ -105,7 +103,7 @@ export class BunLibraryImage extends LibraryImage {
   }
 
   private journal() {
-    return readJournal(this.database.path + '.backups');
+    return new RestoreFiles(this.store, this.database.path).journal();
   }
 }
 

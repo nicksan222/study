@@ -15,7 +15,7 @@ export type Transaction = Parameters<Parameters<LibraryDatabase['transaction']>[
 /** An open library. */
 export interface Library {
   readonly orm: LibraryDatabase;
-  /** Writes a compact copy the strategy can open; a `RangeError` past `maximumBytes`. */
+  /** Writes a self-contained copy the strategy can open; a `RangeError` past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void>;
   close(): Promise<void>;
 }

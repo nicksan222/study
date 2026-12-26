@@ -83,6 +83,11 @@
       "implements": "ModelV4",
       "members": ["specificationVersion", "provider", "supportedUrls", "doGenerate", "doStream"]
     },
+    // Discovered and called through the interface by core/backups.
+    {
+      "implements": "BackupHooks",
+      "members": ["validateBackup", "sanitizeBackup", "backupScope", "backupRestoreBlocked"]
+    },
     { "extends": "TransformSuggestionAgent", "members": ["name"] }
   ],
   "boundaries": {

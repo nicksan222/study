@@ -1,15 +1,23 @@
 import { Global, Module } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 
-import { BackupParticipants } from '../backup-participants.service.ts';
-import { BackupsService } from '../backups.service.ts';
-import { WebBackupsService } from './web-backups.service.ts';
+import { DatabaseModule } from '#core/database';
 
-/** The browser implementation of the host port `#core/backups` declares. */
+import { BackupArtifactsRepository } from '../backup-artifacts.repository.ts';
+import { BackupParticipants } from '../backup-participants.service.ts';
+import { BackupSnapshotsRepository } from '../backup-snapshots.repository.ts';
+import { BackupsService } from '../backups.service.ts';
+
+/** Backups kept in the browser's private storage beside the library. */
 @Global()
 @Module({
-  imports: [DiscoveryModule],
-  providers: [{ provide: BackupsService, useClass: WebBackupsService }, BackupParticipants],
+  imports: [DiscoveryModule, DatabaseModule],
+  providers: [
+    BackupsService,
+    BackupArtifactsRepository,
+    BackupSnapshotsRepository,
+    BackupParticipants
+  ],
   exports: [BackupsService, BackupParticipants]
 })
 export class WebBackupsModule {}

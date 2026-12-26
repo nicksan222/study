@@ -831,11 +831,14 @@ export const italian = Object.freeze({
   DataBackupCreated: 'Backup creato.',
   DataBackupImported: 'Backup importato.',
   DataBackupIncompatible:
-    'Questa versione di Study non può ripristinare il formato del database usato dal backup. Puoi comunque eliminarlo.',
+    'Questa versione di Study non può ripristinare il formato del database di questo backup. Se è stato creato da una versione più recente, aggiorna Study per ripristinarlo. Puoi comunque eliminarlo.',
   DataBackupDeleted: 'Backup eliminato.',
   DataRestoreStaged: 'Ripristino pronto. Riavvia Study per applicarlo.',
+  DataRestoreStagedReload: 'Ripristino pronto. Ricarica Study per applicarlo.',
   DataRecoveryDiscarded: 'Copia di recupero rimossa.',
   DataRestoreRestartHelp: 'Chiudi e riapri Study per applicare il backup, poi accedi di nuovo.',
+  DataRestoreReloadHelp: 'Ricarica Study per applicare il backup, poi accedi di nuovo.',
+  DataReload: 'Ricarica Study',
   DataRestoreAppliedHelp: 'Il backup è ora in uso. Accedi di nuovo per continuare.',
   DataRestoreFailedHelp:
     'Il ripristino non è stato completato. Verifica lo stato prima di riprovare.',
@@ -851,6 +854,8 @@ export const italian = Object.freeze({
   DataSettingsTitle: 'Dati e backup',
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',
+  DataSiteDataWarning:
+    'Questo browser conserva la libreria e i backup salvati. Se cancelli i dati del sito elimini entrambi, quindi scarica una copia di ogni backup che ti serve.',
   DataCreate: 'Crea backup',
   DataImport: 'Importa file di backup',
   DataDownload: 'Scarica',
@@ -868,6 +873,8 @@ export const italian = Object.freeze({
   DataAcknowledge: 'Ho verificato il risultato',
   DataRestoreWarning:
     'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
+  DataRestoreReloadWarning:
+    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
   DataBlocked:
     'Il ripristino è bloccato dalle attuali barriere di eliminazione o cronologia. Questa schermata non può aggirarle.',
   DataRecoveryBlocked:

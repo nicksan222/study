@@ -810,11 +810,14 @@ export const english = Object.freeze({
   DataBackupCreated: 'Backup created.',
   DataBackupImported: 'Backup imported.',
   DataBackupIncompatible:
-    'This backup uses a database format this version of Study can’t restore. You can still delete it.',
+    'This version of Study can’t restore this backup’s database format. If a newer version made it, update Study to restore it. You can still delete it.',
   DataBackupDeleted: 'Backup deleted.',
   DataRestoreStaged: 'Restore ready. Restart Study to apply it.',
+  DataRestoreStagedReload: 'Restore ready. Reload Study to apply it.',
   DataRecoveryDiscarded: 'Recovery copy removed.',
   DataRestoreRestartHelp: 'Close and reopen Study to apply the backup, then sign in again.',
+  DataRestoreReloadHelp: 'Reload Study to apply the backup, then sign in again.',
+  DataReload: 'Reload Study',
   DataRestoreAppliedHelp: 'Your backup is now in use. Sign in again to continue.',
   DataRestoreFailedHelp: 'The restore did not complete. Review its status before trying again.',
   NotificationsLabel: 'Notifications',
@@ -828,6 +831,8 @@ export const english = Object.freeze({
   DataSettingsTitle: 'Data & backups',
   DataSettingsDescription:
     'Keep a local backup of your study material. Download a copy to store it somewhere safe.',
+  DataSiteDataWarning:
+    'This browser keeps your library and its saved backups. Clearing this site’s data deletes both, so download a copy of every backup you need.',
   DataCreate: 'Create backup',
   DataImport: 'Import backup file',
   DataDownload: 'Download',
@@ -844,6 +849,8 @@ export const english = Object.freeze({
   DataAcknowledge: 'I’ve checked the result',
   DataRestoreWarning:
     'Restoring replaces all application content. Credentials are excluded and background work is preserved. Restart and sign-in are required. Backups retain deleted content and history; restoring can bring them back. No restart happens from this screen.',
+  DataRestoreReloadWarning:
+    'Restoring replaces all application content. Credentials are excluded and background work is preserved. You will need to reload Study and sign in again. Backups retain deleted content and history; restoring can bring them back. Nothing is replaced until you reload Study.',
   DataBlocked:
     'Restore is blocked by current deletion or history barriers. This screen cannot bypass them.',
   DataRecoveryBlocked:

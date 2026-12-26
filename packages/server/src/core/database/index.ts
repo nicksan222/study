@@ -25,10 +25,20 @@ export { executionOrder, executionsBefore } from './execution-pagination.ts';
 export { OwnershipService } from './ownership.service.ts';
 export { libraryCodecs } from './library-codecs.ts';
 export { quizReferenceAnswers, quizVersionChoices } from './quiz-content.ts';
-export { RestoreActivation } from './restore-activation.ts';
 export { integer, text } from './schema/shared.ts';
 export { isSeeder, registeredSeeders } from './seeder.ts';
 export type { Reference, References, Rows, Seeder, Values } from './seeder.ts';
+export {
+  decodeArtifact,
+  digest,
+  encodeArtifact,
+  maxArtifact
+} from './snapshots/backup-artifact.ts';
+export { RestoreFiles } from './snapshots/restore-files.ts';
+export type { RestoreJournal } from './snapshots/restore-files.ts';
+export { inspectSnapshot, invalidBackup, SnapshotStore } from './snapshots/snapshot-store.ts';
+export type { Snapshot } from './snapshots/snapshot-store.ts';
+export { RestoreActivation } from './restore-activation.ts';
 export { everyAsync, filterAsync, someAsync } from './sequential.ts';
 export { DatabaseStrategy } from './strategies/database.strategy.ts';
 export type { Library, LibraryDatabase, Transaction } from './strategies/database.strategy.ts';

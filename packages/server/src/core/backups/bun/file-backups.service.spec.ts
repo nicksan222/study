@@ -1,62 +1,20 @@
-import { Injectable } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { StudyError } from '#api/errors';
-import { DatabaseService } from '#core/database';
-import type { Transaction } from '#core/database';
-import {
-  decodeArtifact,
-  encodeArtifact,
-  withSnapshot,
-  activatePendingRestore
-} from '#core/database/bun';
+import { DatabaseService, decodeArtifact, encodeArtifact, RestoreActivation } from '#core/database';
+import { BunSnapshotStore, withSnapshot } from '#core/database/bun';
 import { projects } from '#schema';
-import { backupScopeSchema } from '#system/api';
-import type { BackupScope } from '#system/api';
+import { Content, emptyScope, ScopeOwner } from '#test/backup-participants';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
-import { BackupParticipant } from '../backup-participant.decorator.ts';
+import { BackupArtifactsRepository } from '../backup-artifacts.repository.ts';
 import { BackupParticipants } from '../backup-participants.service.ts';
-import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
+import { BackupSnapshotsRepository } from '../backup-snapshots.repository.ts';
 import { FileBackupsService } from './file-backups.service.ts';
-
-const emptyScope = Object.fromEntries(
-  Object.keys(backupScopeSchema.shape).map((key) => [key, 0])
-) as BackupScope;
-
-@BackupParticipant()
-@Injectable()
-class ScopeOwner {
-  backupScope(_tx: Transaction): BackupScope {
-    return emptyScope;
-  }
-
-  backupRestoreBlocked(_scope: BackupScope): boolean {
-    return false;
-  }
-}
-
-@BackupParticipant()
-@Injectable()
-class Content {
-  accept = true;
-  sanitized = 0;
-  duringValidation?: () => void;
-
-  validateBackup(_tx: Transaction): boolean {
-    this.duringValidation?.();
-
-    return this.accept;
-  }
-
-  sanitizeBackup(_tx: Transaction): void {
-    this.sanitized += 1;
-  }
-}
 
 async function open(path: string) {
   const module = await Test.createTestingModule({
@@ -65,6 +23,7 @@ async function open(path: string) {
       ScopeOwner,
       Content,
       FileBackupsService,
+      BackupArtifactsRepository,
       BackupSnapshotsRepository,
       BackupParticipants
     ]
@@ -120,7 +79,9 @@ describe('BackupsService', () => {
 
     await app.db.transaction([], (tx) => tx.delete(projects).where(eq(projects.id, row.id)).run());
     const manifest = await app.backups.create();
-    const artifact = decodeArtifact(Uint8Array.fromBase64(await app.backups.read(manifest.id)));
+    const artifact = await decodeArtifact(
+      Uint8Array.fromBase64(await app.backups.read(manifest.id))
+    );
 
     expect(new TextDecoder().decode(artifact.sqlite)).not.toContain(name);
     const snapshot = path + '.backups/check.sqlite';
@@ -167,8 +128,8 @@ describe('BackupsService', () => {
   it('lists schema-incompatible files for deletion alongside usable backups', async () => {
     const current = await app.backups.create();
     const other = await app.backups.create();
-    const file = Bun.file(`${app.backups.root}/${other.id}.studybackup`);
-    const { manifest, sqlite } = decodeArtifact(await file.bytes());
+    const file = Bun.file(`${app.snapshots.files.root}/${other.id}.studybackup`);
+    const { manifest, sqlite } = await decodeArtifact(await file.bytes());
 
     await Bun.write(file, encodeArtifact({ ...manifest, schema: '0'.repeat(64) }, sqlite));
 
@@ -209,7 +170,7 @@ describe('BackupsService', () => {
     });
     await app.module.close();
     await Bun.write(path + '.backups/restore.sqlite', 'damaged snapshot');
-    await activatePendingRestore(path);
+    await new RestoreActivation(new BunSnapshotStore()).activate(path);
     app = await open(path);
 
     expect(await app.backups.status()).toMatchObject({
@@ -248,7 +209,7 @@ describe('BackupsService', () => {
     await expect(app.backups.create()).rejects.toMatchObject({ kind: 'invalid_input' });
 
     await app.module.close();
-    await activatePendingRestore(path);
+    await new RestoreActivation(new BunSnapshotStore()).activate(path);
 
     for (const suffix of ['-wal', '-shm'])
       expect(await Bun.file(path + suffix).exists()).toBe(false);

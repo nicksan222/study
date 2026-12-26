@@ -382,6 +382,30 @@ test('keeps uncertainty visible and acknowledgment disabled until canonical disc
   expect(value.owner.acknowledgeUncertain).toHaveBeenCalledOnce();
 });
 
+test('a library kept by the browser warns about site data and reloads to apply a restore', async ({
+  expect,
+  moduleMocks
+}) => {
+  moduleMocks.use(
+    vi.doMock('#client/lib/api/index.ts', () => ({ backendLibrary: () => 'browser' })),
+    vi.doMock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+  );
+  vi.resetModules();
+  const { DataSettings: BrowserDataSettings } = await import('./index');
+  const queries = await import('./data-owner.queries');
+  const value = model({ vi });
+
+  value.state.preview = undefined;
+  value.state.status = { state: 'restart-required', backupId: id, recoveryCopy: true };
+  vi.mocked(queries.useDataSettings).mockReturnValue(value);
+  render(<BrowserDataSettings />);
+
+  expect(screen.getByText('DataSiteDataWarning')).toBeInTheDocument();
+  expect(screen.getByText('DataRestoreReloadHelp')).toBeInTheDocument();
+  expect(screen.queryByText('DataRestoreRestartHelp')).toBeNull();
+  expect(screen.getByRole('button', { name: 'DataReload' })).toBeEnabled();
+});
+
 test('opens the native backup picker from the shared choose-file button', ({ expect }) => {
   const value = model({ vi });
 

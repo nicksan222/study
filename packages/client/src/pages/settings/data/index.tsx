@@ -12,8 +12,10 @@ import {
   Settings,
   StatusMessage
 } from '@study/ui';
+import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 
+import { backendLibrary } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useDataSettings } from './data-owner.queries';
@@ -86,6 +88,9 @@ function BackupControls({ state, owner, mutable }: DataView) {
       }
     >
       <DataManagement.Description>{t('DataSettingsDescription')}</DataManagement.Description>
+      {backendLibrary() === 'browser' && (
+        <DataManagement.Description>{t('DataSiteDataWarning')}</DataManagement.Description>
+      )}
       <BackupFeedback state={state} owner={owner} />
       <Settings.Group>
         <Settings.Row
@@ -196,6 +201,7 @@ function SavedBackups({ state, owner, busy, mutable, setDeletion }: DataView & D
 /** Preserve the recovery copy whenever a restart is pending. */
 function RestoreStatus({ state, canDiscard, setDeletion }: DataView & DeletionControl) {
   const { t } = useI18n();
+  const reloads = backendLibrary() === 'browser';
 
   return (
     <>
@@ -208,13 +214,17 @@ function RestoreStatus({ state, canDiscard, setDeletion }: DataView & DeletionCo
                 state.status.state === 'idle'
                   ? t('DataRestoreIdleHelp')
                   : state.status.state === 'restart-required'
-                    ? t('DataRestoreRestartHelp')
+                    ? t(reloads ? 'DataRestoreReloadHelp' : 'DataRestoreRestartHelp')
                     : state.status.state === 'applied'
                       ? t('DataRestoreAppliedHelp')
                       : t('DataRestoreFailedHelp')
               }
             >
-              <DataManagement.StatusIcon idle={state.status.state === 'idle'} />
+              {reloads && state.status.state === 'restart-required' ? (
+                <ReloadStudy />
+              ) : (
+                <DataManagement.StatusIcon idle={state.status.state === 'idle'} />
+              )}
             </Settings.Row>
             {state.status.recoveryCopy && (
               <Settings.Row title={t('DataRecovery')} description="">
@@ -257,7 +267,9 @@ function RestoreDialog({ state, owner, mutable }: DataView) {
         }
       }}
       title={t('DataPreview')}
-      description={t('DataRestoreWarning')}
+      description={t(
+        backendLibrary() === 'browser' ? 'DataRestoreReloadWarning' : 'DataRestoreWarning'
+      )}
       confirmLabel={t('DataAccept')}
       cancelLabel={t('Cancel')}
       pending={state.busy}
@@ -363,6 +375,18 @@ function discardAllowed(state: BackupState, busy: boolean) {
 }
 
 /** Keep uncertain acknowledgements gated until refresh reconciles the owner. */
+/** Loads the page again, which starts the server in it and applies the accepted restore. */
+function ReloadStudy() {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+
+  return (
+    <Button onClick={() => void navigate({ to: '.', search: true, reloadDocument: true })}>
+      {t('DataReload')}
+    </Button>
+  );
+}
+
 function BackupFeedback({ state, owner }: ReturnType<typeof useDataSettings>) {
   const { t } = useI18n();
 

@@ -1,6 +1,7 @@
 import { toastManager } from '@study/ui';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
+import { backendLibrary } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useBackupOwner } from './data-owner.queries';
@@ -20,7 +21,7 @@ export function BackupNotifications() {
       create: 'DataBackupCreated',
       import: 'DataBackupImported',
       delete: 'DataBackupDeleted',
-      accept: 'DataRestoreStaged',
+      accept: backendLibrary() === 'browser' ? 'DataRestoreStagedReload' : 'DataRestoreStaged',
       discard: 'DataRecoveryDiscarded'
     } as const;
 

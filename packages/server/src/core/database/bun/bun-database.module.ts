@@ -1,9 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 
 import { OwnershipService } from '../ownership.service.ts';
-import { RestoreActivation } from '../restore-activation.ts';
+import { SnapshotStore } from '../snapshots/snapshot-store.ts';
 import { DatabaseStrategy } from '../strategies/database.strategy.ts';
-import { FileRestoreActivation } from './snapshots/file-restore-activation.ts';
+import { BunSnapshotStore } from './snapshots/bun-snapshot-store.ts';
 import { SocketOwnershipService } from './socket-ownership.service.ts';
 import { SqliteStrategy } from './sqlite.strategy.ts';
 
@@ -12,9 +12,9 @@ import { SqliteStrategy } from './sqlite.strategy.ts';
 @Module({
   providers: [
     { provide: OwnershipService, useClass: SocketOwnershipService },
-    { provide: RestoreActivation, useClass: FileRestoreActivation },
+    { provide: SnapshotStore, useClass: BunSnapshotStore },
     { provide: DatabaseStrategy, useClass: SqliteStrategy }
   ],
-  exports: [OwnershipService, RestoreActivation, DatabaseStrategy]
+  exports: [OwnershipService, SnapshotStore, DatabaseStrategy]
 })
 export class BunDatabaseModule {}
