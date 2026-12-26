@@ -263,7 +263,7 @@ function WelcomeVisual({
       />
     );
 
-  if (kind === 'ai') return <AiAccountSettings showHeading={false} />;
+  if (kind === 'ai') return <AiAccountSettings />;
 
   return null;
 }

@@ -349,9 +349,9 @@ export const english = Object.freeze({
   AssistantOpening: 'Opening “{title}”…',
   AssistantSetupTitle: 'Connect an AI provider to get a reply',
   AssistantSetupDescription:
-    'Your message is kept. Add a provider under Settings → AI providers, then send it again.',
+    'Your message is kept. Add a provider under Settings → AI models, then send it again.',
   AssistantSetupWaitingDescription:
-    'Your message is kept. Add a provider under Settings → AI providers and the reply continues.',
+    'Your message is kept. Add a provider under Settings → AI models and the reply continues.',
   AssistantProviderFailedDescription:
     'The provider stopped responding. Your message is kept, so you can send it again.',
   AssistantOpenSettings: 'Open settings',
@@ -1373,6 +1373,7 @@ export const english = Object.freeze({
   ReaderOmitMarkup: 'Unsupported markup',
   LibraryPrevious: 'Return to previous browse view',
 
+  AiSettingsTitle: 'AI models',
   AiSettingsAccount: 'AI providers',
   AiSettingsChatGpt: 'ChatGPT',
   AiSettingsPlanDescription: 'Connect your ChatGPT account to run AI tasks on your plan.',
@@ -1398,8 +1399,7 @@ export const english = Object.freeze({
   AiSettingsWaiting: 'Waiting for sign-in.',
   AiSettingsFailed: 'Could not update AI settings. Retry to check your connection and try again.',
   AiSettingsProvider: 'Provider',
-  AiSettingsCredentialsIntro:
-    'Connect an account or save an API key, then choose which tasks use it under Models by task.',
+  AiSettingsCredentialsIntro: 'Connect an account or save an API key to choose from its models.',
   AiSettingsApiProvidersDescription:
     'Optional: use your own API keys. Requests are billed by the selected provider. Keys stay in your local database and are excluded from backups.',
   AiSettingsProviderBrand: '{provider}',
@@ -1430,9 +1430,7 @@ export const english = Object.freeze({
   AiModelConnect: 'Connect another provider',
   AiModelConnectDescription: 'Sign in or add an API key to see its models here.',
   AiModelNotConnected: 'No provider connected',
-  AiModelNotConnectedDescription: 'Sign in or add an API key to see the models you can use.',
-  AiModelNotConnectedTasks: 'Sign in or add an API key so Study can run these tasks.',
-  AiModelConnectFirst: 'Connect a provider',
+  AiModelNotConnectedDescription: 'Connect a provider above to choose from its models.',
   AiModelNotFound: 'No models found',
   AiModelNotFoundDescription: 'Try another name or show every provider.',
   AiModelShowAll: 'Show all models',

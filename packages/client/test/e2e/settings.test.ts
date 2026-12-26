@@ -1693,7 +1693,7 @@ test('Account settings expose sign in and keep provider credential drafts local'
 
   await dialog
     .getByRole('navigation')
-    .getByRole('button', { name: copy.AiSettingsAccount, exact: true })
+    .getByRole('button', { name: copy.AiSettingsTitle, exact: true })
     .click();
   const provider = dialog.getByRole('combobox', { name: copy.AiSettingsProvider, exact: true });
 
@@ -1758,7 +1758,7 @@ test('Account settings expose sign in and keep provider credential drafts local'
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();
   await dialog
     .getByRole('navigation')
-    .getByRole('button', { name: copy.AiSettingsAccount, exact: true })
+    .getByRole('button', { name: copy.AiSettingsTitle, exact: true })
     .click();
   await expect(provider).toHaveText(copy.AiSettingsChatGpt);
   await expect(
@@ -1766,7 +1766,7 @@ test('Account settings expose sign in and keep provider credential drafts local'
   ).toBeEnabled();
 });
 
-test('Models settings retain all tier selections while signed out', async ({
+test('Models stay hidden until a provider is connected', async ({
   page,
   expectScreenshot,
   expectAccessibility,
@@ -1775,50 +1775,19 @@ test('Models settings retain all tier selections while signed out', async ({
   await page.goto('/notes');
   await page.getByRole('button', { name: copy.Settings, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: copy.Settings });
-  const navigation = dialog.getByRole('navigation');
+  const hint = dialog.getByText(copy.AiModelNotConnected, { exact: true });
 
-  await navigation.getByRole('button', { name: copy.AiSettingsModels, exact: true }).click();
-  const tiers = [copy.AiSettingsTiny, copy.AiSettingsMedium, copy.AiSettingsSmart];
-  const selections: string[] = [];
+  await dialog
+    .getByRole('navigation')
+    .getByRole('button', { name: copy.AiSettingsTitle, exact: true })
+    .click();
+  await expect(hint).toBeVisible();
 
-  for (const title of tiers) {
-    const choice = dialog.getByRole('button', { name: title });
+  for (const title of [copy.AiSettingsTiny, copy.AiSettingsMedium, copy.AiSettingsSmart])
+    await expect(dialog.getByRole('button', { name: title })).toHaveCount(0);
 
-    await expect(choice).toContainText('ChatGPT');
-    selections.push(await choice.innerText());
-  }
-
-  await expectScreenshot('models-sign-in-required', {
-    ready: () => expect(dialog.getByRole('button', { name: copy.AiSettingsSmart })).toBeVisible()
-  });
-  await expectAccessibility('models-signed-out');
-  await dialog.getByRole('button', { name: copy.AiSettingsSmart }).click();
-  const picker = page.getByRole('dialog', { name: copy.AiModelPickerTitle });
-
-  await expect(picker.getByText(copy.AiModelNotConnected, { exact: true })).toBeVisible();
-  await expectScreenshot('model-picker-sign-in-required', {
-    ready: () =>
-      expect(picker.getByRole('button', { name: copy.AiModelConnectFirst })).toBeEnabled()
-  });
-  await expectAccessibility('model-picker-signed-out');
-  await picker.getByRole('button', { name: copy.AiModelConnectFirst }).click();
-  await expect(picker).toBeHidden();
-  await expect(
-    navigation.getByRole('button', { name: copy.AiSettingsAccount, exact: true })
-  ).toHaveAttribute('aria-current', 'page');
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.AiSettingsModels, exact: true }).click();
-
-  for (const [index, title] of tiers.entries()) {
-    await expect(dialog.getByRole('button', { name: title })).toHaveText(selections[index]!, {
-      useInnerText: true
-    });
-  }
-
-  await expectScreenshot('models-reloaded', {
-    ready: () => expect(dialog.getByRole('button', { name: copy.AiSettingsSmart })).toBeVisible()
-  });
+  await expectScreenshot('models-hidden', { ready: () => expect(hint).toBeVisible() });
+  await expectAccessibility('models-hidden');
 });
 
 test('Usage settings filter and refresh real empty usage history', async ({

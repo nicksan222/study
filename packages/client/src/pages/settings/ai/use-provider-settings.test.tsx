@@ -2,6 +2,7 @@ import { saveModelTierSchema, apiKeyInputSchema } from '@study/server/api';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { vi, test } from 'vite-plus/test';
 
+import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 import { rpcTestTransport } from '#client/lib/api/testing.tsx';
 import type { ClientTestContext } from '#client/test/scenarios.tsx';
 
@@ -36,10 +37,10 @@ const data = {
   status: { signedIn: false, email: null, sharing: false }
 };
 
-function mount({
-  rpcTestTransport,
-  renderHook
-}: Pick<ClientTestContext, 'rpcTestTransport' | 'renderHook'>) {
+function mount(
+  { rpcTestTransport, renderHook }: Pick<ClientTestContext, 'rpcTestTransport' | 'renderHook'>,
+  initialProps: AiConfiguration = data
+) {
   const fixture = rpcTestTransport(async (tag, input) => {
     if (tag === 'settings.saveModelTier')
       return operations.saveAiSettings(saveModelTierSchema.parse(input));
@@ -50,7 +51,10 @@ function mount({
     throw new Error(tag);
   });
 
-  return renderHook(() => useProviderSettings(data), { wrapper: fixture.wrapper });
+  return renderHook((current: AiConfiguration) => useProviderSettings(current), {
+    wrapper: fixture.wrapper,
+    initialProps
+  });
 }
 
 test('a combined selection saves its provider and model together and preserves other tiers', async ({
@@ -87,4 +91,24 @@ test('submits write-only credentials once and clears mutation presentation', asy
   });
   expect(result.current.pending).toBe(false);
   expect(result.current.error).toBe(false);
+});
+
+test('opens on the connected provider and stays there after its key is removed', async ({
+  expect
+}) => {
+  const connected = { ...data, providers: [{ ...data.providers[0]!, configured: true }] };
+  const { result, rerender } = mount({ rpcTestTransport, renderHook }, connected);
+
+  expect(result.current.credentialProvider).toBe('anthropic');
+  await act(async () => {
+    await result.current.saveApiKey('anthropic', null);
+  });
+  rerender(data);
+  expect(result.current.credentialProvider).toBe('anthropic');
+});
+
+test('opens on ChatGPT when nothing is connected', ({ expect }) => {
+  const { result } = mount({ rpcTestTransport, renderHook });
+
+  expect(result.current.credentialProvider).toBe('1');
 });

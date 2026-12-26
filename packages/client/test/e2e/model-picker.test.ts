@@ -36,7 +36,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     await settings
       .getByRole('navigation')
-      .getByRole('button', { name: copy.AiSettingsModels, exact: true })
+      .getByRole('button', { name: copy.AiSettingsTitle, exact: true })
       .click();
   };
 
@@ -65,6 +65,15 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
   await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await picker.getByRole('button', { name: copy.AiModelConnect }).click();
+  await expect(picker).toBeHidden();
+  await expect(
+    settings.getByRole('combobox', { name: copy.AiSettingsProvider, exact: true })
+  ).toBeFocused();
+  await expectScreenshot('provider-connected', { ready: () => expect(trigger).toBeEnabled() });
+  await expectAccessibility('provider-connected');
 
   await page.reload();
   await openModels();

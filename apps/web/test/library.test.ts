@@ -102,7 +102,7 @@ test('An OpenRouter account signs in through the page the provider returns to', 
   // The active service worker answers navigations, and must leave the callback page alone.
   await page.evaluate(async () => void (await navigator.serviceWorker.ready));
   await page.goto('settings');
-  await page.getByRole('button', { name: copy.AiSettingsAccount, exact: true }).click();
+  await page.getByRole('button', { name: copy.AiSettingsTitle, exact: true }).click();
   await page.getByRole('combobox', { name: copy.AiSettingsProvider, exact: true }).click();
   await page.getByRole('option', { name: copy.AiSettingsOpenRouterAccount, exact: true }).click();
 

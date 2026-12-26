@@ -214,6 +214,11 @@
 .study-select-item[data-highlighted] {
   background: var(--accent);
 }
+.study-select-detail {
+  flex: none;
+  color: var(--contrast-muted-foreground);
+  font-size: 0.8125rem;
+}
 .study-select-indicator {
   display: inline-flex;
   flex: none;

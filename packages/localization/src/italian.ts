@@ -357,9 +357,9 @@ export const italian = Object.freeze({
   AssistantOpening: 'Apertura di “{title}”…',
   AssistantSetupTitle: 'Collega un provider IA per ricevere una risposta',
   AssistantSetupDescription:
-    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Provider IA, poi invialo di nuovo.',
+    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Modelli IA, poi invialo di nuovo.',
   AssistantSetupWaitingDescription:
-    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Provider IA e la risposta riprenderà.',
+    'Il tuo messaggio è stato conservato. Aggiungi un provider in Impostazioni → Modelli IA e la risposta riprenderà.',
   AssistantProviderFailedDescription:
     'Il provider ha smesso di rispondere. Il tuo messaggio è stato conservato, quindi puoi inviarlo di nuovo.',
   AssistantOpenSettings: 'Apri impostazioni',
@@ -1407,6 +1407,7 @@ export const italian = Object.freeze({
   ReaderOmitMarkup: 'Markup non supportato',
   LibraryPrevious: 'Torna alla vista precedente',
 
+  AiSettingsTitle: 'Modelli IA',
   AiSettingsAccount: 'Provider IA',
   AiSettingsChatGpt: 'ChatGPT',
   AiSettingsPlanDescription:
@@ -1435,7 +1436,7 @@ export const italian = Object.freeze({
     'Impossibile aggiornare le impostazioni IA. Riprova per verificare la connessione.',
   AiSettingsProvider: 'Provider',
   AiSettingsCredentialsIntro:
-    'Collega un account o salva una chiave API, poi scegli le attività che lo usano in Modelli per attività.',
+    'Collega un account o salva una chiave API per scegliere tra i suoi modelli.',
   AiSettingsApiProvidersDescription:
     'Facoltativo: usa le tue chiavi API. Le richieste sono fatturate dal provider selezionato. Le chiavi restano nel database locale e sono escluse dai backup.',
   AiSettingsProviderBrand: '{provider}',
@@ -1466,11 +1467,7 @@ export const italian = Object.freeze({
   AiModelConnect: 'Collega un altro provider',
   AiModelConnectDescription: 'Accedi o aggiungi una chiave API per vedere qui i suoi modelli.',
   AiModelNotConnected: 'Nessun provider collegato',
-  AiModelNotConnectedDescription:
-    'Accedi o aggiungi una chiave API per vedere i modelli disponibili.',
-  AiModelNotConnectedTasks:
-    'Accedi o aggiungi una chiave API per permettere a Study di svolgere queste attività.',
-  AiModelConnectFirst: 'Collega un provider',
+  AiModelNotConnectedDescription: 'Collega un provider qui sopra per scegliere tra i suoi modelli.',
   AiModelNotFound: 'Nessun modello trovato',
   AiModelNotFoundDescription: 'Prova un altro nome o mostra tutti i provider.',
   AiModelShowAll: 'Mostra tutti i modelli',

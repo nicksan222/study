@@ -1,7 +1,7 @@
 import { createLocalization } from '@study/localization';
 import { chatGptModelIds, LlmModel } from '@study/server/api';
 import type { AvailableModel } from '@study/server/api';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
@@ -37,6 +37,7 @@ function settingsModel({ vi }: Pick<ClientTestContext, 'vi'>): ModelSettings {
     ],
     catalogError: false,
     refreshing: false,
+    providerControl: { current: null },
     retryCatalog: vi.fn(),
     suggestions: undefined,
     recommendations: undefined,
@@ -63,20 +64,15 @@ function settingsModel({ vi }: Pick<ClientTestContext, 'vi'>): ModelSettings {
   };
 }
 
-test('keeps account actions separate from localized model controls without requests', ({
-  expect
-}) => {
+test('connects a provider and picks its models on one page without requests', ({ expect }) => {
   const fetch = vi.spyOn(globalThis, 'fetch');
   const model = settingsModel({ vi });
 
-  const { rerender } = render(<aiSettings.AiAccountSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
 
+  expect(screen.getByRole('combobox')).toHaveTextContent('ChatGPT');
   expect(screen.getByText('learner@example.com')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Esci' })).toBeEnabled();
-  expect(screen.getByRole('combobox')).toBeInTheDocument();
-  rerender(<aiSettings.AiModelSettingsView model={model} />);
-  expect(screen.queryByText('learner@example.com')).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Esci' })).not.toBeInTheDocument();
   expect(
     screen.getByRole('button', { name: /^Attività rapide\s*GPT-6 Luna\s*ChatGPT$/ })
   ).toBeEnabled();
@@ -84,6 +80,13 @@ test('keeps account actions separate from localized model controls without reque
     screen.getByRole('button', { name: /^Attività complesse\s*GPT-6\.1 Sol\s*ChatGPT$/ })
   ).toBeEnabled();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+test('onboarding connects a provider without offering models', ({ expect }) => {
+  render(<aiSettings.AiAccountSettingsView model={settingsModel({ vi })} />);
+
+  expect(screen.getByRole('button', { name: 'Esci' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /Attività/ })).not.toBeInTheDocument();
 });
 
 function withAnthropic({ vi }: Pick<ClientTestContext, 'vi'>) {
@@ -148,7 +151,7 @@ test('lists every connected provider with the recommended model first and saves 
       model: 'claude-opus-5-5'
     }
   ];
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   await open(/Attività rapide/);
   expect(screen.getAllByRole('option')).toHaveLength(5);
   expect(names().filter((name) => name.includes('Consigliato')).length).toBeGreaterThan(0);
@@ -166,7 +169,7 @@ test('lists every connected provider with the recommended model first and saves 
 test('switching the task inside the popup saves for that task', async ({ expect }) => {
   const model = withAnthropic({ vi });
 
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   await open(/Attività rapide/);
   await userEvent.click(screen.getByRole('tab', { name: /Attività complesse/ }));
   await userEvent.click(screen.getByRole('option', { name: /GPT-6 Luna/ }));
@@ -177,7 +180,7 @@ test('switching the task inside the popup saves for that task', async ({ expect 
 });
 
 test('search and provider filters narrow the models and can be cleared', async ({ expect }) => {
-  render(<aiSettings.AiModelSettingsView model={withAnthropic({ vi })} />);
+  render(<aiSettings.AiSettingsView model={withAnthropic({ vi })} />);
   await open(/Attività rapide/);
   await userEvent.click(screen.getByRole('button', { name: 'Anthropic' }));
   expect(screen.getAllByRole('option')).toHaveLength(3);
@@ -193,7 +196,7 @@ test('pointing at a model previews it and leaving returns to the one in use', as
   const model = withAnthropic({ vi });
 
   model.data!.settings.tiny = { provider: 'anthropic', model: 'claude-haiku-5-5' };
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   const dialog = await open(/Attività rapide/);
 
   expect(within(dialog).getByText('In uso per le attività rapide')).toBeInTheDocument();
@@ -212,7 +215,7 @@ test('a saved model whose provider is not connected stays visible with a warning
   model.data!.providers[0]!.configured = false;
   model.data!.settings.tiny = { provider: 'anthropic', model: 'custom-model' };
   model.available = model.available.slice(0, 1);
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   expect(
     screen.getByRole('button', { name: /custom-model.*Anthropic non è collegato\./s })
   ).toBeEnabled();
@@ -221,34 +224,49 @@ test('a saved model whose provider is not connected stays visible with a warning
   expect(screen.getAllByRole('option')).toHaveLength(2);
 });
 
-test('without a connected provider the page and the popup lead to the account page', async ({
-  expect
-}) => {
+test('without a connected provider no model is shown or offered', ({ expect }) => {
   const model = settingsModel({ vi });
-  const onConnect = vi.fn();
 
   model.available = [];
   model.data!.status = { signedIn: false, email: null, sharing: false };
-  render(<aiSettings.AiModelSettingsView model={model} onConnect={onConnect} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   expect(screen.getByText('Nessun provider collegato')).toBeInTheDocument();
-  expect(screen.queryByText('ChatGPT non è collegato.')).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Collega un provider' }));
-  expect(onConnect).toHaveBeenCalledOnce();
+  expect(screen.getByRole('combobox')).toBeEnabled();
+  expect(screen.queryByRole('button', { name: /Attività/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/GPT-/)).not.toBeInTheDocument();
+});
 
+test('a ChatGPT default is not shown as chosen when only another provider is connected', async ({
+  expect
+}) => {
+  const model = withAnthropic({ vi });
+
+  model.data!.status = { signedIn: false, email: null, sharing: false };
+  model.available = model.available.slice(1);
+  render(<aiSettings.AiSettingsView model={model} />);
+  expect(screen.queryByText(/GPT-/)).not.toBeInTheDocument();
+  await open(/Attività complesse/);
+  expect(screen.getAllByRole('option')).toHaveLength(3);
+  expect(screen.queryByRole('option', { name: /GPT-/ })).not.toBeInTheDocument();
+});
+
+test('connecting another provider closes the popup and moves to the provider control', async ({
+  expect
+}) => {
+  render(<aiSettings.AiSettingsView model={withAnthropic({ vi })} />);
   const dialog = await open(/Attività rapide/);
 
-  expect(within(dialog).getByText('Nessun provider collegato')).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Collega un provider' }));
-  expect(onConnect).toHaveBeenCalledTimes(2);
+  await userEvent.click(within(dialog).getByRole('button', { name: /Collega un altro provider/ }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveFocus());
 });
 
 test('an unlisted ChatGPT model still shows a readable name', ({ expect }) => {
   const model = settingsModel({ vi });
 
-  model.available = [];
-  model.data!.status = { signedIn: false, email: null, sharing: false };
+  model.available = [listing(1, 'ChatGPT', [])];
   model.data!.settings.tiny = { provider: 1, model: LlmModel.LUNA };
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   expect(screen.getByRole('button', { name: /^Attività rapide\s*GPT-6 Luna/ })).toBeEnabled();
 });
 
@@ -257,7 +275,7 @@ test('one provider failing keeps the others usable and retries alone', async ({ 
   const failed = { ...listing('groq', 'Groq', []), failed: true };
 
   model.available = [...model.available, failed];
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   await open(/Attività rapide/);
   expect(screen.getByText('Impossibile caricare i modelli di Groq.')).toBeInTheDocument();
   expect(screen.getAllByRole('option')).toHaveLength(5);
@@ -269,7 +287,7 @@ test('choices wait while an earlier one is being saved', async ({ expect }) => {
   const model = withAnthropic({ vi });
 
   model.pending = true;
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   await open(/Attività rapide/);
   await userEvent.click(screen.getByRole('option', { name: /Claude Opus 5\.5/ }));
   expect(model.setSetup).not.toHaveBeenCalled();
@@ -279,7 +297,7 @@ test('a failed recommendation refresh can be retried', async ({ expect }) => {
   const model = withAnthropic({ vi });
 
   model.catalogError = true;
-  render(<aiSettings.AiModelSettingsView model={model} />);
+  render(<aiSettings.AiSettingsView model={model} />);
   await userEvent.click(screen.getByRole('button', { name: 'Riprova' }));
   expect(model.retryCatalog).toHaveBeenCalledOnce();
 });

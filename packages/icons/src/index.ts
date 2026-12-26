@@ -1,6 +1,5 @@
 export {
   Check as AcceptIcon,
-  UserRound as AccountIcon,
   Plus as AddIcon,
   FileText as AgentInstructionsIcon,
   Activity as AnalyticsIcon,
