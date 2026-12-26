@@ -23,201 +23,9 @@ env:
   # Absolute, so builds run from apps/desktop share the root target directory.
   CARGO_TARGET_DIR: ${{ github.workspace }}/target/devcontainer
 
-# Every lane starts at once, so the slowest lane alone decides how long a run takes.
+# Lanes start as runners come free. The account runs 20 jobs at once, shared with Desktop E2E and
+# CodeQL, so a short check joins another lane's job instead of taking a runner from the browser shards.
 jobs:
-  hygiene:
-    name: 🧹 Code hygiene
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🐚 Install shell checker
-        run: bun tooling/scripts/ci/apt-install.ts shellcheck
-      - name: ✨ Check formatting, architecture, code health and generated files
-        run: bun run ci:hygiene
-
-  types:
-    name: 🧩 Typecheck
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🔎 Typecheck JavaScript workspaces
-        run: bun run ci:types
-
-  client_unit:
-    name: 🧪 Client unit tests (${{ matrix.shard }}/3)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-        with:
-          task-cache-suffix: -${{ matrix.shard }}
-      - name: 🧪 Run Vitest shard
-        run: bun run ci:client-unit --shard=${{ matrix.shard }}/3
-      - name: 📎 Retain test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-client-reports-${{ matrix.shard }}
-          path: packages/client/test-results/vitest/*.xml
-          if-no-files-found: ignore
-          retention-days: 7
-
-  tooling_unit:
-    name: 🧪 Tooling unit tests (${{ matrix.shard }}/3)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🧪 Run Vitest shard
-        run: bun run ci:tooling-unit --shard=${{ matrix.shard }}/3
-      - name: 📎 Retain test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-tooling-reports-${{ matrix.shard }}
-          path: tooling/test-results/vitest/*.xml
-          if-no-files-found: ignore
-          retention-days: 7
-
-  server_tests:
-    name: ⚙️ Server tests (${{ matrix.shard }}/3)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        shard: [1, 2, 3]
-    env:
-      # Real files retain WAL, locking, backup and restart semantics.
-      TMPDIR: /dev/shm
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🧪 Test feature services, RPC and workflows
-        run: bun run ci:server --shard=${{ matrix.shard }}/3
-      - name: 📎 Retain test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-server-reports-${{ matrix.shard }}
-          path: packages/server/test-results/vitest/*.xml
-          if-no-files-found: ignore
-          retention-days: 7
-
-  recognition:
-    name: 🎙️ Speech recognition
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      STUDY_VOICE_MODELS_DIR: target/voice-models
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        id: setup
-        uses: ./.github/actions/setup-javascript
-      - name: ♻️ Restore pinned recognition fixtures
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.STUDY_VOICE_MODELS_DIR }}
-          key: study-voice-models-v1-${{ hashFiles('packages/server/src/core/speech/bun/voice-models.ts', 'tooling/testing/voice/prepare.ts') }}
-      - name: 📦 Prepare and verify recognition fixtures
-        id: voice_fixtures
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run voice:fixtures
-      - name: 🎙️ Test every registered recognizer with human recordings
-        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: bun run voice:test
-      - name: 📎 Retain per-model recognition results
-        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-voice-recognition
-          path: tooling/test-results/vitest/voice.xml
-          if-no-files-found: ignore
-          retention-days: 7
-
-  shared_tests:
-    name: 📦 Shared package tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🔏 Install release test dependency
-        run: bun tooling/scripts/ci/apt-install.ts minisign
-      - name: 🧪 Run shared package and Python tests
-        run: bun run ci:shared
-      - name: 📎 Retain test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-shared-reports
-          path: '**/test-results/vitest/*.xml'
-          if-no-files-found: ignore
-          retention-days: 7
-
-  database:
-    name: 🗄️ Database
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      TMPDIR: /dev/shm
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 💾 Test schema, migrations and persistence
-        run: bun run ci:database
-      - name: ⏫ Migrate a database populated at the base revision
-        if: ${{ github.event_name == 'pull_request' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          bun run database-upgrade "$BASE_SHA"
-      - name: 📎 Retain test reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-database-reports
-          path: '**/test-results/vitest/*.xml'
-          if-no-files-found: ignore
-          retention-days: 7
-
   browser:
     name: 🌐 Browser journeys, ${{ matrix.app }} (${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
@@ -252,7 +60,7 @@ jobs:
       # Recording a trace costs about a third of a journey, so only failures are traced, by the rerun below.
       - name: 🎭 Run browser tests
         id: journeys
-        run: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=4 --trace=off
+        run: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=3 --trace=off
       - name: ⏱️ Retain journey timings
         if: ${{ !cancelled() && steps.journeys.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
@@ -332,6 +140,144 @@ jobs:
           ARTIFACT_URL: ${{ steps.materials_artifact.outputs.artifact-url }}
         run: bun tooling/scripts/ci/gallery-link.ts
 
+  client_unit:
+    name: 🧪 Client unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        uses: ./.github/actions/setup-javascript
+      - name: 🧪 Run the client suite
+        run: bun run ci:client-unit
+      - name: 📎 Retain test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-client-reports
+          path: packages/client/test-results/vitest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  server_tests:
+    name: ⚙️ Server and database tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Real files retain WAL, locking, backup and restart semantics.
+      TMPDIR: /dev/shm
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        id: setup
+        uses: ./.github/actions/setup-javascript
+      - name: 🧪 Test feature services, RPC and workflows
+        run: bun run ci:server
+      - name: 💾 Test schema, migrations and persistence
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run ci:database
+      - name: ⏫ Migrate a database populated at the base revision
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          bun run database-upgrade "$BASE_SHA"
+      - name: 📎 Retain test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-server-reports
+          path: '**/test-results/vitest/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+
+  tooling_tests:
+    name: 🧪 Tooling and shared package tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        id: setup
+        uses: ./.github/actions/setup-javascript
+      - name: 🧪 Run the tooling suite
+        run: bun run ci:tooling-unit
+      - name: 🔏 Install release test dependency
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun tooling/scripts/ci/apt-install.ts minisign
+      - name: 📦 Run shared package and Python tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run ci:shared
+      - name: 📎 Retain test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-tooling-reports
+          path: '**/test-results/vitest/*.xml'
+          if-no-files-found: ignore
+          retention-days: 7
+
+  static_checks:
+    name: 🧹 Hygiene, types and landing page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        id: setup
+        uses: ./.github/actions/setup-javascript
+      - name: 🐚 Install shell checker
+        run: bun tooling/scripts/ci/apt-install.ts shellcheck
+      - name: ✨ Check formatting, architecture, code health and generated files
+        run: bun run ci:hygiene
+      - name: 🔎 Typecheck JavaScript workspaces
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run ci:types
+      - name: 🌍 Validate and build the localized website
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run landing-check
+
+  recognition:
+    name: 🎙️ Speech recognition
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      STUDY_VOICE_MODELS_DIR: target/voice-models
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        id: setup
+        uses: ./.github/actions/setup-javascript
+      - name: ♻️ Restore pinned recognition fixtures
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STUDY_VOICE_MODELS_DIR }}
+          key: study-voice-models-v1-${{ hashFiles('packages/server/src/core/speech/bun/voice-models.ts', 'tooling/testing/voice/prepare.ts') }}
+      - name: 📦 Prepare and verify recognition fixtures
+        id: voice_fixtures
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: bun run voice:fixtures
+      - name: 🎙️ Test every registered recognizer with human recordings
+        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: bun run voice:test
+      - name: 📎 Retain per-model recognition results
+        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-voice-recognition
+          path: tooling/test-results/vitest/voice.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
   native:
     name: 🦀 Desktop & runtime
     runs-on: ubuntu-24.04
@@ -371,36 +317,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  landing:
-    name: 🌍 Landing page
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        uses: ./.github/actions/setup-javascript
-      - name: 🌍 Validate and build the localized website
-        run: bun run landing-check
-
   check:
     # Required by the main branch ruleset; keep this exact name.
     name: Test and build
     needs:
       [
-        hygiene,
-        types,
-        client_unit,
-        tooling_unit,
-        server_tests,
-        recognition,
-        shared_tests,
-        database,
         browser,
         materials_gallery,
+        client_unit,
+        server_tests,
+        tooling_tests,
+        static_checks,
+        recognition,
         native,
-        integrations,
-        landing
+        integrations
       ]
     if: ${{ always() }}
     runs-on: ubuntu-24.04

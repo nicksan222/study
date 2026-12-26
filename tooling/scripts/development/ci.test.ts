@@ -14,7 +14,11 @@ type Workflow = {
       strategy?: {
         'fail-fast': boolean;
         'max-parallel'?: number;
-        matrix: { shard?: number[]; include?: { target?: string; shards?: number }[] };
+        matrix: {
+          app?: string[];
+          shard?: number[];
+          include?: { app?: string; shard?: number; shards?: number }[];
+        };
       };
       uses?: string;
       with?: Record<string, unknown>;
@@ -44,19 +48,15 @@ const workflows = Array.from(
 );
 
 const lanes = [
-  'hygiene',
-  'types',
-  'client_unit',
-  'tooling_unit',
-  'server_tests',
-  'recognition',
-  'shared_tests',
-  'database',
   'browser',
   'materials_gallery',
+  'client_unit',
+  'server_tests',
+  'tooling_tests',
+  'static_checks',
+  'recognition',
   'native',
-  'integrations',
-  'landing'
+  'integrations'
 ];
 
 const prerequisites: Record<string, string[]> = {
@@ -83,7 +83,7 @@ test('the required recognition lane prepares pinned speech assets and runs the r
   ]);
 });
 
-test('the required merge gate covers every lane and starts them together', ({
+test('the required merge gate covers every lane and makes none wait for an unrelated one', ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
@@ -98,60 +98,73 @@ test('the required merge gate covers every lane and starts them together', ({
     assert.deepEqual(job.needs, prerequisites[name]);
     assert.isUndefined(job.if);
 
-    if (!['browser', 'server_tests', 'client_unit', 'tooling_unit'].includes(name))
-      assert.isUndefined(job.strategy);
+    if (name !== 'browser') assert.isUndefined(job.strategy);
   }
+});
+
+test('browser shards all run at once and finish without cancelling sibling diagnostics', ({
+  assert: assertions
+}) => {
+  const assert: UnitAssert = assertions;
+  const job = workflow.jobs.browser!;
+
+  assert.deepEqual(job.strategy, {
+    'fail-fast': false,
+    matrix: {
+      app: ['desktop'],
+      shard: [1, 2, 3, 4, 5, 6, 7, 8],
+      include: [{ shards: 8 }, { app: 'web', shard: 1, shards: 1 }]
+    }
+  });
+  assert.equal(
+    job.steps!.find((step) => step.run)?.run,
+    'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=3 --trace=off'
+  );
+
+  // Browser reports are large; passing runs upload none.
+  const diagnostics = job.steps!.find(
+    (step) => step.with?.name === 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}'
+  );
+
+  assert.match(diagnostics?.uses ?? '', /^actions\/upload-artifact@/);
+  assert.equal(diagnostics?.if, '${{ failure() }}');
 });
 
 test.for([
   {
     lane: 'client_unit',
-    command: 'bun run ci:client-unit --shard=${{ matrix.shard }}/3',
-    artifact: 'vitest-client-reports-${{ matrix.shard }}'
-  },
-  {
-    lane: 'tooling_unit',
-    command: 'bun run ci:tooling-unit --shard=${{ matrix.shard }}/3',
-    artifact: 'vitest-tooling-reports-${{ matrix.shard }}'
-  },
-  {
-    lane: 'browser',
-    command:
-      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=4 --trace=off',
-    artifact: 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}',
-    matrix: {
-      app: ['desktop'],
-      shard: [1, 2, 3, 4, 5, 6, 7, 8],
-      include: [{ shards: 8 }, { app: 'web', shard: 1, shards: 1 }]
-    },
-    // Journeys are dealt evenly, so every shard runs at once and more shards finish sooner.
-    unthrottled: true,
-    // Browser reports are large; passing runs upload none.
-    upload: '${{ failure() }}'
+    commands: ['bun run ci:client-unit'],
+    artifact: 'vitest-client-reports'
   },
   {
     lane: 'server_tests',
-    command: 'bun run ci:server --shard=${{ matrix.shard }}/3',
-    artifact: 'vitest-server-reports-${{ matrix.shard }}'
+    commands: ['bun run ci:server', 'bun run ci:database', 'bun run database-upgrade "$BASE_SHA"'],
+    artifact: 'vitest-server-reports'
+  },
+  {
+    lane: 'tooling_tests',
+    commands: ['bun run ci:tooling-unit', 'bun run ci:shared'],
+    artifact: 'vitest-tooling-reports'
+  },
+  {
+    lane: 'static_checks',
+    commands: ['bun run ci:hygiene', 'bun run ci:types', 'bun run landing-check']
   }
 ])(
-  '$lane shards run without cancelling sibling diagnostics',
-  ({ lane, command, artifact, upload, matrix, unthrottled }, { assert: assertions }) => {
-    const assert: UnitAssert = assertions;
+  '$lane runs each of its checks even after an earlier one fails, and keeps their reports',
+  ({ lane, commands, artifact }, { expect }) => {
+    const steps = workflow.jobs[lane]!.steps!;
+    const checks = commands.map((command) =>
+      steps.find((step) => step.run?.trimEnd().split('\n').at(-1)?.trim() === command)
+    );
 
-    const job = workflow.jobs[lane]!;
+    expect(checks).not.toContain(undefined);
 
-    assert.deepEqual(job.strategy, {
-      'fail-fast': false,
-      ...(unthrottled ? {} : { 'max-parallel': 3 }),
-      matrix: matrix ?? { shard: [1, 2, 3] }
-    });
-    const runner = job.steps!.find((step) => step.run);
-    const artifacts = job.steps!.find((step) => step.with?.name === artifact);
+    for (const step of checks.slice(1))
+      expect(step?.if).toContain("!cancelled() && steps.setup.outcome == 'success'");
 
-    assert.equal(runner?.run, command);
-    assert.match(artifacts?.uses ?? '', /^actions\/upload-artifact@/);
-    assert.equal(artifacts?.if, upload ?? '${{ always() }}');
+    if (artifact)
+      expect(steps.find((step) => step.with?.name === artifact)?.if).toBe('${{ always() }}');
   }
 );
 

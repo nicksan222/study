@@ -86,9 +86,9 @@ function usageHistory() {
   });
 }
 
+/** Appearance has its own capture, which shows the dark scheme chosen instead of the device's. */
 const sections = [
   ['settings-general', copy.GeneralSettingsTitle],
-  ['settings-appearance', copy.Appearance],
   ['settings-sidebar', copy.SettingsSidebar],
   ['settings-writing', copy.WorkspaceWritingTitle],
   ['settings-voice', copy.VoiceTitle],
@@ -136,15 +136,13 @@ async function openSettings(page: BrowserFixtures['page']) {
 
 const vault = Bun.fileURLToPath(new URL('../fixtures/board-vault', import.meta.url));
 
-test('Board settings sections', async ({
+/** Every settings section holding what its board shows, with the steps that open and capture one. */
+async function openSections({
   page,
   rpc,
   study,
-  expect,
-  expectScreenshot,
-  setDevice,
-  setTheme
-}) => {
+  expect
+}: Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'expect'>) {
   for (const name of subjects) await rpc.client.projects.create({ name });
 
   await rpc.client.voice.install({});
@@ -185,7 +183,7 @@ test('Board settings sections', async ({
 
       await name.fill('Uni vault');
 
-      // Later viewports reopen the import staged by the first one instead of staging another.
+      // The phone reopens the import the tablet staged instead of staging another.
       if (vaultStaged) await staged.click();
       else
         await dialog.getByLabel(copy.IntegrationChooseVault, { exact: true }).setInputFiles(vault);
@@ -199,19 +197,30 @@ test('Board settings sections', async ({
       await page.getByRole('option', { name: 'Biology', exact: true }).click();
     }
   };
+  const scheme = (name: string) =>
+    dialog.getByRole('radiogroup', { name: copy.ColorScheme }).getByRole('radio', { name }).click();
   const visit = async (board: string, label: string) => {
     await choose(label);
     await prepare[board]?.();
   };
-  const scheme = (name: string) =>
-    dialog.getByRole('radiogroup', { name: copy.ColorScheme }).getByRole('radio', { name }).click();
-  const capture = async (board: string, label: string, ready: () => Promise<void>) => {
-    if (label === copy.Appearance) await scheme(copy.Dark);
 
-    await expectScreenshot(board, { ready });
+  return { dialog, toggle, search, choose, visit, scheme };
+}
 
-    if (label === copy.Appearance) await scheme(copy.SystemAppearance);
-  };
+test('Board settings sections', async ({
+  page,
+  rpc,
+  study,
+  expect,
+  expectScreenshot,
+  setTheme
+}) => {
+  const { dialog, search, choose, visit, scheme } = await openSections({
+    page,
+    rpc,
+    study,
+    expect
+  });
 
   for (const [board, label] of sections) {
     await visit(board, label);
@@ -219,7 +228,7 @@ test('Board settings sections', async ({
     await search.scrollIntoViewIfNeeded();
     const heading = dialog.getByRole('heading', { level: 2, name: label });
 
-    await capture(board, label, () => expect(heading).toBeVisible());
+    await expectScreenshot(board, { ready: () => expect(heading).toBeVisible() });
 
     if (light.has(board)) {
       await setTheme('light');
@@ -228,14 +237,46 @@ test('Board settings sections', async ({
     }
   }
 
+  await choose(copy.Appearance);
+  await scheme(copy.Dark);
+  await search.scrollIntoViewIfNeeded();
+  await expectScreenshot('settings-appearance', {
+    ready: () =>
+      expect(dialog.getByRole('heading', { level: 2, name: copy.Appearance })).toBeVisible()
+  });
+});
+
+test('Board settings sections handheld', async ({
+  page,
+  rpc,
+  study,
+  expect,
+  expectScreenshot,
+  setDevice
+}) => {
+  const { dialog, toggle, search, choose, visit, scheme } = await openSections({
+    page,
+    rpc,
+    study,
+    expect
+  });
+
   for (const device of handheld) {
     await setDevice(device);
+    await choose(copy.Appearance);
+    await scheme(copy.Dark);
+    await expectScreenshot('settings-appearance', {
+      ready: () => expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    });
+    await scheme(copy.SystemAppearance);
 
     for (const [board, label] of sections) {
       await visit(board, label);
       const heading = dialog.getByRole('heading', { level: 2, name: label });
 
-      await capture(board, label, () => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+      await expectScreenshot(board, {
+        ready: () => expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      });
       await expect(heading).toBeVisible();
     }
   }

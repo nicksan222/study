@@ -8,19 +8,15 @@
 import { appendCommandFile } from './actions';
 
 export const lanes: Readonly<Record<string, string>> = {
-  hygiene: '🧹 Code hygiene',
-  types: '🧩 Typecheck',
-  client_unit: '🧪 Client unit tests',
-  tooling_unit: '🧪 Tooling unit tests',
-  server_tests: '⚙️ Server tests',
-  recognition: '🎙️ Speech recognition',
-  shared_tests: '📦 Shared package tests',
-  database: '🗄️ Database',
   browser: '🌐 Browser journeys',
   materials_gallery: '🖼️ Materials review gallery',
+  client_unit: '🧪 Client unit tests',
+  server_tests: '⚙️ Server and database tests',
+  tooling_tests: '🧪 Tooling and shared package tests',
+  static_checks: '🧹 Hygiene, types and landing page',
+  recognition: '🎙️ Speech recognition',
   native: '🦀 Desktop & runtime',
-  integrations: '🔌 Provider integrations',
-  landing: '🌍 Landing page'
+  integrations: '🔌 Provider integrations'
 };
 
 const icons: Readonly<Record<string, string>> = {
