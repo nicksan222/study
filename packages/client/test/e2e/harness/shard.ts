@@ -3,7 +3,7 @@ import type { FullConfig, Reporter, Suite, TestCase, TestRun } from 'playwright/
 /**
  * Deals journeys to shards in turn instead of Playwright's contiguous blocks. Neighbouring
  * journeys share a file and usually a cost, so contiguous blocks put every slow file in the same
- * shard; dealing them out keeps shards even, and adding shards keeps shortening the slowest one.
+ * shard; dealing them out keeps shards even.
  * Journeys tagged `@long` are dealt first, so no shard collects several of them by chance.
  * Tests of a suite that runs in order, rather than in parallel, stay together in one shard.
  */

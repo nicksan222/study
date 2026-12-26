@@ -54,7 +54,6 @@ const lanes = [
   'server_tests',
   'tooling_tests',
   'static_checks',
-  'recognition',
   'native',
   'integrations'
 ];
@@ -63,10 +62,10 @@ const prerequisites: Record<string, string[]> = {
   materials_gallery: ['browser']
 };
 
-test('the required recognition lane prepares pinned speech assets and runs the real model matrix', ({
+test('the tooling lane prepares pinned speech assets and runs the real model matrix', ({
   expect
 }) => {
-  const steps = workflow.jobs.recognition!.steps!;
+  const steps = workflow.jobs.tooling_tests!.steps!;
   const voiceSteps = steps.filter((step) => step.run?.startsWith('bun run voice:'));
   const setupReady = "${{ !cancelled() && steps.setup.outcome == 'success' }}";
 
@@ -112,8 +111,8 @@ test('browser shards all run at once and finish without cancelling sibling diagn
     'fail-fast': false,
     matrix: {
       app: ['desktop'],
-      shard: [1, 2, 3, 4, 5, 6, 7, 8],
-      include: [{ shards: 8 }, { app: 'web', shard: 1, shards: 1 }]
+      shard: [1, 2, 3, 4, 5, 6],
+      include: [{ shards: 6 }, { app: 'web', shard: 1, shards: 1 }]
     }
   });
   assert.equal(

@@ -12,9 +12,8 @@ export const lanes: Readonly<Record<string, string>> = {
   materials_gallery: '🖼️ Materials review gallery',
   client_unit: '🧪 Client unit tests',
   server_tests: '⚙️ Server and database tests',
-  tooling_tests: '🧪 Tooling and shared package tests',
+  tooling_tests: '🧪 Tooling, shared package and speech tests',
   static_checks: '🧹 Hygiene, types and landing page',
-  recognition: '🎙️ Speech recognition',
   native: '🦀 Desktop & runtime',
   integrations: '🔌 Provider integrations'
 };

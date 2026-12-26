@@ -34,12 +34,13 @@ jobs:
       fail-fast: false
       # Desktop runs the shared journey suite. Web runs its own, with the server in a browser worker.
       # Desktop shards deal journeys in turn (packages/client/test/e2e/harness/shard.ts), so they stay
-      # even and another shard shortens the slowest one.
+      # even. Each shard spends about a minute on setup and the build, so more of them queue for
+      # longer than they save.
       matrix:
         app: [desktop]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6]
         include:
-          - shards: 8
+          - shards: 6
           - app: web
             shard: 1
             shards: 1
@@ -195,7 +196,7 @@ jobs:
           retention-days: 7
 
   tooling_tests:
-    name: 🧪 Tooling and shared package tests
+    name: 🧪 Tooling, shared package and speech tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -220,6 +221,32 @@ jobs:
           path: '**/test-results/vitest/*.xml'
           if-no-files-found: ignore
           retention-days: 7
+      - name: ♻️ Restore pinned recognition fixtures
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: target/voice-models
+          key: study-voice-models-v1-${{ hashFiles('packages/server/src/core/speech/bun/voice-models.ts', 'tooling/testing/voice/prepare.ts') }}
+      - name: 📦 Prepare and verify recognition fixtures
+        id: voice_fixtures
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          STUDY_VOICE_MODELS_DIR: target/voice-models
+        run: bun run voice:fixtures
+      - name: 🎙️ Test every registered recognizer with human recordings
+        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
+        env:
+          STUDY_VOICE_MODELS_DIR: target/voice-models
+          TMPDIR: ${{ runner.temp }}
+        run: bun run voice:test
+      - name: 📎 Retain per-model recognition results
+        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: vitest-voice-recognition
+          path: tooling/test-results/vitest/voice.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
   static_checks:
     name: 🧹 Hygiene, types and landing page
@@ -241,42 +268,6 @@ jobs:
       - name: 🌍 Validate and build the localized website
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: bun run landing-check
-
-  recognition:
-    name: 🎙️ Speech recognition
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    env:
-      STUDY_VOICE_MODELS_DIR: target/voice-models
-    steps:
-      - name: 📥 Check out repository
-        uses: actions/checkout@v7
-      - name: 🥟 Prepare Bun, dependencies and task cache
-        id: setup
-        uses: ./.github/actions/setup-javascript
-      - name: ♻️ Restore pinned recognition fixtures
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.STUDY_VOICE_MODELS_DIR }}
-          key: study-voice-models-v1-${{ hashFiles('packages/server/src/core/speech/bun/voice-models.ts', 'tooling/testing/voice/prepare.ts') }}
-      - name: 📦 Prepare and verify recognition fixtures
-        id: voice_fixtures
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bun run voice:fixtures
-      - name: 🎙️ Test every registered recognizer with human recordings
-        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
-        env:
-          TMPDIR: ${{ runner.temp }}
-        run: bun run voice:test
-      - name: 📎 Retain per-model recognition results
-        if: ${{ !cancelled() && steps.voice_fixtures.outcome == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: vitest-voice-recognition
-          path: tooling/test-results/vitest/voice.xml
-          if-no-files-found: ignore
-          retention-days: 7
 
   native:
     name: 🦀 Desktop & runtime
@@ -328,7 +319,6 @@ jobs:
         server_tests,
         tooling_tests,
         static_checks,
-        recognition,
         native,
         integrations
       ]

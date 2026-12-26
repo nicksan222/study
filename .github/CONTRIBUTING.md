@@ -23,15 +23,16 @@ Thank you for helping with Study.
   `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
 - **CI runs the server, client and tooling Vitest suites in one job each**, with a worker
   for each of the runner's four cores. The database tests follow the server's, the shared
-  package tests follow the tooling's, and code hygiene, typechecking and the landing site
+  package and speech tests follow the tooling's, and code hygiene, typechecking and the landing site
   share one job; each check runs even when an earlier one in its job fails. Browser journeys
-  use eight Playwright shards with three workers each, directly on the Ubuntu 24.04 runner with the Chromium build and fonts of the
-  devcontainer (`.github/actions/setup-browser`). The web app runs its own suite in
+  use six Playwright shards with three workers each, directly on the Ubuntu 24.04 runner with
+  the Chromium build and fonts of the devcontainer (`.github/actions/setup-browser`). More
+  shards start more jobs than the account runs at once, and the wait costs what they save. The web app runs its own suite in
   `apps/web/test` in one more job, with the server in the page's worker.
   The shared package suites each run once. Server fixtures use `/dev/shm` for RAM-backed
   temporary files on Linux CI, retaining WAL, locks, backup and restart behavior. Local
-  tests use the normal temporary directory; each test still owns its database. A dedicated
-  required lane prepares and verifies a cached set of pinned speech assets before running the
+  tests use the normal temporary directory; each test still owns its database. The speech
+  steps prepare and verify a cached set of pinned speech assets before running the
   real recognition matrix. That matrix uses disk-backed temporary files on CI.
 - **Every visible word comes from `@study/localization`, in English and Italian.** If you
   can't write the Italian, say so in the pull request.
