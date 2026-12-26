@@ -19,7 +19,11 @@ test('Obsidian imports vault notes', { timeout: 60000 }, async ({ expect }) => {
 
   const providers = await vault.client.integrations.providers({});
 
-  expect(providers).toContainEqual({ id: 'obsidian', capabilities: ['import'] });
+  expect(providers).toContainEqual({
+    id: 'obsidian',
+    capabilities: ['import'],
+    source: { kind: 'folder' }
+  });
   const preview = await vault.preview();
 
   expect(preview.items.length).toBe(3);

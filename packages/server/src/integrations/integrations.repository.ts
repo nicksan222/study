@@ -25,36 +25,45 @@ import type {
   StagedImport
 } from './integrations.repository.types.ts';
 
+/** The saved progress; the row's own column says when it was staged. */
+const storedStateSchema = integrationImportSchema.omit({ createdAtMs: true });
+
+const stateColumns = {
+  state: integration_imports.state,
+  createdAtMs: integration_imports.created_at
+};
+
+const readState = ({ state, createdAtMs }: { state: string; createdAtMs: number }) => ({
+  ...parseStored(storedStateSchema, state),
+  createdAtMs: Number(createdAtMs)
+});
+
 /** Staged imports, their notes and files, and publication receipts; every method takes the caller's transaction. */
 @Injectable()
 export class IntegrationsRepository {
   async state(tx: Transaction, id: IntegrationImportId): Promise<IntegrationImport | undefined> {
     const row = await tx
-      .select({ state: integration_imports.state })
+      .select(stateColumns)
       .from(integration_imports)
       .where(eq(integration_imports.id, id))
       .get();
 
-    return row && parseStored(integrationImportSchema, row.state);
+    return row && readState(row);
   }
 
   /** Most recently staged imports first. */
   async states(tx: Transaction, limit: number): Promise<IntegrationImport[]> {
     return (
       await tx
-        .select({ state: integration_imports.state })
+        .select(stateColumns)
         .from(integration_imports)
         .orderBy(desc(integration_imports.created_at), desc(integration_imports.id))
         .limit(limit)
         .all()
-    ).map((row) => parseStored(integrationImportSchema, row.state));
+    ).map(readState);
   }
 
-  async stage(
-    tx: Transaction,
-    { state, plan, fingerprints }: StagedImport,
-    createdAt: number
-  ): Promise<void> {
+  async stage(tx: Transaction, { state, plan, fingerprints }: StagedImport): Promise<void> {
     await tx
       .insert(integration_imports)
       .values({
@@ -63,7 +72,7 @@ export class IntegrationsRepository {
         source_key: state.sourceKey,
         project_id: state.projectId,
         state: stringify(state),
-        created_at: createdAt
+        created_at: state.createdAtMs
       })
       .run();
 

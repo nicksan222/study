@@ -1,21 +1,38 @@
 import { MAX_INTEGRATION_BYTES } from '@study/server/api';
+import type { FolderFile } from '@study/ui';
 
-/** Read only visible vault files and bound memory before loading any content. */
-export async function vaultFiles(selection: readonly File[]) {
-  const sourceKey = selection[0]?.webkitRelativePath.split('/')[0];
+const MAX_FILES = 10_000;
 
-  if (!sourceKey) throw new Error('Invalid vault selection');
+/** A chosen folder without its own name, which becomes the default import name. */
+export async function folderExport(selection: readonly FolderFile[]) {
+  const name = selection[0]?.path.split('/')[0];
 
-  const files = selection
-    .map((file) => ({ file, path: file.webkitRelativePath.slice(sourceKey.length + 1) }))
-    .filter(({ path }) => path && !path.split('/').some((part) => part.startsWith('.')));
+  if (!name) throw new Error('Invalid folder selection');
 
+  return {
+    name,
+    files: await encodeFiles(
+      selection.map(({ path, file }) => ({ path: path.slice(name.length + 1), file }))
+    )
+  };
+}
+
+/** One export file, named without its extension. */
+export async function fileExport(file: File) {
+  return {
+    name: file.name.replace(/\.[^.]+$/, '') || file.name,
+    files: await encodeFiles([{ path: file.name, file }])
+  };
+}
+
+/** Bounds memory before loading any content. */
+async function encodeFiles(files: readonly FolderFile[]) {
   if (
     !files.length ||
-    files.length > 10000 ||
+    files.length > MAX_FILES ||
     files.reduce((size, { file }) => size + file.size, 0) > MAX_INTEGRATION_BYTES
   )
-    throw new Error('Vault exceeds transfer limit');
+    throw new Error('Export exceeds transfer limit');
 
   const encoded: { path: string; content: string }[] = [];
 
@@ -24,7 +41,7 @@ export async function vaultFiles(selection: readonly File[]) {
       files.slice(offset, offset + 4).map(async ({ file, path }) => {
         const bytes = new Uint8Array(await file.arrayBuffer());
 
-        if (bytes.length !== file.size) throw new Error('Vault file changed during read');
+        if (bytes.length !== file.size) throw new Error('File changed during read');
 
         let binary = '';
 
@@ -38,5 +55,5 @@ export async function vaultFiles(selection: readonly File[]) {
     encoded.push(...batch);
   }
 
-  return { sourceKey, files: encoded };
+  return encoded;
 }

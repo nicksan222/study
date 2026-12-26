@@ -1,314 +1,100 @@
-import { UploadIcon } from '@study/icons';
-import type { StaticMessageKey } from '@study/localization';
-import type { IntegrationImport, IntegrationWarning } from '@study/server/api';
-import { RetryButton, Button, Disclosure, ErrorState, Input, Loading, Settings } from '@study/ui';
-import { Link } from '@tanstack/react-router';
-import { useRef } from 'react';
+import { ErrorState, Loading, RetryButton, Settings } from '@study/ui';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { AppMark, useAppName } from './app-mark';
+import { AppPage } from './app-page';
+import { Catalogue } from './catalogue';
+import { appPresentation } from './presentation';
+import { RunPage } from './run-page';
 import { useIntegrations } from './use-integrations';
 
 type Model = ReturnType<typeof useIntegrations>;
 
-type Run = IntegrationImport;
-
-const statuses = {
-  preview: 'IntegrationPreview',
-  running: 'IntegrationRunning',
-  completed: 'IntegrationCompleted',
-  cancelled: 'IntegrationCancelled',
-  failed: 'IntegrationFailed',
-  pending: 'IntegrationPending',
-  imported: 'IntegrationImported',
-  unchanged: 'IntegrationUnchanged',
-  conflict: 'IntegrationConflict',
-  excluded: 'IntegrationExcluded'
-} as const satisfies Record<Run['status'] | Run['items'][number]['status'], StaticMessageKey>;
-
-const warnings = {
-  empty_note: 'IntegrationEmptyNote',
-  oversized_note: 'IntegrationOversizedNote',
-  missing_link: 'IntegrationMissingLink',
-  ambiguous_link: 'IntegrationAmbiguousLink',
-  missing_attachment: 'IntegrationMissingAttachment',
-  embedded_note: 'IntegrationEmbeddedNote',
-  unsupported_file: 'IntegrationUnsupportedFile'
-} as const satisfies Record<IntegrationWarning['code'], StaticMessageKey>;
-
-export function IntegrationsSettings() {
+export function IntegrationsSettings({ onOpenNote }: { onOpenNote: () => void }) {
   const model = useIntegrations();
-  const { t } = useI18n();
 
   return (
     <>
-      <ImportControls model={model} />
-      {(model.imports.isPending || model.providers.isPending) && (
-        <Loading label={t('LoadingSettings')} layout="panel" />
-      )}
-      {[model.imports, model.providers, model.projects, model.preview, model.action].some(
-        (query) => query.isError
-      ) && (
-        <ErrorState
-          title={t('IntegrationError')}
-          action={
-            <RetryButton
-              label={t('Retry')}
-              onClick={() => {
-                void model.imports.refetch();
-                void model.providers.refetch();
-                void model.projects.refetch();
-                model.preview.reset();
-                model.action.reset();
-              }}
-            />
-          }
-        />
-      )}
-      {model.current && <ImportDetail model={model} run={model.current} />}
-      <ImportHistory model={model} />
+      <div hidden={Boolean(model.app || model.run)}>
+        <CatalogueState model={model} />
+      </div>
+      <OpenedPage model={model} onOpenNote={onOpenNote} />
     </>
   );
 }
 
-function ImportHistory({ model }: { model: Model }) {
+function CatalogueState({ model }: { model: Model }) {
   const { t } = useI18n();
+  const { imports, providers } = model;
 
-  return (
-    <Settings.Section title={t('IntegrationHistory')}>
-      <Settings.Group>
-        {model.imports.data?.map((run) => (
-          <Settings.Item
-            key={run.id}
-            icon={<UploadIcon aria-hidden="true" />}
-            label={run.sourceKey}
-            description={t(statuses[run.status])}
+  if (imports.isError || providers.isError)
+    return (
+      <ErrorState
+        title={t('IntegrationError')}
+        action={
+          <RetryButton
+            label={t('Retry')}
             onClick={() => {
-              model.setSelected(run.id);
-              model.setExcluded(
-                run.items.filter((item) => item.status === 'excluded').map((item) => item.key)
-              );
+              void imports.refetch();
+              void providers.refetch();
             }}
           />
-        ))}
-      </Settings.Group>
-      {model.imports.data?.length === 0 && (
-        <Settings.Empty>{t('IntegrationHistoryEmpty')}</Settings.Empty>
-      )}
-    </Settings.Section>
-  );
-}
+        }
+      />
+    );
 
-function ImportControls({ model }: { model: Model }) {
-  const { t } = useI18n();
-  const picker = useRef<HTMLInputElement>(null);
-  const providers =
-    model.providers.data?.filter((provider) => provider.capabilities.includes('import')) ?? [];
+  if (!imports.data || !providers.data)
+    return <Loading label={t('LoadingSettings')} layout="panel" />;
 
   return (
-    <Settings.Section title={t('IntegrationsTitle')}>
-      <Settings.Intro>{t('IntegrationIntro')}</Settings.Intro>
-      <Settings.Group>
-        <Settings.SelectRow
-          title={t('IntegrationProvider')}
-          value={model.providerId}
-          options={providers.map((provider) => ({
-            value: provider.id,
-            label: provider.id === 'obsidian' ? t('IntegrationObsidian') : provider.id
-          }))}
-          disabled={model.busy}
-          onValueChange={model.setProviderId}
-        />
-        <Settings.Row
-          title={t('IntegrationVaultName')}
-          description={t('IntegrationIdentityHelp')}
-          width="wide"
-        >
-          <Input
-            aria-label={t('IntegrationVaultName')}
-            value={model.sourceKey}
-            maxLength={200}
-            disabled={model.busy}
-            onChange={(event) => model.setSourceKey(event.target.value)}
-          />
-        </Settings.Row>
-        <Settings.Row title={t('IntegrationVaultFolder')} description={t('IntegrationLimit')}>
-          <input
-            ref={(element) => {
-              picker.current = element;
-              element?.setAttribute('webkitdirectory', '');
-            }}
-            hidden
-            type="file"
-            multiple
-            tabIndex={-1}
-            aria-label={t('IntegrationChooseVault')}
-            disabled={model.busy}
-            onChange={(event) => {
-              const files = [...(event.currentTarget.files ?? [])];
-
-              event.currentTarget.value = '';
-
-              if (files.length) model.previewFiles(files);
-            }}
-          />
-          <Button
-            variant="outline"
-            disabled={model.busy || !providers.length}
-            onClick={() => picker.current?.click()}
-          >
-            {t(model.preview.isPending ? 'IntegrationScanning' : 'IntegrationChooseVault')}
-          </Button>
-        </Settings.Row>
-      </Settings.Group>
-    </Settings.Section>
+    <Catalogue
+      providers={providers.data}
+      imports={imports.data}
+      onOpenApp={model.openApp}
+      onOpenRun={model.openRun}
+    />
   );
 }
 
-function ImportDetail({ model, run }: { model: Model; run: Run }) {
+/** An app's page gives way to its import in place, so going back leads to the catalogue. */
+function OpenedPage({ model, onOpenNote }: { model: Model; onOpenNote: () => void }) {
   const { t } = useI18n();
-  const preview = run.status === 'preview';
-  const selected = run.items.length - model.excluded.length;
-  const imported = run.items.filter(
-    (item) => item.status === 'imported' || item.status === 'unchanged'
-  ).length;
-  const total = preview ? selected : run.items.filter((item) => item.status !== 'excluded').length;
+  const appName = useAppName();
+  const { app, run } = model;
+
+  if (run) {
+    const name = appName(run.providerId);
+
+    return (
+      <Settings.Subpage
+        page={run.id}
+        title={run.sourceKey}
+        // An import that kept its app's name would only repeat it.
+        description={run.sourceKey === name ? undefined : name}
+        icon={<AppMark providerId={run.providerId} />}
+        back={t('IntegrationsTitle')}
+        onBack={model.close}
+      >
+        <RunPage model={model} run={run} onOpenNote={onOpenNote} />
+      </Settings.Subpage>
+    );
+  }
+
+  if (!app) return null;
+
+  const about = appPresentation(app.id)?.about;
 
   return (
-    <Settings.Section title={run.sourceKey}>
-      <Settings.Feedback role="status" aria-live="polite">
-        {t('IntegrationProgress', { completed: imported, total })} · {t(statuses[run.status])}
-      </Settings.Feedback>
-      {run.status === 'cancelled' && run.attempt > 0 && (
-        <Settings.Intro>{t('IntegrationCancelHelp')}</Settings.Intro>
-      )}
-      {run.items.some((item) => item.status === 'conflict') && (
-        <Settings.Intro>{t('IntegrationConflictHelp')}</Settings.Intro>
-      )}
-      <ImportItems model={model} run={run} />
-      <ImportWarnings run={run} />
-      <ImportActions model={model} run={run} selected={selected} />
-    </Settings.Section>
+    <Settings.Subpage
+      page={app.id}
+      title={appName(app.id)}
+      description={about && t(about)}
+      icon={<AppMark providerId={app.id} />}
+      back={t('IntegrationsTitle')}
+      onBack={model.close}
+    >
+      <AppPage key={app.id} app={app} model={model} />
+    </Settings.Subpage>
   );
-}
-
-function ImportItems({ model, run }: { model: Model; run: Run }) {
-  const { t } = useI18n();
-  const preview = run.status === 'preview';
-
-  return (
-    <Settings.Group>
-      {preview && (
-        <Settings.SelectRow
-          title={t('IntegrationDestination')}
-          value={model.project}
-          options={[
-            { value: 'none', label: t('IntegrationNoProject') },
-            ...(model.projects.data ?? []).map((project) => ({
-              value: String(project.id),
-              label: project.name
-            }))
-          ]}
-          disabled={model.busy}
-          onValueChange={model.setProject}
-        />
-      )}
-      {run.items.map((item) =>
-        preview ? (
-          <Settings.ToggleRow
-            key={item.key}
-            title={item.title}
-            description={item.key}
-            checked={!model.excluded.includes(item.key)}
-            disabled={model.busy}
-            onCheckedChange={(checked) =>
-              model.setExcluded(
-                checked
-                  ? model.excluded.filter((key) => key !== item.key)
-                  : [...model.excluded, item.key]
-              )
-            }
-          />
-        ) : (
-          <Settings.Row
-            key={item.key}
-            title={item.title}
-            description={`${item.key} · ${t(statuses[item.status])}`}
-          >
-            {item.noteId && (
-              <Link to="/notes/$noteId" params={{ noteId: item.noteId }}>
-                {t('IntegrationOpenNote')}
-              </Link>
-            )}
-          </Settings.Row>
-        )
-      )}
-    </Settings.Group>
-  );
-}
-
-function ImportWarnings({ run }: { run: Run }) {
-  const { t } = useI18n();
-
-  if (!run.warnings.length) return null;
-
-  return (
-    <Disclosure summary={t('IntegrationWarnings', { count: run.warnings.length })}>
-      <Settings.Group>
-        {uniqueWarnings(run).map((warning) => (
-          <Settings.Row
-            key={`${warning.path}:${warning.code}:${warning.target}`}
-            title={t(warnings[warning.code])}
-            description={[warning.path, warning.target].filter(Boolean).join(' · ')}
-          >
-            {null}
-          </Settings.Row>
-        ))}
-      </Settings.Group>
-    </Disclosure>
-  );
-}
-
-function ImportActions({ model, run, selected }: { model: Model; run: Run; selected: number }) {
-  const { t } = useI18n();
-  const preview = run.status === 'preview';
-
-  return (
-    <Settings.Actions>
-      {(preview || run.status === 'running') && (
-        <Button variant="ghost" disabled={model.busy} onClick={() => model.act(run, 'cancel')}>
-          {t('Cancel')}
-        </Button>
-      )}
-      {preview && (
-        <Button
-          disabled={model.busy || !selected || model.projects.isPending}
-          onClick={() => model.act(run, 'start')}
-        >
-          {t('IntegrationStart', { count: selected })}
-        </Button>
-      )}
-      {run.status === 'failed' && (
-        <ErrorState
-          title={t('IntegrationFailed')}
-          action={
-            <RetryButton
-              label={t('Retry')}
-              disabled={model.busy}
-              onClick={() => model.act(run, 'retry')}
-            />
-          }
-        />
-      )}
-      {run.status === 'cancelled' && run.attempt > 0 && (
-        <Button variant="outline" disabled={model.busy} onClick={() => model.act(run, 'retry')}>
-          {t('IntegrationResume')}
-        </Button>
-      )}
-    </Settings.Actions>
-  );
-}
-
-function uniqueWarnings(run: Run) {
-  return [...new Map(run.warnings.map((warning) => [JSON.stringify(warning), warning])).values()];
 }

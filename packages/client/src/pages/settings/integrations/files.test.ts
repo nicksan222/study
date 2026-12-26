@@ -1,28 +1,29 @@
 import { test } from 'vite-plus/test';
 
-import { vaultFiles } from './files';
+import { fileExport, folderExport } from './files';
 
-test('strips only the selected root and excludes private vault configuration before reading', async ({
-  expect
-}) => {
-  const note = new File(['# Cells'], 'Cells.md');
-  const privateFile = new File(['private'], 'app.json');
+function markdown(name: string) {
+  const file = new File(['# Cells'], name);
 
-  Object.defineProperty(note, 'webkitRelativePath', { value: 'Biology/Notes/Cells.md' });
-  Object.defineProperty(privateFile, 'webkitRelativePath', {
-    value: 'Biology/.obsidian/app.json'
-  });
-  Object.defineProperty(note, 'arrayBuffer', {
+  Object.defineProperty(file, 'arrayBuffer', {
     value: async () => new TextEncoder().encode('# Cells').buffer
   });
-  Object.defineProperty(privateFile, 'arrayBuffer', {
-    value: () => {
-      throw new Error('Private config must not be read');
-    }
-  });
 
-  expect(await vaultFiles([note, privateFile])).toEqual({
-    sourceKey: 'Biology',
-    files: [{ path: 'Notes/Cells.md', content: 'IyBDZWxscw==' }]
+  return file;
+}
+
+test('names a folder export after its root and strips only that root', async ({ expect }) => {
+  expect(
+    await folderExport([{ path: 'Biology/Notes/Biology/Cells.md', file: markdown('Cells.md') }])
+  ).toEqual({
+    name: 'Biology',
+    files: [{ path: 'Notes/Biology/Cells.md', content: 'IyBDZWxscw==' }]
+  });
+});
+
+test('names a file export without its extension', async ({ expect }) => {
+  expect(await fileExport(markdown('Year 2. Biology.enex'))).toEqual({
+    name: 'Year 2. Biology',
+    files: [{ path: 'Year 2. Biology.enex', content: 'IyBDZWxscw==' }]
   });
 });

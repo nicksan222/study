@@ -1978,31 +1978,46 @@ test('Integrations settings preview, cancel and import a real vault with warning
     .getByRole('navigation')
     .getByRole('button', { name: copy.IntegrationsTitle, exact: true })
     .click();
-  const name = dialog.getByRole('textbox', { name: copy.IntegrationVaultName, exact: true });
-  const provider = dialog.getByRole('combobox', { name: copy.IntegrationProvider, exact: true });
 
   await expectScreenshot('integrations-empty-history', {
     ready: () =>
       expect(dialog.getByText(copy.IntegrationHistoryEmpty, { exact: true })).toBeVisible()
   });
-  await provider.click();
-  await expect(page.getByRole('option')).toHaveCount(1);
-  await page.getByRole('option', { name: copy.IntegrationObsidian, exact: true }).click();
+  await expectAccessibility('integrations-catalogue');
+
+  const vaultPath = Bun.fileURLToPath(new URL('../fixtures/settings-vault', import.meta.url));
+  const name = dialog.getByRole('textbox', { name: copy.IntegrationName, exact: true });
+  const switches = dialog.getByRole('switch');
+  const status = (label: string) => dialog.getByRole('heading', { name: label, exact: true });
+  const back = dialog.getByRole('button', { name: copy.IntegrationsTitle, exact: true }).last();
+  const openObsidian = async () => {
+    await dialog.getByRole('button', { name: copy.IntegrationObsidian, exact: true }).click();
+    await expect(
+      dialog.getByRole('heading', { name: copy.IntegrationObsidian, exact: true })
+    ).toBeFocused();
+  };
+  const chooseVault = async () => {
+    const picker = page.waitForEvent('filechooser');
+
+    await dialog.getByRole('button', { name: copy.IntegrationChooseFolder }).click();
+    await (await picker).setFiles(vaultPath);
+    await expect(switches).toHaveCount(2);
+  };
+  const start = (notes: string) =>
+    dialog.getByRole('button', {
+      name: copy.IntegrationStart.replace('{notes}', notes),
+      exact: true
+    });
+
+  await openObsidian();
   await name.fill('x'.repeat(201));
   await expect(name).toHaveValue('x'.repeat(200));
   await expectScreenshot('vault-name-limit', {
     ready: () => expect(name).toHaveValue('x'.repeat(200))
   });
   await name.fill('Cancelled settings vault');
-  const vaultPath = Bun.fileURLToPath(new URL('../fixtures/settings-vault', import.meta.url));
-  const picker = dialog.getByLabel(copy.IntegrationChooseVault, { exact: true });
-  const switches = dialog.getByRole('switch');
-
   // The test clock is fixed. Give the first import its own history timestamp.
-  await rpc.ago(1, async () => {
-    await picker.setInputFiles(vaultPath);
-    await expect(switches).toHaveCount(2);
-  });
+  await rpc.ago(1, chooseVault);
   await expect(switches.nth(0)).toBeChecked();
   await expect(switches.nth(1)).toBeChecked();
   const destination = dialog.getByRole('combobox', {
@@ -2013,61 +2028,48 @@ test('Integrations settings preview, cancel and import a real vault with warning
   await expect(destination).toHaveText(copy.IntegrationNoProject);
   await destination.click();
   await page.getByRole('option', { name: copy.IntegrationNoProject, exact: true }).click();
-  const warnings = dialog.locator('summary');
+  const skipped = dialog.locator('summary', { hasText: copy.IntegrationEmptyNote });
+  const missing = dialog.locator('summary', { hasText: copy.IntegrationMissingLink });
 
-  await warnings.click();
-  await expect(
-    dialog.getByRole('heading', { name: copy.IntegrationEmptyNote, exact: true })
-  ).toBeVisible();
-  await expect(
-    dialog.getByRole('heading', { name: copy.IntegrationMissingLink, exact: true })
-  ).toBeVisible();
+  await skipped.click();
+  await missing.click();
+  await expect(dialog.getByText('empty.md', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('first.md → missing-note', { exact: true })).toBeVisible();
   await expectScreenshot('vault-preview-warnings', {
     ready: () => expect(switches).toHaveCount(2)
   });
-  await warnings.click();
+  await skipped.click();
+  await missing.click();
   await switches.nth(0).click();
   await switches.nth(1).click();
-  const importNone = dialog.getByRole('button', {
-    name: copy.IntegrationStart.replace('{count}', '0'),
-    exact: true
-  });
-
-  await expect(importNone).toBeDisabled();
+  await expect(start('0 notes')).toBeDisabled();
   await expectScreenshot('vault-no-notes-selected', {
-    ready: () => expect(importNone).toBeDisabled()
+    ready: () => expect(start('0 notes')).toBeDisabled()
   });
   await dialog.getByRole('button', { name: copy.Cancel, exact: true }).click();
-  await expect(dialog.getByText(copy.IntegrationCancelled, { exact: true })).toBeVisible();
+  await expect(status(copy.IntegrationCancelled)).toBeVisible();
   await expect(
     dialog.getByRole('button', { name: copy.IntegrationResume, exact: true })
   ).toHaveCount(0);
   await expectScreenshot('vault-preview-cancelled', {
-    ready: () => expect(dialog.getByText(copy.IntegrationCancelled, { exact: true })).toBeVisible()
+    ready: () => expect(status(copy.IntegrationCancelled)).toBeVisible()
   });
+  await back.click();
+  await openObsidian();
   await name.fill('Imported settings vault');
-  await picker.setInputFiles(vaultPath);
-  await expect(switches).toHaveCount(2);
+  await chooseVault();
   await switches.nth(1).click();
-  const importOne = dialog.getByRole('button', {
-    name: copy.IntegrationStart.replace('{count}', '1'),
-    exact: true
-  });
-
-  await expect(importOne).toBeEnabled();
+  await expect(start('1 note')).toBeEnabled();
   await expectScreenshot('vault-one-note-selected', {
-    ready: () => expect(importOne).toBeEnabled()
+    ready: () => expect(start('1 note')).toBeEnabled()
   });
-  await importOne.click();
-  await expect(dialog.getByText(copy.IntegrationCompleted, { exact: true })).toBeVisible();
-  await expect(
-    dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true })
-  ).toHaveCount(1);
+  await start('1 note').click();
+  const openNote = dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true });
+
+  await expect(status(copy.IntegrationCompleted)).toBeVisible();
+  await expect(openNote).toHaveCount(1);
   await expectScreenshot('vault-import-completed', {
-    ready: () =>
-      expect(
-        dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true })
-      ).toBeVisible()
+    ready: () => expect(openNote).toBeVisible()
   });
   await expectAccessibility('integrations-completed');
   await page.reload();
@@ -2076,15 +2078,17 @@ test('Integrations settings preview, cancel and import a real vault with warning
     .getByRole('navigation')
     .getByRole('button', { name: copy.IntegrationsTitle, exact: true })
     .click();
-  await dialog.getByRole('button', { name: 'Imported settings vault', exact: true }).click();
-  await expect(
-    dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true })
-  ).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Imported settings vault' }).click();
+  await expect(openNote).toHaveCount(1);
   await expectScreenshot('vault-history-reopened', {
-    ready: () => expect(dialog.getByText(copy.IntegrationCompleted, { exact: true })).toBeVisible()
+    ready: () => expect(status(copy.IntegrationCompleted)).toBeVisible()
   });
-  await dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true }).click();
+  await openNote.click();
   await expect(page).toHaveURL(/\/notes\/[^/]+$/);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('textbox', { name: copy.NotePageEditor, exact: true })).toContainText(
+    'A note imported from the settings journey.'
+  );
 });
 
 const reviewTheme = {

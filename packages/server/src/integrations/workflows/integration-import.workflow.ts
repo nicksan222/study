@@ -12,25 +12,28 @@ import * as featureErrors from '../errors.ts';
 import { IntegrationsService } from '../integrations.service.ts';
 
 /**
- * A journaled step result: the keys still pending while the import runs (`null` once it stopped),
+ * A journaled step result: the keys the step leaves to publish (`null` once the import stopped),
  * or the domain failure it hit.
  */
 type StepOutcome =
   | { readonly ok: true; readonly pending: readonly string[] | null }
   | { readonly ok: false; readonly kind: ErrorKind; readonly message: string };
 
+const pendingKeys = (state: IntegrationImport) =>
+  state.items.filter((item) => item.status === 'pending').map((item) => item.key);
+
 /** Runs `work`, recording a non-retryable `StudyError` once; anything else retries the step. */
-async function outcome(work: () => Promise<IntegrationImport>): Promise<StepOutcome> {
+async function outcome(
+  work: () => Promise<IntegrationImport>,
+  remaining: (state: IntegrationImport) => readonly string[]
+): Promise<StepOutcome> {
+  // Notes publish without waiting on anything, so each step lets waiting requests go first.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
   try {
     const state = await work();
 
-    return {
-      ok: true,
-      pending:
-        state.status === 'running'
-          ? state.items.filter((item) => item.status === 'pending').map((item) => item.key)
-          : null
-    };
+    return { ok: true, pending: state.status === 'running' ? remaining(state) : null };
   } catch (error) {
     if (!(error instanceof StudyError) || isRetryable(error.kind)) throw error;
 
@@ -54,19 +57,23 @@ function failureKind(error: unknown): ErrorKind {
   emits: ['SourceProcessingRequested', 'PagePublished']
 })
 @Workflow('integrations.import')
-export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, IntegrationImport> {
+export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(private readonly integrations: IntegrationsService) {}
 
-  async run(ctx: WorkflowContext, input: OutboxInput): Promise<IntegrationImport> {
+  async run(ctx: WorkflowContext, input: OutboxInput): Promise<void> {
     const event = eventOf(input) as OutboxEventOf<'IntegrationImportRequested'>;
     const attempt = { id: event.importId, attempt: event.attempt };
     let key: string | undefined;
     const fenced = async (
       name: string,
-      work: (owner: AgentRunOwner) => Promise<IntegrationImport>
+      work: (owner: AgentRunOwner) => Promise<IntegrationImport>,
+      remaining: (state: IntegrationImport) => readonly string[] = () => []
     ) => {
       const result = await ctx.step(name, (step: WorkflowStepContext) =>
-        outcome(() => work({ instanceId: ctx.workflowId, step: name, attempt: step.attempt }))
+        outcome(
+          () => work({ instanceId: ctx.workflowId, step: name, attempt: step.attempt }),
+          remaining
+        )
       );
 
       if (!result.ok) throw featureErrors.fromFailure(result.kind, result.message);
@@ -75,11 +82,14 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
     };
 
     try {
-      const pending = await fenced('reserve-destinations', async (owner) =>
-        this.integrations.reserveImport({ ...attempt, owner })
+      // Only this step journals the keys. A list per published note would outgrow the journal.
+      const pending = await fenced(
+        'reserve-destinations',
+        async (owner) => this.integrations.reserveImport({ ...attempt, owner }),
+        pendingKeys
       );
 
-      if (!pending) return this.integrations.import(attempt);
+      if (!pending) return;
 
       for (const item of pending) {
         key = item;
@@ -88,7 +98,7 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
           this.integrations.publishImportItem({ ...publication, owner })
         );
 
-        if (!published) return this.integrations.import(attempt);
+        if (!published) return;
 
         key = undefined;
       }
@@ -96,8 +106,6 @@ export class IntegrationImportWorkflow implements WorkflowRunner<OutboxInput, In
       await fenced('finish-import', async (owner) =>
         this.integrations.settleImport({ ...attempt, errorKind: null, owner })
       );
-
-      return this.integrations.import(attempt);
     } catch (error) {
       const errorKind = failureKind(error);
       const failedKey = key;

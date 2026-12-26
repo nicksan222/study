@@ -28,7 +28,9 @@ export const integrationImportSchema = z.object({
   attempt: z.int(),
   items: z.array(integrationImportItemSchema),
   warnings: z.array(integrationWarningSchema),
-  errorKind: errorKindSchema.nullable()
+  errorKind: errorKindSchema.nullable(),
+  /** When the export was read, in Unix milliseconds. */
+  createdAtMs: z.int()
 });
 
 export type IntegrationImport = z.infer<typeof integrationImportSchema>;

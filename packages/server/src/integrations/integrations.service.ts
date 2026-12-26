@@ -92,7 +92,7 @@ function linkedText(note: IntegrationNote, state: IntegrationImport): string {
 
 /**
  * Imports notes from external tools. A preview stages the provider's plan; starting it requests
- * the import workflow, which reserves a note per item, then publishes each note's files and page
+ * the import workflow, which reserves a note per item, then publishes each note's files, body and page
  * with an identity receipt so repeated imports skip unchanged notes and report changed ones.
  */
 @Injectable()
@@ -126,6 +126,7 @@ export class IntegrationsService {
       attempt: 0,
       warnings: plan.warnings,
       errorKind: null,
+      createdAtMs: this.clock.now(),
       items: plan.notes.map((note) => ({
         key: note.key,
         title: note.title,
@@ -136,7 +137,7 @@ export class IntegrationsService {
     };
 
     return this.database.transaction(changes, async (tx) => {
-      await this.repository.stage(tx, { state, plan, fingerprints }, this.clock.now());
+      await this.repository.stage(tx, { state, plan, fingerprints });
 
       return state;
     });
@@ -249,7 +250,7 @@ export class IntegrationsService {
     });
   }
 
-  /** Publishes one note's files, attachment message and page with its receipt in one commit. */
+  /** Publishes one note's files, attachment message, body and page with its receipt in one commit. */
   async publishImportItem(input: ImportItemPublication): Promise<IntegrationImport> {
     return this.advance(input, async (tx, state) => {
       const item = state.items.find((entry) => entry.key === input.key);
@@ -282,12 +283,13 @@ export class IntegrationsService {
         sourceIds: sources.map((source) => source.id),
         requestReply: false
       });
+      const markdown = linkedText(content.note, state);
+
+      await this.notes.appendBodyInTransaction(tx, item.noteId, markdown);
       const page = await this.pages.createInTransaction(tx, {
         createKey: `integration:${state.id}:${hash(input.key)}`,
         title: content.note.title,
-        document: this.conversion.decodeImportedMarkdown(
-          new TextEncoder().encode(linkedText(content.note, state))
-        ),
+        document: this.conversion.decodeImportedMarkdown(new TextEncoder().encode(markdown)),
         inputs: sources.map((source) => ({
           kind: 'source' as const,
           sourceId: source.id,

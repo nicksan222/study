@@ -96,9 +96,16 @@ describe('IntegrationsService', () => {
 
     expect(JSON.stringify(page.version?.document)).toContain('"type":"link"');
     expect(await count(app, 'pages')).toBe(2);
+
+    const bodies = await Promise.all(
+      result.items.map(async (item) => app.client.notes.body({ noteId: item.noteId! }))
+    );
+
+    expect(bodies.every((body) => body.text.trim())).toBe(true);
+    expect(bodies.map((body) => body.text).join('\n')).toContain('](/note/');
   });
 
-  test('a failed publication resumes on retry into the reserved notes', async () => {
+  test('a failed publication resumes on retry into the reserved notes, keeping what was written there', async () => {
     const { app, integrations } = await open();
 
     await failWhen(
@@ -112,6 +119,9 @@ describe('IntegrationsService', () => {
 
     expect(failed).toMatchObject({ status: 'failed', errorKind: 'transient' });
     expect(failed.items.every((item) => item.noteId !== null)).toBe(true);
+    const noteId = failed.items[0]!.noteId!;
+
+    await app.client.notes.saveBody({ noteId, text: 'Mine', expectedVersionId: null });
     await failWhen(app, 'DROP TRIGGER fail_import_page');
     expect(await integrations.retryImport({ id: preview.id })).toMatchObject({
       status: 'running',
@@ -123,6 +133,7 @@ describe('IntegrationsService', () => {
     expect(resumed.items.map((item) => item.noteId)).toStrictEqual(
       failed.items.map((item) => item.noteId)
     );
+    expect((await app.client.notes.body({ noteId })).text).toMatch(/^Mine\n\n\S/);
     expect(await count(app, 'notes')).toBe(2);
   });
 

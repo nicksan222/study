@@ -1,8 +1,19 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 
-export function SettingsGroup({ children }: { children: ReactNode }) {
-  return <div className="settings-group">{children}</div>;
+export function SettingsGroup({
+  children,
+  variant
+}: {
+  children: ReactNode;
+  /** Many like rows: closer together, ruled apart, and skipped by rendering while off screen. */
+  variant?: 'list';
+}) {
+  return (
+    <div className="settings-group" data-variant={variant}>
+      {children}
+    </div>
+  );
 }
 
 /** Label-value facts about one setting, such as a download's model, status and size. */

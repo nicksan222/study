@@ -382,6 +382,10 @@ Adding a provider requires its executable in `providers.json`, ordinary
 the shared image. Oxlint enforces the shared installation and test coverage. Keep
 infrastructure lifecycle tests in the normal server suite, separate from provider behavior.
 
+An app whose export is a documented file format needs no executable. Its adapter lives in
+`packages/server/src/integrations/formats/<app>`, tested with ordinary server specs against
+files shaped like that app's export, and is listed in `support/provider-registry.ts`.
+
 ### Release size reports
 
 Each release build retains a `size-report-<platform>` Actions artifact for 90 days.

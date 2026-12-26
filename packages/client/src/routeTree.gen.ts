@@ -18,6 +18,7 @@ import { Route as UploadsRouteImport } from './routes/uploads'
 import { Route as FlashcardsIndexRouteImport } from './routes/flashcards.index'
 import { Route as FlashcardsMaterialIdRouteImport } from './routes/flashcards.$materialId'
 import { Route as MaterialsMaterialIdRouteImport } from './routes/materials.$materialId'
+import { Route as NoteNoteIdRouteImport } from './routes/note.$noteId'
 import { Route as NotesIndexRouteImport } from './routes/notes.index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes.$noteId'
 import { Route as PracticeIndexRouteImport } from './routes/practice.index'
@@ -71,6 +72,11 @@ const FlashcardsMaterialIdRoute = FlashcardsMaterialIdRouteImport.update({
 const MaterialsMaterialIdRoute = MaterialsMaterialIdRouteImport.update({
   id: '/materials/$materialId',
   path: '/materials/$materialId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoteNoteIdRoute = NoteNoteIdRouteImport.update({
+  id: '/note/$noteId',
+  path: '/note/$noteId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
@@ -130,6 +136,7 @@ export interface FileRoutesByFullPath {
   '/uploads': typeof UploadsRoute
   '/flashcards/$materialId': typeof FlashcardsMaterialIdRoute
   '/materials/$materialId': typeof MaterialsMaterialIdRoute
+  '/note/$noteId': typeof NoteNoteIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/practice/$materialId': typeof PracticeMaterialIdRoute
   '/practice/written-exam': typeof PracticeWrittenExamRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/uploads': typeof UploadsRoute
   '/flashcards/$materialId': typeof FlashcardsMaterialIdRoute
   '/materials/$materialId': typeof MaterialsMaterialIdRoute
+  '/note/$noteId': typeof NoteNoteIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/practice/$materialId': typeof PracticeMaterialIdRoute
   '/practice/written-exam': typeof PracticeWrittenExamRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/uploads': typeof UploadsRoute
   '/flashcards/$materialId': typeof FlashcardsMaterialIdRoute
   '/materials/$materialId': typeof MaterialsMaterialIdRoute
+  '/note/$noteId': typeof NoteNoteIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/practice/$materialId': typeof PracticeMaterialIdRoute
   '/practice/written-exam': typeof PracticeWrittenExamRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/uploads'
     | '/flashcards/$materialId'
     | '/materials/$materialId'
+    | '/note/$noteId'
     | '/notes/$noteId'
     | '/practice/$materialId'
     | '/practice/written-exam'
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/uploads'
     | '/flashcards/$materialId'
     | '/materials/$materialId'
+    | '/note/$noteId'
     | '/notes/$noteId'
     | '/practice/$materialId'
     | '/practice/written-exam'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/uploads'
     | '/flashcards/$materialId'
     | '/materials/$materialId'
+    | '/note/$noteId'
     | '/notes/$noteId'
     | '/practice/$materialId'
     | '/practice/written-exam'
@@ -252,6 +264,7 @@ export interface RootRouteChildren {
   UploadsRoute: typeof UploadsRoute
   FlashcardsMaterialIdRoute: typeof FlashcardsMaterialIdRoute
   MaterialsMaterialIdRoute: typeof MaterialsMaterialIdRoute
+  NoteNoteIdRoute: typeof NoteNoteIdRoute
   PracticeMaterialIdRoute: typeof PracticeMaterialIdRoute
   PracticeWrittenExamRoute: typeof PracticeWrittenExamRoute
   SourcesSourceIdRoute: typeof SourcesSourceIdRoute
@@ -325,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/materials/$materialId'
       fullPath: '/materials/$materialId'
       preLoaderRoute: typeof MaterialsMaterialIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/note/$noteId': {
+      id: '/note/$noteId'
+      path: '/note/$noteId'
+      fullPath: '/note/$noteId'
+      preLoaderRoute: typeof NoteNoteIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notes/': {
@@ -414,6 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   UploadsRoute: UploadsRoute,
   FlashcardsMaterialIdRoute: FlashcardsMaterialIdRoute,
   MaterialsMaterialIdRoute: MaterialsMaterialIdRoute,
+  NoteNoteIdRoute: NoteNoteIdRoute,
   PracticeMaterialIdRoute: PracticeMaterialIdRoute,
   PracticeWrittenExamRoute: PracticeWrittenExamRoute,
   SourcesSourceIdRoute: SourcesSourceIdRoute,

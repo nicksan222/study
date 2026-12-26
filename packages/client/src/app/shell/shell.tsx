@@ -20,6 +20,7 @@ import { DefaultContextMenu } from './default-context-menu';
 import { Sidebar } from './sidebar';
 import { useSidebarContext } from './sidebar-context.queries';
 import { TopbarTitleMenu } from './topbar-title-menu';
+import { useNoteLinks } from './use-note-links';
 
 /** Owns sidebar visibility across responsive layouts. */
 function useShellNavigation(notes: boolean, practice: boolean) {
@@ -256,6 +257,8 @@ function useNavigation(
 
 /** Selects the note layout from route metadata and composes the shared application shell. */
 export function Shell() {
+  useNoteLinks();
+
   return (
     <WrittenExamProvider>
       <TopbarScope>
