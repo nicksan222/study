@@ -63,3 +63,31 @@ test('turns task markers into a checklist and page properties into readable line
     '**tags:** chem, [[Acids]]\n**alias:** Jobs\n\n- Rates\n\t- [x] first order\n\t- [ ] [#A] second order\n\t- [ ] third\n\t  SCHEDULED: <2024-01-31 Wed>\n- TODOS stay as written\n```\n- TODO in code\nkey:: value\n```'
   );
 });
+
+test('shows referenced blocks and labelled page links as Logseq does', () => {
+  const block = '6b2ff8d9-5195-42f9-ab52-10901eb567b2';
+  const task = '6b2ff8d9-aaaa-42f9-ab52-10901eb567b2';
+  const missing = '6b2ff8d9-bbbb-42f9-ab52-10901eb567b2';
+  const { notes, warnings } = plan({
+    'pages/Cells.md': `- ## Organelles in [[DNA]]\n  id:: ${block}\n\t- TODO Draw ((${block}))\n\t  id:: ${task}`,
+    'pages/DNA.md': `- ((${block}))\n- [the task](((${task})))\n- {{embed ((${task}))}}\n- ((${missing}))\n- [genetic material]([[Cells]]) and {{embed [[Cells]]}}\n\`\`\`\n((${block}))\n\`\`\``
+  });
+
+  expect(warnings).toEqual([]);
+  expect(notes[1]).toMatchObject({
+    text: `- Organelles in [[DNA]]\n- the task\n- Draw Organelles in [[DNA]]\n- ((${missing}))\n- [[Cells|genetic material]] and [[Cells]]\n\`\`\`\n((${block}))\n\`\`\``,
+    links: [
+      { target: 'pages/DNA.md' },
+      { target: 'pages/DNA.md' },
+      { target: 'pages/Cells.md', label: 'genetic material' },
+      { target: 'pages/Cells.md', label: 'Cells' }
+    ]
+  });
+});
+
+test('leaves out the blank pages that Logseq creates', () => {
+  const { notes, warnings } = plan({ 'pages/contents.md': '-', 'pages/Cells.md': '- Cell' });
+
+  expect(notes.map((note) => note.title)).toEqual(['Cells']);
+  expect(warnings).toEqual([{ code: 'empty_note', path: 'pages/contents.md', target: null }]);
+});

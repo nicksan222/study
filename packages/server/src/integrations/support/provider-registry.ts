@@ -2,10 +2,10 @@
 import * as featureErrors from '../errors.ts';
 import { evernoteProvider } from '../formats/evernote/support/adapter.ts';
 import { googleKeepProvider } from '../formats/google-keep/support/adapter.ts';
-import { logseqProvider } from '../formats/logseq/support/adapter.ts';
-import { markdownProvider } from '../formats/markdown/support/adapter.ts';
 import { notionProvider } from '../formats/notion/support/adapter.ts';
 import type { IntegrationAdapter } from '../integration-provider.types.ts';
+import { logseqProvider } from '../providers/logseq/support/adapter.ts';
+import { markdownProvider } from '../providers/markdown/support/adapter.ts';
 import { obsidianProvider } from '../providers/obsidian/support/adapter.ts';
 
 const providers: readonly IntegrationAdapter[] = [

@@ -2091,6 +2091,53 @@ test('Integrations settings preview, cancel and import a real vault with warning
   );
 });
 
+test('Integrations import the single file that Notion and Evernote export', async ({
+  page,
+  expectScreenshot,
+  expect
+}) => {
+  await page.goto('/notes');
+  const dialog = page.getByRole('dialog', { name: copy.Settings });
+  const choose = async (app: string, extension: string, fixture: string) => {
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await dialog
+      .getByRole('navigation')
+      .getByRole('button', { name: copy.IntegrationsTitle, exact: true })
+      .click();
+    await dialog.getByRole('button', { name: app, exact: true }).click();
+    const picker = page.waitForEvent('filechooser');
+
+    await dialog
+      .getByRole('button', { name: copy.IntegrationChooseFile.replace('{extension}', extension) })
+      .click();
+    await (
+      await picker
+    ).setFiles(Bun.fileURLToPath(new URL(`../fixtures/${fixture}`, import.meta.url)));
+  };
+  const importAndOpen = async (text: string) => {
+    await dialog
+      .getByRole('button', {
+        name: copy.IntegrationStart.replace('{notes}', '1 note'),
+        exact: true
+      })
+      .click();
+    await dialog.getByRole('link', { name: copy.IntegrationOpenNote, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      page.getByRole('textbox', { name: copy.NotePageEditor, exact: true })
+    ).toContainText(text);
+  };
+
+  await choose(copy.IntegrationNotion, '.zip', 'notion-export.zip');
+  await expectScreenshot('notion-file-preview', {
+    ready: () => expect(dialog.getByRole('switch', { name: 'Cells' })).toBeChecked()
+  });
+  await importAndOpen('The unit of life.');
+  await choose(copy.IntegrationEvernote, '.enex', 'evernote-export.enex');
+  await expect(dialog.getByRole('switch', { name: 'DNA' })).toBeChecked();
+  await importAndOpen('Carries genetic information.');
+});
+
 const reviewTheme = {
   version: 1,
   id: 'settings-review',

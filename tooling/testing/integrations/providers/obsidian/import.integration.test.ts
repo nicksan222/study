@@ -12,7 +12,9 @@
 
 import { test } from 'vite-plus/test';
 
-import { obsidianVault } from './fixture.ts';
+import { importedNote, noteAttachments } from '#tooling/testing/integrations/provider-import';
+
+import { obsidianVault } from './driver.ts';
 
 test('Obsidian imports vault notes', { timeout: 60000 }, async ({ expect }) => {
   await using vault = await obsidianVault('notes');
@@ -52,7 +54,7 @@ test('Obsidian preserves links and attachments', { timeout: 60000 }, async ({ ex
   expect(
     detail.version!.document.blocks.some((block) => block.text.includes('genetic material'))
   ).toBeTruthy();
-  const dnaNote = result.items.find((item) => item.key === 'Biology/DNA.md')!.noteId;
+  const dnaNote = importedNote(result, 'Biology/DNA.md');
   const links = detail
     .version!.document.blocks.flatMap((block) =>
       block.content.type === 'paragraph' ? block.content.inlines : []
@@ -60,27 +62,11 @@ test('Obsidian preserves links and attachments', { timeout: 60000 }, async ({ ex
     .filter((inline) => inline.type === 'link');
 
   expect(links).toEqual([{ type: 'link', text: 'genetic material', href: `/note/${dnaNote}` }]);
-  const sources = await vault.client.sources.list({ limit: 100 });
-  const svg = sources.items.find((item) => item.name === 'cell.svg');
 
-  expect(svg).toBeTruthy();
-  const cellNote = result.items.find((item) => item.key === 'Biology/Cells.md')!.noteId;
-  const thread = await vault.client.notes.thread({
-    noteId: cellNote!,
-    limit: 100
+  expect(await noteAttachments(vault.client, result, 'Biology/Cells.md')).toEqual({
+    'cell.svg':
+      '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>'
   });
-
-  expect(
-    thread.items.flatMap((message) => message.parts).some((part) => part.sourceId === svg!.id)
-  ).toBeTruthy();
-  const exported = await vault.client.sources.exportRevision({
-    sourceId: svg!.id,
-    revision: 1n
-  });
-
-  expect(new TextDecoder().decode(exported.bytes)).toBe(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>'
-  );
 });
 
 test('Obsidian respects excluded notes', { timeout: 60000 }, async ({ expect }) => {
