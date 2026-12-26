@@ -333,138 +333,106 @@ function expectedPercentage(question: Question, outcome: Outcome) {
   return question.kind === 'open' || question.kind === 'fill_blank' ? /^50%/ : /^0%/;
 }
 
-test('Practice geometry english 800 reduced', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'reduce');
-  // The geometry is checked at 800 wide; the capture uses the nearest device.
-  await setDevice('tablet');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry english 800 reduced',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'reduce');
+    // The geometry is checked at 800 wide; the capture uses the nearest device.
+    await setDevice('tablet');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry english 800 animated', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'no-preference');
-  // The geometry is checked at 800 wide; the capture uses the nearest device.
-  await setDevice('tablet');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry english 800 animated',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'no-preference');
+    // The geometry is checked at 800 wide; the capture uses the nearest device.
+    await setDevice('tablet');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry english 1440 reduced', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'reduce');
-  // Restore the device viewport before capturing.
-  await setDevice('desktop');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry english 1440 reduced',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'reduce');
+    // Restore the device viewport before capturing.
+    await setDevice('desktop');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry english 1440 animated', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'no-preference');
-  // Restore the device viewport before capturing.
-  await setDevice('desktop');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry english 1440 animated',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'no-preference');
+    // Restore the device viewport before capturing.
+    await setDevice('desktop');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry italian 800 reduced', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'reduce');
-  // The geometry is checked at 800 wide; the capture uses the nearest device.
-  await setDevice('tablet');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry italian 800 reduced',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'reduce');
+    // The geometry is checked at 800 wide; the capture uses the nearest device.
+    await setDevice('tablet');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry italian 800 animated', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'no-preference');
-  // The geometry is checked at 800 wide; the capture uses the nearest device.
-  await setDevice('tablet');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry italian 800 animated',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'no-preference');
+    // The geometry is checked at 800 wide; the capture uses the nearest device.
+    await setDevice('tablet');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry italian 1440 reduced', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'reduce');
-  // Restore the device viewport before capturing.
-  await setDevice('desktop');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry italian 1440 reduced',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'reduce');
+    // Restore the device viewport before capturing.
+    await setDevice('desktop');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);
 
-test('Practice geometry italian 1440 animated', async ({
-  page,
-  rpc,
-  study,
-  ai,
-  expect,
-  expectScreenshot,
-  setDevice
-}) => {
-  await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'no-preference');
-  // Restore the device viewport before capturing.
-  await setDevice('desktop');
-  await expectScreenshot('completed', {
-    ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
-  });
-});
+test(
+  'Practice geometry italian 1440 animated',
+  { tag: '@long' },
+  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'no-preference');
+    // Restore the device viewport before capturing.
+    await setDevice('desktop');
+    await expectScreenshot('completed', {
+      ready: () => expect(page.locator('.study-practice-results')).toBeVisible()
+    });
+  }
+);

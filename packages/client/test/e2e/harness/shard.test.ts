@@ -4,7 +4,7 @@ import { test } from 'vite-plus/test';
 
 import { temporaryArtifacts } from './temporary.ts';
 
-test('interleaved shards deal tests in turn and keep ordered suites together', async ({
+test('interleaved shards deal long journeys first, then tests in turn, and keep ordered suites together', async ({
   expect,
   onTestFinished
 }) => {
@@ -30,7 +30,10 @@ test('interleaved shards deal tests in turn and keep ordered suites together', a
       test('ordered 1', () => {});
       test('ordered 2', () => {});
     });
-    test('quick 1', () => {});`
+    test('quick 1', () => {});
+    test('long 1', { tag: '@long' }, () => {});
+    test('long 2', { tag: '@long' }, () => {});
+    test('long 3', { tag: '@long' }, () => {});`
   );
 
   async function shard(current: number) {
@@ -54,6 +57,6 @@ test('interleaved shards deal tests in turn and keep ordered suites together', a
   }
 
   // Playwright's own sharding would give the first shard slow 1 to 3.
-  expect(await shard(1)).toEqual(['slow 1', 'slow 3', 'ordered 1', 'ordered 2']);
-  expect(await shard(2)).toEqual(['slow 2', 'slow 4', 'quick 1']);
+  expect(await shard(1)).toEqual(['slow 2', 'slow 4', 'quick 1', 'long 1', 'long 3']);
+  expect(await shard(2)).toEqual(['slow 1', 'slow 3', 'ordered 1', 'ordered 2', 'long 2']);
 });

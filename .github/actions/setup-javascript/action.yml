@@ -14,10 +14,15 @@ runs:
       uses: oven-sh/setup-bun@v2
       with:
         bun-version-file: package.json
+    # The workspace is on another drive than the home directory there, so Bun would copy every file.
+    - name: 📦 Keep dependency downloads on the workspace drive
+      if: runner.os == 'Windows'
+      shell: bash
+      run: echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TEMP\\bun-cache" >> "$GITHUB_ENV"
     - name: 📦 Restore dependency downloads
       uses: actions/cache@v4
       with:
-        path: ~/.bun/install/cache
+        path: ${{ env.BUN_INSTALL_CACHE_DIR || '~/.bun/install/cache' }}
         key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/landing/bun.lock', 'apps/landing/package.json') }}
         restore-keys: |
           bun-${{ runner.os }}-${{ runner.arch }}-

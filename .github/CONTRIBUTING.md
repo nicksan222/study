@@ -411,7 +411,7 @@ The server suite runs a Bun-hosted server against a disposable database, kills i
 
 The Desktop E2E workflow builds Study with the opt-in `desktop-e2e` Cargo feature
 and runs the client's Home navigation journey in the native WebView on each desktop
-release platform. Both runners use the same navigation assertions. Screenshot comparisons
+release platform. It also runs on `main`, so that pull requests start from a warm Rust build. Both runners use the same navigation assertions. Screenshot comparisons
 run in Chromium. To run the native journey against a test build on a desktop session,
 use `bun run --cwd packages/client e2e:desktop /absolute/path/to/study`.
 The macOS 27 lane also tests startup from a release-mode disk image with the same
@@ -549,12 +549,17 @@ The existing server, client and tooling TypeScript projects remain the checking 
 
 CI group membership is defined in `turbo.json`. Code hygiene uses `check:hygiene`
 and TypeScript uses `check:types`. The browser job builds the client through its normal Turbo prerequisite.
+Builds and package tests depend on `transit`, a task without a script that carries the
+sources of every dependency into their cache keys. They do not wait for a typecheck, which
+CI runs once, in `check:types`.
 The `check:shared` job runs localization, theme, UI and Python tooling tests once. The CI job that runs it uses a standard temporary
 directory so Python can execute its temporary fixtures. Database and native checks have
 their own groups. Provider integrations and landing use `integrations:e2e` and
 `landing-check`, respectively.
 
-Browser CI uses native Playwright sharding with case-level parallelism. The sequential
+Browser CI splits journeys over its shards with `test/e2e/harness/shard.ts`, which deals them
+out in turn. Tag a journey that takes about 40 seconds or more on CI `@long`: those are dealt
+first, so no shard gets several of them. The CI report lists how long each journey took. The sequential
 harness cleanup checks stay in one worker. Its shards all
 finish when one fails and upload separately named reports. The required
 check evaluates the results of every job, including jobs skipped when a prerequisite

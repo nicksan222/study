@@ -436,7 +436,7 @@ test('Turbo restores build outputs from cache and invalidates changed dependency
 
   assert.notEqual(changed?.hash, before?.hash);
   assert.equal(changed?.cache.status, 'MISS');
-  assert.include(changed?.dependencies ?? [], '@study/client#typecheck');
+  assert.include(changed?.dependencies ?? [], '@study/client#transit');
 });
 
 test('shared test setup and native permissions affect the owning tasks', async ({

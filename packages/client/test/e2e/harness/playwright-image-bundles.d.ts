@@ -21,10 +21,14 @@ declare module 'playwright-core/lib/coreBundle' {
 }
 
 declare module 'playwright-core/lib/utilsBundle' {
+  type Png = { width: number; height: number; data: Buffer };
+
   const image: {
     PNG: {
+      new (size: { width: number; height: number }): Png;
       sync: {
-        read: (buffer: Buffer) => { width: number; height: number; data: Buffer };
+        read: (buffer: Buffer) => Png;
+        write: (png: Png, options: { deflateLevel: number }) => Buffer;
       };
     };
   };

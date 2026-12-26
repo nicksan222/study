@@ -1,7 +1,11 @@
 name: Desktop E2E
 
+# Runs on main give every pull request a warm Rust build: a branch can only read its own caches
+# and those of the default branch.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +39,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - if: runner.os != 'Linux'
         uses: Swatinem/rust-cache@v2
+        with:
+          # The macOS runners build different artifacts and would otherwise share one key.
+          key: ${{ matrix.runner }}
       - if: runner.os == 'macOS'
         run: brew install sqlite
       - name: Build Study with the test-only WebDriver
