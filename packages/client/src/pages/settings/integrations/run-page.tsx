@@ -112,6 +112,7 @@ function useOverviewHelp(run: Run) {
   if (run.status === 'running') return t('IntegrationRunningHelp');
 
   if (run.status === 'failed') return t('IntegrationFailedHelp');
+
   if (run.status === 'cancelled' && run.attempt > 0) return t('IntegrationCancelHelp');
 
   return undefined;
