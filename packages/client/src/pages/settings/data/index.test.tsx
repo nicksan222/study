@@ -387,9 +387,9 @@ test('a library kept by the browser warns about site data and reloads to apply a
   moduleMocks
 }) => {
   moduleMocks.use(
-    vi.doMock('#client/lib/api/index.ts', () => ({ backendLibrary: () => 'browser' })),
-    vi.doMock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
+    vi.doMock('#client/lib/api/index.ts', () => ({ backendLibrary: () => 'browser' }))
   );
+  moduleMocks.use(vi.doMock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() })));
   vi.resetModules();
   const { DataSettings: BrowserDataSettings } = await import('./index');
   const queries = await import('./data-owner.queries');

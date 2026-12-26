@@ -198,34 +198,39 @@ function SavedBackups({ state, owner, busy, mutable, setDeletion }: DataView & D
   );
 }
 
+/** What a restore is waiting for. A library kept by the browser is reopened by reloading. */
+function RestoreState({ state }: Pick<NonNullable<DataView['state']['status']>, 'state'>) {
+  const { t } = useI18n();
+  const reloads = backendLibrary() === 'browser';
+  const help = {
+    idle: 'DataRestoreIdleHelp',
+    'restart-required': reloads ? 'DataRestoreReloadHelp' : 'DataRestoreRestartHelp',
+    applied: 'DataRestoreAppliedHelp',
+    'target-changed': 'DataRestoreFailedHelp',
+    'activation-failed': 'DataRestoreFailedHelp'
+  } as const;
+
+  return (
+    <Settings.Row title={t(`DataState${state}`)} description={t(help[state])}>
+      {reloads && state === 'restart-required' ? (
+        <ReloadStudy />
+      ) : (
+        <DataManagement.StatusIcon idle={state === 'idle'} />
+      )}
+    </Settings.Row>
+  );
+}
+
 /** Preserve the recovery copy whenever a restart is pending. */
 function RestoreStatus({ state, canDiscard, setDeletion }: DataView & DeletionControl) {
   const { t } = useI18n();
-  const reloads = backendLibrary() === 'browser';
 
   return (
     <>
       {state.status && (
         <Settings.Section title={t('DataStatus')}>
           <Settings.Group>
-            <Settings.Row
-              title={t(`DataState${state.status.state}`)}
-              description={
-                state.status.state === 'idle'
-                  ? t('DataRestoreIdleHelp')
-                  : state.status.state === 'restart-required'
-                    ? t(reloads ? 'DataRestoreReloadHelp' : 'DataRestoreRestartHelp')
-                    : state.status.state === 'applied'
-                      ? t('DataRestoreAppliedHelp')
-                      : t('DataRestoreFailedHelp')
-              }
-            >
-              {reloads && state.status.state === 'restart-required' ? (
-                <ReloadStudy />
-              ) : (
-                <DataManagement.StatusIcon idle={state.status.state === 'idle'} />
-              )}
-            </Settings.Row>
+            <RestoreState state={state.status.state} />
             {state.status.recoveryCopy && (
               <Settings.Row title={t('DataRecovery')} description="">
                 {null}
