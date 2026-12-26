@@ -23,6 +23,7 @@ export default defineConfig({
   reporter: [
     ['list'],
     ['./test/e2e/harness/shard.ts'],
+    ['json', { outputFile: `${appUnderTest}/test-results/timings/report.json` }],
     ['html', { outputFolder: `${appUnderTest}/test-results/report`, open: 'never' }]
   ],
   use: {

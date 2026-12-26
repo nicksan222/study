@@ -67,7 +67,10 @@ async function extractRevision(ref: string, directory: string) {
     .text();
 
   await $`mkdir -p ${directory}`;
-  await $`git archive ${commit.trim()} | tar -xf - -C ${directory}`.cwd(repositoryRoot);
+  // The seeders read no LFS file, and smudging would download every screenshot baseline in turn.
+  await $`GIT_LFS_SKIP_SMUDGE=1 git archive ${commit.trim()} | tar -xf - -C ${directory}`.cwd(
+    repositoryRoot
+  );
 }
 
 async function importSeeding(directory: string): Promise<Seeding | undefined> {

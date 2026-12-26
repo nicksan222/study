@@ -23,7 +23,7 @@ env:
   # Absolute, so builds run from apps/desktop share the root target directory.
   CARGO_TARGET_DIR: ${{ github.workspace }}/target/devcontainer
 
-# Start static checks first. Browser and server jobs require both static checks to pass.
+# Every lane starts at once, so the slowest lane alone decides how long a run takes.
 jobs:
   hygiene:
     name: 🧹 Code hygiene
@@ -35,7 +35,7 @@ jobs:
       - name: 🥟 Prepare Bun, dependencies and task cache
         uses: ./.github/actions/setup-javascript
       - name: 🐚 Install shell checker
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck
+        run: bun tooling/scripts/ci/apt-install.ts shellcheck
       - name: ✨ Check formatting, architecture, code health and generated files
         run: bun run ci:hygiene
 
@@ -105,7 +105,6 @@ jobs:
 
   server_tests:
     name: ⚙️ Server tests (${{ matrix.shard }}/3)
-    needs: [hygiene, types]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -178,7 +177,7 @@ jobs:
       - name: 🥟 Prepare Bun, dependencies and task cache
         uses: ./.github/actions/setup-javascript
       - name: 🔏 Install release test dependency
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+        run: bun tooling/scripts/ci/apt-install.ts minisign
       - name: 🧪 Run shared package and Python tests
         run: bun run ci:shared
       - name: 📎 Retain test reports
@@ -221,7 +220,6 @@ jobs:
 
   browser:
     name: 🌐 Browser journeys, ${{ matrix.app }} (${{ matrix.shard }}/${{ matrix.shards }})
-    needs: [hygiene, types]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -231,34 +229,58 @@ jobs:
       # even and another shard shortens the slowest one.
       matrix:
         app: [desktop]
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
         include:
-          - shards: 5
+          - shards: 8
           - app: web
             shard: 1
             shards: 1
+    env:
+      # Keeps the captures of passing journeys, which the Materials gallery collects.
+      E2E_REVIEW: '1'
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
       - name: 🖼️ Check out screenshot baselines
         uses: ./.github/actions/lfs-baselines
-      - name: ♻️ Restore Turbo task cache
-        uses: ./.github/actions/turbo-cache
-      - name: 🎭 Run browser tests
-        uses: devcontainers/ci@v0.3
+      - name: 🥟 Prepare Bun, dependencies and task cache
+        uses: ./.github/actions/setup-javascript
         with:
-          push: never
-          env: |
-            CI=true
-            E2E_REVIEW=1
-            GITHUB_SHA
-          # E2E_REVIEW keeps the Materials captures; traces stay failure-only so passing runs upload nothing large.
-          runCmd: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --trace retain-on-failure
-      - name: 📸 Retain screenshots, traces and browser reports
+          task-cache-suffix: -${{ matrix.app }}
+      - name: 🎭 Prepare the pinned browser and capture fonts
+        uses: ./.github/actions/setup-browser
+      # Recording a trace costs about a third of a journey, so only failures are traced, by the rerun below.
+      - name: 🎭 Run browser tests
+        id: journeys
+        run: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=4 --trace=off
+      - name: ⏱️ Retain journey timings
+        if: ${{ !cancelled() && steps.journeys.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-e2e-timings-${{ matrix.app }}-${{ matrix.shard }}
+          path: apps/${{ matrix.app }}/test-results/timings/report.json
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
+      - name: 📸 Retain screenshots and browser reports
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
           name: web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}
+          path: |
+            apps/${{ matrix.app }}/test-results/
+            !apps/${{ matrix.app }}/test-results/playwright/review/
+          if-no-files-found: ignore
+          retention-days: 3
+      # The job has already failed; a pass here says the failure was intermittent.
+      - name: 🔬 Trace the failed journeys
+        if: ${{ failure() && steps.journeys.outcome == 'failure' }}
+        run: bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --last-failed --trace=on
+      - name: 📸 Retain traces of the failed journeys
+        if: ${{ failure() && steps.journeys.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-e2e-traces-${{ matrix.app }}-${{ matrix.shard }}
           path: |
             apps/${{ matrix.app }}/test-results/
             !apps/${{ matrix.app }}/test-results/playwright/review/
@@ -394,6 +416,40 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: bun tooling/scripts/ci/required-lanes.ts
+
+  timings:
+    # Informational: it is no part of the gate, so a failed report never blocks a merge.
+    name: 🔥 CI timing report
+    needs: [check]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v7
+      - name: 🥟 Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: 📥 Download journey timings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: web-e2e-timings-*
+          path: target/ci-timings/journeys
+      - name: 🔥 Chart every job, step and journey
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun tooling/scripts/ci/timing-report.ts target/ci-timings/journeys target/ci-timings/ci-trace.json
+      - name: 📎 Retain the flamegraph
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-timing-trace
+          path: target/ci-timings/ci-trace.json
+          retention-days: 7
+          overwrite: true
 
   # Deployment. Once every check has passed on a push to main, the same run deploys that commit,
   # one stage after another: tag and draft release, Vercel production, the four desktop

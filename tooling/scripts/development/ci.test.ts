@@ -60,8 +60,6 @@ const lanes = [
 ];
 
 const prerequisites: Record<string, string[]> = {
-  server_tests: ['hygiene', 'types'],
-  browser: ['hygiene', 'types'],
   materials_gallery: ['browser']
 };
 
@@ -85,7 +83,7 @@ test('the required recognition lane prepares pinned speech assets and runs the r
   ]);
 });
 
-test('the required merge gate covers every lane and gates heavy suites on static checks', ({
+test('the required merge gate covers every lane and starts them together', ({
   assert: assertions
 }) => {
   const assert: UnitAssert = assertions;
@@ -119,16 +117,16 @@ test.for([
   {
     lane: 'browser',
     command:
-      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --trace retain-on-failure',
+      'bun run web:e2e:app --filter=./apps/${{ matrix.app }} -- --shard=${{ matrix.shard }}/${{ matrix.shards }} --workers=4 --trace=off',
     artifact: 'web-e2e-diagnostics-${{ matrix.app }}-${{ matrix.shard }}',
     matrix: {
       app: ['desktop'],
-      shard: [1, 2, 3, 4, 5],
-      include: [{ shards: 5 }, { app: 'web', shard: 1, shards: 1 }]
+      shard: [1, 2, 3, 4, 5, 6, 7, 8],
+      include: [{ shards: 8 }, { app: 'web', shard: 1, shards: 1 }]
     },
     // Journeys are dealt evenly, so every shard runs at once and more shards finish sooner.
     unthrottled: true,
-    // Browser traces are large; passing runs upload none.
+    // Browser reports are large; passing runs upload none.
     upload: '${{ failure() }}'
   },
   {
@@ -148,11 +146,11 @@ test.for([
       ...(unthrottled ? {} : { 'max-parallel': 3 }),
       matrix: matrix ?? { shard: [1, 2, 3] }
     });
-    const runner = job.steps!.find((step) => step.with?.runCmd ?? step.run);
-    const artifacts = job.steps!.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    const runner = job.steps!.find((step) => step.run);
+    const artifacts = job.steps!.find((step) => step.with?.name === artifact);
 
-    assert.equal(runner?.with?.runCmd ?? runner?.run, command);
-    assert.equal(artifacts?.with?.name, artifact);
+    assert.equal(runner?.run, command);
+    assert.match(artifacts?.uses ?? '', /^actions\/upload-artifact@/);
     assert.equal(artifacts?.if, upload ?? '${{ always() }}');
   }
 );

@@ -13,19 +13,17 @@ Thank you for helping with Study.
   checks and CI: Rust formatting/Clippy/dependencies/tests/doctests/docs, repository-wide
   Vite+ format/lint, Fallow, TypeScript checks, package tests, web build and browser E2E,
   generated database drift, real integrations, the packaged-runtime smoke test, and landing
-  checks/build. Docker is required for real integrations. Code hygiene and typechecking
-  start independently. The server and browser matrices start once both checks pass.
-  Client and tooling Vitest suites run in independent matrices. Shared package tests,
-  Python tooling tests, the database, native shell, integrations and landing jobs also
-  start independently. The required `Test and build` check fails if any job fails,
+  checks/build. Docker is required for real integrations. Every CI
+  job starts at once, so the slowest one decides how long a run takes. The required `Test and build` check fails if any job fails,
   is cancelled, is skipped or is missing; `tooling/scripts/ci/required-lanes.ts` lists
   those lanes and writes the run summary.
 - **Workflow logic lives in tested Bun scripts.** Steps longer than one command run a
   TypeScript file from `tooling/scripts/ci` or `tooling/scripts/release` with an adjacent
   `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
 - **CI splits each of the server, client and tooling Vitest suites across three shards**,
-  with one worker per shard. Browser journeys use three Playwright shards with two
-  workers each in the canonical devcontainer. The web app runs its own suite in
+  with one worker per shard. Browser journeys use eight Playwright shards with four
+  workers each, directly on the Ubuntu 24.04 runner with the Chromium build and fonts of the
+  devcontainer (`.github/actions/setup-browser`). The web app runs its own suite in
   `apps/web/test` in one more job, with the server in the page's worker.
   The shared package suites each run once. Server fixtures use `/dev/shm` for RAM-backed
   temporary files on Linux CI, retaining WAL, locks, backup and restart behavior. Local
@@ -546,8 +544,7 @@ packages participate in the graph without redundant builds or separate typecheck
 The existing server, client and tooling TypeScript projects remain the checking boundaries.
 
 CI group membership is defined in `turbo.json`. Code hygiene uses `check:hygiene`
-and TypeScript uses `check:types`. Both must pass before the server or browser matrix
-starts. The browser job builds the client through its normal Turbo prerequisite.
+and TypeScript uses `check:types`. The browser job builds the client through its normal Turbo prerequisite.
 The `check:shared` job runs localization, theme, UI and Python tooling tests once. The shared job uses a standard temporary
 directory so Python can execute its temporary fixtures. Database and native checks have
 their own groups. Provider integrations and landing use `integrations:e2e` and
@@ -567,11 +564,18 @@ coverage and exercise the required gate when jobs fail, are cancelled or are ski
 
 The shared JavaScript setup caches Bun dependency downloads and Turbo results. Client
 unit shards have distinct Turbo cache keys so each shard can reuse its own reports. Native
-checks retain the Cargo cache. Browser CI restores the workspace Turbo cache before
-entering the devcontainer, where client builds can reuse it. Artifact uploads retain
-per-lane test reports even on failure. Browser CI keeps Playwright traces only for failing
-tests and uploads its diagnostics only when a shard fails. Every CI artifact expires within
+checks retain the Cargo cache. Browser CI restores the workspace Turbo cache, so client
+builds can reuse it. Artifact uploads retain
+per-lane test reports even on failure. Browser CI records no traces in the first pass. When a
+shard fails, it uploads the captures and report, then runs the failed journeys again with
+tracing and uploads those traces as `web-e2e-traces-<app>-<shard>`. The shard stays failed
+even if that second run passes. Every CI artifact expires within
 a week, since stored artifacts are billed Actions storage.
+
+The CI timing report job charts every job and step in the run summary, with tables of the
+slowest jobs, steps and browser journeys. Its `ci-timing-trace` artifact is a flamegraph of
+the same run, down to each journey on each worker: open it in <https://ui.perfetto.dev> or
+<https://speedscope.app>. The report is informational and outside the required check.
 
 Release builds run one desktop bundle job per platform, in parallel, for Linux x64, Linux
 ARM64, macOS ARM64 and Windows x64. The
