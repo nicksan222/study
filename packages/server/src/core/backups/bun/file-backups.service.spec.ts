@@ -1,32 +1,23 @@
-import { DiscoveryModule } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { StudyError } from '#api/errors';
 import { DatabaseService, decodeArtifact, encodeArtifact, RestoreActivation } from '#core/database';
-import { BunSnapshotStore, withSnapshot } from '#core/database/bun';
+import { withSnapshot } from '#core/database/bun';
 import { projects } from '#schema';
 import { Content, emptyScope, ScopeOwner } from '#test/backup-participants';
 import { removeDatabase, temporaryDatabase } from '#test/database-files';
 
 import { DatabaseTestingModule } from '../../../../test/testing/database-testing.module.ts';
-import { BackupArtifactsRepository } from '../backup-artifacts.repository.ts';
-import { BackupParticipants } from '../backup-participants.service.ts';
 import { BackupSnapshotsRepository } from '../backup-snapshots.repository.ts';
+import { BackupsModule } from '../backups.module.ts';
 import { FileBackupsService } from './file-backups.service.ts';
 
 async function open(path: string) {
   const module = await Test.createTestingModule({
-    imports: [DiscoveryModule, DatabaseTestingModule.forRoot(path)],
-    providers: [
-      ScopeOwner,
-      Content,
-      FileBackupsService,
-      BackupArtifactsRepository,
-      BackupSnapshotsRepository,
-      BackupParticipants
-    ]
+    imports: [BackupsModule, DatabaseTestingModule.forRoot(path)],
+    providers: [ScopeOwner, Content, FileBackupsService]
   }).compile();
 
   module.useLogger(false);
@@ -170,7 +161,7 @@ describe('BackupsService', () => {
     });
     await app.module.close();
     await Bun.write(path + '.backups/restore.sqlite', 'damaged snapshot');
-    await new RestoreActivation(new BunSnapshotStore()).activate(path);
+    await app.module.get(RestoreActivation).activate(path);
     app = await open(path);
 
     expect(await app.backups.status()).toMatchObject({
@@ -209,7 +200,7 @@ describe('BackupsService', () => {
     await expect(app.backups.create()).rejects.toMatchObject({ kind: 'invalid_input' });
 
     await app.module.close();
-    await new RestoreActivation(new BunSnapshotStore()).activate(path);
+    await app.module.get(RestoreActivation).activate(path);
 
     for (const suffix of ['-wal', '-shm'])
       expect(await Bun.file(path + suffix).exists()).toBe(false);

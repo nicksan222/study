@@ -9,7 +9,7 @@ import {
   inspectSnapshot,
   invalidBackup,
   maxArtifact,
-  SnapshotStore
+  SnapshotService
 } from '#core/database';
 import type { RestoreFiles, RestoreJournal, Snapshot, Transaction } from '#core/database';
 import { orStudyError } from '#core/errors';
@@ -59,7 +59,7 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
   constructor(
     private readonly db: BackupSnapshotsRepository,
     private readonly artifacts: BackupArtifactsRepository,
-    protected readonly store: SnapshotStore,
+    protected readonly snapshots: SnapshotService,
     private readonly participants: BackupParticipants,
     private readonly clock: Clock
   ) {}
@@ -88,9 +88,9 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
     return this.exclusive(async (scratch) => {
       await this.assertRoom();
       await this.db.copy(scratch);
-      await this.store.use(scratch, (snapshot) => this.sanitize(snapshot));
+      await this.snapshots.use(scratch, (snapshot) => this.sanitize(snapshot));
 
-      const { schema, scope } = await this.store.use(scratch, (snapshot) =>
+      const { schema, scope } = await this.snapshots.use(scratch, (snapshot) =>
         this.validateSnapshot(snapshot)
       );
 
@@ -123,8 +123,8 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
 
       const { manifest, sqlite } = await decodeArtifact(Uint8Array.fromBase64(bytes));
 
-      await this.store.writeDatabase(scratch, sqlite);
-      await this.store.use(scratch, async (snapshot) => {
+      await this.snapshots.host.writeDatabase(scratch, sqlite);
+      await this.snapshots.use(scratch, async (snapshot) => {
         await this.validateSnapshot(snapshot, manifest);
         // Unused imported pages are untrusted too: keep only the compact live pages.
         snapshot.compact();
@@ -184,7 +184,7 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
         throw conflict();
 
       await this.assertNoRecovery();
-      await this.store.writeDatabase(this.files.staged, sqlite);
+      await this.snapshots.host.writeDatabase(this.files.staged, sqlite);
       await this.requestRestart({ token, backupId, target, restored: identity, sha256 });
 
       return this.currentStatus();
@@ -271,9 +271,9 @@ export class BackupsService implements OnApplicationBootstrap, BeforeApplication
   private async open(id: BackupId, scratch: string) {
     const artifact = await this.artifacts.read(id);
 
-    await this.store.writeDatabase(scratch, artifact.sqlite);
+    await this.snapshots.host.writeDatabase(scratch, artifact.sqlite);
 
-    const { identity } = await this.store.use(scratch, (snapshot) =>
+    const { identity } = await this.snapshots.use(scratch, (snapshot) =>
       this.validateSnapshot(snapshot, artifact.manifest)
     );
 

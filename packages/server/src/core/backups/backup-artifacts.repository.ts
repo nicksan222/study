@@ -6,7 +6,7 @@ import {
   encodeArtifact,
   invalidBackup,
   maxArtifact,
-  SnapshotStore
+  SnapshotService
 } from '#core/database';
 import {
   backupIdSchema,
@@ -25,7 +25,7 @@ const extension = '.studybackup';
 export class BackupArtifactsRepository {
   constructor(
     private readonly db: BackupSnapshotsRepository,
-    private readonly store: SnapshotStore
+    private readonly snapshots: SnapshotService
   ) {}
 
   async full(): Promise<boolean> {
@@ -37,7 +37,7 @@ export class BackupArtifactsRepository {
 
     if (!names.length) return [];
 
-    const schema = await this.store.supportedSchema();
+    const schema = await this.snapshots.host.supportedSchema();
     const listed: ListedBackup[] = [];
 
     for (const name of names) {
@@ -45,7 +45,7 @@ export class BackupArtifactsRepository {
 
       if (!id) continue;
 
-      const bytes = await this.store.read(this.path(id), maxArtifact);
+      const bytes = await this.snapshots.host.read(this.path(id), maxArtifact);
       // An incompatible artifact stays on disk without hiding the usable ones.
       const artifact = await decodeArtifact(bytes).catch(() => undefined);
 
@@ -60,7 +60,7 @@ export class BackupArtifactsRepository {
   }
 
   async read(id: BackupId) {
-    const bytes = await this.store.read(this.path(id), maxArtifact);
+    const bytes = await this.snapshots.host.read(this.path(id), maxArtifact);
     const { manifest, sqlite } = await decodeArtifact(bytes);
 
     if (manifest.id !== id) throw invalidBackup();
@@ -73,7 +73,7 @@ export class BackupArtifactsRepository {
     path: string,
     description: Omit<BackupManifest, 'id' | 'sha256' | 'bytes'>
   ): Promise<BackupManifest> {
-    const sqlite = await this.store.read(path, MAX_BACKUP_BYTES);
+    const sqlite = await this.snapshots.host.read(path, MAX_BACKUP_BYTES);
     const manifest = backupManifestSchema.parse({
       ...description,
       id: crypto.randomUUID(),
@@ -81,17 +81,17 @@ export class BackupArtifactsRepository {
       bytes: sqlite.length
     });
 
-    await this.store.write(this.path(manifest.id), encodeArtifact(manifest, sqlite));
+    await this.snapshots.host.write(this.path(manifest.id), encodeArtifact(manifest, sqlite));
 
     return manifest;
   }
 
   remove(id: BackupId): Promise<void> {
-    return this.store.remove(this.path(id));
+    return this.snapshots.host.remove(this.path(id));
   }
 
   private async names(): Promise<string[]> {
-    const files = await this.store.names(this.db.files.root);
+    const files = await this.snapshots.host.names(this.db.files.root);
     const names = files.filter((name) => name.endsWith(extension));
 
     if (names.length > MAX_MANAGED_BACKUPS) throw invalidBackup();

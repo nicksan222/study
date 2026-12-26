@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 import { backupDigestSchema, backupIdSchema, restoreTokenSchema } from '#system/api';
 
+import type { SnapshotStrategy } from '../strategies/snapshot.strategy.ts';
 import { parseBackupJson } from './backup-artifact.ts';
-import { invalidBackup } from './snapshot-store.ts';
-import type { SnapshotStore } from './snapshot-store.ts';
+import { invalidBackup } from './snapshot.ts';
 
 const journalSchema = z.object({
   state: z.enum(['restart-required', 'applied', 'target-changed', 'activation-failed']),
@@ -33,7 +33,7 @@ export class RestoreFiles {
   private readonly journalPath: string;
 
   constructor(
-    private readonly store: SnapshotStore,
+    private readonly host: SnapshotStrategy,
     readonly library: string
   ) {
     this.root = library + '.backups';
@@ -43,9 +43,9 @@ export class RestoreFiles {
   }
 
   async journal(): Promise<RestoreJournal | undefined> {
-    if (!(await this.store.exists(this.journalPath))) return undefined;
+    if (!(await this.host.exists(this.journalPath))) return undefined;
 
-    const bytes = await this.store.read(this.journalPath, 4096);
+    const bytes = await this.host.read(this.journalPath, 4096);
     const journal = journalSchema.safeParse(parseBackupJson(bytes));
 
     if (!journal.success) throw invalidBackup();
@@ -54,40 +54,40 @@ export class RestoreFiles {
   }
 
   record(journal: RestoreJournal): Promise<void> {
-    return this.store.write(this.journalPath, JSON.stringify(journalSchema.parse(journal)));
+    return this.host.write(this.journalPath, JSON.stringify(journalSchema.parse(journal)));
   }
 
   hasRecovery(): Promise<boolean> {
-    return this.store.exists(this.recovery);
+    return this.host.exists(this.recovery);
   }
 
   /** Forgets the last restore along with the library it replaced. */
   async discard(): Promise<void> {
-    await this.store.removeDatabase(this.recovery);
-    await this.store.removeDatabase(this.staged);
-    await this.store.remove(this.journalPath);
+    await this.host.removeDatabase(this.recovery);
+    await this.host.removeDatabase(this.staged);
+    await this.host.remove(this.journalPath);
   }
 
   /** Lends `work` a path for a database file that exists only while it runs. */
   async temporary<T>(name: 'scratch' | 'current', work: (path: string) => Promise<T>): Promise<T> {
     const path = `${this.root}/${name}.sqlite`;
 
-    await this.store.prepare(this.root);
-    await this.store.removeDatabase(path);
+    await this.host.prepare(this.root);
+    await this.host.removeDatabase(path);
 
     try {
       return await work(path);
     } finally {
-      await this.store.removeDatabase(path);
+      await this.host.removeDatabase(path);
     }
   }
 
   /** Clears what an interruption left behind; `false` for a library without backups. */
   async reopen(): Promise<boolean> {
-    if (!(await this.store.reopen(this.root))) return false;
+    if (!(await this.host.reopen(this.root))) return false;
 
-    await this.store.removeDatabase(this.root + '/scratch.sqlite');
-    await this.store.removeDatabase(this.root + '/current.sqlite');
+    await this.host.removeDatabase(this.root + '/scratch.sqlite');
+    await this.host.removeDatabase(this.root + '/current.sqlite');
 
     return true;
   }

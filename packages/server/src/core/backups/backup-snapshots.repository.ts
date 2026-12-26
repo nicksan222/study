@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { DatabaseService, RestoreFiles, SnapshotStore } from '#core/database';
-import type { Snapshot } from '#core/database';
+import { DatabaseService, SnapshotService } from '#core/database';
+import type { RestoreFiles, Snapshot } from '#core/database';
 import { MAX_BACKUP_BYTES } from '#system/api';
 
 /** Snapshots of the live database, and the private files beside it. */
@@ -9,11 +9,11 @@ import { MAX_BACKUP_BYTES } from '#system/api';
 export class BackupSnapshotsRepository {
   constructor(
     private readonly database: DatabaseService,
-    private readonly store: SnapshotStore
+    private readonly snapshots: SnapshotService
   ) {}
 
   get files(): RestoreFiles {
-    return new RestoreFiles(this.store, this.database.path);
+    return this.snapshots.files(this.database.path);
   }
 
   /** Reads a copy of the live database as it is now. */
@@ -21,7 +21,7 @@ export class BackupSnapshotsRepository {
     return this.files.temporary('current', async (path) => {
       await this.copy(path);
 
-      return this.store.use(path, read);
+      return this.snapshots.use(path, read);
     });
   }
 

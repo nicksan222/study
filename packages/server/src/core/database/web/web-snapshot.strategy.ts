@@ -8,8 +8,9 @@ import {
   schemaIdentity,
   SupportedSchema
 } from '../snapshots/snapshot-identity.ts';
-import { invalidBackup, SnapshotStore } from '../snapshots/snapshot-store.ts';
-import type { Snapshot } from '../snapshots/snapshot-store.ts';
+import { invalidBackup } from '../snapshots/snapshot.ts';
+import type { Snapshot } from '../snapshots/snapshot.ts';
+import { SnapshotHost, SnapshotStrategy } from '../strategies/snapshot.strategy.ts';
 import { WasmSqlite } from './wasm-sqlite.ts';
 
 /** The directory and file name a path below a `.backups` root stands for. */
@@ -35,8 +36,8 @@ async function present<T>(entry: Promise<T>): Promise<T | undefined> {
  * and plain files in a directory of their own, replaced when their writer closes.
  */
 @Injectable()
-export class WebSnapshotStore extends SnapshotStore {
-  readonly atomicReplace = false;
+@SnapshotHost({ atomicReplace: false })
+export class WebSnapshotStrategy extends SnapshotStrategy {
   private supported: Promise<SupportedSchema> | undefined;
 
   constructor(private readonly sqlite: WasmSqlite) {
@@ -150,7 +151,7 @@ export class WebSnapshotStore extends SnapshotStore {
     return (await this.supportedByThisVersion()).identity;
   }
 
-  protected async open(path: string): Promise<Snapshot> {
+  async open(path: string): Promise<Snapshot> {
     // Opening an absent file would create it.
     if (!(await this.sqlite.has(path))) throw invalidBackup();
 

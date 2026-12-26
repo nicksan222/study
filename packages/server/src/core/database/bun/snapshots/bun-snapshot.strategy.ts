@@ -3,8 +3,8 @@ import { CryptoHasher } from 'bun';
 
 import { backupIdSchema } from '#system/api';
 
-import { SnapshotStore } from '../../snapshots/snapshot-store.ts';
-import type { Snapshot } from '../../snapshots/snapshot-store.ts';
+import type { Snapshot } from '../../snapshots/snapshot.ts';
+import { SnapshotHost, SnapshotStrategy } from '../../strategies/snapshot.strategy.ts';
 import { Db } from '../db.ts';
 import { serveSqlite } from '../sqlite.strategy.ts';
 import {
@@ -40,8 +40,8 @@ function isInterruptedWrite(name: string): boolean {
 
 /** Owner-only files in a private directory beside the library, replaced by rename. */
 @Injectable()
-export class BunSnapshotStore extends SnapshotStore {
-  readonly atomicReplace = true;
+@SnapshotHost({ atomicReplace: true })
+export class BunSnapshotStrategy extends SnapshotStrategy {
   readonly prepare = privateDirectory;
   readonly exists = exists;
   readonly read = boundedRead;
@@ -84,7 +84,7 @@ export class BunSnapshotStore extends SnapshotStore {
     return Db.supportedSnapshotIdentity();
   }
 
-  protected async open(path: string): Promise<Snapshot> {
+  async open(path: string): Promise<Snapshot> {
     const db: Db = await Db.openSnapshot(path);
 
     return {

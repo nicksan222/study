@@ -34,10 +34,11 @@ export {
   encodeArtifact,
   maxArtifact
 } from './snapshots/backup-artifact.ts';
-export { RestoreFiles } from './snapshots/restore-files.ts';
+export type { RestoreFiles } from './snapshots/restore-files.ts';
 export type { RestoreJournal } from './snapshots/restore-files.ts';
-export { inspectSnapshot, invalidBackup, SnapshotStore } from './snapshots/snapshot-store.ts';
-export type { Snapshot } from './snapshots/snapshot-store.ts';
+export { inspectSnapshot, invalidBackup } from './snapshots/snapshot.ts';
+export type { Snapshot } from './snapshots/snapshot.ts';
+export { SnapshotService } from './snapshot.service.ts';
 export { RestoreActivation } from './restore-activation.ts';
 export { everyAsync, filterAsync, someAsync } from './sequential.ts';
 export { DatabaseStrategy } from './strategies/database.strategy.ts';

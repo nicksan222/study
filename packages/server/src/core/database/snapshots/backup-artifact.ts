@@ -3,7 +3,7 @@
 import { backupManifestSchema, MAX_BACKUP_BYTES } from '#system/api';
 import type { BackupManifest } from '#system/api';
 
-import { invalidBackup } from './snapshot-store.ts';
+import { invalidBackup } from './snapshot.ts';
 
 const magic = new TextEncoder().encode('STUDYBK1\n');
 

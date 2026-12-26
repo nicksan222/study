@@ -2,7 +2,7 @@
 
 import { $ } from 'bun';
 
-import { invalidBackup } from '../../snapshots/snapshot-store.ts';
+import { invalidBackup } from '../../snapshots/snapshot.ts';
 
 /** POSIX file modes; Windows has none. */
 const posix = process.platform !== 'win32';

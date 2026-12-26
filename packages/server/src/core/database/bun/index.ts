@@ -10,6 +10,6 @@ export {
   rename,
   restrict
 } from './snapshots/backup-files.ts';
-export { BunSnapshotStore, withSnapshot } from './snapshots/bun-snapshot-store.ts';
+export { withSnapshot } from './snapshots/bun-snapshot.strategy.ts';
 export { SocketOwnershipService } from './socket-ownership.service.ts';
 export { serveSqlite } from './sqlite.strategy.ts';

@@ -20,12 +20,12 @@ export class FileBackupsService extends BackupsService {
       await this.assertMutable();
       await this.assertNoRecovery();
 
-      const restored = await this.store.use(path, async (snapshot) => {
+      const restored = await this.snapshots.use(path, async (snapshot) => {
         await inspectSnapshot(snapshot, (tx) => this.validateParticipants(tx));
 
         return snapshot.contentIdentity();
       });
-      const sha256 = await this.store.digest(path);
+      const sha256 = await this.snapshots.host.digest(path);
       const backupId = backupIdSchema.parse(crypto.randomUUID());
       const { staged } = this.files;
 

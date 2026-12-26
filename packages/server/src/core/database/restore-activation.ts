@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { RestoreFiles } from './snapshots/restore-files.ts';
-import type { RestoreJournal } from './snapshots/restore-files.ts';
-import { invalidBackup, SnapshotStore } from './snapshots/snapshot-store.ts';
+import { SnapshotService } from './snapshot.service.ts';
+import type { RestoreFiles, RestoreJournal } from './snapshots/restore-files.ts';
+import { invalidBackup } from './snapshots/snapshot.ts';
 
 /** The files of a closed library and the restore accepted for it. */
 interface PendingRestore {
@@ -13,13 +13,13 @@ interface PendingRestore {
 /** Applies an accepted restore while the library is owned and still closed. */
 @Injectable()
 export class RestoreActivation {
-  constructor(private readonly store: SnapshotStore) {}
+  constructor(private readonly snapshots: SnapshotService) {}
 
   /** The token of the last applied restore, which fences revisions across a crash. */
   async appliedGeneration(path: string): Promise<string | undefined> {
     if (path === ':memory:') return undefined;
 
-    const journal = await new RestoreFiles(this.store, path).journal();
+    const journal = await this.snapshots.files(path).journal();
 
     return journal?.state === 'applied' ? journal.token : undefined;
   }
@@ -30,13 +30,14 @@ export class RestoreActivation {
    * when the restore was accepted. An interruption at any point is resumed by the next call.
    */
   async activate(path: string): Promise<void> {
-    const files = new RestoreFiles(this.store, path);
+    const files = this.snapshots.files(path);
 
     if (path === ':memory:' || !(await files.reopen())) return;
 
     const journal = await files.journal();
 
-    if (journal?.state !== 'restart-required') return this.store.removeDatabase(files.staged);
+    if (journal?.state !== 'restart-required')
+      return this.snapshots.host.removeDatabase(files.staged);
 
     const restore = { files, journal };
 
@@ -50,7 +51,7 @@ export class RestoreActivation {
     let settled: RestoreJournal['state'] | undefined = 'activation-failed';
 
     try {
-      settled = await this.store.use(files.library, async (current) => {
+      settled = await this.snapshots.use(files.library, async (current) => {
         const identity = current.contentIdentity();
 
         // An interruption after an atomic replacement and before the journal recorded it.
@@ -59,7 +60,7 @@ export class RestoreActivation {
         if (identity !== journal.target) return 'target-changed';
 
         await this.verifyStaged(restore);
-        await this.store.removeDatabase(files.recovery);
+        await this.snapshots.host.removeDatabase(files.recovery);
         await current.copy(files.recovery);
         current.detach();
 
@@ -77,8 +78,8 @@ export class RestoreActivation {
   private async replace(restore: PendingRestore): Promise<void> {
     const { files, journal } = restore;
 
-    if (this.store.atomicReplace) {
-      await this.store.replace(files.staged, files.library);
+    if (this.snapshots.atomicReplace) {
+      await this.snapshots.host.replace(files.staged, files.library);
 
       return this.settle(restore, 'applied');
     }
@@ -87,7 +88,7 @@ export class RestoreActivation {
 
     try {
       await this.verifyStaged(restore);
-      await this.store.replace(files.staged, files.library);
+      await this.snapshots.host.replace(files.staged, files.library);
       await this.verifyContent(files.library, journal.restored);
     } catch {
       return this.revert(restore);
@@ -100,10 +101,10 @@ export class RestoreActivation {
   private async revert(restore: PendingRestore): Promise<void> {
     const { files, journal } = restore;
 
-    await this.store.use(files.recovery, (copy) => copy.copy(files.library));
+    await this.snapshots.use(files.recovery, (copy) => copy.copy(files.library));
     await this.verifyContent(files.library, journal.target);
     await this.settle(restore, 'activation-failed');
-    await this.store.removeDatabase(files.recovery);
+    await this.snapshots.host.removeDatabase(files.recovery);
   }
 
   private async settle(
@@ -113,18 +114,18 @@ export class RestoreActivation {
     const { replacing: _, ...accepted } = journal;
 
     await files.record({ ...accepted, state });
-    await this.store.removeDatabase(files.staged);
+    await this.snapshots.host.removeDatabase(files.staged);
   }
 
   /** Throws unless the staged bytes and content still match what the restore accepted. */
   private async verifyStaged({ files, journal }: PendingRestore): Promise<void> {
-    if ((await this.store.digest(files.staged)) !== journal.sha256) throw invalidBackup();
+    if ((await this.snapshots.host.digest(files.staged)) !== journal.sha256) throw invalidBackup();
 
     await this.verifyContent(files.staged, journal.restored);
   }
 
   private async verifyContent(path: string, identity: string): Promise<void> {
-    if ((await this.store.use(path, (snapshot) => snapshot.contentIdentity())) !== identity)
+    if ((await this.snapshots.use(path, (snapshot) => snapshot.contentIdentity())) !== identity)
       throw invalidBackup();
   }
 }
