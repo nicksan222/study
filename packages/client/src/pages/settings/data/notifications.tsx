@@ -21,12 +21,15 @@ export function BackupNotifications() {
       create: 'DataBackupCreated',
       import: 'DataBackupImported',
       delete: 'DataBackupDeleted',
-      accept: backendLibrary() === 'browser' ? 'DataRestoreStagedReload' : 'DataRestoreStaged',
-      discard: 'DataRecoveryDiscarded'
+      // A browser library offers the reload in the page, where a notice would cover it on a phone.
+      accept: backendLibrary() === 'browser' ? undefined : 'DataRestoreStaged',
+      // The review that opens next already answers for a copy removed on the way to a restore.
+      discard: state.submitted?.id ? undefined : 'DataRecoveryDiscarded'
     } as const;
 
-    if (state.submitted)
-      toastManager.add({ title: t(labels[state.submitted.kind]), type: 'success' });
+    const label = state.submitted && labels[state.submitted.kind];
+
+    if (label) toastManager.add({ title: t(label), type: 'success' });
   }, [state, t]);
 
   return null;

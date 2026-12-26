@@ -60,6 +60,16 @@ test('A downloaded backup replaces the library when the app reloads', async ({ p
   await openBackups(page);
   await expect(page.getByText(copy.DataStateapplied, { exact: true })).toBeVisible();
   await expect(page.getByText(copy.DataRecovery, { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: copy.DataPreview, exact: true }).click();
+  const first = page.getByRole('alertdialog', { name: copy.DataDiscardFirst, exact: true });
+
+  await first.getByRole('textbox').fill(copy.DeleteConfirmationWord);
+  await first.getByRole('button', { name: copy.DataDiscardContinue, exact: true }).click();
+  await expect(first).toBeHidden();
+  await expect(restore).toBeVisible();
+  await restore.getByRole('button', { name: copy.Cancel, exact: true }).click();
+  await expect(page.getByText(copy.DataRecovery, { exact: true })).toHaveCount(0);
   await page.goto('notes');
   await expect(page.getByText('River garden field notebook').first()).toBeVisible();
   await expect(page.getByText('Written after the backup')).toHaveCount(0);

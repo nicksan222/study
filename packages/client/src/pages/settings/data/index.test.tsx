@@ -404,6 +404,7 @@ test('a library kept by the browser warns about site data and reloads to apply a
   expect(screen.getByText('DataRestoreReloadHelp')).toBeInTheDocument();
   expect(screen.queryByText('DataRestoreRestartHelp')).toBeNull();
   expect(screen.getByRole('button', { name: 'DataReload' })).toBeEnabled();
+  expect(screen.getByRole('status')).toHaveTextContent('DataRestoreStagedReload');
 });
 
 test('opens the native backup picker from the shared choose-file button', ({ expect }) => {
@@ -554,4 +555,44 @@ test('keeps deletion pending until a new receipt for the exact selected backup i
   await act(async () => finish());
   view.rerender(<DataSettings />);
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+});
+
+test('restoring over a kept recovery copy removes it first and then opens the review', async ({
+  expect
+}) => {
+  const value = model({ vi });
+  const preview = value.state.preview;
+
+  value.state.preview = undefined;
+  value.state.status = { state: 'applied', backupId: id, recoveryCopy: true };
+  vi.spyOn(value.owner, 'snapshot').mockImplementation(() => value.state);
+  vi.mocked(value.owner.discard).mockImplementation(async () => {
+    value.state = {
+      ...value.state,
+      status: { state: 'idle', backupId: null, recoveryCopy: false },
+      submitted: { kind: 'discard' },
+      receipt: { completed: true }
+    };
+  });
+  vi.mocked(value.owner.preview).mockImplementation(async () => {
+    value.state = { ...value.state, preview };
+  });
+  supply({ vi }, value);
+  const view = render(<DataSettings />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'DataPreview' }));
+  expect(value.owner.preview).not.toHaveBeenCalled();
+  expect(screen.getByRole('alertdialog', { name: 'DataDiscardFirst' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'DeleteConfirmationWord' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'DataDiscardContinue' }));
+  });
+  expect(value.owner.discard).toHaveBeenCalledExactlyOnceWith(id);
+  expect(value.owner.preview).toHaveBeenCalledWith(id);
+  supply({ vi }, value);
+  view.rerender(<DataSettings />);
+  await waitFor(() =>
+    expect(screen.queryByRole('alertdialog', { name: 'DataDiscardFirst' })).toBeNull()
+  );
+  expect(screen.getByRole('alertdialog', { name: 'DataPreview' })).toBeInTheDocument();
 });

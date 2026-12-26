@@ -877,19 +877,30 @@ export const italian = Object.freeze({
     'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
   DataBlocked:
     'Il ripristino è bloccato dalle attuali barriere di eliminazione o cronologia. Questa schermata non può aggirarle.',
-  DataRecoveryBlocked:
-    'Elimina deliberatamente la copia di recupero conservata prima di accettare un altro ripristino.',
-  DataAccept: 'Ripristina al prossimo riavvio',
+  DataRecoveryBlocked: 'Elimina la copia di recupero prima di ripristinare un altro backup.',
+  DataAccept: 'Ripristina questo backup',
   DataCurrent: 'Attuale',
   DataBackup: 'Backup',
   DataScope: 'Ambito dei contenuti',
   DataStatus: 'Stato ripristino',
-  DataRecovery: 'Una copia privata di recupero è conservata fino all’eliminazione esplicita.',
-  DataDiscard: 'Elimina recupero e registro ripristino',
+  DataRecovery: 'Copia di recupero',
+  DataDiscard: 'Elimina copia di recupero',
   DataDeleteWarning:
     'Questo backup sarà eliminato definitivamente. Le copie scaricate restano disponibili.',
+  DataRecoveryHelp:
+    'Study ha conservato la libreria sostituita dall’ultimo ripristino. Eliminala quando non ti serve più.',
+  DataRestoreRecord: 'Ripristino non completato',
+  DataRestoreRecordHelp:
+    'Cancellalo per chiudere questo risultato. La libreria attuale resta invariata.',
+  DataDiscardRecord: 'Cancella ripristino',
+  DataDiscardRecordWarning:
+    'Il ripristino non completato e i dati preparati verranno rimossi. La libreria attuale e i backup salvati restano invariati.',
+  DataDiscardFirst: 'Elimina prima la copia di recupero',
+  DataDiscardFirstWarning:
+    'Study conserva ancora la libreria sostituita dall’ultimo ripristino e può conservarne una sola. Elimina definitivamente quella copia per ripristinare questo backup. Poi potrai esaminare il ripristino.',
+  DataDiscardContinue: 'Elimina e continua',
   DataDiscardWarning:
-    'Eliminare definitivamente la copia privata di recupero, eventuali dati preparati e il registro? Questa azione rimuove la copia di sicurezza per il recupero.',
+    'La libreria sostituita dall’ultimo ripristino verrà eliminata definitivamente. La libreria attuale e i backup salvati restano invariati.',
   DataStateidle: 'Nessun ripristino preparato',
   'DataStaterestart-required': 'Ripristino preparato; riavvio necessario',
   DataStateapplied: 'Ripristino applicato; accedi nuovamente',

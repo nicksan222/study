@@ -564,3 +564,23 @@ test('serializes exact-ID download against discovery without retaining byte payl
   expect(downloadBackup).toHaveBeenCalledWith('U1RVRFlCSzEK', id);
   expect(owner.state.busy).toBe(false);
 });
+
+test('stays busy without a gap from a change to its refreshed list', async ({ expect }) => {
+  const owner = backupQueries.dataOwner(client());
+
+  await owner.refresh();
+  const seen: { busy: boolean; ready: boolean }[] = [];
+  const stop = owner.subscribe(() => {
+    const { busy, statusReady, listReady } = owner.snapshot();
+
+    seen.push({ busy, ready: statusReady && listReady });
+  });
+
+  await owner.create();
+  stop();
+  const idle = seen.findIndex(({ busy }) => !busy);
+
+  expect(seen[0]?.busy).toBe(true);
+  expect(idle).toBe(seen.length - 1);
+  expect(seen.every(({ ready }) => ready)).toBe(true);
+});

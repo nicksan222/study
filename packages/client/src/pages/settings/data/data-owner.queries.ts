@@ -23,6 +23,8 @@ type Submission = {
   fileName?: string;
 };
 
+type Receipt = BackupManifest | Status | { completed: true };
+
 type State = {
   busy: boolean;
   loaded: boolean;
@@ -31,7 +33,7 @@ type State = {
   error?: 'read' | 'file';
   uncertain?: Submission;
   submitted?: Submission;
-  receipt?: BackupManifest | Status | { completed: true };
+  receipt?: Receipt;
   backups: readonly ListedBackup[];
   status?: Status;
   preview?: RestorePreview;
@@ -80,7 +82,6 @@ class DataOwner {
     return (
       this.state.listReady &&
       this.state.statusReady &&
-      !this.state.error &&
       !this.state.uncertain &&
       this.state.status?.state !== 'restart-required'
     );
@@ -100,16 +101,22 @@ class DataOwner {
     );
   }
 
-  refresh = async () => {
+  /** Runs one operation under the lock, so consumers see a single busy span however many steps it has. */
+  private async exclusively(run: () => Promise<void>) {
     if (!this.lock()) return;
 
-    this.update({
-      preview: undefined,
-      error: undefined,
-      statusReady: false,
-      listReady: false,
-      reconciled: false
-    });
+    try {
+      await run();
+    } finally {
+      this.update({ busy: false });
+    }
+  }
+
+  refresh = () => this.exclusively(() => this.discover());
+
+  /** What was last read stays ready until a read fails; the lock already prevents acting on it. */
+  private async discover() {
+    this.update({ preview: undefined, reconciled: false });
 
     try {
       // Status discovery must survive a corrupt or unreadable managed artifact list.
@@ -120,25 +127,33 @@ class DataOwner {
         statusReady: true,
         reconciled: this.state.uncertain?.kind === 'discard'
       });
+    } catch {
+      this.update({ error: 'read', statusReady: false, listReady: false });
+
+      return;
+    }
+
+    try {
       const backups = await client.system.listBackups({});
 
-      this.update({ backups, loaded: true, listReady: true, reconciled: true });
+      this.update({ backups, loaded: true, listReady: true, reconciled: true, error: undefined });
     } catch {
-      this.update({ error: 'read' });
-    } finally {
-      this.update({ busy: false });
+      this.update({ error: 'read', listReady: false });
     }
-  };
+  }
+
   acknowledgeUncertain = () => {
     if (!this.state.busy && this.state.reconciled)
       this.update({ uncertain: undefined, submitted: undefined, receipt: undefined });
   };
 
-  private async mutate(submission: Submission, run: () => Promise<BackupManifest | Status | void>) {
+  private async mutate(submission: Submission, run: () => Promise<Receipt | void>) {
     const permitted = submission.kind === 'discard' ? this.canDiscard() : this.mutable();
 
-    if (!permitted || !this.lock()) return;
+    if (permitted) await this.exclusively(() => this.submit(submission, run));
+  }
 
+  private async submit(submission: Submission, run: () => Promise<Receipt | void>) {
     this.update({
       submitted: submission,
       receipt: undefined,
@@ -147,16 +162,12 @@ class DataOwner {
     });
 
     try {
-      const receipt = await run();
-
-      this.update({ receipt: receipt ?? { completed: true } });
+      this.update({ receipt: (await run()) ?? { completed: true } });
     } catch {
       this.update({ uncertain: submission });
-    } finally {
-      this.update({ busy: false });
     }
 
-    await this.refresh();
+    await this.discover();
   }
 
   create = () => {
@@ -165,41 +176,41 @@ class DataOwner {
     return this.mutate({ kind: 'create' }, () => client.system.createBackup({}));
   };
   importFile = async (file: File) => {
-    if (!this.mutable() || this.state.backups.length >= MAX_MANAGED_BACKUPS || !this.lock()) return;
+    if (!this.mutable() || this.state.backups.length >= MAX_MANAGED_BACKUPS) return;
 
-    let bytes: string;
+    await this.exclusively(async () => {
+      let bytes: string;
 
-    try {
-      bytes = await encodeBackupFile(file);
-    } catch {
-      this.update({ busy: false, error: 'file' });
+      try {
+        bytes = await encodeBackupFile(file);
+      } catch {
+        this.update({ error: 'file' });
 
-      return;
-    }
+        return;
+      }
 
-    this.update({ busy: false });
-
-    return this.mutate({ kind: 'import', fileName: file.name }, () =>
-      client.system.importBackup({ bytes })
-    );
+      await this.submit({ kind: 'import', fileName: file.name }, () =>
+        client.system.importBackup({ bytes })
+      );
+    });
   };
   delete = (id: BackupId) =>
     this.mutate({ kind: 'delete', id }, () => client.system.deleteBackup({ id }));
-  discard = () => this.mutate({ kind: 'discard' }, () => client.system.discardRestoreRecovery({}));
+  /** Remove the recovery copy, naming the backup whose restore it was blocking, if any. */
+  discard = (id?: BackupId) =>
+    this.mutate({ kind: 'discard', id }, () => client.system.discardRestoreRecovery({}));
   preview = async (id: BackupId) => {
-    if (!this.compatible(id) || !this.mutable() || !this.lock()) return;
+    if (!this.compatible(id) || !this.mutable()) return;
 
-    this.update({ preview: undefined });
+    await this.exclusively(async () => {
+      this.update({ preview: undefined });
 
-    try {
-      this.update({
-        preview: await client.system.previewRestore({ id })
-      });
-    } catch {
-      this.update({ error: 'read' });
-    } finally {
-      this.update({ busy: false });
-    }
+      try {
+        this.update({ preview: await client.system.previewRestore({ id }) });
+      } catch {
+        this.update({ error: 'read' });
+      }
+    });
   };
   clearPreview = () => {
     if (!this.state.busy) this.update({ preview: undefined });
@@ -225,15 +236,15 @@ class DataOwner {
     );
   };
   download = async (id: BackupId) => {
-    if (!this.compatible(id) || this.state.uncertain || !this.lock()) return;
+    if (!this.compatible(id) || this.state.uncertain) return;
 
-    try {
-      downloadBackup(await client.system.readBackup({ id }), id);
-    } catch {
-      this.update({ error: 'read' });
-    } finally {
-      this.update({ busy: false });
-    }
+    await this.exclusively(async () => {
+      try {
+        downloadBackup(await client.system.readBackup({ id }), id);
+      } catch {
+        this.update({ error: 'read' });
+      }
+    });
   };
 }
 

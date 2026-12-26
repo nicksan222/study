@@ -1,7 +1,7 @@
 import { ArchiveIcon, DownloadIcon, RefreshIcon, DeleteIcon, UploadIcon } from '@study/icons';
 import { mediaSize } from '@study/localization';
 import { MAX_MANAGED_BACKUPS, restoreStatusSchema } from '@study/server/api';
-import type { BackupId, RestorePreview, RestoreStatus } from '@study/server/api';
+import type { BackupId, ListedBackup, RestorePreview, RestoreStatus } from '@study/server/api';
 import {
   Button,
   DangerDialog,
@@ -20,7 +20,11 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { useDataSettings } from './data-owner.queries';
 
-type BackupDeletion = { id: BackupId } | 'recovery';
+/** Targets are captured when reviewed, so later reads cannot change an open confirmation. */
+type BackupDeletion =
+  | { kind: 'backup'; backup: ListedBackup }
+  /** `next` is the backup to review once the recovery copy no longer blocks restoring it. */
+  | { kind: 'recovery'; status: RestoreStatus | undefined; next?: BackupId };
 
 type BackupState = ReturnType<ReturnType<typeof useDataSettings>['owner']['snapshot']>;
 
@@ -32,10 +36,12 @@ function deletionConfirmed(
 ) {
   if (!state.receipt || state.receipt === before || state.uncertain) return false;
 
-  if (target === 'recovery') return state.submitted?.kind === 'discard';
+  if (target.kind === 'recovery') return state.submitted?.kind === 'discard';
 
-  return state.submitted?.kind === 'delete' && state.submitted.id === target.id;
+  return state.submitted?.kind === 'delete' && state.submitted.id === target.backup.id;
 }
+
+type Receipt = BackupState['receipt'];
 
 type DataView = ReturnType<typeof useDataSettings> & {
   busy: boolean;
@@ -50,7 +56,7 @@ export function DataSettings() {
   const { state, owner } = useDataSettings();
   const [deletion, setDeletion] = useState<BackupDeletion>();
   const busy = state.busy || !!state.uncertain;
-  const disabled = busy || !state.statusReady || !state.listReady || !!state.error;
+  const disabled = busy || !state.statusReady || !state.listReady;
   const canDiscard = discardAllowed(state, busy);
   const mutable = !disabled && state.status?.state !== 'restart-required';
   const view = { state, owner, busy, mutable, canDiscard };
@@ -82,7 +88,9 @@ function BackupControls({ state, owner, mutable }: DataView) {
             void owner.refresh();
           }}
         >
-          <RefreshIcon size={14} aria-hidden="true" />
+          <DataManagement.Activity active={state.busy}>
+            <RefreshIcon size={14} aria-hidden="true" />
+          </DataManagement.Activity>
           {t('DataRefresh')}
         </Button>
       }
@@ -145,6 +153,7 @@ function SavedBackups({ state, owner, busy, mutable, setDeletion }: DataView & D
   return (
     <Settings.Section title={t('DataSavedBackups')}>
       <Settings.Group>
+        {!state.loaded && !state.error && <DataManagement.PendingRow />}
         {state.loaded && !state.backups.length && (
           <Settings.Empty title={t('DataEmptyTitle')} icon={<ArchiveIcon aria-hidden="true" />}>
             {t('DataEmpty')}
@@ -173,7 +182,10 @@ function SavedBackups({ state, owner, busy, mutable, setDeletion }: DataView & D
                 variant="outline"
                 disabled={!mutable || !backup.schemaCompatible}
                 onClick={() => {
-                  void owner.preview(backup.id);
+                  // Only one recovery copy is kept, so it has to go before another restore.
+                  if (state.status?.recoveryCopy)
+                    setDeletion({ kind: 'recovery', status: state.status, next: backup.id });
+                  else void owner.preview(backup.id);
                 }}
               >
                 {t('DataPreview')}
@@ -182,10 +194,9 @@ function SavedBackups({ state, owner, busy, mutable, setDeletion }: DataView & D
                 size="icon-sm"
                 variant="ghost-destructive"
                 label={t('DataDelete')}
-
                 disabled={!mutable}
                 onClick={() => {
-                  setDeletion({ id: backup.id });
+                  setDeletion({ kind: 'backup', backup });
                 }}
               >
                 <DeleteIcon size={14} aria-hidden="true" />
@@ -221,54 +232,60 @@ function RestoreState({ state }: Pick<NonNullable<DataView['state']['status']>, 
   );
 }
 
-/** Preserve the recovery copy whenever a restart is pending. */
+/** A restore waiting for its restart owns its record, so there is nothing to clear until it ran. */
 function RestoreStatus({ state, canDiscard, setDeletion }: DataView & DeletionControl) {
   const { t } = useI18n();
+  const { status } = state;
+
+  if (!status && state.error) return null;
+
+  const clearable =
+    !!status && (status.recoveryCopy || !['idle', 'restart-required'].includes(status.state));
 
   return (
-    <>
-      {state.status && (
-        <Settings.Section title={t('DataStatus')}>
-          <Settings.Group>
-            <RestoreState state={state.status.state} />
-            {state.status.recoveryCopy && (
-              <Settings.Row title={t('DataRecovery')} description="">
-                {null}
-              </Settings.Row>
-            )}
-            {(state.status.recoveryCopy || state.status.state !== 'idle') && (
-              <Settings.Row title={t('DataDiscard')} description="">
-                <Button
-                  variant="outline"
-                  disabled={!canDiscard}
-                  onClick={() => {
-                    setDeletion('recovery');
-                  }}
-                >
-                  {t('DataDiscard')}
-                </Button>
-              </Settings.Row>
-            )}
-          </Settings.Group>
-        </Settings.Section>
-      )}
-    </>
+    <Settings.Section title={t('DataStatus')}>
+      <Settings.Group>
+        {status ? <RestoreState state={status.state} /> : <DataManagement.PendingRow />}
+        {clearable && (
+          <Settings.Row
+            title={t(status.recoveryCopy ? 'DataRecovery' : 'DataRestoreRecord')}
+            description={t(status.recoveryCopy ? 'DataRecoveryHelp' : 'DataRestoreRecordHelp')}
+          >
+            <Button
+              variant="outline"
+              disabled={!canDiscard}
+              onClick={() => {
+                setDeletion({ kind: 'recovery', status });
+              }}
+            >
+              {t(status.recoveryCopy ? 'DataDiscard' : 'DataDiscardRecord')}
+            </Button>
+          </Settings.Row>
+        )}
+      </Settings.Group>
+    </Settings.Section>
   );
+}
+
+/** A reviewed backup can replace the library once nothing current stands in its way. */
+function restorable({ status }: BackupState, preview: RestorePreview | undefined) {
+  return !!preview && !preview.blockedByCurrentBarriers && !status?.recoveryCopy;
 }
 
 /** Retain the reviewed preview until a matching certain restore receipt arrives. */
 function RestoreDialog({ state, owner, mutable }: DataView) {
   const { t } = useI18n();
-  const [restoreAttempt, setRestoreAttempt] = useState<RestorePreview>();
-  const preview = restoreAttempt ?? state.preview;
+  const [attempt, setAttempt] = useState<{ reviewed: RestorePreview; before: Receipt }>();
+  const preview = attempt?.reviewed ?? state.preview;
+  const accepted = !!attempt && restoreConfirmed(attempt.reviewed, attempt.before, state);
 
   return (
     <DangerDialog
-      open={!!preview}
+      open={!!preview && !accepted}
       onOpenChange={(open) => {
         if (!open) {
           owner.clearPreview();
-          setRestoreAttempt(undefined);
+          setAttempt(undefined);
         }
       }}
       title={t('DataPreview')}
@@ -278,9 +295,7 @@ function RestoreDialog({ state, owner, mutable }: DataView) {
       confirmLabel={t('DataAccept')}
       cancelLabel={t('Cancel')}
       pending={state.busy}
-      disabled={
-        !mutable || !preview || preview.blockedByCurrentBarriers || !!state.status?.recoveryCopy
-      }
+      disabled={!mutable || !restorable(state, preview)}
       confirmation={{
         identity: preview?.token ?? 'no-restore',
         value: t('DataRestoreConfirmationWord'),
@@ -292,12 +307,12 @@ function RestoreDialog({ state, owner, mutable }: DataView) {
         const reviewed = preview;
         const before = owner.snapshot().receipt;
 
-        setRestoreAttempt(reviewed);
+        setAttempt({ reviewed, before });
         await owner.accept(reviewed);
         const outcome = owner.snapshot();
 
         if (restoreConfirmed(reviewed, before, outcome)) {
-          setRestoreAttempt(undefined);
+          setAttempt(undefined);
           owner.clearPreview();
         }
       }}
@@ -316,55 +331,83 @@ function DeletionDialog({
   deletion,
   setDeletion
 }: DataView & DeletionControl & { deletion: BackupDeletion | undefined }) {
-  const { t, date, locale } = useI18n();
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState<{ target: BackupDeletion; before: Receipt }>();
+  const permitted = deletion?.kind === 'recovery' ? canDiscard : mutable;
+  const next = deletion?.kind === 'recovery' ? deletion.next : undefined;
+  const removed =
+    !next &&
+    attempt?.target === deletion &&
+    !!attempt &&
+    deletionConfirmed(attempt.target, attempt.before, state);
 
   /** Keep failed or uncertain destructive attempts visible until the receipt matches. */
   async function confirmDeletion() {
-    if (!deletion || (deletion === 'recovery' ? !canDiscard : !mutable)) return;
+    if (!deletion || !permitted) return;
 
-    const target = deletion;
     const before = owner.snapshot().receipt;
 
-    if (target === 'recovery') await owner.discard();
-    else await owner.delete(target.id);
+    setAttempt({ target: deletion, before });
 
-    if (deletionConfirmed(target, before, owner.snapshot())) setDeletion(undefined);
+    if (deletion.kind === 'recovery') await owner.discard(next);
+    else await owner.delete(deletion.backup.id);
+
+    if (!deletionConfirmed(deletion, before, owner.snapshot())) return;
+
+    // The confirmation stays until the restore it was blocking is ready to take its place.
+    if (next) await owner.preview(next);
+
+    setDeletion(undefined);
   }
+
+  const copy = deletionCopy(deletion);
 
   return (
     <DangerDialog
-      open={!!deletion}
+      open={!!deletion && !removed}
       onOpenChange={(open) => {
         if (!open) setDeletion(undefined);
       }}
-      title={t(deletion === 'recovery' ? 'DataDiscard' : 'DataDelete')}
-      description={t(deletion === 'recovery' ? 'DataDiscardWarning' : 'DataDeleteWarning')}
-      confirmLabel={t(deletion === 'recovery' ? 'DataDiscard' : 'DataDelete')}
+      title={t(copy.title)}
+      description={t(copy.description)}
+      confirmLabel={t(copy.confirm)}
       cancelLabel={t('Cancel')}
       pending={state.busy}
-      disabled={deletion === 'recovery' ? !canDiscard : !mutable}
+      disabled={!permitted}
       confirmation={{
-        identity: deletionIdentity(deletion, state.status),
+        identity: deletionIdentity(deletion),
         value: t('DeleteConfirmationWord'),
         label: t('DeleteConfirmationInstruction', { word: t('DeleteConfirmationWord') })
       }}
       onConfirm={confirmDeletion}
     >
-      {deletion &&
-        deletion !== 'recovery' &&
-        state.backups
-          .filter((backup) => backup.id === deletion.id)
-          .map((backup) => (
-            <DangerDialogContext key={backup.id}>
-              <ArchiveIcon aria-hidden="true" />
-              <span>{date(backup.createdAtMs / 1000)}</span>
-              <span>{mediaSize(locale, backup.bytes)}</span>
-            </DangerDialogContext>
-          ))}
-
-      {state.uncertain && <ErrorState title={t('DataUncertain')} />}
-      {state.error && <ErrorState title={t('DataReadError')} />}
+      <DeletionContent state={state} deletion={deletion} />
     </DangerDialog>
+  );
+}
+
+/** Identifies the backup being deleted and explains an attempt that could not be confirmed. */
+function DeletionContent({
+  state,
+  deletion
+}: {
+  state: BackupState;
+  deletion: BackupDeletion | undefined;
+}) {
+  const { t, date, locale } = useI18n();
+
+  return (
+    <>
+      {deletion?.kind === 'backup' && (
+        <DangerDialogContext>
+          <ArchiveIcon aria-hidden="true" />
+          <span>{date(deletion.backup.createdAtMs / 1000)}</span>
+          <span>{mediaSize(locale, deletion.backup.bytes)}</span>
+        </DangerDialogContext>
+      )}
+      {state.uncertain && <ErrorState title={t('DataUncertain')} />}
+      {state.error === 'read' && <ErrorState title={t('DataReadError')} />}
+    </>
   );
 }
 
@@ -379,7 +422,6 @@ function discardAllowed(state: BackupState, busy: boolean) {
   );
 }
 
-/** Keep uncertain acknowledgements gated until refresh reconciles the owner. */
 /** Loads the page again, which starts the server in it and applies the accepted restore. */
 function ReloadStudy() {
   const { t } = useI18n();
@@ -392,12 +434,25 @@ function ReloadStudy() {
   );
 }
 
+/** Tells screen readers about work in progress and a restore that waits for a reload. */
+function BackupAnnouncement({ state }: { state: BackupState }) {
+  const { t } = useI18n();
+  const reloadable = backendLibrary() === 'browser' && state.status?.state === 'restart-required';
+
+  return (
+    <StatusMessage variant="announcement">
+      {state.busy ? t('DataPending') : reloadable && t('DataRestoreStagedReload')}
+    </StatusMessage>
+  );
+}
+
+/** Keep uncertain acknowledgements gated until refresh reconciles the owner. */
 function BackupFeedback({ state, owner }: ReturnType<typeof useDataSettings>) {
   const { t } = useI18n();
 
   return (
     <>
-      {state.busy && <StatusMessage>{t('DataPending')}</StatusMessage>}
+      <BackupAnnouncement state={state} />
       {state.error && (
         <Settings.Status>
           {t(
@@ -449,11 +504,45 @@ function restoreConfirmed(
   );
 }
 
+/** Names what is removed, and that a restore continues when one was waiting for it. */
+function deletionCopy(deletion: BackupDeletion | undefined) {
+  if (deletion?.kind !== 'recovery')
+    return {
+      title: 'DataDelete',
+      description: 'DataDeleteWarning',
+      confirm: 'DataDelete'
+    } as const;
+
+  if (deletion.next)
+    return {
+      title: 'DataDiscardFirst',
+      description: 'DataDiscardFirstWarning',
+      confirm: 'DataDiscardContinue'
+    } as const;
+
+  if (deletion.status?.recoveryCopy)
+    return {
+      title: 'DataDiscard',
+      description: 'DataDiscardWarning',
+      confirm: 'DataDiscard'
+    } as const;
+
+  return {
+    title: 'DataDiscardRecord',
+    description: 'DataDiscardRecordWarning',
+    confirm: 'DataDiscardRecord'
+  } as const;
+}
+
 /** Bind typed confirmation to the recovery status or managed backup identity. */
-function deletionIdentity(deletion: BackupDeletion | undefined, status: BackupState['status']) {
-  return deletion === 'recovery'
-    ? `recovery:${status?.backupId ?? ''}:${status?.state ?? ''}:${status?.recoveryCopy}`
-    : (deletion?.id ?? 'no-backup');
+function deletionIdentity(deletion: BackupDeletion | undefined) {
+  if (!deletion) return 'no-backup';
+
+  if (deletion.kind === 'backup') return deletion.backup.id;
+
+  const { status } = deletion;
+
+  return `recovery:${status?.backupId ?? ''}:${status?.state ?? ''}:${status?.recoveryCopy}`;
 }
 
 /** Show the complete reviewed scope and every barrier before a restore can be accepted. */
@@ -468,6 +557,10 @@ function RestorePreviewContent({
 
   return (
     <DataManagement.PreviewContent>
+      {preview.blockedByCurrentBarriers && <ErrorState title={t('DataBlocked')} />}
+      {state.status?.recoveryCopy && <ErrorState title={t('DataRecoveryBlocked')} />}
+      {state.uncertain && <ErrorState title={t('DataUncertain')} />}
+      {state.error === 'read' && <ErrorState title={t('DataReadError')} />}
       <DangerDialogContext>
         <ArchiveIcon aria-hidden="true" />
         <span>{date(preview.backup.createdAtMs / 1000)}</span>
@@ -477,7 +570,7 @@ function RestorePreviewContent({
         <DataManagement.ScopeCaption>{t('DataScope')}</DataManagement.ScopeCaption>
         <thead>
           <tr>
-            <th scope="col">{t('DataScope')}</th>
+            <td aria-label={t('DataScope')} />
             <th scope="col">{t('DataCurrent')}</th>
             <th scope="col">{t('DataBackup')}</th>
           </tr>
@@ -494,10 +587,6 @@ function RestorePreviewContent({
           ))}
         </tbody>
       </DataManagement.Scope>
-      {preview.blockedByCurrentBarriers && <ErrorState title={t('DataBlocked')} />}
-      {state.status?.recoveryCopy && <ErrorState title={t('DataRecoveryBlocked')} />}
-      {state.uncertain && <ErrorState title={t('DataUncertain')} />}
-      {state.error && <ErrorState title={t('DataReadError')} />}
     </DataManagement.PreviewContent>
   );
 }

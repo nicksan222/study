@@ -853,18 +853,28 @@ export const english = Object.freeze({
     'Restoring replaces all application content. Credentials are excluded and background work is preserved. You will need to reload Study and sign in again. Backups retain deleted content and history; restoring can bring them back. Nothing is replaced until you reload Study.',
   DataBlocked:
     'Restore is blocked by current deletion or history barriers. This screen cannot bypass them.',
-  DataRecoveryBlocked:
-    'Discard the retained recovery copy deliberately before accepting another restore.',
-  DataAccept: 'Restore on next restart',
+  DataRecoveryBlocked: 'Remove the recovery copy before restoring another backup.',
+  DataAccept: 'Restore this backup',
   DataCurrent: 'Current',
   DataBackup: 'Backup',
   DataScope: 'Content scope',
   DataStatus: 'Restore status',
-  DataRecovery: 'A private recovery copy is retained until explicitly discarded.',
-  DataDiscard: 'Discard recovery and restore record',
+  DataRecovery: 'Recovery copy',
+  DataDiscard: 'Remove recovery copy',
   DataDeleteWarning: 'This backup will be permanently deleted. Downloaded copies are kept.',
+  DataRecoveryHelp:
+    'Study kept the library your last restore replaced. Remove it when you no longer need it.',
+  DataRestoreRecord: 'Unfinished restore',
+  DataRestoreRecordHelp: 'Clear it to dismiss this result. Your current library is not affected.',
+  DataDiscardRecord: 'Clear restore',
+  DataDiscardRecordWarning:
+    'This removes the unfinished restore and any data prepared for it. Your current library and saved backups stay as they are.',
+  DataDiscardFirst: 'Remove the recovery copy first',
+  DataDiscardFirstWarning:
+    'Study still keeps the library your last restore replaced, and it keeps only one. Permanently delete that copy to restore this backup. You review the restore next.',
+  DataDiscardContinue: 'Remove and continue',
   DataDiscardWarning:
-    'Permanently delete the private recovery copy, any staged data and the restore record? This removes the recovery safety copy.',
+    'This permanently deletes the library your last restore replaced. Your current library and saved backups stay as they are.',
   DataStateidle: 'No restore staged',
   'DataStaterestart-required': 'Restore staged; restart required',
   DataStateapplied: 'Restore applied; sign in again',
