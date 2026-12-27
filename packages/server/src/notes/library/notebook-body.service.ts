@@ -70,6 +70,17 @@ export class NotebookBodyService {
     return { text: input.text, versionId };
   }
 
+  /** Adds text below whatever the note already holds. */
+  async appendInTransaction(tx: Transaction, noteId: NoteId, text: string): Promise<NoteBody> {
+    const current = await this.current(tx, noteId);
+
+    return this.saveInTransaction(tx, {
+      noteId,
+      text: [current.text, text].filter((part) => part.trim()).join('\n\n'),
+      expectedVersionId: current.versionId
+    });
+  }
+
   async mergeInTransaction(tx: Transaction, noteIds: readonly NoteId[], targetNoteId: NoteId) {
     const bodies = await Array.fromAsync(
       noteIds.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),

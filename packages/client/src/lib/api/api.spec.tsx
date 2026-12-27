@@ -189,6 +189,39 @@ test.each(['initial read', 'change refresh'] as const)(
   }
 );
 
+test('a committed change marks many cached reads stale without searching the cache for each', async () => {
+  const server = fakeServer((tag) => (tag === 'projects.list' ? { items: [] } : []));
+  const view = mountHook(server, useTwoReads);
+
+  await waitFor(() => expect(view.result.current.status).toBe('connected'));
+  await waitFor(() => expect(view.result.current.projects.isSuccess).toBe(true));
+
+  const cached = Array.from({ length: 300 }, (_, index) =>
+    orpc.projects.list.queryKey({ input: { limit: index + 1 } as never })
+  );
+
+  for (const key of cached) server.queryClient.setQueryData(key, { items: [] } as never);
+
+  let hashes = 0;
+  const defaults = server.queryClient.getDefaultOptions();
+  const hash = defaults.queries!.queryKeyHashFn!;
+
+  for (const query of server.queryClient.getQueryCache().getAll())
+    query.options.queryKeyHashFn = (key) => {
+      hashes += 1;
+
+      return hash(key);
+    };
+
+  const calls = server.calls('projects.list');
+
+  server.stream.emit(['notes']);
+
+  await waitFor(() => expect(server.calls('projects.list')).toBe(calls + 1));
+  expect(cached.every((key) => server.queryClient.getQueryState(key)?.isInvalidated)).toBe(true);
+  expect(hashes).toBeLessThan(10 * cached.length);
+});
+
 test('unmounting the change stream discards a trailing refresh while another reader stays mounted', async () => {
   const held = createControlledOperation<void, void>(() => {}, { hold: true });
   const server = fakeServer(async (tag) => {

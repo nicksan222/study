@@ -88,7 +88,7 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  /** Writes a compact, self-contained copy of the committed library; fails past `maximumBytes`. */
+  /** Writes a self-contained copy of the committed library; fails past `maximumBytes`. */
   copy(path: string, maximumBytes: number): Promise<void> {
     return this.exclusive((library) => library.copy(path, maximumBytes));
   }

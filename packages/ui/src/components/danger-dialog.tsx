@@ -1,5 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog';
-import { useId, useRef, useState } from 'react';
+import { createContext, memo, use, useId, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { cn } from '../utils.ts';
@@ -28,6 +28,19 @@ type DangerDialogProps = {
 };
 
 const reviewOnly = { identity: '', value: '', label: '' };
+
+const DialogOpen = createContext(false);
+
+/**
+ * Skips updates once the dialog closes, so what was reviewed stays on screen until the closing
+ * animation ends even though callers clear their selection immediately.
+ */
+const ReviewedContent = memo(
+  function ReviewedContent({ children }: { open: boolean; children: ReactNode }) {
+    return children;
+  },
+  (_, next) => !next.open
+);
 
 /** Null confirmation shows review content without a form or destructive action. */
 export function DangerDialog({
@@ -65,37 +78,41 @@ export function DangerDialog({
             }}
             aria-busy={pending || undefined}
           >
-            <div className="ui-danger-header">
-              <AlertDialog.Title className="ui-danger-title">{title}</AlertDialog.Title>
-              <AlertDialog.Description className="ui-danger-description">
-                {description}
-              </AlertDialog.Description>
-            </div>
-            <div className="ui-danger-body">
-              {children}
-              {confirmation && (
-                <DangerConfirmationField
-                  confirmation={confirmation}
-                  typed={typed}
-                  disabled={pending || disabled}
-                />
-              )}
-            </div>
-            <div className="ui-danger-footer">
-              <AlertDialog.Close
-                disabled={pending}
-                render={<Button ref={cancel} variant="outline" />}
-              >
-                {cancelLabel}
-              </AlertDialog.Close>
-              {confirmation && (
-                <DangerConfirmButton
-                  enabled={!pending && !disabled && typed.verified}
-                  label={confirmLabel}
-                  onConfirm={onConfirm}
-                />
-              )}
-            </div>
+            <DialogOpen value={open}>
+              <ReviewedContent open={open}>
+                <div className="ui-danger-header">
+                  <AlertDialog.Title className="ui-danger-title">{title}</AlertDialog.Title>
+                  <AlertDialog.Description className="ui-danger-description">
+                    {description}
+                  </AlertDialog.Description>
+                </div>
+                <div className="ui-danger-body">
+                  {children}
+                  {confirmation && (
+                    <DangerConfirmationField
+                      confirmation={confirmation}
+                      typed={typed}
+                      disabled={pending || disabled}
+                    />
+                  )}
+                </div>
+                <div className="ui-danger-footer">
+                  <AlertDialog.Close
+                    disabled={pending}
+                    render={<Button ref={cancel} variant="outline" />}
+                  >
+                    {cancelLabel}
+                  </AlertDialog.Close>
+                  {confirmation && (
+                    <DangerConfirmButton
+                      enabled={!pending && !disabled && typed.verified}
+                      label={confirmLabel}
+                      onConfirm={onConfirm}
+                    />
+                  )}
+                </div>
+              </ReviewedContent>
+            </DialogOpen>
           </AlertDialog.Popup>
         </AlertDialog.Viewport>
       </AlertDialog.Portal>
@@ -149,12 +166,14 @@ function DangerConfirmButton({
   label: string;
   onConfirm: DangerDialogProps['onConfirm'];
 }) {
+  const open = use(DialogOpen);
+
   return (
     <Button
       variant="destructive"
       disabled={!enabled}
       onClick={() => {
-        if (enabled) void onConfirm();
+        if (open && enabled) void onConfirm();
       }}
     >
       {label}

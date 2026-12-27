@@ -179,3 +179,52 @@ test('review-only dialogs hide typed intent and cannot invoke deletion', async (
   expect(screen.getByRole('textbox')).toHaveValue('');
   expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
 });
+
+test('keeps the reviewed content while closing without letting a closed dialog confirm', async () => {
+  const finish = holdAnimations();
+  const confirm = vi.fn();
+  const view = render(
+    <DangerDialog open {...labels} onOpenChange={() => {}} onConfirm={confirm}>
+      <p>Reviewed backup</p>
+    </DangerDialog>
+  );
+
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'delete' } });
+  view.rerender(
+    <DangerDialog
+      {...labels}
+      open={false}
+      title="Another action"
+      confirmation={null}
+      onOpenChange={() => {}}
+      onConfirm={confirm}
+    />
+  );
+
+  expect(screen.getByText('Reviewed backup')).toBeInTheDocument();
+  expect(screen.getByText(labels.title)).toBeInTheDocument();
+  expect(screen.queryByText('Another action')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Delete'));
+  expect(confirm).not.toHaveBeenCalled();
+
+  finish();
+  await waitFor(() => expect(screen.queryByText('Reviewed backup')).not.toBeInTheDocument());
+});
+
+/** The test DOM has no animations, so a pending one stands in for the closing transition. */
+function holdAnimations() {
+  const closing = Promise.withResolvers<void>();
+  const original = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations');
+
+  Object.defineProperty(Element.prototype, 'getAnimations', {
+    configurable: true,
+    value: () => [{ pending: false, playState: 'running', finished: closing.promise }]
+  });
+
+  return () => {
+    if (original) Object.defineProperty(Element.prototype, 'getAnimations', original);
+    else Reflect.deleteProperty(Element.prototype, 'getAnimations');
+
+    closing.resolve();
+  };
+}

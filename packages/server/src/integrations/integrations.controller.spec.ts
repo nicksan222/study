@@ -13,7 +13,8 @@ test('previews a provider import over RPC, retains warnings and returns typed li
 
   expect(await integrations.providers({})).toContainEqual({
     id: 'obsidian',
-    capabilities: ['import']
+    capabilities: ['import'],
+    source: { kind: 'folder' }
   });
   await expect(
     integrations.previewImport({ providerId: 'missing', sourceKey: 'Study', files })

@@ -1,4 +1,4 @@
-import { CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
+import { BackIcon, CloseIcon, DisclosureIcon, ErrorIcon } from '@study/icons';
 import { createContext, use, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, KeyboardEvent } from 'react';
 
@@ -516,6 +516,72 @@ function Skeleton({ label, rows = 4 }: { label: string; rows?: number }) {
   );
 }
 
+/**
+ * One place inside a settings page, reached from an item and left with its back button.
+ * Focus follows: opening moves it to the title, and closing returns it to what opened the page.
+ * Keep the page it covers mounted but hidden, so its scroll position and items survive.
+ */
+function Subpage({
+  page,
+  title,
+  description,
+  icon,
+  back,
+  onBack,
+  children
+}: {
+  /** Identifies the page shown. A new one is announced and starts from its top. */
+  page: string;
+  title: string;
+  description?: ReactNode;
+  icon?: ReactNode;
+  /** Names the place the back button returns to. */
+  back: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<Element>(null);
+
+  useEffect(() => {
+    opener.current ??= document.activeElement;
+
+    return () => {
+      if (opener.current instanceof HTMLElement) opener.current.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    root.current?.scrollIntoView({ block: 'start' });
+  }, [page]);
+
+  return (
+    <div ref={root} className="settings-subpage">
+      <Button variant="ghost" size="sm" onClick={onBack}>
+        <BackIcon aria-hidden="true" />
+        {back}
+      </Button>
+      <header className="settings-subpage-header">
+        {icon}
+        <div>
+          <h3 ref={heading} tabIndex={-1}>
+            {title}
+          </h3>
+          {description && <p>{description}</p>}
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+/** How far a counted job has come. */
+function Progress({ label, value, max }: { label: string; value: number; max: number }) {
+  return <progress className="settings-progress" aria-label={label} value={value} max={max} />;
+}
+
 export const Settings = {
   Actions: semanticPart('div', 'settings-actions settings-form-actions'),
   /** Places a row's several controls on one line, wrapping on narrow widths. */
@@ -538,6 +604,10 @@ export const Settings = {
   Search,
   Section,
   Status,
+  Subpage,
+  /** Numbered instructions, one per list item. */
+  Steps: semanticPart('ol', 'settings-steps'),
+  Progress,
   Skeleton,
   Empty,
   Grid,

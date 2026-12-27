@@ -2,10 +2,13 @@ import type { StaticMessageKey } from '@study/localization';
 import {
   materialVersionIdSchema,
   contentSnapshotIdSchema,
+  noteIdSchema,
   pageVersionIdSchema,
   quizAttemptIdSchema,
   projectIdSchema
 } from '@study/server/api';
+import type { NoteId } from '@study/server/api';
+import { notFound } from '@tanstack/react-router';
 
 import type { SidebarRouteConfig } from './sidebar-config';
 
@@ -53,6 +56,16 @@ export function routeId<Id>(schema: { parse: (id: bigint) => Id }, value: string
 
   return schema.parse(BigInt(value));
 }
+
+/** How a path names a note; one that names none is not a page. */
+export const noteParams = {
+  parse: ({ noteId }: { noteId: string }) => {
+    if (!decimalId(noteId)) throw notFound();
+
+    return { noteId: routeId(noteIdSchema, noteId) };
+  },
+  stringify: ({ noteId }: { noteId: NoteId }) => ({ noteId: String(noteId) })
+};
 
 function versionReference(value: unknown, valid: (id: bigint) => boolean) {
   if (value === undefined) return undefined;

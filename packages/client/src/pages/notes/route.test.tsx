@@ -46,6 +46,16 @@ test('keeps the starter at the notes index', async ({ page, expect }) => {
   expect(await screen.findByTestId('note-route')).toHaveTextContent('starter');
 });
 
+test('opens a note from the address that note text stores', async ({ page, expect }) => {
+  const { router } = await page.open('/note/9007199254740993');
+
+  await waitFor(() =>
+    expect(router.history.location.pathname).toBe(
+      '/projects/9007199254740995/notes/9007199254740993'
+    )
+  );
+});
+
 test.for(['0', '-1', '1.5', 'text', '9223372036854775808'])(
   'rejects an invalid note path identity %s',
   async (identity, { page, expect }) => {

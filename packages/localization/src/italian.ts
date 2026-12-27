@@ -167,41 +167,91 @@ export const italian = Object.freeze({
 
   IntegrationsTitle: 'Integrazioni',
   IntegrationIntro:
-    'Importa un vault Obsidian in Study. Ogni nota diventa una pagina modificabile in una nota. Le importazioni sono unidirezionali e non modificano il vault.',
-  IntegrationProvider: 'Provider',
+    'Porta in Study le note di un’altra app. Ognuna diventa una pagina modificabile e gli originali non vengono mai modificati.',
+  IntegrationSources: 'Importa da',
   IntegrationObsidian: 'Obsidian',
-  IntegrationVaultName: 'Nome del vault',
+  IntegrationNotion: 'Notion',
+  IntegrationEvernote: 'Evernote',
+  IntegrationGoogleKeep: 'Google Keep',
+  IntegrationLogseq: 'Logseq',
+  IntegrationMarkdown: 'File Markdown',
+  IntegrationObsidianAbout: 'La cartella di un vault, con collegamenti e allegati',
+  IntegrationNotionAbout: 'Un’area di lavoro o una pagina esportata',
+  IntegrationEvernoteAbout: 'Un taccuino esportato',
+  IntegrationGoogleKeepAbout: 'Note ed elenchi da Google Takeout',
+  IntegrationLogseqAbout: 'La cartella di un grafo, con pagine e diari',
+  IntegrationMarkdownAbout: 'Una cartella da Bear, Joplin, Typora e altre app',
+  IntegrationSteps: 'Prepara le note',
+  IntegrationObsidianFind: 'Trova sul computer la cartella che contiene il vault.',
+  IntegrationObsidianChoose:
+    'Scegli qui sotto l’intera cartella. Le impostazioni di Obsidian vengono escluse.',
+  IntegrationNotionExport:
+    'Nelle impostazioni di Notion, esporta tutti i contenuti dell’area di lavoro. Per una sola pagina, esportala dal suo menu •••.',
+  IntegrationNotionFormat: 'Scegli Markdown e CSV come formato e includi le sottopagine.',
+  IntegrationNotionChoose: 'Scegli qui sotto il file .zip scaricato. Non serve estrarlo.',
+  IntegrationEvernoteExport:
+    'Nell’app desktop di Evernote, apri il menu di un taccuino ed esporta il taccuino.',
+  IntegrationEvernoteFormat: 'Scegli il formato ENEX.',
+  IntegrationEvernoteChoose: 'Scegli qui sotto il file .enex. Importa un taccuino alla volta.',
+  IntegrationGoogleKeepExport: 'Su takeout.google.com, deseleziona tutto e seleziona solo Keep.',
+  IntegrationGoogleKeepFormat:
+    'Crea un’esportazione .zip e scaricala quando Google avvisa che è pronta.',
+  IntegrationGoogleKeepChoose: 'Scegli qui sotto il file .zip scaricato. Non serve estrarlo.',
+  IntegrationLogseqFind:
+    'Trova sul computer la cartella del grafo. Contiene le cartelle pages e journals.',
+  IntegrationLogseqChoose:
+    'Scegli qui sotto l’intera cartella. Vengono importate le pagine scritte in Markdown.',
+  IntegrationMarkdownExport:
+    'Esporta le note in Markdown dall’app che usi, tutte in un’unica cartella.',
+  IntegrationMarkdownChoose:
+    'Scegli qui sotto quella cartella. Le cartelle al suo interno sono incluse.',
+  IntegrationChoose: 'Scegli le note',
+  IntegrationName: 'Nome dell’importazione',
   IntegrationIdentityHelp:
-    'Per impostazione predefinita usa il nome della cartella. Mantieni lo stesso nome per importare di nuovo nella stessa posizione.',
-  IntegrationVaultFolder: 'Cartella del vault',
-  IntegrationLimit:
-    'Fino a 2.000 note e 32 MB per importazione. Cartelle nascoste e configurazione di Obsidian sono escluse.',
-  IntegrationChooseVault: 'Scegli la cartella del vault',
-  IntegrationScanning: 'Lettura del vault…',
+    'Mantieni lo stesso nome quando importi di nuovo, così le note già in Study non vengono aggiunte due volte.',
+  IntegrationNameFolder: 'Nome della cartella',
+  IntegrationNameFile: 'Nome del file',
+  IntegrationChooseFolder: 'Scegli una cartella o trascinala qui',
+  IntegrationChooseFile: 'Scegli un file {extension} o trascinalo qui',
+  IntegrationLimit: 'Fino a 2.000 note e 32 MB alla volta',
+  IntegrationScanning: 'Lettura delle note…',
+  IntegrationReadError:
+    'Impossibile leggere queste note. Controlla di aver scelto l’esportazione giusta e che rientri in 2.000 note e 32 MB.',
+  IntegrationHistoryEmpty: 'Le importazioni appariranno qui.',
+  IntegrationNothing: 'Nessuna nota trovata',
+  IntegrationNothingHelp:
+    'Niente qui può diventare una nota. Controlla di aver scelto l’esportazione giusta e riprova.',
+  IntegrationReadyHelp: 'Niente viene aggiunto a Study finché non avvii l’importazione.',
+  IntegrationRunningHelp: 'Puoi lasciare questa pagina. L’importazione continua in background.',
+  IntegrationProgress: '{completed} di {total} importate',
+  IntegrationStart: 'Importa {notes}',
+  IntegrationNotes: 'Note',
+  IntegrationSelected: '{selected} di {total} selezionate',
+  IntegrationSelectAll: 'Seleziona tutte',
+  IntegrationSelectNone: 'Deseleziona tutte',
+  IntegrationWarnings: 'Da controllare',
+  IntegrationWarningsHelp: 'Queste parti arrivano in modo diverso, o non arrivano affatto.',
   IntegrationHistory: 'Importazioni recenti',
-  IntegrationHistoryEmpty: 'I vault importati appariranno qui.',
-  IntegrationError:
-    'Impossibile completare l’operazione. Ricarica la cronologia prima di inviare di nuovo.',
+  IntegrationError: 'Qualcosa è andato storto con le importazioni. Riprova.',
   IntegrationPreview: 'Pronto da importare',
   IntegrationRunning: 'Importazione…',
-  IntegrationCompleted: 'Completata',
+  IntegrationCompleted: 'Completato',
   IntegrationCancelled: 'Annullata',
   IntegrationFailed: 'Non riuscita',
-  IntegrationPending: 'In attesa',
+  IntegrationPending: 'Non importata',
   IntegrationImported: 'Importata',
   IntegrationUnchanged: 'Già importata',
   IntegrationConflict: 'Da controllare',
   IntegrationExcluded: 'Esclusa',
-  IntegrationProgress: 'Note importate: {completed} / {total}',
-  IntegrationDestination: 'Progetto di destinazione',
-  IntegrationNoProject: 'Nessun progetto',
+  IntegrationDestination: 'Materia',
+  IntegrationNoProject: 'Nessuna materia',
+  IntegrationFailedHelp:
+    'L’importazione si è fermata prima della fine. Le note completate restano. Riprova per aggiungere le altre.',
   IntegrationCancelHelp:
     'Le note completate vengono mantenute. Riprendi questa importazione per continuare con le note rimanenti.',
   IntegrationConflictHelp:
     'Le note modificate, i collegamenti cambiati e le note eliminate richiedono un controllo. Il contenuto esistente in Study è stato mantenuto.',
   IntegrationOpenNote: 'Apri nota',
-  IntegrationWarnings: 'Avvisi di importazione ({count})',
-  IntegrationStart: 'Importa {count} note',
   IntegrationEmptyNote: 'Nota vuota ignorata',
   IntegrationOversizedNote: 'La nota supera il limite di testo',
   IntegrationMissingLink: 'Nota collegata non trovata',
@@ -831,11 +881,14 @@ export const italian = Object.freeze({
   DataBackupCreated: 'Backup creato.',
   DataBackupImported: 'Backup importato.',
   DataBackupIncompatible:
-    'Questa versione di Study non può ripristinare il formato del database usato dal backup. Puoi comunque eliminarlo.',
+    'Questa versione di Study non può ripristinare il formato del database di questo backup. Se è stato creato da una versione più recente, aggiorna Study per ripristinarlo. Puoi comunque eliminarlo.',
   DataBackupDeleted: 'Backup eliminato.',
   DataRestoreStaged: 'Ripristino pronto. Riavvia Study per applicarlo.',
+  DataRestoreStagedReload: 'Ripristino pronto. Ricarica Study per applicarlo.',
   DataRecoveryDiscarded: 'Copia di recupero rimossa.',
   DataRestoreRestartHelp: 'Chiudi e riapri Study per applicare il backup, poi accedi di nuovo.',
+  DataRestoreReloadHelp: 'Ricarica Study per applicare il backup, poi accedi di nuovo.',
+  DataReload: 'Ricarica Study',
   DataRestoreAppliedHelp: 'Il backup è ora in uso. Accedi di nuovo per continuare.',
   DataRestoreFailedHelp:
     'Il ripristino non è stato completato. Verifica lo stato prima di riprovare.',
@@ -851,6 +904,8 @@ export const italian = Object.freeze({
   DataSettingsTitle: 'Dati e backup',
   DataSettingsDescription:
     'Conserva un backup locale del materiale di studio. Scarica una copia e tienila in un posto sicuro.',
+  DataSiteDataWarning:
+    'Questo browser conserva la libreria e i backup salvati. Se cancelli i dati del sito elimini entrambi, quindi scarica una copia di ogni backup che ti serve.',
   DataCreate: 'Crea backup',
   DataImport: 'Importa file di backup',
   DataDownload: 'Scarica',
@@ -868,21 +923,34 @@ export const italian = Object.freeze({
   DataAcknowledge: 'Ho verificato il risultato',
   DataRestoreWarning:
     'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Sono necessari riavvio e accesso. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Questa schermata non riavvia l’app.',
+  DataRestoreReloadWarning:
+    'Il ripristino sostituisce tutti i contenuti dell’app. Le credenziali sono escluse e il lavoro in background viene conservato. Dovrai ricaricare Study e accedere di nuovo. I backup conservano contenuti eliminati e cronologia: il ripristino può recuperarli. Nulla viene sostituito finché non ricarichi Study.',
   DataBlocked:
     'Il ripristino è bloccato dalle attuali barriere di eliminazione o cronologia. Questa schermata non può aggirarle.',
-  DataRecoveryBlocked:
-    'Elimina deliberatamente la copia di recupero conservata prima di accettare un altro ripristino.',
-  DataAccept: 'Ripristina al prossimo riavvio',
+  DataRecoveryBlocked: 'Elimina la copia di recupero prima di ripristinare un altro backup.',
+  DataAccept: 'Ripristina questo backup',
   DataCurrent: 'Attuale',
   DataBackup: 'Backup',
   DataScope: 'Ambito dei contenuti',
   DataStatus: 'Stato ripristino',
-  DataRecovery: 'Una copia privata di recupero è conservata fino all’eliminazione esplicita.',
-  DataDiscard: 'Elimina recupero e registro ripristino',
+  DataRecovery: 'Copia di recupero',
+  DataDiscard: 'Elimina copia di recupero',
   DataDeleteWarning:
     'Questo backup sarà eliminato definitivamente. Le copie scaricate restano disponibili.',
+  DataRecoveryHelp:
+    'Study ha conservato la libreria sostituita dall’ultimo ripristino. Eliminala quando non ti serve più.',
+  DataRestoreRecord: 'Ripristino non completato',
+  DataRestoreRecordHelp:
+    'Cancellalo per chiudere questo risultato. La libreria attuale resta invariata.',
+  DataDiscardRecord: 'Cancella ripristino',
+  DataDiscardRecordWarning:
+    'Il ripristino non completato e i dati preparati verranno rimossi. La libreria attuale e i backup salvati restano invariati.',
+  DataDiscardFirst: 'Elimina prima la copia di recupero',
+  DataDiscardFirstWarning:
+    'Study conserva ancora la libreria sostituita dall’ultimo ripristino e può conservarne una sola. Elimina definitivamente quella copia per ripristinare questo backup. Poi potrai esaminare il ripristino.',
+  DataDiscardContinue: 'Elimina e continua',
   DataDiscardWarning:
-    'Eliminare definitivamente la copia privata di recupero, eventuali dati preparati e il registro? Questa azione rimuove la copia di sicurezza per il recupero.',
+    'La libreria sostituita dall’ultimo ripristino verrà eliminata definitivamente. La libreria attuale e i backup salvati restano invariati.',
   DataStateidle: 'Nessun ripristino preparato',
   'DataStaterestart-required': 'Ripristino preparato; riavvio necessario',
   DataStateapplied: 'Ripristino applicato; accedi nuovamente',

@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import type { DynamicModule } from '@nestjs/common';
+import type { DynamicModule, Type } from '@nestjs/common';
 
 import { Clock } from '#core/clock';
 import { studyConfig } from '#core/config';
@@ -10,10 +10,11 @@ import { BunDatabaseModule } from '#core/database/bun';
 @Global()
 @Module({ imports: [DatabaseModule], providers: [Clock], exports: [Clock, DatabaseModule] })
 export class DatabaseTestingModule {
-  static forRoot(databasePath = ':memory:'): DynamicModule {
+  /** `host` implements the storage ports; the desktop's by default. */
+  static forRoot(databasePath = ':memory:', host: Type = BunDatabaseModule): DynamicModule {
     return {
       module: DatabaseTestingModule,
-      imports: [studyConfig({ databasePath }), BunDatabaseModule]
+      imports: [studyConfig({ databasePath }), host]
     };
   }
 }

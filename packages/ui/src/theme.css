@@ -11,7 +11,7 @@
   --menu-shadow: rgb(0 0 0 / 20%);
 }
 
-/* The two colours of each AI company that its logo's gradient blends, the same in every theme. */
+/* The two colours of each AI company or app that its logo's gradient blends, the same in every theme. */
 :root {
   --brand-ai2-1: #f0529c;
   --brand-ai2-2: #7c9cff;
@@ -35,6 +35,8 @@
   --brand-cohere-2: #d18ee2;
   --brand-deepseek-1: #4d6bfe;
   --brand-deepseek-2: #6fd3ff;
+  --brand-evernote-1: #00a82d;
+  --brand-evernote-2: #a5e65a;
   --brand-fireworks-1: #7a3cf0;
   --brand-fireworks-2: #ff7ab8;
   --brand-gemini-1: #3186ff;
@@ -43,6 +45,8 @@
   --brand-gemma-2: #d9ccff;
   --brand-google-1: #4285f4;
   --brand-google-2: #fbbc05;
+  --brand-google-keep-1: #ffbb00;
+  --brand-google-keep-2: #ff9d5c;
   --brand-grok-1: #8792a6;
   --brand-grok-2: #c3b6a6;
   --brand-groq-1: #f55036;
@@ -57,6 +61,10 @@
   --brand-kimi-2: #a88bff;
   --brand-liquid-1: #8d99a6;
   --brand-liquid-2: #9fc7d9;
+  --brand-logseq-1: #3fa7a7;
+  --brand-logseq-2: #7fb5ff;
+  --brand-markdown-1: #6d7b94;
+  --brand-markdown-2: #a9b6cc;
   --brand-meta-1: #0082fb;
   --brand-meta-2: #a06bff;
   --brand-microsoft-1: #00a4ef;
@@ -65,10 +73,14 @@
   --brand-minimax-2: #fe803c;
   --brand-mistral-1: #ffaf00;
   --brand-mistral-2: #fa500f;
+  --brand-notion-1: #a8a29a;
+  --brand-notion-2: #d8d0c4;
   --brand-nous-research-1: #8b93b8;
   --brand-nous-research-2: #d9b48a;
   --brand-nvidia-1: #76b900;
   --brand-nvidia-2: #c8e05a;
+  --brand-obsidian-1: #7c3aed;
+  --brand-obsidian-2: #4f8dff;
   --brand-openai-1: #5aa9ff;
   --brand-openai-2: #ff9fb8;
   --brand-openrouter-1: #6566f1;

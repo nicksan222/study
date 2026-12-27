@@ -1,0 +1,10 @@
+{
+  "name": "study-integration-joplin",
+  "private": true,
+  "dependencies": {
+    "joplin": "3.7.1"
+  },
+  "trustedDependencies": [
+    "sqlite3"
+  ]
+}

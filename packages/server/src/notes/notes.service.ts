@@ -781,6 +781,10 @@ export class NotesService {
     });
   }
 
+  appendBodyInTransaction(tx: Transaction, noteId: NoteId, text: string): Promise<NoteBody> {
+    return this.bodies.appendInTransaction(tx, noteId, text);
+  }
+
   postMessageInTransaction(tx: Transaction, input: PostMessageInput): Promise<ChatMessage> {
     return this.messages.postMessageInTransaction(tx, input);
   }

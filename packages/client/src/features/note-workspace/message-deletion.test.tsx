@@ -85,6 +85,7 @@ test('confirms only the displayed revision and keeps item deletion separate', as
 
   expect(within(entire).getByText(en.NoteDeleteItemHelp)).toBeVisible();
   await user.click(within(entire).getByRole('button', { name: en.Cancel }));
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   expect(removeItem).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: en.NoteDeleteItem }));
   const confirmed = await screen.findByRole('alertdialog');

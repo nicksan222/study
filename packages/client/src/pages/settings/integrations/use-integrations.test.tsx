@@ -54,6 +54,7 @@ function previewState(): IntegrationImport {
     attempt: 0,
     projectId: null,
     errorKind: null,
+    createdAtMs: 1,
     warnings: [],
     items: [
       { key: 'A.md', title: 'A', status: 'pending', noteId: null, errorKind: null },
@@ -68,7 +69,9 @@ test('retains the reviewed import identity and exclusions when a start response 
   const state = previewState();
 
   api.imports.mockResolvedValue([state]);
-  api.providers.mockResolvedValue([{ id: 'obsidian', capabilities: ['import'] }]);
+  api.providers.mockResolvedValue([
+    { id: 'obsidian', capabilities: ['import'], source: { kind: 'folder' } }
+  ]);
   api.projects.mockResolvedValue({ items: [], next: null });
   api.start.mockRejectedValue(new Error('Response lost'));
   const client = fixture({ rpcTestTransport });
@@ -78,14 +81,12 @@ test('retains the reviewed import identity and exclusions when a start response 
 
   try {
     await waitFor(() => expect(result.current.imports.isSuccess).toBe(true));
-    act(() => {
-      result.current.setSelected(state.id);
-      result.current.setExcluded(['B.md']);
-    });
+    act(() => result.current.openRun(state));
+    act(() => result.current.setExcluded(new Set(['B.md'])));
     act(() => result.current.act(state, 'start'));
     await waitFor(() => expect(result.current.action.isError).toBe(true));
-    expect(result.current.current?.id).toBe(state.id);
-    expect(result.current.excluded).toEqual(['B.md']);
+    expect(result.current.run?.id).toBe(state.id);
+    expect(result.current.excluded).toEqual(new Set(['B.md']));
     expect(api.start).toHaveBeenCalledWith({
       id: state.id,
       excludedKeys: ['B.md'],
@@ -106,12 +107,14 @@ test.for([
     const state = { ...previewState(), status: 'cancelled' as const, attempt };
 
     api.imports.mockResolvedValue([state]);
-    api.providers.mockResolvedValue([{ id: 'obsidian', capabilities: ['import'] }]);
+    api.providers.mockResolvedValue([
+      { id: 'obsidian', capabilities: ['import'], source: { kind: 'folder' } }
+    ]);
     api.projects.mockResolvedValue({ items: [], next: null });
     const client = fixture({ rpcTestTransport });
     const view = render(
       <client.wrapper>
-        <IntegrationsSettings />
+        <IntegrationsSettings onOpenNote={vi.fn()} />
       </client.wrapper>
     );
 

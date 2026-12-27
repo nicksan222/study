@@ -142,10 +142,15 @@ function translate(
   });
 }
 
+const numbers = {
+  english: new Intl.NumberFormat('en-US'),
+  italian: new Intl.NumberFormat('it-IT')
+} as const satisfies Record<Locale, Intl.NumberFormat>;
+
 export function countText(locale: Locale, key: CountKey, count: number): string {
   const category = pluralRules[locale].select(count) === 'one' ? 'one' : 'other';
 
-  return plurals[key][locale][category].replace('{count}', String(count));
+  return plurals[key][locale][category].replace('{count}', numbers[locale].format(count));
 }
 
 /** A synchronous, immutable translator. Methods can safely be destructured. */
@@ -160,7 +165,6 @@ export interface Localization {
 
 export function createLocalization(locale: Locale): Localization {
   const language = locale === 'italian' ? 'it-IT' : 'en-US';
-  const numbers = new Intl.NumberFormat(language);
   const dateOptions = { dateStyle: 'medium', timeStyle: 'short' } as const;
   const dates = new Intl.DateTimeFormat(language, dateOptions);
 
@@ -170,7 +174,7 @@ export function createLocalization(locale: Locale): Localization {
       translate(locale, key, parameters),
     count: (key: CountKey, value: number) => countText(locale, key, value),
     number: (value: number | bigint, options?: Intl.NumberFormatOptions) =>
-      (options ? new Intl.NumberFormat(language, options) : numbers).format(value),
+      (options ? new Intl.NumberFormat(language, options) : numbers[locale]).format(value),
     date: (unixSeconds: number | bigint, options?: Intl.DateTimeFormatOptions) =>
       (options ? new Intl.DateTimeFormat(language, options) : dates).format(
         Number(unixSeconds) * 1000
