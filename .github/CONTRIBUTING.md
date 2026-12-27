@@ -428,6 +428,8 @@ run in Chromium. To run the native journey against a test build on a desktop ses
 use `bun run --cwd packages/client e2e:desktop /absolute/path/to/study`.
 The macOS 27 lane also tests startup from a release-mode disk image with the same
 WebView health check used before publishing.
+Both macOS lanes report without failing the workflow, because GitHub cancels them when it has no
+free macOS machine. The release still requires its own macOS build and WebView check.
 
 The journeys are defined once in `packages/client/test/e2e` and run against every app.
 Each app's `e2e` script runs them against its own build and `vite.config.ts`, and

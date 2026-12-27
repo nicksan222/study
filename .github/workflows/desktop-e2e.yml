@@ -24,6 +24,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, xcode-27, windows-2022]
     runs-on: ${{ matrix.runner }}
+    # GitHub cancels a macOS job when it finds no free machine, so these lanes report without failing
+    # the run. The release in ci.yml still requires its macOS build and WebView check.
+    continue-on-error: ${{ matrix.runner == 'macos-15' || matrix.runner == 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
