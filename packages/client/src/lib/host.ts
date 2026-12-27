@@ -2,7 +2,6 @@ import { StudyError } from '@study/server/api';
 import type { StartSignInInput } from '@study/server/api';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { backendSignInReturn } from './api/backend.ts';
 import { listenForSignInCallback, signInCallbackPath } from './sign-in-callback.ts';
@@ -20,7 +19,7 @@ export function prepareSignInBrowser(receive?: (query: string) => Promise<boolea
   if (isTauri())
     return {
       open: async (url) => {
-        await openUrl(url);
+        await invoke('open_sign_in_page', { url });
 
         return true;
       },

@@ -14,3 +14,7 @@ commands.allow = [
 [[permission]]
 identifier = "allow-diagnostic-log"
 commands.allow = ["diagnostic_log"]
+
+[[permission]]
+identifier = "allow-sign-in"
+commands.allow = ["open_sign_in_page"]

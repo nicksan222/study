@@ -6,8 +6,7 @@ import { test } from '#client/test/scenarios.tsx';
 function createNative() {
   return {
     enabled: false,
-    invoke: vi.fn(),
-    openUrl: vi.fn()
+    invoke: vi.fn()
   };
 }
 
@@ -23,14 +22,12 @@ test.beforeEach(async ({ moduleMocks }) => {
       invoke: native.invoke
     }))
   );
-  moduleMocks.use(vi.doMock('@tauri-apps/plugin-opener', () => ({ openUrl: native.openUrl })));
   host = await import('./host');
 });
 
 test.beforeEach(() => {
   native.enabled = false;
   native.invoke.mockReset();
-  native.openUrl.mockReset().mockResolvedValue(undefined);
 });
 
 test('only the desktop host exposes native capabilities', ({ expect }) => {
@@ -125,8 +122,10 @@ test('desktop sign-in opens the system browser and propagates launch failures', 
 
   expect(open).not.toHaveBeenCalled();
   expect(await browser.open('https://auth.example')).toBe(true);
-  expect(native.openUrl).toHaveBeenCalledExactlyOnceWith('https://auth.example');
-  native.openUrl.mockRejectedValueOnce(new Error('No browser'));
+  expect(native.invoke).toHaveBeenCalledExactlyOnceWith('open_sign_in_page', {
+    url: 'https://auth.example'
+  });
+  native.invoke.mockRejectedValueOnce(new Error('No browser'));
   await expect(browser.open('https://auth.example')).rejects.toThrow('No browser');
   browser.close();
 });
