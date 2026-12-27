@@ -9,7 +9,7 @@ import type { IntegrationImport } from './entities/integration-import.entity.ts'
 import type { IntegrationPlan } from './entities/integration-plan.entity.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
 
-function preview(sourceKey: string): IntegrationImport {
+function preview(sourceKey: string, createdAtMs = 1): IntegrationImport {
   return {
     id: integrationImportIdSchema.parse(crypto.randomUUID()),
     providerId: 'obsidian',
@@ -19,6 +19,7 @@ function preview(sourceKey: string): IntegrationImport {
     attempt: 0,
     warnings: [],
     errorKind: null,
+    createdAtMs,
     items: [{ key: 'Cells.md', title: sourceKey, status: 'pending', noteId: null, errorKind: null }]
   };
 }
@@ -55,20 +56,20 @@ test('retains a staged note’s exact files and isolates repeated previews with 
     const database = module.get(DatabaseService);
     const imports = module.get(IntegrationsRepository);
     const first = preview('First');
-    const second = preview('Second');
+    const second = preview('Second', 2);
     const firstPlan = plan('First');
 
     await database.transaction(['integrations'], async (tx) => {
-      await imports.stage(
-        tx,
-        { state: first, plan: firstPlan, fingerprints: { 'Cells.md': 'first' } },
-        1
-      );
-      await imports.stage(
-        tx,
-        { state: second, plan: plan('Second'), fingerprints: { 'Cells.md': 'second' } },
-        2
-      );
+      await imports.stage(tx, {
+        state: first,
+        plan: firstPlan,
+        fingerprints: { 'Cells.md': 'first' }
+      });
+      await imports.stage(tx, {
+        state: second,
+        plan: plan('Second'),
+        fingerprints: { 'Cells.md': 'second' }
+      });
     });
 
     expect(await database.read((tx) => imports.states(tx, 1))).toStrictEqual([second]);
@@ -96,21 +97,21 @@ test('updates a receipt fingerprint while keeping the original import identity',
     const database = module.get(DatabaseService);
     const imports = module.get(IntegrationsRepository);
     const first = preview('First');
-    const second = preview('Second');
+    const second = preview('Second', 2);
     const identity = 'provider-item-identity';
     const destination = { noteId: null, pageId: null };
 
     await database.transaction(['integrations'], async (tx) => {
-      await imports.stage(
-        tx,
-        { state: first, plan: plan('First'), fingerprints: { 'Cells.md': 'first' } },
-        1
-      );
-      await imports.stage(
-        tx,
-        { state: second, plan: plan('Second'), fingerprints: { 'Cells.md': 'second' } },
-        2
-      );
+      await imports.stage(tx, {
+        state: first,
+        plan: plan('First'),
+        fingerprints: { 'Cells.md': 'first' }
+      });
+      await imports.stage(tx, {
+        state: second,
+        plan: plan('Second'),
+        fingerprints: { 'Cells.md': 'second' }
+      });
       await imports.retainReceipt(tx, {
         ...destination,
         identity,

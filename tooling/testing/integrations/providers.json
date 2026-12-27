@@ -1,3 +1,5 @@
 {
+  "logseq": { "executable": "/opt/logseq/Logseq" },
+  "markdown": { "executable": "/opt/markdown/node_modules/.bin/joplin" },
   "obsidian": { "executable": "/opt/obsidian/obsidian" }
 }

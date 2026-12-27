@@ -15,7 +15,9 @@ import { SourceConversionService, SourcesService } from '#sources';
 
 import { AiOwnersTestingModule } from '../../test/testing/ai-owners-testing.module.ts';
 import { DatabaseTestingModule } from '../../test/testing/database-testing.module.ts';
+import { archive, exportFile } from '../../test/testing/export-fixtures.ts';
 import { WorkflowTestingModule } from '../../test/testing/workflow-testing.module.ts';
+import type { PreviewIntegrationInput } from './dto/integration-inputs.dto.ts';
 import type { IntegrationImport } from './entities/integration-import.entity.ts';
 import { IntegrationImportPlanningService } from './integration-import-planning.service.ts';
 import { IntegrationsRepository } from './integrations.repository.ts';
@@ -33,6 +35,90 @@ const input = (text = '# Cells\n\nSee [[DNA]].') => ({
     { path: 'DNA.md', content: encode('# DNA\n\nGenetic material.') }
   ]
 });
+
+const notionPage = '0123456789abcdef0123456789abcdef';
+
+const notionChild = 'fedcba9876543210fedcba9876543210';
+
+/** Exports shaped like each app writes them. Every one holds a note about cells with a picture. */
+const appExports = {
+  notion: {
+    files: [
+      exportFile(
+        'Export.zip',
+        archive({
+          'Export-Part-1.zip': archive({
+            [`Cells ${notionPage}.md`]: `# Cells\n\nSee [DNA](Cells%20${notionPage}/DNA%20${notionChild}.md).\n\n![Cell](Cells%20${notionPage}/cell.png)`,
+            [`Cells ${notionPage}/DNA ${notionChild}.md`]: '# DNA\n\nGenetic material.',
+            [`Cells ${notionPage}/cell.png`]: 'image'
+          })
+        })
+      )
+    ],
+    titles: ['Cells', 'DNA'],
+    cells: ['See [DNA](/note/{DNA}).']
+  },
+  'google-keep': {
+    files: [
+      exportFile(
+        'takeout.zip',
+        archive({
+          'Takeout/archive_browser.html': '<html></html>',
+          'Takeout/Keep/Cells.json': JSON.stringify({
+            title: 'Cells',
+            isTrashed: false,
+            listContent: [
+              { text: 'Read', isChecked: true },
+              { text: 'Revise', isChecked: false }
+            ],
+            labels: [{ name: 'Exam prep' }],
+            attachments: [{ filePath: 'cell.jpeg', mimetype: 'image/jpeg' }]
+          }),
+          'Takeout/Keep/cell.jpg': 'image',
+          'Takeout/Keep/Old.json': JSON.stringify({
+            title: 'Old',
+            isTrashed: true,
+            textContent: 'Gone'
+          })
+        })
+      )
+    ],
+    titles: ['Cells'],
+    cells: ['- [x] Read', '- [ ] Revise', '#Exam-prep']
+  },
+  evernote: {
+    files: [
+      exportFile(
+        'Biology.enex',
+        '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd"><en-export><note><title>Cells</title><created>20240131T100000Z</created><tag>exam prep</tag><content><![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note><div>The <b>unit</b> of life.</div><div><en-todo checked="true"/>Read</div><en-media type="image/png" hash="78805a221a988e79ef3f42d7c5bfd418"/></en-note>]]></content><resource><data encoding="base64">aW1h\nZ2U=</data><mime>image/png</mime><resource-attributes><file-name>cell.png</file-name></resource-attributes></resource></note></en-export>'
+      )
+    ],
+    titles: ['Cells'],
+    cells: ['The **unit** of life.', '- [x] Read', '#exam-prep']
+  },
+  logseq: {
+    files: [
+      exportFile('logseq/config.edn', '{}'),
+      exportFile(
+        'pages/Cells.md',
+        'tags:: science\n\n- See [[DNA]]\n\t- TODO Draw\n- ![cell.png](../assets/cell.png)'
+      ),
+      exportFile('pages/DNA.md', '- Genetic material.'),
+      exportFile('assets/cell.png', 'image')
+    ],
+    titles: ['Cells', 'DNA'],
+    cells: ['See [DNA](/note/{DNA})', '- [ ] Draw']
+  },
+  markdown: {
+    files: [
+      exportFile('Cells.markdown', 'See [the molecule](notes/DNA.txt).\n\n![Cell](cell.png)'),
+      exportFile('notes/DNA.txt', 'Genetic material.'),
+      exportFile('cell.png', 'image')
+    ],
+    titles: ['Cells', 'DNA'],
+    cells: ['See [the molecule](/note/{DNA}).']
+  }
+} satisfies Partial<Record<PreviewIntegrationInput['providerId'], unknown>>;
 
 async function open(app?: TestApp) {
   const opened = app ?? (await createTestApp());
@@ -96,9 +182,58 @@ describe('IntegrationsService', () => {
 
     expect(JSON.stringify(page.version?.document)).toContain('"type":"link"');
     expect(await count(app, 'pages')).toBe(2);
+
+    const bodies = await Promise.all(
+      result.items.map(async (item) => app.client.notes.body({ noteId: item.noteId! }))
+    );
+
+    expect(bodies.every((body) => body.text.trim())).toBe(true);
+    expect(bodies.map((body) => body.text).join('\n')).toContain('](/note/');
   });
 
-  test('a failed publication resumes on retry into the reserved notes', async () => {
+  test.each(Object.entries(appExports))(
+    'a %s export becomes linked notes with their attachments, once',
+    async (id, { files, titles, cells }) => {
+      const { app } = await open();
+      const { client } = app;
+      const run = async () => {
+        const preview = await client.integrations.previewImport({
+          providerId: id as PreviewIntegrationInput['providerId'],
+          sourceKey: 'Biology',
+          files
+        });
+
+        await client.integrations.startImport({ id: preview.id, excludedKeys: [] });
+
+        return settle(app, preview.id);
+      };
+      const result = await run();
+      const note = (title: string) => result.items.find((item) => item.title === title)?.noteId;
+
+      expect(result).toMatchObject({ status: 'completed', warnings: [] });
+      expect(result.items.map((item) => item.title).toSorted()).toEqual(titles);
+      const { text } = await client.notes.body({ noteId: note('Cells')! });
+
+      for (const line of cells) expect(text).toContain(line.replace('{DNA}', String(note('DNA'))));
+
+      const thread = await client.notes.thread({ noteId: note('Cells')!, limit: 100 });
+      const attached = thread.items.flatMap(({ parts }) => parts).map(({ sourceId }) => sourceId);
+      const { items: sources } = await client.sources.list({ limit: 100 });
+      const picture = sources.find(({ name }) => /^cell\.(png|jpg)$/.test(name))!;
+
+      expect(attached).toContain(picture.id);
+      const { bytes } = await client.sources.exportRevision({ sourceId: picture.id, revision: 1n });
+
+      expect(new TextDecoder().decode(bytes)).toBe('image');
+
+      const repeated = await run();
+
+      expect(statuses(repeated)).toEqual(titles.map(() => 'unchanged'));
+      expect(await count(app, 'notes')).toBe(titles.length);
+    }
+  );
+
+  test('a failed publication resumes on retry into the reserved notes, keeping what was written there', async () => {
     const { app, integrations } = await open();
 
     await failWhen(
@@ -112,6 +247,9 @@ describe('IntegrationsService', () => {
 
     expect(failed).toMatchObject({ status: 'failed', errorKind: 'transient' });
     expect(failed.items.every((item) => item.noteId !== null)).toBe(true);
+    const noteId = failed.items[0]!.noteId!;
+
+    await app.client.notes.saveBody({ noteId, text: 'Mine', expectedVersionId: null });
     await failWhen(app, 'DROP TRIGGER fail_import_page');
     expect(await integrations.retryImport({ id: preview.id })).toMatchObject({
       status: 'running',
@@ -123,6 +261,7 @@ describe('IntegrationsService', () => {
     expect(resumed.items.map((item) => item.noteId)).toStrictEqual(
       failed.items.map((item) => item.noteId)
     );
+    expect((await app.client.notes.body({ noteId })).text).toMatch(/^Mine\n\n\S/);
     expect(await count(app, 'notes')).toBe(2);
   });
 

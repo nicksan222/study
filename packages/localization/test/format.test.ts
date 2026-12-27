@@ -49,6 +49,11 @@ test('localized plurals cover zero, one and many in both locales', () => {
   }
 });
 
+test('large counts are grouped as each language writes them', () => {
+  expect(countText('english', 'note', 12_000)).toBe('12,000 notes');
+  expect(countText('italian', 'note', 12_000)).toBe('12.000 note');
+});
+
 test('English and Italian catalogs have exactly the same message keys', () => {
   expect(Object.keys(catalogs.italian).sort()).toStrictEqual(Object.keys(catalogs.english).sort());
 });

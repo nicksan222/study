@@ -109,7 +109,8 @@ const sections = [
   ['settings-true-false', copy.PracticeTrueFalse],
   ['settings-subjects', copy.ProjectSettingsTitle],
   ['settings-data', copy.DataSettingsTitle],
-  ['settings-integrations', copy.IntegrationsTitle]
+  ['settings-integrations', copy.IntegrationsTitle],
+  ['settings-integrations-import', copy.IntegrationsTitle]
 ] as const;
 
 const light = new Set(['settings-general', 'settings-usage', 'settings-quizzes', 'settings-data']);
@@ -179,18 +180,28 @@ test('Board settings sections', async ({
       expect(dialog.getByRole('button', { name: copy.DataPreview, exact: true })).toBeVisible(),
     'settings-analytics': () => expect(dialog.getByText('Unable to open document')).toBeVisible(),
     'settings-integrations': async () => {
-      const name = dialog.getByRole('textbox', { name: copy.IntegrationVaultName, exact: true });
-      const staged = dialog.getByRole('button', { name: 'Uni vault', exact: true });
+      await expect(dialog.getByText(copy.IntegrationIntro, { exact: true })).toBeVisible();
 
-      await name.fill('Uni vault');
-
-      // Later viewports reopen the import staged by the first one instead of staging another.
-      if (vaultStaged) await staged.click();
-      else
-        await dialog.getByLabel(copy.IntegrationChooseVault, { exact: true }).setInputFiles(vault);
+      // The first viewport stages an import, which every later board shows.
+      if (vaultStaged) return;
 
       vaultStaged = true;
-      await expect(staged).toHaveCount(1);
+      await dialog.getByRole('button', { name: copy.IntegrationObsidian, exact: true }).click();
+      await dialog
+        .getByRole('textbox', { name: copy.IntegrationName, exact: true })
+        .fill('Uni vault');
+      const picker = page.waitForEvent('filechooser');
+
+      await dialog.getByRole('button', { name: copy.IntegrationChooseFolder }).click();
+      await (await picker).setFiles(vault);
+      await expect(dialog.getByRole('switch')).toHaveCount(2);
+      await dialog
+        .getByRole('button', { name: copy.IntegrationsTitle, exact: true })
+        .last()
+        .click();
+    },
+    'settings-integrations-import': async () => {
+      await dialog.getByRole('button', { name: 'Uni vault' }).click();
       await expect(dialog.getByRole('switch')).toHaveCount(2);
       await dialog
         .getByRole('combobox', { name: copy.IntegrationDestination, exact: true })

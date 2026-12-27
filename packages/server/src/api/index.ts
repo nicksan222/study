@@ -35,8 +35,8 @@ export type { ContentInput } from './inputs.ts';
 export { contentInputKey, contentInputSchema } from './inputs.ts';
 export {
   type IntegrationImport,
-  type IntegrationImportId,
   integrationImportIdSchema,
+  type IntegrationProvider,
   type IntegrationWarning,
   MAX_INTEGRATION_BYTES
 } from '#integrations/api';

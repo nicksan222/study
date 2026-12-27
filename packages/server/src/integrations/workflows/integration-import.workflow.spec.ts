@@ -3,6 +3,7 @@ import { WorkflowClient, WorkflowsModule } from '@nestjs/workflows';
 import { expect, test } from 'vite-plus/test';
 
 import { StudyError } from '#api/errors';
+import { noteIdSchema } from '#api/ids';
 
 import { integrationImportIdSchema } from '../entities/integration-import.entity.ts';
 import type { IntegrationImport } from '../entities/integration-import.entity.ts';
@@ -10,7 +11,8 @@ import { IntegrationsService } from '../integrations.service.ts';
 import type { ImportItemPublication, ImportSettlement } from '../integrations.service.types.ts';
 import { IntegrationImportWorkflow } from './integration-import.workflow.ts';
 
-test('settles the failed item and preserves completed and unattempted items', async () => {
+/** Runs the workflow over a service that keeps the import in memory and cannot decode `undecodable`. */
+async function runImport(keys: readonly string[], undecodable?: string) {
   const id = integrationImportIdSchema.parse(crypto.randomUUID());
   let state: IntegrationImport = {
     id,
@@ -20,8 +22,9 @@ test('settles the failed item and preserves completed and unattempted items', as
     status: 'running',
     attempt: 1,
     errorKind: null,
+    createdAtMs: 1,
     warnings: [],
-    items: ['Cells.md', 'DNA.md', 'Tissues.md'].map((key) => ({
+    items: keys.map((key) => ({
       key,
       title: key,
       status: 'pending',
@@ -46,9 +49,11 @@ test('settles the failed item and preserves completed and unattempted items', as
         useValue: {
           reserveImport: () => state,
           publishImportItem: ({ key }: ImportItemPublication) => {
-            if (key === 'DNA.md') throw new StudyError('invalid_input', 'Cannot decode DNA.md');
+            if (key === undecodable) throw new StudyError('invalid_input', `Cannot decode ${key}`);
 
-            state = { ...state, items: updateItem(key, { status: 'imported' }) };
+            const noteId = noteIdSchema.parse(1n);
+
+            state = { ...state, items: updateItem(key, { status: 'imported', noteId }) };
 
             return state;
           },
@@ -70,10 +75,8 @@ test('settles the failed item and preserves completed and unattempted items', as
 
   try {
     await module.init();
-    const workflows = module.get(WorkflowClient);
-
-    await expect(
-      workflows.startAndWait(IntegrationImportWorkflow, {
+    const [outcome] = await Promise.allSettled([
+      module.get(WorkflowClient).startAndWait(IntegrationImportWorkflow, {
         event: {
           type: 'IntegrationImportRequested',
           importId: id,
@@ -85,20 +88,54 @@ test('settles the failed item and preserves completed and unattempted items', as
           correlationId: id
         }
       })
-    ).rejects.toMatchObject({
-      status: 'failed',
-      cause: { message: 'Integration import failed' }
-    });
-    expect(state).toMatchObject({
-      status: 'failed',
-      errorKind: 'invalid_input',
-      items: [
-        { key: 'Cells.md', status: 'imported', errorKind: null },
-        { key: 'DNA.md', status: 'failed', errorKind: 'invalid_input' },
-        { key: 'Tissues.md', status: 'pending', errorKind: null }
-      ]
-    });
+    ]);
+
+    return { outcome, state };
   } finally {
     await module.close();
   }
+}
+
+test('settles the failed item and preserves completed and unattempted items', async () => {
+  const { outcome, state } = await runImport(['Cells.md', 'DNA.md', 'Tissues.md'], 'DNA.md');
+
+  expect(outcome).toMatchObject({
+    status: 'rejected',
+    reason: { status: 'failed', cause: { message: 'Integration import failed' } }
+  });
+  expect(state).toMatchObject({
+    status: 'failed',
+    errorKind: 'invalid_input',
+    items: [
+      { key: 'Cells.md', status: 'imported', errorKind: null },
+      { key: 'DNA.md', status: 'failed', errorKind: 'invalid_input' },
+      { key: 'Tissues.md', status: 'pending', errorKind: null }
+    ]
+  });
+});
+
+test('completes an import too large to journal its remaining notes at every step', async () => {
+  const folder = 'Lectures/'.repeat(20);
+  const { outcome, state } = await runImport(
+    Array.from({ length: 400 }, (_, index) => `${folder}${index}.md`)
+  );
+
+  expect(outcome).toMatchObject({ status: 'fulfilled' });
+  expect(state.status).toBe('completed');
+  expect(state.items.every((item) => item.status === 'imported')).toBe(true);
+});
+
+test('lets the server answer other requests between notes', async () => {
+  let answered = 0;
+  const requests = setInterval(() => {
+    answered += 1;
+  }, 0);
+
+  try {
+    await runImport(Array.from({ length: 50 }, (_, index) => `${index}.md`));
+  } finally {
+    clearInterval(requests);
+  }
+
+  expect(answered).toBeGreaterThan(25);
 });

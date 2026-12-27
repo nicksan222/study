@@ -269,7 +269,14 @@ const sections = [
     id: 'integrations',
     label: 'IntegrationsTitle',
     Icon: IntegrationsIcon,
-    keywords: ['IntegrationObsidian', 'IntegrationChooseVault']
+    keywords: [
+      'IntegrationNotion',
+      'IntegrationObsidian',
+      'IntegrationEvernote',
+      'IntegrationGoogleKeep',
+      'IntegrationLogseq',
+      'IntegrationMarkdown'
+    ]
   },
   {
     id: 'sync',
@@ -368,6 +375,7 @@ export function PageView({
           search={search}
           initialProject={initialProject}
           onProjectDeleted={onProjectDeleted}
+          onClose={onClose}
         />
       )}
     </Settings.Root>
@@ -446,18 +454,20 @@ function SectionContent({
   model,
   search,
   initialProject,
-  onProjectDeleted
+  onProjectDeleted,
+  onClose
 }: {
   section: SettingsSectionId;
   model: AppearanceModel;
   search: string;
   initialProject?: ProjectId;
   onProjectDeleted?: (id: ProjectId) => void;
+  onClose: () => void;
 }) {
   const content = {
     projects: <ProjectSettings initialProject={initialProject} onDeleted={onProjectDeleted} />,
     data: <DataSettings />,
-    integrations: <IntegrationsSettings />,
+    integrations: <IntegrationsSettings onOpenNote={onClose} />,
     sync: <SyncSettings />,
     appearance: <AppearanceContent model={model} search={search} />,
     general: <GeneralSettings />,

@@ -1,3 +1,4 @@
+import { DisclosureIcon } from '@study/icons';
 import type { ComponentProps, ReactNode } from 'react';
 
 import './disclosure.css';
@@ -6,11 +7,19 @@ import './disclosure.css';
 export function Disclosure({
   summary,
   children,
+  variant,
   ...props
-}: Omit<ComponentProps<'details'>, 'className'> & { summary: ReactNode }) {
+}: Omit<ComponentProps<'details'>, 'className'> & {
+  summary: ReactNode;
+  /** A full-width row of a settings group, over the list it unfolds. */
+  variant?: 'row';
+}) {
   return (
-    <details {...props} className="ui-disclosure">
-      <summary>{summary}</summary>
+    <details {...props} className="ui-disclosure" data-variant={variant}>
+      <summary>
+        {summary}
+        {variant === 'row' && <DisclosureIcon aria-hidden="true" />}
+      </summary>
       {children}
     </details>
   );

@@ -40,7 +40,8 @@ function changeRefreshQueue(queryClient: QueryClient) {
         if (!subscribed || queryClient.getQueryCache().get(query.queryHash) !== query) return;
 
         pending.delete(query);
-        await queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true });
+        // Matching by identity: comparing keys would hash the whole cache for every read refreshed.
+        await queryClient.invalidateQueries({ predicate: (cached) => cached === query });
       } while (pending.has(query));
     } finally {
       active.delete(query);
@@ -50,8 +51,13 @@ function changeRefreshQueue(queryClient: QueryClient) {
 
   return {
     refresh(change?: Change) {
-      for (const query of queryClient.getQueryCache().getAll())
-        if (!change || reads(query, change)) void refresh(query);
+      for (const query of queryClient.getQueryCache().getAll()) {
+        if (change && !reads(query, change)) continue;
+
+        // A settled read nobody is showing has nothing to refetch until it is shown again.
+        if (!query.isActive() && query.state.fetchStatus === 'idle') query.invalidate();
+        else void refresh(query);
+      }
     },
     close() {
       subscribed = false;

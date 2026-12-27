@@ -27,7 +27,30 @@ RUN --mount=type=secret,id=trusted_ca \
     && cd /opt && /tmp/obsidian.AppImage --appimage-extract >/dev/null \
     && mv squashfs-root obsidian && chmod -R a+rX /opt/obsidian && rm /tmp/obsidian.AppImage
 
+FROM integration-base AS integration-logseq
+# The last release that keeps a graph as Markdown files. Upstream builds it for amd64 only, so
+# other architectures get an empty directory and the Logseq tests say why they do not run.
+ARG LOGSEQ_VERSION=0.10.15
+RUN --mount=type=secret,id=trusted_ca \
+    if [ -f /run/secrets/trusted_ca ]; then export CURL_CA_BUNDLE=/run/secrets/trusted_ca; fi; \
+    if [ "$(dpkg --print-architecture)" != amd64 ]; then mkdir -p /opt/logseq; exit 0; fi; \
+    curl -fsSL --retry 4 --retry-delay 2 --connect-timeout 15 --max-time 240 \
+      "https://github.com/logseq/logseq/releases/download/${LOGSEQ_VERSION}/Logseq-linux-x64-${LOGSEQ_VERSION}.AppImage" -o /tmp/logseq.AppImage \
+    && echo "8b911052f496d62c7ef0d4fc9c2b3a9861f607dc45ec6e2607bbc184327b25d1  /tmp/logseq.AppImage" | sha256sum --check - \
+    && chmod +x /tmp/logseq.AppImage \
+    && cd /opt && /tmp/logseq.AppImage --appimage-extract >/dev/null \
+    && mv squashfs-root logseq && chmod -R a+rX /opt/logseq && rm /tmp/logseq.AppImage
+
+FROM integration-base AS integration-markdown
+COPY tooling/testing/integrations/providers/markdown/joplin/ /opt/markdown/
+RUN --mount=type=secret,id=trusted_ca \
+    if [ -f /run/secrets/trusted_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/trusted_ca; fi; \
+    cd /opt/markdown && bun install --frozen-lockfile && chmod -R a+rX /opt/markdown \
+    && rm -rf /root/.bun/install/cache
+
 FROM integration-obsidian AS integrations
+COPY --from=integration-logseq /opt/logseq /opt/logseq
+COPY --from=integration-markdown /opt/markdown /opt/markdown
 COPY --chown=bun:bun . /workspace/
 WORKDIR /workspace
 USER bun
