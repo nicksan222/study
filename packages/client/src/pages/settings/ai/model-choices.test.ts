@@ -1,3 +1,4 @@
+import { LlmModel } from '@study/server/api';
 import { describe, expect, test } from 'vite-plus/test';
 
 import { modelBrand, providerBrand } from './model-brands.ts';
@@ -93,5 +94,15 @@ describe('model choices', () => {
       provider: { name: 'Hugging Face' },
       model: { id: 'org/model:host' }
     });
+  });
+
+  test('a ChatGPT role is a choice only while ChatGPT is connected', () => {
+    const role = { provider: 1 as const, model: LlmModel.SOL };
+    const named = { provider: 1 as const, model: 'gpt-6-luna' };
+    const current = { ...data(), settings: { ...data().settings, medium: role, smart: named } };
+
+    expect(currentChoice(current, [], 'tiny')).toBeUndefined();
+    expect(currentChoice(current, [], 'medium')).toBeUndefined();
+    expect(currentChoice(current, [], 'smart')).toMatchObject({ disconnected: true });
   });
 });

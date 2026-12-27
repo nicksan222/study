@@ -84,16 +84,23 @@ function Trigger({
 function Popup({
   title,
   closeLabel,
+  finalFocus,
   preview,
   children
 }: {
   title: string;
   closeLabel: string;
+  finalFocus?: ComponentProps<typeof DialogPopup>['finalFocus'];
   preview: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <DialogPopup size="wide" closeLabel={closeLabel} className="ui-model-picker">
+    <DialogPopup
+      size="wide"
+      closeLabel={closeLabel}
+      finalFocus={finalFocus}
+      className="ui-model-picker"
+    >
       {preview}
       <div className="ui-model-picker-main">
         <DialogTitle className="ui-model-picker-title">{title}</DialogTitle>

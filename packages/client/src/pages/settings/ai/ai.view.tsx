@@ -1,8 +1,10 @@
 import { RetryButton, Button, Loading, Settings, SignInActions, Spinner } from '@study/ui';
+import type { RefObject } from 'react';
 
 import { signInNeedsDesktop } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { connectedAccount } from './connected-providers.ts';
 import { TaskModels } from './model-picker.tsx';
 import { ProviderKeyRow } from './provider-settings';
 import type { AiSettingsModel, ModelSettings } from './use-ai-settings';
@@ -36,52 +38,106 @@ const accountProviders = [
 
 type AccountProvider = (typeof accountProviders)[number];
 
-export function AiAccountSettingsView({
+type Configuration = NonNullable<AiSettingsModel['data']>;
+
+/** Connects a provider first; the models its tasks can run on follow on the same page. */
+export function AiSettingsView({ model }: { model: ModelSettings }) {
+  const { t } = useI18n();
+  const status = <AiSettingsStatus model={model} />;
+
+  return (
+    <>
+      {status}
+      {model.data && (
+        <>
+          <Settings.Section title={t('AiSettingsAccount')}>
+            <Settings.Intro>{t('AiSettingsCredentialsIntro')}</Settings.Intro>
+            <ProviderControls model={model} data={model.data} controlRef={model.providerControl} />
+          </Settings.Section>
+          <Settings.Section title={t('AiSettingsModels')}>
+            {model.available.length === 0 ? (
+              <Settings.Empty title={t('AiModelNotConnected')}>
+                {t('AiModelNotConnectedDescription')}
+              </Settings.Empty>
+            ) : (
+              <>
+                <Settings.Intro>{t('AiModelIntro')}</Settings.Intro>
+                <ModelCatalogStatus model={model} />
+                <TaskModels model={model} data={model.data} status={status} />
+              </>
+            )}
+          </Settings.Section>
+        </>
+      )}
+    </>
+  );
+}
+
+export function AiAccountSettingsView({ model }: { model: AiSettingsModel }) {
+  return (
+    <>
+      <AiSettingsStatus model={model} />
+      {model.data && (
+        <Settings.Section>
+          <ProviderControls model={model} data={model.data} />
+        </Settings.Section>
+      )}
+    </>
+  );
+}
+
+/** Chooses one provider at a time and connects or disconnects it. */
+function ProviderControls({
   model,
-  showHeading = true
+  data,
+  controlRef
 }: {
   model: AiSettingsModel;
-  showHeading?: boolean;
+  data: Configuration;
+  controlRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const { t } = useI18n();
+  const signedInAccount = connectedAccount(data)?.id;
+  const connection = (connected: boolean) =>
+    connected ? { detail: t('AiSettingsConnected') } : {};
   const selectedProvider = model.credentialProvider;
-  const provider = model.data?.providers.find((entry) => entry.id === selectedProvider);
+  const provider = data.providers.find((entry) => entry.id === selectedProvider);
   const account = accountProviders.find((entry) => entry.value === selectedProvider);
   const providerOptions = [
-    ...accountProviders.map(({ value, title }) => ({ value, label: t(title) })),
-    ...(model.data?.providers ?? []).map((entry) => ({
+    ...accountProviders.map(({ value, title }) => ({
+      value,
+      label: t(title),
+      ...connection(value === String(signedInAccount))
+    })),
+    ...data.providers.map((entry) => ({
       value: entry.id,
-      label: t('AiSettingsProviderBrand', { provider: entry.name })
+      label: entry.name,
+      ...connection(entry.configured)
     }))
   ];
 
   return (
     <>
-      <AiSettingsStatus model={model} />
-      {model.data && (
-        <Settings.Section title={showHeading ? t('AiSettingsAccount') : undefined}>
-          {showHeading && <Settings.Intro>{t('AiSettingsCredentialsIntro')}</Settings.Intro>}
-          <Settings.Group>
-            <Settings.SelectRow
-              title={t('AiSettingsProvider')}
-              value={selectedProvider}
-              options={providerOptions}
-              disabled={model.pending}
-              onValueChange={model.selectCredentialProvider}
-            />
-            {provider && (
-              <ProviderKeyRow
-                key={provider.id}
-                provider={provider}
-                pending={model.pending}
-                save={model.saveApiKey}
-              />
-            )}
-            {account && <AccountRow model={model} account={account} status={model.data.status} />}
-          </Settings.Group>
-          <Settings.Intro>{t('AiSettingsApiProvidersDescription')}</Settings.Intro>
-        </Settings.Section>
-      )}
+      <Settings.Group>
+        <Settings.SelectRow
+          ref={controlRef}
+          title={t('AiSettingsProvider')}
+          value={selectedProvider}
+          options={providerOptions}
+          disabled={model.pending}
+          onValueChange={model.selectCredentialProvider}
+        />
+        {provider && (
+          <ProviderKeyRow
+            key={provider.id}
+            provider={provider}
+            pending={model.pending}
+            save={model.saveApiKey}
+          />
+        )}
+        {account && <AccountRow model={model} account={account} status={data.status} />}
+      </Settings.Group>
+      {provider && <Settings.Intro>{t('AiSettingsApiProvidersDescription')}</Settings.Intro>}
     </>
   );
 }
@@ -93,7 +149,7 @@ function AccountRow({
 }: {
   model: AiSettingsModel;
   account: AccountProvider;
-  status: NonNullable<AiSettingsModel['data']>['status'];
+  status: Configuration['status'];
 }) {
   const { t } = useI18n();
   const connected = status.signedIn && (status.provider ?? 'chatgpt') === account.provider;
@@ -167,30 +223,6 @@ function AccountActions({
   );
 }
 
-export function AiModelSettingsView({
-  model,
-  onConnect
-}: {
-  model: ModelSettings;
-  onConnect?: () => void;
-}) {
-  const { t } = useI18n();
-  const status = <AiSettingsStatus model={model} />;
-
-  return (
-    <>
-      {status}
-      {model.data && (
-        <Settings.Section title={t('AiSettingsModels')}>
-          <Settings.Intro>{t('AiModelIntro')}</Settings.Intro>
-          <ModelCatalogStatus model={model} />
-          <TaskModels model={model} data={model.data} status={status} onConnect={onConnect} />
-        </Settings.Section>
-      )}
-    </>
-  );
-}
-
 function ModelCatalogStatus({ model }: { model: ModelSettings }) {
   const { t } = useI18n();
 
@@ -212,7 +244,7 @@ function ModelCatalogStatus({ model }: { model: ModelSettings }) {
   );
 }
 
-/** Both focused sections retain loading, save errors and recovery without coupling their controls. */
+/** Loading, save errors and recovery, wherever provider or model controls appear. */
 function AiSettingsStatus({ model }: { model: AiSettingsModel }) {
   const { t } = useI18n();
 

@@ -49,6 +49,28 @@ test('shows option labels and commits string values through keyboard selection',
   expect(trigger).toHaveFocus();
 });
 
+test('details an option in the list and keeps the closed control to its label', async () => {
+  const user = userEvent.setup();
+
+  render(
+    <SelectControl
+      label="Provider"
+      value="one"
+      options={[
+        { value: 'one', label: 'One', detail: 'Connected' },
+        { value: 'two', label: 'Two' }
+      ]}
+      onValueChange={vi.fn()}
+    />
+  );
+  const trigger = screen.getByRole('combobox', { name: 'Provider' });
+
+  expect(trigger).toHaveTextContent(/^One$/);
+  await user.click(trigger);
+  expect(await screen.findByRole('option', { name: 'One Connected' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Two' })).toBeInTheDocument();
+});
+
 test('returns focus to the trigger once a save that disabled it settles', async () => {
   const user = userEvent.setup();
   let settle = () => {};

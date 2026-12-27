@@ -9,7 +9,7 @@ import {
   Settings
 } from '@study/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { ComponentProps, ReactNode, RefObject } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -48,12 +48,11 @@ type Current = Record<ModelTier, CurrentChoice | undefined>;
 export function TaskModels({
   model,
   data,
-  onConnect,
   status
 }: {
   model: ModelSettings;
   data: Configuration;
-  onConnect?: () => void;
+  /** Takes focus when the popup closes to connect another provider. */
   /** Loading and save errors, repeated in the popup because it covers the page. */
   status: ReactNode;
 }) {
@@ -61,6 +60,7 @@ export function TaskModels({
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(0);
   const [tier, setTier] = useState<ModelTier>('tiny');
+  const connecting = useRef(false);
   const { available } = model;
   const current: Current = {
     tiny: currentChoice(data, available, 'tiny'),
@@ -70,16 +70,6 @@ export function TaskModels({
 
   return (
     <>
-      {available.length === 0 && (
-        <Settings.Group>
-          <Settings.Row
-            title={t('AiModelNotConnected')}
-            description={t('AiModelNotConnectedTasks')}
-          >
-            {onConnect && <Button onClick={onConnect}>{t('AiModelConnectFirst')}</Button>}
-          </Settings.Row>
-        </Settings.Group>
-      )}
       <Settings.Group>
         {tiers.map((entry) => {
           const choice = current[entry.tier];
@@ -97,11 +87,12 @@ export function TaskModels({
                 model={choice?.model.name ?? t('AiModelNone')}
                 provider={choice?.provider.name}
                 warning={
-                  choice?.disconnected && available.length > 0
+                  choice?.disconnected
                     ? t('AiModelDisconnected', { provider: choice.provider.name })
                     : undefined
                 }
                 onClick={() => {
+                  connecting.current = false;
                   setTier(entry.tier);
                   setOpened(opened + 1);
                   setOpen(true);
@@ -119,13 +110,11 @@ export function TaskModels({
           current={current}
           status={status}
           onTierChange={setTier}
-          onConnect={
-            onConnect &&
-            (() => {
-              setOpen(false);
-              onConnect();
-            })
-          }
+          finalFocus={() => (connecting.current ? model.providerControl.current : true)}
+          onConnect={() => {
+            connecting.current = true;
+            setOpen(false);
+          }}
         />
       </Dialog>
     </>
@@ -137,6 +126,7 @@ function PickerPopup({
   tier,
   current,
   status,
+  finalFocus,
   onTierChange,
   onConnect
 }: {
@@ -144,8 +134,9 @@ function PickerPopup({
   tier: ModelTier;
   current: Current;
   status: ReactNode;
+  finalFocus: ComponentProps<typeof ModelPicker.Popup>['finalFocus'];
   onTierChange: (tier: ModelTier) => void;
-  onConnect?: () => void;
+  onConnect: () => void;
 }) {
   const { t } = useI18n();
   const { available, recommendations, suggestions, pending, setSetup } = model;
@@ -177,6 +168,7 @@ function PickerPopup({
     <ModelPicker.Popup
       title={t('AiModelPickerTitle')}
       closeLabel={t('Close')}
+      finalFocus={finalFocus}
       preview={<Preview choice={previewed ?? chosen} chosen={chosen} tier={tier} />}
     >
       <Tasks
@@ -235,7 +227,7 @@ function Results({
   onPreview: (choice: ModelChoice | undefined) => void;
   onChoose: (choice: ModelChoice) => void;
   onShowAll: () => void;
-  onConnect?: () => void;
+  onConnect: () => void;
 }) {
   const { t } = useI18n();
   const loading = available.some((entry) => entry.loading);
@@ -256,13 +248,14 @@ function Results({
       )}
       {loading && <Loading label={t('AiModelLoading')} />}
       <NoChoices
-        connected={available.length > 0}
-        filtered={filter !== undefined || search !== ''}
-        visible={choices.length === 0 && !loading}
+        visible={choices.length === 0 && !loading && (filter !== undefined || search !== '')}
         onShowAll={onShowAll}
-        onConnect={onConnect}
       />
-      {available.length > 0 && <ConnectAnother onConnect={onConnect} />}
+      <ModelPicker.Connect
+        title={t('AiModelConnect')}
+        description={t('AiModelConnectDescription')}
+        onClick={onConnect}
+      />
     </ModelPicker.Results>
   );
 }
@@ -315,8 +308,6 @@ function Tools({
   onFilter: (provider: ProviderModels['id'] | undefined) => void;
 }) {
   const { t } = useI18n();
-
-  if (available.length === 0) return null;
 
   return (
     <ModelPicker.Tools>
@@ -469,47 +460,10 @@ function LoadFailures({ available }: { available: readonly ProviderModels[] }) {
     ));
 }
 
-function ConnectAnother({ onConnect }: { onConnect?: () => void }) {
-  const { t } = useI18n();
-
-  return (
-    onConnect && (
-      <ModelPicker.Connect
-        title={t('AiModelConnect')}
-        description={t('AiModelConnectDescription')}
-        onClick={onConnect}
-      />
-    )
-  );
-}
-
-function NoChoices({
-  visible,
-  connected,
-  filtered,
-  onShowAll,
-  onConnect
-}: {
-  visible: boolean;
-  connected: boolean;
-  filtered: boolean;
-  onShowAll: () => void;
-  onConnect?: () => void;
-}) {
+function NoChoices({ visible, onShowAll }: { visible: boolean; onShowAll: () => void }) {
   const { t } = useI18n();
 
   if (!visible) return null;
-
-  if (!connected)
-    return (
-      <ModelPicker.Empty
-        title={t('AiModelNotConnected')}
-        description={t('AiModelNotConnectedDescription')}
-        action={onConnect && <Button onClick={onConnect}>{t('AiModelConnectFirst')}</Button>}
-      />
-    );
-
-  if (!filtered) return null;
 
   return (
     <ModelPicker.Empty

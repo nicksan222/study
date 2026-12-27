@@ -34,6 +34,8 @@ export function useAiSettings() {
       queries.forEach((query) => query.refetch());
     },
     signOut: () => {
+      // Signing out keeps the account in view instead of falling back to another provider.
+      models.selectCredentialProvider(models.credentialProvider);
       void signOut.mutateAsync({}).catch(() => {});
     },
     credentialProvider: models.credentialProvider,
@@ -47,15 +49,21 @@ export function useModelSettings() {
   const model = useAiSettings();
   const catalog = useQuery(orpc.settings.modelCatalog.queryOptions({ input: {} }));
   const refresh = useMutation(orpc.settings.refreshModelCatalog.mutationOptions());
-  const onOpen = useEffectEvent(() => refresh.mutate({}));
+  const available = useAvailableModels(model.data);
+  const providerControl = useRef<HTMLButtonElement>(null);
+  const connected = available.map(({ id }) => id).join();
+  const refreshCatalog = useEffectEvent(() => refresh.mutate({}));
 
+  // Each account sees its own catalog, so connecting another one refreshes it too.
   useEffect(() => {
-    onOpen();
-  }, []);
+    if (connected) refreshCatalog();
+  }, [connected]);
 
   return {
     ...model,
-    available: useAvailableModels(model.data),
+    available,
+    /** Where the model picker sends someone who wants to connect another provider. */
+    providerControl,
     suggestions: catalog.data?.suggestions,
     recommendations: catalog.data?.recommendations,
     refreshing: refresh.isPending,
