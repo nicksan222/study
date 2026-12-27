@@ -3,10 +3,11 @@ import type { AvailableModel, ModelTier, TierSetup } from '@study/server/api';
 
 import type { AiConfiguration } from '#client/lib/ai-settings.queries.ts';
 
+import { accountName, connectedAccount } from './connected-providers.ts';
+import type { ConnectedProvider } from './connected-providers.ts';
 import { modelBrand, providerBrand } from './model-brands.ts';
 import type { ModelBrand } from './model-brands.ts';
-import { accountName, connectedAccount } from './use-available-models.ts';
-import type { ConnectedProvider, ProviderModels } from './use-available-models.ts';
+import type { ProviderModels } from './use-available-models.ts';
 
 export interface ModelChoice {
   key: string;
@@ -51,11 +52,19 @@ function runningProvider(data: AiConfiguration, tier: ModelTier): ConnectedProvi
   return isInferenceKeyProvider(provider) ? provider : (connectedAccount(data)?.id ?? provider);
 }
 
-function savedModel(data: AiConfiguration, tier: ModelTier, id: ConnectedProvider['id']) {
+function savedModel(
+  data: AiConfiguration,
+  tier: ModelTier,
+  id: ConnectedProvider['id'],
+  connected: boolean
+) {
   const setup = data.settings[tier];
-  const saved = setup.provider === id ? modelId(setup.model) : undefined;
+  const saved = setup.provider === id ? setup.model : undefined;
 
-  return saved ?? (id === 1 ? chatGptModelIds[chatGptDefault(tier)] : undefined);
+  // Every task starts on a ChatGPT role, so without ChatGPT a role is not a choice anyone made.
+  if (id === 1 && !connected && typeof saved !== 'string') return undefined;
+
+  return modelId(saved) ?? (id === 1 ? chatGptModelIds[chatGptDefault(tier)] : undefined);
 }
 
 const providerName = (data: AiConfiguration, id: ConnectedProvider['id']) =>
@@ -79,7 +88,7 @@ export function currentChoice(
 ): CurrentChoice | undefined {
   const id = runningProvider(data, tier);
   const listing = listings.find((entry) => entry.id === id);
-  const model = savedModel(data, tier, id) ?? listing?.defaultModel;
+  const model = savedModel(data, tier, id, listing !== undefined) ?? listing?.defaultModel;
 
   if (!model) return undefined;
 

@@ -5,10 +5,17 @@
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
-# A vulnerability always fails. An unmaintained crate fails only when a Study crate depends on
-# it directly; transitive dependencies are left to their owning crates.
+# A vulnerability fails unless `ignore` names it and says when to remove it. An unmaintained
+# crate fails only when a Study crate depends on it directly; transitive dependencies are left
+# to their owning crates.
 unmaintained = "workspace"
 yanked = "warn"
+ignore = [
+  # A local D-Bus peer can stop zbus from reading messages. Fixed in zbus 6.9.0, but
+  # tauri-plugin-opener and tauri-plugin-single-instance still require zbus 5.
+  # Remove once both accept the fixed version.
+  { id = "RUSTSEC-2026-0724", reason = "no Tauri plugin release accepts zbus 6.9.0 or later" }
+]
 
 [licenses]
 confidence-threshold = 0.9

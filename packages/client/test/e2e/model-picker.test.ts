@@ -36,7 +36,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
     await page.getByRole('button', { name: copy.Settings, exact: true }).click();
     await settings
       .getByRole('navigation')
-      .getByRole('button', { name: copy.AiSettingsModels, exact: true })
+      .getByRole('button', { name: copy.AiSettingsTitle, exact: true })
       .click();
   };
 
@@ -48,6 +48,8 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
 
   await expect(models).toHaveCount(3);
   await expect(models.filter({ hasText: current })).toHaveAttribute('aria-selected', 'true');
+  // The popup opens under the resting pointer, so what it hovers depends on when Chromium looks.
+  await picker.getByRole('searchbox').hover();
   await expectScreenshot('models-available', { ready: () => expect(choice).toBeVisible() });
   await expectAccessibility('models-available');
 
@@ -55,6 +57,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
   await expect(models).toHaveCount(0);
   await picker.getByRole('button', { name: copy.AiModelShowAll }).click();
   await expect(models).toHaveCount(3);
+  await expect(picker.getByRole('searchbox')).toBeFocused();
 
   await choice.focus();
   await page.keyboard.press('Enter');
@@ -65,6 +68,15 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
   await page.keyboard.press('Escape');
   await expect(picker).toBeHidden();
   await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await picker.getByRole('button', { name: copy.AiModelConnect }).click();
+  await expect(picker).toBeHidden();
+  await expect(
+    settings.getByRole('combobox', { name: copy.AiSettingsProvider, exact: true })
+  ).toBeFocused();
+  await expectScreenshot('provider-connected', { ready: () => expect(trigger).toBeEnabled() });
+  await expectAccessibility('provider-connected');
 
   await page.reload();
   await openModels();

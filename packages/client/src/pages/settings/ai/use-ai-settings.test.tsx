@@ -99,7 +99,7 @@ function mount(
   vi.mocked(operations.loadAiSettings).mockResolvedValue({
     settings,
     providers: [],
-    status: { signedIn: Section === aiSettings.AiModelSettings, email: null, sharing: false }
+    status: { signedIn: Section === aiSettings.AiSettings, email: null, sharing: false }
   });
   const reads = {
     'auth.status': async () => (await operations.loadAiSettings()).status,
@@ -158,18 +158,20 @@ function mount(
   return render(<Section />, { wrapper: fixture.wrapper });
 }
 
-test('refreshes the catalog every time Models is opened', async ({ expect }) => {
+test('refreshes the catalog each time the page opens with a connected provider', async ({
+  expect
+}) => {
   const context = { vi, rpcTestTransport, render };
   const account = mount(context, aiSettings.AiAccountSettings);
 
   await screen.findByRole('button', { name: catalogs.english.AiSettingsSignIn });
   expect(operations.readModelCatalog).not.toHaveBeenCalled();
   account.unmount();
-  const view = mount(context, aiSettings.AiModelSettings);
+  const view = mount(context, aiSettings.AiSettings);
 
   await waitFor(() => expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(1));
   view.unmount();
-  mount(context, aiSettings.AiModelSettings);
+  mount(context, aiSettings.AiSettings);
   await waitFor(() => expect(operations.refreshModelCatalog).toHaveBeenCalledTimes(2));
 });
 
@@ -180,7 +182,7 @@ test('reports a provider catalog failure and retries without disabling model cho
     apiAvailable: false,
     chatAvailable: true
   });
-  mount({ vi, rpcTestTransport, render }, aiSettings.AiModelSettings);
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiSettings);
 
   await screen.findByText(catalogs.english.AiSettingsCatalogFailed);
   expect(
@@ -192,7 +194,7 @@ test('reports a provider catalog failure and retries without disabling model cho
 
 test('saves a canonical model change while preserving the other tiers', async ({ expect }) => {
   vi.mocked(operations.saveAiSettings).mockResolvedValue({});
-  mount({ vi, rpcTestTransport, render }, aiSettings.AiModelSettings);
+  mount({ vi, rpcTestTransport, render }, aiSettings.AiSettings);
   const user = userEvent.setup();
 
   await user.click(

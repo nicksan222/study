@@ -8,7 +8,6 @@ import {
   WritingIcon,
   SidebarSettingsIcon,
   ReadingIcon,
-  AccountIcon,
   OptionsIcon,
   AgentInstructionsIcon,
   BrainIcon,
@@ -36,7 +35,7 @@ import { ProjectSettings } from '#client/features/collections/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AiActivitySettings } from './activity';
-import { AiAccountSettings, AiModelSettings } from './ai';
+import { AiSettings } from './ai';
 import { AgentRulesSettings } from './ai/agent-rules';
 import { AnalyticsSettings } from './analytics';
 import { AppearanceStatus } from './appearance-status';
@@ -130,16 +129,21 @@ const sections = [
     keywords: ['WorkspaceReaderFont', 'WorkspaceExportFormat']
   },
   {
-    id: 'account',
-    label: 'AiSettingsAccount',
-    Icon: AccountIcon,
-    keywords: ['AiSettingsChatGpt', 'AiSettingsSignIn', 'AiSettingsSignOut']
-  },
-  {
     id: 'models',
-    label: 'AiSettingsModels',
+    label: 'AiSettingsTitle',
     Icon: OptionsIcon,
-    keywords: ['SettingsAi', 'AiSettingsTiny', 'AiSettingsMedium', 'AiSettingsSmart']
+    keywords: [
+      'SettingsAi',
+      'AiSettingsAccount',
+      'AiSettingsChatGpt',
+      'AiSettingsSignIn',
+      'AiSettingsSignOut',
+      'AiSettingsApiKey',
+      'AiSettingsModels',
+      'AiSettingsTiny',
+      'AiSettingsMedium',
+      'AiSettingsSmart'
+    ]
   },
   {
     id: 'instructions',
@@ -296,7 +300,7 @@ const navigationGroups = [
   },
   {
     label: 'SettingsAi',
-    ids: ['account', 'models', 'instructions', 'automation', 'activity', 'usage', 'performance']
+    ids: ['models', 'instructions', 'automation', 'activity', 'usage', 'performance']
   },
   {
     label: 'Practice',
@@ -371,7 +375,6 @@ export function PageView({
           search={search}
           initialProject={initialProject}
           onProjectDeleted={onProjectDeleted}
-          onSectionChange={onSectionChange}
           onClose={onClose}
         />
       )}
@@ -452,7 +455,6 @@ function SectionContent({
   search,
   initialProject,
   onProjectDeleted,
-  onSectionChange,
   onClose
 }: {
   section: SettingsSectionId;
@@ -460,7 +462,6 @@ function SectionContent({
   search: string;
   initialProject?: ProjectId;
   onProjectDeleted?: (id: ProjectId) => void;
-  onSectionChange?: (section: SettingsSectionId) => void;
   onClose: () => void;
 }) {
   const content = {
@@ -475,8 +476,7 @@ function SectionContent({
     writing: <WritingSettings />,
     voice: <VoiceSettings />,
     reading: <ReadingSettings />,
-    account: <AiAccountSettings />,
-    models: <AiModelSettings onConnect={onSectionChange && (() => onSectionChange('account'))} />,
+    models: <AiSettings />,
     instructions: <AgentRulesSettings />,
     automation: <AiWritingSettings />,
     performance: <PerformanceSettings />,
