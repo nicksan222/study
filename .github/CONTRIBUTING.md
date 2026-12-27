@@ -381,6 +381,17 @@ Adding a provider requires its executable in `providers.json`, ordinary
 `providers/<provider>/*.integration.test.ts` files and a matching installation stage in
 the shared image. Oxlint enforces the shared installation and test coverage. Keep
 infrastructure lifecycle tests in the normal server suite, separate from provider behavior.
+The provider's `driver.ts` writes content through the app and returns the folder it exports;
+`electron.ts` starts desktop apps and `provider-import.ts` runs the import and reads it back.
+
+Obsidian and Logseq export from their desktop apps, and Markdown folders come from the Joplin
+command line. Logseq has no Linux arm64 build of its file-based release, so its test is
+skipped on arm64 and runs in CI.
+
+An app that cannot be installed in the test image, such as Notion, Evernote or Google Keep, is
+tested with files shaped like its export instead. Its adapter and spec live in
+`packages/server/src/integrations/formats/<app>`, it is listed in `support/provider-registry.ts`,
+and the export table in `integrations.service.spec.ts` carries one export through the import.
 
 ### Release size reports
 

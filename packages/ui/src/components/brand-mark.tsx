@@ -12,9 +12,11 @@ import cerebras from '#assets/brands/cerebras.svg';
 import claude from '#assets/brands/claude.svg';
 import cohere from '#assets/brands/cohere.svg';
 import deepseek from '#assets/brands/deepseek.svg';
+import evernote from '#assets/brands/evernote.svg';
 import fireworks from '#assets/brands/fireworks.svg';
 import gemini from '#assets/brands/gemini.svg';
 import gemma from '#assets/brands/gemma.svg';
+import googleKeep from '#assets/brands/google-keep.svg';
 import google from '#assets/brands/google.svg';
 import grok from '#assets/brands/grok.svg';
 import groq from '#assets/brands/groq.svg';
@@ -23,12 +25,16 @@ import ibm from '#assets/brands/ibm.svg';
 import inception from '#assets/brands/inception.svg';
 import kimi from '#assets/brands/kimi.svg';
 import liquid from '#assets/brands/liquid.svg';
+import logseq from '#assets/brands/logseq.svg';
+import markdown from '#assets/brands/markdown.svg';
 import meta from '#assets/brands/meta.svg';
 import microsoft from '#assets/brands/microsoft.svg';
 import minimax from '#assets/brands/minimax.svg';
 import mistral from '#assets/brands/mistral.svg';
+import notion from '#assets/brands/notion.svg';
 import nousResearch from '#assets/brands/nous-research.svg';
 import nvidia from '#assets/brands/nvidia.svg';
+import obsidian from '#assets/brands/obsidian.svg';
 import openai from '#assets/brands/openai.svg';
 import openrouter from '#assets/brands/openrouter.svg';
 import perplexity from '#assets/brands/perplexity.svg';
@@ -56,10 +62,12 @@ const brands = {
   claude,
   cohere,
   deepseek,
+  evernote,
   fireworks,
   gemini,
   gemma,
   google,
+  'google-keep': googleKeep,
   grok,
   groq,
   'hugging-face': huggingFace,
@@ -67,12 +75,16 @@ const brands = {
   inception,
   kimi,
   liquid,
+  logseq,
+  markdown,
   meta,
   microsoft,
   minimax,
   mistral,
+  notion,
   'nous-research': nousResearch,
   nvidia,
+  obsidian,
   openai,
   openrouter,
   perplexity,

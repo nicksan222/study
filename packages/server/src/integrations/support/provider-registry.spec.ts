@@ -83,7 +83,55 @@ test('rejects duplicate paths and invalid text encoding; reports empty notes', (
   ]);
 });
 
+test('imports any folder of Markdown and text files, following links to either', () => {
+  const plan = integrationProvider('markdown').capabilities.import!.plan({
+    files: [
+      file(
+        'Home.markdown',
+        '[Todo](todo.txt) [Cells](<Biology/Cells (draft).md> "Open") ![cell](cell(1).png)'
+      ),
+      file('todo.txt', 'Revise'),
+      file('Biology/Cells (draft).md', 'Cells'),
+      file('cell(1).png', 'image')
+    ]
+  });
+
+  expect(plan.warnings).toEqual([]);
+  expect(plan.notes.find((item) => item.key === 'Home.markdown')).toMatchObject({
+    title: 'Home',
+    attachments: ['cell(1).png'],
+    links: [{ target: 'todo.txt' }, { target: 'Biology/Cells (draft).md' }]
+  });
+});
+
+test.each([
+  ['# Optics\n\nLight bends. [[Optics]]', 'Light bends. [[Optics]]'],
+  ['## Optics\nLight bends.', 'Light bends.'],
+  ['# Optics', '# Optics'],
+  ['# Lenses\n\nLight bends.', '# Lenses\n\nLight bends.']
+])('leaves out an opening heading that only repeats the title: %j', (written, text) => {
+  const [note] = integrationProvider('markdown').capabilities.import!.plan({
+    files: [file('Optics.md', written)]
+  }).notes;
+
+  expect(note).toMatchObject({ title: 'Optics', text });
+
+  for (const link of note!.links) expect(text.slice(link.start, link.end)).toBe('[[Optics]]');
+});
+
 test('discovers provider capabilities without advertising unsupported export', () => {
-  expect(integrationProviders()).toEqual([{ id: 'obsidian', capabilities: ['import'] }]);
+  const folder = { kind: 'folder' };
+  const zip = { kind: 'file', extension: '.zip' };
+
+  expect(integrationProviders()).toEqual(
+    [
+      ['notion', zip],
+      ['obsidian', folder],
+      ['evernote', { kind: 'file', extension: '.enex' }],
+      ['google-keep', zip],
+      ['logseq', folder],
+      ['markdown', folder]
+    ].map(([id, source]) => ({ id, capabilities: ['import'], source }))
+  );
   expect(() => integrationProvider('unknown')).toThrow();
 });

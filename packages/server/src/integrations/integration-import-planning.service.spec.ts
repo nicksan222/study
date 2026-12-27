@@ -22,12 +22,10 @@ test('prepares an Obsidian import and preserves provider validation failures', a
   expect(planning.preview(input)).toMatchObject({
     providerId: 'obsidian',
     sourceKey: 'Biology',
-    plan: { notes: [{ key: 'Cell cycles.md', text: content }], warnings: [] }
+    plan: { notes: [{ key: 'Cell cycles.md', text: 'Cells divide during mitosis.' }], warnings: [] }
   });
   expect(previewIntegrationInputSchema.safeParse({ ...input, sourceKey: ' ' }).success).toBe(false);
   expect(() =>
     planning.preview({ ...input, files: [{ path: 'Invalid.md', content: '/w==' }] })
-  ).toThrow(
-    expect.objectContaining({ kind: 'invalid_input', message: 'Invalid UTF-8 vault note' })
-  );
+  ).toThrow(expect.objectContaining({ kind: 'invalid_input', message: 'Invalid UTF-8 note' }));
 });
