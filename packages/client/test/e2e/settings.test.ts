@@ -2763,13 +2763,15 @@ test('Data settings recover invalid imports and guard backup deletion and restor
     await expect(
       dialog.getByText(index < 2 ? copy.DataFileError : copy.DataUncertain, { exact: true })
     ).toBeVisible();
-    await expect(create).toBeDisabled();
-    await expectScreenshot(`data-invalid-import-${index}`, {
-      ready: () => expect(create).toBeDisabled()
-    });
-    await dialog.getByRole('button', { name: copy.DataRefresh, exact: true }).click();
+    // A rejected file changed nothing, so only an unconfirmed import holds back other work.
+    const settled = () =>
+      index < 2 ? expect(create).toBeEnabled() : expect(create).toBeDisabled();
+
+    await settled();
+    await expectScreenshot(`data-invalid-import-${index}`, { ready: settled });
 
     if (index === 2) {
+      await dialog.getByRole('button', { name: copy.DataRefresh, exact: true }).click();
       const acknowledge = dialog.getByRole('button', { name: copy.DataAcknowledge, exact: true });
 
       await expect(acknowledge).toBeEnabled();
@@ -2880,7 +2882,7 @@ test('Data settings recover invalid imports and guard backup deletion and restor
   await dismissNotice({ expect }, page, copy.DataRestoreStaged);
   await expect(dialog.getByText(copy['DataStaterestart-required'], { exact: true })).toBeVisible();
   await expect(create).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: copy.DataDiscard, exact: true })).toBeDisabled();
+  await expect(dialog.getByText(copy.DataRecovery, { exact: true })).toHaveCount(0);
   await expectScreenshot('data-restore-restart-required', {
     ready: () => expect(create).toBeDisabled()
   });

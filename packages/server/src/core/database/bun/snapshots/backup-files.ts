@@ -2,13 +2,10 @@
 
 import { $ } from 'bun';
 
-import { StudyError } from '#api/errors';
+import { invalidBackup } from '../../snapshots/snapshot.ts';
 
 /** POSIX file modes; Windows has none. */
 const posix = process.platform !== 'win32';
-
-export const invalidBackup = () =>
-  new StudyError('invalid_input', 'Invalid or incompatible backup');
 
 export const join = (directory: string, name: string) =>
   `${directory}${/[\\/]$/.test(directory) ? '' : '/'}${name}`;
@@ -47,10 +44,6 @@ export function readDirectory(path: string): string[] {
   return Array.from(new Bun.Glob('*').scanSync({ cwd: path, onlyFiles: true, dot: false }));
 }
 
-export async function fileSize(path: string): Promise<number> {
-  return (await Bun.file(path).stat()).size;
-}
-
 /** Reads a regular file of at most `maximum` bytes. */
 export async function boundedRead(path: string, maximum: number): Promise<Uint8Array> {
   const file = Bun.file(path);
@@ -65,7 +58,7 @@ export async function boundedRead(path: string, maximum: number): Promise<Uint8A
   return bytes;
 }
 
-export async function writeExclusive(path: string, bytes: Uint8Array | string): Promise<void> {
+async function writeExclusive(path: string, bytes: Uint8Array | string): Promise<void> {
   if (await exists(path)) throw invalidBackup();
 
   await Bun.write(path, bytes);

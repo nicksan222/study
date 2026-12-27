@@ -146,7 +146,14 @@ function mount(
     throw new Error(tag);
   });
 
-  onTestFinished(api.connectBackend({ link: fixture.transport, speech: 'server', signInReturn }));
+  onTestFinished(
+    api.connectBackend({
+      link: fixture.transport,
+      speech: 'server',
+      signInReturn,
+      library: 'server'
+    })
+  );
 
   return render(<Section />, { wrapper: fixture.wrapper });
 }

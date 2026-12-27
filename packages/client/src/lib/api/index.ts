@@ -1,6 +1,6 @@
 import type { StudyError } from '@study/server/api';
 
-export { backendSpeech, connectBackend } from './backend.ts';
+export { backendLibrary, backendSpeech, connectBackend } from './backend.ts';
 export { client, connectServerLink, createServerLink, currentServerLink, orpc } from './client.ts';
 export type { ServerLink } from './client.ts';
 export { toStudyError } from './errors.ts';

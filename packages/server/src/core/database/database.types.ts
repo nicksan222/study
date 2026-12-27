@@ -1,6 +1,7 @@
 import type { DependencyScope } from '#api/protocol';
 
 import type { Transaction } from './strategies/database.strategy.ts';
+import type { SnapshotHostOptions, SnapshotStrategy } from './strategies/snapshot.strategy.ts';
 
 export type Work<T> = (tx: Transaction) => T | Promise<T>;
 
@@ -23,4 +24,9 @@ export interface CanonicalPath {
   readonly canonical: string;
   /** The parent directory's device and inode plus the file name, equal for every alias. */
   readonly identity: string;
+}
+
+export interface DiscoveredSnapshotHost {
+  readonly strategy: SnapshotStrategy;
+  readonly options: SnapshotHostOptions;
 }

@@ -3,8 +3,10 @@ import { sql } from 'drizzle-orm';
 
 import { DatabaseStrategy } from '../strategies/database.strategy.ts';
 import type { Library, LibraryDatabase } from '../strategies/database.strategy.ts';
+import { librarySize } from '../strategies/library-size.ts';
 import { proxyDatabase } from '../strategies/proxy-database.ts';
 import { Db } from './db.ts';
+import { restrict } from './snapshots/backup-files.ts';
 import type { SqliteBinding, SqliteRow } from './sqlite-runtime.ts';
 
 /** A synchronous Bun SQLite connection served through Drizzle's asynchronous proxy driver. */
@@ -39,17 +41,14 @@ export class SqliteStrategy extends DatabaseStrategy {
       orm,
       close: async () => db.close(),
       copy: async (target, maximumBytes) => {
-        const pages = await orm.get<{ bytes: number | bigint }>(
-          sql`SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()`
-        );
-
-        if (Number(pages?.bytes ?? 0) > maximumBytes)
+        if ((await librarySize(orm)) > maximumBytes)
           throw new RangeError('Snapshot exceeds size bound');
 
         await Bun.file(target)
           .delete()
           .catch(() => {});
         await orm.run(sql`VACUUM INTO ${target}`);
+        await restrict(target, 0o600);
       }
     };
   }
