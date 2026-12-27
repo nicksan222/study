@@ -188,6 +188,7 @@ test('search and provider filters narrow the models and can be cleared', async (
   expect(screen.queryByRole('option')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Mostra tutti i modelli' }));
   expect(screen.getAllByRole('option')).toHaveLength(5);
+  expect(screen.getByRole('searchbox', { name: 'Cerca modelli' })).toHaveFocus();
 });
 
 test('pointing at a model previews it and leaving returns to the one in use', async ({

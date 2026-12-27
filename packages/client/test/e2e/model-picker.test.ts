@@ -48,6 +48,8 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
 
   await expect(models).toHaveCount(3);
   await expect(models.filter({ hasText: current })).toHaveAttribute('aria-selected', 'true');
+  // The popup opens under the resting pointer, so what it hovers depends on when Chromium looks.
+  await picker.getByRole('searchbox').hover();
   await expectScreenshot('models-available', { ready: () => expect(choice).toBeVisible() });
   await expectAccessibility('models-available');
 
@@ -55,6 +57,7 @@ test('Choosing a model lists what the account offers and keeps the choice', asyn
   await expect(models).toHaveCount(0);
   await picker.getByRole('button', { name: copy.AiModelShowAll }).click();
   await expect(models).toHaveCount(3);
+  await expect(picker.getByRole('searchbox')).toBeFocused();
 
   await choice.focus();
   await page.keyboard.press('Enter');

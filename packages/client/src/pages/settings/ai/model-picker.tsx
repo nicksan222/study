@@ -9,7 +9,7 @@ import {
   Settings
 } from '@study/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, RefObject } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -142,6 +142,7 @@ function PickerPopup({
   const { available, recommendations, suggestions, pending, setSetup } = model;
   const advice = useMemo(() => ({ recommendations, suggestions }), [recommendations, suggestions]);
   const [search, setSearch] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
   const [provider, setProvider] = useState<ProviderModels['id']>();
   const [previewed, setPreviewed] = useState<ModelChoice>();
   const filter = available.some(({ id }) => id === provider) ? provider : undefined;
@@ -159,6 +160,8 @@ function PickerPopup({
   const showAll = () => {
     setSearch('');
     setProvider(undefined);
+    // The pressed button goes away, and the dialog would reclaim lost focus a frame later.
+    searchField.current?.focus();
   };
 
   return (
@@ -179,6 +182,7 @@ function PickerPopup({
       <Tools
         available={available}
         search={search}
+        searchField={searchField}
         filter={filter}
         onSearch={setSearch}
         onFilter={setProvider}
@@ -291,12 +295,14 @@ function Tasks({
 function Tools({
   available,
   search,
+  searchField,
   filter,
   onSearch,
   onFilter
 }: {
   available: readonly ProviderModels[];
   search: string;
+  searchField: RefObject<HTMLInputElement | null>;
   filter?: ProviderModels['id'];
   onSearch: (search: string) => void;
   onFilter: (provider: ProviderModels['id'] | undefined) => void;
@@ -306,6 +312,7 @@ function Tools({
   return (
     <ModelPicker.Tools>
       <SearchField
+        ref={searchField}
         aria-label={t('AiModelSearch')}
         placeholder={t('AiModelSearch')}
         value={search}
