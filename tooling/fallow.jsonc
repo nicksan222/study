@@ -349,7 +349,8 @@
         "packages/client/playwright.config.ts",
         "packages/client/test/e2e/harness/environment.ts",
         "packages/client/test/e2e/harness/preflight.ts",
-        "packages/client/test/e2e/harness/shard.ts"
+        "packages/client/test/e2e/harness/shard.ts",
+        "packages/client/test/e2e/harness/test-server.ts"
       ]
     }
   ]

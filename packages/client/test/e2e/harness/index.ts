@@ -3,6 +3,7 @@ import type { TestType } from 'playwright/test';
 
 import { creationResponse } from './creation-response.ts';
 import { placeCaretAtEnd, selectEditorText } from './editor-selection.ts';
+import { elementBoxes } from './element-boxes.ts';
 import { transferFile } from './file-transfer.ts';
 import { routeLiveReads } from './live-reads.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
@@ -49,6 +50,7 @@ export const test = harness.extend<{
   transferFile: typeof transferFile;
   placeCaretAtEnd: typeof placeCaretAtEnd;
   selectEditorText: typeof selectEditorText;
+  elementBoxes: typeof elementBoxes;
 }>({
   stabilizeReplicaId: async ({ browserName: _browserName }, provide) => provide(stabilizeReplicaId),
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
@@ -85,6 +87,7 @@ export const test = harness.extend<{
   },
   placeCaretAtEnd: async ({ browserName: _browserName }, provide) => provide(placeCaretAtEnd),
   selectEditorText: async ({ browserName: _browserName }, provide) => provide(selectEditorText),
+  elementBoxes: async ({ browserName: _browserName }, provide) => provide(elementBoxes),
   transferFile: async ({ browserName: _browserName }, provide) => provide(transferFile),
   setVisualViewport: async ({ journey }, provide) => provide(journey.setVisualViewport),
   setDevice: async ({ journey }, provide) => provide(journey.setDevice),

@@ -9,7 +9,11 @@ import { workflowSelection } from './test/e2e/harness/preflight.ts';
 export default defineConfig({
   testDir: './test/e2e',
   testMatch: [/\/e2e\/[^/]+\.test\.ts$/, /\.browser\.test\.ts$/],
-  globalSetup: ['./test/e2e/harness/environment.ts', './test/e2e/harness/preflight.ts'],
+  globalSetup: [
+    './test/e2e/harness/environment.ts',
+    './test/e2e/harness/preflight.ts',
+    './test/e2e/harness/test-server.ts'
+  ],
   forbidOnly: true,
   updateSnapshots: 'none',
   snapshotPathTemplate: '{testDir}/baselines/{arg}{ext}',

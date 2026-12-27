@@ -14,13 +14,20 @@ import type { BrowserFixtures } from './harness/index.ts';
 // Real persisted attempts exercise every editor, including delayed model grading.
 test.use({ aiEnabled: true });
 
-type BrowserContext = Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>;
+type BrowserContext = Pick<
+  BrowserFixtures,
+  'page' | 'rpc' | 'study' | 'ai' | 'elementBoxes' | 'expect'
+>;
 
 type Copy = (typeof catalogs)['english' | 'italian'];
 
 type Question = MaterialQuestionInput;
 
 type Outcome = 'correct' | 'incorrect' | 'partly';
+
+type Timing = 'end' | 'immediate';
+
+type Case = { question: Question; outcome: Outcome };
 
 const longText =
   'A longer answer that wraps across several lines in a narrow window, explaining how a selectively permeable cell membrane controls the passage of substances.';
@@ -43,7 +50,7 @@ const pairs = [
   { term: 'Mitochondrion', definition: 'Energy production' }
 ];
 
-const cases: { question: Question; outcome: Outcome }[] = [];
+const cases: Case[] = [];
 
 for (const outcome of ['correct', 'incorrect', 'partly'] as const) {
   for (const kind of [
@@ -77,6 +84,19 @@ for (const outcome of ['correct', 'incorrect', 'partly'] as const) {
     cases.push({ question, outcome });
   }
 }
+
+/**
+ * One quiz holds every kind for its outcome, as a learner meets them. The last case is also a quiz
+ * of its own: it covers the single-question quiz, and its results are what the captures show.
+ */
+const quizzes = (['end', 'immediate'] as const).flatMap((timing) => {
+  const byOutcome = (['correct', 'incorrect', 'partly'] as const).map((outcome) => ({
+    timing,
+    quiz: cases.filter((item) => item.outcome === outcome)
+  }));
+
+  return timing === 'end' ? byOutcome : [...byOutcome, { timing, quiz: cases.slice(-1) }];
+});
 
 async function fillResponse(
   { page, ai, expect }: Pick<BrowserFixtures, 'page' | 'ai' | 'expect'>,
@@ -205,8 +225,9 @@ async function verifyGeometry(
     rpc,
     study,
     ai,
+    elementBoxes,
     expect
-  }: Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'expect'>,
+  }: Pick<BrowserFixtures, 'page' | 'rpc' | 'study' | 'ai' | 'elementBoxes' | 'expect'>,
   language: 'english' | 'italian',
   width: number,
   motion: 'reduce' | 'no-preference'
@@ -225,59 +246,120 @@ async function verifyGeometry(
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ reducedMotion: motion });
 
-  for (const { timing, question, outcome } of (['end', 'immediate'] as const).flatMap((timing) =>
-    cases.map((item) => ({ timing, ...item }))
-  )) {
+  const cell = `${language}/${width}/${motion}`;
+
+  for (const { timing, quiz } of quizzes) {
     await rpc.client.settings.saveQuizSettings({
       ...defaultQuizSettings,
       feedbackTiming: timing,
       shuffleChoices: false
     });
-
-    const context = `${language}/${width}/${motion}/${timing}/${question.kind}/${outcome}`;
-
-    await verifyCase({ page, rpc, study, ai, expect }, question, outcome, timing, copy, context);
+    await verifyQuiz(
+      { page, rpc, study, ai, elementBoxes, expect },
+      quiz,
+      timing,
+      copy,
+      `${cell}/${timing}`
+    );
   }
 }
 
-async function verifyCase(
-  { page, rpc, study, ai, expect }: BrowserContext,
-  question: Question,
-  outcome: Outcome,
-  timing: 'end' | 'immediate',
+async function verifyQuiz(
+  { page, rpc, study, ai, elementBoxes, expect }: BrowserContext,
+  quiz: Case[],
+  timing: Timing,
   copy: Copy,
   context: string
 ) {
   const material = await rpc.client.materials.create({
-    title: context,
-    content: { kind: 'quiz', questions: [question] }
+    title: `${context}/${quiz.map(({ question }) => question.kind).join('+')}/${quiz[0]!.outcome}`,
+    content: { kind: 'quiz', questions: quiz.map(({ question }) => question) }
   });
 
   await page.goto(`/practice/${material.id}`);
   await page.getByRole('button', { name: copy.PracticeStartQuiz, exact: true }).click();
+
+  for (const [index, { question, outcome }] of quiz.entries())
+    await verifyCase(
+      { page, rpc, study, ai, elementBoxes, expect },
+      question,
+      outcome,
+      timing,
+      index === quiz.length - 1,
+      copy,
+      `${context}/${question.kind}/${outcome}`
+    );
+
+  await page.getByRole('button', { name: copy.PracticeFinishQuiz, exact: true }).click();
+
+  const scores = quiz.map(({ question, outcome }) => expectedScore(question, outcome));
+  const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+
+  await expect(page.locator('.study-practice-score strong')).toHaveText(
+    new RegExp(`^${Math.round(average * 100)}%`)
+  );
+  await expect(page.locator('.study-practice-result-card .study-practice-result-mark')).toHaveText(
+    scores.map(
+      (score) =>
+        copy[score === 1 ? 'VerdictCorrect' : score === 0 ? 'VerdictIncorrect' : 'VerdictPartly']
+    )
+  );
+}
+
+async function verifyCase(
+  { page, rpc, study, ai, elementBoxes, expect }: BrowserContext,
+  question: Question,
+  outcome: Outcome,
+  timing: Timing,
+  last: boolean,
+  copy: Copy,
+  context: string
+) {
   const form = page.locator('.study-practice-question');
 
   await expect(form.getByRole('heading', { name: question.prompt })).toBeVisible();
   const grading = await fillResponse({ page, ai, expect }, question, outcome, copy);
   // Include text spans and every existing control, not just the outer answer box.
   const selector =
-    '.study-practice-prompt, .study-practice-stage-body > .study-practice-muted, .study-practice-answers, .study-practice-answers label, .study-practice-answers label > span:not(.sr-only), .study-practice-answers .study-practice-ordering > li, .study-practice-answers .study-practice-ordering > li > span, .study-practice-answers button, .study-practice-matching-row, .study-practice-answers input:not([type=radio]):not([type=checkbox]), .study-practice-answers textarea, .study-practice-stage-footer, .study-practice-stage-footer button, .study-practice-footer-context';
-  const elements = form.locator(selector);
-  const measureBoxes = async () =>
-    Promise.all((await elements.all()).map((element) => element.boundingBox()));
+    '.study-practice-prompt, .study-practice-stage-body > .study-practice-muted, .study-practice-answers, .study-practice-answers label, .study-practice-answers label > span:not(.sr-only), .study-practice-answers .study-practice-ordering > li, .study-practice-answers .study-practice-ordering > li > span, .study-practice-answers button, .study-practice-matching-row, .study-practice-answers input:not([type=radio]):not([type=checkbox]), .study-practice-answers textarea, .study-practice-stage-footer, .study-practice-stage-footer button';
+  // Answering replaces the footer hint of a choice question unless it is the last one. The hint
+  // takes the size of its text around the same centre line, and must not move anything else.
+  const hintChanges =
+    !last && ['single_choice', 'multiple_choice', 'true_false'].includes(question.kind);
+  const readBoxes = async () => {
+    const boxes = await elementBoxes(form.locator(selector));
+    const hints = await elementBoxes(form.locator('.study-practice-footer-context'));
+
+    expect(boxes.length, context).toBeGreaterThan(0);
+    expect(hints, context).toHaveLength(1);
+
+    if (!hintChanges) return [...boxes, ...hints];
+
+    return [
+      ...boxes,
+      ...hints.map((hint) => hint && { x: hint.x, centre: hint.y + hint.height / 2 })
+    ];
+  };
 
   await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).scrollIntoViewIfNeeded();
-  const before = await measureBoxes();
+  const before = await readBoxes();
 
   await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
   await expect(
     page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true })
   ).toBeEnabled();
-  const measure = async () => expect(await measureBoxes(), context).toEqual(before);
+  const measure = async () => expect(await readBoxes(), context).toEqual(before);
 
   await measure();
 
-  await settleGrading({ page, rpc, study, ai, expect }, grading, timing, outcome, copy, measure);
+  await settleGrading(
+    { page, rpc, study, ai, elementBoxes, expect },
+    grading,
+    timing,
+    outcome,
+    copy,
+    measure
+  );
 
   if (timing === 'immediate') {
     await expect(form.locator('.study-practice-feedback')).toBeVisible();
@@ -288,15 +370,15 @@ async function verifyCase(
   await expect(
     page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true })
   ).toBeFocused();
+  // Nothing may move once grading, feedback and focus have settled either.
+  await measure();
   await page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true }).press('Enter');
-  await page.getByRole('button', { name: copy.PracticeFinishQuiz, exact: true }).click();
-  await expect(page.getByText(expectedPercentage(question, outcome))).toBeVisible();
 }
 
 async function settleGrading(
   { page, expect }: BrowserContext,
   grading: Awaited<ReturnType<typeof fillResponse>>,
-  timing: 'end' | 'immediate',
+  timing: Timing,
   outcome: Outcome,
   copy: Copy,
   measure: () => Promise<void>
@@ -323,21 +405,21 @@ async function settleGrading(
   }
 }
 
-function expectedPercentage(question: Question, outcome: Outcome) {
-  if (outcome === 'correct') return /^100%/;
+function expectedScore(question: Question, outcome: Outcome) {
+  if (outcome === 'correct') return 1;
 
-  if (outcome !== 'partly') return /^0%/;
+  if (outcome !== 'partly') return 0;
 
-  if (question.kind === 'matching') return /^33%/;
+  if (question.kind === 'matching') return 1 / 3;
 
-  return question.kind === 'open' || question.kind === 'fill_blank' ? /^50%/ : /^0%/;
+  return question.kind === 'open' || question.kind === 'fill_blank' ? 0.5 : 0;
 }
 
 test(
   'Practice geometry english 800 reduced',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'reduce');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, elementBoxes, expect }, 'english', 800, 'reduce');
     // The geometry is checked at 800 wide; the capture uses the nearest device.
     await setDevice('tablet');
     await expectScreenshot('completed', {
@@ -349,8 +431,13 @@ test(
 test(
   'Practice geometry english 800 animated',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 800, 'no-preference');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry(
+      { page, rpc, study, ai, elementBoxes, expect },
+      'english',
+      800,
+      'no-preference'
+    );
     // The geometry is checked at 800 wide; the capture uses the nearest device.
     await setDevice('tablet');
     await expectScreenshot('completed', {
@@ -362,8 +449,8 @@ test(
 test(
   'Practice geometry english 1440 reduced',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'reduce');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, elementBoxes, expect }, 'english', 1440, 'reduce');
     // Restore the device viewport before capturing.
     await setDevice('desktop');
     await expectScreenshot('completed', {
@@ -375,8 +462,13 @@ test(
 test(
   'Practice geometry english 1440 animated',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'english', 1440, 'no-preference');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry(
+      { page, rpc, study, ai, elementBoxes, expect },
+      'english',
+      1440,
+      'no-preference'
+    );
     // Restore the device viewport before capturing.
     await setDevice('desktop');
     await expectScreenshot('completed', {
@@ -388,8 +480,8 @@ test(
 test(
   'Practice geometry italian 800 reduced',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'reduce');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, elementBoxes, expect }, 'italian', 800, 'reduce');
     // The geometry is checked at 800 wide; the capture uses the nearest device.
     await setDevice('tablet');
     await expectScreenshot('completed', {
@@ -401,8 +493,13 @@ test(
 test(
   'Practice geometry italian 800 animated',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 800, 'no-preference');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry(
+      { page, rpc, study, ai, elementBoxes, expect },
+      'italian',
+      800,
+      'no-preference'
+    );
     // The geometry is checked at 800 wide; the capture uses the nearest device.
     await setDevice('tablet');
     await expectScreenshot('completed', {
@@ -414,8 +511,8 @@ test(
 test(
   'Practice geometry italian 1440 reduced',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'reduce');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry({ page, rpc, study, ai, elementBoxes, expect }, 'italian', 1440, 'reduce');
     // Restore the device viewport before capturing.
     await setDevice('desktop');
     await expectScreenshot('completed', {
@@ -427,8 +524,13 @@ test(
 test(
   'Practice geometry italian 1440 animated',
   { tag: '@long' },
-  async ({ page, rpc, study, ai, expect, expectScreenshot, setDevice }) => {
-    await verifyGeometry({ page, rpc, study, ai, expect }, 'italian', 1440, 'no-preference');
+  async ({ page, rpc, study, ai, elementBoxes, expect, expectScreenshot, setDevice }) => {
+    await verifyGeometry(
+      { page, rpc, study, ai, elementBoxes, expect },
+      'italian',
+      1440,
+      'no-preference'
+    );
     // Restore the device viewport before capturing.
     await setDevice('desktop');
     await expectScreenshot('completed', {
