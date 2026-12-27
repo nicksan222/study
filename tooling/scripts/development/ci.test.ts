@@ -97,8 +97,17 @@ test('the required merge gate covers every lane and makes none wait for an unrel
     assert.deepEqual(job.needs, prerequisites[name]);
     assert.isUndefined(job.if);
 
-    if (name !== 'browser') assert.isUndefined(job.strategy);
+    if (name !== 'browser' && name !== 'client_unit') assert.isUndefined(job.strategy);
   }
+});
+
+test('both halves of the client suite run at once and finish without cancelling each other', ({
+  expect
+}) => {
+  expect(workflow.jobs.client_unit!.strategy).toEqual({
+    'fail-fast': false,
+    matrix: { shard: [1, 2] }
+  });
 });
 
 test('browser shards all run at once and finish without cancelling sibling diagnostics', ({
@@ -132,8 +141,8 @@ test('browser shards all run at once and finish without cancelling sibling diagn
 test.for([
   {
     lane: 'client_unit',
-    commands: ['bun run ci:client-unit'],
-    artifact: 'vitest-client-reports'
+    commands: ['bun run ci:client-unit --shard=${{ matrix.shard }}/2 --maxWorkers=4'],
+    artifact: 'vitest-client-reports-${{ matrix.shard }}'
   },
   {
     lane: 'server_tests',

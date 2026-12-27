@@ -142,21 +142,27 @@ jobs:
         run: bun tooling/scripts/ci/gallery-link.ts
 
   client_unit:
-    name: 🧪 Client unit tests
+    name: 🧪 Client unit tests (${{ matrix.shard }}/2)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: 📥 Check out repository
         uses: actions/checkout@v7
       - name: 🥟 Prepare Bun, dependencies and task cache
         uses: ./.github/actions/setup-javascript
+        with:
+          task-cache-suffix: -${{ matrix.shard }}
       - name: 🧪 Run the client suite
-        run: bun run ci:client-unit
+        run: bun run ci:client-unit --shard=${{ matrix.shard }}/2 --maxWorkers=4
       - name: 📎 Retain test reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: vitest-client-reports
+          name: vitest-client-reports-${{ matrix.shard }}
           path: packages/client/test-results/vitest/*.xml
           if-no-files-found: ignore
           retention-days: 7

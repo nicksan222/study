@@ -21,8 +21,8 @@ Thank you for helping with Study.
 - **Workflow logic lives in tested Bun scripts.** Steps longer than one command run a
   TypeScript file from `tooling/scripts/ci` or `tooling/scripts/release` with an adjacent
   `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
-- **CI runs the server, client and tooling Vitest suites in one job each**, with a worker
-  for each of the runner's four cores. The database tests follow the server's, the shared
+- **CI runs the server and tooling Vitest suites in one job each and the client's in two**,
+  with a worker for each of the runner's four cores. The database tests follow the server's, the shared
   package and speech tests follow the tooling's, and code hygiene, typechecking and the landing site
   share one job; each check runs even when an earlier one in its job fails. Browser journeys
   use six Playwright shards with three workers each, directly on the Ubuntu 24.04 runner with
@@ -557,6 +557,10 @@ The `check:shared` job runs localization, theme, UI and Python tooling tests onc
 directory so Python can execute its temporary fixtures. Database and native checks have
 their own groups. Provider integrations and landing use `integrations:e2e` and
 `landing-check`, respectively.
+
+Every journey starts its own server process. `test/e2e/harness/test-server.ts` compiles that
+server from the current sources once, before the first journey, so each start takes about a
+third as long as running the sources.
 
 Browser CI splits journeys over its shards with `test/e2e/harness/shard.ts`, which deals them
 out in turn. Tag a journey that takes about 40 seconds or more on CI `@long`: those are dealt
