@@ -7,5 +7,5 @@ export const testPolicy = {
   suiteTimeout: 900000,
   hookTimeout: 30000,
   tests: { unit: 30000, server: 180000, integration: 60000, browser: 120000 },
-  workers: { ci: 1, local: 2 }
+  workers: { ci: 4, local: 2 }
 } as const;

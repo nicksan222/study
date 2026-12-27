@@ -1,10 +1,10 @@
+import { requireEnvironment } from '@study/env';
 import { createStudyClient, StudyError } from '@study/server/api';
 import type { createAiMock } from '@study/server/testing/ai-mock';
 import {
   createControlClient,
   fetchTargetHeader,
   launchedSchema,
-  launcher,
   peerGenerateRequestSchema,
   peerModelRequestSchema,
   peerPaths,
@@ -152,9 +152,10 @@ async function startupLine(stdout: ReadableStream<Uint8Array>) {
 
 /** Starts one real application and leaves its loopback control surface in the test process. */
 export async function launchServer(options: LaunchOptions) {
+  const { STUDY_E2E_SERVER } = requireEnvironment('STUDY_E2E_SERVER');
+
   await using resources = createTestResources();
-  const child = spawnScopedProcess([process.execPath, launcher.entry, JSON.stringify(options)], {
-    cwd: launcher.cwd,
+  const child = spawnScopedProcess([STUDY_E2E_SERVER, JSON.stringify(options)], {
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'inherit'

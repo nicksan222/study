@@ -3,6 +3,9 @@ mod diagnostics;
 mod logging;
 mod microphone;
 mod server;
+mod sign_in;
+#[cfg(target_os = "linux")]
+mod single_instance;
 mod transport;
 mod update_menu;
 mod updater;
@@ -29,27 +32,28 @@ async fn diagnostic_log(app: tauri::AppHandle) -> Result<String, NativeError> {
 fn path_override(name: &str, default: impl FnOnce() -> PathBuf) -> PathBuf {
     std::env::var_os(name).map_or_else(default, PathBuf::from)
 }
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(feature = "desktop-e2e")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+
+    #[cfg(target_os = "linux")]
+    let single_instance = single_instance::init(show_main_window);
+    #[cfg(not(target_os = "linux"))]
+    let single_instance = tauri_plugin_single_instance::init(|app, _, _| show_main_window(app));
 
     let result = builder
         .on_menu_event(update_menu::on_menu_event)
         .on_permission_request(microphone::permission)
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updater::PendingUpdate::default())
-        .plugin(
-            tauri_plugin_opener::Builder::new()
-                .open_js_links_on_click(false)
-                .build(),
-        )
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(single_instance)
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
@@ -81,6 +85,7 @@ pub fn run() {
             server_connection,
             report_server_connected,
             diagnostic_log,
+            sign_in::open_sign_in_page,
             update_menu::set_desktop_update_menu,
             updater::desktop_update_status,
             updater::check_for_update,

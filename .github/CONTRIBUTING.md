@@ -13,24 +13,26 @@ Thank you for helping with Study.
   checks and CI: Rust formatting/Clippy/dependencies/tests/doctests/docs, repository-wide
   Vite+ format/lint, Fallow, TypeScript checks, package tests, web build and browser E2E,
   generated database drift, real integrations, the packaged-runtime smoke test, and landing
-  checks/build. Docker is required for real integrations. Code hygiene and typechecking
-  start independently. The server and browser matrices start once both checks pass.
-  Client and tooling Vitest suites run in independent matrices. Shared package tests,
-  Python tooling tests, the database, native shell, integrations and landing jobs also
-  start independently. The required `Test and build` check fails if any job fails,
+  checks/build. Docker is required for real integrations. The
+  account runs 20 jobs at once, shared with Desktop E2E and CodeQL, so short checks share a
+  job and the slowest browser shard decides how long a run takes. The required `Test and build` check fails if any job fails,
   is cancelled, is skipped or is missing; `tooling/scripts/ci/required-lanes.ts` lists
   those lanes and writes the run summary.
 - **Workflow logic lives in tested Bun scripts.** Steps longer than one command run a
   TypeScript file from `tooling/scripts/ci` or `tooling/scripts/release` with an adjacent
   `*.test.ts`. Workflow expressions reach scripts through `env`, never inside `run:`.
-- **CI splits each of the server, client and tooling Vitest suites across three shards**,
-  with one worker per shard. Browser journeys use three Playwright shards with two
-  workers each in the canonical devcontainer. The web app runs its own suite in
+- **CI runs the server and tooling Vitest suites in one job each and the client's in two**,
+  with a worker for each of the runner's four cores. The database tests follow the server's, the shared
+  package and speech tests follow the tooling's, and code hygiene, typechecking and the landing site
+  share one job; each check runs even when an earlier one in its job fails. Browser journeys
+  use six Playwright shards with three workers each, directly on the Ubuntu 24.04 runner with
+  the Chromium build and fonts of the devcontainer (`.github/actions/setup-browser`). More
+  shards start more jobs than the account runs at once, and the wait costs what they save. The web app runs its own suite in
   `apps/web/test` in one more job, with the server in the page's worker.
   The shared package suites each run once. Server fixtures use `/dev/shm` for RAM-backed
   temporary files on Linux CI, retaining WAL, locks, backup and restart behavior. Local
-  tests use the normal temporary directory; each test still owns its database. A dedicated
-  required lane prepares and verifies a cached set of pinned speech assets before running the
+  tests use the normal temporary directory; each test still owns its database. The speech
+  steps prepare and verify a cached set of pinned speech assets before running the
   real recognition matrix. That matrix uses disk-backed temporary files on CI.
 - **Every visible word comes from `@study/localization`, in English and Italian.** If you
   can't write the Italian, say so in the pull request.
@@ -421,11 +423,13 @@ The server suite runs a Bun-hosted server against a disposable database, kills i
 
 The Desktop E2E workflow builds Study with the opt-in `desktop-e2e` Cargo feature
 and runs the client's Home navigation journey in the native WebView on each desktop
-release platform. Both runners use the same navigation assertions. Screenshot comparisons
+release platform. It also runs on `main`, so that pull requests start from a warm Rust build. Both runners use the same navigation assertions. Screenshot comparisons
 run in Chromium. To run the native journey against a test build on a desktop session,
 use `bun run --cwd packages/client e2e:desktop /absolute/path/to/study`.
 The macOS 27 lane also tests startup from a release-mode disk image with the same
 WebView health check used before publishing.
+Both macOS lanes report without failing the workflow, because GitHub cancels them when it has no
+free macOS machine. The release still requires its own macOS build and WebView check.
 
 The journeys are defined once in `packages/client/test/e2e` and run against every app.
 Each app's `e2e` script runs them against its own build and `vite.config.ts`, and
@@ -493,8 +497,9 @@ that is not installed. Chromium then reads only
 `tooling/testing/capture-fonts.conf`: a host's own font aliases, hinting and extra
 fonts cannot change a screenshot. When a font package changes in
 `tooling/scripts/setup/apt-packages.txt`, update the directories there and the files
-`capture-fonts.ts` checks. Emoji drawings still follow the installed package's version, so
-update baselines only in the devcontainer.
+`capture-fonts.ts` checks. Emoji drawings follow the installed package's version, so
+CI installs the devcontainer's, pinned in `tooling/scripts/ci/install-emoji-font.ts`. Update
+baselines only in the devcontainer.
 Journeys start in English with the system dark theme and Study's default 100% text size.
 Before each capture the harness checks the device viewport and waits for the zoom the
 device should show: handheld devices always use 100%, the desktop uses the saved text size.
@@ -557,17 +562,24 @@ packages participate in the graph without redundant builds or separate typecheck
 The existing server, client and tooling TypeScript projects remain the checking boundaries.
 
 CI group membership is defined in `turbo.json`. Code hygiene uses `check:hygiene`
-and TypeScript uses `check:types`. Both must pass before the server or browser matrix
-starts. The browser job builds the client through its normal Turbo prerequisite.
-The `check:shared` job runs localization, theme, UI and Python tooling tests once. The shared job uses a standard temporary
+and TypeScript uses `check:types`. The browser job builds the client through its normal Turbo prerequisite.
+Builds and package tests depend on `transit`, a task without a script that carries the
+sources of every dependency into their cache keys. They do not wait for a typecheck, which
+CI runs once, in `check:types`.
+The `check:shared` job runs localization, theme, UI and Python tooling tests once. The CI job that runs it uses a standard temporary
 directory so Python can execute its temporary fixtures. Database and native checks have
 their own groups. Provider integrations and landing use `integrations:e2e` and
 `landing-check`, respectively.
 
-Browser CI uses native Playwright sharding with case-level parallelism. The sequential
-harness cleanup checks stay in one worker. CI forwards the shard index to Vitest for
-the server, client and tooling suites, which split by file. All four matrices finish
-their sibling shards on failure and upload separately named reports. The required
+Every journey starts its own server process. `test/e2e/harness/test-server.ts` compiles that
+server from the current sources once, before the first journey, so each start takes about a
+third as long as running the sources.
+
+Browser CI splits journeys over its shards with `test/e2e/harness/shard.ts`, which deals them
+out in turn. Tag a journey that takes about 40 seconds or more on CI `@long`: those are dealt
+first, so no shard gets several of them. The CI report lists how long each journey took. The sequential
+harness cleanup checks stay in one worker. Its shards all
+finish when one fails and upload separately named reports. The required
 check evaluates the results of every job, including jobs skipped when a prerequisite
 fails. Turbo handles caching for deterministic tasks. Server, database, integration
 and browser tests run on every eligible revision.
@@ -576,13 +588,19 @@ The full local check runs each suite without sharding and stages the private ser
 for its packaged-runtime smoke test. Regression tests compare local and CI task
 coverage and exercise the required gate when jobs fail, are cancelled or are skipped.
 
-The shared JavaScript setup caches Bun dependency downloads and Turbo results. Client
-unit shards have distinct Turbo cache keys so each shard can reuse its own reports. Native
-checks retain the Cargo cache. Browser CI restores the workspace Turbo cache before
-entering the devcontainer, where client builds can reuse it. Artifact uploads retain
-per-lane test reports even on failure. Browser CI keeps Playwright traces only for failing
-tests and uploads its diagnostics only when a shard fails. Every CI artifact expires within
+The shared JavaScript setup caches Bun dependency downloads and Turbo results. Native
+checks retain the Cargo cache. Browser CI restores the workspace Turbo cache, so client
+builds can reuse it. Artifact uploads retain
+per-lane test reports even on failure. Browser CI records no traces in the first pass. When a
+shard fails, it uploads the captures and report, then runs the failed journeys again with
+tracing and uploads those traces as `web-e2e-traces-<app>-<shard>`. The shard stays failed
+even if that second run passes. Every CI artifact expires within
 a week, since stored artifacts are billed Actions storage.
+
+The CI timing report job charts every job and step in the run summary, with tables of the
+slowest jobs, steps and browser journeys. Its `ci-timing-trace` artifact is a flamegraph of
+the same run, down to each journey on each worker: open it in <https://ui.perfetto.dev> or
+<https://speedscope.app>. The report is informational and outside the required check.
 
 Release builds run one desktop bundle job per platform, in parallel, for Linux x64, Linux
 ARM64, macOS ARM64 and Windows x64. The

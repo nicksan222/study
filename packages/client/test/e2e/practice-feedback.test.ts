@@ -216,6 +216,7 @@ test('Practice immediate feedback persists and controls answer verdicts', async 
 test('Practice feedback preserves question and control geometry', async ({
   page,
   rpc,
+  elementBoxes,
   expect,
   expectScreenshot
 }) => {
@@ -247,13 +248,13 @@ test('Practice feedback preserves question and control geometry', async ({
     .locator(
       '.study-practice-prompt, .study-practice-answers, .study-practice-choice, .study-practice-stage-footer > button'
     );
-  const before = await Promise.all((await elements.all()).map((element) => element.boundingBox()));
+  const before = await elementBoxes(elements);
 
   await page.getByRole('button', { name: copy.SubmitAnswer, exact: true }).click();
   await expect(
     page.getByRole('button', { name: copy.PracticeNextQuestion, exact: true })
   ).toBeEnabled();
-  const after = await Promise.all((await elements.all()).map((element) => element.boundingBox()));
+  const after = await elementBoxes(elements);
 
   expect(after).toEqual(before);
   await expectScreenshot('stable-feedback', {

@@ -1,11 +1,20 @@
 name: Desktop E2E
 
+# Runs on main give every pull request a warm Rust build: a branch can only read its own caches
+# and those of the default branch.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push to a pull request cancels its older run, which would otherwise hold runners CI needs.
+concurrency:
+  group: desktop-e2e-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   desktop:
@@ -15,6 +24,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, xcode-27, windows-2022]
     runs-on: ${{ matrix.runner }}
+    # GitHub cancels a macOS job when it finds no free machine, so these lanes report without failing
+    # the run. The release in ci.yml still requires its macOS build and WebView check.
+    continue-on-error: ${{ matrix.runner == 'macos-15' || matrix.runner == 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +42,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - if: runner.os != 'Linux'
         uses: Swatinem/rust-cache@v2
+        with:
+          # The macOS runners build different artifacts and would otherwise share one key.
+          key: ${{ matrix.runner }}
       - if: runner.os == 'macOS'
         run: brew install sqlite
       - name: Build Study with the test-only WebDriver

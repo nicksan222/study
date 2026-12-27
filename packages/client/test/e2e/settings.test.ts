@@ -132,222 +132,220 @@ test('Settings search recovers from no matches and follows the persisted languag
   await expect(page.getByRole('button', { name: italian.Settings, exact: true })).toBeFocused();
 });
 
-test('Writing settings validate numbers and apply editor and page preferences', async ({
-  page,
-  rpc,
-  expectScreenshot,
-  expectAccessibility,
-  expect
-}) => {
-  const draft = 'A field observation is saved directly in the notebook editor.';
-  const { id } = await rpc.client.notes.createUntitledNote({
-    initialMessage: { notebookBody: true, text: draft }
-  });
+test(
+  'Writing settings validate numbers and apply editor and page preferences',
+  { tag: '@long' },
+  async ({ page, rpc, expectScreenshot, expectAccessibility, expect }) => {
+    const draft = 'A field observation is saved directly in the notebook editor.';
+    const { id } = await rpc.client.notes.createUntitledNote({
+      initialMessage: { notebookBody: true, text: draft }
+    });
 
-  await page.goto('/notes/' + id);
-  const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
-  const saved = page
-    .getByRole('status')
-    .filter({ hasText: new RegExp('^' + copy.NoteAutosaved + '$') });
+    await page.goto('/notes/' + id);
+    const editor = page.getByRole('textbox', { name: copy.NotePageEditor, exact: true });
+    const saved = page
+      .getByRole('status')
+      .filter({ hasText: new RegExp('^' + copy.NoteAutosaved + '$') });
 
-  await expect(editor).toHaveText(draft);
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: copy.Settings });
-  const navigation = dialog.getByRole('navigation', { name: copy.Settings });
-  const writing = navigation.getByRole('button', {
-    name: copy.WorkspaceWritingTitle,
-    exact: true
-  });
+    await expect(editor).toHaveText(draft);
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: copy.Settings });
+    const navigation = dialog.getByRole('navigation', { name: copy.Settings });
+    const writing = navigation.getByRole('button', {
+      name: copy.WorkspaceWritingTitle,
+      exact: true
+    });
 
-  await writing.click();
-  const autosave = dialog.getByRole('spinbutton', { name: copy.WorkspaceAutosave, exact: true });
-  const writingSection = autosave.locator('xpath=ancestor::section[1]');
-  const font = dialog.getByRole('spinbutton', { name: copy.WorkspaceEditorFont, exact: true });
-  const fontSection = font.locator('xpath=ancestor::section[1]');
-  const spellcheck = dialog.getByRole('switch', { name: copy.WorkspaceSpellcheck, exact: true });
-  const expand = dialog.getByRole('switch', { name: copy.WorkspaceExpandPages, exact: true });
+    await writing.click();
+    const autosave = dialog.getByRole('spinbutton', { name: copy.WorkspaceAutosave, exact: true });
+    const writingSection = autosave.locator('xpath=ancestor::section[1]');
+    const font = dialog.getByRole('spinbutton', { name: copy.WorkspaceEditorFont, exact: true });
+    const fontSection = font.locator('xpath=ancestor::section[1]');
+    const spellcheck = dialog.getByRole('switch', { name: copy.WorkspaceSpellcheck, exact: true });
+    const expand = dialog.getByRole('switch', { name: copy.WorkspaceExpandPages, exact: true });
 
-  await expect(autosave).toHaveValue('3');
-  await expect(font).toHaveValue('16');
-  await expect(writingSection).toHaveAttribute('aria-busy', 'false');
-  await expect(fontSection).toHaveAttribute('aria-busy', 'false');
-  await expect(spellcheck).toBeChecked();
-  await expect(expand).not.toBeChecked();
-  await expectScreenshot('writing-defaults', {
-    ready: () => expect(font).toHaveValue('16')
-  });
+    await expect(autosave).toHaveValue('3');
+    await expect(font).toHaveValue('16');
+    await expect(writingSection).toHaveAttribute('aria-busy', 'false');
+    await expect(fontSection).toHaveAttribute('aria-busy', 'false');
+    await expect(spellcheck).toBeChecked();
+    await expect(expand).not.toBeChecked();
+    await expectScreenshot('writing-defaults', {
+      ready: () => expect(font).toHaveValue('16')
+    });
 
-  for (const [name, value] of [
-    ['empty', ''],
-    ['below-minimum', '0'],
-    ['above-maximum', '31'],
-    ['fractional', '1.5']
-  ] as const) {
-    await autosave.fill(value);
+    for (const [name, value] of [
+      ['empty', ''],
+      ['below-minimum', '0'],
+      ['above-maximum', '31'],
+      ['fractional', '1.5']
+    ] as const) {
+      await autosave.fill(value);
+      await expect(autosave).toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog.getByRole('alert')).toHaveText(copy.WorkspaceNumberValidation);
+      await expect(writingSection).toHaveAttribute('aria-busy', 'false');
+      await expectScreenshot(`autosave-invalid-${name}`, {
+        ready: () => expect(writingSection).toHaveAttribute('aria-busy', 'false')
+      });
+    }
+
+    await expectAccessibility('writing-invalid-dark');
+    await navigation.getByRole('button', { name: copy.Appearance, exact: true }).click();
+    const light = dialog.getByRole('radio', { name: copy.Light, exact: true });
+
+    await light.click();
+    await expect(light).toBeChecked();
+    await expect(light).toBeEnabled();
+    await writing.click();
+    await autosave.fill('1.5');
     await expect(autosave).toHaveAttribute('aria-invalid', 'true');
-    await expect(dialog.getByRole('alert')).toHaveText(copy.WorkspaceNumberValidation);
-    await expect(writingSection).toHaveAttribute('aria-busy', 'false');
-    await expectScreenshot(`autosave-invalid-${name}`, {
-      ready: () => expect(writingSection).toHaveAttribute('aria-busy', 'false')
+    await expectScreenshot('autosave-invalid-fractional', {
+      ready: () => expect(autosave).toHaveAttribute('aria-invalid', 'true')
     });
-  }
+    await expectAccessibility('writing-invalid-light');
 
-  await expectAccessibility('writing-invalid-dark');
-  await navigation.getByRole('button', { name: copy.Appearance, exact: true }).click();
-  const light = dialog.getByRole('radio', { name: copy.Light, exact: true });
+    for (const value of ['1', '30', '8']) {
+      await autosave.fill(value);
+      await expect(autosave).toHaveAttribute('aria-invalid', 'false');
 
-  await light.click();
-  await expect(light).toBeChecked();
-  await expect(light).toBeEnabled();
-  await writing.click();
-  await autosave.fill('1.5');
-  await expect(autosave).toHaveAttribute('aria-invalid', 'true');
-  await expectScreenshot('autosave-invalid-fractional', {
-    ready: () => expect(autosave).toHaveAttribute('aria-invalid', 'true')
-  });
-  await expectAccessibility('writing-invalid-light');
+      await expect(writingSection).toHaveAttribute('aria-busy', 'false');
+      await expect(autosave).toBeEnabled();
+      await expect(dialog.getByRole('status')).toHaveCount(0);
+      await expectScreenshot(`autosave-saved-${value}`, {
+        ready: () => expect(autosave).toHaveValue(value)
+      });
+    }
 
-  for (const value of ['1', '30', '8']) {
-    await autosave.fill(value);
-    await expect(autosave).toHaveAttribute('aria-invalid', 'false');
+    for (const [name, value] of [
+      ['empty', ''],
+      ['negative', '-1'],
+      ['below-minimum', '13'],
+      ['above-maximum', '25'],
+      ['fractional', '14.5']
+    ] as const) {
+      await font.fill(value);
+      await expect(font).toHaveAttribute('aria-invalid', 'true');
+      await expect(dialog.getByRole('alert')).toHaveText(copy.WorkspaceNumberValidation);
+      await expect(fontSection).toHaveAttribute('aria-busy', 'false');
+      await expectScreenshot(`editor-font-invalid-${name}`, {
+        ready: () => expect(font).toHaveAttribute('aria-invalid', 'true')
+      });
+    }
 
-    await expect(writingSection).toHaveAttribute('aria-busy', 'false');
-    await expect(autosave).toBeEnabled();
-    await expect(dialog.getByRole('status')).toHaveCount(0);
-    await expectScreenshot(`autosave-saved-${value}`, {
-      ready: () => expect(autosave).toHaveValue(value)
+    for (const value of ['14', '24']) {
+      await font.fill(value);
+      await expect(font).toHaveAttribute('aria-invalid', 'false');
+      await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+      await expect(fontSection).toHaveAttribute('aria-busy', 'false');
+      await expect(font).toBeEnabled();
+      await expectScreenshot(`editor-font-saved-${value}`, {
+        ready: () => expect(font).toHaveValue(value)
+      });
+    }
+
+    for (const [name, control, checked] of [
+      ['spellcheck-off', spellcheck, false],
+      ['expand-pages-on', expand, true]
+    ] as const) {
+      await control.press('Space');
+      await expect(control).toBeChecked({ checked });
+      await expect(control).toBeEnabled();
+      await expectScreenshot(name, {
+        ready: () => expect(control).toBeChecked({ checked })
+      });
+    }
+
+    await dialog.getByRole('button', { name: copy.Close }).click();
+    await expect(editor).toHaveAttribute('spellcheck', 'false');
+    await expect(editor).toHaveCSS('font-size', '24px');
+    const followup = 'Enter starts a second paragraph.';
+
+    await editor.fill('');
+    await expect(editor).toHaveText('');
+    await page.keyboard.insertText(draft);
+    await expect(editor).toHaveText(draft);
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText(followup);
+    await expect(editor.locator('p')).toHaveText([draft, followup]);
+    await expect(saved).toBeVisible({ timeout: 12_000 });
+    await expectScreenshot('editor-saves-paragraph', {
+      ready: () => expect(saved).toBeVisible()
     });
-  }
 
-  for (const [name, value] of [
-    ['empty', ''],
-    ['negative', '-1'],
-    ['below-minimum', '13'],
-    ['above-maximum', '25'],
-    ['fractional', '14.5']
-  ] as const) {
-    await font.fill(value);
-    await expect(font).toHaveAttribute('aria-invalid', 'true');
-    await expect(dialog.getByRole('alert')).toHaveText(copy.WorkspaceNumberValidation);
-    await expect(fontSection).toHaveAttribute('aria-busy', 'false');
-    await expectScreenshot(`editor-font-invalid-${name}`, {
-      ready: () => expect(font).toHaveAttribute('aria-invalid', 'true')
+    const pageText = 'Field observation report';
+
+    await rpc.client.notes.postMessage({
+      noteId: id,
+      format: 'document',
+      requestReply: false,
+      text: pageText
     });
-  }
+    const openHistoricalPage = async () => {
+      await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
+      await page
+        .getByRole('complementary', { name: copy.NoteContextPanel })
+        .getByRole('button', { name: copy.NoteHistory, exact: true })
+        .click();
+      await page.locator('.workspace-desk-page').filter({ hasText: pageText }).click();
+      await expect(editor).toBeVisible();
+    };
 
-  for (const value of ['14', '24']) {
-    await font.fill(value);
-    await expect(font).toHaveAttribute('aria-invalid', 'false');
-    await expect(dialog.getByRole('alert')).toHaveCount(0);
-
-    await expect(fontSection).toHaveAttribute('aria-busy', 'false');
-    await expect(font).toBeEnabled();
-    await expectScreenshot(`editor-font-saved-${value}`, {
-      ready: () => expect(font).toHaveValue(value)
+    await openHistoricalPage();
+    await expect(editor).toHaveCSS('font-size', '24px');
+    await expect(
+      page.getByRole('button', { name: copy.NoteRestoreEditor, exact: true })
+    ).toBeVisible();
+    await expectScreenshot('expanded-page-large-editor-font', {
+      ready: () => expect(editor).toHaveCSS('font-size', '24px')
     });
-  }
 
-  for (const [name, control, checked] of [
-    ['spellcheck-off', spellcheck, false],
-    ['expand-pages-on', expand, true]
-  ] as const) {
-    await control.press('Space');
-    await expect(control).toBeChecked({ checked });
-    await expect(control).toBeEnabled();
-    await expectScreenshot(name, {
-      ready: () => expect(control).toBeChecked({ checked })
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await writing.click();
+    await expect(font).toHaveValue('24');
+    await expect(autosave).toHaveValue('8');
+
+    for (const [name, control, checked] of [
+      ['spellcheck-on', spellcheck, true],
+      ['expand-pages-off', expand, false]
+    ] as const) {
+      await control.click();
+      await expect(control).toBeChecked({ checked });
+      await expect(control).toBeEnabled();
+      await expectScreenshot(name, {
+        ready: () => expect(control).toBeChecked({ checked })
+      });
+    }
+
+    await expect(spellcheck).toBeChecked();
+    await expect(expand).not.toBeChecked();
+    await expectScreenshot('writing-behaviors-restored', {
+      ready: () => expect(expand).not.toBeChecked()
     });
-  }
-
-  await dialog.getByRole('button', { name: copy.Close }).click();
-  await expect(editor).toHaveAttribute('spellcheck', 'false');
-  await expect(editor).toHaveCSS('font-size', '24px');
-  const followup = 'Enter starts a second paragraph.';
-
-  await editor.fill('');
-  await expect(editor).toHaveText('');
-  await page.keyboard.insertText(draft);
-  await expect(editor).toHaveText(draft);
-  await page.keyboard.press('Enter');
-  await page.keyboard.insertText(followup);
-  await expect(editor.locator('p')).toHaveText([draft, followup]);
-  await expect(saved).toBeVisible({ timeout: 12_000 });
-  await expectScreenshot('editor-saves-paragraph', {
-    ready: () => expect(saved).toBeVisible()
-  });
-
-  const pageText = 'Field observation report';
-
-  await rpc.client.notes.postMessage({
-    noteId: id,
-    format: 'document',
-    requestReply: false,
-    text: pageText
-  });
-  const openHistoricalPage = async () => {
-    await page.getByRole('button', { name: copy.NoteActions, exact: true }).click();
-    await page
-      .getByRole('complementary', { name: copy.NoteContextPanel })
-      .getByRole('button', { name: copy.NoteHistory, exact: true })
-      .click();
-    await page.locator('.workspace-desk-page').filter({ hasText: pageText }).click();
-    await expect(editor).toBeVisible();
-  };
-
-  await openHistoricalPage();
-  await expect(editor).toHaveCSS('font-size', '24px');
-  await expect(
-    page.getByRole('button', { name: copy.NoteRestoreEditor, exact: true })
-  ).toBeVisible();
-  await expectScreenshot('expanded-page-large-editor-font', {
-    ready: () => expect(editor).toHaveCSS('font-size', '24px')
-  });
-
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await writing.click();
-  await expect(font).toHaveValue('24');
-  await expect(autosave).toHaveValue('8');
-
-  for (const [name, control, checked] of [
-    ['spellcheck-on', spellcheck, true],
-    ['expand-pages-off', expand, false]
-  ] as const) {
-    await control.click();
-    await expect(control).toBeChecked({ checked });
-    await expect(control).toBeEnabled();
-    await expectScreenshot(name, {
-      ready: () => expect(control).toBeChecked({ checked })
+    await dialog.getByRole('button', { name: copy.Close }).click();
+    await page.reload();
+    await expect(editor).toHaveAttribute('spellcheck', 'true');
+    await expect(editor.locator('p')).toHaveText([draft, followup]);
+    await openHistoricalPage();
+    await expect(editor).toHaveCSS('font-size', '24px');
+    await expect(
+      page.getByRole('button', { name: copy.NoteExpandEditor, exact: true })
+    ).toBeVisible();
+    await expectScreenshot('unexpanded-page-after-reload', {
+      ready: () => expect(editor).toBeVisible()
     });
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await writing.click();
+    await expect(autosave).toHaveValue('8');
+    await expect(font).toHaveValue('24');
+    await expect(spellcheck).toBeChecked();
+    await expect(expand).not.toBeChecked();
+    await expectScreenshot('writing-persisted', {
+      ready: () => expect(autosave).toHaveValue('8')
+    });
+    await expectAccessibility('writing-persisted');
   }
-
-  await expect(spellcheck).toBeChecked();
-  await expect(expand).not.toBeChecked();
-  await expectScreenshot('writing-behaviors-restored', {
-    ready: () => expect(expand).not.toBeChecked()
-  });
-  await dialog.getByRole('button', { name: copy.Close }).click();
-  await page.reload();
-  await expect(editor).toHaveAttribute('spellcheck', 'true');
-  await expect(editor.locator('p')).toHaveText([draft, followup]);
-  await openHistoricalPage();
-  await expect(editor).toHaveCSS('font-size', '24px');
-  await expect(
-    page.getByRole('button', { name: copy.NoteExpandEditor, exact: true })
-  ).toBeVisible();
-  await expectScreenshot('unexpanded-page-after-reload', {
-    ready: () => expect(editor).toBeVisible()
-  });
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await writing.click();
-  await expect(autosave).toHaveValue('8');
-  await expect(font).toHaveValue('24');
-  await expect(spellcheck).toBeChecked();
-  await expect(expand).not.toBeChecked();
-  await expectScreenshot('writing-persisted', {
-    ready: () => expect(autosave).toHaveValue('8')
-  });
-  await expectAccessibility('writing-persisted');
-});
+);
 
 test('Sidebar settings apply density and time display to all saved notes', async ({
   page,
@@ -859,302 +857,306 @@ test('Performance settings validate and persist independent concurrency limits',
   }
 });
 
-test('Custom instructions validate save and reset every task draft', async ({
-  page,
-  expectScreenshot,
-  expectAccessibility,
-  expect
-}) => {
-  await page.goto('/notes');
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: copy.Settings });
-  const navigation = dialog.getByRole('navigation', { name: copy.Settings });
+test(
+  'Custom instructions validate save and reset every task draft',
+  { tag: '@long' },
+  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+    await page.goto('/notes');
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: copy.Settings });
+    const navigation = dialog.getByRole('navigation', { name: copy.Settings });
 
-  await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
-  const task = dialog.getByRole('combobox', { name: copy.AgentRulesTask, exact: true });
-  const section = task.locator('xpath=ancestor::section[1]');
-  const useDefault = dialog.getByRole('button', { name: copy.AgentRulesUseDefault, exact: true });
-  const tasks = [
-    copy.AgentRulesPages,
-    copy.AgentRulesTitles,
-    copy.AgentRulesReplies,
-    copy.AgentRulesQuizzes,
-    copy.AgentRulesFlashcards,
-    copy.AgentRulesGrading,
-    copy.AgentRulesTranscription,
-    copy.AgentRulesQuestionDetection
-  ];
-  const pages = dialog.getByRole('textbox', { name: copy.AgentRulesPages, exact: true });
+    await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
+    const task = dialog.getByRole('combobox', { name: copy.AgentRulesTask, exact: true });
+    const section = task.locator('xpath=ancestor::section[1]');
+    const useDefault = dialog.getByRole('button', { name: copy.AgentRulesUseDefault, exact: true });
+    const tasks = [
+      copy.AgentRulesPages,
+      copy.AgentRulesTitles,
+      copy.AgentRulesReplies,
+      copy.AgentRulesQuizzes,
+      copy.AgentRulesFlashcards,
+      copy.AgentRulesGrading,
+      copy.AgentRulesTranscription,
+      copy.AgentRulesQuestionDetection
+    ];
+    const pages = dialog.getByRole('textbox', { name: copy.AgentRulesPages, exact: true });
 
-  await expect(pages).toHaveValue('');
-  await expect(section).toHaveAttribute('aria-busy', 'false');
-  await expect(useDefault).toBeDisabled();
-  await expectScreenshot('instructions-default', {
-    ready: () => expect(pages).toHaveValue('')
-  });
-  await task.click();
-  await expect(page.getByRole('option')).toHaveCount(8);
-  await expectScreenshot('instructions-task-options', {
-    ready: () =>
-      expect(
-        page.getByRole('option', { name: copy.AgentRulesQuestionDetection, exact: true })
-      ).toBeVisible()
-  });
-  await task.press('Escape');
-  await pages.fill('Instruction that persists automatically.');
-
-  await expectScreenshot('instructions-autosaved', {
-    ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
-  });
-  await dialog.getByRole('button', { name: copy.Close }).click();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
-  await expect(pages).toHaveValue('Instruction that persists automatically.');
-  await expectScreenshot('instructions-reopened', {
-    ready: () => expect(pages).toHaveValue('Instruction that persists automatically.')
-  });
-  await expect(pages).toHaveAttribute('maxlength', String(maxAgentRuleLength));
-  await pages.fill('x'.repeat(maxAgentRuleLength + 1));
-  await expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength));
-  await pages.press('End');
-  await pages.press('y');
-  await expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength));
-  await expectScreenshot('instructions-max-length', {
-    ready: () => expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength))
-  });
-
-  for (const [index, title] of tasks.entries()) {
-    await task.click();
-    await page.getByRole('option', { name: title, exact: true }).click();
-    await expect(task).toHaveText(title);
-    const editor = dialog.getByRole('textbox', { name: title, exact: true });
-
-    await editor.fill(
-      `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
-    );
-
-    await expect(useDefault).toBeEnabled();
-    await expectScreenshot(`instructions-draft-${index}`, {
-      ready: () =>
-        expect(editor).toHaveValue(
-          `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
-        )
-    });
-  }
-
-  await task.click();
-  await page.getByRole('option', { name: copy.AgentRulesPages, exact: true }).click();
-  await expect(pages).toHaveValue(
-    `Prefer concise examples for ${copy.AgentRulesPages}.\nKeep this task-specific instruction 0.`
-  );
-
-  await expect(section).toHaveAttribute('aria-busy', 'false');
-  await expectScreenshot('instructions-saved', {
-    ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
-  });
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.PracticeStudyNotesTitle, exact: true }).click();
-  await expect(task).toHaveCount(0);
-  await expectScreenshot('study-notes-instructions', {
-    ready: () =>
-      expect(pages).toHaveValue(
-        `Prefer concise examples for ${copy.AgentRulesPages}.\nKeep this task-specific instruction 0.`
-      )
-  });
-  await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
-
-  for (const [index, title] of tasks.entries()) {
-    await task.click();
-    await page.getByRole('option', { name: title, exact: true }).click();
-    await expect(task).toHaveText(title);
-    const editor = dialog.getByRole('textbox', { name: title, exact: true });
-
-    await expect(editor).toHaveValue(
-      `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
-    );
-
+    await expect(pages).toHaveValue('');
     await expect(section).toHaveAttribute('aria-busy', 'false');
-
-    await expectScreenshot(`instructions-reloaded-${index}`, {
-      ready: () =>
-        expect(editor).toHaveValue(
-          `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
-        )
-    });
-    await useDefault.click();
-    await expect(editor).toHaveValue('');
     await expect(useDefault).toBeDisabled();
-
-    await expectScreenshot(`instructions-default-draft-${index}`, {
-      ready: () => expect(editor).toHaveValue('')
+    await expectScreenshot('instructions-default', {
+      ready: () => expect(pages).toHaveValue('')
     });
-  }
-
-  await expect(section).toHaveAttribute('aria-busy', 'false');
-  await expectScreenshot('instructions-defaults-saved', {
-    ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
-  });
-  await expectAccessibility('instructions-restored');
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
-
-  for (const [index, title] of tasks.entries()) {
     await task.click();
-    await page.getByRole('option', { name: title, exact: true }).click();
-    await expect(task).toHaveText(title);
-    const editor = dialog.getByRole('textbox', { name: title, exact: true });
-
-    await expect(editor).toHaveValue('');
-    await expect(useDefault).toBeDisabled();
-    await expect(section).toHaveAttribute('aria-busy', 'false');
-    await expectScreenshot(`instructions-default-reloaded-${index}`, {
-      ready: () => expect(editor).toHaveValue('')
+    await expect(page.getByRole('option')).toHaveCount(8);
+    await expectScreenshot('instructions-task-options', {
+      ready: () =>
+        expect(
+          page.getByRole('option', { name: copy.AgentRulesQuestionDetection, exact: true })
+        ).toBeVisible()
     });
-  }
-});
+    await task.press('Escape');
+    await pages.fill('Instruction that persists automatically.');
 
-test('Quiz settings persist every generation and shuffle option', async ({
-  page,
-  expectScreenshot,
-  expectAccessibility,
-  expect
-}) => {
-  await page.goto('/notes');
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: copy.Settings });
-  const navigation = dialog.getByRole('navigation', { name: copy.Settings });
+    await expectScreenshot('instructions-autosaved', {
+      ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
+    });
+    await dialog.getByRole('button', { name: copy.Close }).click();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
+    await expect(pages).toHaveValue('Instruction that persists automatically.');
+    await expectScreenshot('instructions-reopened', {
+      ready: () => expect(pages).toHaveValue('Instruction that persists automatically.')
+    });
+    await expect(pages).toHaveAttribute('maxlength', String(maxAgentRuleLength));
+    await pages.fill('x'.repeat(maxAgentRuleLength + 1));
+    await expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength));
+    await pages.press('End');
+    await pages.press('y');
+    await expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength));
+    await expectScreenshot('instructions-max-length', {
+      ready: () => expect(pages).toHaveValue('x'.repeat(maxAgentRuleLength))
+    });
 
-  await navigation.getByRole('button', { name: copy.SettingsQuizzes, exact: true }).click();
-  const feedback = dialog.getByRole('combobox', {
-    name: copy.PracticeFeedbackTiming,
-    exact: true
-  });
-  const count = dialog.getByRole('combobox', { name: copy.QuizQuestionCount, exact: true });
-  const kind = dialog.getByRole('combobox', { name: copy.QuizQuestionKind, exact: true });
-  const choices = dialog.getByRole('combobox', { name: copy.QuizGenerateChoices, exact: true });
-  const difficulty = dialog.getByRole('combobox', { name: copy.QuizDifficulty, exact: true });
-  const shuffleQuestions = dialog.getByRole('switch', {
-    name: copy.QuizShuffleQuestions,
-    exact: true
-  });
-  const shuffleChoices = dialog.getByRole('switch', {
-    name: copy.QuizShuffleChoices,
-    exact: true
-  });
+    for (const [index, title] of tasks.entries()) {
+      await task.click();
+      await page.getByRole('option', { name: title, exact: true }).click();
+      await expect(task).toHaveText(title);
+      const editor = dialog.getByRole('textbox', { name: title, exact: true });
 
-  await expect(feedback).toHaveText(copy.PracticeFeedbackAtEnd);
-  await expect(count).toHaveText('10');
-  await expect(kind).toHaveText(copy.QuizKindAll);
-  await expect(choices).toHaveText('4');
-  await expect(difficulty).toHaveText(copy.QuizDifficultyBalanced);
-  await expect(shuffleQuestions).not.toBeChecked();
-  await expect(shuffleChoices).toBeChecked();
-  await expectScreenshot('quiz-defaults', {
-    ready: () => expect(count).toBeEnabled()
-  });
-  const selects = [
-    { control: count, values: ['1', '7', '10', '6'] },
-    {
-      control: kind,
-      values: [
-        copy.QuestionChoice,
-        copy.QuestionOpen,
-        copy.PracticeFillBlank,
-        copy.PracticeOrdering,
-        copy.PracticeMatching,
-        copy.PracticeTrueFalse,
-        copy.QuizKindAll
-      ]
-    },
-    { control: choices, values: ['2', '3', '5', '6', '4'] },
-    {
-      control: difficulty,
-      values: [copy.QuizDifficultyEasy, copy.QuizDifficultyChallenging, copy.QuizDifficultyBalanced]
-    },
-    {
-      control: feedback,
-      values: [
-        copy.PracticeFeedbackImmediately,
-        copy.PracticeFeedbackAtEnd,
-        copy.PracticeFeedbackImmediately
-      ]
+      await editor.fill(
+        `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
+      );
+
+      await expect(useDefault).toBeEnabled();
+      await expectScreenshot(`instructions-draft-${index}`, {
+        ready: () =>
+          expect(editor).toHaveValue(
+            `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
+          )
+      });
     }
-  ];
 
-  for (const [controlIndex, selection] of selects.entries()) {
-    await selection.control.click();
-    await expect(page.getByRole('listbox')).toBeVisible();
-    await expectScreenshot(`quiz-options-${controlIndex}`, {
-      ready: () => expect(page.getByRole('listbox')).toBeVisible()
+    await task.click();
+    await page.getByRole('option', { name: copy.AgentRulesPages, exact: true }).click();
+    await expect(pages).toHaveValue(
+      `Prefer concise examples for ${copy.AgentRulesPages}.\nKeep this task-specific instruction 0.`
+    );
+
+    await expect(section).toHaveAttribute('aria-busy', 'false');
+    await expectScreenshot('instructions-saved', {
+      ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
     });
-    await selection.control.press('Escape');
+    await page.reload();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await navigation
+      .getByRole('button', { name: copy.PracticeStudyNotesTitle, exact: true })
+      .click();
+    await expect(task).toHaveCount(0);
+    await expectScreenshot('study-notes-instructions', {
+      ready: () =>
+        expect(pages).toHaveValue(
+          `Prefer concise examples for ${copy.AgentRulesPages}.\nKeep this task-specific instruction 0.`
+        )
+    });
+    await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
 
-    for (const [index, value] of selection.values.entries()) {
+    for (const [index, title] of tasks.entries()) {
+      await task.click();
+      await page.getByRole('option', { name: title, exact: true }).click();
+      await expect(task).toHaveText(title);
+      const editor = dialog.getByRole('textbox', { name: title, exact: true });
+
+      await expect(editor).toHaveValue(
+        `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
+      );
+
+      await expect(section).toHaveAttribute('aria-busy', 'false');
+
+      await expectScreenshot(`instructions-reloaded-${index}`, {
+        ready: () =>
+          expect(editor).toHaveValue(
+            `Prefer concise examples for ${title}.\nKeep this task-specific instruction ${index}.`
+          )
+      });
+      await useDefault.click();
+      await expect(editor).toHaveValue('');
+      await expect(useDefault).toBeDisabled();
+
+      await expectScreenshot(`instructions-default-draft-${index}`, {
+        ready: () => expect(editor).toHaveValue('')
+      });
+    }
+
+    await expect(section).toHaveAttribute('aria-busy', 'false');
+    await expectScreenshot('instructions-defaults-saved', {
+      ready: () => expect(section).toHaveAttribute('aria-busy', 'false')
+    });
+    await expectAccessibility('instructions-restored');
+    await page.reload();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await navigation.getByRole('button', { name: copy.AgentRulesTitle, exact: true }).click();
+
+    for (const [index, title] of tasks.entries()) {
+      await task.click();
+      await page.getByRole('option', { name: title, exact: true }).click();
+      await expect(task).toHaveText(title);
+      const editor = dialog.getByRole('textbox', { name: title, exact: true });
+
+      await expect(editor).toHaveValue('');
+      await expect(useDefault).toBeDisabled();
+      await expect(section).toHaveAttribute('aria-busy', 'false');
+      await expectScreenshot(`instructions-default-reloaded-${index}`, {
+        ready: () => expect(editor).toHaveValue('')
+      });
+    }
+  }
+);
+
+test(
+  'Quiz settings persist every generation and shuffle option',
+  { tag: '@long' },
+  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+    await page.goto('/notes');
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: copy.Settings });
+    const navigation = dialog.getByRole('navigation', { name: copy.Settings });
+
+    await navigation.getByRole('button', { name: copy.SettingsQuizzes, exact: true }).click();
+    const feedback = dialog.getByRole('combobox', {
+      name: copy.PracticeFeedbackTiming,
+      exact: true
+    });
+    const count = dialog.getByRole('combobox', { name: copy.QuizQuestionCount, exact: true });
+    const kind = dialog.getByRole('combobox', { name: copy.QuizQuestionKind, exact: true });
+    const choices = dialog.getByRole('combobox', { name: copy.QuizGenerateChoices, exact: true });
+    const difficulty = dialog.getByRole('combobox', { name: copy.QuizDifficulty, exact: true });
+    const shuffleQuestions = dialog.getByRole('switch', {
+      name: copy.QuizShuffleQuestions,
+      exact: true
+    });
+    const shuffleChoices = dialog.getByRole('switch', {
+      name: copy.QuizShuffleChoices,
+      exact: true
+    });
+
+    await expect(feedback).toHaveText(copy.PracticeFeedbackAtEnd);
+    await expect(count).toHaveText('10');
+    await expect(kind).toHaveText(copy.QuizKindAll);
+    await expect(choices).toHaveText('4');
+    await expect(difficulty).toHaveText(copy.QuizDifficultyBalanced);
+    await expect(shuffleQuestions).not.toBeChecked();
+    await expect(shuffleChoices).toBeChecked();
+    await expectScreenshot('quiz-defaults', {
+      ready: () => expect(count).toBeEnabled()
+    });
+    const selects = [
+      { control: count, values: ['1', '7', '10', '6'] },
+      {
+        control: kind,
+        values: [
+          copy.QuestionChoice,
+          copy.QuestionOpen,
+          copy.PracticeFillBlank,
+          copy.PracticeOrdering,
+          copy.PracticeMatching,
+          copy.PracticeTrueFalse,
+          copy.QuizKindAll
+        ]
+      },
+      { control: choices, values: ['2', '3', '5', '6', '4'] },
+      {
+        control: difficulty,
+        values: [
+          copy.QuizDifficultyEasy,
+          copy.QuizDifficultyChallenging,
+          copy.QuizDifficultyBalanced
+        ]
+      },
+      {
+        control: feedback,
+        values: [
+          copy.PracticeFeedbackImmediately,
+          copy.PracticeFeedbackAtEnd,
+          copy.PracticeFeedbackImmediately
+        ]
+      }
+    ];
+
+    for (const [controlIndex, selection] of selects.entries()) {
       await selection.control.click();
-      const popup = page.locator('.study-select-popup[data-open]');
-
-      await expect(popup).toHaveCSS('opacity', '1');
-      await popup.getByRole('option', { name: value, exact: true }).click();
-      await expect(selection.control).toHaveText(value);
-      await expect(selection.control).toBeEnabled();
-      await expectScreenshot(`quiz-selection-${controlIndex}-${index}`, {
-        ready: () => expect(selection.control).toBeEnabled()
+      await expect(page.getByRole('listbox')).toBeVisible();
+      await expectScreenshot(`quiz-options-${controlIndex}`, {
+        ready: () => expect(page.getByRole('listbox')).toBeVisible()
       });
+      await selection.control.press('Escape');
+
+      for (const [index, value] of selection.values.entries()) {
+        await selection.control.click();
+        const popup = page.locator('.study-select-popup[data-open]');
+
+        await expect(popup).toHaveCSS('opacity', '1');
+        await popup.getByRole('option', { name: value, exact: true }).click();
+        await expect(selection.control).toHaveText(value);
+        await expect(selection.control).toBeEnabled();
+        await expectScreenshot(`quiz-selection-${controlIndex}-${index}`, {
+          ready: () => expect(selection.control).toBeEnabled()
+        });
+      }
     }
-  }
 
-  for (const [index, toggle] of [shuffleQuestions, shuffleChoices].entries()) {
-    const initiallyChecked = index === 1;
+    for (const [index, toggle] of [shuffleQuestions, shuffleChoices].entries()) {
+      const initiallyChecked = index === 1;
 
-    for (const [transition, checked] of [
-      !initiallyChecked,
-      initiallyChecked,
-      !initiallyChecked
-    ].entries()) {
-      await toggle.press('Space');
-      await expect(toggle).toBeChecked({ checked });
-      await expect(toggle).toBeEnabled();
-      await expectScreenshot(`quiz-toggle-${index}-${transition}`, {
-        ready: () => expect(toggle).toBeChecked({ checked })
-      });
+      for (const [transition, checked] of [
+        !initiallyChecked,
+        initiallyChecked,
+        !initiallyChecked
+      ].entries()) {
+        await toggle.press('Space');
+        await expect(toggle).toBeChecked({ checked });
+        await expect(toggle).toBeEnabled();
+        await expectScreenshot(`quiz-toggle-${index}-${transition}`, {
+          ready: () => expect(toggle).toBeChecked({ checked })
+        });
+      }
     }
-  }
 
-  await expectAccessibility('quiz-saved');
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.SettingsQuizzes, exact: true }).click();
-  await expect(feedback).toHaveText(copy.PracticeFeedbackImmediately);
-  await expect(count).toHaveText('6');
-  await expect(kind).toHaveText(copy.QuizKindAll);
-  await expect(choices).toHaveText('4');
-  await expect(difficulty).toHaveText(copy.QuizDifficultyBalanced);
-  await expect(shuffleQuestions).toBeChecked();
-  await expect(shuffleChoices).not.toBeChecked();
-  await expectScreenshot('quiz-reloaded', {
-    ready: () => expect(shuffleChoices).not.toBeChecked()
-  });
-  await count.click();
-  await page.getByRole('option', { name: '10', exact: true }).click();
-  await expect(count).toBeEnabled();
-  await expectScreenshot('quiz-count-restored', {
-    ready: () => expect(count).toHaveText('10')
-  });
-  await shuffleQuestions.click();
-  await expect(shuffleQuestions).not.toBeChecked();
-  await expect(shuffleQuestions).toBeEnabled();
-  await expectScreenshot('quiz-question-order-restored', {
-    ready: () => expect(shuffleQuestions).not.toBeChecked()
-  });
-  await shuffleChoices.click();
-  await expect(shuffleChoices).toBeChecked();
-  await expect(shuffleChoices).toBeEnabled();
-  await expectScreenshot('quiz-choice-order-restored', {
-    ready: () => expect(shuffleChoices).toBeChecked()
-  });
-});
+    await expectAccessibility('quiz-saved');
+    await page.reload();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await navigation.getByRole('button', { name: copy.SettingsQuizzes, exact: true }).click();
+    await expect(feedback).toHaveText(copy.PracticeFeedbackImmediately);
+    await expect(count).toHaveText('6');
+    await expect(kind).toHaveText(copy.QuizKindAll);
+    await expect(choices).toHaveText('4');
+    await expect(difficulty).toHaveText(copy.QuizDifficultyBalanced);
+    await expect(shuffleQuestions).toBeChecked();
+    await expect(shuffleChoices).not.toBeChecked();
+    await expectScreenshot('quiz-reloaded', {
+      ready: () => expect(shuffleChoices).not.toBeChecked()
+    });
+    await count.click();
+    await page.getByRole('option', { name: '10', exact: true }).click();
+    await expect(count).toBeEnabled();
+    await expectScreenshot('quiz-count-restored', {
+      ready: () => expect(count).toHaveText('10')
+    });
+    await shuffleQuestions.click();
+    await expect(shuffleQuestions).not.toBeChecked();
+    await expect(shuffleQuestions).toBeEnabled();
+    await expectScreenshot('quiz-question-order-restored', {
+      ready: () => expect(shuffleQuestions).not.toBeChecked()
+    });
+    await shuffleChoices.click();
+    await expect(shuffleChoices).toBeChecked();
+    await expect(shuffleChoices).toBeEnabled();
+    await expectScreenshot('quiz-choice-order-restored', {
+      ready: () => expect(shuffleChoices).toBeChecked()
+    });
+  }
+);
 
 test('Fill blank settings persist independent generation preferences', async ({
   page,
@@ -2116,317 +2118,325 @@ const reviewTheme = {
   dark: {}
 };
 
-test('Appearance settings capture schemes sliders and the custom theme lifecycle', async ({
-  page,
-  expectScreenshot,
-  expectAccessibility,
-  expect
-}) => {
-  await page.goto('/notes');
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: copy.Settings });
-  const navigation = dialog.getByRole('navigation');
+test(
+  'Appearance settings capture schemes sliders and the custom theme lifecycle',
+  { tag: '@long' },
+  async ({ page, expectScreenshot, expectAccessibility, expect }) => {
+    await page.goto('/notes');
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: copy.Settings });
+    const navigation = dialog.getByRole('navigation');
 
-  await expect(dialog.getByRole('slider', { name: copy.TextSize, exact: true })).toBeEnabled();
-  await expectScreenshot('appearance-initial', {
-    // Journeys follow the emulated system theme.
-    ready: () =>
-      expect(dialog.getByRole('radio', { name: copy.SystemAppearance, exact: true })).toBeChecked()
-  });
-
-  for (const [index, mode] of [copy.Light, copy.SystemAppearance, copy.Dark].entries()) {
-    const choice = dialog.getByRole('radio', { name: mode, exact: true });
-
-    await choice.click();
-    await expect(choice).toBeChecked();
-    await expect(choice).toBeEnabled();
-    await expectScreenshot(`scheme-${index}`, {
-      ready: () => expect(choice).toBeChecked()
+    await expect(dialog.getByRole('slider', { name: copy.TextSize, exact: true })).toBeEnabled();
+    await expectScreenshot('appearance-initial', {
+      // Journeys follow the emulated system theme.
+      ready: () =>
+        expect(
+          dialog.getByRole('radio', { name: copy.SystemAppearance, exact: true })
+        ).toBeChecked()
     });
-  }
 
-  for (const [index, label] of [
-    copy.AppearanceContrast,
-    copy.GlassOpacity,
-    copy.PanelAnimations
-  ].entries()) {
-    const slider = dialog.getByRole('slider', { name: label, exact: true });
-    const original = await slider.inputValue();
+    for (const [index, mode] of [copy.Light, copy.SystemAppearance, copy.Dark].entries()) {
+      const choice = dialog.getByRole('radio', { name: mode, exact: true });
 
-    // Centering scrolls controls under the pointer and Chromium updates hover asynchronously,
-    // so park it on the navigation, which does not scroll.
-    await navigation.hover({ position: { x: 1, y: 1 } });
-    await slider.press('End');
-    await expect(slider).toBeEnabled();
-    await expectScreenshot(`slider-${index}-maximum`, {
-      center: slider,
-      ready: () => expect(slider).toHaveValue(index === 0 ? '150' : index === 1 ? '100' : '400')
+      await choice.click();
+      await expect(choice).toBeChecked();
+      await expect(choice).toBeEnabled();
+      await expectScreenshot(`scheme-${index}`, {
+        ready: () => expect(choice).toBeChecked()
+      });
+    }
+
+    for (const [index, label] of [
+      copy.AppearanceContrast,
+      copy.GlassOpacity,
+      copy.PanelAnimations
+    ].entries()) {
+      const slider = dialog.getByRole('slider', { name: label, exact: true });
+      const original = await slider.inputValue();
+
+      // Centering scrolls controls under the pointer and Chromium updates hover asynchronously,
+      // so park it on the navigation, which does not scroll.
+      await navigation.hover({ position: { x: 1, y: 1 } });
+      await slider.press('End');
+      await expect(slider).toBeEnabled();
+      await expectScreenshot(`slider-${index}-maximum`, {
+        center: slider,
+        ready: () => expect(slider).toHaveValue(index === 0 ? '150' : index === 1 ? '100' : '400')
+      });
+      await slider.press('Home');
+      await expect(slider).toBeEnabled();
+      await expectScreenshot(`slider-${index}-minimum`, {
+        center: slider,
+        ready: () => expect(slider).toHaveValue(index === 0 ? '75' : index === 1 ? '40' : '0')
+      });
+      await dialog
+        .getByRole('button', { name: `${copy.ResetSetting}: ${label}`, exact: true })
+        .click();
+      await navigation.hover({ position: { x: 1, y: 1 } });
+      await expect(slider).toHaveValue(original);
+      await expect(slider).toBeEnabled();
+      await expectScreenshot(`slider-${index}-reset`, {
+        center: slider,
+        ready: () => expect(slider).toHaveValue(original)
+      });
+    }
+
+    const zoom = dialog.getByRole('slider', { name: copy.TextSize, exact: true });
+
+    for (const [key, value] of [
+      ['End', 200],
+      ['Home', 50]
+    ] as const) {
+      await zoom.press(key);
+      await expect(zoom).toHaveValue(String(value));
+      await expect(zoom).toBeEnabled();
+      await expectScreenshot(`zoom-boundary-${value}`, {
+        center: zoom,
+        scrollToEnd: value === 200 ? dialog.locator('.settings-scroll') : undefined,
+        ready: async () => {
+          await expect(zoom).toHaveValue(String(value));
+          const bounds = await dialog.boundingBox();
+          const viewport = page.viewportSize()!;
+
+          expect(bounds).not.toBeNull();
+          expect(bounds!.y).toBeGreaterThanOrEqual(0);
+          expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
+        }
+      });
+    }
+
+    await dialog
+      .getByRole('button', { name: `${copy.ResetSetting}: ${copy.TextSize}`, exact: true })
+      .click();
+    await expect(zoom).toHaveValue('100');
+    await expect(zoom).toBeEnabled();
+    await expectScreenshot('zoom-reset', {
+      center: zoom,
+      ready: () => expect(zoom).toHaveValue('100')
     });
-    await slider.press('Home');
-    await expect(slider).toBeEnabled();
-    await expectScreenshot(`slider-${index}-minimum`, {
-      center: slider,
-      ready: () => expect(slider).toHaveValue(index === 0 ? '75' : index === 1 ? '40' : '0')
+
+    for (let value = 105; value <= 130; value += 5) {
+      await zoom.press('ArrowRight');
+      await expect(zoom).toHaveValue(String(value));
+      await expect(zoom).toBeEnabled();
+    }
+
+    await expect(zoom).toHaveValue('130');
+    await expect(zoom).toBeEnabled();
+    await expectScreenshot('zoom-changed', {
+      center: zoom,
+      ready: () => expect(zoom).toHaveValue('130')
+    });
+    await zoom.press('ArrowLeft');
+    await expect(zoom).toHaveValue('125');
+    await expect(zoom).toBeEnabled();
+    await navigation.getByRole('button', { name: copy.GeneralSettingsTitle, exact: true }).click();
+    await navigation.getByRole('button', { name: copy.Appearance, exact: true }).click();
+
+    const themes = dialog.locator('.settings-theme-select');
+
+    await expect(themes).toHaveCount(9);
+    const names = await themes.allTextContents();
+
+    for (const [index, raw] of names.entries()) {
+      const name = raw.trim();
+      const theme = dialog.getByRole('button', { name, exact: true });
+
+      await theme.click();
+      await expect(theme).toHaveAttribute('aria-pressed', 'true');
+      await expect(theme).toBeEnabled();
+      await expectScreenshot(`theme-${index}`, {
+        ready: () => expect(theme).toHaveAttribute('aria-pressed', 'true')
+      });
+    }
+
+    // Return to the canonical palette before capturing editors and validation.
+    await dialog.getByRole('button', { name: names[0]!.trim(), exact: true }).click();
+    await expect(dialog.getByRole('button', { name: names[0]!.trim(), exact: true })).toBeEnabled();
+    await dialog.getByRole('button', { name: copy.AddTheme, exact: true }).click();
+    const importer = page.getByRole('dialog', { name: copy.AddTheme, exact: true });
+    const json = importer.getByRole('textbox', { name: copy.ThemeJson });
+    const save = importer.getByRole('button', { name: copy.Save, exact: true });
+
+    await expect(save).toBeDisabled();
+    await expectScreenshot('theme-import-empty', {
+      ready: () => expect(save).toBeDisabled()
+    });
+
+    for (const [index, value] of [
+      '{invalid json',
+      JSON.stringify({ ...reviewTheme, version: 2 }),
+      JSON.stringify({ ...reviewTheme, name: '' }),
+      JSON.stringify({ ...reviewTheme, colors: { foreground: 'not-a-color' } })
+    ].entries()) {
+      await json.fill(value);
+      await save.click();
+      await expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed);
+      await expect(json).toHaveAttribute('aria-invalid', 'true');
+      await expectScreenshot(`theme-import-invalid-${index}`, {
+        ready: () => expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed)
+      });
+    }
+
+    await importer.getByLabel(copy.ChooseThemeFile, { exact: true }).setInputFiles({
+      name: 'oversize.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(' '.repeat(65537))
+    });
+    await expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed);
+    await expectScreenshot('theme-file-too-large', {
+      ready: () => expect(importer.getByRole('alert')).toBeVisible()
+    });
+    const importedTheme = { ...reviewTheme, id: 'settings-imported', name: 'Settings imported' };
+
+    await importer.getByLabel(copy.ChooseThemeFile, { exact: true }).setInputFiles({
+      name: 'settings-theme.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(importedTheme))
+    });
+    await expect(json).toHaveValue(JSON.stringify(importedTheme));
+    await expect(importer.getByRole('alert')).toHaveCount(0);
+    await expectScreenshot('theme-file-valid', {
+      ready: () => expect(json).toHaveValue(JSON.stringify(importedTheme))
+    });
+    await save.click();
+    await expect(importer).toBeHidden();
+    await expect(
+      dialog.getByRole('button', { name: importedTheme.name, exact: true })
+    ).toBeVisible();
+    const savedNotice = page.locator('.ui-toast').filter({ hasText: copy.Saved });
+
+    await expect(savedNotice).toBeVisible();
+    await savedNotice.hover();
+    await expectScreenshot('theme-save-notification', {
+      ready: () => expect(savedNotice).toBeVisible()
+    });
+    await savedNotice.getByRole('button', { name: copy.Close, exact: true }).click();
+    await expect(savedNotice).toBeHidden();
+    await expectScreenshot('theme-file-imported', {
+      ready: () =>
+        expect(dialog.getByRole('button', { name: importedTheme.name, exact: true })).toBeVisible()
+    });
+    await dialog.getByRole('button', { name: copy.CreateTheme, exact: true }).click();
+    const creator = page.getByRole('dialog', { name: copy.CreateTheme, exact: true });
+
+    await creator
+      .getByRole('textbox', { name: copy.ThemeJson })
+      .fill(JSON.stringify(reviewTheme, null, 2));
+    await expectScreenshot('theme-create-draft', {
+      ready: () =>
+        expect(creator.getByRole('textbox', { name: copy.ThemeJson })).toHaveValue(
+          JSON.stringify(reviewTheme, null, 2)
+        )
+    });
+    await creator.getByRole('button', { name: copy.Save, exact: true }).click();
+    await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
+    const custom = dialog.getByRole('button', { name: reviewTheme.name, exact: true });
+
+    await expect(custom).toBeVisible();
+    await custom.click();
+    await expect(custom).toHaveAttribute('aria-pressed', 'true');
+    await expect(custom).toBeEnabled();
+    await expectScreenshot('theme-created-selected', {
+      center: custom,
+      ready: () => expect(custom).toHaveAttribute('aria-pressed', 'true')
     });
     await dialog
-      .getByRole('button', { name: `${copy.ResetSetting}: ${label}`, exact: true })
+      .getByRole('button', { name: `${copy.EditTheme}: ${reviewTheme.name}`, exact: true })
       .click();
-    await navigation.hover({ position: { x: 1, y: 1 } });
-    await expect(slider).toHaveValue(original);
-    await expect(slider).toBeEnabled();
-    await expectScreenshot(`slider-${index}-reset`, {
-      center: slider,
-      ready: () => expect(slider).toHaveValue(original)
+    const editor = page.getByRole('dialog', { name: copy.EditTheme, exact: true });
+    const edited = { ...reviewTheme, name: 'Settings review edited' };
+
+    await editor
+      .getByRole('textbox', { name: copy.ThemeJson })
+      .fill(JSON.stringify(edited, null, 2));
+    await expectScreenshot('theme-edit-draft', {
+      ready: () =>
+        expect(editor.getByRole('button', { name: copy.Save, exact: true })).toBeEnabled()
     });
-  }
+    await editor.getByRole('button', { name: copy.Save, exact: true }).click();
+    await expect(editor).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
+    const downloadEvent = page.waitForEvent('download');
 
-  const zoom = dialog.getByRole('slider', { name: copy.TextSize, exact: true });
+    await dialog
+      .getByRole('button', { name: `${copy.ExportTheme}: ${edited.name}`, exact: true })
+      .click();
+    const download = await downloadEvent;
 
-  for (const [key, value] of [
-    ['End', 200],
-    ['Home', 50]
-  ] as const) {
-    await zoom.press(key);
-    await expect(zoom).toHaveValue(String(value));
-    await expect(zoom).toBeEnabled();
-    await expectScreenshot(`zoom-boundary-${value}`, {
-      center: zoom,
-      scrollToEnd: value === 200 ? dialog.locator('.settings-scroll') : undefined,
-      ready: async () => {
-        await expect(zoom).toHaveValue(String(value));
-        const bounds = await dialog.boundingBox();
-        const viewport = page.viewportSize()!;
-
-        expect(bounds).not.toBeNull();
-        expect(bounds!.y).toBeGreaterThanOrEqual(0);
-        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
-      }
+    expect(download.suggestedFilename()).toBe(`${reviewTheme.id}.json`);
+    expect(JSON.parse(await Bun.file((await download.path())!).text())).toMatchObject(edited);
+    await dialog
+      .getByRole('button', { name: `${copy.DuplicateTheme}: ${edited.name}`, exact: true })
+      .click();
+    await creator
+      .getByRole('textbox', { name: copy.ThemeJson })
+      .fill(
+        JSON.stringify({ ...reviewTheme, id: 'settings-copy', name: 'Settings copy' }, null, 2)
+      );
+    await expectScreenshot('theme-duplicate-draft', {
+      ready: () => expect(creator).toBeVisible()
     });
-  }
+    await creator.getByRole('button', { name: copy.Cancel, exact: true }).click();
+    await expect(creator).toBeHidden();
+    await expect(dialog.getByRole('button', { name: 'Settings copy', exact: true })).toHaveCount(0);
+    await dialog
+      .getByRole('button', { name: `${copy.DuplicateTheme}: ${edited.name}`, exact: true })
+      .click();
+    const duplicate = { ...reviewTheme, id: 'settings-copy', name: 'Settings copy' };
 
-  await dialog
-    .getByRole('button', { name: `${copy.ResetSetting}: ${copy.TextSize}`, exact: true })
-    .click();
-  await expect(zoom).toHaveValue('100');
-  await expect(zoom).toBeEnabled();
-  await expectScreenshot('zoom-reset', {
-    center: zoom,
-    ready: () => expect(zoom).toHaveValue('100')
-  });
-
-  for (let value = 105; value <= 130; value += 5) {
-    await zoom.press('ArrowRight');
-    await expect(zoom).toHaveValue(String(value));
-    await expect(zoom).toBeEnabled();
-  }
-
-  await expect(zoom).toHaveValue('130');
-  await expect(zoom).toBeEnabled();
-  await expectScreenshot('zoom-changed', {
-    center: zoom,
-    ready: () => expect(zoom).toHaveValue('130')
-  });
-  await zoom.press('ArrowLeft');
-  await expect(zoom).toHaveValue('125');
-  await expect(zoom).toBeEnabled();
-  await navigation.getByRole('button', { name: copy.GeneralSettingsTitle, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.Appearance, exact: true }).click();
-
-  const themes = dialog.locator('.settings-theme-select');
-
-  await expect(themes).toHaveCount(9);
-  const names = await themes.allTextContents();
-
-  for (const [index, raw] of names.entries()) {
-    const name = raw.trim();
-    const theme = dialog.getByRole('button', { name, exact: true });
-
-    await theme.click();
-    await expect(theme).toHaveAttribute('aria-pressed', 'true');
-    await expect(theme).toBeEnabled();
-    await expectScreenshot(`theme-${index}`, {
-      ready: () => expect(theme).toHaveAttribute('aria-pressed', 'true')
+    await creator
+      .getByRole('textbox', { name: copy.ThemeJson })
+      .fill(JSON.stringify(duplicate, null, 2));
+    await creator.getByRole('button', { name: copy.Save, exact: true }).click();
+    await expect(creator).toBeHidden();
+    await dismissNotice({ expect }, page, copy.Saved);
+    await expectScreenshot('theme-duplicate-saved', {
+      ready: () =>
+        expect(dialog.getByRole('button', { name: duplicate.name, exact: true })).toBeVisible()
     });
-  }
+    await dialog
+      .getByRole('button', { name: `${copy.DeleteTheme}: ${edited.name}`, exact: true })
+      .click();
+    const removal = page.getByRole('alertdialog', { name: copy.DeleteTheme, exact: true });
+    const confirm = removal.getByRole('button', { name: copy.DeleteTheme, exact: true });
 
-  // Return to the canonical palette before capturing editors and validation.
-  await dialog.getByRole('button', { name: names[0]!.trim(), exact: true }).click();
-  await expect(dialog.getByRole('button', { name: names[0]!.trim(), exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: copy.AddTheme, exact: true }).click();
-  const importer = page.getByRole('dialog', { name: copy.AddTheme, exact: true });
-  const json = importer.getByRole('textbox', { name: copy.ThemeJson });
-  const save = importer.getByRole('button', { name: copy.Save, exact: true });
-
-  await expect(save).toBeDisabled();
-  await expectScreenshot('theme-import-empty', {
-    ready: () => expect(save).toBeDisabled()
-  });
-
-  for (const [index, value] of [
-    '{invalid json',
-    JSON.stringify({ ...reviewTheme, version: 2 }),
-    JSON.stringify({ ...reviewTheme, name: '' }),
-    JSON.stringify({ ...reviewTheme, colors: { foreground: 'not-a-color' } })
-  ].entries()) {
-    await json.fill(value);
-    await save.click();
-    await expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed);
-    await expect(json).toHaveAttribute('aria-invalid', 'true');
-    await expectScreenshot(`theme-import-invalid-${index}`, {
-      ready: () => expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed)
+    await expect(confirm).toBeDisabled();
+    await removal.getByRole('textbox').fill('wrong confirmation');
+    await expect(confirm).toBeDisabled();
+    await expectScreenshot('theme-delete-wrong-confirmation', {
+      ready: () => expect(confirm).toBeDisabled()
     });
+    await removal.getByRole('button', { name: copy.Cancel, exact: true }).click();
+    await expect(removal).toBeHidden();
+    await page.reload();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await dialog
+      .getByRole('button', { name: `${copy.DeleteTheme}: ${edited.name}`, exact: true })
+      .click();
+    await expect(removal.getByRole('textbox')).toHaveValue('');
+    await removal.getByRole('textbox').fill(copy.DeleteConfirmationWord);
+    await expect(confirm).toBeEnabled();
+    await expectScreenshot('theme-delete-confirmed', {
+      ready: () => expect(confirm).toBeEnabled()
+    });
+    await confirm.click();
+    await expect(removal).toBeHidden();
+    await dismissNotice({ expect }, page, copy.ThemeDeleted);
+    await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0);
+    await expectScreenshot('theme-deleted', {
+      ready: () =>
+        expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0)
+    });
+    await expectAccessibility('appearance-after-theme-removal');
   }
-
-  await importer.getByLabel(copy.ChooseThemeFile, { exact: true }).setInputFiles({
-    name: 'oversize.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(' '.repeat(65537))
-  });
-  await expect(importer.getByRole('alert')).toHaveText(copy.ThemeImportFailed);
-  await expectScreenshot('theme-file-too-large', {
-    ready: () => expect(importer.getByRole('alert')).toBeVisible()
-  });
-  const importedTheme = { ...reviewTheme, id: 'settings-imported', name: 'Settings imported' };
-
-  await importer.getByLabel(copy.ChooseThemeFile, { exact: true }).setInputFiles({
-    name: 'settings-theme.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(importedTheme))
-  });
-  await expect(json).toHaveValue(JSON.stringify(importedTheme));
-  await expect(importer.getByRole('alert')).toHaveCount(0);
-  await expectScreenshot('theme-file-valid', {
-    ready: () => expect(json).toHaveValue(JSON.stringify(importedTheme))
-  });
-  await save.click();
-  await expect(importer).toBeHidden();
-  await expect(dialog.getByRole('button', { name: importedTheme.name, exact: true })).toBeVisible();
-  const savedNotice = page.locator('.ui-toast').filter({ hasText: copy.Saved });
-
-  await expect(savedNotice).toBeVisible();
-  await savedNotice.hover();
-  await expectScreenshot('theme-save-notification', {
-    ready: () => expect(savedNotice).toBeVisible()
-  });
-  await savedNotice.getByRole('button', { name: copy.Close, exact: true }).click();
-  await expect(savedNotice).toBeHidden();
-  await expectScreenshot('theme-file-imported', {
-    ready: () =>
-      expect(dialog.getByRole('button', { name: importedTheme.name, exact: true })).toBeVisible()
-  });
-  await dialog.getByRole('button', { name: copy.CreateTheme, exact: true }).click();
-  const creator = page.getByRole('dialog', { name: copy.CreateTheme, exact: true });
-
-  await creator
-    .getByRole('textbox', { name: copy.ThemeJson })
-    .fill(JSON.stringify(reviewTheme, null, 2));
-  await expectScreenshot('theme-create-draft', {
-    ready: () =>
-      expect(creator.getByRole('textbox', { name: copy.ThemeJson })).toHaveValue(
-        JSON.stringify(reviewTheme, null, 2)
-      )
-  });
-  await creator.getByRole('button', { name: copy.Save, exact: true }).click();
-  await expect(creator).toBeHidden();
-  await dismissNotice({ expect }, page, copy.Saved);
-  const custom = dialog.getByRole('button', { name: reviewTheme.name, exact: true });
-
-  await expect(custom).toBeVisible();
-  await custom.click();
-  await expect(custom).toHaveAttribute('aria-pressed', 'true');
-  await expect(custom).toBeEnabled();
-  await expectScreenshot('theme-created-selected', {
-    center: custom,
-    ready: () => expect(custom).toHaveAttribute('aria-pressed', 'true')
-  });
-  await dialog
-    .getByRole('button', { name: `${copy.EditTheme}: ${reviewTheme.name}`, exact: true })
-    .click();
-  const editor = page.getByRole('dialog', { name: copy.EditTheme, exact: true });
-  const edited = { ...reviewTheme, name: 'Settings review edited' };
-
-  await editor.getByRole('textbox', { name: copy.ThemeJson }).fill(JSON.stringify(edited, null, 2));
-  await expectScreenshot('theme-edit-draft', {
-    ready: () => expect(editor.getByRole('button', { name: copy.Save, exact: true })).toBeEnabled()
-  });
-  await editor.getByRole('button', { name: copy.Save, exact: true }).click();
-  await expect(editor).toBeHidden();
-  await dismissNotice({ expect }, page, copy.Saved);
-  const downloadEvent = page.waitForEvent('download');
-
-  await dialog
-    .getByRole('button', { name: `${copy.ExportTheme}: ${edited.name}`, exact: true })
-    .click();
-  const download = await downloadEvent;
-
-  expect(download.suggestedFilename()).toBe(`${reviewTheme.id}.json`);
-  expect(JSON.parse(await Bun.file((await download.path())!).text())).toMatchObject(edited);
-  await dialog
-    .getByRole('button', { name: `${copy.DuplicateTheme}: ${edited.name}`, exact: true })
-    .click();
-  await creator
-    .getByRole('textbox', { name: copy.ThemeJson })
-    .fill(JSON.stringify({ ...reviewTheme, id: 'settings-copy', name: 'Settings copy' }, null, 2));
-  await expectScreenshot('theme-duplicate-draft', {
-    ready: () => expect(creator).toBeVisible()
-  });
-  await creator.getByRole('button', { name: copy.Cancel, exact: true }).click();
-  await expect(creator).toBeHidden();
-  await expect(dialog.getByRole('button', { name: 'Settings copy', exact: true })).toHaveCount(0);
-  await dialog
-    .getByRole('button', { name: `${copy.DuplicateTheme}: ${edited.name}`, exact: true })
-    .click();
-  const duplicate = { ...reviewTheme, id: 'settings-copy', name: 'Settings copy' };
-
-  await creator
-    .getByRole('textbox', { name: copy.ThemeJson })
-    .fill(JSON.stringify(duplicate, null, 2));
-  await creator.getByRole('button', { name: copy.Save, exact: true }).click();
-  await expect(creator).toBeHidden();
-  await dismissNotice({ expect }, page, copy.Saved);
-  await expectScreenshot('theme-duplicate-saved', {
-    ready: () =>
-      expect(dialog.getByRole('button', { name: duplicate.name, exact: true })).toBeVisible()
-  });
-  await dialog
-    .getByRole('button', { name: `${copy.DeleteTheme}: ${edited.name}`, exact: true })
-    .click();
-  const removal = page.getByRole('alertdialog', { name: copy.DeleteTheme, exact: true });
-  const confirm = removal.getByRole('button', { name: copy.DeleteTheme, exact: true });
-
-  await expect(confirm).toBeDisabled();
-  await removal.getByRole('textbox').fill('wrong confirmation');
-  await expect(confirm).toBeDisabled();
-  await expectScreenshot('theme-delete-wrong-confirmation', {
-    ready: () => expect(confirm).toBeDisabled()
-  });
-  await removal.getByRole('button', { name: copy.Cancel, exact: true }).click();
-  await expect(removal).toBeHidden();
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-  await dialog
-    .getByRole('button', { name: `${copy.DeleteTheme}: ${edited.name}`, exact: true })
-    .click();
-  await expect(removal.getByRole('textbox')).toHaveValue('');
-  await removal.getByRole('textbox').fill(copy.DeleteConfirmationWord);
-  await expect(confirm).toBeEnabled();
-  await expectScreenshot('theme-delete-confirmed', {
-    ready: () => expect(confirm).toBeEnabled()
-  });
-  await confirm.click();
-  await expect(removal).toBeHidden();
-  await dismissNotice({ expect }, page, copy.ThemeDeleted);
-  await expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0);
-  await expectScreenshot('theme-deleted', {
-    ready: () =>
-      expect(dialog.getByRole('button', { name: edited.name, exact: true })).toHaveCount(0)
-  });
-  await expectAccessibility('appearance-after-theme-removal');
-});
+);
 
 test('Project settings validate names edit identities and guard deletion', async ({
   page,
@@ -2667,83 +2677,83 @@ async function captureProjectIconChoices(
   await choices.nth(1).click();
 }
 
-test('Project settings search select and persist every symbol', async ({
-  page,
-  expectScreenshot,
-  expect
-}) => {
-  const { dialog, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
+test(
+  'Project settings search select and persist every symbol',
+  { tag: '@long' },
+  async ({ page, expectScreenshot, expect }) => {
+    const { dialog, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
 
-  await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
-  const symbolSearch = icon.getByRole('searchbox', { name: copy.SubjectIconSearch, exact: true });
+    await icon.getByRole('button', { name: copy.SubjectIconSymbols, exact: true }).click();
+    const symbolSearch = icon.getByRole('searchbox', { name: copy.SubjectIconSearch, exact: true });
 
-  await symbolSearch.fill('no-symbol-928');
-  await expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible();
-  await expectScreenshot('project-symbol-search-empty', {
-    ready: () => expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible()
-  });
-  await symbolSearch.fill('');
-  const symbols = icon.getByRole('radiogroup', { name: copy.SubjectIconSymbols, exact: true });
+    await symbolSearch.fill('no-symbol-928');
+    await expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible();
+    await expectScreenshot('project-symbol-search-empty', {
+      ready: () => expect(icon.getByText(copy.SearchNoResults, { exact: true })).toBeVisible()
+    });
+    await symbolSearch.fill('');
+    const symbols = icon.getByRole('radiogroup', { name: copy.SubjectIconSymbols, exact: true });
 
-  await captureProjectIconChoices({ expect }, symbols, 'project-symbol', expectScreenshot);
-  await expectScreenshot('project-symbol-selected', {
-    ready: () => expect(symbols.getByRole('radio').nth(1)).toBeChecked()
-  });
-  await saveIcon.click();
-  await expect(icon).toBeHidden();
-  await dismissNotice({ expect }, page, copy.SubjectIconSaved);
-  await dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true }).click();
-  await expect(symbols.getByRole('radio').nth(1)).toBeChecked();
-  await expectScreenshot('project-symbol-reopened', {
-    ready: () => expect(symbols.getByRole('radio').nth(1)).toBeChecked()
-  });
-});
+    await captureProjectIconChoices({ expect }, symbols, 'project-symbol', expectScreenshot);
+    await expectScreenshot('project-symbol-selected', {
+      ready: () => expect(symbols.getByRole('radio').nth(1)).toBeChecked()
+    });
+    await saveIcon.click();
+    await expect(icon).toBeHidden();
+    await dismissNotice({ expect }, page, copy.SubjectIconSaved);
+    await dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true }).click();
+    await expect(symbols.getByRole('radio').nth(1)).toBeChecked();
+    await expectScreenshot('project-symbol-reopened', {
+      ready: () => expect(symbols.getByRole('radio').nth(1)).toBeChecked()
+    });
+  }
+);
 
-test('Project settings select every emoji and color and persist the identity', async ({
-  page,
-  expectScreenshot,
-  expect
-}) => {
-  const { dialog, navigation, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
+test(
+  'Project settings select every emoji and color and persist the identity',
+  { tag: '@long' },
+  async ({ page, expectScreenshot, expect }) => {
+    const { dialog, navigation, icon, saveIcon } = await openProjectIconSettings({ expect }, page);
 
-  await icon.getByRole('button', { name: copy.SubjectIconEmojis, exact: true }).click();
-  const emojis = icon.getByRole('radiogroup', { name: copy.SubjectIconEmojis, exact: true });
+    await icon.getByRole('button', { name: copy.SubjectIconEmojis, exact: true }).click();
+    const emojis = icon.getByRole('radiogroup', { name: copy.SubjectIconEmojis, exact: true });
 
-  await captureProjectIconChoices({ expect }, emojis, 'project-emoji', expectScreenshot);
-  await expectScreenshot('project-emoji-selected', {
-    ready: () => expect(emojis.getByRole('radio').nth(1)).toBeChecked()
-  });
-  const colors = icon.getByRole('radiogroup', { name: copy.SubjectIconColor, exact: true });
+    await captureProjectIconChoices({ expect }, emojis, 'project-emoji', expectScreenshot);
+    await expectScreenshot('project-emoji-selected', {
+      ready: () => expect(emojis.getByRole('radio').nth(1)).toBeChecked()
+    });
+    const colors = icon.getByRole('radiogroup', { name: copy.SubjectIconColor, exact: true });
 
-  await captureProjectIconChoices({ expect }, colors, 'project-color', expectScreenshot);
-  await expectScreenshot('project-color-selected', {
-    ready: () => expect(colors.getByRole('radio').nth(1)).toBeChecked()
-  });
-  await saveIcon.click();
-  await expect(icon).toBeHidden();
-  await dismissNotice({ expect }, page, copy.SubjectIconSaved);
-  await expectScreenshot('project-identity-saved', {
-    ready: () =>
-      expect(
-        dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true })
-      ).toBeEnabled()
-  });
-  await page.reload();
-  await page.getByRole('button', { name: copy.Settings, exact: true }).click();
-  await navigation.getByRole('button', { name: copy.ProjectSettingsTitle, exact: true }).click();
-  await dialog.getByRole('button', { name: 'Renamed settings subject', exact: true }).click();
-  await expect(dialog.getByRole('textbox', { name: copy.ProjectName, exact: true })).toHaveValue(
-    'Renamed settings subject'
-  );
-  await dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true }).click();
-  await expect(emojis.getByRole('radio').nth(1)).toBeChecked();
-  await expect(colors.getByRole('radio').nth(1)).toBeChecked();
-  await expectScreenshot('project-identity-reopened', {
-    ready: () => expect(emojis.getByRole('radio').nth(1)).toBeChecked()
-  });
-  await icon.getByRole('button', { name: copy.Cancel, exact: true }).click();
-  await expect(icon).toBeHidden();
-});
+    await captureProjectIconChoices({ expect }, colors, 'project-color', expectScreenshot);
+    await expectScreenshot('project-color-selected', {
+      ready: () => expect(colors.getByRole('radio').nth(1)).toBeChecked()
+    });
+    await saveIcon.click();
+    await expect(icon).toBeHidden();
+    await dismissNotice({ expect }, page, copy.SubjectIconSaved);
+    await expectScreenshot('project-identity-saved', {
+      ready: () =>
+        expect(
+          dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true })
+        ).toBeEnabled()
+    });
+    await page.reload();
+    await page.getByRole('button', { name: copy.Settings, exact: true }).click();
+    await navigation.getByRole('button', { name: copy.ProjectSettingsTitle, exact: true }).click();
+    await dialog.getByRole('button', { name: 'Renamed settings subject', exact: true }).click();
+    await expect(dialog.getByRole('textbox', { name: copy.ProjectName, exact: true })).toHaveValue(
+      'Renamed settings subject'
+    );
+    await dialog.getByRole('button', { name: copy.SubjectIconChange, exact: true }).click();
+    await expect(emojis.getByRole('radio').nth(1)).toBeChecked();
+    await expect(colors.getByRole('radio').nth(1)).toBeChecked();
+    await expectScreenshot('project-identity-reopened', {
+      ready: () => expect(emojis.getByRole('radio').nth(1)).toBeChecked()
+    });
+    await icon.getByRole('button', { name: copy.Cancel, exact: true }).click();
+    await expect(icon).toBeHidden();
+  }
+);
 
 test('Data settings recover invalid imports and guard backup deletion and restore', async ({
   page,

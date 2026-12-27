@@ -18,7 +18,11 @@ export default defineConfig({
   expect: { timeout: testPolicy.asyncTimeout },
   outputDir: './test-results/playwright',
   preserveOutput: optionalEnvironment('E2E_REVIEW') ? 'always' : 'failures-only',
-  reporter: [['list'], ['html', { outputFolder: './test-results/report', open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['json', { outputFile: './test-results/timings/report.json' }],
+    ['html', { outputFolder: './test-results/report', open: 'never' }]
+  ],
   webServer: {
     command: `bun --bun vp preview --port ${port} --strictPort`,
     url: origin,

@@ -8,7 +8,8 @@ import { assertSnapshotComparison } from './preflight.ts';
 import {
   matchesBaseline,
   matchesHorizontalShift,
-  screenshotTolerance
+  screenshotTolerance,
+  withinTolerance
 } from './screenshot-comparison.ts';
 
 export function updateAllowed(
@@ -132,7 +133,7 @@ export function screenshotAssertions(
     const matchesReference = async (expected: Buffer, first?: Buffer) => {
       const actual = first ?? (await capture());
 
-      if (actual.equals(expected)) return true;
+      if (withinTolerance(actual, expected)) return true;
 
       if (!matchesHorizontalShift(actual, expected)) return false;
 

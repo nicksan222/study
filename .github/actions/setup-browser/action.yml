@@ -1,0 +1,16 @@
+name: Prepare the capture browser
+description: Install the Chromium build Playwright pins and the fonts the screenshot baselines use. Run after setup-javascript.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+    - shell: bash
+      run: bun --bun playwright install --only-shell chromium
+    # With the emoji font below, the font packages of .devcontainer/Dockerfile that tooling/testing/capture-fonts.ts requires.
+    - shell: bash
+      run: bun tooling/scripts/ci/apt-install.ts fonts-liberation fonts-dejavu-core fonts-noto-cjk fonts-freefont-ttf
+    - shell: bash
+      run: bun tooling/scripts/ci/install-emoji-font.ts

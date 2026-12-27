@@ -40,6 +40,7 @@ export const variables = {
     'Server: app key of the Dropbox app library sync signs in to; the app registers `http://127.0.0.1:47391/auth/callback` as a redirect URI. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_E2E_APP:
     'Browser journeys: directory of the app under test; defaults to the working directory.',
+  STUDY_E2E_SERVER: 'Browser journeys: path of the compiled test server, set by the run itself.',
   STUDY_GOOGLE_CLIENT_ID:
     'Server: client id of the Google Cloud OAuth client library sync signs in to Google Drive with; a Desktop app client, which accepts the loopback redirect `http://127.0.0.1:47393/auth/callback`, with the Drive API enabled. Desktop releases carry the repository variable of the same name; a value set at runtime wins.',
   STUDY_GOOGLE_CLIENT_SECRET:

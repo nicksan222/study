@@ -47,6 +47,9 @@
       "cache": false,
       "envMode": "loose"
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
@@ -117,7 +120,7 @@
       "outputs": ["dist/**"]
     },
     "@study/desktop#build": {
-      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "dependsOn": ["^transit"],
       "inputs": ["*.ts", "package.json"],
       "outputs": ["dist/**"]
     },
@@ -130,7 +133,7 @@
       "outputs": ["out/**"]
     },
     "@study/web#build": {
-      "dependsOn": ["@study/client#typecheck", "@study/tooling#typecheck"],
+      "dependsOn": ["^transit"],
       "inputs": ["*.ts", "package.json"],
       "outputs": ["dist/**"]
     },
@@ -151,25 +154,25 @@
       "envMode": "loose"
     },
     "@study/localization#test": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^transit"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
     "@study/env#test": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^transit"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
     "@study/theme#test": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^transit"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]
     },
     "@study/ui#test": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^transit"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/client/vite.{app,config}.ts",
@@ -181,7 +184,7 @@
       "outputs": ["test-results/vitest/**"]
     },
     "@study/client#test": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^transit"],
       "cache": true,
       "envMode": "strict",
       "outputs": ["test-results/vitest/**"]

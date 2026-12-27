@@ -303,6 +303,9 @@
     "tooling/scripts/ci/desktop-journey.ts",
     "tooling/scripts/ci/devcontainer-toolchain.ts",
     "tooling/scripts/ci/setup-runner.ts",
+    "tooling/scripts/ci/apt-install.ts",
+    "tooling/scripts/ci/install-emoji-font.ts",
+    "tooling/scripts/ci/timing-report.ts",
     // `bun run check` and `bun run check:setup` run this by path.
     "tooling/scripts/development/prerequisites.ts",
     // The speech worker is spawned by path.
@@ -351,7 +354,8 @@
         "packages/client/playwright.config.ts",
         "packages/client/test/e2e/harness/environment.ts",
         "packages/client/test/e2e/harness/preflight.ts",
-        "packages/client/test/e2e/harness/shard.ts"
+        "packages/client/test/e2e/harness/shard.ts",
+        "packages/client/test/e2e/harness/test-server.ts"
       ]
     }
   ]

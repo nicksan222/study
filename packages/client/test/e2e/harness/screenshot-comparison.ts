@@ -16,11 +16,12 @@ const { PNG } = image;
 type Png = ReturnType<typeof PNG.sync.read>;
 
 export function matchesBaseline(actual: Buffer, expected: Buffer): boolean {
-  return (
-    actual.equals(expected) ||
-    matchesHorizontalShift(actual, expected) ||
-    comparePng(actual, expected, screenshotTolerance) === null
-  );
+  return withinTolerance(actual, expected) || matchesHorizontalShift(actual, expected);
+}
+
+/** The decision `toHaveScreenshot` makes on its first capture, for a capture already in hand. */
+export function withinTolerance(actual: Buffer, expected: Buffer): boolean {
+  return actual.equals(expected) || comparePng(actual, expected, screenshotTolerance) === null;
 }
 
 export function matchesHorizontalShift(actual: Buffer, expected: Buffer): boolean {

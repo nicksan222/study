@@ -14,6 +14,7 @@ import { $ } from 'bun';
 
 import { missingCaptureFonts } from '#tooling/testing/capture-fonts';
 
+import { downloadPinned } from '../ci/pinned-download.ts';
 import { aptPackages } from '../ci/setup-runner.ts';
 
 const root = Bun.fileURLToPath(new URL('../../../', import.meta.url));
@@ -91,15 +92,7 @@ async function installCargoDeny(version: string) {
     return;
   }
 
-  const response = await fetch(release.url);
-
-  if (!response.ok) throw new Error(`Could not download ${release.url}: ${response.status}`);
-
-  const archive = new Uint8Array(await response.arrayBuffer());
-  const digest = new Bun.CryptoHasher('sha256').update(archive).digest('hex');
-
-  if (digest !== release.sha256) throw new Error(`${release.name} has digest ${digest}`);
-
+  const archive = await downloadPinned({ url: release.url, sha256: release.sha256 });
   const directory = (await $`mktemp -d`.text()).trim();
 
   try {
