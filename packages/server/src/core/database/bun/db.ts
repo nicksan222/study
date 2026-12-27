@@ -6,6 +6,12 @@ import { migrateSync } from 'drizzle-orm/sqlite-core';
 import migrations from '../generated/migrations.json' with { type: 'json' };
 import { libraryCodecs } from '../library-codecs.ts';
 import { databaseRelations } from '../relations.ts';
+import {
+  contentIdentity,
+  schemaIdentity,
+  SupportedSchema
+} from '../snapshots/snapshot-identity.ts';
+import type { SnapshotReader } from '../snapshots/snapshot-identity.ts';
 import { preparePrivateFile, replaceFileWith, temporaryDirectory } from './files.ts';
 import { openSqlite } from './sqlite-runtime.ts';
 import type { Sqlite, SqliteRow } from './sqlite-runtime.ts';
@@ -16,26 +22,19 @@ type QueryOrm = Omit<StudyOrm, 'transaction'>;
 
 const initialLibrary = Bun.file(new URL('../../../../drizzle/initial.sqlite', import.meta.url));
 
-// SQLite retains DDL source text. Line endings outside quoted values and identifiers are whitespace.
-function schemaSqlText(value: string): string {
-  if (!value.includes('\r\n')) return value;
-
-  const tokens =
-    /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*\n?|\/\*[\s\S]*?\*\/|\r\n/g;
-
-  return value.replace(tokens, (token) =>
-    token === '\r\n' || token.startsWith('--') || token.startsWith('/*')
-      ? token.replaceAll('\r\n', '\n')
-      : token
-  );
-}
-
 /** A SQLite file on Drizzle's synchronous Bun driver: migration, snapshots and validation. */
 export class Db {
-  private static snapshotSchema: { sql: string; identity: string } | undefined;
+  private static snapshotSchema: SupportedSchema | undefined;
   readonly path: string;
   readonly sqlite: Sqlite;
   private readonly database: StudyOrm;
+  private readonly reader: SnapshotReader = {
+    rows: (query) => this.sqlite.prepare<SqliteRow, []>(query).iterate(),
+    exec: (statements) => {
+      this.sqlite.exec(statements);
+    },
+    sha256: () => new CryptoHasher('sha256')
+  };
 
   private constructor(sqlite: Sqlite, path: string) {
     this.sqlite = sqlite;
@@ -107,84 +106,23 @@ export class Db {
 
   /** Stable logical fingerprint, independent of WAL/checkpoint and backup header counters. */
   contentIdentity(): string {
-    return this.sqlite.transaction(() => this.readContentIdentity()).deferred();
-  }
-
-  private readContentIdentity(): string {
-    const hash = new CryptoHasher('sha256').update(this.schemaIdentity());
-
-    const tables = this.sqlite
-      .query<SqliteRow, []>(
-        "SELECT name FROM sqlite_schema WHERE type='table' AND (name NOT LIKE 'sqlite_%' OR name='sqlite_sequence') ORDER BY name"
-      )
-      .all();
-
-    for (const table of tables) {
-      const name = table.name;
-
-      if (typeof name !== 'string') throw new TypeError('Invalid SQLite table name');
-
-      hash.update(name);
-      // Identifiers originate in the already-supported schema, never an operation input.
-
-      for (const row of this.sqlite
-        .prepare('SELECT * FROM "' + name.replaceAll('"', '""') + '"')
-        .iterate())
-        hash.update(
-          JSON.stringify(row, (_, value) =>
-            typeof value === 'bigint'
-              ? { integer: value.toString() }
-              : value instanceof Uint8Array
-                ? { blob: value.toBase64() }
-                : value
-          )
-        );
-    }
-
-    return hash.digest('hex');
+    return this.sqlite.transaction(() => contentIdentity(this.reader)).deferred();
   }
 
   /** Exact migrator-owned schema identity, including Drizzle receipts and trigger SQL. */
   schemaIdentity(): string {
-    const schema = this.schemaSqlIdentity();
-
-    const migrations = this.sqlite
-      .prepare('SELECT id,name,hash,created_at FROM __drizzle_migrations ORDER BY id')
-      .all();
-
-    return new CryptoHasher('sha256')
-      .update(
-        JSON.stringify({ schema, migrations }, (_, value) =>
-          typeof value === 'bigint' ? value.toString() : value
-        )
-      )
-      .digest('hex');
-  }
-
-  private schemaSqlIdentity(): string {
-    return JSON.stringify(
-      this.sqlite
-        .prepare('SELECT type,name,tbl_name,sql FROM sqlite_schema ORDER BY type,name')
-        .all(),
-      (key, value: unknown) =>
-        key === 'sql' && typeof value === 'string' ? schemaSqlText(value) : value
-    );
+    return schemaIdentity(this.reader);
   }
 
   /** Migrations are fixed for this process; retain only trusted fingerprints, never a connection. */
-  private static async supportedSnapshotSchema() {
+  private static async supportedSnapshotSchema(): Promise<SupportedSchema> {
     if (Db.snapshotSchema) return Db.snapshotSchema;
 
     await using folder = await temporaryDirectory('study-schema-');
     const reference = await Db.open(folder.path + '/reference.sqlite');
 
     try {
-      Db.snapshotSchema = {
-        sql: reference.schemaSqlIdentity(),
-        identity: reference.schemaIdentity()
-      };
-
-      return Db.snapshotSchema;
+      return (Db.snapshotSchema = new SupportedSchema(reference.reader));
     } finally {
       reference.close();
     }
@@ -202,30 +140,11 @@ export class Db {
     const candidate = new Db(sqlite, path);
 
     try {
-      const reference = await Db.supportedSnapshotSchema();
+      const supported = await Db.supportedSnapshotSchema();
 
-      sqlite.exec('PRAGMA trusted_schema = OFF;');
+      supported.validate(candidate.reader);
 
-      if (candidate.schemaSqlIdentity() !== reference.sql)
-        throw new TypeError('Unsupported snapshot schema');
-
-      const expected = reference.identity;
-
-      if (candidate.schemaIdentity() !== expected)
-        throw new TypeError('Unsupported snapshot schema');
-
-      sqlite.exec('PRAGMA trusted_schema = ON; PRAGMA foreign_keys = ON;');
-
-      const integrity = candidate.sqlite.query<SqliteRow, []>('PRAGMA integrity_check').all();
-
-      if (
-        integrity.length !== 1 ||
-        integrity[0]?.integrity_check !== 'ok' ||
-        sqlite.prepare('PRAGMA foreign_key_check').all().length
-      )
-        throw new TypeError('Invalid snapshot integrity');
-
-      return expected;
+      return supported.identity;
     } finally {
       sqlite.close(true);
     }
@@ -268,6 +187,17 @@ export class Db {
   /** Executes connection-local SQL outside a transaction. */
   exec(statement: string): void {
     this.sqlite.exec(statement);
+  }
+
+  /** Leaves everything in the main file, so it stands alone once closed. */
+  detach(): void {
+    this.sqlite.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;');
+  }
+
+  /** Rebuilds the detached file without its free pages. */
+  compact(): void {
+    this.detach();
+    this.sqlite.exec('VACUUM;');
   }
 
   close(): void {

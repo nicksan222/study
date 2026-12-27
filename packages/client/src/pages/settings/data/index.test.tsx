@@ -382,6 +382,31 @@ test('keeps uncertainty visible and acknowledgment disabled until canonical disc
   expect(value.owner.acknowledgeUncertain).toHaveBeenCalledOnce();
 });
 
+test('a library kept by the browser warns about site data and reloads to apply a restore', async ({
+  expect,
+  moduleMocks
+}) => {
+  moduleMocks.use(
+    vi.doMock('#client/lib/api/index.ts', () => ({ backendLibrary: () => 'browser' }))
+  );
+  moduleMocks.use(vi.doMock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() })));
+  vi.resetModules();
+  const { DataSettings: BrowserDataSettings } = await import('./index');
+  const queries = await import('./data-owner.queries');
+  const value = model({ vi });
+
+  value.state.preview = undefined;
+  value.state.status = { state: 'restart-required', backupId: id, recoveryCopy: true };
+  vi.mocked(queries.useDataSettings).mockReturnValue(value);
+  render(<BrowserDataSettings />);
+
+  expect(screen.getByText('DataSiteDataWarning')).toBeInTheDocument();
+  expect(screen.getByText('DataRestoreReloadHelp')).toBeInTheDocument();
+  expect(screen.queryByText('DataRestoreRestartHelp')).toBeNull();
+  expect(screen.getByRole('button', { name: 'DataReload' })).toBeEnabled();
+  expect(screen.getByRole('status')).toHaveTextContent('DataRestoreStagedReload');
+});
+
 test('opens the native backup picker from the shared choose-file button', ({ expect }) => {
   const value = model({ vi });
 
@@ -530,4 +555,44 @@ test('keeps deletion pending until a new receipt for the exact selected backup i
   await act(async () => finish());
   view.rerender(<DataSettings />);
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+});
+
+test('restoring over a kept recovery copy removes it first and then opens the review', async ({
+  expect
+}) => {
+  const value = model({ vi });
+  const preview = value.state.preview;
+
+  value.state.preview = undefined;
+  value.state.status = { state: 'applied', backupId: id, recoveryCopy: true };
+  vi.spyOn(value.owner, 'snapshot').mockImplementation(() => value.state);
+  vi.mocked(value.owner.discard).mockImplementation(async () => {
+    value.state = {
+      ...value.state,
+      status: { state: 'idle', backupId: null, recoveryCopy: false },
+      submitted: { kind: 'discard' },
+      receipt: { completed: true }
+    };
+  });
+  vi.mocked(value.owner.preview).mockImplementation(async () => {
+    value.state = { ...value.state, preview };
+  });
+  supply({ vi }, value);
+  const view = render(<DataSettings />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'DataPreview' }));
+  expect(value.owner.preview).not.toHaveBeenCalled();
+  expect(screen.getByRole('alertdialog', { name: 'DataDiscardFirst' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'DeleteConfirmationWord' } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'DataDiscardContinue' }));
+  });
+  expect(value.owner.discard).toHaveBeenCalledExactlyOnceWith(id);
+  expect(value.owner.preview).toHaveBeenCalledWith(id);
+  supply({ vi }, value);
+  view.rerender(<DataSettings />);
+  await waitFor(() =>
+    expect(screen.queryByRole('alertdialog', { name: 'DataDiscardFirst' })).toBeNull()
+  );
+  expect(screen.getByRole('alertdialog', { name: 'DataPreview' })).toBeInTheDocument();
 });

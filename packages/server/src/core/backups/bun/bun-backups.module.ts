@@ -1,23 +1,14 @@
 import { Global, Module } from '@nestjs/common';
-import { DiscoveryModule } from '@nestjs/core';
 
-import { DatabaseModule } from '#core/database';
-
-import { BackupParticipants } from '../backup-participants.service.ts';
+import { BackupsModule } from '../backups.module.ts';
 import { BackupsService } from '../backups.service.ts';
-import { BackupSnapshotsRepository } from './backup-snapshots.repository.ts';
 import { FileBackupsService } from './file-backups.service.ts';
 
-/** Backups kept as files beside the library; participants join with `@BackupParticipant()`. */
+/** Backups on a host that can also restore another file on disk. */
 @Global()
 @Module({
-  imports: [DiscoveryModule, DatabaseModule],
-  providers: [
-    FileBackupsService,
-    { provide: BackupsService, useExisting: FileBackupsService },
-    BackupSnapshotsRepository,
-    BackupParticipants
-  ],
-  exports: [BackupsService, FileBackupsService, BackupParticipants]
+  imports: [BackupsModule],
+  providers: [FileBackupsService, { provide: BackupsService, useExisting: FileBackupsService }],
+  exports: [BackupsModule, BackupsService, FileBackupsService]
 })
 export class BunBackupsModule {}

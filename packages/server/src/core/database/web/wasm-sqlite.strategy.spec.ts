@@ -3,8 +3,9 @@ import { expect, test } from 'vite-plus/test';
 
 import { projects } from '../schema.ts';
 import { WasmSqliteStrategy } from './wasm-sqlite.strategy.ts';
+import { WasmSqlite } from './wasm-sqlite.ts';
 
-const strategy = new WasmSqliteStrategy();
+const strategy = new WasmSqliteStrategy(new WasmSqlite());
 
 test('the WASM strategy migrates a library and keeps integers, booleans and blobs exact', async () => {
   const library = await strategy.open(':memory:');
@@ -51,11 +52,11 @@ test('a failed transaction leaves the library unchanged', async () => {
   }
 });
 
-test('the WASM strategy cannot copy a library', async () => {
+test('a library past the size bound is not copied', async () => {
   const library = await strategy.open(':memory:');
 
   try {
-    await expect(library.copy('/copy.sqlite', 1)).rejects.toMatchObject({ kind: 'unsupported' });
+    await expect(library.copy('/copy.sqlite', 1)).rejects.toThrow(RangeError);
   } finally {
     await library.close();
   }

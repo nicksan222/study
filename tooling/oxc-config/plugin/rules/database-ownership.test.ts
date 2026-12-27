@@ -40,7 +40,7 @@ import { migrate } from 'drizzle-orm/bun-sqlite/migrator';
 `,
       'packages/server/src/core/database/schema/items.ts':
         "import { sqliteTable as table, sqliteView } from 'drizzle-orm/sqlite-core';\n",
-      'packages/server/src/core/database/web/wasm-sqlite.strategy.ts':
+      'packages/server/src/core/database/web/wasm-sqlite.ts':
         "import { migrateAsync } from 'drizzle-orm/sqlite-core';\n",
       'packages/server/drizzle.config.ts': "import { defineConfig } from 'drizzle-kit';\n",
       'packages/server/src/good.ts': `import { eq, sql } from 'drizzle-orm';

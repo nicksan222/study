@@ -436,6 +436,46 @@
     font-size: 0.8125rem;
   }
 }
+/* Quick work ends before its controls would dim, and longer work dims them gently. */
+.settings-popup [data-slot='button'],
+.ui-danger-footer [data-slot='button'],
+.ui-danger-confirmation [data-slot='input-control'] {
+  transition-property: box-shadow, scale, opacity;
+  transition-duration: 150ms;
+}
+.settings-popup [data-slot='button']:disabled,
+.ui-danger-footer [data-slot='button']:disabled,
+.ui-danger-confirmation [data-slot='input-control']:has(:disabled) {
+  transition-delay: 0s, 0s, 250ms;
+}
+.data-activity {
+  display: inline-flex;
+}
+.data-activity[data-active] {
+  animation: data-activity-turn 1s linear 400ms infinite;
+}
+@keyframes data-activity-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.data-pending-row :is(h4, p) {
+  border-radius: var(--control-radius);
+  background: var(--ui-neutral-fill-strong);
+  animation: data-pending-row-appear 200ms ease-out 400ms both;
+}
+.data-pending-row h4 {
+  width: 9rem;
+}
+.data-pending-row p {
+  width: 14rem;
+  max-width: 100%;
+}
+@keyframes data-pending-row-appear {
+  from {
+    opacity: 0;
+  }
+}
 .settings-empty {
   display: flex;
   align-items: center;
