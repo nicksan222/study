@@ -5,7 +5,7 @@ import { RpcModule } from '#core/rpc';
 import { CodeService } from './code.service.ts';
 import { StudyFunctions } from './study-functions.service.ts';
 
-/** Runs code written by agents against the parts of Study's contract the code policy opens. */
+/** Runs code written by agents against Study's contract, except what the code policy closes. */
 @Module({
   imports: [RpcModule],
   providers: [CodeService, StudyFunctions],

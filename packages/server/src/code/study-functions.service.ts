@@ -15,7 +15,10 @@ const descriptionCharacters = 24_000;
 
 const describedFunctions = 6;
 
-/** The functions the code policy opens, found by name instead of listed to the model up front. */
+/**
+ * Every function of the RPC router that the code policy leaves open. The model finds them by name
+ * instead of being given the whole list up front.
+ */
 @Injectable()
 export class StudyFunctions {
   private known?: ReadonlyMap<string, StudyFunction>;

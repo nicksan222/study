@@ -116,6 +116,11 @@ stream refreshes cached reads using the dependency scopes declared by the contra
 Nest workflows persist execution through the SQLite store in `core/workflows`. Feature
 services guard domain publication within their write transactions.
 
+Every contract procedure is also available to the code the assistants write, with no approval
+step and nothing to register. Streams, whole files and fields named like credentials are left
+out automatically. When any other new procedure must not run without the user, close it in
+`packages/server/src/code/support/code-policy.ts`.
+
 ## Deliver complete changes
 
 - Before editing, identify the intended user outcome, the existing owner of the behavior,

@@ -1,35 +1,44 @@
 import { createTestApp } from '@study/server/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { StudyFunctions } from './study-functions.service.ts';
+import { contract } from '#api/contract';
 
-test('code reaches the open groups and no others', async () => {
+import { StudyFunctions } from './study-functions.service.ts';
+import { isOpen } from './support/code-policy.ts';
+
+test('code reaches every contract function the policy leaves open', async () => {
   await using app = await createTestApp();
   const functions = app.get(StudyFunctions).all();
-  const groups = new Set([...functions.keys()].map((path) => path.split('.')[1]));
+  const open = Object.entries(contract).flatMap(([group, procedures]) =>
+    Object.entries(procedures)
+      .filter(([name, procedure]) => isOpen(group, name, procedure))
+      .map(([name]) => `study.${group}.${name}`)
+  );
 
-  expect([...groups].toSorted()).toStrictEqual([
-    'learning',
-    'materials',
-    'notes',
-    'pages',
-    'projects',
-    'recordings',
-    'settings',
-    'sources',
-    'themes',
-    'workflows'
-  ]);
-
-  for (const off of [
-    'study.sources.exportRevision',
-    'study.workflows.cancelExecution',
-    'study.settings.saveConcurrencySettings'
-  ])
-    expect(functions.has(off)).toBe(false);
-
+  expect([...functions.keys()].toSorted()).toStrictEqual(open.toSorted());
   expect(functions.get('study.pages.list')?.changesData).toBe(false);
   expect(functions.get('study.pages.save')?.changesData).toBe(true);
+});
+
+test('code never reaches accounts, outside services, backups, files or worker controls', async () => {
+  await using app = await createTestApp();
+  const paths = [...app.get(StudyFunctions).all().keys()];
+
+  expect(
+    paths.filter((path) => /^study\.(auth|integrations|sync|system|voice)\./.test(path))
+  ).toStrictEqual([]);
+
+  for (const closed of [
+    'study.materials.exportMaterialVersion',
+    'study.notes.importNote',
+    'study.settings.saveConcurrencySettings',
+    'study.sources.create',
+    'study.sources.exportRevision',
+    'study.sources.replaceSource',
+    'study.sources.sourceExport',
+    'study.workflows.cancelExecution'
+  ])
+    expect(paths).not.toContain(closed);
 });
 
 test('search describes the best matches and names the rest', async () => {
