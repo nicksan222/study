@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { WorkflowEventType } from '#api/events';
 import type { ShortId, SourceId } from '#api/ids';
+import { BackupParticipant } from '#core/backups';
 import { Clock } from '#core/clock';
 import { DatabaseService, pageById } from '#core/database';
 import type { Transaction } from '#core/database';
@@ -31,6 +32,7 @@ const changes = ['shorts'] as const;
 
 const shortsEvents: readonly WorkflowEventType[] = ['ShortsRequested', 'ShortRenderRequested'];
 
+@BackupParticipant()
 @Injectable()
 export class ShortsService {
   constructor(
@@ -200,6 +202,23 @@ export class ShortsService {
     );
 
     return deleted;
+  }
+
+  /**
+   * Shorts stay on this device: a copy of the library carries neither the videos, which can be made
+   * again and would soon outgrow a backup, nor what was written for them.
+   */
+  async sanitizeBackup(tx: Transaction): Promise<void> {
+    const requests = await this.shorts.requestIds(tx);
+
+    await this.retirement.retire(tx, requests, shortsEvents);
+    await this.retirement.scrub(tx, requests);
+
+    for (const id of requests) await this.shorts.deleteRequest(tx, id);
+  }
+
+  async validateBackup(tx: Transaction): Promise<boolean> {
+    return (await this.shorts.requestIds(tx)).length === 0;
   }
 
   async storage() {

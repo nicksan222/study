@@ -1,8 +1,11 @@
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { sql } from 'drizzle-orm';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { expect, test } from 'vite-plus/test';
 
+import { DatabaseService, decodeArtifact } from '#core/database';
+import { withSnapshot } from '#core/database/bun';
 import { narratedLineSeconds, ScriptedNarrator, serveVoice } from '#test/narrator';
 import { exampleScenes } from '#test/short-scenes';
 import { settleShortVideos } from '#test/shorts';
@@ -130,4 +133,30 @@ test('deleting the last short of a request frees its space', async () => {
   await expect(app.client.shorts.get({ id: short!.id })).rejects.toThrow(
     expect.objectContaining({ kind: 'not_found' })
   );
+});
+
+test('a backup leaves shorts out, however much space they take, and the library keeps them', async () => {
+  await using app = await createTestApp();
+  const [short] = await compose(app, [scene('takeaway')], 'Glaciers carve valleys');
+  const largerThanAnyBackup = 70 * 1024 * 1024;
+
+  await app
+    .get(DatabaseService)
+    .transaction([], (tx) =>
+      tx.run(sql`UPDATE short_videos SET video = zeroblob(${largerThanAnyBackup})`)
+    );
+
+  const { id } = await app.client.system.createBackup({});
+  const { sqlite } = await decodeArtifact(
+    Uint8Array.fromBase64(await app.client.system.readBackup({ id }))
+  );
+  const copy = `${app.databasePath}.copy.sqlite`;
+
+  await Bun.write(copy, sqlite);
+  await withSnapshot(copy, ({ orm }) => {
+    for (const table of ['short_requests', 'shorts', 'short_videos'])
+      expect(orm.get(sql.raw(`SELECT count(*) AS rows FROM ${table}`))).toEqual({ rows: 0n });
+  });
+  expect(new TextDecoder().decode(sqlite)).not.toContain('Glaciers carve');
+  expect(await app.client.shorts.get({ id: short!.id })).toMatchObject({ status: 'ready' });
 });

@@ -63,6 +63,12 @@ export class ShortsRepository {
       .all();
   }
 
+  async requestIds(tx: Transaction): Promise<string[]> {
+    const requests = await tx.select({ id: short_requests.id }).from(short_requests).all();
+
+    return requests.map(({ id }) => id);
+  }
+
   async restartRequest(tx: Transaction, id: string, eventId: string): Promise<void> {
     await tx
       .update(short_requests)
