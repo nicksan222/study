@@ -40,7 +40,10 @@ function Activity({
   );
 }
 
-/** One tool call: a disclosure row with its bounded input and result underneath. */
+/**
+ * One tool call: a disclosure row over its bounded input and result, or over `children` for a
+ * tool with a presentation of its own.
+ */
 function Tool({
   icon,
   label,
@@ -54,7 +57,8 @@ function Tool({
   input,
   resultLabel,
   result,
-  notes
+  notes,
+  children
 }: {
   icon: ReactNode;
   label: string;
@@ -69,6 +73,7 @@ function Tool({
   resultLabel: string;
   result?: ReactNode;
   notes?: readonly string[];
+  children?: ReactNode;
 }) {
   const panel = useId();
 
@@ -88,10 +93,14 @@ function Tool({
         <DisclosureIcon className="study-assistant-tool-chevron" size={12} aria-hidden="true" />
       </button>
       <div id={panel} hidden={!open} className="study-assistant-tool-panel">
-        <dl>
-          <ToolField label={inputLabel} value={input} />
-          <ToolField label={resultLabel} value={result} />
-        </dl>
+        {children ? (
+          <div className="study-assistant-tool-body">{children}</div>
+        ) : (
+          <dl>
+            <ToolField label={inputLabel} value={input} />
+            <ToolField label={resultLabel} value={result} />
+          </dl>
+        )}
         {notes?.map((note) => (
           <p key={note} className="study-assistant-tool-note">
             {note}
@@ -128,6 +137,18 @@ function ToolStatusMark({
       <span className="sr-only">{label}</span>{' '}
       {time && <span className="study-assistant-tool-time">{time}</span>}
     </>
+  );
+}
+
+/** Names a tool call touched, as a labelled row of monospace chips. */
+function ToolNames({ label, names }: { label: string; names: readonly string[] }) {
+  return (
+    <div className="study-assistant-tool-names">
+      <span>{label}</span>
+      {names.map((name) => (
+        <code key={name}>{name}</code>
+      ))}
+    </div>
   );
 }
 
@@ -328,6 +349,7 @@ export const Assistant = {
   MessageActions: semanticPart('div', 'study-assistant-message-actions'),
   Activity,
   Tool,
+  ToolNames,
   Failure,
   Thinking,
   Details: semanticPart('div', 'study-assistant-details'),

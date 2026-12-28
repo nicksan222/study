@@ -24,7 +24,16 @@ export function toolDetail(
   const input = record(tool.input?.text);
   const output = record(tool.output?.text);
 
+  if (tool.toolName === 'run_code') return codeDetail(output?.status, t);
+
   return readDetail(tool.toolName, input, output, count) ?? settingsChange(tool, input, earlier, t);
+}
+
+/** Code that failed or was skipped still completes its call, so its row says what happened. */
+function codeDetail(status: unknown, t: Localization['t']) {
+  if (status === 'failed') return t('CodeResultFailed');
+
+  return status === 'skipped' ? t('CodeResultSkipped') : undefined;
 }
 
 function readDetail(
@@ -102,6 +111,64 @@ export function createdPage(tool: Tool) {
   const projectId = (Array.isArray(output?.projectIds) ? output.projectIds : []).find(isId);
 
   return page && { ...page, projectId: projectId === undefined ? undefined : String(projectId) };
+}
+
+/** What one `run_code` call ran and gave back; a part it did not produce is absent. */
+export interface CodeRun {
+  readonly code: string;
+  readonly result?: string;
+  readonly error?: string;
+  readonly logs?: string;
+  /** Each function that changed data, with how often it ran. */
+  readonly changes: readonly { readonly name: string; readonly times: number }[];
+}
+
+/** Reads a `run_code` call, unless its code was cut too short to show. */
+export function codeRun(tool: Tool): CodeRun | undefined {
+  const code = record(tool.input?.text)?.code;
+
+  if (tool.toolName !== 'run_code' || typeof code !== 'string') return undefined;
+
+  const output = record(tool.output?.text);
+
+  // A long output arrives cut and no longer parses, so it is shown as it came.
+  if (!output) return { code, result: tool.output?.text || undefined, changes: [] };
+
+  return {
+    code,
+    result: output.status === 'done' ? readable(output.result) : undefined,
+    error: text(output.error),
+    logs: text(output.logs)?.trimEnd(),
+    changes: counted(output.changes)
+  };
+}
+
+/** Indents a JSON result; text loses its quotes, and code that returned nothing has no result. */
+function readable(result: unknown) {
+  const json = text(result);
+
+  if (json === undefined || json === 'null') return undefined;
+
+  try {
+    const value: unknown = JSON.parse(json);
+
+    return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  } catch {
+    return json;
+  }
+}
+
+function counted(changes: unknown): CodeRun['changes'] {
+  const times = new Map<string, number>();
+
+  for (const name of Array.isArray(changes) ? changes.map(String) : [])
+    times.set(name, (times.get(name) ?? 0) + 1);
+
+  return [...times].map(([name, count]) => ({ name, times: count }));
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' && value ? value : undefined;
 }
 
 const settingsContext = {

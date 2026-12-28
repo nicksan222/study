@@ -3,6 +3,7 @@
 @import './components/workspace-desk.css';
 @import './components/chat.css';
 @import './components/assistant.css';
+@import './components/code-block.css';
 @import './components/notebook-editor.css';
 @import './components/citation.css';
 @import './components/rich-note.css';

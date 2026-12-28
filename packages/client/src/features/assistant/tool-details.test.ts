@@ -4,7 +4,7 @@ import { createLocalization } from '@study/localization';
 
 import { test } from '#client/test/scenarios.tsx';
 
-import { createdPage, toolContext, toolDetail, toolResult } from './tool-details.ts';
+import { codeRun, createdPage, toolContext, toolDetail, toolResult } from './tool-details.ts';
 
 const json = (value: unknown) => ({ text: JSON.stringify(value), truncated: false });
 
@@ -22,6 +22,10 @@ const update = {
   output: json({ newCardsPerDay: 20 })
 } as const;
 
+function code(status: string) {
+  return { toolName: 'run_code', status: 'completed', output: json({ status }) } as const;
+}
+
 test('tool calls read as what they read or changed', ({ expect }) => {
   const english = createLocalization('english');
   const italian = createLocalization('italian');
@@ -36,6 +40,9 @@ test('tool calls read as what they read or changed', ({ expect }) => {
   expect(toolDetail(subjects, [], italian)).toBe('3 materie');
   expect(toolDetail(update, [settings], english)).toBe(`${english.t('NewCardsPerDay')} 10 → 20`);
   expect(toolDetail(update, [], english)).toBe(`${english.t('NewCardsPerDay')} 20`);
+  expect(toolDetail(code('failed'), [], english)).toBe(english.t('CodeResultFailed'));
+  expect(toolDetail(code('skipped'), [], english)).toBe(english.t('CodeResultSkipped'));
+  expect(toolDetail(code('done'), [], english)).toBeUndefined();
   expect(toolDetail({ toolName: 'unknown_tool', status: 'running' }, [], english)).toBeUndefined();
 });
 
@@ -80,4 +87,44 @@ test('a completed page creation names the page it made', ({ expect }) => {
 
   expect(createdPage(create)).toEqual({ id: '7', title: 'Glycolysis summary', projectId: '3' });
   expect(createdPage({ ...create, status: 'running' })).toBeUndefined();
+});
+
+test('a code call shows only what it produced, in readable form', ({ expect }) => {
+  const input = json({ code: 'return 1;' });
+  const run = (output: unknown) =>
+    codeRun({ toolName: 'run_code', status: 'completed', input, output: json(output) });
+  const change = 'study.projects.create';
+
+  expect(
+    run({ status: 'done', result: '["Physics"]', logs: 'hello\n', changes: [change, change] })
+  ).toEqual({
+    code: 'return 1;',
+    result: '[\n  "Physics"\n]',
+    logs: 'hello',
+    changes: [{ name: change, times: 2 }]
+  });
+  expect(run({ status: 'done', result: '"two\\nlines"', logs: '', changes: [] })).toEqual({
+    code: 'return 1;',
+    result: 'two\nlines',
+    changes: []
+  });
+  expect(run({ status: 'failed', error: 'Error: no', logs: '', changes: [change] })).toEqual({
+    code: 'return 1;',
+    error: 'Error: no',
+    changes: [{ name: change, times: 1 }]
+  });
+});
+
+test('code stays readable while running and when its output was cut', ({ expect }) => {
+  const call = { toolName: 'run_code', status: 'running', input: json({ code: 'x' }) } as const;
+  const cut = { text: '{"status":"done","result":"[1,', truncated: true };
+
+  expect(codeRun(call)).toEqual({ code: 'x', changes: [] });
+  expect(codeRun({ ...call, status: 'completed', output: cut })).toEqual({
+    code: 'x',
+    result: cut.text,
+    changes: []
+  });
+  expect(codeRun({ ...call, input: { text: '{"code":"x', truncated: true } })).toBeUndefined();
+  expect(codeRun(update)).toBeUndefined();
 });

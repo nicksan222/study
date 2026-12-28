@@ -498,6 +498,67 @@ describe('assistant tools', () => {
     });
   });
 
+  test.each(['assistant', 'note assistant'])(
+    'the %s finds a function and runs code that changes data',
+    async (agent) => {
+      const { model, notes, replies, ask } = await open();
+      const notebook = await notes.create({ title: 'Biology' });
+      const chat =
+        agent === 'assistant'
+          ? await notes.newAssistantNote({ key: 'code' })
+          : await notes.noteAssistant({ noteId: notebook.id });
+      const question = await ask(chat.id, 'Create a subject for each of my two exams.');
+      const code = `for (const name of ['Physics', 'Chemistry']) await study.projects.create({ name });
+        return (await study.projects.list({ limit: 10 })).items.length;`;
+
+      model.reply(
+        { toolCalls: [{ name: 'find_study_functions', input: { query: 'create project' } }] },
+        { toolCalls: [{ name: 'run_code', input: { code } }] },
+        'Both subjects are ready.'
+      );
+
+      expect(await replies.reply(snapshot(chat.id, [question]), null)).toBe(
+        'Both subjects are ready.'
+      );
+      expect(JSON.stringify(model.calls[1]?.toolResults)).toContain('study.projects.create');
+      expect(model.calls[2]?.toolResults).toEqual([
+        expect.objectContaining({
+          toolName: 'run_code',
+          output: expect.objectContaining({
+            status: 'done',
+            result: '2',
+            changes: ['study.projects.create', 'study.projects.create']
+          })
+        })
+      ]);
+    }
+  );
+
+  test('answering again does not repeat the changes code made', async () => {
+    const { app, model, notes, replies, ask } = await open();
+    const chat = await notes.newAssistantNote({ key: 'code again' });
+    const question = await ask(chat.id, 'Create a Physics subject.');
+    const create = (name: string) => ({
+      toolCalls: [
+        { name: 'run_code', input: { code: `await study.projects.create({ name: '${name}' });` } }
+      ]
+    });
+    const answer = () => replies.reply(snapshot(chat.id, [question]), null);
+
+    model.reply(create('Physics'), 'Ready.', create('Physics'), 'Still ready.');
+    expect(await answer()).toBe('Ready.');
+    expect(await answer()).toBe('Still ready.');
+
+    model.reply(create('Physics again'), 'It was already there.');
+    expect(await answer()).toBe('It was already there.');
+    expect(model.calls.at(-1)?.toolResults).toMatchObject([
+      { output: { status: 'skipped', earlier: { result: { changes: ['study.projects.create'] } } } }
+    ]);
+    expect((await app.client.projects.list({ limit: 10 })).items).toMatchObject([
+      { name: 'Physics' }
+    ]);
+  });
+
   test('scoped chats reach only their notebook', async () => {
     const { model, notes, replies, ask } = await open();
     const notebook = await notes.create({ title: 'Biology' });

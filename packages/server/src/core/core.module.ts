@@ -9,6 +9,7 @@ import { LiveModule } from '#core/live';
 import { ObservabilityModule } from '#core/observability';
 import { OutboxModule } from '#core/outbox';
 import { OriginMiddleware, RpcModule } from '#core/rpc';
+import { SandboxService } from '#core/sandbox';
 import { SchedulingModule } from '#core/scheduling';
 import { WorkflowEngineModule } from '#core/workflows';
 
@@ -25,10 +26,11 @@ import { WorkflowEngineModule } from '#core/workflows';
     AiCoreModule,
     SchedulingModule
   ],
-  providers: [Clock, HttpFetch, OriginMiddleware],
+  providers: [Clock, HttpFetch, OriginMiddleware, SandboxService],
   exports: [
     Clock,
     HttpFetch,
+    SandboxService,
     DatabaseModule,
     RpcModule,
     LiveModule,
