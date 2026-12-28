@@ -72,9 +72,11 @@ function useNarratorModel() {
   });
 }
 
-/** Whether nothing can be read aloud on this device now, once known. */
+/** Whether nothing can be read aloud here now, once known: no voice yet, or a server without one. */
 export function useNarratorMissing() {
   const status = useQuery(orpc.voice.narratorStatus.queryOptions({ input: {} }));
+
+  if (status.isError) return toStudyError(status.error).kind === 'unsupported';
 
   return status.data !== undefined && status.data.state !== 'ready';
 }

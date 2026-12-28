@@ -3,14 +3,19 @@ import { expect, test } from 'playwright/test';
 import { askAssistant, routeProvider, signIn } from './assistant';
 import { copy, finishSetup } from './setup';
 
-const code = `return study.shorts.compose({
+const code = `const { id: projectId } = await study.projects.create({ name: 'Biology' });
+await study.shorts.compose({
+  projectId,
   title: 'Why cells need energy',
   style: 'notebook',
   scenes: [
     { scene: 'bold_claim', say: 'Your cells never sleep.', claim: 'Your cells never sleep' },
     { scene: 'takeaway', say: 'No energy, no life.', takeaway: 'No energy, no life', symbol: 'leaf' }
   ]
-});`;
+});
+return 'project ' + projectId;`;
+
+const createdProject = /project ([\w-]+)/;
 
 test('The browser draws a short on its own and plays it after a reload', async ({
   page,
@@ -22,7 +27,7 @@ test('The browser draws a short on its own and plays it after a reload', async (
   await finishSetup(page);
   await signIn(page);
   await askAssistant(page, 'Make a short about cells.');
-  await expect.poll(() => results).toEqual([expect.stringContaining('requestId')]);
+  await expect.poll(() => results).toEqual([expect.stringMatching(createdProject)]);
 
   await page.goto('practice/shorts');
   const video = page
@@ -36,4 +41,8 @@ test('The browser draws a short on its own and plays it after a reload', async (
 
   await page.reload();
   await expect(video).toHaveJSProperty('readyState', 4);
+
+  await page.goto(`practice/shorts?project=${createdProject.exec(String(results[0]))![1]}`);
+  await page.getByRole('button', { name: copy.ShortsCreate, exact: true }).first().click();
+  await expect(page.getByRole('dialog').getByText(copy.ShortsSilent)).toBeVisible();
 });

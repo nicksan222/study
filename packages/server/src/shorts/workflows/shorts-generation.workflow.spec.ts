@@ -7,8 +7,11 @@ import type { TestApp } from '@study/server/testing';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 import { z } from 'zod';
 
+import { DatabaseService } from '#core/database';
+import { stringify } from '#core/workflows';
 import { PagesService } from '#pages';
 import { ProjectsService } from '#projects';
+import { workflow_agent_runs, workflow_instances, workflow_journal } from '#schema';
 import { settleShortVideos, settleShortWriting } from '#test/shorts';
 
 import { writtenSceneSchema } from '../scenes/support/written-scene.ts';
@@ -133,6 +136,32 @@ test('a topic without material is planned, written and drawn', async () => {
   expect((await app.client.shorts.list({ limit: 50, requestId })).items).toMatchObject([
     { status: 'ready' }
   ]);
+});
+
+/** Everything the finished background work still holds, as text. */
+function remembered(app: TestApp): Promise<string> {
+  return app
+    .get(DatabaseService)
+    .read(async (database) =>
+      stringify([
+        await database.select().from(workflow_instances).all(),
+        await database.select().from(workflow_journal).all(),
+        await database.select().from(workflow_agent_runs).all()
+      ])
+    );
+}
+
+test('deleting written shorts removes their words from the background work too', async () => {
+  const { app } = await open((prompt) =>
+    planning(prompt) ? { topics: [topic('Backwards')] } : script('Backwards')
+  );
+  const { items } = await create(app);
+
+  await settleShortVideos(app);
+  expect(await remembered(app)).toContain('Venus turns west');
+
+  expect(await app.client.shorts.delete({ id: items[0]!.id })).toBe(true);
+  expect(await remembered(app)).not.toContain('Venus turns west');
 });
 
 test('a writer is told what does not fit and corrects it', async () => {

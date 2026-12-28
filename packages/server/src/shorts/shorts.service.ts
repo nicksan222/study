@@ -176,23 +176,30 @@ export class ShortsService {
 
   /** Deletes one short; its request goes with the last of them. */
   async delete(id: ShortId): Promise<boolean> {
-    return this.database.transaction(changes, async (tx) => {
+    const { deleted, emptied } = await this.database.transaction(changes, async (tx) => {
       const details = await this.shorts.find(tx, id);
 
-      if (!details) return false;
+      if (!details) return { deleted: false };
 
       await this.shorts.deleteShort(tx, id);
 
-      if (!(await this.shorts.hasShorts(tx, details.request.id)))
-        await this.shorts.deleteRequest(tx, details.request.id);
-
-      return true;
+      return {
+        deleted: true,
+        emptied: (await this.shorts.hasShorts(tx, details.request.id))
+          ? undefined
+          : details.request.id
+      };
     });
+
+    if (emptied) await this.deleteRequest(emptied);
+
+    return deleted;
   }
 
   /**
-   * Deletes a request with all its shorts and stops the work for it. A video being drawn right now
-   * may finish after this returns; it is thrown away, since nothing claims it any more.
+   * Deletes a request with all its shorts, stops the work for it and removes what that work had
+   * written down. A video being drawn right now may finish after this returns; it is thrown away,
+   * since nothing claims it any more.
    */
   async deleteRequest(requestId: string): Promise<boolean> {
     const { deleted, runs } = await this.database.transaction(changes, async (tx) => ({
@@ -201,8 +208,12 @@ export class ShortsService {
     }));
 
     await Promise.all(
-      [...new Set(runs)].map((run) => this.control.terminate(run, 'Shorts deleted'))
+      [...new Set(runs)].map(async (run) => {
+        await this.control.terminate(run, 'Shorts deleted');
+        await this.control.result(run).catch(() => undefined);
+      })
     );
+    await this.database.transaction(['workflows'], (tx) => this.retirement.scrub(tx, [requestId]));
 
     return deleted;
   }
