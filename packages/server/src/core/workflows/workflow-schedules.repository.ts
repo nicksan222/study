@@ -189,6 +189,15 @@ export class WorkflowSchedulesRepository {
     return updated !== undefined;
   }
 
+  /** Frees every lease; safe only while no worker of this process has claimed. */
+  async releaseAll(tx: Transaction): Promise<void> {
+    await tx
+      .update(workflow_schedules)
+      .set({ lease_token: null, lease_until: null })
+      .where(isNotNull(workflow_schedules.lease_token))
+      .run();
+  }
+
   private async row(tx: Transaction, id: string): Promise<ScheduleRow | undefined> {
     return tx.select().from(workflow_schedules).where(eq(workflow_schedules.id, id)).get();
   }

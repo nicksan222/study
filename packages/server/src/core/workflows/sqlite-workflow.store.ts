@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { WorkflowStorage } from '@nestjs/workflows';
 import type {
   NewWorkflowInstance,
@@ -121,13 +122,34 @@ function firsts<T extends Claimed>(
  * `createInTransaction` and `signalInTransaction` join the caller's open transaction.
  */
 @Injectable()
-export class SqliteWorkflowStore implements WorkflowStore {
+export class SqliteWorkflowStore implements WorkflowStore, OnModuleInit {
   constructor(
     private readonly database: DatabaseService,
     private readonly schedules: WorkflowSchedulesRepository,
     storage: WorkflowStorage
   ) {
     storage.registerSource(this);
+  }
+
+  /** Workers start claiming on application bootstrap, once every module has initialized. */
+  async onModuleInit(): Promise<void> {
+    await this.releaseAbandoned();
+  }
+
+  /**
+   * Frees the leases a killed process left behind, so its work resumes without waiting for them
+   * to expire. This process owns the database exclusively and has claimed nothing yet, so every
+   * stored lease is stale. Attempts and cancellation requests stay as recorded.
+   */
+  private async releaseAbandoned(): Promise<void> {
+    await this.database.transaction([], async (tx) => {
+      await tx
+        .update(workflow_instances)
+        .set({ lease_token: null, lease_until: null })
+        .where(isNotNull(workflow_instances.lease_token))
+        .run();
+      await this.schedules.releaseAll(tx);
+    });
   }
 
   async create(
