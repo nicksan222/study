@@ -8,7 +8,8 @@ import {
   FillBlankIcon,
   TrueFalseIcon,
   AssistantIcon,
-  CompletedIcon
+  CompletedIcon,
+  VideoSourceIcon
 } from '@study/icons';
 import {
   contentInputKey,
@@ -60,6 +61,7 @@ import { toStudyError } from '#client/lib/api/errors.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
+import { ShortsGenerationFields, useShortsGeneration } from '../shorts';
 import { GenerationWatcher } from './generation-watcher';
 import { MaterialInputPicker } from './material-input-picker';
 import { NoteInputPicker } from './note-input-picker';
@@ -81,6 +83,24 @@ export function NotePracticeGenerationAction({ projectId }: { projectId: Project
 /** Starts practice generation from the Practice landing. */
 export function PracticeLandingGenerationAction({ projectId }: { projectId?: ProjectId }) {
   return <GenerationDialog key={String(projectId)} projectId={projectId} launcher="page" />;
+}
+
+/** Starts shorts from their feed, with the format already chosen. */
+export function ShortsGenerationAction({
+  projectId,
+  launcher
+}: {
+  projectId?: ProjectId;
+  launcher: 'shorts' | 'shortsPage';
+}) {
+  return (
+    <GenerationDialog
+      key={String(projectId)}
+      projectId={projectId}
+      launcher={launcher}
+      initialKind="shorts"
+    />
+  );
 }
 
 export function PracticeGenerationAction({
@@ -181,6 +201,20 @@ const appearances = {
     text: true,
     mark: false
   },
+  shorts: {
+    size: 'sm',
+    variant: 'outline',
+    action: 'ShortsCreate',
+    text: true,
+    mark: true
+  },
+  shortsPage: {
+    size: 'default',
+    variant: 'default',
+    action: 'ShortsCreate',
+    text: true,
+    mark: false
+  },
   sidebar: {
     size: 'icon',
     variant: 'ghost-muted',
@@ -204,10 +238,12 @@ function restoreLauncherFocus(launcher: Launcher) {
 function GenerationDialog({
   projectId,
   launcher = 'sidebar',
+  initialKind = 'quiz',
   disabled
 }: {
   projectId?: ProjectId;
   launcher?: Launcher;
+  initialKind?: GenerationKind;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
@@ -237,6 +273,12 @@ function GenerationDialog({
       to: '/practice/written-exam',
       search: { project: String(opening.projectId) }
     });
+  };
+
+  const openAccepted = (to: '/practice/study-notes' | '/practice/shorts') => {
+    if (projectId === undefined || !dialog.closeAccepted()) return;
+
+    void navigate({ to, search: { project: String(projectId) } });
   };
 
   return (
@@ -285,14 +327,9 @@ function GenerationDialog({
               setRequests((current) => [...current, id]);
               dialog.closeAccepted();
             }}
-            notesAccepted={() => {
-              if (projectId === undefined || !dialog.closeAccepted()) return;
-
-              void navigate({
-                to: '/practice/study-notes',
-                search: { project: String(projectId) }
-              });
-            }}
+            initialKind={initialKind}
+            notesAccepted={() => openAccepted('/practice/study-notes')}
+            shortsAccepted={() => openAccepted('/practice/shorts')}
             examOpened={openExam}
             trackRequest={dialog.trackRequest}
           />
@@ -331,6 +368,7 @@ const studyKinds = [
     icon: PageIcon,
     help: 'PracticeStudyNotesHelp'
   },
+  { kind: 'shorts', label: 'Shorts', icon: VideoSourceIcon, help: 'ShortsHelp' },
   { kind: 'exam', label: 'WrittenExam', icon: AssistantIcon, help: 'WrittenExamHelp' }
 ] as const;
 
@@ -343,10 +381,13 @@ const generationKinds = [...exerciseKinds, ...studyKinds];
 
 type GenerationKind = (typeof generationKinds)[number]['kind'];
 
-function quizConfiguration(
-  kind: Exclude<GenerationKind, 'exam' | 'study_notes'>,
-  settings: QuizSettings
-) {
+/** Kinds that are not built from the saved quiz preferences. */
+type StudyKind = (typeof studyKinds)[number]['kind'];
+
+const isStudyKind = (kind: GenerationKind): kind is StudyKind =>
+  studyKinds.some((entry) => entry.kind === kind);
+
+function quizConfiguration(kind: Exclude<GenerationKind, StudyKind>, settings: QuizSettings) {
   if (kind === 'flashcards') return undefined;
 
   const configuration = kind === 'quiz' ? settings : practiceGenerationSettings(settings, kind);
@@ -411,7 +452,7 @@ function useGenerationReadiness(isExam: boolean) {
 }
 
 function useGenerationQuizSettings(kind: GenerationKind) {
-  const enabled = kind !== 'exam' && kind !== 'study_notes';
+  const enabled = !isStudyKind(kind);
   const query = useQuery(
     orpc.settings.quizSettings.queryOptions({ input: enabled ? {} : skipToken })
   );
@@ -424,15 +465,17 @@ function useGenerationQuizSettings(kind: GenerationKind) {
 }
 
 /** Build document-grounded requests using the selected practice format. */
-function useGeneration(
-  projectId: ProjectId | undefined,
-  accepted: (id: string) => void,
-  notesAccepted: () => void,
-  examOpened: (opening: ExamOpening) => void,
-  trackRequest: TrackExamRequest
-) {
+function useGeneration({
+  projectId,
+  initialKind,
+  accepted,
+  notesAccepted,
+  shortsAccepted,
+  examOpened,
+  trackRequest
+}: GenerationPanelProps) {
   const { t, locale } = useI18n();
-  const [kind, setKind] = useState<GenerationKind>('quiz');
+  const [kind, setKind] = useState(initialKind);
   const submission = useDictationSubmission();
   const [instruction, setInstruction] = useState('');
   const [studyNotesTitle, setStudyNotesTitle] = useState('');
@@ -441,6 +484,7 @@ function useGeneration(
   const isExam = kind === 'exam';
   const isStudyNotes = kind === 'study_notes';
   const studyNotes = useStudyNotesGeneration(notesAccepted, t('PracticeStudyNotesTitle'));
+  const shorts = useShortsGeneration(shortsAccepted);
   const readiness = useGenerationReadiness(isExam);
   const preferences = useGenerationQuizSettings(kind);
   const exam = useExamOpening(examOpened, trackRequest);
@@ -453,13 +497,13 @@ function useGeneration(
       return result;
     }
   });
-  const busy = [start, exam, studyNotes].some((action) => action.isPending);
+  const busy = [start, exam, studyNotes, shorts].some((action) => action.isPending);
   const instructionTooLong = isStudyNotes && instruction.length > studyNotesInstructionLimit;
   const option = generationKinds.find((entry) => entry.kind === kind)!;
   const canStart =
     readiness === 'ready' &&
     ![busy, capturePending, instructionTooLong].some(Boolean) &&
-    inputs.length > 0 &&
+    (kind === 'shorts' ? shorts.ready : inputs.length > 0) &&
     inputs.length <= 20 &&
     preferences.ready;
 
@@ -472,7 +516,13 @@ function useGeneration(
       return;
     }
 
-    if (isStudyNotes) {
+    if (kind === 'shorts') {
+      shorts.start(projectId, inputs);
+
+      return;
+    }
+
+    if (kind === 'study_notes') {
       studyNotes.mutate({
         title: studyNotesTitle,
         projectId,
@@ -517,6 +567,8 @@ function useGeneration(
     start,
     studyNotes,
     isStudyNotes,
+    shorts,
+    isShorts: kind === 'shorts',
     exam,
     isExam,
     busy,
@@ -528,22 +580,21 @@ function useGeneration(
 
 type GenerationModel = ReturnType<typeof useGeneration>;
 
-/** Offer localized practice modes alongside the selected source pages. */
-function GenerationPanel({
-  projectId,
-  accepted,
-  notesAccepted,
-  examOpened,
-  trackRequest
-}: {
+type GenerationPanelProps = {
   projectId?: ProjectId;
+  initialKind: GenerationKind;
   accepted: (id: string) => void;
   notesAccepted: () => void;
+  shortsAccepted: () => void;
   examOpened: (opening: ExamOpening) => void;
   trackRequest: TrackExamRequest;
-}) {
+};
+
+/** Offer localized practice modes alongside the selected source pages. */
+function GenerationPanel(props: GenerationPanelProps) {
+  const { projectId } = props;
   const { t, count } = useI18n();
-  const model = useGeneration(projectId, accepted, notesAccepted, examOpened, trackRequest);
+  const model = useGeneration(props);
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
 
@@ -670,7 +721,7 @@ function GenerationSettings({
         <Practice.GenerationSettingsTitle>
           {t('PracticeKindSettings', { kind: t(model.option.label) })}
         </Practice.GenerationSettingsTitle>
-        {!model.isExam && (
+        {!model.isExam && !model.isShorts && (
           <Button
             variant="ghost"
             size="sm"
@@ -696,12 +747,13 @@ function GenerationSettings({
           />
         </Label>
       )}
+      {model.isShorts && <ShortsGenerationFields shorts={model.shorts} disabled={model.busy} />}
       <Practice.GenerationChips>
         {chips.map((chip) => (
           <Practice.GenerationChip key={chip}>{chip}</Practice.GenerationChip>
         ))}
       </Practice.GenerationChips>
-      {!model.isExam && (
+      {!model.isExam && !model.isShorts && (
         <Practice.GenerationSettingsBody id={bodyId} hidden={!open}>
           {model.isStudyNotes && (
             <Label>
@@ -754,6 +806,8 @@ function useGenerationChips(model: GenerationModel): string[] {
   const custom = model.instruction.trim() ? [t('PracticeChipCustomInstructions')] : [];
 
   if (model.kind === 'exam') return [t('PracticeChipFollowUps'), t('PracticeChipHints')];
+
+  if (model.kind === 'shorts') return [];
 
   if (model.kind === 'study_notes')
     return custom.length ? custom : [t('PracticeChipAutomaticInstructions')];
@@ -812,6 +866,9 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
       {model.isExam && model.exam.data?.kind === 'unavailable' && (
         <Settings.Feedback role="status">{t('WrittenExamUnsupported')}</Settings.Feedback>
       )}
+      {model.isShorts && model.shorts.unavailable && (
+        <Settings.Feedback role="status">{t('ShortsUnavailableBody')}</Settings.Feedback>
+      )}
       {hasGenerationError(model) && (
         <ErrorState
           layout="inline"
@@ -837,6 +894,8 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
 function generationErrorLabel(model: GenerationModel) {
   if (model.isExam) return 'WrittenExamStartError';
 
+  if (model.isShorts) return 'ShortsStartError';
+
   if (!model.isStudyNotes) return 'QuizGenerateError';
 
   return toStudyError(model.studyNotes.error).kind === 'not_enough'
@@ -846,6 +905,8 @@ function generationErrorLabel(model: GenerationModel) {
 
 function hasGenerationError(model: GenerationModel) {
   if (model.isExam) return model.exam.isError;
+
+  if (model.isShorts) return model.shorts.isError;
 
   if (model.isStudyNotes) return model.studyNotes.isError;
 

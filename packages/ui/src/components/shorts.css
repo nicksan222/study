@@ -1,0 +1,306 @@
+.ui-shorts {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-block-size: 0;
+}
+
+.ui-shorts-feed {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  container: shorts / size;
+  outline-offset: -2px;
+}
+
+.ui-shorts-feed:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-shorts-feed {
+    scroll-behavior: smooth;
+  }
+}
+
+.ui-shorts-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1.75rem;
+  box-sizing: border-box;
+  block-size: 100cqh;
+  padding: 1.25rem;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.ui-shorts-stage {
+  position: relative;
+  grid-column: 2;
+  place-self: center;
+  block-size: min(100cqh - 2.5rem, (100cqw - 2.5rem) * 16 / 9);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 1.125rem;
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.ui-shorts-details {
+  display: flex;
+  flex-direction: column;
+  align-self: end;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-inline-size: 20rem;
+  padding-block-end: 0.5rem;
+}
+
+.ui-shorts-steps {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  translate: 0 -50%;
+}
+
+/* On a phone the frame fills the width and its details sit in a strip below. */
+@container shorts (inline-size < 45rem) {
+  .ui-shorts-slide {
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.625rem;
+    padding: 0.625rem;
+  }
+
+  .ui-shorts-stage {
+    grid-column: 1;
+    block-size: min(100cqh - 6.5rem, (100cqw - 1.25rem) * 16 / 9);
+  }
+
+  .ui-shorts-details {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    max-inline-size: none;
+    min-block-size: 4rem;
+    padding: 0 0.25rem;
+  }
+}
+
+@media (width < 48rem) {
+  .ui-shorts-steps {
+    display: none;
+  }
+}
+
+.ui-short-player,
+.ui-short-player video {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.ui-short-player video {
+  display: block;
+  object-fit: cover;
+}
+
+.ui-short-toggle {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.ui-short-toggle:disabled {
+  cursor: default;
+}
+
+.ui-short-toggle:focus-visible {
+  border-radius: 1.125rem;
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+
+.ui-short-toggle-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--theme-black) 62%, transparent);
+  color: var(--theme-white);
+  transition: opacity var(--ui-animation-duration, 150ms);
+}
+
+.ui-short-toggle-mark svg {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.ui-short-toggle:disabled .ui-short-toggle-mark,
+[data-playback='playing'] .ui-short-toggle:not(:focus-visible) .ui-short-toggle-mark {
+  opacity: 0;
+}
+
+.ui-short-position {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  inline-size: 100%;
+  block-size: 1.25rem;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(
+      to right,
+      var(--theme-white) calc(var(--played) * 100%),
+      color-mix(in oklab, var(--theme-black) 45%, transparent) 0
+    )
+    bottom / 100% 0.25rem no-repeat;
+  cursor: pointer;
+}
+
+.ui-short-position:is(:hover, :focus-visible) {
+  background-size: 100% 0.5rem;
+}
+
+.ui-short-position::-webkit-slider-thumb {
+  inline-size: 0.25rem;
+  block-size: 1.25rem;
+  appearance: none;
+}
+
+.ui-short-position::-moz-range-thumb {
+  inline-size: 0.25rem;
+  border: 0;
+  background: none;
+}
+
+.ui-short-sound {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-end: 0.75rem;
+}
+
+.ui-short-question {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1rem;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: 1.5rem;
+  overflow-y: auto;
+  background: var(--card);
+}
+
+.ui-short-question-heading {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ui-short-question h2 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.ui-short-question ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ui-short-question li button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ui-short-question li button:hover:enabled {
+  background: var(--accent);
+}
+
+.ui-short-question li button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ui-short-question li button:disabled {
+  cursor: default;
+}
+
+.ui-short-question [data-mark='right'] {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--success-foreground);
+}
+
+.ui-short-question [data-mark='wrong'] {
+  border-color: var(--destructive);
+}
+
+.ui-short-question svg {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.ui-short-question-outcome {
+  min-block-size: 1.5em;
+}
+
+.ui-shorts-notice {
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.ui-short-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.ui-short-part {
+  color: var(--contrast-muted-foreground);
+  font-size: 0.875rem;
+}
+
+.ui-short-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.ui-short-about {
+  display: grid;
+  gap: 1rem;
+}
+
+.ui-short-about h3 {
+  font-weight: 600;
+}
+
+.ui-short-about p {
+  max-inline-size: 65ch;
+  white-space: pre-line;
+}

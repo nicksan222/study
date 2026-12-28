@@ -1,0 +1,172 @@
+import { PauseIcon, RetryIcon, SoundOffIcon, SoundOnIcon, StartIcon } from '@study/icons';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import type { CSSProperties, RefObject } from 'react';
+
+import { IconButton } from './icon-button.tsx';
+
+type Playback = 'paused' | 'playing' | 'ended';
+
+type ShortPlayerProps = Readonly<{
+  /** Missing until the video has loaded; the picture stands in for it. */
+  src: string | undefined;
+  poster: string | undefined;
+  active: boolean;
+  muted: boolean;
+  /** Whether the video has any sound to turn off. */
+  voiced: boolean;
+  labels: Readonly<{
+    play: string;
+    pause: string;
+    replay: string;
+    position: string;
+    soundOn: string;
+    soundOff: string;
+  }>;
+  onMutedChange: (muted: boolean) => void;
+  onFinished: () => void;
+}>;
+
+/** Plays while its slide fills the feed, and goes back to the start when it leaves. */
+export function ShortPlayer(props: ShortPlayerProps) {
+  const { src, poster, active, muted, voiced, labels, onMutedChange, onFinished } = props;
+  const video = useRef<HTMLVideoElement>(null);
+  const [playback, setPlayback] = useState<Playback>('paused');
+  usePlaybackWhileActive(video, { src, active, onMutedChange });
+
+  const toggle = () => {
+    if (playback === 'playing') video.current?.pause();
+    else if (video.current) void play(video.current, onMutedChange);
+  };
+
+  return (
+    <div className="ui-short-player" data-playback={playback}>
+      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the captions are drawn into the video */}
+      <video
+        ref={video}
+        src={src}
+        poster={poster}
+        muted={muted}
+        playsInline
+        preload="auto"
+        onPlay={() => setPlayback('playing')}
+        onPause={() => setPlayback('paused')}
+        onEnded={() => {
+          setPlayback('ended');
+          onFinished();
+        }}
+      />
+      <button
+        type="button"
+        className="ui-short-toggle"
+        aria-label={toggleLabel(playback, labels)}
+        disabled={src === undefined}
+        onClick={toggle}
+      >
+        <span className="ui-short-toggle-mark">
+          <ToggleMark playback={playback} />
+        </span>
+      </button>
+      <PositionControl video={video} label={labels.position} disabled={src === undefined} />
+      {voiced && (
+        <span className="ui-short-sound">
+          <IconButton
+            label={muted ? labels.soundOn : labels.soundOff}
+            size="icon"
+            variant="secondary"
+            onClick={() => onMutedChange(!muted)}
+          >
+            {muted ? <SoundOffIcon /> : <SoundOnIcon />}
+          </IconButton>
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ToggleMark({ playback }: Readonly<{ playback: Playback }>) {
+  if (playback === 'playing') return <PauseIcon aria-hidden />;
+  return playback === 'ended' ? <RetryIcon aria-hidden /> : <StartIcon aria-hidden />;
+}
+
+function toggleLabel(playback: Playback, labels: ShortPlayerProps['labels']) {
+  if (playback === 'playing') return labels.pause;
+  return playback === 'ended' ? labels.replay : labels.play;
+}
+
+function PositionControl({
+  video,
+  label,
+  disabled
+}: Readonly<{ video: RefObject<HTMLVideoElement | null>; label: string; disabled: boolean }>) {
+  const [seconds, setSeconds] = useState(0);
+  const [length, setLength] = useState(0);
+  useEffect(() => {
+    const element = video.current;
+    if (element === null) return;
+    const read = () => {
+      setSeconds(element.currentTime);
+      setLength(Number.isFinite(element.duration) ? element.duration : 0);
+    };
+    const changes = ['timeupdate', 'durationchange', 'seeked', 'emptied'] as const;
+    for (const change of changes) element.addEventListener(change, read);
+    return () => {
+      for (const change of changes) element.removeEventListener(change, read);
+    };
+  }, [video]);
+  return (
+    <input
+      type="range"
+      className="ui-short-position"
+      aria-label={label}
+      aria-valuetext={`${clock(seconds)} / ${clock(length)}`}
+      min={0}
+      max={length}
+      step={0.1}
+      value={seconds}
+      disabled={disabled}
+      style={{ '--played': length === 0 ? 0 : seconds / length } as CSSProperties}
+      onChange={(event) => {
+        if (video.current) video.current.currentTime = event.currentTarget.valueAsNumber;
+      }}
+    />
+  );
+}
+
+function clock(seconds: number) {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
+function usePlaybackWhileActive(
+  video: RefObject<HTMLVideoElement | null>,
+  { src, active, onMutedChange }: Pick<ShortPlayerProps, 'src' | 'active' | 'onMutedChange'>
+) {
+  const start = useEffectEvent((element: HTMLVideoElement) => play(element, onMutedChange));
+  useEffect(() => {
+    const element = video.current;
+    if (element === null || src === undefined) return;
+    if (active) {
+      if (!prefersStillness()) void start(element);
+      return;
+    }
+    element.pause();
+    element.currentTime = 0;
+  }, [video, src, active]);
+}
+
+/** Someone who asked for less motion starts each video themselves. */
+function prefersStillness() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Browsers refuse sound before the first tap on a page, so that first video starts silent. */
+async function play(video: HTMLVideoElement, onMutedChange: (muted: boolean) => void) {
+  try {
+    await video.play();
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'NotAllowedError' || video.muted) return;
+    video.muted = true;
+    onMutedChange(true);
+    await video.play().catch(() => undefined);
+  }
+}

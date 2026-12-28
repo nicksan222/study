@@ -14,12 +14,14 @@ export function PracticeSurface({
   icon = <QuizIcon aria-hidden="true" />,
   kind,
   title,
+  actions,
   children
 }: {
   project?: ProjectId;
   icon?: ReactNode;
   kind?: ReactNode;
   title: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -33,7 +35,9 @@ export function PracticeSurface({
         icon={icon}
         kind={kind}
         title={title}
-      />
+      >
+        {actions}
+      </Sidebar.Topbar>
       <WorkspaceSurface.Body>{children}</WorkspaceSurface.Body>
     </WorkspaceSurface.Root>
   );

@@ -154,6 +154,8 @@ export {
   PanelLeft as SidebarSettingsIcon,
   Sigma as SigmaIcon,
   Presentation as SlidesSourceIcon,
+  VolumeX as SoundOffIcon,
+  Volume2 as SoundOnIcon,
   Files as SourcesIcon,
   Sparkles as SparklesIcon,
   FileSpreadsheet as SpreadsheetSourceIcon,

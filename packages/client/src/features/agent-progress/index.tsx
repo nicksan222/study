@@ -19,6 +19,7 @@ const progressLabels = {
  * Authoritative feature snapshots follow committed workflow writes;
  * raw structured output stays hidden until its owning feature publishes validated results.
  */
+export { generationFailures } from './generation-failures';
 export function AgentProgress({
   variant = 'inline',
   ...input

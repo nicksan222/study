@@ -13,6 +13,7 @@ export type {
   ProjectId,
   QuizAttemptId,
   QuizQuestionId,
+  ShortId,
   SourceId,
   VersionId
 } from './ids.ts';
