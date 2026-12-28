@@ -13,6 +13,7 @@ export function ShortsSidebarEntry({ project }: { project: ProjectId }) {
   const matchRoute = useMatchRoute();
   const shorts = useShorts(project);
   const requests = useShortRequests(project);
+  const writing = requests.some((request) => request.status === 'writing');
   const newest = shorts.data?.pages[0]?.items[0];
 
   if (newest === undefined && requests.length === 0) return null;
@@ -23,7 +24,7 @@ export function ShortsSidebarEntry({ project }: { project: ProjectId }) {
         label={t('Shorts')}
         icon={<VideoSourceIcon aria-hidden="true" />}
         context={t('Practice')}
-        description={newest?.title ?? t('ShortsWriting')}
+        description={newest?.title ?? t(writing ? 'ShortsWriting' : 'ShortsWritingFailed')}
         timestamp={null}
         title={t('ShortsOpen')}
         aria-current={matchRoute({ to: '/practice/shorts' }) ? 'page' : undefined}

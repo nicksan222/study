@@ -50,7 +50,7 @@ function WritingStage({ request }: { request: ShortRequest }) {
     return (
       <ShortsNotice>
         <ErrorState
-          layout="compact"
+          layout="page"
           title={t('ShortsWritingFailed')}
           description={t(generationFailures[request.errorKind ?? 'internal'])}
           action={
@@ -114,7 +114,7 @@ function ShortStage({ short, view }: { short: Short; view: StageView }) {
     return (
       <ShortsNotice>
         <ErrorState
-          layout="compact"
+          layout="page"
           title={t('ShortsDrawingFailed')}
           description={t(generationFailures[short.errorKind ?? 'internal'])}
           action={
@@ -145,7 +145,7 @@ function VideoStage({ short, view }: { short: Short; view: StageView }) {
     return (
       <ShortsNotice>
         <ErrorState
-          layout="compact"
+          layout="page"
           title={t('ShortsVideoError')}
           action={
             <RetryButton
