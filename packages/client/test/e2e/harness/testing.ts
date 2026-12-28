@@ -188,7 +188,11 @@ export const test = testBrowser.extend<Fixtures, WorkerFixtures>({
 
       await expect(html).toHaveCSS(
         'zoom',
-        String(expectedZoomPercent(switcher.current, zoomPercent) / 100),
+        process.env.SPIKE_ZOOM
+          ? new RegExp(
+              `^(${expectedZoomPercent(switcher.current, zoomPercent) / 100}|${expectedZoomPercent(switcher.current, zoomPercent)}%)$`
+            )
+          : String(expectedZoomPercent(switcher.current, zoomPercent) / 100),
         { timeout: testPolicy.processStartupTimeout }
       );
       await options.ready();

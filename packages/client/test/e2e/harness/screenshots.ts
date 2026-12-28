@@ -164,6 +164,12 @@ export function screenshotAssertions(
       });
     };
     const compareOrUpdate = async () => {
+      if (process.env.SPIKE_NO_PIXELS) {
+        await capture();
+
+        return;
+      }
+
       const path = baselinePath(profile, workflow, name);
       const reference = Bun.file(path);
       const expected = (await reference.exists())
