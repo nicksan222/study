@@ -48,8 +48,20 @@ export async function runIsolated<Output>(
   }
 }
 
-/** The other end of `runIsolated`: answers the one input this process is sent. */
-export function serveIsolated<Input>(work: (input: Input) => Promise<unknown>): void {
+/**
+ * The other end of `runIsolated`: answers the one input this process is sent. Started with
+ * `--probe` it runs `probe` instead, which shows that a packaged app has all the worker needs.
+ */
+export function serveIsolated<Input>(
+  work: (input: Input) => Promise<unknown>,
+  probe: () => Promise<unknown>
+): void {
+  if (Bun.argv[2] === '--probe') {
+    void probe().then(() => Bun.write(Bun.stdout, JSON.stringify({ initialized: true })));
+
+    return;
+  }
+
   process.once('message', (input: Input) => {
     void answer(input, work).then((reply) => process.send!(reply));
   });

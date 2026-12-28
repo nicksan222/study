@@ -7,7 +7,7 @@ interface Order {
   readonly samples?: Float32Array;
 }
 
-serveIsolated(async ({ task, samples }: Order) => {
+async function perform({ task, samples }: Order): Promise<unknown> {
   switch (task) {
     case 'refuse':
       throw new StudyError('invalid_input', 'No such voice');
@@ -20,4 +20,6 @@ serveIsolated(async ({ task, samples }: Order) => {
     default:
       return samples?.map((sample) => sample * 2);
   }
-});
+}
+
+serveIsolated(perform, () => Promise.resolve());

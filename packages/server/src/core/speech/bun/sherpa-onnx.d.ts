@@ -24,7 +24,7 @@ declare module 'sherpa-onnx-node' {
     generate(request: SpeechRequest): { samples: Float32Array; sampleRate: number };
   }
 
-  const sherpa: { OfflineTts: typeof OfflineTts };
+  const sherpa: { OfflineTts: typeof OfflineTts; version: string };
 
   export default sherpa;
 }
