@@ -2054,5 +2054,7 @@ export const english = Object.freeze({
   AssistantToolsExpandAll: 'Expand all steps',
   AssistantToolsCollapseAll: 'Collapse all steps',
   PracticeOpenGeneration: 'Open progress',
-  PracticeRateCard: 'Rate card'
+  PracticeRateCard: 'Rate card',
+  // Shorts
+  ShortsChapter: 'Part {part} of {parts}: {title}'
 } as const);

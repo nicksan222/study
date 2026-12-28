@@ -56,7 +56,7 @@ export const shortsSeeder = defineSeeder(shorts, {
   }),
   values: () => ({
     style: 'storybook',
-    language: 'en',
+    language: 'english',
     part: 1n,
     parts: 1n,
     pages: '[]',

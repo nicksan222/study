@@ -1,0 +1,82 @@
+import { z } from 'zod';
+
+import { errorKindSchema } from '#api/errors';
+import { projectIdSchema, shortIdSchema } from '#api/ids';
+import { contentInputSchema } from '#api/inputs';
+
+import { shortStyleSchema } from '../drawing/style.ts';
+import { shown } from '../scenes/define-scene.ts';
+import { sequenceSchema } from '../scenes/sequences.ts';
+
+/** Fits the opening card of a later part, where a series shows its title. */
+export const shortTitleSchema = shown(80, 'The title of the short.');
+
+export const shortTopicSchema = z.string().trim().min(1).max(4000);
+
+export const shortRequestIdSchema = z.string().min(1).max(128);
+
+export const shortLanguageSchema = z.enum(['english', 'italian']);
+
+export type ShortLanguage = z.infer<typeof shortLanguageSchema>;
+
+/** What the shorts of one request are made from and look like. */
+export const shortRequestShape = {
+  projectId: projectIdSchema.optional(),
+  topic: shortTopicSchema,
+  inputs: z.array(contentInputSchema).max(20),
+  style: shortStyleSchema,
+  sequence: sequenceSchema.optional()
+};
+
+/** A request whose shorts are still being written, or could not be. */
+export const shortRequestSchema = z.object({
+  ...shortRequestShape,
+  id: shortRequestIdSchema,
+  status: z.enum(['writing', 'failed']),
+  errorKind: errorKindSchema.nullable(),
+  createdAt: z.bigint()
+});
+
+export type ShortRequest = z.infer<typeof shortRequestSchema>;
+
+/** The question a short ends on, so the feed can ask it again. `answer` counts from 1. */
+const shortQuestionSchema = z.object({
+  question: z.string(),
+  options: z.array(z.string()),
+  answer: z.int()
+});
+
+export type ShortQuestion = z.infer<typeof shortQuestionSchema>;
+
+export const shortSchema = z.object({
+  ...shortRequestShape,
+  id: shortIdSchema,
+  requestId: shortRequestIdSchema,
+  title: z.string(),
+  language: shortLanguageSchema,
+  /** Position within the shorts one topic was split into. */
+  part: z.int(),
+  parts: z.int(),
+  status: z.enum(['rendering', 'ready', 'failed']),
+  errorKind: errorKindSchema.nullable(),
+  /** The spoken words, in order, for readers who cannot watch or hear. */
+  transcript: z.string(),
+  question: shortQuestionSchema.nullable(),
+  /** Null until the video is ready. */
+  durationMs: z.int().nullable(),
+  bytes: z.int().nullable(),
+  voiced: z.boolean(),
+  seen: z.boolean(),
+  createdAt: z.bigint()
+});
+
+export type Short = z.infer<typeof shortSchema>;
+
+export const shortsStorageSchema = z.object({ count: z.int(), bytes: z.int() });
+
+export type ShortsStorage = z.infer<typeof shortsStorageSchema>;
+
+/** Whether this device can make videos at all; some browsers cannot encode them. */
+export const shortsAvailabilitySchema = z.object({ available: z.boolean() });
+
+export type ShortsAvailability = z.infer<typeof shortsAvailabilitySchema>;

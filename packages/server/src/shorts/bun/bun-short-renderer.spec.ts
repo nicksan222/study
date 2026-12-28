@@ -57,7 +57,7 @@ it('makes a vertical video with a voice that lasts as long as the pictures', asy
   expect(sizes).toHaveLength(frameCount(timeline));
   expect(await pictures.computeDuration()).toBeCloseTo(timeline.duration, 1);
   expect(await voice.computeDuration()).toBeCloseTo(timeline.duration, 0);
-  expect([...poster.slice(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  expect(Array.from(poster.subarray(0, 3))).toEqual([0xff, 0xd8, 0xff]);
 });
 
 it('says when a picture could not be read', async () => {

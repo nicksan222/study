@@ -1,0 +1,22 @@
+import { StudyError } from '#api/errors';
+import type { ErrorKind } from '#api/errors';
+
+export function invalidInput(message: string) {
+  return new StudyError('invalid_input', message);
+}
+
+export function notFound() {
+  return new StudyError('not_found', 'Short missing');
+}
+
+export function notReady() {
+  return new StudyError('not_found', 'The video is not ready');
+}
+
+export function unavailable() {
+  return new StudyError('unsupported', 'This device cannot make videos');
+}
+
+export function fromFailure(kind: ErrorKind, message: string) {
+  return new StudyError(kind, message);
+}

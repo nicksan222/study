@@ -13,6 +13,7 @@ import { PagesModule } from '#pages';
 import { ProjectsModule } from '#projects';
 import { RecordingsModule } from '#recordings';
 import { SettingsModule } from '#settings';
+import { ShortsModule } from '#shorts';
 import { SourcesModule } from '#sources';
 import { SyncModule } from '#sync';
 import { SystemModule } from '#system';
@@ -31,6 +32,7 @@ import { WorkflowsModule } from '#workflows';
     ProjectsModule,
     RecordingsModule,
     SettingsModule,
+    ShortsModule,
     SourcesModule,
     SyncModule,
     SystemModule,

@@ -1,0 +1,79 @@
+import { z } from 'zod';
+
+import { sourceIdSchema } from '#api/ids';
+import { parseStored } from '#core/workflows';
+
+import { shortRequestSchema, shortSchema } from '../entities/short.entity.ts';
+import type { Short, ShortQuestion, ShortRequest } from '../entities/short.entity.ts';
+import type { Page } from '../scenes/pages.ts';
+import type { ShortDetailsRow, ShortRequestRow } from '../shorts.repository.types.ts';
+
+const storedInputsSchema = shortRequestSchema.shape.inputs;
+
+/** Pages were checked when they were written, and splitting leaves lists shorter than a writer may. */
+const storedPagesSchema = z.array(z.custom<Page>());
+
+const storedPicturesSchema = z.array(sourceIdSchema);
+
+export const storedPages = (pages: string): Page[] => parseStored(storedPagesSchema, pages);
+
+export const storedPictures = (pictures: string) => parseStored(storedPicturesSchema, pictures);
+
+/** What the shorts of a request were asked to be, shared by the request and each of its shorts. */
+function requested(row: ShortRequestRow) {
+  return {
+    ...(row.project_id === null ? {} : { projectId: row.project_id }),
+    ...(row.sequence === null ? {} : { sequence: row.sequence }),
+    topic: row.topic,
+    inputs: parseStored(storedInputsSchema, row.inputs),
+    createdAt: row.created_at
+  };
+}
+
+export function requestView(row: ShortRequestRow): ShortRequest {
+  return shortRequestSchema.parse({
+    ...requested(row),
+    id: row.id,
+    style: row.style,
+    status: row.error_kind ? 'failed' : 'writing',
+    errorKind: row.error_kind
+  });
+}
+
+export function shortView({ short, request, ...video }: ShortDetailsRow): Short {
+  const pages = storedPages(short.pages);
+
+  return shortSchema.parse({
+    ...requested(request),
+    id: short.id,
+    requestId: short.request_id,
+    title: short.title,
+    style: short.style,
+    language: short.language,
+    part: Number(short.part),
+    parts: Number(short.parts),
+    status: statusOf(short.error_kind !== null, video.durationMs !== null),
+    errorKind: short.error_kind,
+    transcript: pages.flatMap(({ lines }) => lines).join(' '),
+    question: questionIn(pages),
+    durationMs: video.durationMs === null ? null : Number(video.durationMs),
+    bytes: video.bytes === null ? null : Number(video.bytes),
+    voiced: video.voiced ?? false,
+    seen: short.seen,
+    createdAt: short.created_at
+  });
+}
+
+function statusOf(failed: boolean, drawn: boolean): Short['status'] {
+  if (failed) return 'failed';
+
+  return drawn ? 'ready' : 'rendering';
+}
+
+function questionIn(pages: readonly Page[]): ShortQuestion | null {
+  for (const { scene } of pages)
+    if (scene.scene === 'quick_quiz')
+      return { question: scene.question, options: scene.options, answer: scene.answer };
+
+  return null;
+}

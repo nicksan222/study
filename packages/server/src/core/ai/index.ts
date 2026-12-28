@@ -2,6 +2,7 @@ export { AdmissionService } from './admission.service.ts';
 export { AgentRunner } from './agent-runner.service.ts';
 export { Agent } from './agent.base.ts';
 export type { AgentBase, AgentInput, AgentOutput, AgentPart } from './agent.base.ts';
+export type { AgentSkill } from './agent-skill.ts';
 export { AI_CREDENTIALS, AI_PREFERENCES, hasUsableModelGrant } from './ai.tokens.ts';
 export type { ChatGptAccount, AiCredentials, AiPreferences } from './ai.tokens.ts';
 export {

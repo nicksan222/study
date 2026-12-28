@@ -2101,5 +2101,7 @@ export const italian = Object.freeze({
   AssistantToolsExpandAll: 'Espandi tutti i passaggi',
   AssistantToolsCollapseAll: 'Comprimi tutti i passaggi',
   PracticeOpenGeneration: 'Apri avanzamento',
-  PracticeRateCard: 'Valuta la flashcard'
+  PracticeRateCard: 'Valuta la flashcard',
+  // Shorts
+  ShortsChapter: 'Parte {part} di {parts}: {title}'
 } as const satisfies Record<keyof typeof english, string>);
