@@ -16,7 +16,7 @@ export {
   ChatQuestionAnswer
 } from './components/chat.tsx';
 export { CitationSources, EvidenceReference } from './components/citation.tsx';
-export { CodeBlockCopyButton } from './components/code-block.tsx';
+export { CodeBlock, CodeBlockCopyButton } from './components/code-block.tsx';
 export { CollectionPanel } from './components/collection-panel.tsx';
 export { ComposerSurface } from './components/composer.tsx';
 export type { ItemDeletionActions } from './components/context-menu.tsx';

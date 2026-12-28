@@ -32,7 +32,8 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { toolLabels } from '../agent-progress';
 import { CopySubmenu } from '../note-workspace/copy-submenu';
-import { createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
+import { CodeRunDetails } from './code-run';
+import { codeRun, createdPage, toolDetail, toolResult, toolSummary } from './tool-details';
 import { useToolActivity } from './use-tool-activity';
 
 type Tool = AgentToolProgress;
@@ -147,6 +148,8 @@ function AssistantTool({
   const identity = toolIdentity(tool);
   const input = tool.input && toolSummary(tool.input.text);
   const failed = tool.status === 'failed';
+  const run = codeRun(tool);
+  const outcome = toolOutcome(tool, localization);
 
   return (
     <Assistant.Tool
@@ -161,9 +164,11 @@ function AssistantTool({
       inputLabel={t('AssistantToolInput')}
       input={input?.lines}
       resultLabel={t(failed ? 'AssistantToolErrorLabel' : 'AssistantToolOutput')}
-      result={toolOutcome(tool, localization)}
+      result={outcome}
       notes={toolNotes(tool).map((note) => t(note))}
-    />
+    >
+      {run && <CodeRunDetails run={run} failure={failed ? outcome : undefined} />}
+    </Assistant.Tool>
   );
 }
 
