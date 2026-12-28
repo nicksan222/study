@@ -45,8 +45,6 @@ export const shortsPageSchema = z.object({
   next: shortIdSchema.nullable()
 });
 
-export type ShortsPage = z.infer<typeof shortsPageSchema>;
-
 export const shortKeySchema = z.object({ id: shortIdSchema });
 
 export type ShortKey = z.infer<typeof shortKeySchema>;

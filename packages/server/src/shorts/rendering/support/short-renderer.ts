@@ -1,4 +1,5 @@
-import { frameCount, FRAMES_PER_SECOND } from '../../drawing/support/timeline.ts';
+import type { Canvas2D, Picture } from '../../drawing/support/canvas.ts';
+import { drawFrame, frameCount, FRAMES_PER_SECOND } from '../../drawing/support/timeline.ts';
 import type { Timeline } from '../../drawing/support/timeline.ts';
 
 /** Speech for a whole short: one channel of samples between -1 and 1. */
@@ -33,5 +34,18 @@ export const frameTimes = (timeline: Timeline): number[] =>
   Array.from({ length: frameCount(timeline) }, (_, frame) => frame / FRAMES_PER_SECOND);
 
 /** The still shows the opening once everything in it has arrived. */
-export const posterTime = ({ pages }: Timeline): number =>
-  Math.max(0, (pages[0]?.duration ?? 0) - 0.2);
+const posterTime = ({ pages }: Timeline): number => Math.max(0, (pages[0]?.duration ?? 0) - 0.2);
+
+/** Decodes the pictures and draws the still. The result draws any other moment. */
+export async function openDrawing(
+  context: Canvas2D,
+  { timeline, pictures }: ShortRecipe,
+  decode: (picture: Uint8Array<ArrayBuffer>) => Promise<Picture>
+): Promise<(time: number) => void> {
+  const decoded = await Promise.all(pictures.map(async (picture) => decode(picture)));
+  const draw = (time: number) => void drawFrame(context, timeline, time, decoded);
+
+  draw(posterTime(timeline));
+
+  return draw;
+}

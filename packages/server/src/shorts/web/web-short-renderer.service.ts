@@ -11,9 +11,9 @@ import {
 import { FRAME } from '../drawing/support/canvas.ts';
 import type { Picture } from '../drawing/support/canvas.ts';
 import type { FontFamily } from '../drawing/support/style.ts';
-import { drawFrame, FRAMES_PER_SECOND } from '../drawing/support/timeline.ts';
+import { FRAMES_PER_SECOND } from '../drawing/support/timeline.ts';
 import { cancelled, unavailable } from '../errors.ts';
-import { frameTimes, posterTime, ShortRenderer } from '../rendering/support/short-renderer.ts';
+import { frameTimes, openDrawing, ShortRenderer } from '../rendering/support/short-renderer.ts';
 import type { RenderedShort, ShortRecipe } from '../rendering/support/short-renderer.ts';
 
 /** The fonts of a worker, which the DOM library declares only for pages. */
@@ -42,10 +42,7 @@ export class WebShortRenderer extends ShortRenderer {
     const { timeline } = recipe;
     const canvas = new OffscreenCanvas(FRAME.width, FRAME.height);
     const context = canvas.getContext('2d')!;
-    const pictures = await Promise.all(recipe.pictures.map(decodePicture));
-    const draw = (time: number) => drawFrame(context, timeline, time, pictures);
-
-    draw(posterTime(timeline));
+    const draw = await openDrawing(context, recipe, decodePicture);
 
     const poster = await canvas.convertToBlob({ type: 'image/jpeg', quality: JPEG_QUALITY });
     const target = new BufferTarget();

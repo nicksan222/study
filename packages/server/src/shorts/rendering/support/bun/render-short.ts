@@ -16,8 +16,8 @@ import {
 } from 'mediabunny';
 
 import { FRAME } from '../../../drawing/support/canvas.ts';
-import { drawFrame, FRAMES_PER_SECOND } from '../../../drawing/support/timeline.ts';
-import { frameTimes, posterTime } from '../short-renderer.ts';
+import { FRAMES_PER_SECOND } from '../../../drawing/support/timeline.ts';
+import { frameTimes, openDrawing } from '../short-renderer.ts';
 import type { RenderedShort, ShortRecipe, Sound } from '../short-renderer.ts';
 import { decodePicture, openCanvas } from './canvas.ts';
 
@@ -29,10 +29,7 @@ const JPEG_QUALITY = 80;
 export async function renderShort(recipe: ShortRecipe): Promise<RenderedShort> {
   const { timeline, sound } = recipe;
   const { canvas, context } = openCanvas();
-  const pictures = await Promise.all(recipe.pictures.map(decodePicture));
-  const draw = (time: number) => drawFrame(context, timeline, time, pictures);
-
-  draw(posterTime(timeline));
+  const draw = await openDrawing(context, recipe, decodePicture);
 
   const poster = new Uint8Array(await canvas.encode('jpeg', JPEG_QUALITY));
   const video = await encodeFrames(canvas, frameTimes(timeline), draw);

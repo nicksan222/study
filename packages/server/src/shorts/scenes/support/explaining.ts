@@ -41,7 +41,7 @@ export const explaining = {
       meaning: shown(120, 'What it means, in plain words.'),
       symbol
     },
-    draw(stage, { term, meaning, symbol: drawing }) {
+    draw(stage: Stage, { term, meaning, symbol: drawing }) {
       const drawn = stage.symbol(drawing, { x: 530, y: 830, size: 370 }, { shade: stage.tint(1) });
       const [head, body] = split(AREA, 0.3, 40);
 
@@ -67,7 +67,7 @@ export const explaining = {
     use: 'to walk through things that happen in order: a method, a process, instructions.',
     fields: { title, steps: spokenList({ text: shown(70, 'The step.') }, 'The steps, in order.') },
     list: { field: 'steps', most: 4 },
-    draw(stage, { title: heading, steps }) {
+    draw(stage: Stage, { title: heading, steps }) {
       const places = rows(stage.title(heading, 190), steps.length, 24, 190);
       const at = (box: Box, index: number) => ({ x: index % 2 ? 180 : 110, y: box.y });
 
@@ -105,7 +105,7 @@ export const explaining = {
       cause_symbol: symbol,
       effect_symbol: symbol
     },
-    draw(stage, { cause, effect, cause_symbol, effect_symbol }) {
+    draw(stage: Stage, { cause, effect, cause_symbol, effect_symbol }) {
       const upper = { x: 310, y: 265, width: 516, height: 300 };
       const lower = { x: 390, y: 865, width: 556, height: 350 };
       const pushed = stage.progress(1, 2, 0.5);
@@ -139,7 +139,7 @@ export const explaining = {
         .max(6)
     },
     list: { field: 'stages', most: 6 },
-    draw(stage, { title: heading, stages }) {
+    draw(stage: Stage, { title: heading, stages }) {
       const room = stage.title(heading, 160);
       const share = 1 / stages.length;
       const place = (turn: number) => {
@@ -175,7 +175,7 @@ export const explaining = {
       before: shown(60, 'How it was.'),
       after: shown(60, 'How it is now.')
     },
-    draw(stage, { event, before, after }) {
+    draw(stage: Stage, { event, before, after }) {
       const turned = stage.progress(1, 2, 0.8);
       const fill = stage.tint(0);
       const edge = 560 - 130 * turned;
@@ -216,7 +216,7 @@ export const explaining = {
       parts: spokenList({ name: shown(28, 'The part.'), symbol }, 'Its parts.')
     },
     list: { field: 'parts', most: 6 },
-    draw(stage, { whole, parts }) {
+    draw(stage: Stage, { whole, parts }) {
       const room = stage.title(whole, 170);
       const across = parts.length > 2 ? 2 : 1;
       const lines = Math.ceil(parts.length / across);
@@ -256,7 +256,7 @@ export const explaining = {
       unfamiliar_symbol: symbol,
       familiar_symbol: symbol
     },
-    draw(stage, { unfamiliar, familiar, why, unfamiliar_symbol, familiar_symbol }) {
+    draw(stage: Stage, { unfamiliar, familiar, why, unfamiliar_symbol, familiar_symbol }) {
       const sides = [
         { name: unfamiliar, drawing: unfamiliar_symbol, x: 192, y: 300, fill: stage.tint(0) },
         { name: familiar, drawing: familiar_symbol, x: 528, y: 440, fill: stage.tint(1) }
@@ -309,7 +309,7 @@ export const explaining = {
         .min(2)
         .max(3)
     },
-    draw(stage, { question, options }) {
+    draw(stage: Stage, { question, options }) {
       const asked = { x: 360, y: 235, width: 616, height: 270 };
       const places = rows({ x: 385, y: 735, width: 590, height: 620 }, options.length, 26, 260);
       const trunk = 60;
@@ -376,7 +376,7 @@ export const explaining = {
         .min(1)
         .max(4)
     },
-    draw(stage, { left, right, marks }) {
+    draw(stage: Stage, { left, right, marks }) {
       const scale = { from: 90, to: 630, y: 610 };
       const drawn = settle(stage.moment.time / 0.8);
 
@@ -439,7 +439,7 @@ export const explaining = {
       )
     },
     list: { field: 'layers', most: 5 },
-    draw(stage, { title: heading, layers }) {
+    draw(stage: Stage, { title: heading, layers }) {
       const places = rows(stage.title(heading, 190), layers.length, 10, 170).toReversed();
 
       for (const [index, { name, note }] of layers.entries()) {
@@ -488,7 +488,7 @@ export const explaining = {
       both: shown(40, 'What they share.'),
       only_right: shown(40, 'What only the second has.')
     },
-    draw(stage, { left, right, only_left, both, only_right }) {
+    draw(stage: Stage, { left, right, only_left, both, only_right }) {
       const [upper, lower] = [
         { x: 300, y: 385, fill: stage.tint(0) },
         { x: 420, y: 765, fill: stage.tint(1) }

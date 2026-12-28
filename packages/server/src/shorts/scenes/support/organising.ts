@@ -55,7 +55,7 @@ export const organising = {
       points: spokenList({ text: shown(60, 'The point.'), symbol }, 'The points.')
     },
     list: { field: 'points', most: 4 },
-    draw(stage, { title: heading, points }) {
+    draw(stage: Stage, { title: heading, points }) {
       const places = rows(stage.title(heading, 200), points.length, 22, 200);
 
       for (const [index, { text, symbol: drawing }] of points.entries()) {
@@ -96,7 +96,7 @@ export const organising = {
       )
     },
     list: { field: 'items', most: 5 },
-    draw(stage, { title: heading, items }) {
+    draw(stage: Stage, { title: heading, items }) {
       const room = stage.title(heading, 190);
       const places = rows(inset(room, 26), items.length, 0, 170);
       const last = places.at(-1)!;
@@ -129,7 +129,7 @@ export const organising = {
       )
     },
     list: { field: 'groups', most: 3 },
-    draw(stage, { title: heading, groups }) {
+    draw(stage: Stage, { title: heading, groups }) {
       const places = rows(stage.title(heading, 170), groups.length, 26, 300);
 
       for (const [index, { name, members }] of groups.entries()) {
@@ -172,7 +172,7 @@ export const organising = {
       )
     },
     list: { field: 'branches', most: 3 },
-    draw(stage, { root, branches }) {
+    draw(stage: Stage, { root, branches }) {
       const trunk = 50;
       const head = { x: 360, y: 185, width: 616, height: 150 };
       const places = rows({ x: 387, y: 680, width: 614, height: 740 }, branches.length, 26, 260);
@@ -239,7 +239,7 @@ export const organising = {
       )
     },
     list: { field: 'events', most: 4 },
-    draw(stage, { title: heading, events }) {
+    draw(stage: Stage, { title: heading, events }) {
       const room = stage.title(heading, 170);
       const places = rows(room, events.length, 14, 215);
       const { first, total } = stage.moment;
@@ -282,7 +282,7 @@ export const organising = {
       )
     },
     list: { field: 'words', most: 4 },
-    draw(stage, { title: heading, words }) {
+    draw(stage: Stage, { title: heading, words }) {
       const places = rows(stage.title(heading, 160), words.length, 24, 215);
 
       for (const [index, { word, meaning }] of words.entries()) {
@@ -318,7 +318,7 @@ export const organising = {
         .length(4)
         .describe('The four cases, row by row.')
     },
-    draw(stage, { columns: across, rows: down, cells }) {
+    draw(stage: Stage, { columns: across, rows: down, cells }) {
       const heading = { size: 46, family: stage.style.display.family };
       const tops = columns({ x: 360, y: 130, width: 640, height: 90 }, 2, 16);
       const bands = rows({ x: 360, y: 620, width: 640, height: 850 }, 2, 24);
@@ -360,7 +360,7 @@ export const organising = {
         .describe('The lines, indented with spaces, at most 34 characters each.'),
       highlight: z.number().int().min(1).max(12).optional().describe('The line being explained.')
     },
-    draw(stage, { title: heading, lines, highlight }) {
+    draw(stage: Stage, { title: heading, lines, highlight }) {
       const room = stage.title(heading, 190);
       const size = Math.min(48, 584 / Math.max(...lines.map((line) => line.length * 0.6)));
       const step = Math.min(size * 2, (room.height - 90) / lines.length);

@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleDestroy } from '@nestjs/common';
 
 import { SpeechService, VoiceModelsService } from '#core/speech';
 import { SettingsService } from '#settings';
 
 import type { DictationInput } from './dto/transcribe.dto.ts';
 import type { Transcription } from './entities/transcription.entity.ts';
-import type { VoiceInstallationId, VoiceStatus } from './entities/voice-status.entity.ts';
+import type { VoiceStatus } from './entities/voice-status.entity.ts';
 import * as featureErrors from './errors.ts';
 import {
   SpeechRecognitionStrategy,
@@ -14,14 +13,15 @@ import {
   speechRecognitionStrategies
 } from './strategies/speech-recognition.strategy.ts';
 import { ModelInstallation } from './support/model-installation.ts';
+import { ModelOwner } from './support/model-owner.ts';
 
 /** Recognition that has not finished in this time is stopped. */
 const recognitionTimeoutMs = 120_000;
 
 /** The installation of the recognition model, and cancellable local dictation with it. */
 @Injectable()
-export class VoiceService implements OnModuleDestroy {
-  private readonly model: ModelInstallation;
+export class VoiceService extends ModelOwner {
+  protected readonly model: ModelInstallation;
 
   constructor(
     private readonly strategy: SpeechRecognitionStrategy,
@@ -29,6 +29,7 @@ export class VoiceService implements OnModuleDestroy {
     private readonly speech: SpeechService,
     private readonly settings: SettingsService
   ) {
+    super();
     this.model = new ModelInstallation(() =>
       voiceModels.model(speechModelDirectory(strategy), strategy.assets)
     );
@@ -40,24 +41,6 @@ export class VoiceService implements OnModuleDestroy {
       modelId: this.strategy.model.id,
       models: speechRecognitionStrategies.map(({ model }) => model)
     };
-  }
-
-  async install(signal?: AbortSignal): Promise<Record<string, never>> {
-    await this.model.install(signal);
-
-    return {};
-  }
-
-  async cancelInstall(installationId: VoiceInstallationId): Promise<Record<string, never>> {
-    await this.model.cancel(installationId);
-
-    return {};
-  }
-
-  async remove(): Promise<Record<string, never>> {
-    await this.model.remove();
-
-    return {};
   }
 
   async transcribe({ samples }: DictationInput, signal?: AbortSignal): Promise<Transcription> {
@@ -80,9 +63,5 @@ export class VoiceService implements OnModuleDestroy {
         throw error;
       }
     }, signal);
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.model.close();
   }
 }

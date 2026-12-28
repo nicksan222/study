@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { materialStudyNotesSchema } from '#materials/api';
+
 import { sequenceSchema } from '../entities/short-sequence.entity.ts';
 import { writtenSceneSchema } from '../scenes/support/written-scene.ts';
 
@@ -30,14 +32,7 @@ export const writtenScriptSchema = z.object({
 export type WrittenScript = z.infer<typeof writtenScriptSchema>;
 
 export const shortNotesSchema = z.object({
-  notes: z
-    .array(
-      z.object({
-        text: z.string().min(1).max(600),
-        markers: z.array(z.int().min(1)).min(1).max(8)
-      })
-    )
-    .max(24)
+  notes: z.array(materialStudyNotesSchema.shape.notes.element).max(24)
 });
 
 export type ShortNotes = z.infer<typeof shortNotesSchema>;

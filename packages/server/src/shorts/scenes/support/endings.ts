@@ -2,11 +2,41 @@ import { z } from 'zod';
 
 import { clamp, pop } from '../../drawing/support/motion.ts';
 import { inset, oval, rows, split } from '../../drawing/support/outline.ts';
+import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
 
 const THINKING = 3;
+
+/** The seconds left to think, as a number and a shrinking line, then a tick. */
+function countdown(stage: Stage, left: number): void {
+  const known = left <= 0;
+
+  stage.shape(oval(604, 178, 64), { fill: stage.tint(1), solid: true });
+  stage.words(
+    known ? '✓' : String(Math.ceil(Math.min(THINKING, left))),
+    { x: 604, y: 178, width: 100, height: 90 },
+    {
+      size: 72,
+      align: 'center',
+      on: stage.tint(1),
+      family: known ? 'Study Sans' : 'Study Grotesque'
+    }
+  );
+
+  if (known || left >= THINKING) return;
+
+  stage.line(
+    [
+      { x: 52, y: 1062 },
+      { x: 52 + (616 * left) / THINKING, y: 1062 }
+    ],
+    1,
+    stage.ground.accent,
+    12
+  );
+}
 
 export const endings = {
   quick_quiz: defineScene({
@@ -17,26 +47,15 @@ export const endings = {
       options: z.array(shown(36, 'A possible answer.')).min(2).max(4),
       answer: z.number().int().min(1).max(4).describe('Which option is right, counted from 1.')
     },
-    draw(stage, { question, options, answer }) {
+    draw(stage: Stage, { question, options, answer }) {
       const [head, body] = split(AREA, 0.36, 30);
       const places = rows(body, options.length, 20, 150);
       const { time, duration } = stage.moment;
       const revealed = duration - 1.5;
-      const asked = revealed - THINKING;
       const known = time >= revealed;
 
       stage.display(question, { ...head, width: 480, x: 292 }, { size: 86, align: 'left' });
-      stage.shape(oval(604, 178, 64), { fill: stage.tint(1), solid: true });
-      stage.words(
-        known ? '✓' : String(Math.ceil(Math.min(THINKING, revealed - time))),
-        { x: 604, y: 178, width: 100, height: 90 },
-        {
-          size: 72,
-          align: 'center',
-          on: stage.tint(1),
-          family: known ? 'Study Sans' : 'Study Grotesque'
-        }
-      );
+      countdown(stage, revealed - time);
 
       for (const [index, option] of options.entries()) {
         const right = known && index + 1 === answer;
@@ -54,20 +73,6 @@ export const endings = {
         });
         stage.canvas.restore();
       }
-
-      if (time > asked && !known) {
-        const left = (revealed - time) / THINKING;
-
-        stage.line(
-          [
-            { x: 52, y: 1062 },
-            { x: 52 + 616 * left, y: 1062 }
-          ],
-          1,
-          stage.ground.accent,
-          12
-        );
-      }
     }
   }),
 
@@ -81,7 +86,7 @@ export const endings = {
       )
     },
     list: { field: 'letters', most: 7 },
-    draw(stage, { phrase, letters }) {
+    draw(stage: Stage, { phrase, letters }) {
       const places = rows(stage.title(phrase, 190), letters.length, 12, 140);
 
       for (const [index, { letter, stands_for }] of letters.entries()) {
@@ -106,7 +111,7 @@ export const endings = {
   takeaway: defineScene({
     use: 'to end on the one thing to remember.',
     fields: { takeaway: shown(80, 'The thing to remember, in one sentence.'), symbol },
-    draw(stage, { takeaway, symbol: drawing }) {
+    draw(stage: Stage, { takeaway, symbol: drawing }) {
       const { time } = stage.moment;
       const at = { x: 360, y: 285, size: 330 };
 

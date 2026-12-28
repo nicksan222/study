@@ -134,23 +134,6 @@ export class Stage {
     if (shown.length > 1) this.shape(trail(shown), { line: colour, width });
   }
 
-  arrow(from: Point, to: Point, progress = 1, colour = this.ground.ink, width = 7): void {
-    if (progress <= 0) return;
-
-    const end = {
-      x: from.x + (to.x - from.x) * progress,
-      y: from.y + (to.y - from.y) * progress
-    };
-    const angle = Math.atan2(to.y - from.y, to.x - from.x);
-    const barb = (turn: number) => ({
-      x: end.x - Math.cos(angle + turn) * 26,
-      y: end.y - Math.sin(angle + turn) * 26
-    });
-
-    this.line([from, end], 1, colour, width);
-    this.line([barb(0.55), end, barb(-0.55)], 1, colour, width);
-  }
-
   /** A sign that numbers or marks one thing. */
   badge(label: string, at: Point, fill: string, size = 72): void {
     this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });

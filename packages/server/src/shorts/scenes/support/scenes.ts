@@ -11,17 +11,7 @@ import { openers } from './openers.ts';
 import { organising } from './organising.ts';
 import { pictures } from './pictures.ts';
 
-/** The presets a writer can choose, by group. Adding one here is all it takes for writers and renderers to have it. */
-export const sceneGroups = {
-  openers,
-  characters,
-  explaining,
-  organising,
-  comparing,
-  pictures,
-  endings
-};
-
+/** The presets a writer can choose. Adding one here is all it takes for writers and renderers to have it. */
 export const scenePresets = {
   ...openers,
   ...characters,

@@ -1,4 +1,3 @@
-import { SMALLEST_TEXT } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import type { Box } from './outline.ts';
 import type { FontFamily } from './style.ts';
@@ -63,8 +62,6 @@ export function write(canvas: Canvas2D, set: SetText, box: Box, lettering: Lette
     canvas.fillText(line, x, top + (index + 0.5) * set.size * leading);
   });
 }
-
-export const legible = (size: number) => size >= SMALLEST_TEXT;
 
 /** Breaks at spaces, and evens the lines out so that none is left with a single short word. */
 function wrap(canvas: Canvas2D, text: string, width: number): string[] {

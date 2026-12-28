@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apart } from '../../drawing/support/canvas.ts';
 import { settle } from '../../drawing/support/motion.ts';
 import { oval, split } from '../../drawing/support/outline.ts';
+import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene } from './define-scene.ts';
@@ -21,7 +22,7 @@ export const chapter = defineScene({
     part: z.number().int().min(1),
     parts: z.number().int().min(1)
   },
-  draw(stage, { series, part, parts }) {
+  draw(stage: Stage, { series, part, parts }) {
     const [number, rest] = split(AREA, 0.48, 20);
     const [name, dots] = split(rest, 0.72, 20);
     const arrived = settle(stage.moment.time / 0.5);

@@ -29,7 +29,7 @@ export const pictures = {
   full_picture: defineScene({
     use: 'to fill the frame with one picture from the material.',
     fields: { picture: pictureNumber, title: shown(50, 'What the picture shows.') },
-    draw(stage, { picture, title }) {
+    draw(stage: Stage, { picture, title }) {
       const wide = stage.proportions(picture) > 0.9;
 
       if (wide) {
@@ -54,7 +54,7 @@ export const pictures = {
       y: across.describe('Where the detail is, from 0 at the top edge to 100 at the bottom.'),
       label: shown(40, 'What the detail is.')
     },
-    draw(stage, { picture, x, y, label }) {
+    draw(stage: Stage, { picture, x, y, label }) {
       const box = mounted(stage, picture, { x: 360, y: 470, width: 660, height: 720 });
       const at = {
         x: box.x + (x / 100 - 0.5) * box.width,
@@ -97,7 +97,7 @@ export const pictures = {
       first_label: shown(30, 'What the first one shows.'),
       second_label: shown(30, 'What the second one shows.')
     },
-    draw(stage, { first, second, first_label, second_label }) {
+    draw(stage: Stage, { first, second, first_label, second_label }) {
       const sides = [
         { picture: first, label: first_label, x: 330, y: 300, tilt: -2.5, fill: stage.tint(0) },
         { picture: second, label: second_label, x: 390, y: 790, tilt: 2, fill: stage.tint(1) }
@@ -123,7 +123,7 @@ export const pictures = {
       notes: spokenList({ text: shown(50, 'One thing about the picture.') }, 'The notes.')
     },
     list: { field: 'notes', most: 3 },
-    draw(stage, { picture, notes }) {
+    draw(stage: Stage, { picture, notes }) {
       stage.picture(picture, { x: 360, y: 270, width: FRAME.width, height: 540 });
 
       const places = rows({ x: 360, y: 815, width: 616, height: 480 }, notes.length, 20, 150);

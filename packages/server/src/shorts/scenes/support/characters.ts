@@ -35,7 +35,7 @@ export const characters = {
   teacher: defineScene({
     use: 'to have someone explain one point at a board.',
     fields: { title, point: shown(100, 'The point, in plain words.'), symbol },
-    draw(stage, { title: heading, point, symbol: drawing }) {
+    draw(stage: Stage, { title: heading, point, symbol: drawing }) {
       const board = { x: 360, y: 385, width: 640, height: 570 };
 
       stage.surface(board);
@@ -71,7 +71,7 @@ export const characters = {
   puzzled_student: defineScene({
     use: 'to voice the doubt a student has at this point.',
     fields: { thought: shown(90, 'What they wonder, in their words.') },
-    draw(stage, { thought }) {
+    draw(stage: Stage, { thought }) {
       const fill = stage.style.sheet;
       const cloud = { x: 380, y: 285, width: 610, height: 390 };
 
@@ -107,7 +107,7 @@ export const characters = {
       )
     },
     list: { field: 'lines', most: 3 },
-    draw(stage, { lines }) {
+    draw(stage: Stage, { lines }) {
       const talking = lines.findIndex((_, index) => stage.current(index, lines.length));
       const speaker = lines[talking]?.speaker;
       const heads = { first: 185, second: 535 };
@@ -148,7 +148,7 @@ export const characters = {
       left: shown(60, 'One position.'),
       right: shown(60, 'The other position.')
     },
-    draw(stage, { question, left, right }) {
+    draw(stage: Stage, { question, left, right }) {
       const { width, height } = FRAME;
       const [near, far] = [stage.tint(0), stage.tint(2)];
       const arrived = settle(stage.moment.time / 0.5);
@@ -211,7 +211,7 @@ export const characters = {
   surprised_reaction: defineScene({
     use: 'right after something unexpected, to let it land.',
     fields: { reaction: shown(40, 'A few words of astonishment about the fact.') },
-    draw(stage, { reaction }) {
+    draw(stage: Stage, { reaction }) {
       const { time } = stage.moment;
       const centre = { x: 360, y: 860 };
 
@@ -237,7 +237,7 @@ export const characters = {
       event: shown(100, 'What happens.'),
       symbol
     },
-    draw(stage, { place, event, symbol: drawing }) {
+    draw(stage: Stage, { place, event, symbol: drawing }) {
       const under = stage.title(place, 200);
       const drawn = stage.symbol(drawing, { x: 520, y: 740, size: 300 }, { shade: stage.tint(1) });
 
@@ -262,7 +262,7 @@ export const characters = {
       quote: shown(150, 'The words, exactly as they are in the material.'),
       source: shown(40, 'Who wrote or said them.')
     },
-    draw(stage, { quote, source }) {
+    draw(stage: Stage, { quote, source }) {
       const accent = stage.tint(0);
 
       stage.words(

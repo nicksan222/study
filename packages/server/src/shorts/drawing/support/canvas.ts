@@ -20,7 +20,7 @@ export function apart(canvas: Canvas2D, draw: () => void): void {
 }
 
 /** How light a `#rrggbb` colour looks, from 0 to 1. */
-export function lightness(colour: string): number {
+function lightness(colour: string): number {
   const [red, green, blue] = [1, 3, 5].map((from) => {
     const part = Number.parseInt(colour.slice(from, from + 2), 16) / 255;
 

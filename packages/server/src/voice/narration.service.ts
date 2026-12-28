@@ -1,27 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleDestroy } from '@nestjs/common';
 
 import { StudyError } from '#api/errors';
 import { SpeechSynthesisService, VoiceModelsService } from '#core/speech';
 import type { SpokenLine, SpokenLanguage } from '#core/speech';
 
-import type {
-  ModelInstallationStatus,
-  VoiceInstallationId
-} from './entities/voice-status.entity.ts';
+import type { ModelInstallationStatus } from './entities/voice-status.entity.ts';
 import { SupertonicStrategy } from './strategies/supertonic.strategy.ts';
 import { ModelInstallation } from './support/model-installation.ts';
+import { ModelOwner } from './support/model-owner.ts';
 
 /** The installation of the narrator's voice, and reading text aloud with it. */
 @Injectable()
-export class NarrationService implements OnModuleDestroy {
-  private readonly model: ModelInstallation;
+export class NarrationService extends ModelOwner {
+  protected readonly model: ModelInstallation;
 
   constructor(
     private readonly strategy: SupertonicStrategy,
     voiceModels: VoiceModelsService,
     private readonly synthesis: SpeechSynthesisService
   ) {
+    super();
     this.model = new ModelInstallation(() =>
       voiceModels.model(strategy.directory, strategy.assets)
     );
@@ -29,24 +27,6 @@ export class NarrationService implements OnModuleDestroy {
 
   async status(): Promise<ModelInstallationStatus> {
     return this.model.status();
-  }
-
-  async install(signal?: AbortSignal): Promise<Record<string, never>> {
-    await this.model.install(signal);
-
-    return {};
-  }
-
-  async cancelInstall(installationId: VoiceInstallationId): Promise<Record<string, never>> {
-    await this.model.cancel(installationId);
-
-    return {};
-  }
-
-  async remove(): Promise<Record<string, never>> {
-    await this.model.remove();
-
-    return {};
   }
 
   /** One recording for each line, or nothing while no voice is installed. */
@@ -65,10 +45,6 @@ export class NarrationService implements OnModuleDestroy {
         ),
       signal
     );
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.model.close();
   }
 
   private async ready(): Promise<boolean> {

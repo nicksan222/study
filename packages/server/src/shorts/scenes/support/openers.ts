@@ -38,7 +38,7 @@ export const openers = {
   big_question: defineScene({
     use: 'to open with the question the short answers.',
     fields: { question: shown(70, 'The question, ending with a question mark.'), symbol },
-    draw(stage, { question, symbol: drawing }) {
+    draw(stage: Stage, { question, symbol: drawing }) {
       const [top, bottom] = split(AREA, 0.56, 20);
       const { time } = stage.moment;
 
@@ -67,7 +67,7 @@ export const openers = {
   bold_claim: defineScene({
     use: 'to open with a statement that makes the viewer want proof.',
     fields: { claim: shown(60, 'The claim, stated flatly.') },
-    draw(stage, { claim }) {
+    draw(stage: Stage, { claim }) {
       const fill = stage.tint(0);
       const arrived = settle(stage.moment.time / 0.5);
 
@@ -87,7 +87,7 @@ export const openers = {
       meaning: shown(70, 'What the number counts.'),
       symbol
     },
-    draw(stage, { number, meaning, symbol: drawing }) {
+    draw(stage: Stage, { number, meaning, symbol: drawing }) {
       const { time } = stage.moment;
       const fill = stage.tint(1);
       const centre = { x: 360, y: 430 };
@@ -120,7 +120,7 @@ export const openers = {
       myth: shown(60, 'The false belief, as people say it.'),
       truth: shown(70, 'What is true instead.')
     },
-    draw(stage, { myth, truth }) {
+    draw(stage: Stage, { myth, truth }) {
       const { time, duration } = stage.moment;
       const sheet = { x: 360, y: 300, width: 600, height: 320 };
       const struck = during(time, duration * 0.38, 0.45);
@@ -159,7 +159,7 @@ export const openers = {
       name: shown(40, 'What it is, or the one thing to say about it.'),
       note: shown(80, 'A second line, when it helps.').optional()
     },
-    draw(stage, { symbol: drawing, name, note }) {
+    draw(stage: Stage, { symbol: drawing, name, note }) {
       const { time } = stage.moment;
       const at = { x: 360, y: 390, size: 470 };
       const mat = rectangle({ x: 360, y: 400, width: 616, height: 540 }, stage.style.corner);

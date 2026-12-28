@@ -60,7 +60,7 @@ export const comparing = {
       ).min(1)
     },
     list: { field: 'points', most: 4 },
-    draw(stage, { left, right, points }) {
+    draw(stage: Stage, { left, right, points }) {
       const [near, far] = [stage.tint(0), stage.tint(1)];
       const [first, second] = [
         { x: 194, y: 575, width: 324, height: 950 },
@@ -122,7 +122,7 @@ export const comparing = {
         .min(2)
         .max(7)
     },
-    draw(stage, { title: heading, unit, bars }) {
+    draw(stage: Stage, { title: heading, unit, bars }) {
       const room = stage.title(heading, 190);
       const [head, body] = split(room, unit ? 0.07 : 0, 0);
       const places = rows(body, bars.length, 8, 150);
@@ -161,7 +161,7 @@ export const comparing = {
   percentage: defineScene({
     use: 'to show a share of a whole.',
     fields: { percent, what: shown(70, 'What the share is of.') },
-    draw(stage, { percent: share, what }) {
+    draw(stage: Stage, { percent: share, what }) {
       const counted = settle(stage.moment.time / 1.4);
       const lit = Math.round(share * counted);
       const cell = 58;
@@ -204,7 +204,7 @@ export const comparing = {
         )
         .describe('The parts, with percentages that add up to 100.')
     },
-    draw(stage, { title: heading, shares }) {
+    draw(stage: Stage, { title: heading, shares }) {
       const room = stage.title(heading, 160);
       const centre = { x: 360, y: room.y - room.height / 2 + 215 };
       const below = centre.y + 225;
@@ -255,7 +255,7 @@ export const comparing = {
         .max(12),
       note: shown(60, 'What the line shows.').optional()
     },
-    draw(stage, { title: heading, points, note }) {
+    draw(stage: Stage, { title: heading, points, note }) {
       const room = stage.title(heading, 180);
       const top = room.y - room.height / 2 + 90;
       const bottom = note ? 800 : 960;
@@ -324,7 +324,7 @@ export const comparing = {
       )
     },
     list: { field: 'rows', most: 5 },
-    draw(stage, { title: heading, columns: names, rows: lines }) {
+    draw(stage: Stage, { title: heading, columns: names, rows: lines }) {
       const room = { ...stage.title(heading, 160), width: 640 };
       const places = rows(room, lines.length + 1, 0, 140);
       const fill = stage.tint(0);
@@ -381,7 +381,7 @@ export const comparing = {
       ).min(1)
     },
     list: { field: 'parts', most: 4 },
-    draw(stage, { formula, parts }) {
+    draw(stage: Stage, { formula, parts }) {
       const head = { x: 360, y: 260, width: 640, height: 300 };
       const places = rows({ x: 360, y: 745, width: 600, height: 600 }, parts.length, 18, 140);
 
@@ -411,7 +411,7 @@ export const comparing = {
       answer: shown(30, 'The answer.')
     },
     list: { field: 'steps', most: 4 },
-    draw(stage, { problem, steps, answer }) {
+    draw(stage: Stage, { problem, steps, answer }) {
       const { first, total } = stage.moment;
       const finished = first + steps.length === total;
       const places = rows(
