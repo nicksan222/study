@@ -12,6 +12,12 @@ export interface ShortScript {
   readonly scenes: readonly Scene[];
 }
 
+/** A picture from the material; scenes show it by its place in the request's list, from 1. */
+export interface ShortPicture {
+  readonly id: SourceId;
+  readonly description: string;
+}
+
 /** The scripts of one request, ready to be split into shorts and drawn. */
 export interface ShortScripts {
   readonly requestId: string;

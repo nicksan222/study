@@ -9,11 +9,11 @@ import { StudyError } from '#api/errors';
 import { contentInputKey } from '#api/inputs';
 import type { ContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
-import type { AgentRunOptions, PreparedContext } from '#core/ai';
+import type { PreparedContext } from '#core/ai';
 import { eventOf, StartsOn } from '#core/outbox';
 import type { OutboxEventOf, OutboxInput } from '#core/outbox';
 import { AgentProgressService, parseStored, stringify, exhausted, outcome } from '#core/workflows';
-import type { StepOutcome } from '#core/workflows';
+import type { StepOutcome, StepRun } from '#core/workflows';
 
 import { FlashcardsTitledAgent } from '../agents/flashcards-titled.agent.ts';
 import { FlashcardsAgent } from '../agents/flashcards.agent.ts';
@@ -44,8 +44,6 @@ import {
   materialGenerationTask,
   materialStudyContext
 } from './support/material-generation-prompt.ts';
-
-type RunProgress = Pick<AgentRunOptions, 'signal' | 'attempt' | 'observe' | 'purpose'>;
 
 type GenerationRequested = OutboxEventOf<'MaterialGenerationRequested'>;
 
@@ -308,27 +306,13 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     { signal, attempt }: WorkflowStepContext,
     purpose: 'plan' | 'draft' | 'novelty',
     inputSummary: Record<string, number>,
-    work: (run: RunProgress) => Promise<T>
+    work: (run: StepRun) => Promise<T>
   ): Promise<T> {
-    const owner = { instanceId: ctx.workflowId, step: name, attempt };
-    const runId = agentRunIdSchema.parse(`${ctx.workflowId}:${name}:${attempt}`);
-
-    return this.progress.traceProcedure(
-      owner,
-      { runId, parentRunId: this.rootRunId(ctx), purpose, inputSummary },
-      () =>
-        work({
-          signal,
-          attempt,
-          purpose,
-          observe: async (event) =>
-            this.progress.observe(owner, {
-              ...event,
-              ...(event.trace && !event.trace.parentRunId
-                ? { trace: { ...event.trace, parentRunId: runId } }
-                : {})
-            })
-        })
+    return this.progress.traceStep(
+      { instanceId: ctx.workflowId, step: name, attempt },
+      signal,
+      { parentRunId: this.rootRunId(ctx), purpose, inputSummary },
+      work
     );
   }
 
@@ -337,7 +321,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     task: string,
     scope: string,
     preflight: () => Promise<void>,
-    run: RunProgress
+    run: StepRun
   ): Promise<PreparedContext<string>> {
     return this.context.prepare(materialStudyContext, task, {
       scope,
@@ -359,7 +343,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     task: string,
     snapshot: MaterialGenerationHistoryReferences,
     preflight: () => Promise<void>,
-    run: RunProgress
+    run: StepRun
   ): Promise<MaterialGenerationPlan> {
     await preflight();
     const history = await this.materials.materialGenerationHistory({
@@ -400,7 +384,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       readonly attempt: number;
     },
     preflight: () => Promise<void>,
-    run: RunProgress
+    run: StepRun
   ): Promise<MaterialGenerationPublication> {
     const { request } = value;
 
@@ -470,7 +454,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     request: MaterialGenerationSnapshot,
     prompt: string,
     prepared: PreparedContext<string>,
-    run: RunProgress
+    run: StepRun
   ): Promise<{ title: string | undefined; content: MaterialContentInput }> {
     const options = {
       ...run,
@@ -506,7 +490,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
     snapshot: MaterialGenerationHistoryReferences,
     candidate: MaterialContentInput,
     preflight: () => Promise<void>,
-    run: RunProgress
+    run: StepRun
   ): Promise<string | null> {
     await preflight();
     const history = await this.materials.materialGenerationHistory({ requestId, snapshot });

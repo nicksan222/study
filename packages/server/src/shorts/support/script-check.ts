@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
+import { shortTitleSchema } from '../entities/short.entity.ts';
 import { scenePictures, scenePresets, sceneSchema } from '../scenes/scenes.ts';
 import type { Scene } from '../scenes/scenes.ts';
+import type { ShortScript } from '../shorts.service.types.ts';
 
 /** Scenes ready to draw, or what is wrong with them in words their writer can act on. */
 export type CheckedScenes =
@@ -27,6 +29,21 @@ export class ScriptCheck {
     }
 
     return problems.length ? { problems: problems.join('\n') } : { scenes };
+  }
+
+  /** Checks a whole script, so its writer hears about every problem at once. */
+  script(written: { title: string; scenes: readonly unknown[] }) {
+    const title = shortTitleSchema.safeParse(written.title);
+    const { scenes, problems } = this.scenes(written.scenes);
+    const found = [
+      ...(title.success ? [] : title.error.issues.map(({ message }) => `title: ${message}`)),
+      ...(written.scenes.length ? [] : ['the script has no scenes']),
+      ...(problems ? [problems] : [])
+    ];
+
+    if (!title.success || !scenes || found.length) return { problems: found.join('\n') };
+
+    return { script: { title: title.data, scenes } satisfies ShortScript };
   }
 
   private missingPictures(scene: Scene): string[] {

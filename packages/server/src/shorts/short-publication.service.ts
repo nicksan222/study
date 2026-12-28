@@ -13,6 +13,7 @@ import type { AgentRunOwner } from '#core/workflows';
 import { shortStyleSchema } from './drawing/style.ts';
 import { readingSeconds } from './drawing/timeline.ts';
 import { shortLanguageSchema } from './entities/short.entity.ts';
+import type { ShortRequest } from './entities/short.entity.ts';
 import { pagesOf, splitIntoParts } from './scenes/pages.ts';
 import type { Page } from './scenes/pages.ts';
 import { ShortsRepository } from './shorts.repository.ts';
@@ -23,7 +24,13 @@ import type {
   ShortScripts,
   ShortVideo
 } from './shorts.service.types.ts';
-import { storedPages, storedPictures } from './support/short-view.ts';
+import { requestView, storedPages, storedPictures } from './support/short-view.ts';
+
+/** One asking of a request; asking again makes a new one. */
+export interface RequestClaim {
+  readonly id: string;
+  readonly eventId: string;
+}
 
 const changes = ['shorts'] as const;
 
@@ -37,6 +44,13 @@ export class ShortPublicationService {
     private readonly retirement: WorkflowRetirementService,
     private readonly clock: Clock
   ) {}
+
+  /** What to write for a claim, or nothing once the request was deleted or asked again. */
+  async request({ id, eventId }: RequestClaim): Promise<ShortRequest | undefined> {
+    const row = await this.database.read(async (tx) => this.shorts.request(tx, id));
+
+    return row?.event_id === eventId ? requestView(row) : undefined;
+  }
 
   /** Publishes what a run wrote, once, unless the request was deleted or asked again meanwhile. */
   async publish(scripts: ShortScripts, eventId: string, owner: AgentRunOwner): Promise<void> {
@@ -62,7 +76,7 @@ export class ShortPublicationService {
       await this.store(tx, scripts, part, position);
   }
 
-  async failRequest(claim: { id: string; eventId: string }, kind: ErrorKind, owner: AgentRunOwner) {
+  async failRequest(claim: RequestClaim, kind: ErrorKind, owner: AgentRunOwner) {
     await this.database.transaction(changes, async (tx) => {
       await this.retirement.assertActive(tx, owner);
       await this.shorts.failRequest(tx, claim, kind);

@@ -8,8 +8,6 @@ import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
 import { stringify, WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
 import { MaterialsService } from '#materials';
-import { SettingsService } from '#settings';
-import { Language } from '#settings/api';
 import { SourcesService } from '#sources';
 
 import type {
@@ -23,6 +21,7 @@ import type { ShortsAvailability } from './entities/short.entity.ts';
 import * as shortErrors from './errors.ts';
 import { ShortRenderer } from './rendering/short-renderer.ts';
 import { ShortPublicationService } from './short-publication.service.ts';
+import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import { ScriptCheck } from './support/script-check.ts';
 import { requestView, shortView } from './support/short-view.ts';
@@ -40,7 +39,7 @@ export class ShortsService {
     private readonly publication: ShortPublicationService,
     private readonly materials: MaterialsService,
     private readonly sources: SourcesService,
-    private readonly settings: SettingsService,
+    private readonly writing: ShortWritingService,
     private readonly renderer: ShortRenderer,
     private readonly outbox: OutboxService,
     private readonly retirement: WorkflowRetirementService,
@@ -84,7 +83,7 @@ export class ShortsService {
     await this.requirePictures(pictures);
 
     const requestId = crypto.randomUUID();
-    const language = await this.language();
+    const language = await this.writing.language();
 
     return this.database.transaction(changes, async (tx) => {
       await this.materials.validateContentInputsInTransaction(tx, inputs, input.projectId);
@@ -209,10 +208,6 @@ export class ShortsService {
 
   async availability(): Promise<ShortsAvailability> {
     return { available: await this.renderer.available() };
-  }
-
-  async language() {
-    return (await this.settings.language()) === Language.ITALIAN ? 'italian' : 'english';
   }
 
   private async insertRequest(tx: Transaction, id: string, input: CreateShortsInput) {

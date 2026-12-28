@@ -14,3 +14,11 @@ export type ProcedureObservation<T> = {
   readonly inputSummary?: unknown;
   readonly outputSummary?: (value: T) => unknown;
 };
+
+/** What an agent run started inside a traced step needs to belong to it. */
+export interface StepRun {
+  readonly signal: AbortSignal;
+  readonly attempt: number;
+  readonly purpose: ProcedurePurpose;
+  readonly observe: (observation: AgentObservation) => Promise<void>;
+}
