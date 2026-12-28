@@ -1,26 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
 import type { VoiceModel } from '../entities/voice-status.entity.ts';
-import type {
-  Dictation,
-  SpeechRecognitionAsset,
-  SpeechRecognitionStrategy
-} from './speech-recognition.strategy.ts';
-
-function asset(
-  repo: string,
-  revision: string,
-  filename: string,
-  size: number,
-  sha256: string
-): SpeechRecognitionAsset {
-  return {
-    filename,
-    url: `https://huggingface.co/${repo}/resolve/${revision}/${filename}`,
-    size,
-    sha256
-  };
-}
+import { huggingFaceAsset } from './hugging-face-asset.ts';
+import type { Dictation, SpeechRecognitionStrategy } from './speech-recognition.strategy.ts';
 
 /** Parakeet TDT v3 with a Silero silence detector; it detects Italian and English itself. */
 @Injectable()
@@ -59,14 +41,14 @@ export class ParakeetStrategy implements SpeechRecognitionStrategy {
   };
 
   readonly assets = [
-    asset(
+    huggingFaceAsset(
       'handy-computer/parakeet-tdt-0.6b-v3-gguf',
       '85ac09ea12fc4b1112fa76810059364bc6adc9de',
       'parakeet-tdt-0.6b-v3-Q8_0.gguf',
       739_508_576,
       '5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7'
     ),
-    asset(
+    huggingFaceAsset(
       'handy-computer/silero-vad-v6.2-gguf',
       '97bbd75179f535e4708bccdf61e9278b8b60dfc7',
       'silero-vad-v6.2-F32.gguf',

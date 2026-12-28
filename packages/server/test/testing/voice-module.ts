@@ -5,12 +5,18 @@ import { STUDY_OPTIONS } from '#core/config';
 import { sha256 } from '#core/crypto';
 import { HttpFetch } from '#core/http';
 import type { Fetch } from '#core/http';
-import { SpeechService, VoiceModelsService } from '#core/speech';
-import { BunSpeechService, BunVoiceModelsService } from '#core/speech/bun';
+import { SpeechService, SpeechSynthesisService, VoiceModelsService } from '#core/speech';
+import {
+  BunSpeechService,
+  BunSpeechSynthesisService,
+  BunVoiceModelsService
+} from '#core/speech/bun';
 import { SettingsService } from '#settings';
 
+import { NarrationService } from '../../src/voice/narration.service.ts';
 import { ParakeetStrategy } from '../../src/voice/strategies/parakeet.strategy.ts';
 import { SpeechRecognitionStrategy } from '../../src/voice/strategies/speech-recognition.strategy.ts';
+import { SupertonicStrategy } from '../../src/voice/strategies/supertonic.strategy.ts';
 import { VoiceController } from '../../src/voice/voice.controller.ts';
 import { VoiceService } from '../../src/voice/voice.service.ts';
 
@@ -44,6 +50,9 @@ export async function openVoiceModule({
     controllers: [VoiceController],
     providers: [
       VoiceService,
+      NarrationService,
+      SupertonicStrategy,
+      { provide: SpeechSynthesisService, useClass: BunSpeechSynthesisService },
       { provide: SpeechService, useClass: BunSpeechService },
       { provide: VoiceModelsService, useClass: BunVoiceModelsService },
       { provide: STUDY_OPTIONS, useValue: { databasePath } },

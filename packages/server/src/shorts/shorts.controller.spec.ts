@@ -1,7 +1,9 @@
 import { createTestApp } from '@study/server/testing';
 import type { TestApp } from '@study/server/testing';
+import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
 import { expect, test } from 'vite-plus/test';
 
+import { narratedLineSeconds, ScriptedNarrator, serveVoice } from '#test/narrator';
 import { exampleScenes } from '#test/short-scenes';
 import { settleShortVideos } from '#test/shorts';
 
@@ -48,6 +50,29 @@ test('a composed short is drawn in the background and is still there after a res
   isMp4(await reopened.client.shorts.video({ id: short!.id }));
   isJpeg(await reopened.client.shorts.poster({ id: short!.id }));
   expect(await reopened.client.shorts.storage()).toMatchObject({ bytes: short!.bytes });
+});
+
+test('an installed narrator reads each line, and the short takes as long as the reading', async () => {
+  const narrator = new ScriptedNarrator();
+  await using app = await createTestApp({ fetch: serveVoice, configure: narrator.configure });
+
+  await app.client.voice.installNarrator({});
+  const [short] = await compose(app, [scene('big_question'), scene('steps'), scene('takeaway')]);
+  const { lines, language } = narrator.requests[0]!;
+
+  expect(short).toMatchObject({ status: 'ready', voiced: true });
+  expect(language).toBe('en');
+  expect(lines.join(' ')).toBe(short!.transcript);
+  expect(short!.durationMs).toBeGreaterThan(lines.length * narratedLineSeconds * 1000);
+
+  using input = new Input({
+    formats: ALL_FORMATS,
+    source: new BufferSource(await app.client.shorts.video({ id: short!.id }))
+  });
+  const track = await input.getPrimaryAudioTrack();
+
+  expect(track?.codec).toBe('aac');
+  expect(Math.abs((await track!.computeDuration()) * 1000 - short!.durationMs!)).toBeLessThan(200);
 });
 
 test('a redrawn short replaces its video', async () => {

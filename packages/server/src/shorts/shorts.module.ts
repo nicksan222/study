@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { MaterialsModule } from '#materials';
 import { SourcesModule } from '#sources';
+import { VoiceModule } from '#voice';
 
 import { ShortNotesAgent } from './agents/short-notes.agent.ts';
 import { ShortScriptAgent } from './agents/short-script.agent.ts';
@@ -16,7 +17,7 @@ import { ShortRenderingWorkflow } from './workflows/short-rendering.workflow.ts'
 import { ShortsGenerationWorkflow } from './workflows/shorts-generation.workflow.ts';
 
 @Module({
-  imports: [MaterialsModule, SourcesModule],
+  imports: [MaterialsModule, SourcesModule, VoiceModule],
   controllers: [ShortsController],
   providers: [
     ShortsRepository,
