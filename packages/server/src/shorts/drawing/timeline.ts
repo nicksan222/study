@@ -1,0 +1,152 @@
+import type { Page } from '../scenes/pages.ts';
+import { drawScene, presetOf } from '../scenes/scenes.ts';
+import { drawBackdrop } from './backdrop.ts';
+import { apart, FRAME } from './canvas.ts';
+import type { Canvas2D, Picture } from './canvas.ts';
+import { captionLines, drawCaption } from './captions.ts';
+import type { CaptionLine } from './captions.ts';
+import { during } from './motion.ts';
+import { Stage } from './stage.ts';
+import { styles } from './style.ts';
+import type { ShortStyle } from './style.ts';
+import { TRANSITION, transitions } from './transition.ts';
+
+export const FRAMES_PER_SECOND = 30;
+
+/** How long a silent viewer needs for a line: a little under the pace of someone reading aloud. */
+const LETTERS_PER_SECOND = 14;
+
+const SHORTEST_SCENE = 2.6;
+
+/** The breath after each line, and the longer one at the end of a scene. */
+const BREATH = 0.25;
+const SCENE_BREATH = 0.3;
+
+/** A page with its place in the short. Times inside it count from its own start. */
+interface TimedPage extends Page {
+  readonly start: number;
+  readonly duration: number;
+  /** When each of its lines begins. */
+  readonly beats: readonly number[];
+  readonly captions: readonly CaptionLine[];
+}
+
+/** When every scene of a short begins and what it says. */
+export interface Timeline {
+  readonly style: ShortStyle;
+  readonly pages: readonly TimedPage[];
+  readonly duration: number;
+}
+
+const readingTime = (line: string) => line.length / LETTERS_PER_SECOND;
+
+/** How long a page lasts when nobody has recorded it, for dividing material into shorts. */
+export const readingSeconds = (page: Page) => timed(page, 0, page.lines.map(readingTime)).duration;
+
+function timed(page: Page, start: number, spoken: readonly number[]): TimedPage {
+  const beats: number[] = [];
+  let end = 0;
+
+  const captions = page.lines.flatMap((line, index) => {
+    const from = end;
+
+    beats.push(from);
+    end += spoken[index]! + BREATH;
+
+    return captionLines(line, spoken[index]!, from);
+  });
+  const duration = Math.max(SHORTEST_SCENE, end + SCENE_BREATH) + (presetOf(page.scene).pause ?? 0);
+
+  return { ...page, start, duration, beats, captions };
+}
+
+/**
+ * Places pages one after another. `spoken` holds the seconds each line of the short takes in the
+ * recorded voice; without a voice every line gets the time it takes to read.
+ */
+export function createTimeline(
+  style: ShortStyle,
+  pages: readonly Page[],
+  spoken: readonly number[] = pages.flatMap(({ lines }) => lines.map(readingTime))
+): Timeline {
+  const placed: TimedPage[] = [];
+  let start = 0;
+  let line = 0;
+
+  for (const page of pages) {
+    const next = timed(page, start, spoken.slice(line, line + page.lines.length));
+
+    placed.push(next);
+    start += next.duration;
+    line += page.lines.length;
+  }
+
+  return { style, pages: placed, duration: start };
+}
+
+export const frameCount = ({ duration }: Timeline) => Math.ceil(duration * FRAMES_PER_SECOND);
+
+/**
+ * Draws the short as it is `time` seconds in. The same moment always gives the same picture, so
+ * frames can be drawn in any order and on any host.
+ */
+export function drawFrame(
+  canvas: Canvas2D,
+  timeline: Timeline,
+  time: number,
+  pictures: readonly Picture[] = []
+): Stage {
+  const style = styles[timeline.style];
+  const index = Math.max(
+    0,
+    timeline.pages.findLastIndex(({ start }) => start <= time)
+  );
+  const current = timeline.pages[index]!;
+  const elapsed = time - current.start;
+  const stage = stageOf(canvas, timeline, index, elapsed, pictures);
+  const arrived = index ? during(elapsed, 0, TRANSITION) : 1;
+  const arriving = () => drawPage(stage, current);
+
+  if (arrived < 1) {
+    const last = timeline.pages[index - 1]!;
+    const before = stageOf(canvas, timeline, index - 1, last.duration, pictures);
+
+    transitions[style.technique]({
+      canvas,
+      style,
+      progress: arrived,
+      leaving: () => drawPage(before, last),
+      arriving
+    });
+  } else arriving();
+
+  drawCaption(canvas, style, current.captions, elapsed);
+  canvas.fillStyle = style.caption.plate;
+  canvas.fillRect(0, FRAME.height - 12, FRAME.width, 12);
+  canvas.fillStyle = style.caption.spoken;
+  canvas.fillRect(0, FRAME.height - 12, (FRAME.width * time) / timeline.duration, 12);
+
+  return stage;
+}
+
+function stageOf(
+  canvas: Canvas2D,
+  { style, pages }: Timeline,
+  index: number,
+  time: number,
+  pictures: readonly Picture[]
+): Stage {
+  const { duration, beats, opening, first, total } = pages[index]!;
+  const moment = { time, duration, cues: beats.slice(opening), index, first, total };
+
+  return new Stage(canvas, styles[style], moment, pictures);
+}
+
+function drawPage(stage: Stage, { scene }: Page): void {
+  const { canvas, style, moment } = stage;
+
+  apart(canvas, () => {
+    drawBackdrop(canvas, style, moment.index, moment.time);
+    drawScene(stage, scene);
+  });
+}

@@ -1,0 +1,164 @@
+import type { Options } from 'roughjs/bin/core.js';
+import { RoughGenerator } from 'roughjs/bin/generator.js';
+
+import { apart, type Canvas2D } from './canvas.ts';
+
+/** How the shapes of a style are made. */
+export type Technique = 'paper' | 'chalk' | 'flat' | 'pen' | 'draft';
+
+/** One shape to make, with the colours around it that a technique may need. */
+export interface Mark {
+  readonly outline: string;
+  readonly fill?: string | undefined;
+  readonly line?: string | undefined;
+  readonly width?: number | undefined;
+  /** Hides what is behind it, even in a technique that only draws lines. */
+  readonly solid?: boolean | undefined;
+  readonly ink: string;
+  readonly background: string;
+  /** Changes a few times a second, so hand-drawn lines stay alive. */
+  readonly beat: number;
+}
+
+const sketcher = new RoughGenerator();
+
+const sketches = new Map<string, readonly { path: Path2D; filled: boolean }[]>();
+
+const MOST_SKETCHES = 600;
+
+export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => void> = {
+  paper(canvas, mark) {
+    const path = new Path2D(mark.outline);
+
+    if (mark.fill) {
+      canvas.save();
+      canvas.translate(0, 9);
+      canvas.fillStyle = '#0b13303d';
+      canvas.fill(path);
+      canvas.restore();
+      canvas.fillStyle = mark.fill;
+      canvas.fill(path);
+    }
+
+    if (mark.line) stroke(canvas, path, mark.line, mark.width ?? 7);
+  },
+  flat(canvas, mark) {
+    const path = new Path2D(mark.outline);
+
+    if (mark.fill) {
+      canvas.fillStyle = mark.fill;
+      canvas.fill(path);
+    }
+
+    if (mark.line) stroke(canvas, path, mark.line, mark.width ?? 10);
+  },
+  pen(canvas, mark) {
+    if (mark.fill) {
+      canvas.save();
+      // The colour never quite meets the line, as when someone fills in their own drawing.
+      if (!mark.solid) canvas.translate(7, 7);
+      canvas.fillStyle = mark.fill;
+      canvas.fill(new Path2D(mark.outline));
+      canvas.restore();
+    }
+
+    sketch(canvas, mark, { roughness: 1.5, bowing: 1.2 }, mark.line ?? mark.ink, mark.width ?? 4.5);
+  },
+  chalk(canvas, mark) {
+    const colour = mark.line ?? mark.fill ?? mark.ink;
+    const width = mark.width ?? 6;
+
+    if (mark.fill) {
+      cover(canvas, mark);
+      wash(canvas, mark, mark.fill, 0.13);
+    }
+
+    // Chalk rubbed on with its side, faint enough to write over.
+    if (mark.fill && !mark.solid)
+      apart(canvas, () => {
+        canvas.globalAlpha *= 0.16;
+        sketch(
+          canvas,
+          mark,
+          { roughness: 2.1, fill: mark.fill!, fillStyle: 'hachure', hachureGap: 17, fillWeight: 5 },
+          colour,
+          width
+        );
+      });
+
+    sketch(canvas, mark, { roughness: 2.1, bowing: 1.4 }, colour, width);
+  },
+  draft(canvas, mark) {
+    if (mark.fill) {
+      cover(canvas, mark);
+      wash(canvas, mark, mark.fill, 0.15);
+    }
+
+    stroke(canvas, new Path2D(mark.outline), mark.line ?? mark.fill ?? mark.ink, mark.width ?? 5);
+  }
+};
+
+/** Whether what is written on a filled shape sits on that colour, or on the background behind it. */
+export const coversWithFill: Record<Technique, boolean> = {
+  paper: true,
+  flat: true,
+  pen: true,
+  chalk: false,
+  draft: false
+};
+
+function cover(canvas: Canvas2D, mark: Mark): void {
+  canvas.fillStyle = mark.background;
+  canvas.fill(new Path2D(mark.outline));
+}
+
+/** A thin layer of colour over the shape. */
+function wash(canvas: Canvas2D, mark: Mark, colour: string, strength: number): void {
+  apart(canvas, () => {
+    canvas.globalAlpha *= strength;
+    canvas.fillStyle = colour;
+    canvas.fill(new Path2D(mark.outline));
+  });
+}
+
+function stroke(canvas: Canvas2D, path: Path2D, colour: string, width: number): void {
+  canvas.strokeStyle = colour;
+  canvas.lineWidth = width;
+  canvas.lineCap = 'round';
+  canvas.lineJoin = 'round';
+  canvas.stroke(path);
+}
+
+/** Draws the shape with wandering hand-drawn lines. */
+function sketch(
+  canvas: Canvas2D,
+  mark: Mark,
+  options: Options,
+  colour: string,
+  width: number
+): void {
+  for (const { path, filled } of sketched(mark, options))
+    stroke(canvas, path, colour, filled ? (options.fillWeight ?? 2) : width);
+}
+
+function sketched(mark: Mark, options: Options): readonly { path: Path2D; filled: boolean }[] {
+  const key = `${mark.beat}${options.fill ?? ''}${mark.outline}`;
+  const known = sketches.get(key);
+
+  if (known) return known;
+  if (sketches.size >= MOST_SKETCHES) sketches.clear();
+
+  const drawing = sketcher.path(mark.outline, {
+    ...options,
+    seed: mark.beat + 1,
+    preserveVertices: true
+  });
+  const made = drawing.sets.map((set) => ({
+    path: new Path2D(sketcher.opsToPath(set, 1)),
+    filled: set.type !== 'path'
+  }));
+
+  sketches.set(key, made);
+
+  return made;
+}
