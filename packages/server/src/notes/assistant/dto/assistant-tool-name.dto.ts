@@ -46,7 +46,9 @@ export const assistantToolNameSchema = z.enum([
   'rename_note',
   'read_note_history',
   'link_note_subject',
-  'unlink_note_subject'
+  'unlink_note_subject',
+  'find_study_functions',
+  'run_code'
 ]);
 
 export type AssistantToolName = z.infer<typeof assistantToolNameSchema>;

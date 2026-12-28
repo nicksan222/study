@@ -1,5 +1,6 @@
 import {
   BookIcon,
+  CodeIcon,
   CollapseIcon,
   DocumentSourceIcon,
   ExpandIcon,
@@ -258,7 +259,10 @@ function ToolIcon({ name }: { name: string }) {
 
   if (name.includes('subject')) return <BookIcon aria-hidden="true" />;
 
-  if (name.startsWith('list_')) return <SearchIcon aria-hidden="true" />;
+  if (name === 'run_code') return <CodeIcon aria-hidden="true" />;
+
+  if (name.startsWith('list_') || name.startsWith('find_'))
+    return <SearchIcon aria-hidden="true" />;
 
   if (name.includes('source')) return <DocumentSourceIcon aria-hidden="true" />;
 

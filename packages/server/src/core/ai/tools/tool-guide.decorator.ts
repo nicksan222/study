@@ -16,6 +16,11 @@ export interface ToolGuideOptions<Input> extends Omit<ToolCapability, 'name'> {
   /** 1 to 64 characters out of `A-Z a-z 0-9 _ -`. */
   readonly name: string;
   readonly inputSchema: z.ZodType<Input>;
+  /**
+   * The input is written anew on each attempt, as code is. A retry with other input tells the model
+   * what already ran instead of failing the reply.
+   */
+  readonly retryMayDiffer?: boolean;
 }
 
 /** Adds Study's capability guide and fixture schema to a Nest agent function. */

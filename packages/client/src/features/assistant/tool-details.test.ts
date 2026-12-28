@@ -22,6 +22,10 @@ const update = {
   output: json({ newCardsPerDay: 20 })
 } as const;
 
+function code(status: string) {
+  return { toolName: 'run_code', status: 'completed', output: json({ status }) } as const;
+}
+
 test('tool calls read as what they read or changed', ({ expect }) => {
   const english = createLocalization('english');
   const italian = createLocalization('italian');
@@ -36,6 +40,8 @@ test('tool calls read as what they read or changed', ({ expect }) => {
   expect(toolDetail(subjects, [], italian)).toBe('3 materie');
   expect(toolDetail(update, [settings], english)).toBe(`${english.t('NewCardsPerDay')} 10 → 20`);
   expect(toolDetail(update, [], english)).toBe(`${english.t('NewCardsPerDay')} 20`);
+  expect(toolDetail(code('failed'), [], english)).toBe(english.t('CodeResultFailed'));
+  expect(toolDetail(code('done'), [], english)).toBeUndefined();
   expect(toolDetail({ toolName: 'unknown_tool', status: 'running' }, [], english)).toBeUndefined();
 });
 

@@ -63,6 +63,8 @@ export const toolLabels = {
   unlink_page_subject: 'AssistantCallUnlinkPageSubject',
   link_page_note: 'AssistantCallLinkPageNote',
   unlink_page_note: 'AssistantCallUnlinkPageNote',
+  find_study_functions: 'AssistantCallFindStudyFunctions',
+  run_code: 'AssistantCallRunCode',
   list_notes: 'AssistantCallListNotes',
   read_note: 'AssistantCallReadNote',
   create_note: 'AssistantCallCreateNote',

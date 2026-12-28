@@ -24,6 +24,10 @@ export function toolDetail(
   const input = record(tool.input?.text);
   const output = record(tool.output?.text);
 
+  // Code that failed still completes its call, so its row says what happened.
+  if (tool.toolName === 'run_code')
+    return output?.status === 'failed' ? t('CodeResultFailed') : undefined;
+
   return readDetail(tool.toolName, input, output, count) ?? settingsChange(tool, input, earlier, t);
 }
 
