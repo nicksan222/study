@@ -151,7 +151,9 @@ export const launchOptionsSchema = z.object({
         z.object({ filename: z.string(), url: z.url(), size: z.number(), sha256: z.string() })
       )
     })
-    .optional()
+    .optional(),
+  /** Shorts are read by a scripted voice, once the journey has installed it. */
+  narrator: z.boolean()
 });
 
 export type LaunchOptions = z.infer<typeof launchOptionsSchema>;

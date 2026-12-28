@@ -9,6 +9,7 @@ import { routeLiveReads } from './live-reads.ts';
 import type { ExpectScreenshot } from './screenshots.ts';
 import { test as harness } from './testing.ts';
 import type { Journey } from './testing.ts';
+import { videoFile } from './video-file.ts';
 
 /** Freeze just the clock and writer dependent digits after asserting the live diagnostic. */
 async function stabilizeReplicaId(
@@ -51,6 +52,7 @@ export const test = harness.extend<{
   placeCaretAtEnd: typeof placeCaretAtEnd;
   selectEditorText: typeof selectEditorText;
   elementBoxes: typeof elementBoxes;
+  videoFile: typeof videoFile;
 }>({
   stabilizeReplicaId: async ({ browserName: _browserName }, provide) => provide(stabilizeReplicaId),
   expectScreenshot: async ({ journey }, provide) => provide(journey.expectScreenshot),
@@ -88,6 +90,7 @@ export const test = harness.extend<{
   placeCaretAtEnd: async ({ browserName: _browserName }, provide) => provide(placeCaretAtEnd),
   selectEditorText: async ({ browserName: _browserName }, provide) => provide(selectEditorText),
   elementBoxes: async ({ browserName: _browserName }, provide) => provide(elementBoxes),
+  videoFile: async ({ browserName: _browserName }, provide) => provide(videoFile),
   transferFile: async ({ browserName: _browserName }, provide) => provide(transferFile),
   setVisualViewport: async ({ journey }, provide) => provide(journey.setVisualViewport),
   setDevice: async ({ journey }, provide) => provide(journey.setDevice),

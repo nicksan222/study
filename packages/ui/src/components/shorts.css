@@ -266,12 +266,13 @@
 
 .ui-short-question [data-mark='right'] {
   border-color: var(--success);
-  background: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
   color: var(--success-foreground);
 }
 
 .ui-short-question [data-mark='wrong'] {
   border-color: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 .ui-short-question svg {

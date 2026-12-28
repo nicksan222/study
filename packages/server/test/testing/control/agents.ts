@@ -23,6 +23,13 @@ export {
   materialNoveltyItems,
   materialRepairFeedback
 } from '../../../src/materials/decoders/generation-novelty.decoder.ts';
+import { picturedPromptSchema } from '../../../src/shorts/support/pictured-prompt.ts';
+import {
+  shortsPlanSchema,
+  writtenScriptSchema
+} from '../../../src/shorts/support/short-writing.ts';
+
+export { planTask, scriptTask } from '../../../src/shorts/support/writing-tasks.ts';
 
 /** Each agent by its id and the schemas its calls cross the provider boundary with. */
 export const agents = {
@@ -56,6 +63,8 @@ export const agents = {
     input: materialNoveltyReviewInputSchema,
     output: materialNoveltyReviewSchema
   },
+  shortsPlan: { id: 'shorts.plan', input: picturedPromptSchema, output: shortsPlanSchema },
+  shortScript: { id: 'shorts.script', input: picturedPromptSchema, output: writtenScriptSchema },
   question: {
     id: 'notes.question',
     input: questionInputSchema,

@@ -13,9 +13,11 @@ export const narratedLineSeconds = 1.5;
 
 const voiceBytes = new Uint8Array([1, 2, 3]);
 
+export const voiceUrl = 'https://example.test/voice.bin';
+
 const voiceAsset: SpeechAsset = {
   filename: 'voice.bin',
-  url: 'https://example.test/voice.bin',
+  url: voiceUrl,
   size: voiceBytes.length,
   sha256: new Bun.CryptoHasher('sha256').update(voiceBytes).digest('hex')
 };

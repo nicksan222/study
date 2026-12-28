@@ -27,6 +27,7 @@ type StackOptions = Pick<PeerOptions, 'ai' | 'voice'> & {
   modelUpdateNotices?: boolean;
   chatGptReleases?: readonly ChatGptRelease[];
   firstRun?: boolean;
+  narrator?: boolean;
   useDefaultNoteAppearance?: boolean;
   settings?: Partial<JourneySettings>;
 };
@@ -73,7 +74,8 @@ export async function openWebStack(options: StackOptions = {}) {
     wallTime: Date.parse(captureProfile.wallTime),
     modelUpdateNotices: options.modelUpdateNotices ?? false,
     ai: !!options.ai,
-    voice: options.voice ? { assets: options.voice.assets } : undefined
+    voice: options.voice ? { assets: options.voice.assets } : undefined,
+    narrator: options.narrator ?? false
   };
   let app = await launchServer(launch);
 

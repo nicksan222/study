@@ -42,6 +42,8 @@ type Fixtures = {
   aiEnabled: boolean;
   modelUpdateNotices: boolean;
   microphoneEnabled: boolean;
+  /** Shorts are read by a scripted voice, once the journey has installed it. */
+  narratorEnabled: boolean;
   /** Present the native-only settings rows from fixed values; native behaviour is not exercised. */
   nativeHost: NativeHost | undefined;
   microphone: Awaited<ReturnType<typeof createMicrophone>>;
@@ -85,6 +87,7 @@ export const test = testBrowser.extend<Fixtures, WorkerFixtures>({
   aiEnabled: [false, { option: true }],
   modelUpdateNotices: [false, { option: true }],
   microphoneEnabled: [false, { option: true }],
+  narratorEnabled: [false, { option: true }],
   nativeHost: [undefined, { option: true }],
   microphone: async ({ page, webStack }, provide) => {
     await provide(await webStack.bindMicrophone(page));
@@ -121,6 +124,7 @@ export const test = testBrowser.extend<Fixtures, WorkerFixtures>({
       chatGpt,
       firstRun,
       microphoneEnabled,
+      narratorEnabled,
       modelUpdateNotices,
       useDefaultNoteAppearance
     },
@@ -133,6 +137,7 @@ export const test = testBrowser.extend<Fixtures, WorkerFixtures>({
       ai: aiEnabled ? ai.transport : undefined,
       firstRun,
       modelUpdateNotices,
+      narrator: narratorEnabled,
       voice,
       useDefaultNoteAppearance,
       ...chatGpt
