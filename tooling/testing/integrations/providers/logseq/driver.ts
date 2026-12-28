@@ -44,7 +44,23 @@ const graphSetup = `(async () => {
   await api.append_block_in_page('Jan 31st, 2024', 'Revised [[Biology/Cells]] #exam');
 })()`;
 
-const chooseFolder = `Array.from(document.querySelectorAll('*')).filter(element => element.textContent.trim().startsWith('Choose a folder')).at(-1)?.click()`;
+/**
+ * Presses "Choose a folder" once Logseq has started. The button already shows while Logseq is still
+ * restoring, but Logseq then opens its demo graph over any folder chosen that early.
+ */
+const chooseFolder = `if (!window.logseq?.api?.get_state_from_store?.('db/restoring?'))
+  Array.from(document.querySelectorAll('*')).filter(element => element.textContent.trim().startsWith('Choose a folder')).at(-1)?.click()`;
+
+/**
+ * The folder of the open graph, once Logseq has read that graph's own settings. Before that it names
+ * page files the way older graphs do.
+ */
+const openedGraph = `(async () => {
+  const api = window.logseq?.api;
+  const graph = await api?.get_current_graph?.();
+
+  return graph && api.get_current_graph_configs('file/name-format') === 'triple-lowbar' ? graph.path : undefined;
+})()`;
 
 /** Every line the graph must reach on disk; Logseq saves pages shortly after they change. */
 const saved = {
@@ -74,11 +90,7 @@ async function openGraph(directory: string) {
   const logseq = await startElectron('logseq', directory, {
     url: 'electron.html',
     async ready(evaluate) {
-      const opened = await evaluate(
-        `(async () => (await window.logseq?.api?.get_current_graph?.())?.path)()`
-      );
-
-      if (opened === graph) return true;
+      if ((await evaluate(openedGraph)) === graph) return true;
 
       // Logseq's own test hook answers the native folder dialog that a person would use.
       await evaluate(`window.__MOCKED_OPEN_DIR_PATH__ = ${JSON.stringify(graph)}; ${chooseFolder}`);
