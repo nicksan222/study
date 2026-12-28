@@ -10,8 +10,10 @@ import {
   DialogPopup,
   DialogTrigger,
   ErrorState,
+  IconButton,
   SelectControl,
   ShortAbout,
+  ShortAction,
   ShortDetails
 } from '@study/ui';
 import type { ReactNode } from 'react';
@@ -44,12 +46,7 @@ function AboutShort({ short, renderEvidence }: ShortProps) {
   return (
     <Dialog>
       <DialogTrigger
-        render={
-          <Button variant="outline">
-            <InfoIcon aria-hidden="true" />
-            {t('ShortsAbout')}
-          </Button>
-        }
+        render={<ShortAction icon={<InfoIcon aria-hidden="true" />} label={t('ShortsAbout')} />}
       />
       <DialogPopup closeLabel={t('Close')}>
         <DialogHeading
@@ -114,10 +111,9 @@ function DeleteShort({ short }: { short: Short }) {
     <Dialog>
       <DialogTrigger
         render={
-          <Button variant="ghost">
+          <IconButton variant="ghost-muted" label={t('ShortsDelete')}>
             <DeleteIcon aria-hidden="true" />
-            {t('ShortsDelete')}
-          </Button>
+          </IconButton>
         }
       />
       <DialogPopup size="sm" closeLabel={t('Close')}>

@@ -372,7 +372,7 @@ function DictationRetry({
         )}
         {requiresModel && (
           <DialogBody>
-            <VoiceModelControls layout="recovery" />
+            <VoiceModelControls />
           </DialogBody>
         )}
         <TranscriptActions value={state.transcript}>

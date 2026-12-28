@@ -277,6 +277,7 @@ export {
 export {
   type CancelInstallInput,
   MAX_DICTATION_SAMPLES,
+  type ModelInstallationStatus,
   type VoiceStatus,
   voiceInstallationIdSchema
 } from '#voice/api';

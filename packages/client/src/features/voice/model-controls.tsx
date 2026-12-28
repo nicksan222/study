@@ -1,40 +1,83 @@
 import { DownloadIcon } from '@study/icons';
-import type { VoiceStatus as VoiceStatusOutput } from '@study/server/api';
+import type { ModelInstallationStatus, StudyError, VoiceStatus } from '@study/server/api';
 import { Button, DialogBody, DialogFooter, RetryButton, Loading, Settings } from '@study/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { orpc, toStudyError } from '#client/lib/api/index.ts';
 import { serverOnThisDevice } from '#client/lib/host.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type VoiceStatus = VoiceStatusOutput | undefined;
-
-function activeModel(status: VoiceStatus) {
+function activeModel(status: VoiceStatus | undefined) {
   return status?.models.find((model) => model.id === status.modelId);
 }
 
-function useModelControls() {
-  const status = useQuery(orpc.voice.status.queryOptions({ input: {} }));
-  const install = useMutation(orpc.voice.install.mutationOptions());
-  const cancel = useMutation(orpc.voice.cancelInstall.mutationOptions());
-  const remove = useMutation(orpc.voice.remove.mutationOptions());
-  const state = status.data?.state;
-  const busy = cancel.isPending || remove.isPending;
-  const cancelled = install.isError && toStudyError(install.error).kind === 'cancelled';
-  const error =
-    status.isError || (install.isError && !cancelled) || cancel.isError || remove.isError;
+type Nothing = Record<string, never>;
 
-  return { status, install, cancel, remove, state, busy, error };
+type ModelOperation<Input = Nothing> = UseMutationResult<Nothing, StudyError, Input>;
+
+type ModelOperations = {
+  /** What the model is called, once the server has said. */
+  name: string | undefined;
+  /** What an installed or missing model means for the person using it. */
+  help: {
+    ready: 'VoiceModelReady' | 'NarratorReady';
+    missing: 'VoiceModelMissing' | 'NarratorMissing';
+  };
+  status: UseQueryResult<ModelInstallationStatus, StudyError>;
+  install: ModelOperation;
+  cancel: ModelOperation<{ installationId: string }>;
+  remove: ModelOperation;
+};
+
+/** The state every speech model's controls share, whichever model they download. */
+function modelControls(operations: ModelOperations) {
+  const { status, install, cancel, remove } = operations;
+  const cancelled = install.isError && toStudyError(install.error).kind === 'cancelled';
+
+  return {
+    ...operations,
+    state: status.data?.state,
+    busy: cancel.isPending || remove.isPending,
+    error: status.isError || (install.isError && !cancelled) || cancel.isError || remove.isError
+  };
 }
 
-const stateLabels = {
-  ready: 'VoiceModelReady',
-  downloading: 'VoiceModelDownloading',
-  missing: 'VoiceModelMissing'
-} as const;
+type ModelControls = ReturnType<typeof modelControls>;
 
-type ModelControls = ReturnType<typeof useModelControls>;
+function useDictationModel() {
+  const status = useQuery(orpc.voice.status.queryOptions({ input: {} }));
+
+  return modelControls({
+    name: activeModel(status.data)?.name,
+    help: { ready: 'VoiceModelReady', missing: 'VoiceModelMissing' },
+    status,
+    install: useMutation(orpc.voice.install.mutationOptions()),
+    cancel: useMutation(orpc.voice.cancelInstall.mutationOptions()),
+    remove: useMutation(orpc.voice.remove.mutationOptions())
+  });
+}
+
+function useNarratorModel() {
+  const { t } = useI18n();
+
+  return modelControls({
+    name: t('NarratorTitle'),
+    help: { ready: 'NarratorReady', missing: 'NarratorMissing' },
+    status: useQuery(orpc.voice.narratorStatus.queryOptions({ input: {} })),
+    install: useMutation(orpc.voice.installNarrator.mutationOptions()),
+    cancel: useMutation(orpc.voice.cancelNarratorInstall.mutationOptions()),
+    remove: useMutation(orpc.voice.removeNarrator.mutationOptions())
+  });
+}
+
+/** Whether nothing can be read aloud on this device now, once known. */
+export function useNarratorMissing() {
+  const status = useQuery(orpc.voice.narratorStatus.queryOptions({ input: {} }));
+
+  return status.data !== undefined && status.data.state !== 'ready';
+}
 
 const factLabels = {
   ready: 'VoiceInstalled',
@@ -42,46 +85,60 @@ const factLabels = {
   missing: 'VoiceNotInstalled'
 } as const;
 
-/** Model status for settings, or the facts and inline action while recovering a transcript. */
-export function VoiceModelControls({ layout }: { layout: 'settings' | 'recovery' }) {
-  const controls = useModelControls();
-  const { t, number } = useI18n();
-  const model = activeModel(controls.status.data);
-  const size = downloadSize(controls, number);
-  const sizeLabel = size && t('VoiceDownloadSize', { size });
-  const stateLabel = controls.state && t(stateLabels[controls.state]);
-  const feedback = <ModelFeedback controls={controls} />;
-
-  if (layout === 'settings') {
-    return (
-      <>
-        <Settings.Group>
-          <Settings.Row
-            title={model?.name ?? t('VoiceModelTitle')}
-            description={sizeLabel ? [stateLabel, sizeLabel].join(' ') : stateLabel}
-          >
-            <DownloadProgress status={controls.status.data} />
-            <ModelAction controls={controls} />
-          </Settings.Row>
-        </Settings.Group>
-        {feedback}
-      </>
-    );
-  }
+/** The dictation model's facts and inline action, while recovering a transcript. */
+export function VoiceModelControls() {
+  const controls = useDictationModel();
 
   return (
     <>
       <ModelFacts controls={controls} />
-      {feedback}
+      <ModelFeedback controls={controls} />
       <DownloadProgress status={controls.status.data} />
       <ModelActions controls={controls} />
     </>
   );
 }
 
+/** The speech models kept on this device: one to hear dictation, one to read shorts aloud. */
+export function VoiceModelSettings() {
+  const dictation = useDictationModel();
+  const narrator = useNarratorModel();
+
+  return (
+    <>
+      <Settings.Group>
+        <ModelRow controls={dictation} />
+        <ModelRow controls={narrator} />
+      </Settings.Group>
+      <ModelFeedback controls={dictation} />
+      <ModelFeedback controls={narrator} />
+    </>
+  );
+}
+
+function ModelRow({ controls }: { controls: ModelControls }) {
+  const { t, number } = useI18n();
+  const { name, help, state, status } = controls;
+  const size = downloadSize(controls, number);
+  const description = [
+    state && t(state === 'downloading' ? 'VoiceModelDownloading' : help[state]),
+    size && t('VoiceDownloadSize', { size })
+  ];
+
+  return (
+    <Settings.Row
+      title={name ?? t('VoiceModelTitle')}
+      description={description.filter(Boolean).join(' ')}
+    >
+      <DownloadProgress status={status.data} />
+      <ModelAction controls={controls} />
+    </Settings.Row>
+  );
+}
+
 /** Dictation setup: the model's facts, with its download action between closing and starting. */
 export function VoiceModelSetup({ close, start }: { close: ReactNode; start: ReactNode }) {
-  const controls = useModelControls();
+  const controls = useDictationModel();
 
   return (
     <>
@@ -101,8 +158,7 @@ export function VoiceModelSetup({ close, start }: { close: ReactNode; start: Rea
 
 function ModelFacts({ controls }: { controls: ModelControls }) {
   const { t, number } = useI18n();
-  const model = activeModel(controls.status.data);
-  const { state } = controls;
+  const { name, state } = controls;
   const items = [
     {
       label: t('VoiceRunsOn'),
@@ -110,7 +166,7 @@ function ModelFacts({ controls }: { controls: ModelControls }) {
     }
   ];
 
-  if (model) items.push({ label: t('VoiceRecognitionModel'), value: model.name });
+  if (name) items.push({ label: t('VoiceRecognitionModel'), value: name });
 
   if (state) items.push({ label: t('VoiceModelStatus'), value: t(factLabels[state]) });
 
@@ -213,7 +269,7 @@ export function VoiceLanguageRow() {
   );
 }
 
-function DownloadProgress({ status }: { status: VoiceStatus }) {
+function DownloadProgress({ status }: { status: ModelInstallationStatus | undefined }) {
   const { t } = useI18n();
 
   if (status?.state !== 'downloading') return null;

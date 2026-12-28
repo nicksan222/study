@@ -1,3 +1,9 @@
+/* The feed has no context card beside it, so it takes the whole page. */
+.ui-workspace[data-variant='practice']:has(.ui-shorts) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
 .ui-shorts {
   position: relative;
   display: flex;
@@ -68,8 +74,8 @@
   translate: 0 -50%;
 }
 
-/* On a phone the frame fills the width and its details sit in a strip below. */
-@container shorts (inline-size < 45rem) {
+/* Without room beside the frame, its details sit in a strip below it. */
+@container shorts (inline-size < 62rem) {
   .ui-shorts-slide {
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
@@ -89,6 +95,21 @@
     max-inline-size: none;
     min-block-size: 4rem;
     padding: 0 0.25rem;
+  }
+
+  .ui-short-actions {
+    flex: none;
+  }
+}
+
+/* On a phone the button's icon stands alone, leaving the row to the title. */
+@container shorts (inline-size < 30rem) {
+  .ui-short-action-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 
@@ -287,7 +308,7 @@
 
 .ui-short-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 0.25rem;
 }
 

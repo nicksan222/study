@@ -869,6 +869,9 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
       {model.isShorts && model.shorts.unavailable && (
         <Settings.Feedback role="status">{t('ShortsUnavailableBody')}</Settings.Feedback>
       )}
+      {model.isShorts && !model.shorts.unavailable && model.shorts.silent && (
+        <Settings.Feedback role="status">{t('ShortsSilent')}</Settings.Feedback>
+      )}
       {hasGenerationError(model) && (
         <ErrorState
           layout="inline"

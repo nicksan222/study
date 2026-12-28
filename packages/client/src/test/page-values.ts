@@ -31,6 +31,7 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
       state: 'missing',
       downloadedBytes: 0
     },
+    'voice.narratorStatus': { state: 'missing', downloadedBytes: 0, totalBytes: 139_000_000 },
     'settings.voiceSettings': { filterSilence: true },
     'system.health': { protocolVersion: 1, workersRunning: true, testMode: false },
 

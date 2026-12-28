@@ -4,7 +4,7 @@ import { practiceLoaderDeps, loadPracticeSidebar } from '../app/shell/sidebar-lo
 import { Page } from '../pages/shorts/page';
 
 export const Route = createFileRoute('/practice/shorts/')({
-  staticData: { title: 'Shorts', section: 'practice', scope: 'project' },
+  staticData: { header: 'workspace', title: 'Shorts', section: 'practice', scope: 'project' },
   loaderDeps: practiceLoaderDeps,
   loader: loadPracticeSidebar,
   component: Page

@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+
+import { Button } from './button.tsx';
 
 type ShortDetailsProps = Readonly<{
   title: string;
@@ -16,6 +18,19 @@ export function ShortDetails({ title, part, children }: ShortDetailsProps) {
       </div>
       <div className="ui-short-actions">{children}</div>
     </>
+  );
+}
+
+type ShortActionProps = Readonly<{ icon: ReactNode; label: string }> &
+  Omit<ComponentProps<typeof Button>, 'children'>;
+
+/** An action beside a short's title: its icon stands alone where there is little room. */
+export function ShortAction({ icon, label, ...button }: ShortActionProps) {
+  return (
+    <Button variant="outline" {...button}>
+      {icon}
+      <span className="ui-short-action-label">{label}</span>
+    </Button>
   );
 }
 

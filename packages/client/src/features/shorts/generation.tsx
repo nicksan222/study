@@ -2,6 +2,7 @@ import type { ContentInput, ProjectId, SequenceName, ShortStyle } from '@study/s
 import { Input, Label, SelectControl } from '@study/ui';
 import { useState } from 'react';
 
+import { useNarratorMissing } from '#client/features/voice/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { sequenceOptions, styleOptions } from './labels.ts';
@@ -17,6 +18,7 @@ export function useShortsGeneration(accepted: () => void) {
   const [style, setStyle] = useState<ShortStyle>('storybook');
   const [sequence, setSequence] = useState<SequenceName>();
   const availability = useShortsAvailability();
+  const silent = useNarratorMissing();
   const create = useCreateShorts();
 
   return {
@@ -26,6 +28,7 @@ export function useShortsGeneration(accepted: () => void) {
     setStyle,
     sequence,
     setSequence,
+    silent,
     unavailable: availability.data?.available === false,
     ready: availability.data?.available === true && topic.trim() !== '',
     isPending: create.isPending,

@@ -10,7 +10,8 @@ import {
   SettingsIcon,
   SourcesIcon,
   CreateNoteIcon,
-  ImportNoteIcon
+  ImportNoteIcon,
+  VideoSourceIcon
 } from '@study/icons';
 import type { Project, ProjectId } from '@study/server/api';
 import {
@@ -47,7 +48,8 @@ const destinations = [
   ['/practice', 'Practice', QuizIcon],
   ['/assistant', 'Assistant', AssistantIcon],
   ['/flashcards', 'Flashcards', FlashcardsIcon],
-  ['/practice/written-exam', 'WrittenExam', EditIcon]
+  ['/practice/written-exam', 'WrittenExam', EditIcon],
+  ['/practice/shorts', 'Shorts', VideoSourceIcon]
 ] as const;
 
 const globalDestinations = [

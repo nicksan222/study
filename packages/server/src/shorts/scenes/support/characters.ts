@@ -73,11 +73,11 @@ export const characters = {
     fields: { thought: shown(90, 'What they wonder, in their words.') },
     draw(stage, { thought }) {
       const fill = stage.style.sheet;
-      const cloud = { x: 390, y: 310, width: 590, height: 400 };
+      const cloud = { x: 380, y: 285, width: 610, height: 390 };
 
       for (const [index, at] of [
-        { x: 290, y: 600, size: 17 },
-        { x: 250, y: 555, size: 30 }
+        { x: 165, y: 585, size: 17 },
+        { x: 190, y: 525, size: 30 }
       ].entries())
         stage.reveal(index, 6, { ...at, width: 60, height: 60 }, () =>
           stage.shape(oval(at.x, at.y, at.size), { fill, solid: true })
@@ -85,9 +85,9 @@ export const characters = {
 
       stage.shape(oval(cloud.x, cloud.y, cloud.width / 2, cloud.height / 2), { fill, solid: true });
       stage.words(thought, inset(cloud, 90, 70), { size: 60, align: 'center', on: fill });
-      drawPerson(stage, 330, 830, {
+      drawPerson(stage, 400, 870, {
         who: stage.moment.index + 1,
-        scale: 1.25,
+        scale: 1.12,
         mood: 'puzzled',
         right: 'chin',
         look: 0.5

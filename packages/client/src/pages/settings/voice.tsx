@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   BrowserSpeechSettings,
   VoiceLanguageRow,
-  VoiceModelControls
+  VoiceModelSettings
 } from '#client/features/voice/index.ts';
 import { backendSpeech, orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -74,7 +74,7 @@ function ServerVoiceSettings() {
           preferences.refetch();
         }}
       />
-      <VoiceModelControls layout="settings" />
+      <VoiceModelSettings />
     </Settings.Section>
   );
 }
