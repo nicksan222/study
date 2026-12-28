@@ -11,6 +11,7 @@ export const allDependencies = [
   'notes',
   'learning',
   'recordings',
+  'shorts',
   'settings',
   'auth',
   'themes',

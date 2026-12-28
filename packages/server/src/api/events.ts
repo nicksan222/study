@@ -22,6 +22,7 @@ import {
   quizAttemptIdSchema,
   quizQuestionIdSchema,
   recordingIdSchema,
+  shortIdSchema,
   sourceIdSchema,
   versionIdSchema
 } from './ids.ts';
@@ -242,6 +243,19 @@ const integrationImportRequestedSchema = z.object({
   attempt: z.int().gt(0)
 });
 
+const shortsRequestedSchema = z.object({
+  ...envelope,
+  type: z.literal('ShortsRequested'),
+  requestId: requestIdSchema
+});
+
+const shortRenderRequestedSchema = z.object({
+  ...envelope,
+  type: z.literal('ShortRenderRequested'),
+  requestId: requestIdSchema,
+  shortId: shortIdSchema
+});
+
 export const workflowEventSchema = z.discriminatedUnion('type', [
   integrationImportRequestedSchema,
   sourceHistoryPrunedSchema,
@@ -268,7 +282,9 @@ export const workflowEventSchema = z.discriminatedUnion('type', [
   noteQuestionRequestedSchema,
   noteSectionTitleRequestedSchema,
   quizAnswerSubmittedSchema,
-  practiceSlotRequestedSchema
+  practiceSlotRequestedSchema,
+  shortsRequestedSchema,
+  shortRenderRequestedSchema
 ]);
 
 export type SourcePublicationRequested = z.infer<typeof sourcePublicationRequestedSchema>;
