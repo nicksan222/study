@@ -29,13 +29,12 @@ type ShortPlayerProps = Readonly<{
 /** Plays while its slide fills the feed, and goes back to the start when it leaves. */
 export function ShortPlayer(props: ShortPlayerProps) {
   const { src, poster, active, muted, voiced, labels, onMutedChange, onFinished } = props;
-  const video = useRef<HTMLVideoElement>(null);
+  const { video, start, seek } = usePlaybackWhileActive({ src, active, onMutedChange });
   const [playback, setPlayback] = useState<Playback>('paused');
-  usePlaybackWhileActive(video, { src, active, onMutedChange });
 
   const toggle = () => {
     if (playback === 'playing') video.current?.pause();
-    else if (video.current) void play(video.current, onMutedChange);
+    else start();
   };
 
   return (
@@ -66,7 +65,12 @@ export function ShortPlayer(props: ShortPlayerProps) {
           <ToggleMark playback={playback} />
         </span>
       </button>
-      <PositionControl video={video} label={labels.position} disabled={src === undefined} />
+      <PositionControl
+        video={video}
+        label={labels.position}
+        disabled={src === undefined}
+        onSeek={seek}
+      />
       {voiced && (
         <span className="ui-short-sound">
           <IconButton
@@ -85,34 +89,48 @@ export function ShortPlayer(props: ShortPlayerProps) {
 
 function ToggleMark({ playback }: Readonly<{ playback: Playback }>) {
   if (playback === 'playing') return <PauseIcon aria-hidden />;
+
   return playback === 'ended' ? <RetryIcon aria-hidden /> : <StartIcon aria-hidden />;
 }
 
 function toggleLabel(playback: Playback, labels: ShortPlayerProps['labels']) {
   if (playback === 'playing') return labels.pause;
+
   return playback === 'ended' ? labels.replay : labels.play;
 }
 
 function PositionControl({
   video,
   label,
-  disabled
-}: Readonly<{ video: RefObject<HTMLVideoElement | null>; label: string; disabled: boolean }>) {
+  disabled,
+  onSeek
+}: Readonly<{
+  video: RefObject<HTMLVideoElement | null>;
+  label: string;
+  disabled: boolean;
+  onSeek: (seconds: number) => void;
+}>) {
   const [seconds, setSeconds] = useState(0);
   const [length, setLength] = useState(0);
+
   useEffect(() => {
     const element = video.current;
+
     if (element === null) return;
+
     const read = () => {
       setSeconds(element.currentTime);
       setLength(Number.isFinite(element.duration) ? element.duration : 0);
     };
     const changes = ['timeupdate', 'durationchange', 'seeked', 'emptied'] as const;
+
     for (const change of changes) element.addEventListener(change, read);
+
     return () => {
       for (const change of changes) element.removeEventListener(change, read);
     };
   }, [video]);
+
   return (
     <input
       type="range"
@@ -125,33 +143,50 @@ function PositionControl({
       value={seconds}
       disabled={disabled}
       style={{ '--played': length === 0 ? 0 : seconds / length } as CSSProperties}
-      onChange={(event) => {
-        if (video.current) video.current.currentTime = event.currentTarget.valueAsNumber;
-      }}
+      onChange={(event) => onSeek(event.currentTarget.valueAsNumber)}
     />
   );
 }
 
 function clock(seconds: number) {
   const whole = Math.floor(seconds);
+
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-function usePlaybackWhileActive(
-  video: RefObject<HTMLVideoElement | null>,
-  { src, active, onMutedChange }: Pick<ShortPlayerProps, 'src' | 'active' | 'onMutedChange'>
-) {
-  const start = useEffectEvent((element: HTMLVideoElement) => play(element, onMutedChange));
+function usePlaybackWhileActive({
+  src,
+  active,
+  onMutedChange
+}: Pick<ShortPlayerProps, 'src' | 'active' | 'onMutedChange'>) {
+  const video = useRef<HTMLVideoElement>(null);
+
+  const start = () => {
+    if (video.current) void play(video.current, onMutedChange);
+  };
+
+  const seek = (seconds: number) => {
+    if (video.current) video.current.currentTime = seconds;
+  };
+
+  const startWhenShown = useEffectEvent(start);
+
   useEffect(() => {
     const element = video.current;
+
     if (element === null || src === undefined) return;
+
     if (active) {
-      if (!prefersStillness()) void start(element);
+      if (!prefersStillness()) startWhenShown();
+
       return;
     }
+
     element.pause();
     element.currentTime = 0;
-  }, [video, src, active]);
+  }, [src, active]);
+
+  return { video, start, seek };
 }
 
 /** Someone who asked for less motion starts each video themselves. */
@@ -165,6 +200,7 @@ async function play(video: HTMLVideoElement, onMutedChange: (muted: boolean) => 
     await video.play();
   } catch (error) {
     if (!(error instanceof DOMException) || error.name !== 'NotAllowedError' || video.muted) return;
+
     video.muted = true;
     onMutedChange(true);
     await video.play().catch(() => undefined);

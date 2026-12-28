@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import { shortTitleSchema } from '../entities/short.entity.ts';
-import { scenePictures, scenePresets, sceneSchema } from '../scenes/scenes.ts';
-import type { Scene } from '../scenes/scenes.ts';
+import { scenePictures, scenePresets, sceneSchema } from '../scenes/support/scenes.ts';
+import type { Scene } from '../scenes/support/scenes.ts';
 import type { ShortScript } from '../shorts.service.types.ts';
 
 /** Scenes ready to draw, or what is wrong with them in words their writer can act on. */

@@ -17,6 +17,10 @@ export function unavailable() {
   return new StudyError('unsupported', 'This device cannot make videos');
 }
 
+export function cancelled() {
+  return new StudyError('cancelled', 'The work was cancelled');
+}
+
 export function fromFailure(kind: ErrorKind, message: string) {
   return new StudyError(kind, message);
 }

@@ -20,6 +20,7 @@ export function ShortQuestionCard({
 }: ShortQuestionCardProps) {
   const [chosen, setChosen] = useState<number>();
   const answered = chosen !== undefined;
+
   return (
     <div className="ui-short-question">
       <p className="ui-short-question-heading">{heading}</p>
@@ -50,5 +51,6 @@ export function ShortQuestionCard({
 
 function markOf(option: number, chosen: number, answer: number) {
   if (option === answer) return 'right';
+
   return option === chosen ? 'wrong' : undefined;
 }

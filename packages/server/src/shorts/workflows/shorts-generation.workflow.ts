@@ -10,13 +10,12 @@ import type { OutboxEventOf, OutboxInput } from '#core/outbox';
 import { AgentProgressService, exhausted, outcome, parseStored, stringify } from '#core/workflows';
 import type { StepOutcome, StepRun } from '#core/workflows';
 
-import type { ShortTopic } from '../dto/short-writing.dto.ts';
 import type { ShortRequest } from '../entities/short.entity.ts';
 import * as shortErrors from '../errors.ts';
 import { ShortPublicationService } from '../short-publication.service.ts';
-import type { RequestClaim } from '../short-publication.service.ts';
 import { ShortWritingService } from '../short-writing.service.ts';
-import type { ShortPicture, ShortScript } from '../shorts.service.types.ts';
+import type { RequestClaim, ShortPicture, ShortScript } from '../shorts.service.types.ts';
+import type { ShortTopic } from '../support/short-writing.ts';
 
 /** How often a writer may correct a script that cannot be drawn. */
 const SCRIPT_ATTEMPTS = 3;
@@ -134,6 +133,7 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
         .catch(exhausted);
 
       if (!written.ok) return written;
+
       if (written.value.script) return { ok: true, value: written.value.script };
 
       problems = written.value.problems ?? '';

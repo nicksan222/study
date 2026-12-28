@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 
-import { ShortRenderer } from '../rendering/short-renderer.ts';
+import { ShortRenderer } from '../rendering/support/short-renderer.ts';
 import { WebShortRenderer } from './web-short-renderer.service.ts';
 
 /** The browser implementation of the host port `#shorts` declares. */

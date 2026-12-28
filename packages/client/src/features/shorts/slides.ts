@@ -18,13 +18,18 @@ export function feedSlides(
     request
   }));
   let watched: Short[] = [];
+
   for (const short of shorts) {
     slides.push({ kind: 'short', id: `short-${short.id}`, short });
+
     if (short.status === 'ready') watched.push(short);
+
     if (watched.length < SHORTS_BETWEEN_QUESTIONS) continue;
+
     slides.push(...questionAbout(watched));
     watched = [];
   }
+
   return slides;
 }
 
@@ -32,7 +37,9 @@ export function feedSlides(
 function questionAbout(watched: readonly Short[]): ShortsFeedSlide[] {
   for (const short of watched) {
     if (short.question === null) continue;
+
     return [{ kind: 'question', id: `question-${short.id}`, short, question: short.question }];
   }
+
   return [];
 }

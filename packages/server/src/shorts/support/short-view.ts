@@ -5,7 +5,7 @@ import { parseStored } from '#core/workflows';
 
 import { shortRequestSchema, shortSchema } from '../entities/short.entity.ts';
 import type { Short, ShortQuestion, ShortRequest } from '../entities/short.entity.ts';
-import type { Page } from '../scenes/pages.ts';
+import type { Page } from '../scenes/support/pages.ts';
 import type { ShortDetailsRow, ShortRequestRow } from '../shorts.repository.types.ts';
 
 const storedInputsSchema = shortRequestSchema.shape.inputs;

@@ -6,7 +6,7 @@ export type {
   SpokenLine,
   SynthesisFiles,
   SynthesisInput
-} from './speech-synthesis.service.ts';
+} from './speech-synthesis.types.ts';
 export { VoiceModelsService } from './voice-models.service.ts';
 export type { VoiceModels } from './voice-models.service.ts';
 export type { SpeechAsset } from './voice-models.types.ts';

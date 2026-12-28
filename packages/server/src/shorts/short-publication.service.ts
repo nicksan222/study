@@ -10,27 +10,22 @@ import { OutboxService } from '#core/outbox';
 import { stringify, WorkflowRetirementService } from '#core/workflows';
 import type { AgentRunOwner } from '#core/workflows';
 
-import { shortStyleSchema } from './drawing/style.ts';
-import { readingSeconds } from './drawing/timeline.ts';
+import { readingSeconds } from './drawing/support/timeline.ts';
+import { shortStyleSchema } from './entities/short-style.entity.ts';
 import { shortLanguageSchema } from './entities/short.entity.ts';
 import type { ShortRequest } from './entities/short.entity.ts';
-import { pagesOf, splitIntoParts } from './scenes/pages.ts';
-import type { Page } from './scenes/pages.ts';
+import { pagesOf, splitIntoParts } from './scenes/support/pages.ts';
+import type { Page } from './scenes/support/pages.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import type { NewShort, RenderClaim } from './shorts.repository.types.ts';
 import type {
+  RequestClaim,
   ShortDrawing,
   ShortScript,
   ShortScripts,
   ShortVideo
 } from './shorts.service.types.ts';
 import { requestView, storedPages, storedPictures } from './support/short-view.ts';
-
-/** One asking of a request; asking again makes a new one. */
-export interface RequestClaim {
-  readonly id: string;
-  readonly eventId: string;
-}
 
 const changes = ['shorts'] as const;
 
@@ -60,7 +55,9 @@ export class ShortPublicationService {
       const request = await this.shorts.request(tx, scripts.requestId);
 
       if (request?.event_id !== eventId) return;
+
       if (await this.shorts.hasShorts(tx, scripts.requestId)) return;
+
       await this.publishInTransaction(tx, scripts);
     });
   }
@@ -102,6 +99,7 @@ export class ShortPublicationService {
       await this.retirement.assertActive(tx, owner);
 
       if (!(await this.shorts.claimed(tx, claim))) return;
+
       await this.shorts.saveVideo(tx, {
         short_id: claim.id,
         video: video.video,

@@ -1,10 +1,11 @@
 import type { SourceId } from '#api/ids';
+import type { StepRun } from '#core/workflows';
 
-import type { ShortStyle } from './drawing/style.ts';
-import type { ShortLanguage } from './entities/short.entity.ts';
-import type { RenderedShort } from './rendering/short-renderer.ts';
-import type { Page } from './scenes/pages.ts';
-import type { Scene } from './scenes/scenes.ts';
+import type { ShortStyle } from './entities/short-style.entity.ts';
+import type { ShortLanguage, ShortRequest } from './entities/short.entity.ts';
+import type { RenderedShort } from './rendering/support/short-renderer.ts';
+import type { Page } from './scenes/support/pages.ts';
+import type { Scene } from './scenes/support/scenes.ts';
 
 /** A short's script once every scene is known to be drawable. */
 export interface ShortScript {
@@ -38,4 +39,18 @@ export interface ShortDrawing {
 export interface ShortVideo extends RenderedShort {
   readonly seconds: number;
   readonly voiced: boolean;
+}
+
+/** One asking of a request; asking again makes a new one. */
+export interface RequestClaim {
+  readonly id: string;
+  readonly eventId: string;
+}
+
+export interface Writing {
+  readonly request: ShortRequest;
+  readonly pictures: readonly ShortPicture[];
+  readonly run: StepRun;
+  /** Throws once nobody waits for the result any more. */
+  readonly preflight: () => Promise<void>;
 }

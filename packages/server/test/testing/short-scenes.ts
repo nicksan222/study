@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { LONGEST_WORD } from '../../src/shorts/scenes/define-scene.ts';
-import type { ScenePreset } from '../../src/shorts/scenes/define-scene.ts';
-import { scenePresets, sceneSchema } from '../../src/shorts/scenes/scenes.ts';
-import type { Scene, SceneName } from '../../src/shorts/scenes/scenes.ts';
+import type { ScenePreset } from '../../src/shorts/scenes/support/define-scene.ts';
+import { scenePresets, sceneSchema } from '../../src/shorts/scenes/support/scenes.ts';
+import type { Scene, SceneName } from '../../src/shorts/scenes/support/scenes.ts';
+import { LONGEST_WORD } from '../../src/shorts/support/shown-text.shared.ts';
 
 type Examples = { [Name in SceneName]: Omit<Extract<Scene, { scene: Name }>, 'scene'> };
 

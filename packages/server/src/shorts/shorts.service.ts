@@ -20,7 +20,7 @@ import type {
 } from './dto/shorts.dto.ts';
 import type { ShortsAvailability } from './entities/short.entity.ts';
 import * as shortErrors from './errors.ts';
-import { ShortRenderer } from './rendering/short-renderer.ts';
+import { ShortRenderer } from './rendering/support/short-renderer.ts';
 import { ShortPublicationService } from './short-publication.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
@@ -82,6 +82,7 @@ export class ShortsService {
 
     if (checked.problems !== undefined)
       throw shortErrors.invalidInput(`Some scenes need changes:\n${checked.problems}`);
+
     await this.requirePictures(pictures);
 
     const requestId = crypto.randomUUID();
@@ -157,6 +158,7 @@ export class ShortsService {
       const request = await this.shorts.request(tx, requestId);
 
       if (!request) throw shortErrors.notFound();
+
       if (!request.error_kind) return;
 
       const eventId = crypto.randomUUID();
@@ -178,6 +180,7 @@ export class ShortsService {
       const details = await this.shorts.find(tx, id);
 
       if (!details) return false;
+
       await this.shorts.deleteShort(tx, id);
 
       if (!(await this.shorts.hasShorts(tx, details.request.id)))

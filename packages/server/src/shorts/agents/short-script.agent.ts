@@ -3,11 +3,11 @@ import { Language } from '@study/server/api';
 
 import { Agent, CapturedSourcesTool } from '#core/ai';
 
-import { writtenScriptSchema } from '../dto/short-writing.dto.ts';
-import type { WrittenScript } from '../dto/short-writing.dto.ts';
-import { shortsSkills } from '../skills/index.ts';
-import { picturedParts, picturedPromptSchema } from './pictured-prompt.ts';
-import type { PicturedPrompt } from './pictured-prompt.ts';
+import { shortsSkills } from '../skills/support/shorts-skills.ts';
+import { picturedParts, picturedPromptSchema } from '../support/pictured-prompt.ts';
+import type { PicturedPrompt } from '../support/pictured-prompt.ts';
+import { writtenScriptSchema } from '../support/short-writing.ts';
+import type { WrittenScript } from '../support/short-writing.ts';
 
 /** Writes one short as scenes: what each shows, and the line spoken over it. */
 @Injectable()

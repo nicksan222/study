@@ -1,15 +1,13 @@
-import type { InferSelectModel } from 'drizzle-orm';
-
 import type { ShortId } from '#api/ids';
-import type { short_requests, short_videos, shorts } from '#schema';
+import type * as s from '#schema';
 
-import type { Page } from './scenes/pages.ts';
+import type { Page } from './scenes/support/pages.ts';
 
-export type ShortRequestRow = InferSelectModel<typeof short_requests>;
+export type ShortRequestRow = typeof s.short_requests.$inferSelect;
 
-export type ShortRow = InferSelectModel<typeof shorts>;
+export type ShortRow = typeof s.shorts.$inferSelect;
 
-export type ShortVideoRow = InferSelectModel<typeof short_videos>;
+export type ShortVideoRow = typeof s.short_videos.$inferSelect;
 
 /** A short joined with its request and what is known about its video. */
 export interface ShortDetailsRow {

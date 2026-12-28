@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { SpeechAsset, SynthesisFiles } from '#core/speech';
 
-import { huggingFaceAsset } from './hugging-face-asset.ts';
+import { huggingFaceAsset } from '../support/hugging-face-asset.ts';
 
 const file = (filename: string, size: number, sha256: string): SpeechAsset =>
   huggingFaceAsset(

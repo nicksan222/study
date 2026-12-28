@@ -1,6 +1,6 @@
 import { MoveDownIcon, MoveUpIcon } from '@study/icons';
 import { useEffect, useEffectEvent, useRef } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 
 import { IconButton } from './icon-button.tsx';
 
@@ -25,6 +25,7 @@ type ShortsFeedProps = Readonly<{
 /** One slide fills the feed at a time, and scrolling settles on the nearest. */
 export function ShortsFeed({ label, slides, active, onActiveChange, labels }: ShortsFeedProps) {
   const feed = useRef<HTMLDivElement>(null);
+
   useSlideInView(feed, slides, onActiveChange);
   const position = slides.findIndex((slide) => slide.id === active);
   const show = (index: number) =>
@@ -33,24 +34,18 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
   const handleKey = (event: KeyboardEvent<HTMLDivElement>) => {
     // A control inside a slide keeps its own keys.
     if (event.target !== event.currentTarget) return;
+
     if (event.key === 'ArrowDown') show(Math.min(position + 1, slides.length - 1));
     else if (event.key === 'ArrowUp') show(Math.max(position - 1, 0));
     else if (event.key === ' ') togglePlayback(feed.current?.children.item(position));
     else return;
+
     event.preventDefault();
   };
 
   return (
     <div className="ui-shorts">
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must take the keyboard */}
-      <div
-        ref={feed}
-        className="ui-shorts-feed"
-        role="feed"
-        aria-label={label}
-        tabIndex={0}
-        onKeyDown={handleKey}
-      >
+      <FeedRegion ref={feed} aria-label={label} onKeyDown={handleKey}>
         {slides.map((slide, index) => (
           <article
             key={slide.id}
@@ -64,7 +59,7 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
             <div className="ui-shorts-details">{slide.details}</div>
           </article>
         ))}
-      </div>
+      </FeedRegion>
       <div className="ui-shorts-steps">
         <IconButton
           label={labels.previous}
@@ -89,6 +84,11 @@ export function ShortsFeed({ label, slides, active, onActiveChange, labels }: Sh
   );
 }
 
+function FeedRegion(props: ComponentProps<'div'>) {
+  // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The feed must scroll by keyboard.
+  return <div {...props} role="feed" tabIndex={0} className="ui-shorts-feed" />;
+}
+
 function togglePlayback(slide: Element | null | undefined) {
   slide?.querySelector<HTMLButtonElement>('.ui-short-toggle')?.click();
 }
@@ -100,18 +100,23 @@ function useSlideInView(
 ) {
   const settle = useEffectEvent((entries: readonly IntersectionObserverEntry[]) => {
     const shown = entries.find((entry) => entry.isIntersecting)?.target;
+
     if (shown instanceof HTMLElement && shown.dataset['slide']) {
       onActiveChange(shown.dataset['slide']);
     }
   });
   const order = slides.map((slide) => slide.id).join(' ');
+
   useEffect(() => {
     if (feed.current === null) return;
+
     const observer = new IntersectionObserver((entries) => settle(entries), {
       root: feed.current,
       threshold: 0.6
     });
+
     for (const slide of feed.current.children) observer.observe(slide);
+
     return () => observer.disconnect();
   }, [feed, order]);
 }

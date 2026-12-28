@@ -3,6 +3,7 @@ import { expect, it } from 'vite-plus/test';
 import { runIsolated } from './isolated-process.ts';
 
 const worker = new URL('./isolated-process.fixture.ts', import.meta.url);
+
 const running = () => new AbortController().signal;
 
 it('sends typed arrays there and back unchanged', async () => {

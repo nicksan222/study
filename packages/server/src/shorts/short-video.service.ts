@@ -4,9 +4,9 @@ import type { SourceId } from '#api/ids';
 import { SourcesService } from '#sources';
 import { NarrationService } from '#voice';
 
-import { createTimeline } from './drawing/timeline.ts';
-import { ShortRenderer } from './rendering/short-renderer.ts';
-import { spokenSeconds, voiceTrack } from './rendering/voice-track.ts';
+import { createTimeline } from './drawing/support/timeline.ts';
+import { ShortRenderer } from './rendering/support/short-renderer.ts';
+import { spokenSeconds, voiceTrack } from './rendering/support/voice-track.ts';
 import type { ShortDrawing, ShortVideo } from './shorts.service.types.ts';
 
 const narratorLanguages = { english: 'en', italian: 'it' } as const;

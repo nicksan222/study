@@ -4,9 +4,9 @@ import { errorKindSchema } from '#api/errors';
 import { projectIdSchema, shortIdSchema } from '#api/ids';
 import { contentInputSchema } from '#api/inputs';
 
-import { shortStyleSchema } from '../drawing/style.ts';
-import { shown } from '../scenes/define-scene.ts';
-import { sequenceSchema } from '../scenes/sequences.ts';
+import { shown } from '../support/shown-text.shared.ts';
+import { sequenceSchema } from './short-sequence.entity.ts';
+import { shortStyleSchema } from './short-style.entity.ts';
 
 /** Fits the opening card of a later part, where a series shows its title. */
 export const shortTitleSchema = shown(80, 'The title of the short.');

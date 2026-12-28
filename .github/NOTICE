@@ -11,8 +11,8 @@ Bundled with the app
   Petch, Excalifont, Inter, JetBrains Mono, Patrick Hand and Young Serif, used in study
   shorts, SIL Open Font License 1.1 (each font's license is beside it).
 
-- packages/server/src/shorts/drawing/symbols.json: symbols from Phosphor Icons, MIT license
-  (packages/server/src/shorts/drawing/symbols-LICENSE).
+- packages/server/src/shorts/drawing/support/symbols.json: symbols from Phosphor Icons, MIT license
+  (packages/server/src/shorts/drawing/support/symbols-LICENSE).
 
 - Rough.js: MIT license (https://github.com/rough-stuff/rough).
 

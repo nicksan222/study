@@ -127,7 +127,7 @@ async function drain(
 const nativeWorkers = [
   ['speech', 'core/speech/bun/speech-worker.ts'],
   ['voice', 'core/speech/bun/synthesis-worker.ts'],
-  ['video', 'shorts/bun/render-worker.ts']
+  ['video', 'shorts/rendering/support/bun/render-worker.ts']
 ] as const;
 
 async function probeWorkers(

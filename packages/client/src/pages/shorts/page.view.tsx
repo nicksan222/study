@@ -1,27 +1,39 @@
 import { VideoSourceIcon } from '@study/icons';
 import type { ProjectId } from '@study/server/api';
 
+import {
+  EvidenceList,
+  PracticeSurface,
+  ShortsGenerationAction
+} from '#client/features/practice/index.ts';
+import { fileSize, ShortsScreen } from '#client/features/shorts/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { EvidenceList, PracticeSurface, ShortsGenerationAction } from '../../features/practice';
-import { fileSize, ShortsScreen, useShortsStorage } from '../../features/shorts';
+type PageViewProps = Readonly<{
+  project: ProjectId | undefined;
+  /** What every short takes up, once known. */
+  stored: Readonly<{ count: number; bytes: number }> | undefined;
+  /** Whether this browser or app can make videos. */
+  canMake: boolean;
+}>;
 
 /** Short study videos, one filling the page at a time. */
-export function PageView({ project }: { project: ProjectId | undefined }) {
+export function PageView({ project, stored, canMake }: PageViewProps) {
   const { t, count, number } = useI18n();
-  const storage = useShortsStorage();
-  const { count: shorts = 0, bytes = 0 } = storage.data ?? {};
 
   return (
     <PracticeSurface
       icon={<VideoSourceIcon aria-hidden="true" />}
       title={t('Shorts')}
       kind={
-        shorts > 0
-          ? t('ShortsSpaceUsed', { shorts: count('short', shorts), size: fileSize(bytes, number) })
+        stored && stored.count > 0
+          ? t('ShortsSpaceUsed', {
+              shorts: count('short', stored.count),
+              size: fileSize(stored.bytes, number)
+            })
           : t('Practice')
       }
-      actions={<ShortsGenerationAction projectId={project} launcher="shorts" />}
+      actions={canMake && <ShortsGenerationAction projectId={project} launcher="shorts" />}
     >
       <ShortsScreen
         key={String(project)}

@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import { shortStyles } from '../drawing/style.ts';
+import { shortStyles } from '../entities/short-style.entity.ts';
 import type { ShortsGuide } from '../entities/shorts-guide.entity.ts';
-import { scenePresets } from '../scenes/scenes.ts';
-import { sequences } from '../scenes/sequences.ts';
-import { shortsSkills } from '../skills/index.ts';
+import { scenePresets } from '../scenes/support/scenes.ts';
+import { sequences } from '../scenes/support/sequences.ts';
+import { shortsSkills } from '../skills/support/shorts-skills.ts';
 
 /** Read from the presets themselves, so a new scene is in the guide as soon as it exists. */
 export function shortsGuide(): ShortsGuide {

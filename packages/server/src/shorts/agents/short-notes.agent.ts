@@ -4,8 +4,8 @@ import { promptInputSchema } from '#api/ai/shared';
 import { Agent } from '#core/ai';
 import type { ContextPreparation } from '#core/ai';
 
-import { shortNotesSchema } from '../dto/short-writing.dto.ts';
-import type { ShortNotes } from '../dto/short-writing.dto.ts';
+import { shortNotesSchema } from '../support/short-writing.ts';
+import type { ShortNotes } from '../support/short-writing.ts';
 
 /** Condenses material that is too long for one prompt into the notes its shorts are written from. */
 @Injectable()

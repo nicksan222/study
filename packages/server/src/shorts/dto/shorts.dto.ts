@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { projectIdSchema, shortIdSchema, sourceIdSchema } from '#api/ids';
 
-import { shortStyleSchema } from '../drawing/style.ts';
+import { shortStyleSchema } from '../entities/short-style.entity.ts';
 import {
   shortRequestIdSchema,
   shortRequestShape,

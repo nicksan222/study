@@ -11,8 +11,8 @@ import { PagesService } from '#pages';
 import { ProjectsService } from '#projects';
 import { settleShortVideos, settleShortWriting } from '#test/shorts';
 
-import type { ShortTopic, WrittenScript } from '../dto/short-writing.dto.ts';
-import { writtenSceneSchema } from '../scenes/written-scene.ts';
+import { writtenSceneSchema } from '../scenes/support/written-scene.ts';
+import type { ShortTopic, WrittenScript } from '../support/short-writing.ts';
 
 const evidence = 'Venus turns backwards, so the Sun rises in the west.';
 
@@ -210,6 +210,7 @@ test('shorts deleted while they are written are not published', async () => {
   let remove: () => Promise<unknown> = async () => undefined;
   const { app } = await open((prompt) => {
     if (planning(prompt)) return { topics: [topic('Backwards')] };
+
     void remove();
 
     return script('Backwards');

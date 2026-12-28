@@ -13,14 +13,14 @@ import { SettingsService } from '#settings';
 import { Language } from '#settings/api';
 import { SourcesService } from '#sources';
 
-import type { PicturedPrompt } from './agents/pictured-prompt.ts';
 import { shortsStudyContext } from './agents/short-notes.agent.ts';
 import { ShortScriptAgent } from './agents/short-script.agent.ts';
 import { ShortsPlanAgent } from './agents/shorts-plan.agent.ts';
-import type { ShortTopic } from './dto/short-writing.dto.ts';
-import type { ShortLanguage, ShortRequest } from './entities/short.entity.ts';
-import type { ShortPicture, ShortScript } from './shorts.service.types.ts';
+import type { ShortLanguage } from './entities/short.entity.ts';
+import type { ShortPicture, ShortScript, Writing } from './shorts.service.types.ts';
+import type { PicturedPrompt } from './support/pictured-prompt.ts';
 import { ScriptCheck } from './support/script-check.ts';
+import type { ShortTopic } from './support/short-writing.ts';
 import { planTask, scriptTask } from './support/writing-tasks.ts';
 
 /** A feed of shorts reads pictures again for each video, so a request keeps to this many. */
@@ -30,14 +30,6 @@ const MOST_PICTURES = 48;
 const MOST_SHOWN = 12;
 
 const inputKeySchema = z.string().min(1);
-
-export interface Writing {
-  readonly request: ShortRequest;
-  readonly pictures: readonly ShortPicture[];
-  readonly run: StepRun;
-  /** Throws once nobody waits for the result any more. */
-  readonly preflight: () => Promise<void>;
-}
 
 /** Has Study's writers plan shorts and write their scripts from the chosen material. */
 @Injectable()

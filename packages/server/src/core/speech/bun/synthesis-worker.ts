@@ -2,7 +2,7 @@ import sherpa from 'sherpa-onnx-node';
 
 import { serveIsolated } from '#core/isolation/bun';
 
-import type { SpokenLine, SynthesisInput } from '../speech-synthesis.service.ts';
+import type { SpokenLine, SynthesisInput } from '../speech-synthesis.types.ts';
 
 /** The voice that reads both languages most naturally at a pace that can be followed. */
 const voice = { sid: 6, numSteps: 8, speed: 1.05 };

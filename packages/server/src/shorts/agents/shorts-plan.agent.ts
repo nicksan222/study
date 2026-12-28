@@ -3,11 +3,11 @@ import { Language } from '@study/server/api';
 
 import { Agent, CapturedSourcesTool } from '#core/ai';
 
-import { shortsPlanSchema } from '../dto/short-writing.dto.ts';
-import type { ShortsPlan } from '../dto/short-writing.dto.ts';
-import { shortsSkills } from '../skills/index.ts';
-import { picturedParts, picturedPromptSchema } from './pictured-prompt.ts';
-import type { PicturedPrompt } from './pictured-prompt.ts';
+import { shortsSkills } from '../skills/support/shorts-skills.ts';
+import { picturedParts, picturedPromptSchema } from '../support/pictured-prompt.ts';
+import type { PicturedPrompt } from '../support/pictured-prompt.ts';
+import { shortsPlanSchema } from '../support/short-writing.ts';
+import type { ShortsPlan } from '../support/short-writing.ts';
 
 /** Decides which shorts a request is worth, and which sequence tells each of them best. */
 @Injectable()

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { runIsolated } from '#core/isolation/bun';
 
 import { SpeechSynthesisService } from '../speech-synthesis.service.ts';
-import type { SpokenLine, SynthesisInput } from '../speech-synthesis.service.ts';
+import type { SpokenLine, SynthesisInput } from '../speech-synthesis.types.ts';
 
 const worker = new URL('./synthesis-worker.ts', import.meta.url);
 

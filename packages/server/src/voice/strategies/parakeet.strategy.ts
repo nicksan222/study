@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { VoiceModel } from '../entities/voice-status.entity.ts';
-import { huggingFaceAsset } from './hugging-face-asset.ts';
+import { huggingFaceAsset } from '../support/hugging-face-asset.ts';
 import type { Dictation, SpeechRecognitionStrategy } from './speech-recognition.strategy.ts';
 
 /** Parakeet TDT v3 with a Silero silence detector; it detects Italian and English itself. */

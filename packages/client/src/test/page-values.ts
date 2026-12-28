@@ -65,6 +65,10 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
     'sources.list': { items: [], next: null },
     'materials.activeMaterialGenerations': [],
     'materials.list': { items: [], nextCursor: null },
+    'shorts.list': { items: [], next: null },
+    'shorts.requests': [],
+    'shorts.storage': { count: 0, bytes: 0 },
+    'shorts.availability': { available: true },
     'themes.list': { items: [], next: null },
 
     'themes.selectedTheme': null,

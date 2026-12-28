@@ -1,9 +1,9 @@
 import { stringify } from '#core/workflows';
 
-import type { ShortTopic } from '../dto/short-writing.dto.ts';
 import type { ShortRequest } from '../entities/short.entity.ts';
-import { sequences } from '../scenes/sequences.ts';
+import { sequences } from '../scenes/support/sequences.ts';
 import type { ShortPicture } from '../shorts.service.types.ts';
+import type { ShortTopic } from './short-writing.ts';
 
 function described(pictures: readonly ShortPicture[], numbers?: readonly number[]) {
   return pictures

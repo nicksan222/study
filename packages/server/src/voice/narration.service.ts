@@ -9,8 +9,8 @@ import type {
   ModelInstallationStatus,
   VoiceInstallationId
 } from './entities/voice-status.entity.ts';
-import { ModelInstallation } from './model-installation.ts';
 import { SupertonicStrategy } from './strategies/supertonic.strategy.ts';
+import { ModelInstallation } from './support/model-installation.ts';
 
 /** The installation of the narrator's voice, and reading text aloud with it. */
 @Injectable()

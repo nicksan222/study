@@ -8,14 +8,13 @@ import {
   Quality
 } from 'mediabunny';
 
-import { StudyError } from '#api/errors';
-
-import { FRAME } from '../drawing/canvas.ts';
-import type { Picture } from '../drawing/canvas.ts';
-import type { FontFamily } from '../drawing/style.ts';
-import { drawFrame, FRAMES_PER_SECOND } from '../drawing/timeline.ts';
-import { frameTimes, posterTime, ShortRenderer } from '../rendering/short-renderer.ts';
-import type { RenderedShort, ShortRecipe } from '../rendering/short-renderer.ts';
+import { FRAME } from '../drawing/support/canvas.ts';
+import type { Picture } from '../drawing/support/canvas.ts';
+import type { FontFamily } from '../drawing/support/style.ts';
+import { drawFrame, FRAMES_PER_SECOND } from '../drawing/support/timeline.ts';
+import { cancelled, unavailable } from '../errors.ts';
+import { frameTimes, posterTime, ShortRenderer } from '../rendering/support/short-renderer.ts';
+import type { RenderedShort, ShortRecipe } from '../rendering/support/short-renderer.ts';
 
 /** The fonts of a worker, which the DOM library declares only for pages. */
 declare const self: { readonly fonts: FontFaceSet };
@@ -36,7 +35,7 @@ export class WebShortRenderer extends ShortRenderer {
   async render(recipe: ShortRecipe, cancellation: AbortSignal): Promise<RenderedShort> {
     const codec = await encodableCodec();
 
-    if (!codec) throw new StudyError('unsupported', 'This browser cannot make videos');
+    if (!codec) throw unavailable();
 
     await (this.fonts ??= loadFonts());
 
@@ -68,7 +67,7 @@ export class WebShortRenderer extends ShortRenderer {
     } catch (cause) {
       await output.cancel();
 
-      throw cancellation.aborted ? new StudyError('cancelled', 'The work was cancelled') : cause;
+      throw cancellation.aborted ? cancelled() : cause;
     }
 
     return {

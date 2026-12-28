@@ -8,6 +8,7 @@ import { sequenceOptions, styleOptions } from './labels.ts';
 import { useCreateShorts, useShortsAvailability } from './shorts.queries.ts';
 
 const TOPIC_LIMIT = 4000;
+
 const ANY_SEQUENCE = 'any';
 
 /** The draft behind the shorts choice of the practice dialog. */

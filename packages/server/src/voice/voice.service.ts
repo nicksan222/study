@@ -8,12 +8,12 @@ import type { DictationInput } from './dto/transcribe.dto.ts';
 import type { Transcription } from './entities/transcription.entity.ts';
 import type { VoiceInstallationId, VoiceStatus } from './entities/voice-status.entity.ts';
 import * as featureErrors from './errors.ts';
-import { ModelInstallation } from './model-installation.ts';
 import {
   SpeechRecognitionStrategy,
   speechModelDirectory,
   speechRecognitionStrategies
 } from './strategies/speech-recognition.strategy.ts';
+import { ModelInstallation } from './support/model-installation.ts';
 
 /** Recognition that has not finished in this time is stopped. */
 const recognitionTimeoutMs = 120_000;

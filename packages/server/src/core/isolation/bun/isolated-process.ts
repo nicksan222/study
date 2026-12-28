@@ -37,7 +37,9 @@ export async function runIsolated<Output>(
     const reply = await answer.promise;
 
     if (cancellation.aborted) throw cancelled();
+
     if (!reply) throw new StudyError('internal', 'An isolated process stopped without an answer');
+
     if ('kind' in reply) throw new StudyError(reply.kind, reply.message);
 
     return reply.output as Output;
