@@ -182,6 +182,7 @@ export {
   Film as VideoSourceIcon,
   Globe2 as WebSourceIcon,
   Activity as WorkActivityIcon,
+  WrapText as WrapLinesIcon,
   PenLine as WritingIcon,
   ZoomIn as ZoomInIcon,
   ZoomOut as ZoomOutIcon

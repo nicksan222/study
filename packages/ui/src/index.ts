@@ -16,7 +16,15 @@ export {
   ChatQuestionAnswer
 } from './components/chat.tsx';
 export { CitationSources, EvidenceReference } from './components/citation.tsx';
-export { CodeBlock, CodeBlockCopyButton } from './components/code-block.tsx';
+export {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle
+} from './components/code-block.tsx';
+export { codeLanguage, codeLines } from './components/code-language.ts';
 export { CollectionPanel } from './components/collection-panel.tsx';
 export { ComposerSurface } from './components/composer.tsx';
 export type { ItemDeletionActions } from './components/context-menu.tsx';

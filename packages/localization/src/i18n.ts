@@ -30,6 +30,10 @@ const plurals = {
     english: { one: '{count} file', other: '{count} files' },
     italian: { one: '{count} file', other: '{count} file' }
   },
+  line: {
+    english: { one: '{count} line', other: '{count} lines' },
+    italian: { one: '{count} riga', other: '{count} righe' }
+  },
   card: {
     english: { one: '{count} card', other: '{count} cards' },
     italian: { one: '{count} flashcard', other: '{count} flashcard' }

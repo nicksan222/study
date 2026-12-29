@@ -1,51 +1,47 @@
 import { useMemo } from 'react';
 import { createHighlighterCoreSync } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import javascript from 'shiki/langs/javascript.mjs';
-import json from 'shiki/langs/json.mjs';
 import dark from 'shiki/themes/github-dark-default.mjs';
 import light from 'shiki/themes/github-light-default.mjs';
 
+import type { CodeLanguage, Grammar } from './code-language';
+
 const highlighter = createHighlighterCoreSync({
-  langs: [javascript, json],
+  langs: [],
   themes: [light, dark],
-  engine: createJavaScriptRegexEngine()
+  engine: createJavaScriptRegexEngine({ forgiving: true })
 });
 
-export type CodeLanguage = 'javascript' | 'json';
+/** A line longer than this is minified or data; colouring it would stall the page. */
+const maximumColouredLine = 5000;
 
-/** Colours code as GitHub does, in its light and dark palettes. Loaded on demand by `CodeBlock`. */
-export default function HighlightedCode({
-  value,
-  language
-}: {
-  value: string;
-  language: CodeLanguage;
-}) {
-  const lines = useMemo(() => highlight(value, language), [value, language]);
+/** Colours code as GitHub does, in its light and dark palettes. Loaded on demand by `Code`. */
+export function highlightedCode(language: CodeLanguage, grammar: Grammar) {
+  highlighter.loadLanguageSync(grammar);
 
-  return (
-    <code className="study-code-lines">
-      {lines.map(({ number, tokens }) => (
-        <span key={number} className="study-code-line" data-line={number}>
-          {tokens.map(({ offset, content, htmlStyle }) => (
-            <span key={offset} style={htmlStyle}>
-              {content}
-            </span>
-          ))}
-          {'\n'}
-        </span>
-      ))}
-    </code>
-  );
+  return function HighlightedCode({ lines }: { lines: string[] }) {
+    const coloured = useMemo(() => highlight(lines, language), [lines]);
+
+    return coloured.map(({ number, tokens }) => (
+      <span key={number} className="study-code-line" data-line={number}>
+        {tokens.map(({ offset, content, htmlStyle }) => (
+          <span key={offset} style={htmlStyle}>
+            {content}
+          </span>
+        ))}
+        {'\n'}
+      </span>
+    ));
+  };
 }
 
 /** Each token carries both palettes as CSS variables; the stylesheet picks one. */
-function highlight(value: string, language: CodeLanguage) {
-  const { tokens } = highlighter.codeToTokens(value, {
+function highlight(lines: string[], language: CodeLanguage) {
+  const { tokens } = highlighter.codeToTokens(lines.join('\n'), {
     lang: language,
     themes: { light: light.name!, dark: dark.name! },
-    defaultColor: false
+    defaultColor: false,
+    tokenizeMaxLineLength: maximumColouredLine
   });
 
   return tokens.map((line, index) => ({ number: index + 1, tokens: line }));

@@ -1746,6 +1746,7 @@ export const italian = Object.freeze({
   LoadingStudy: 'Caricamento del materiale di studio…',
   StudyLoadError: 'Impossibile caricare il materiale di studio. Riprova.',
   MaterialCopied: 'Copiato',
+  MaterialWrapLines: 'Manda a capo le righe',
   ShowAnswer: 'Mostra risposta',
   RateAgain: 'Di nuovo',
   RateHard: 'Difficile',
