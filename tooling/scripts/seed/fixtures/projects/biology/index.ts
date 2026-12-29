@@ -10,7 +10,10 @@ import { createBiologyPages } from './pages.ts';
 export function createBiology(seed: SeedHarness) {
   const project = createProject(seed, { name: 'Cell Biology', color: 'green', examInDays: 14 });
   const sources = {
-    cell: createSource(project, textFile(new URL('../../files/cell-biology.txt', import.meta.url))),
+    cell: createSource(
+      project,
+      textFile(new URL('../../files/organelles-and-protein-trafficking.txt', import.meta.url))
+    ),
     transport: createSource(
       project,
       textFile(new URL('../../files/membrane-transport.txt', import.meta.url))
