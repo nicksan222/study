@@ -1,11 +1,15 @@
 import { eq, sql } from 'drizzle-orm';
 import { expect, test } from 'vite-plus/test';
 
+import { BrowserStorage, BrowserWasmSqlite } from '#test/browser-storage';
+import { removeDatabase, temporaryDatabase } from '#test/database-files';
+
+import { SqliteStrategy } from '../bun/sqlite.strategy.ts';
 import { projects } from '../schema.ts';
 import { WasmSqliteStrategy } from './wasm-sqlite.strategy.ts';
 import { WasmSqlite } from './wasm-sqlite.ts';
 
-const strategy = new WasmSqliteStrategy(new WasmSqlite());
+const strategy = new WasmSqliteStrategy(new WasmSqlite(), {});
 
 test('the WASM strategy migrates a library and keeps integers, booleans and blobs exact', async () => {
   const library = await strategy.open(':memory:');
@@ -59,5 +63,43 @@ test('a library past the size bound is not copied', async () => {
     await expect(library.copy('/copy.sqlite', 1)).rejects.toThrow(RangeError);
   } finally {
     await library.close();
+  }
+});
+
+test('only a new library starts from the initial file, which Bun wrote', async () => {
+  const file = temporaryDatabase();
+  const source = await new SqliteStrategy().open(file);
+  const project = (name: string) => ({ name, created_at: 1n, updated_at: 1n });
+
+  await source.orm.insert(projects).values(project('Sample')).run();
+  await source.close();
+
+  const unmount = new BrowserStorage().mount();
+  let loads = 0;
+
+  try {
+    const browser = new WasmSqliteStrategy(new BrowserWasmSqlite(), {
+      initialLibrary: () => {
+        loads++;
+
+        return Bun.file(file).bytes();
+      }
+    });
+    const first = await browser.open('/library.db');
+
+    await first.orm.insert(projects).values(project('Mine')).run();
+    await first.close();
+
+    const reopened = await browser.open('/library.db');
+
+    expect(await reopened.orm.select({ name: projects.name }).from(projects).all()).toEqual([
+      { name: 'Sample' },
+      { name: 'Mine' }
+    ]);
+    expect(loads).toBe(1);
+    await reopened.close();
+  } finally {
+    unmount();
+    await removeDatabase(file);
   }
 });

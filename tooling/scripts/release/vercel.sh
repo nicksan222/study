@@ -37,8 +37,15 @@ case "${1:-}" in
     bun run --cwd apps/docs build
     cp -R apps/docs/out/docs apps/docs/out/_next apps/landing/dist/
     cp -R apps/docs/out/it/docs apps/landing/dist/it/
+    # Previews open with the coursework of `bun run seed`: the web app starts a new library from it.
+    if [[ ${VERCEL_ENV:-} == preview ]]; then
+      export VITE_SAMPLE_LIBRARY=sample-library.sqlite
+    fi
     bun run --cwd apps/web build
     cp -R apps/web/dist apps/landing/dist/app
+    if [[ -n ${VITE_SAMPLE_LIBRARY:-} ]]; then
+      STUDY_DATABASE="$root/apps/landing/dist/app/$VITE_SAMPLE_LIBRARY" bun run seed
+    fi
     ;;
   *)
     echo "usage: $0 install|build" >&2
