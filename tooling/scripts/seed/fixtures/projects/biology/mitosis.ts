@@ -4,12 +4,13 @@ import {
   assetFile,
   document,
   heading,
+  noteBodies,
   paragraph,
   table,
   textFile
 } from '#tooling/seed/builders/content';
 import { createNote, createPage, createSource } from '#tooling/seed/harnesses/index';
-import type { ProjectHarness } from '#tooling/seed/harnesses/scope';
+import type { ProjectHarness } from '#tooling/seed/harnesses/index';
 
 const phases = [
   heading('Dalla metafase all’anafase'),
@@ -31,16 +32,21 @@ const counts = table([
 export function createMitosisMaterials(project: ProjectHarness) {
   const fieldNotes = createSource(
     project,
-    textFile(new URL('../files/mitosis/field-notes.txt', import.meta.url))
+    textFile(new URL('../../files/mitosis/field-notes.txt', import.meta.url))
   );
 
   createNote(project, {
     title: 'Mitosi · osservazioni al microscopio',
     daysAgo: 2,
-    exchanges: [
+    body: noteBodies(new URL('../../files/notes/biology/', import.meta.url))('mitosi-osservazioni'),
+    chat: [
       [
-        'Sul vetrino B ho contato 14 cellule in metafase e 5 in anafase.',
-        'In metafase cerca una fila centrale di cromosomi. In anafase cerca due gruppi separati.'
+        'Sul vetrino B ho contato 14 cellule in metafase e 5 in anafase. È normale che siano così diverse?',
+        'Sì. In una popolazione di cellule non sincronizzate, una fase più lunga si osserva più spesso. La metafase dura finché tutti i cinetocori sono agganciati al fuso; l’anafase, una volta iniziata, è rapida.\n\nPer riconoscerle:\n\n- in **metafase** cerca una fila centrale di cromosomi;\n- in **anafase** cerca due gruppi separati.\n\nCon 5 anafasi il numero è piccolo, quindi non dare troppo peso alle differenze tra un vetrino e l’altro.'
+      ],
+      [
+        'E l’indice mitotico del 50% è credibile?',
+        'È molto alto per un apice radicale: di solito ci si aspetta un valore ben più basso. I tuoi totali sono corretti, quindi il sospetto cade sulla **scelta dei campi**. Se avete guardato le zone con più divisioni, il campione non rappresenta tutto il meristema.\n\nNella relazione puoi scrivere il valore, spiegare come avete scelto i campi e proporre di ripetere il conteggio su una griglia fissa.'
       ]
     ],
     sources: [fieldNotes]
@@ -134,7 +140,7 @@ export function createMitosisMaterials(project: ProjectHarness) {
   ] as const) {
     createSource(
       project,
-      assetFile(new URL(`../files/mitosis/${name}`, import.meta.url), blocks && document(blocks))
+      assetFile(new URL(`../../files/mitosis/${name}`, import.meta.url), blocks && document(blocks))
     );
   }
 }

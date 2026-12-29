@@ -17,8 +17,9 @@ import {
   material_quiz_open_answers
 } from '@study/server/testing/seed';
 
-import type { MaterialFixture } from '../types.ts';
+import type { MaterialFixture, QuizAttempt, ReviewSession } from '../types.ts';
 import type { ProjectHarness } from './scope.ts';
+import { createAttempt, createReviews } from './study-history.ts';
 
 type Content = MaterialContentInput;
 
@@ -161,24 +162,37 @@ function createMaterial(scope: ProjectHarness, fixture: MaterialFixture) {
   db.insert(project_materials).values({ project_id: projectId, material_id: material.id }).run();
   scope.summary.materials++;
 
-  return { id: material.id, projectId };
+  return { id: material.id, projectId, version };
 }
 
 export function createQuiz(
   project: ProjectHarness,
   title: string,
-  questions: readonly Extract<Content, { kind: 'quiz' }>['questions'][number][]
+  questions: readonly Extract<Content, { kind: 'quiz' }>['questions'][number][],
+  attempts: readonly QuizAttempt[] = []
 ) {
-  return createMaterial(project, { title, content: { kind: 'quiz', questions: [...questions] } });
+  const { version, ...quiz } = createMaterial(project, {
+    title,
+    content: { kind: 'quiz', questions: [...questions] }
+  });
+
+  for (const attempt of attempts) createAttempt(project, version.id, attempt);
+
+  return quiz;
 }
 
 export function createFlashcards(
   project: ProjectHarness,
   title: string,
-  cards: readonly (readonly [string, string])[]
+  cards: readonly (readonly [string, string])[],
+  reviews: readonly ReviewSession[] = []
 ) {
-  return createMaterial(project, {
+  const { version, ...deck } = createMaterial(project, {
     title,
     content: { kind: 'flashcards', cards: cards.map(([front, back]) => ({ front, back })) }
   });
+
+  createReviews(project, version, reviews);
+
+  return deck;
 }

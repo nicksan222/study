@@ -1,0 +1,34 @@
+Cell Biology — Organelles and protein trafficking
+Lecture handout, week 3
+
+1. Why cells have compartments
+
+A eukaryotic cell is compartmentalised by membranes. Each organelle provides a chemical environment suited to a particular set of reactions. Compartmentalisation allows processes that would interfere with one another to occur at the same time. Lysosomal enzymes, for example, work best near pH 5, while the surrounding cytosol stays close to pH 7.2.
+
+Membranes also create surfaces and gradients. Many reactions depend on proteins held in a membrane in a fixed orientation, and a concentration difference can exist only between two separated spaces.
+
+2. From gene to messenger RNA
+
+The nucleus contains most of the cell's DNA. Transcription produces RNA from a DNA template. Messenger RNA is processed and exported through nuclear pores before ribosomes translate its coding sequence. The nucleolus is involved in ribosomal RNA production and ribosome assembly.
+
+3. Entry into the secretory pathway
+
+A protein destined for secretion typically begins translation on a cytosolic ribosome. A signal sequence directs the translating complex to the rough endoplasmic reticulum. The signal recognition particle binds the sequence as it leaves the ribosome, slows translation and brings the complex to its receptor on the ER membrane.
+
+The new protein enters the ER, where folding, quality control and some modifications occur. Chaperones bind exposed hydrophobic regions, disulfide bonds form and N-linked sugars are added. Proteins that do not fold correctly are returned to the cytosol and degraded. Transport vesicles carry suitable cargo to the Golgi apparatus.
+
+4. Sorting in the Golgi
+
+The Golgi modifies and sorts proteins and lipids. Cargo may be sent to the plasma membrane, secretory vesicles or endosomal compartments. Sorting depends on molecular signals; it is not a random distribution of all proteins to every destination. Mannose 6-phosphate directs many enzymes to lysosomes. A KDEL sequence returns soluble resident proteins to the ER.
+
+Some cells release proteins continuously. Others store them in secretory granules and release them only after a signal, often a rise in cytosolic calcium. Pancreatic beta cells store insulin in this way.
+
+5. Mitochondria
+
+Mitochondria support aerobic ATP production. Their inner membrane contains the electron transport chain and ATP synthase. A proton gradient couples electron transfer to ATP synthesis. Most mitochondrial proteins are encoded in the nucleus, made in the cytosol and imported after translation. Mitochondria also participate in metabolism and regulated cell death.
+
+6. How the pathway was discovered
+
+In pulse–chase experiments, pancreatic cells received radioactive amino acids for a short time and then an excess of unlabelled amino acids. The label appeared first over the rough ER, then over the Golgi and finally over secretory granules. The order of appearance showed the direction of movement.
+
+Revision exercise: trace a secreted enzyme from its gene to release outside the cell. Identify the membrane crossed at each step and distinguish a transport vesicle from an organelle. Do not assume that every protein passes through the ER: many cytosolic proteins remain in the cytosol.

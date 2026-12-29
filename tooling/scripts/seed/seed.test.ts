@@ -61,10 +61,10 @@ test('replaces all existing content with readable, linked pages and repeatable s
         .all()
         .every((row) => row.status === 'published')
     ).toBe(true);
-    expect(db.orm.get(sql`SELECT count(*) n FROM pages`)?.n).toBe(11n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM material_flashcard_entries`)?.n).toBe(20n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM material_quiz_questions`)?.n).toBe(15n);
-    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(102n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM pages`)?.n).toBe(16n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM material_flashcard_entries`)?.n).toBe(100n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM material_quiz_questions`)?.n).toBe(40n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(175n);
     expect(
       db.orm
         .all(
@@ -77,13 +77,21 @@ test('replaces all existing content with readable, linked pages and repeatable s
         .all(sql`SELECT DISTINCT kind FROM material_quiz_questions`)
         .map((row) => row.kind)
         .sort()
-    ).toEqual(['multiple_choice', 'open', 'single_choice']);
+    ).toEqual([
+      'fill_blank',
+      'matching',
+      'multiple_choice',
+      'open',
+      'ordering',
+      'single_choice',
+      'true_false'
+    ]);
     expect(
       db.orm
         .all(sql`SELECT DISTINCT kind FROM blocks`)
         .map((row) => row.kind)
         .sort()
-    ).toEqual(['code', 'heading', 'math', 'paragraph', 'table']);
+    ).toEqual(['code', 'heading', 'list_item', 'math', 'paragraph', 'table']);
     expect(db.orm.all(sql`PRAGMA foreign_key_check`)).toEqual([]);
     expect(db.orm.get(sql`PRAGMA integrity_check`)?.integrity_check).toBe('ok');
 

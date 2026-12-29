@@ -2,6 +2,7 @@ import { createBlock, plainBlock } from '@study/server/api';
 import type { Block, Document } from '@study/server/api';
 
 import type { SourceFixture } from '../types.ts';
+import { inlines } from './rich-text.ts';
 
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -36,7 +37,7 @@ export function table(rows: readonly (readonly string[])[]) {
     rows: rows.map((cells, index) => ({
       cells: cells.map((text) => ({
         header: index === 0,
-        paragraphs: [[{ type: 'text', text, marks: [] }]]
+        paragraphs: [inlines(text)]
       }))
     }))
   });
@@ -93,4 +94,10 @@ export function textFile(file: URL): SourceFixture {
 /** Retains the original bytes, with extracted content when the sample has it. */
 export function assetFile(file: URL, extracted: Document | null): SourceFixture {
   return { name: basename(Bun.fileURLToPath(file)), bytes: fixture(file), document: extracted };
+}
+
+/** Opens a directory of Markdown note bodies, one file per note. */
+export function noteBodies(directory: URL) {
+  return (slug: string) =>
+    new TextDecoder().decode(fixture(new URL(`${slug}.md`, directory))).trimEnd();
 }

@@ -1,13 +1,32 @@
 Statistics — Sampling and uncertainty
+Lecture handout, week 2
+
+1. Population, sample and frame
 
 A population is the group about which a study aims to make an inference. A sample is the subset actually observed. The sampling frame is the operational list or mechanism used to reach units. A large sample does not correct a sampling frame that systematically excludes part of the population.
 
+In a probability sample, every unit in the frame has a known, non-zero chance of selection. Simple random, stratified and cluster samples all meet this condition. A volunteer sample does not, because people select themselves.
+
+2. Estimators and standard errors
+
 An estimator is a rule calculated from sample data. The sample mean estimates a population mean. Under independent observations with finite variance, the standard error of the sample mean is sigma divided by the square root of n; in practice sigma is often estimated by the sample standard deviation.
+
+The standard deviation describes the spread of individual observations. The standard error describes the spread of the estimate over repeated samples. To halve the standard error, the sample must be four times as large.
+
+3. A worked interval
 
 Example: a sample of 100 independent observations has mean 72 and standard deviation 10. The estimated standard error is 10 / sqrt(100) = 1. A rough large-sample 95% confidence interval is 72 plus or minus 1.96, or approximately 70.04 to 73.96.
 
+When n is small and sigma is estimated, replace 1.96 with a quantile of the t distribution with n - 1 degrees of freedom. For n = 4 the multiplier is 3.18.
+
+4. What the confidence level means
+
 A confidence level describes the long-run coverage of a procedure under its assumptions. If the same sampling and interval procedure were repeated many times, roughly 95% of the resulting 95% intervals would cover the fixed population parameter. This does not assign a 95% frequentist probability to the fixed parameter after observing one interval.
 
+5. Precision is not accuracy
+
 Precision and bias are different. Increasing sample size can reduce random error while leaving systematic bias largely unchanged. Nonresponse, measurement error and confounding require design and analysis decisions beyond collecting more observations.
+
+6. Practice
 
 Practice: compare a random sample of 400 students with an online poll of 4,000 volunteers. State which population each can reasonably describe, identify plausible selection effects and explain what information is needed before comparing their confidence intervals.

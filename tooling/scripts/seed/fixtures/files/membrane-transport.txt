@@ -1,13 +1,34 @@
 Membrane transport — Gradients, channels and pumps
+Lecture handout, week 4
+
+1. A selective barrier
 
 The plasma membrane is a selectively permeable lipid bilayer. Small nonpolar molecules such as oxygen can cross it by simple diffusion. Ions and many polar molecules require membrane proteins because the hydrophobic core creates an energetic barrier.
 
+2. Diffusion
+
 Diffusion reflects random molecular motion. When concentrations differ, more particles move from the higher-concentration side to the lower-concentration side than in the reverse direction. At equilibrium, particles continue to move even though there is no net flux.
 
+For an ion, concentration is only part of the driving force. The voltage across the membrane also attracts or repels it. The two together form the electrochemical gradient.
+
+3. Channels and carriers
+
 Facilitated diffusion uses channels or carriers and proceeds down an electrochemical gradient. Channels provide a selective pathway. Carriers bind a solute and change conformation. Neither process necessarily requires direct ATP hydrolysis.
+
+A carrier can be saturated: when all copies are occupied, a further rise in solute concentration does not raise the rate. Simple diffusion shows no such maximum over the usual range.
+
+4. Active transport
 
 Primary active transport couples uphill transport directly to energy use. The sodium–potassium ATPase moves three sodium ions out of a typical animal cell and two potassium ions in for each ATP hydrolysed. This contributes to ion gradients and is electrogenic.
 
 Secondary active transport couples downhill movement of one species to uphill movement of another. A sodium–glucose symporter can use the sodium gradient maintained by the sodium–potassium pump. The symporter therefore depends indirectly on metabolic energy.
+
+5. Water and tonicity
+
+Water moves by osmosis towards the side with the lower water potential. An animal cell in a strongly hypotonic solution may burst. A plant cell becomes turgid because its wall resists expansion; in a hypertonic solution its membrane can pull away from the wall.
+
+6. Transport across an epithelium
+
+Cells that line the intestine keep different proteins on their two faces. Sodium-dependent glucose uptake occurs on the side facing the gut. A glucose carrier and the sodium–potassium pump work on the side facing the blood. The arrangement allows glucose to be accumulated and then released in one direction.
 
 Worked check: if an inhibitor blocks ATP production, predict the immediate and later effects on simple oxygen diffusion, the sodium–potassium pump and sodium-dependent glucose uptake. Explain why the loss of a gradient may lag behind the loss of ATP.
