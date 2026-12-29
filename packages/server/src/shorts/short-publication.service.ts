@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { text } from '@study/localization';
 
 import type { ErrorKind } from '#api/errors';
 import type { ShortId } from '#api/ids';
@@ -10,21 +9,18 @@ import { OutboxService } from '#core/outbox';
 import { stringify, WorkflowRetirementService } from '#core/workflows';
 import type { AgentRunOwner } from '#core/workflows';
 
-import { readingSeconds } from './drawing/support/timeline.ts';
 import { shortStyleSchema } from './entities/short-style.entity.ts';
 import { shortLanguageSchema } from './entities/short.entity.ts';
 import type { ShortRequest } from './entities/short.entity.ts';
-import { pagesOf, splitIntoParts } from './scenes/support/pages.ts';
-import type { Page } from './scenes/support/pages.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import type { NewShort, RenderClaim } from './shorts.repository.types.ts';
 import type {
   RequestClaim,
   ShortDrawing,
-  ShortScript,
   ShortScripts,
   ShortVideo
 } from './shorts.service.types.ts';
+import { partsOf } from './support/short-parts.ts';
 import { requestView, storedPages, storedPictures } from './support/short-view.ts';
 
 const changes = ['shorts'] as const;
@@ -67,7 +63,7 @@ export class ShortPublicationService {
    * first, so the last part is stored first and the parts of a series play in order.
    */
   async publishInTransaction(tx: Transaction, scripts: ShortScripts): Promise<void> {
-    const parts = scripts.scripts.flatMap((script) => partsOf(script, scripts));
+    const parts = scripts.scripts.flatMap((script) => partsOf(script, scripts.language));
 
     for (const [position, part] of [...parts.entries()].toReversed())
       await this.store(tx, scripts, part, position);
@@ -150,17 +146,4 @@ export class ShortPublicationService {
 
     await this.requestVideo(tx, { requestId: scripts.requestId, id, eventId });
   }
-}
-
-function partsOf({ title, scenes }: ShortScript, { language }: ShortScripts): NewShort[] {
-  const chapterOf = (part: number, parts: number) => ({
-    scene: 'chapter' as const,
-    say: text(language, 'ShortsChapter', { part, parts, title }),
-    series: title,
-    part,
-    parts
-  });
-  const parts: Page[][] = splitIntoParts(pagesOf(scenes), readingSeconds, chapterOf);
-
-  return parts.map((pages, index) => ({ title, part: index + 1, parts: parts.length, pages }));
 }

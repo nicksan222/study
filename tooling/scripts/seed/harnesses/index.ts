@@ -8,4 +8,6 @@ export { createQuiz, createFlashcards } from './learning.ts';
 
 export { createChat, createNote } from './notes.ts';
 
-export type { Created, ProjectHarness, SeedHarness } from './scope.ts';
+export { createLooseShorts, createShorts } from './shorts.ts';
+
+export type { SeedHarness } from './scope.ts';

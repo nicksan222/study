@@ -2021,7 +2021,7 @@ export const english = Object.freeze({
   SeedResetting:
     'Replacing database content at {path} with sample coursework. Study must be stopped.',
   SeedComplete:
-    'Seeded {projects} projects, {notes} notes, {sources} sources, {pages} pages and {materials} study materials.',
+    'Seeded {projects} projects, {notes} notes, {sources} sources, {pages} pages, {materials} study materials and {shorts} shorts.',
   // Context menus: shared
   CopyLink: 'Copy link',
   CopyTitle: 'Copy title',

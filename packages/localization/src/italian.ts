@@ -2068,7 +2068,7 @@ export const italian = Object.freeze({
   SeedResetting:
     'Sostituzione dei dati del database in {path} con materiale di esempio. Study deve essere arrestato.',
   SeedComplete:
-    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine e {materials} materiali di studio.',
+    'Create {projects} materie, {notes} note, {sources} fonti, {pages} pagine, {materials} materiali di studio e {shorts} short.',
   // Context menus: shared
   CopyLink: 'Copia link',
   CopyTitle: 'Copia titolo',

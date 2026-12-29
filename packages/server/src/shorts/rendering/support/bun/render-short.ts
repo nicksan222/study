@@ -26,13 +26,16 @@ const COMPRESSION = 28;
 
 const JPEG_QUALITY = 80;
 
-export async function renderShort(recipe: ShortRecipe): Promise<RenderedShort> {
+export async function renderShort(
+  recipe: ShortRecipe,
+  compression = COMPRESSION
+): Promise<RenderedShort> {
   const { timeline, sound } = recipe;
   const { canvas, context } = openCanvas();
   const draw = await openDrawing(context, recipe, decodePicture);
 
   const poster = new Uint8Array(await canvas.encode('jpeg', JPEG_QUALITY));
-  const video = await encodeFrames(canvas, frameTimes(timeline), draw);
+  const video = await encodeFrames(canvas, frameTimes(timeline), draw, compression);
 
   return { video: await writeVideo(video, sound), poster };
 }
@@ -41,12 +44,13 @@ export async function renderShort(recipe: ShortRecipe): Promise<RenderedShort> {
 async function encodeFrames(
   canvas: Canvas,
   times: readonly number[],
-  draw: (time: number) => unknown
+  draw: (time: number) => unknown,
+  compression: number
 ): Promise<Uint8Array<ArrayBuffer>> {
   const encoder = await createH264MP4WorkerEncoder({
     ...FRAME,
     frameRate: FRAMES_PER_SECOND,
-    quantizationParameter: COMPRESSION,
+    quantizationParameter: compression,
     speed: 3,
     groupOfPictures: FRAMES_PER_SECOND * 2
   });
