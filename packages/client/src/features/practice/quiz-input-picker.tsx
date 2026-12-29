@@ -1,14 +1,6 @@
 import { PageIcon } from '@study/icons';
 import type { PageId, ContentInput, PageList, PageSummary } from '@study/server/api';
-import {
-  RetryButton,
-  Button,
-  ErrorState,
-  Loading,
-  Practice,
-  Settings,
-  useNowMinute
-} from '@study/ui';
+import { RetryButton, ErrorState, Loading, Practice, Settings, useNowMinute } from '@study/ui';
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { useCursorWindow } from '#client/lib/cursor-window.tsx';
@@ -16,6 +8,7 @@ import { CursorWindowActions } from '#client/lib/cursor-window.tsx';
 import { useI18n } from '#client/lib/i18n.tsx';
 
 import { matchesSourceQuery, useSourceAge } from './source-row-details';
+import { maximumSources, SourceSelectionToggle, withInputs } from './source-selection-toggle';
 
 interface PageListState {
   readonly data: PageList | undefined;
@@ -42,9 +35,38 @@ export function QuizInputPicker({
   const { t } = useI18n();
   const loaded = pages.data?.items ?? [];
   const rows = loaded.filter((page) => matchesSourceQuery(page.title, query));
+  const versions = rows.flatMap((page) => page.headVersionId ?? []);
+  const chosen = new Set(inputs.flatMap((input) => (input.kind === 'page' ? input.versionId : [])));
+  const unselected = versions.filter((versionId) => !chosen.has(versionId));
 
   return (
-    <Settings.Section title={t('SourcePage')}>
+    <Settings.Section
+      title={t('SourcePage')}
+      actions={
+        <SourceSelectionToggle
+          group={t('SourcePage')}
+          selected={versions.length - unselected.length}
+          unselected={unselected.length}
+          total={inputs.length}
+          disabled={disabled}
+          onSelect={() =>
+            onChange((current) =>
+              withInputs(
+                current,
+                unselected.map((versionId) => ({ kind: 'page', versionId }))
+              )
+            )
+          }
+          onClear={() =>
+            onChange((current) =>
+              current.filter(
+                (input) => input.kind !== 'page' || !versions.includes(input.versionId)
+              )
+            )
+          }
+        />
+      }
+    >
       <CursorWindowActions
         {...pages.pagination}
         more={() => pages.pagination.more(pages.data?.nextCursor)}
@@ -70,14 +92,6 @@ export function QuizInputPicker({
           </Settings.Feedback>
         )}
       </Practice.PageChoices>
-      {pages.isSuccess && rows.length > 0 && (
-        <InputSelectionActions
-          rows={rows}
-          inputs={inputs}
-          onChange={onChange}
-          disabled={disabled}
-        />
-      )}
     </Settings.Section>
   );
 }
@@ -128,7 +142,7 @@ function PageInput({
       title={page.title}
       description={age(page.createdAt, 'PracticeSourceGenerated', 'PracticeSourceGeneratedNow')}
       checked={selected}
-      disabled={disabled || (!selected && inputs.length >= 20)}
+      disabled={disabled || (!selected && inputs.length >= maximumSources)}
       onCheckedChange={(checked) => {
         const versionId = page.headVersionId;
 
@@ -140,53 +154,9 @@ function PageInput({
               (input) => input.kind !== 'page' || input.versionId !== versionId
             );
 
-          return current.length >= 20 ? current : [...current, { kind: 'page', versionId }];
+          return withInputs(current, [{ kind: 'page', versionId }]);
         });
       }}
     />
-  );
-}
-
-function InputSelectionActions({
-  rows,
-  inputs,
-  onChange,
-  disabled
-}: {
-  rows: readonly PageSummary[];
-  inputs: ContentInput[];
-  onChange: Dispatch<SetStateAction<ContentInput[]>>;
-  disabled: boolean;
-}) {
-  const { t } = useI18n();
-
-  return (
-    <Practice.SetupActions>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={disabled}
-        onClick={() =>
-          onChange((current) => {
-            const additional = current.filter((item) => item.kind !== 'page');
-            const pages = rows.flatMap((doc) =>
-              doc.headVersionId ? [{ kind: 'page' as const, versionId: doc.headVersionId }] : []
-            );
-
-            return [...additional, ...pages.slice(0, 20 - additional.length)];
-          })
-        }
-      >
-        {t('SelectAll')}
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={disabled || inputs.length === 0}
-        onClick={() => onChange([])}
-      >
-        {t('PracticeClearSelection')}
-      </Button>
-    </Practice.SetupActions>
   );
 }

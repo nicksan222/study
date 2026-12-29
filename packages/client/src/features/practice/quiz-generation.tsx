@@ -66,6 +66,7 @@ import { GenerationWatcher } from './generation-watcher';
 import { MaterialInputPicker } from './material-input-picker';
 import { NoteInputPicker } from './note-input-picker';
 import { QuizInputPicker } from './quiz-input-picker';
+import { maximumSources } from './source-selection-toggle';
 import { useWrittenExamRequest } from './written-exam-request';
 import type { TrackExamRequest } from './written-exam-request';
 import { useWrittenExamOpening } from './written-exam-state';
@@ -510,7 +511,7 @@ function materialFormat(kind: MaterialKind, instruction: string, settings = defa
 
 /** Shorts can be made from a topic alone; everything else needs something to read. */
 function enoughInputs(kind: GenerationKind, inputs: ContentInput[], shortsReady: boolean) {
-  return inputs.length <= 20 && (kind === 'shorts' ? shortsReady : inputs.length > 0);
+  return inputs.length <= maximumSources && (kind === 'shorts' ? shortsReady : inputs.length > 0);
 }
 
 /** Build document-grounded requests using the selected practice format. */
@@ -635,8 +636,20 @@ function GenerationPanel(props: GenerationPanelProps) {
             <Practice.SourcesHeading>
               <h3>{t('QuizChooseInputs')}</h3>
               <Practice.MutedText>
-                {t('PracticeSourcesSelected', { count: model.inputs.length, limit: 20 })}
+                {t('PracticeSourcesSelected', {
+                  count: model.inputs.length,
+                  limit: maximumSources
+                })}
               </Practice.MutedText>
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-label={t('PracticeClearSources')}
+                disabled={model.inputSelectionBusy || model.inputs.length === 0}
+                onClick={() => model.setInputs([])}
+              >
+                {t('PracticeClear')}
+              </Button>
             </Practice.SourcesHeading>
             <SearchField
               value={search}
@@ -925,7 +938,7 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
           {t('PracticeStudyNotesInstructionLimit')}
         </Settings.Feedback>
       )}
-      {model.inputs.length > 20 && (
+      {model.inputs.length > maximumSources && (
         <Settings.Feedback role="status">{t('PracticeGenerateLimit')}</Settings.Feedback>
       )}
       {model.isExam && model.exam.data?.kind === 'unavailable' && (
