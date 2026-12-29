@@ -1,4 +1,11 @@
-import { Assistant, CodeBlock } from '@study/ui';
+import {
+  Assistant,
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle
+} from '@study/ui';
 import type { ComponentProps } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
@@ -32,12 +39,25 @@ function isJson(result: string) {
   return /^[[{]/u.test(result);
 }
 
-type BlockProps = Omit<ComponentProps<typeof CodeBlock>, 'copyLabel' | 'copiedLabel'>;
+type BlockProps = { label: string } & Pick<ComponentProps<typeof CodeBlock>, 'tone'> &
+  Pick<ComponentProps<typeof CodeBlockContent>, 'value' | 'language'>;
 
-function Block(props: BlockProps) {
+function Block({ label, tone, value, language }: BlockProps) {
   const { t } = useI18n();
 
-  return <CodeBlock {...props} copyLabel={t('CopyText')} copiedLabel={t('MaterialCopied')} />;
+  return (
+    <CodeBlock tone={tone}>
+      <CodeBlockHeader>
+        <CodeBlockTitle>{label}</CodeBlockTitle>
+        <CodeBlockCopyButton
+          value={value}
+          copyLabel={`${t('CopyText')}: ${label}`}
+          copiedLabel={t('MaterialCopied')}
+        />
+      </CodeBlockHeader>
+      <CodeBlockContent value={value} language={language} />
+    </CodeBlock>
+  );
 }
 
 function Changes({ changes }: Pick<CodeRun, 'changes'>) {

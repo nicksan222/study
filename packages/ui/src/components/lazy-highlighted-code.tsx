@@ -1,18 +1,44 @@
 import { lazy, Suspense } from 'react';
 
-import type { CodeLanguage } from './highlighted-code';
+import { grammars } from './code-language';
+import type { CodeLanguage } from './code-language';
+import { PlainLines } from './code-lines';
 
-/** The highlighter is large, so it loads with the first code shown; without it code stays plain. */
-const Highlighted = lazy(() => import('./highlighted-code').catch(() => ({ default: PlainCode })));
+/**
+ * The highlighter and each grammar are large, so they load with the first code shown in that
+ * language; without them code stays plain.
+ */
+const highlighted = Object.fromEntries(
+  (Object.keys(grammars) as CodeLanguage[]).map((language) => [
+    language,
+    lazy(async () => {
+      try {
+        const [{ highlightedCode }, grammar] = await Promise.all([
+          import('./highlighted-code'),
+          grammars[language]()
+        ]);
 
-export function Code(props: { value: string; language: CodeLanguage }) {
+        return { default: highlightedCode(language, grammar.default) };
+      } catch {
+        return { default: PlainLines };
+      }
+    })
+  ])
+) as Record<CodeLanguage, ReturnType<typeof lazy<typeof PlainLines>>>;
+
+/** Colouring runs on the main thread, so longer files keep their numbered lines uncoloured. */
+const maximumColouredLength = 100_000;
+
+export function Code({ lines, language }: { lines: string[]; language?: CodeLanguage }) {
+  const length = lines.reduce((total, line) => total + line.length + 1, 0);
+  const plain = <PlainLines lines={lines} />;
+  const Highlighted = language && highlighted[language];
+
+  if (!Highlighted || length > maximumColouredLength) return plain;
+
   return (
-    <Suspense fallback={<PlainCode {...props} />}>
-      <Highlighted {...props} />
+    <Suspense fallback={plain}>
+      <Highlighted lines={lines} />
     </Suspense>
   );
-}
-
-function PlainCode({ value }: { value: string }) {
-  return <code className="study-code-lines">{value}</code>;
 }

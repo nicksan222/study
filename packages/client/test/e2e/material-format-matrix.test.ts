@@ -69,7 +69,11 @@ async function switchMaterials(
     ])
   );
   // Materials open on their one view; the reader offers no alternate view to leave behind.
-  const toggles = reader.locator('button[aria-pressed]');
+  // Wrapping long lines changes how code is laid out, not which view is open.
+  const toggles = reader
+    .getByRole('button')
+    .and(reader.locator('[aria-pressed]'))
+    .and(reader.locator(`:not([aria-label="${copy.MaterialWrapLines}"])`));
 
   await page.goto(`/projects/${subject.id}/uploads`);
   const picker = page.locator('input[type="file"]');

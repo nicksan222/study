@@ -1703,6 +1703,7 @@ export const english = Object.freeze({
   LoadingStudy: 'Loading study material…',
   StudyLoadError: 'Could not load the study material. Try again.',
   MaterialCopied: 'Copied',
+  MaterialWrapLines: 'Wrap lines',
   ShowAnswer: 'Show answer',
   RateAgain: 'Again',
   RateHard: 'Hard',

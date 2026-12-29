@@ -17,6 +17,7 @@ import { useI18n } from '#client/lib/i18n.tsx';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
 
 import { ContentReadError } from '../document-presentation';
+import { CodeAttachmentPreview, isReadableCode } from './code-attachment-preview';
 import { DataAttachmentPreview } from './data-attachment-preview';
 import { digestHex } from './digest';
 import type { ExtractionJob } from './extraction-job';
@@ -28,7 +29,7 @@ type MediaKind = ComponentProps<typeof AttachmentPreview>['kind'];
 
 type OriginalKind = MediaKind | 'markdown';
 
-type PreviewKind = OriginalKind | 'data' | 'pdf';
+type PreviewKind = OriginalKind | 'code' | 'data' | 'pdf';
 
 type Extraction = ExactExtraction;
 
@@ -82,7 +83,7 @@ function FileOnlyMaterial({ source }: { source: Source }) {
 
 /**
  * Materials show their original where Study can render it and the extracted text otherwise;
- * plain text and code read best as their extracted, anchored text.
+ * plain text reads best as its extracted, anchored text.
  * Audio prefers its transcript and falls back to the player while none exists.
  */
 function MaterialView({
@@ -101,6 +102,8 @@ function MaterialView({
         children
       ) : preview === 'data' ? (
         <DataAttachmentPreview source={source} />
+      ) : preview === 'code' ? (
+        <CodeAttachmentPreview source={source} fallback={children} />
       ) : preview === 'pdf' ? (
         <SourcePdfPreview sourceId={source.id} name={source.name} />
       ) : (
@@ -114,6 +117,8 @@ function previewKind(source: Source): PreviewKind | undefined {
   if (source.kind === 'text' && source.mime === 'text/markdown') return 'markdown';
 
   if (isDelimitedSource(source)) return 'data';
+
+  if (isReadableCode(source)) return 'code';
 
   if (
     source.kind === 'pdf' ||
