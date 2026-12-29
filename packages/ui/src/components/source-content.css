@@ -280,6 +280,13 @@
   container-type: inline-size;
 }
 
+/* Sticky insets start inside the reader's padding, where code would show above the header. */
+.source-reader[data-materials-reader]
+  .study-code-block[data-layout='file']
+  > .study-code-block-header {
+  inset-block-start: calc(-1 * var(--material-gutter));
+}
+
 .source-reader[data-materials-reader] > *,
 .source-reader-main > *,
 .source-reader-aside > :not(.source-reader-actions) {
