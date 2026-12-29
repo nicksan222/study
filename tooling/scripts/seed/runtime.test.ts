@@ -44,20 +44,50 @@ test('seeded coursework opens through the real application', async ({
     expect(notes.items).toHaveLength(expected);
     expect(new Set(notes.items.map((note) => note.title)).size).toBe(expected);
 
-    if (project.name === 'Cell Biology') {
-      const notebook = notes.items.find((note) => note.title === 'Protein trafficking');
+    for (const note of notes.items) {
+      const body = await client.notes.body({ noteId: note.id });
 
-      expect(notebook).toBeDefined();
-
-      const body = await client.notes.body({ noteId: notebook!.id });
-
-      expect(body.text).toBe('Trace a secreted protein through the cell.');
+      expect(body.text.split(/\s+/u).length, note.title).toBeGreaterThan(300);
+      expect(body.text, note.title).toMatch(/^## /mu);
     }
+
+    const chats = await Promise.all(
+      notes.items.map(async (note) => {
+        const chat = await client.notes.noteAssistant({ noteId: note.id });
+
+        return client.notes.thread({ noteId: chat.id, limit: 100 });
+      })
+    );
+
+    expect(chats.filter((thread) => thread.items.length > 0).length).toBeGreaterThanOrEqual(5);
+
+    const attempts = await client.learning.attempts({ projectId: project.id, limit: 100 });
+
+    expect(attempts.items.length).toBeGreaterThanOrEqual(2);
+
+    for (const { attempt } of attempts.items) {
+      const { questions } = await client.learning.attempt({ attemptId: attempt.id });
+
+      expect(attempt.status).toBe('completed');
+      expect(questions.length).toBeGreaterThan(0);
+    }
+
+    const due = await client.learning.dueCards({ projectId: project.id, limit: 100 });
+
+    expect(due.items.length).toBeGreaterThan(0);
   }
+
+  const chats = await client.notes.assistantChats({ limit: 100 });
+
+  expect(chats.items.map((chat) => chat.title).sort()).toEqual([
+    'Correlation or causation in my report?',
+    'Planning a three-exam week',
+    'Why do I forget cards I rated easy?'
+  ]);
 
   const pages = await client.pages.list({ limit: 100, archived: false });
 
-  expect(pages.items).toHaveLength(11);
+  expect(pages.items).toHaveLength(16);
 
   for (const page of pages.items) {
     const detail = await client.pages.get({ id: page.id });
@@ -68,7 +98,7 @@ test('seeded coursework opens through the real application', async ({
 
   const materials = await client.materials.list({ limit: 100, archived: false });
 
-  expect(materials.items).toHaveLength(10);
+  expect(materials.items).toHaveLength(15);
 
   for (const material of materials.items) {
     const detail = await client.materials.get({ id: material.id });

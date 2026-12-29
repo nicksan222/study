@@ -6,6 +6,6 @@ export { createPage } from './pages.ts';
 
 export { createQuiz, createFlashcards } from './learning.ts';
 
-export { createNote } from './notes.ts';
+export { createChat, createNote } from './notes.ts';
 
-export type { SeedHarness } from './scope.ts';
+export type { Created, ProjectHarness, SeedHarness } from './scope.ts';

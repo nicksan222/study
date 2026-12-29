@@ -28,7 +28,8 @@ function createSmallCourse(seed: SeedHarness) {
   createNote(project, {
     title: 'Read the outline',
     daysAgo: 2,
-    exchanges: [['Where should I start?', 'Read the course outline.']],
+    body: 'Read the outline, then list the open questions.',
+    chat: [['Where should I start?', 'Read the course outline.']],
     sources: [source],
     pages: [guide],
     materials: [overview]
@@ -36,7 +37,7 @@ function createSmallCourse(seed: SeedHarness) {
   createNote(project, {
     title: 'Apply the ideas',
     daysAgo: 1,
-    exchanges: [['What should I do next?', 'Practise with a concrete example.']],
+    body: 'Work through one example.',
     sources: [source],
     pages: [guide],
     materials: [overview]
@@ -57,7 +58,12 @@ test('creator sequences reuse library fixtures across any number of notes', asyn
   const db = await location.open();
 
   try {
-    expect(db.orm.get(sql`SELECT count(*) n FROM notes`)?.n).toBe(2n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM notes WHERE mode = 'notebook'`)?.n).toBe(2n);
+    expect(
+      db.orm.all(
+        sql`SELECT n.title FROM notes chat JOIN notes n ON n.id = chat.assistant_for_note_id`
+      )
+    ).toEqual([{ title: 'Read the outline' }]);
     expect(db.orm.get(sql`SELECT count(*) n FROM note_sources`)?.n).toBe(2n);
     expect(db.orm.get(sql`SELECT count(*) n FROM note_pages`)?.n).toBe(2n);
     expect(db.orm.get(sql`SELECT count(*) n FROM note_materials`)?.n).toBe(2n);
@@ -93,7 +99,7 @@ test('cross-project fixture references abort the candidate and preserve the exis
 
         createNote(second, {
           title: 'Wrong project',
-          exchanges: [],
+          body: 'Uses a source from another project.',
           daysAgo: 1,
           sources: [source]
         });
@@ -128,7 +134,8 @@ test('notes can mix multiple turns and omit unrelated fixture kinds', async ({
       createNote(project, {
         title: 'Open questions',
         daysAgo: 1,
-        exchanges: [
+        body: '## Open questions',
+        chat: [
           ['What do I know?', 'Start by writing down what you remember.'],
           ['How do I check it?', 'Compare your answer with the source.']
         ]
@@ -139,7 +146,7 @@ test('notes can mix multiple turns and omit unrelated fixture kinds', async ({
   const db = await location.open();
 
   try {
-    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(4n);
+    expect(db.orm.get(sql`SELECT count(*) n FROM messages`)?.n).toBe(5n);
     expect(db.orm.get(sql`SELECT count(*) n FROM sources`)?.n).toBe(0n);
   } finally {
     db.close();

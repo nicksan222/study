@@ -22,6 +22,24 @@ export type MaterialFixture = {
 
 export type Exchange = readonly [question: string, answer: string];
 
+/** One sitting with a deck: ratings follow card order, and later cards may be left for next time. */
+export type ReviewSession = {
+  readonly daysAgo: number;
+  readonly ratings: readonly ('again' | 'hard' | 'good' | 'easy')[];
+};
+
+/** `correct` gives the canonical answer; the other forms record what the student chose or wrote. */
+export type AttemptAnswer =
+  | 'correct'
+  | { readonly chose: readonly string[] }
+  | { readonly wrote: string; readonly score: number; readonly feedback: string };
+
+export type QuizAttempt = {
+  readonly daysAgo: number;
+  readonly minutes: number;
+  readonly answers: readonly AttemptAnswer[];
+};
+
 export type ProjectFixture = {
   readonly name: string;
   readonly color: (typeof projectIconColors)[number];

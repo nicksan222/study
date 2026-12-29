@@ -1,4 +1,4 @@
-import type { MaterialId, SourceId, PageId } from '@study/server/api';
+import type { MaterialId, NoteId, SourceId, PageId } from '@study/server/api';
 import {
   notes,
   project_notes,
@@ -8,18 +8,48 @@ import {
 } from '@study/server/testing/seed';
 
 import type { Exchange } from '../types.ts';
-import { createMessages } from './messages.ts';
+import { createBody, createMessages, exchangesEnd } from './messages.ts';
 import { ownedId } from './scope.ts';
-import type { Created, ProjectHarness } from './scope.ts';
+import type { Created, ProjectHarness, SeedHarness } from './scope.ts';
 
 type NoteFixture = {
   readonly title: string;
-  readonly exchanges: readonly Exchange[];
+  /** Markdown, stored the way the notebook editor saves it. */
+  readonly body: string;
+  /** Turns of the assistant chat that opens beside the note. */
+  readonly chat?: readonly Exchange[];
   readonly daysAgo: number;
   readonly sources?: readonly Created<SourceId>[];
   readonly pages?: readonly Created<PageId>[];
   readonly materials?: readonly Created<MaterialId>[];
 };
+
+type ChatFixture = {
+  readonly title: string;
+  readonly exchanges: readonly Exchange[];
+  readonly daysAgo: number;
+  /** The notebook note this chat belongs to; a chat without one stands alone. */
+  readonly note?: NoteId;
+};
+
+/** The assistant keeps its turns in a note of their own, linked to the notebook they discuss. */
+export function createChat(seed: SeedHarness, fixture: ChatFixture) {
+  const time = seed.now - BigInt(fixture.daysAgo) * 86400n;
+  const chat = seed.db
+    .insert(notes)
+    .values({
+      title: fixture.title,
+      title_source: 'user',
+      mode: 'assistant',
+      assistant_for_note_id: fixture.note ?? null,
+      created_at: time,
+      updated_at: exchangesEnd(fixture.exchanges, time)
+    })
+    .returning({ id: notes.id })
+    .get();
+
+  createMessages(seed.db, chat.id, fixture.exchanges, time);
+}
 
 export function createNote(project: ProjectHarness, fixture: NoteFixture) {
   const { db, projectId } = project;
@@ -30,7 +60,7 @@ export function createNote(project: ProjectHarness, fixture: NoteFixture) {
       title: fixture.title,
       title_source: 'user',
       created_at: time,
-      updated_at: time + BigInt(Math.max(0, fixture.exchanges.length - 1) * 120 + 30)
+      updated_at: time
     })
     .returning({ id: notes.id })
     .get();
@@ -67,6 +97,15 @@ export function createNote(project: ProjectHarness, fixture: NoteFixture) {
       .run();
   }
 
-  createMessages(db, note.id, fixture.exchanges, time);
+  createBody(db, note.id, fixture.body, time);
+
+  if (fixture.chat)
+    createChat(project, {
+      title: fixture.title,
+      note: note.id,
+      exchanges: fixture.chat,
+      daysAgo: fixture.daysAgo
+    });
+
   project.summary.notes++;
 }
