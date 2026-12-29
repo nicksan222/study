@@ -34,11 +34,8 @@ const studyOptionsSchema = z.object({
     .max(60_000, 'reconciliationMs must be between 10 and 60000')
     .default(1_000),
   modelUpdateNotices: z.boolean().default(true),
-  /**
-   * Loads SQL statements that fill a library the first time it ever starts, such as the sample
-   * coursework of a preview deployment. Omitted, a new library starts empty.
-   */
-  sampleLibrary: z.custom<() => Promise<readonly string[]>>().optional(),
+  /** Loads the SQLite file a browser library starts from when none exists yet; omitted, it starts empty. */
+  initialLibrary: z.custom<() => Promise<Uint8Array>>().optional(),
   /**
    * Public OAuth client ids of library sync providers, by provider id. Each wins over the
    * catalogued variable its provider declares; a provider with neither is off.

@@ -245,10 +245,9 @@ auto-merge run as their own workflows and do not gate deployment. On a push to `
 
 A failed step stops everything after it, and a red `main` deploys and releases nothing.
 Runs on `main` queue rather than cancel each other. Vercel builds pull-request previews only;
-`vercel.json` turns off its own deployments of `main`. A preview's web app fills each
-new library with the sample coursework of `bun run seed`, recorded as statements while it builds
-(`apps/web/sample-library.ts`); a library opened before keeps its content, so clear the site's
-data to start again. The Vercel job needs a
+`vercel.json` turns off its own deployments of `main`. A preview's web app starts each new
+library from the sample coursework of `bun run seed`; one opened before keeps its content, so
+clear the site's data to start again. The Vercel job needs a
 `VERCEL_TOKEN` repository secret, an access token for the team that owns the project.
 
 The version lives only in the Git tag. A `v1.2.3` tag already on the commit sets the version:

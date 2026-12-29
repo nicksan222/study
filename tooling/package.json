@@ -8,7 +8,6 @@
   },
   "exports": {
     "./development/rpc-proxy": "./scripts/development/rpc-proxy.ts",
-    "./seed/statements": "./scripts/seed/statements.ts",
     "./testing/capture-fonts": "./testing/capture-fonts.ts",
     "./testing/unit": "./testing/unit.ts"
   },

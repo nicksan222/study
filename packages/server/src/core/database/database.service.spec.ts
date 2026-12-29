@@ -1,10 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { expect, test } from 'vite-plus/test';
 
-import { STUDY_OPTIONS, studyOptions } from '#core/config';
-import type { StudyOptions } from '#core/config';
-
-import { removeDatabase, temporaryDatabase } from '../../../test/testing/database-files.ts';
 import { DatabaseTestingModule } from '../../../test/testing/database-testing.module.ts';
 import { SqliteStrategy } from './bun/sqlite.strategy.ts';
 import { ChangeFeedService } from './change-feed.service.ts';
@@ -101,68 +97,5 @@ test('a library that fails after opening is closed and its lease released', asyn
     expect(await next.get(DatabaseService).read(() => true)).toBe(true);
   } finally {
     await next.close();
-  }
-});
-
-/** The project names in the library at `databasePath` after starting and stopping it once. */
-async function projectNames(
-  databasePath: string,
-  sampleLibrary?: StudyOptions['sampleLibrary']
-): Promise<string[]> {
-  const module = await Test.createTestingModule({
-    imports: [DatabaseTestingModule.forRoot(databasePath)]
-  })
-    .overrideProvider(STUDY_OPTIONS)
-    .useValue(studyOptions({ databasePath, sampleLibrary }))
-    .compile();
-
-  try {
-    await module.init();
-
-    const rows = await module
-      .get(DatabaseService)
-      .read((tx) => tx.select({ name: projects.name }).from(projects).all());
-
-    return rows.map(({ name }) => name);
-  } finally {
-    await module.close();
-  }
-}
-
-const insertProject = (name: string) =>
-  `INSERT INTO projects (name, created_at, updated_at) VALUES ('${name}', 1, 1)`;
-
-test('sample content fills a library on its first start only', async () => {
-  const path = temporaryDatabase();
-
-  try {
-    expect(await projectNames(path, async () => [insertProject('Sample')])).toEqual(['Sample']);
-    expect(await projectNames(path, async () => [insertProject('Again')])).toEqual(['Sample']);
-  } finally {
-    await removeDatabase(path);
-  }
-});
-
-test('sample content never enters a library that started without it', async () => {
-  const path = temporaryDatabase();
-
-  try {
-    expect(await projectNames(path)).toEqual([]);
-    expect(await projectNames(path, async () => [insertProject('Sample')])).toEqual([]);
-  } finally {
-    await removeDatabase(path);
-  }
-});
-
-test('sample content that fails part way leaves nothing and is retried on the next start', async () => {
-  const path = temporaryDatabase();
-
-  try {
-    await expect(
-      projectNames(path, async () => [insertProject('Partial'), 'INSERT INTO missing VALUES (1)'])
-    ).rejects.toThrow();
-    expect(await projectNames(path, async () => [insertProject('Sample')])).toEqual(['Sample']);
-  } finally {
-    await removeDatabase(path);
   }
 });
