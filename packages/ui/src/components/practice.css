@@ -823,13 +823,7 @@
 }
 @container generation-brief (min-width: 40rem) {
   .study-generation-brief [role='radiogroup'] > .settings-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .study-generation-brief .settings-choice {
-    grid-column: span 2;
-  }
-  .study-generation-brief .settings-choice:nth-last-child(-n + 2) {
-    grid-column: span 3;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @container generation-brief (max-width: 30rem) {

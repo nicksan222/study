@@ -87,7 +87,7 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   await dialog.getByRole('textbox', { name: copy.ShortsTopic }).fill(topic);
   await dialog.getByRole('button', { name: copy.PracticeGenerateStart, exact: true }).click();
   await script.called;
-  await expect(slide(page, topic).getByText(copy.ShortsWriting)).toBeVisible();
+  await expect(slide(page, topic).getByText(copy.AgentRunDraft)).toBeVisible();
   script.release();
 
   const short = slide(page, planned.title);
