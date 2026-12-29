@@ -8,6 +8,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test';
 import { z } from 'zod';
 
 import { DatabaseService } from '#core/database';
+import { OutboxDispatcher } from '#core/outbox';
 import { stringify } from '#core/workflows';
 import { PagesService } from '#pages';
 import { ProjectsService } from '#projects';
@@ -56,7 +57,7 @@ const script = (title: string, claim = 'Venus spins backwards'): WrittenScript =
 });
 
 /** Opens the application with writers that answer each prompt through `answer`. */
-async function open(answer: (prompt: string) => unknown) {
+async function open(answer: (prompt: string) => unknown, delay?: (prompt: string) => number) {
   const prompts: string[] = [];
   const model = new FakeModel(({ options }) => {
     const asked = JSON.stringify(options.prompt.filter(({ role }) => role === 'user'));
@@ -64,7 +65,7 @@ async function open(answer: (prompt: string) => unknown) {
     // Reading a picture added to the library uses the same model.
     if (asked.includes(subject)) prompts.push(asked);
 
-    return { object: answer(asked) };
+    return { object: answer(asked), delay: delay?.(asked) ?? 0 };
   });
   const app = await createTestApp({
     configure: (builder) => {
@@ -78,6 +79,9 @@ async function open(answer: (prompt: string) => unknown) {
 }
 
 const planning = (prompt: string) => prompt.includes('sequences');
+
+/** Plans at once, then writes for far longer than a test may take. */
+const slowly = (prompt: string) => (planning(prompt) ? 0 : 600_000);
 
 async function create(
   app: TestApp,
@@ -256,6 +260,28 @@ test('shorts deleted while they are written are not published', async () => {
 
   expect(await removed).toBe(true);
   expect(await app.client.shorts.list({ limit: 50 })).toMatchObject({ items: [] });
+  expect(await app.client.shorts.requests()).toEqual([]);
+});
+
+test('deleting shorts does not wait for a writer that takes long', async () => {
+  const writing = Promise.withResolvers<void>();
+  const { app } = await open((prompt) => {
+    if (planning(prompt)) return { topics: [topic('Backwards')] };
+
+    writing.resolve();
+
+    return script('Backwards');
+  }, slowly);
+  const { requestId } = await app.client.shorts.create({
+    topic: subject,
+    style: 'bold',
+    inputs: []
+  });
+
+  await app.get(OutboxDispatcher).dispatch();
+  await writing.promise;
+
+  expect(await app.client.shorts.deleteRequest({ requestId })).toBe(true);
   expect(await app.client.shorts.requests()).toEqual([]);
 });
 

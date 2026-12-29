@@ -22,6 +22,7 @@ import type { ShortsAvailability } from './entities/short.entity.ts';
 import * as shortErrors from './errors.ts';
 import { ShortRenderer } from './rendering/support/short-renderer.ts';
 import { ShortPublicationService } from './short-publication.service.ts';
+import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import { ScriptCheck } from './support/script-check.ts';
@@ -42,6 +43,7 @@ export class ShortsService {
     private readonly materials: MaterialsService,
     private readonly sources: SourcesService,
     private readonly writing: ShortWritingService,
+    private readonly work: ShortWorkService,
     private readonly renderer: ShortRenderer,
     private readonly outbox: OutboxService,
     private readonly retirement: WorkflowRetirementService,
@@ -198,8 +200,7 @@ export class ShortsService {
 
   /**
    * Deletes a request with all its shorts, stops the work for it and removes what that work had
-   * written down. A video being drawn right now may finish after this returns; it is thrown away,
-   * since nothing claims it any more.
+   * written down.
    */
   async deleteRequest(requestId: string): Promise<boolean> {
     const { deleted, runs } = await this.database.transaction(changes, async (tx) => ({
@@ -207,12 +208,11 @@ export class ShortsService {
       deleted: await this.shorts.deleteRequest(tx, requestId)
     }));
 
-    await Promise.all(
-      [...new Set(runs)].map(async (run) => {
-        await this.control.terminate(run, 'Shorts deleted');
-        await this.control.result(run).catch(() => undefined);
-      })
-    );
+    const stopped = [...new Set(runs)];
+
+    await Promise.all(stopped.map(async (run) => this.control.terminate(run, 'Shorts deleted')));
+    this.work.stop(requestId);
+    await Promise.allSettled(stopped.map(async (run) => this.control.result(run)));
     await this.database.transaction(['workflows'], (tx) => this.retirement.scrub(tx, [requestId]));
 
     return deleted;

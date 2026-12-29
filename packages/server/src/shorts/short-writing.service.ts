@@ -17,9 +17,10 @@ import { shortsStudyContext } from './agents/short-notes.agent.ts';
 import { ShortScriptAgent } from './agents/short-script.agent.ts';
 import { ShortsPlanAgent } from './agents/shorts-plan.agent.ts';
 import type { ShortLanguage } from './entities/short.entity.ts';
-import type { ShortPicture, ShortScript, Writing } from './shorts.service.types.ts';
+import type { ShortScript, Writing } from './shorts.service.types.ts';
 import type { PicturedPrompt } from './support/pictured-prompt.ts';
 import { ScriptCheck } from './support/script-check.ts';
+import type { ShortPicture } from './support/short-picture.ts';
 import type { ShortTopic } from './support/short-writing.ts';
 import { planTask, scriptTask } from './support/writing-tasks.ts';
 
@@ -107,7 +108,7 @@ export class ShortWritingService {
 
   private async write<Output>(
     type: Type<Agent<PicturedPrompt, Output>>,
-    scope: string,
+    scope: 'plan' | 'script',
     task: string,
     shown: readonly number[],
     { request, pictures, run, preflight }: Writing
@@ -120,6 +121,7 @@ export class ShortWritingService {
 
     const output = await this.agents.runAgent(agent, input, {
       ...run,
+      purpose: scope === 'plan' ? 'plan' : 'draft',
       maxSteps: 3,
       maxRetries: 0,
       recordInput: false,

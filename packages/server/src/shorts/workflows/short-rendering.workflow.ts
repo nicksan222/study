@@ -10,6 +10,7 @@ import { exhausted, outcome } from '#core/workflows';
 import * as shortErrors from '../errors.ts';
 import { ShortPublicationService } from '../short-publication.service.ts';
 import { ShortVideoService } from '../short-video.service.ts';
+import { ShortWorkService } from '../short-work.service.ts';
 import type { RenderClaim } from '../shorts.repository.types.ts';
 
 /**
@@ -21,14 +22,23 @@ import type { RenderClaim } from '../shorts.repository.types.ts';
 export class ShortRenderingWorkflow implements WorkflowRunner<OutboxInput, void> {
   constructor(
     private readonly videos: ShortVideoService,
-    private readonly publication: ShortPublicationService
+    private readonly publication: ShortPublicationService,
+    private readonly work: ShortWorkService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<void> {
     const event = eventOf(input) as OutboxEventOf<'ShortRenderRequested'>;
     const claim = { id: event.shortId, eventId: event.eventId };
     const result = await ctx
-      .step('render', async (step) => outcome(() => this.render(ctx, claim, step), step.signal))
+      .step('render', async (step) =>
+        outcome(
+          () =>
+            this.work.run(event.requestId, step.signal, async (signal) =>
+              this.render(ctx, claim, { ...step, signal })
+            ),
+          step.signal
+        )
+      )
       .catch(exhausted);
 
     if (result.ok) return;

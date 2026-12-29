@@ -6,17 +6,12 @@ import type { ShortLanguage, ShortRequest } from './entities/short.entity.ts';
 import type { RenderedShort } from './rendering/support/short-renderer.ts';
 import type { Page } from './scenes/support/pages.ts';
 import type { Scene } from './scenes/support/scenes.ts';
+import type { ShortPicture } from './support/short-picture.ts';
 
 /** A short's script once every scene is known to be drawable. */
 export interface ShortScript {
   readonly title: string;
   readonly scenes: readonly Scene[];
-}
-
-/** A picture from the material; scenes show it by its place in the request's list, from 1. */
-export interface ShortPicture {
-  readonly id: SourceId;
-  readonly description: string;
 }
 
 /** The scripts of one request, ready to be split into shorts and drawn. */

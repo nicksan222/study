@@ -13,8 +13,10 @@ import type { StepOutcome, StepRun } from '#core/workflows';
 import type { ShortRequest } from '../entities/short.entity.ts';
 import * as shortErrors from '../errors.ts';
 import { ShortPublicationService } from '../short-publication.service.ts';
+import { ShortWorkService } from '../short-work.service.ts';
 import { ShortWritingService } from '../short-writing.service.ts';
-import type { RequestClaim, ShortPicture, ShortScript } from '../shorts.service.types.ts';
+import type { RequestClaim, ShortScript } from '../shorts.service.types.ts';
+import type { ShortPicture } from '../support/short-picture.ts';
 import type { ShortTopic } from '../support/short-writing.ts';
 
 /** How often a writer may correct a script that cannot be drawn. */
@@ -36,7 +38,8 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
   constructor(
     private readonly writing: ShortWritingService,
     private readonly publication: ShortPublicationService,
-    private readonly progress: AgentProgressService
+    private readonly progress: AgentProgressService,
+    private readonly running: ShortWorkService
   ) {}
 
   async run(ctx: WorkflowContext, input: OutboxInput): Promise<void> {
@@ -169,7 +172,7 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
 
   /** The body of a model step: its work, shown in the run's progress and safe to retry. */
   private traced<T>(
-    { ctx }: Run,
+    { ctx, request }: Run,
     name: string,
     purpose: 'plan' | 'draft',
     work: (run: StepRun) => Promise<T>
@@ -177,11 +180,13 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
     return async ({ attempt, signal }: WorkflowStepContext): Promise<StepOutcome<T>> =>
       outcome(
         async () =>
-          this.progress.traceStep(
-            { instanceId: ctx.workflowId, step: name, attempt },
-            signal,
-            { parentRunId: rootRunId(ctx), purpose },
-            work
+          this.running.run(request.id, signal, async (stoppable) =>
+            this.progress.traceStep(
+              { instanceId: ctx.workflowId, step: name, attempt },
+              stoppable,
+              { parentRunId: rootRunId(ctx), purpose },
+              work
+            )
           ),
         signal
       );

@@ -43,7 +43,7 @@ const isMp4 = (bytes: Uint8Array) =>
 
 test('a composed short is drawn in the background and is still there after a restart', async () => {
   await using app = await createTestApp();
-  const [short] = await compose(app, [scene('big_question'), scene('takeaway')]);
+  const [short] = await compose(app, [scene('takeaway')]);
 
   expect(short).toMatchObject({ status: 'ready', part: 1, parts: 1, voiced: false, seen: false });
   isMp4(await app.client.shorts.video({ id: short!.id }));
@@ -60,7 +60,7 @@ test('an installed narrator reads each line, and the short takes as long as the 
   await using app = await createTestApp({ fetch: serveVoice, configure: narrator.configure });
 
   await app.client.voice.installNarrator({});
-  const [short] = await compose(app, [scene('big_question'), scene('steps'), scene('takeaway')]);
+  const [short] = await compose(app, [scene('big_question'), scene('takeaway')]);
   const { lines, language } = narrator.requests[0]!;
 
   expect(short).toMatchObject({ status: 'ready', voiced: true });

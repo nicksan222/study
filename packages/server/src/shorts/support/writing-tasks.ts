@@ -1,6 +1,6 @@
 import type { ShortRequest } from '../entities/short.entity.ts';
 import { sequences } from '../scenes/support/sequences.ts';
-import type { ShortPicture } from '../shorts.service.types.ts';
+import type { ShortPicture } from './short-picture.ts';
 import type { ShortTopic } from './short-writing.ts';
 
 /** The part of a request its writers are told about. */

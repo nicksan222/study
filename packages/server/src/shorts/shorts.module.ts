@@ -9,6 +9,7 @@ import { ShortScriptAgent } from './agents/short-script.agent.ts';
 import { ShortsPlanAgent } from './agents/shorts-plan.agent.ts';
 import { ShortPublicationService } from './short-publication.service.ts';
 import { ShortVideoService } from './short-video.service.ts';
+import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsController } from './shorts.controller.ts';
 import { ShortsRepository } from './shorts.repository.ts';
@@ -23,6 +24,7 @@ import { ShortsGenerationWorkflow } from './workflows/shorts-generation.workflow
     ShortsRepository,
     ShortPublicationService,
     ShortVideoService,
+    ShortWorkService,
     ShortWritingService,
     ShortsService,
     ShortsPlanAgent,
