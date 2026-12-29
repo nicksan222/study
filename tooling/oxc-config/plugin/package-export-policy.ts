@@ -22,7 +22,7 @@ const applicationExportFacets: Readonly<Record<string, readonly string[]>> = {
   ],
   // Apps build the client with `./vite` and declare their server with `./backend`.
   client: ['vite', 'backend'],
-  tooling: ['development/rpc-proxy', 'testing/capture-fonts', 'testing/unit']
+  tooling: ['development/rpc-proxy', 'seed/statements', 'testing/capture-fonts', 'testing/unit']
 };
 
 function explicitSourceTarget(prefix: string, value: unknown): boolean {

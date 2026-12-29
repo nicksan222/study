@@ -66,6 +66,8 @@ export const variables = {
   TMPDIR: 'Temporary directory on macOS and Linux.',
   VERCEL:
     'Set to `1` by Vercel builds; the web app then asks for consent before loading Vercel Analytics and Speed Insights.',
+  VERCEL_ENV:
+    'Deployment a Vercel build is for; a `preview` build of the web app fills each new library with the sample coursework.',
   WAYLAND_DISPLAY: 'Name of the Wayland socket of the desktop session.',
   XDG_RUNTIME_DIR: 'Per-user runtime directory holding the Wayland socket.'
 } as const;

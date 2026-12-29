@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 
 import { allDependencies } from '#api/protocol';
 import type { DependencyScope } from '#api/protocol';
@@ -61,7 +62,11 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     try {
-      await this.live((tx) => this.revisionRepository.seed(tx));
+      await this.live(async (tx) => {
+        const created = await this.revisionRepository.seed(tx);
+
+        if (created) await this.addSampleLibrary(tx);
+      });
       const restored = await this.restore.appliedGeneration(this.path);
 
       if (restored !== undefined) await this.rotateRevisionGeneration(restored);
@@ -165,6 +170,13 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     });
 
     if (changed) this.feed.publish(allDependencies);
+  }
+
+  /** Commits with the first generation, so a library gets its sample content whole or not at all. */
+  private async addSampleLibrary(tx: Transaction): Promise<void> {
+    for (const statement of (await this.options.sampleLibrary?.()) ?? [])
+      // oxlint-disable-next-line study/parameterized-sql -- the build recorded these whole statements; no request reaches them.
+      await tx.run(sql.raw(statement));
   }
 
   private exclusive<T>(work: (library: Library) => Promise<T>): Promise<T> {

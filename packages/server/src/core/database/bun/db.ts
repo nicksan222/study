@@ -1,4 +1,5 @@
 import { CryptoHasher } from 'bun';
+import type { Logger } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core';
@@ -36,13 +37,14 @@ export class Db {
     sha256: () => new CryptoHasher('sha256')
   };
 
-  private constructor(sqlite: Sqlite, path: string) {
+  private constructor(sqlite: Sqlite, path: string, logger?: Logger) {
     this.sqlite = sqlite;
     this.path = path;
     this.database = drizzle({
       client: sqlite,
       relations: databaseRelations,
-      codecs: libraryCodecs
+      codecs: libraryCodecs,
+      logger
     });
   }
 
@@ -51,25 +53,32 @@ export class Db {
     return preparePrivateFile(path, initialLibrary);
   }
 
-  static async open(path: string): Promise<Db> {
+  /** `logger` sees every statement Drizzle runs, migrations included. */
+  static async open(path: string, logger?: Logger): Promise<Db> {
     if (path !== ':memory:') await Db.prepare(path);
 
-    return Db.connect(path, (db) => {
+    const migrate = (db: Db) => {
       // SQLite table rebuilds must disable foreign keys before the migrator's transaction.
       db.sqlite.exec('PRAGMA busy_timeout = 30000; PRAGMA foreign_keys = OFF;');
       migrateSync(migrations, db.database._.session);
       db.sqlite.exec(
         'PRAGMA foreign_keys = ON; PRAGMA recursive_triggers = ON; PRAGMA journal_mode = WAL;'
       );
-    });
+    };
+
+    return Db.connect(path, migrate, logger);
   }
 
   /** Opens a connection and lets `setup` prepare it. */
-  private static async connect(path: string, setup: (db: Db) => void): Promise<Db> {
+  private static async connect(
+    path: string,
+    setup: (db: Db) => void,
+    logger?: Logger
+  ): Promise<Db> {
     const sqlite = await openSqlite(path);
 
     try {
-      const db = new Db(sqlite, path);
+      const db = new Db(sqlite, path, logger);
 
       setup(db);
 

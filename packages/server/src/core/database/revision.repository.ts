@@ -11,12 +11,15 @@ import type { Transaction } from './strategies/database.strategy.ts';
 /** Persists live-query revision counters in the transaction that changes the data. */
 @Injectable()
 export class RevisionRepository {
-  async seed(db: Transaction): Promise<void> {
-    await db
+  /** Gives a library its generation on its first start; `true` only then. */
+  async seed(db: Transaction): Promise<boolean> {
+    const added = await db
       .insert(reactiveGeneration)
       .values({ singleton: 1, generation: crypto.randomUUID() })
       .onConflictDoNothing()
-      .run();
+      .returning({ singleton: reactiveGeneration.singleton });
+
+    return added.length > 0;
   }
 
   async rotate(db: Transaction, generation: string): Promise<void> {

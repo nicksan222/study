@@ -1,6 +1,7 @@
 import { serverWorker, signInCallbackPage, studyApp } from '@study/client/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+import { sampleLibrary } from './sample-library.ts';
 import { vercelInsights } from './vercel.ts';
 
 // Vercel serves the app beside the website, at https://www.usestudy.app/app/.
@@ -9,6 +10,7 @@ export default studyApp(import.meta.url, {
   base: '/app/',
   plugins: [
     vercelInsights(),
+    sampleLibrary(),
     signInCallbackPage(),
     VitePWA({
       registerType: 'autoUpdate',
