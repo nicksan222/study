@@ -1,4 +1,6 @@
+import { SMALLEST_TEXT } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
+import { evenLines, fillLines } from './line-breaking.ts';
 import type { Box } from './outline.ts';
 import type { FontFamily } from './style.ts';
 
@@ -13,6 +15,8 @@ export interface Lettering {
   readonly leading?: number | undefined;
 }
 
+type Room = Pick<Box, 'width' | 'height'>;
+
 export interface SetText {
   readonly size: number;
   readonly lines: readonly string[];
@@ -20,32 +24,86 @@ export interface SetText {
   readonly height: number;
 }
 
+/** Nothing sensible fits a room that needs lettering smaller than this. */
 const FLOOR = 8;
+
+/** Words are only broken once they would have to shrink past this share of the wanted size. */
+const COMFORTABLE = 0.55;
+
+const settled = new Map<string, SetText>();
+
+const MOST_SETTLED = 400;
 
 export const fontOf = (family: FontFamily, size: number) =>
   `${size}px "${family}", "Study Sans", sans-serif`;
 
-/** Breaks and shrinks text until it fits the room, leaving the canvas set to that lettering. */
+/**
+ * Breaks and shrinks text until it fits the room, leaving the canvas set to that lettering. Words
+ * stay whole as long as that keeps them comfortable to read.
+ */
 export function setText(
   canvas: Canvas2D,
   text: string,
-  room: { readonly width: number; readonly height: number },
-  { family, size: largest, leading = 1.16 }: Pick<Lettering, 'family' | 'size' | 'leading'>
+  room: Room,
+  lettering: Pick<Lettering, 'family' | 'size' | 'leading'>
 ): SetText {
-  for (let size = largest; ; size -= size > 60 ? 4 : 2) {
-    canvas.font = fontOf(family, size);
+  const { family, size, leading } = lettering;
+  const key = [family, size, leading, room.width, room.height, text].join('|');
+  const known = settled.get(key);
 
-    const lines = wrap(canvas, text, room.width);
-    const width = Math.max(...lines.map((line) => canvas.measureText(line).width));
-    const height = lines.length * size * leading;
+  if (known) {
+    canvas.font = fontOf(family, known.size);
 
-    if ((width <= room.width && height <= room.height) || size <= FLOOR)
-      return { size, lines, width, height };
+    return known;
   }
+
+  const comfortable = Math.max(SMALLEST_TEXT, size * COMFORTABLE);
+  const set =
+    shrink(canvas, text, room, { ...lettering, smallest: comfortable, whole: true }) ??
+    shrink(canvas, text, room, { ...lettering, size: comfortable, smallest: 0, whole: false })!;
+
+  if (settled.size >= MOST_SETTLED) settled.clear();
+
+  settled.set(key, set);
+
+  return set;
 }
 
-/** Writes set text into its box. */
-export function write(canvas: Canvas2D, set: SetText, box: Box, lettering: Lettering): void {
+/** The largest setting that fits, or nothing when even the smallest size does not. */
+function shrink(
+  canvas: Canvas2D,
+  text: string,
+  room: Room,
+  options: Pick<Lettering, 'family' | 'size' | 'leading'> & { smallest: number; whole: boolean }
+): SetText | undefined {
+  const { family, size: largest, leading = 1.16, smallest, whole } = options;
+
+  for (let size = largest; size >= smallest; size -= size > 60 ? 4 : 2) {
+    canvas.font = fontOf(family, size);
+
+    const widthOf = (words: string) => canvas.measureText(words).width;
+    const breaking = {
+      text,
+      width: room.width,
+      longest: whole ? Infinity : room.width,
+      widthOf
+    };
+    const filled = fillLines(breaking);
+    const height = filled.length * size * leading;
+    const fits = height <= room.height && filled.every((line) => widthOf(line) <= room.width);
+
+    if (fits || size <= FLOOR) {
+      const lines = evenLines(breaking);
+
+      return { size, lines, width: Math.max(...lines.map(widthOf)), height };
+    }
+  }
+
+  return undefined;
+}
+
+/** Writes set text into its box, and returns the part of the box it takes. */
+export function write(canvas: Canvas2D, set: SetText, box: Box, lettering: Lettering): Box {
   const { align = 'center', sits = 'middle', leading = 1.16, colour } = lettering;
   const x = box.x + { left: -box.width / 2, center: 0, right: box.width / 2 }[align];
   const spare = {
@@ -61,42 +119,11 @@ export function write(canvas: Canvas2D, set: SetText, box: Box, lettering: Lette
   set.lines.forEach((line, index) => {
     canvas.fillText(line, x, top + (index + 0.5) * set.size * leading);
   });
-}
 
-/** Breaks at spaces, and evens the lines out so that none is left with a single short word. */
-function wrap(canvas: Canvas2D, text: string, width: number): string[] {
-  return text.split('\n').flatMap((paragraph) => {
-    const lines = greedy(canvas, paragraph, width);
-
-    if (lines.length < 2 || lines.length > 5) return lines;
-
-    let [narrow, wide] = [width * 0.55, width];
-
-    while (wide - narrow > 8) {
-      const middle = (narrow + wide) / 2;
-      const tried = greedy(canvas, paragraph, middle);
-      const fits = tried.every((line) => canvas.measureText(line).width <= middle);
-
-      if (fits && tried.length === lines.length) wide = middle;
-      else narrow = middle;
-    }
-
-    return greedy(canvas, paragraph, wide);
-  });
-}
-
-function greedy(canvas: Canvas2D, text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-
-  for (const word of text.split(/\s+/)) {
-    const longer = line ? `${line} ${word}` : word;
-
-    if (line && canvas.measureText(longer).width > width) {
-      lines.push(line);
-      line = word;
-    } else line = longer;
-  }
-
-  return [...lines, line];
+  return {
+    x: x + { left: set.width / 2, center: 0, right: -set.width / 2 }[align],
+    y: top + set.height / 2,
+    width: set.width,
+    height: set.height
+  };
 }

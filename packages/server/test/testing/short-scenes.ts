@@ -751,6 +751,35 @@ export const fullestScenes = (): Scene[] =>
     });
   });
 
+/** Every preset with as little in it as it accepts: one short word a field, the shortest lists. */
+export const sparsestScenes = (): Scene[] =>
+  fullestScenes().map((scene) => {
+    const { list } = scenePresets[scene.scene as SceneName] as unknown as ScenePreset;
+    const spare = { ...(sparsest(scene) as Record<string, unknown>), scene: scene.scene };
+
+    const smallest = [2, 3, 4]
+      .map((length) => {
+        const items = list && (scene as Record<string, unknown>)[list.field];
+        const some = Array.isArray(items) ? items.slice(0, length).map(sparsest) : [];
+
+        return sceneSchema.safeParse(list ? { ...spare, [list.field]: some } : spare);
+      })
+      .find(({ success }) => success);
+
+    return smallest?.data ?? scene;
+  });
+
+const sparsest = (value: unknown): unknown => {
+  if (typeof value === 'string') return value.includes(' ') || value.length > 6 ? 'Ion' : value;
+
+  if (Array.isArray(value)) return value.map(sparsest);
+
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, sparsest(item)]));
+
+  return value;
+};
+
 type JsonSchema = z.core.JSONSchema.JSONSchema;
 
 function fullest(schema: JsonSchema): unknown {

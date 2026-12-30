@@ -82,6 +82,7 @@ export function drawPerson(stage: Stage, x: number, y: number, options: PersonOp
   apart(canvas, () => {
     canvas.translate(x, y + breath * 3);
     canvas.scale(scale, scale);
+    stage.place({ kind: 'head', box: headOf(person.hair) });
     drawBody(stage, person);
     drawHead(stage, person, options, look * 0.05 + Math.sin(moment.time * 1.6 + x) * 0.02);
     drawArm(stage, person, -1, options.left ?? 'rest');
@@ -89,27 +90,36 @@ export function drawPerson(stage: Stage, x: number, y: number, options: PersonOp
   });
 }
 
+const tallHair: Partial<Record<Hair, number>> = { bun: 324, curls: 316 };
+
+/** The room a head takes with its hair, above the bottom of the neck. */
+const headOf = (hair: Hair) => {
+  const tall = tallHair[hair] ?? 270;
+
+  return { x: 0, y: -tall / 2, width: 230, height: tall };
+};
+
 function drawBody(stage: Stage, { skin, tint }: Look): void {
   const cloth = stage.tint(tint);
 
   stage.shape('M-150 520L-168 150Q-160 62 -60 40L60 40Q160 62 168 150L150 520Z', {
     fill: cloth,
-    solid: true
+    full: true
   });
-  stage.shape('M-40 -50L-44 44Q0 98 44 44L40 -50Z', { fill: skin, solid: true });
+  stage.shape('M-40 -50L-44 44Q0 98 44 44L40 -50Z', { fill: skin, full: true });
 }
 
 function drawHead(stage: Stage, person: Look, options: PersonOptions, tilt: number): void {
   apart(stage.canvas, () => {
     stage.canvas.rotate(tilt);
     hairBehind[person.hair]?.(stage, person.colour);
-    stage.shape(oval(-92, -118, 17, 24), { fill: person.skin, solid: true });
-    stage.shape(oval(92, -118, 17, 24), { fill: person.skin, solid: true });
+    stage.shape(oval(-92, -118, 17, 24), { fill: person.skin, full: true });
+    stage.shape(oval(92, -118, 17, 24), { fill: person.skin, full: true });
     stage.shape(
       'M-92 -150Q-96 -40 -44 -16Q0 4 44 -16Q96 -40 92 -150Q88 -232 0 -232Q-88 -232 -92 -150Z',
       {
         fill: person.skin,
-        solid: true
+        full: true
       }
     );
     drawFace(stage, person, options);
@@ -121,9 +131,9 @@ const hairBehind: Partial<Record<Hair, (stage: Stage, colour: string) => void>> 
   bob: (stage, fill) =>
     stage.shape('M-122 -10Q-140 -262 0 -262Q140 -262 122 -10Q60 10 0 -10Q-60 10 -122 -10Z', {
       fill,
-      solid: true
+      full: true
     }),
-  bun: (stage, fill) => stage.shape(oval(6, -276, 52, 48), { fill, solid: true }),
+  bun: (stage, fill) => stage.shape(oval(6, -276, 52, 48), { fill, full: true }),
   curls(stage, fill) {
     for (const [x, y, r] of [
       [-92, -170, 50],
@@ -132,12 +142,12 @@ const hairBehind: Partial<Record<Hair, (stage: Stage, colour: string) => void>> 
       [56, -238, 56],
       [0, -258, 58]
     ] as const)
-      stage.shape(oval(x, y, r), { fill, solid: true });
+      stage.shape(oval(x, y, r), { fill, full: true });
   },
   scarf: (stage, fill) =>
     stage.shape(
       'M-150 96Q-126 40 -118 -120Q-116 -262 0 -262Q116 -262 118 -120Q126 40 150 96Q0 150 -150 96Z',
-      { fill, solid: true }
+      { fill, full: true }
     )
 };
 
@@ -145,17 +155,17 @@ const hairInFront: Partial<Record<Hair, (stage: Stage, colour: string) => void>>
   short: (stage, fill) =>
     stage.shape(
       'M-104 -128Q-122 -262 6 -264Q122 -262 104 -126Q92 -176 52 -196Q-10 -170 -74 -192Q-94 -170 -104 -128Z',
-      { fill, solid: true }
+      { fill, full: true }
     ),
   bob: (stage, fill) =>
     stage.shape(
       'M-106 -96Q-122 -250 0 -250Q122 -250 106 -96Q96 -176 34 -204Q-20 -160 -90 -160Q-102 -130 -106 -96Z',
-      { fill, solid: true }
+      { fill, full: true }
     ),
   bun: (stage, fill) =>
     stage.shape(
       'M-104 -120Q-112 -248 0 -248Q112 -248 104 -120Q84 -190 0 -198Q-84 -190 -104 -120Z',
-      { fill, solid: true }
+      { fill, full: true }
     ),
   curls(stage, fill) {
     for (const [x, y, r] of [
@@ -165,12 +175,12 @@ const hairInFront: Partial<Record<Hair, (stage: Stage, colour: string) => void>>
       [78, -192, 28],
       [-90, -180, 26]
     ] as const)
-      stage.shape(oval(x, y, r), { fill, solid: true });
+      stage.shape(oval(x, y, r), { fill, full: true });
   },
   scarf: (stage, fill) =>
     stage.shape('M-112 -30Q-132 -254 0 -254Q132 -254 112 -30Q98 -196 0 -200Q-98 -196 -112 -30Z', {
       fill,
-      solid: true
+      full: true
     })
 };
 
@@ -195,7 +205,7 @@ function drawArm(stage: Stage, person: Look, side: -1 | 1, gesture: Gesture): vo
     canvas.stroke(sleeve);
   };
 
-  stage.shape(oval(end.x, end.y, 33, 31), { fill: person.skin, solid: true });
+  stage.shape(oval(end.x, end.y, 33, 31), { fill: person.skin, full: true });
   sleeves[stage.style.technique](limb, cloth, stage);
 }
 
@@ -206,6 +216,15 @@ const outlined = (limb: Limb, cloth: string, line: string) => {
   limb(56, cloth);
 };
 
+/** Coloured in lightly over the board, as the rest of the drawing is. */
+const washed = (limb: Limb, cloth: string, { canvas, ground }: Stage, strength: number) => {
+  outlined(limb, ground.sky[1], ground.ink);
+  apart(canvas, () => {
+    canvas.globalAlpha *= strength;
+    limb(56, cloth);
+  });
+};
+
 const sleeves: Record<
   Stage['style']['technique'],
   (limb: Limb, cloth: string, stage: Stage) => void
@@ -213,8 +232,8 @@ const sleeves: Record<
   paper: (limb, cloth) => outlined(limb, cloth, '#0b133026'),
   flat: (limb, cloth, stage) => outlined(limb, cloth, `${stage.style.on[0]}40`),
   pen: (limb, cloth, { ground }) => outlined(limb, cloth, ground.ink),
-  chalk: (limb, cloth, { ground }) => outlined(limb, ground.sky[1], cloth),
-  draft: (limb, cloth, { ground }) => outlined(limb, ground.sky[1], cloth)
+  chalk: (limb, cloth, stage) => washed(limb, cloth, stage, 0.72),
+  draft: (limb, cloth, stage) => washed(limb, cloth, stage, 0.5)
 };
 
 function drawFace(stage: Stage, person: Look, options: PersonOptions): void {

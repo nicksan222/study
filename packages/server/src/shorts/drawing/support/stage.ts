@@ -24,6 +24,21 @@ export interface Moment {
   readonly total: number;
 }
 
+/** Something on the stage that others have to keep clear of. */
+export interface Placed {
+  readonly kind: 'words' | 'surface' | 'symbol' | 'head';
+  /** Where it is in the frame. */
+  readonly box: Box;
+  readonly text?: string | undefined;
+  /** How large lettering came out. */
+  readonly size?: number | undefined;
+  readonly colour?: string | undefined;
+  /** What the lettering is read against. */
+  readonly behind?: string | undefined;
+  /** How opaque it was drawn, from 0 to 1. */
+  readonly opacity: number;
+}
+
 export type WordOptions = Partial<Lettering> & {
   /** The filled shape the words are on, which decides their colour. */
   readonly on?: string | undefined;
@@ -37,8 +52,8 @@ export const AREA: Box = { x: 360, y: 575, width: 616, height: 950 };
  * look to the style, so one scene comes out as cut paper, chalk or a technical drawing.
  */
 export class Stage {
-  /** The smallest lettering used so far, for checking that a scene can be read. */
-  smallestText = Infinity;
+  /** What was placed so far, in the order it was drawn, for checking that a scene can be read. */
+  readonly placed: Placed[] = [];
 
   readonly ground: Ground;
 
@@ -49,6 +64,23 @@ export class Stage {
     private readonly pictures: readonly Picture[] = []
   ) {
     this.ground = style.grounds[moment.index % style.grounds.length]!;
+  }
+
+  /** Remembers where something was drawn. */
+  place(placed: Omit<Placed, 'opacity'>): void {
+    const { a, b, c, d, e, f } = this.canvas.getTransform();
+    const { x, y, width, height } = placed.box;
+
+    this.placed.push({
+      ...placed,
+      opacity: this.canvas.globalAlpha,
+      box: {
+        x: a * x + c * y + e,
+        y: b * x + d * y + f,
+        width: width * Math.hypot(a, b),
+        height: height * Math.hypot(c, d)
+      }
+    });
   }
 
   // Time
@@ -115,15 +147,13 @@ export class Stage {
   // Shapes
 
   /** Makes one shape the way the style does. */
-  shape(
-    outline: string,
-    paint: { fill?: string; line?: string; width?: number; solid?: boolean }
-  ): void {
+  shape(outline: string, paint: Pick<Mark, 'fill' | 'line' | 'width' | 'solid' | 'full'>): void {
     techniques[this.style.technique](this.canvas, { ...paint, outline, ...this.surroundings() });
   }
 
   /** A surface to write on: a sheet, or a tinted block when `fill` is given. */
   surface(box: Box, fill = this.style.sheet, solid = false): void {
+    this.place({ kind: 'surface', box });
     this.shape(rectangle(box, this.style.corner), { fill, solid });
   }
 
@@ -136,6 +166,7 @@ export class Stage {
 
   /** A sign that numbers or marks one thing. */
   badge(label: string, at: Point, fill: string, size = 72): void {
+    this.place({ kind: 'surface', box: { ...at, width: size, height: size } });
     this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });
     this.words(
       label,
@@ -152,7 +183,10 @@ export class Stage {
   ): boolean {
     const name = words ? findSymbol(words) : undefined;
 
-    if (name) drawSymbol(this.canvas, name, at, { line, shade });
+    if (name) {
+      this.place({ kind: 'symbol', box: { x: at.x, y: at.y, width: at.size, height: at.size } });
+      drawSymbol(this.canvas, name, at, { line, shade });
+    }
 
     return name !== undefined;
   }
@@ -194,16 +228,23 @@ export class Stage {
 
   /** Words that shrink until they fit their box. */
   words(text: string, box: Box, { on, ...options }: WordOptions = {}) {
+    const { family, scale } = this.style.body;
     const lettering = {
-      family: this.style.body,
-      size: 46,
       colour: on ? this.on(on) : this.ground.ink,
-      ...options
+      ...options,
+      family: options.family ?? family,
+      size: (options.size ?? 54) * (options.family ? 1 : scale)
     };
     const set = setText(this.canvas, text, box, lettering);
 
-    this.smallestText = Math.min(this.smallestText, set.size);
-    write(this.canvas, set, box, lettering);
+    this.place({
+      kind: 'words',
+      box: write(this.canvas, set, box, lettering),
+      text,
+      size: set.size,
+      colour: lettering.colour,
+      behind: on && coversWithFill[this.style.technique] ? on : this.ground.sky[0]
+    });
 
     return set;
   }

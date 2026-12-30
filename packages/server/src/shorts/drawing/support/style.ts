@@ -31,14 +31,15 @@ export interface Style {
   readonly technique: Technique;
   readonly grounds: readonly [Ground, ...Ground[]];
   /** Colours that tell things apart. */
-  readonly tints: readonly [string, string, string, string];
+  readonly tints: readonly [string, string, string, string, string, string];
   /** What titles are set in, and how large they may get. */
   readonly display: {
     readonly family: FontFamily;
     readonly largest: number;
     readonly leading: number;
   };
-  readonly body: FontFamily;
+  /** What everything else is set in. Hand lettering looks smaller than print, so it is scaled up. */
+  readonly body: { readonly family: FontFamily; readonly scale: number };
   readonly align: 'left' | 'center';
   /** Lettering placed on a filled shape, whichever of the two reads better. */
   readonly on: readonly [dark: string, light: string];
@@ -71,9 +72,9 @@ export const styles = {
         land: ['#46518f', '#2c3a70', '#16214a']
       }
     ],
-    tints: ['#e2502f', '#f0b233', '#1f7f9c', '#7a4f9e'],
+    tints: ['#e2502f', '#f0b233', '#1f7f9c', '#7a4f9e', '#4f8f4a', '#d96a8f'],
     display: { family: 'Study Serif', largest: 98, leading: 1.12 },
-    body: 'Study Serif',
+    body: { family: 'Study Serif', scale: 1 },
     align: 'center',
     on: ['#1d2433', '#fffaf0'],
     sheet: '#fffaf0',
@@ -83,9 +84,9 @@ export const styles = {
   chalkboard: {
     technique: 'chalk',
     grounds: [{ sky: ['#2b3a36', '#1d2926'], ink: '#f6f3e6', accent: '#ffe07a' }],
-    tints: ['#ff9db0', '#8ed2ff', '#ace89c', '#ffbf86'],
+    tints: ['#ff9db0', '#8ed2ff', '#ace89c', '#ffbf86', '#cdb4ff', '#fff0a3'],
     display: { family: 'Study Chalk', largest: 128, leading: 0.98 },
-    body: 'Study Chalk',
+    body: { family: 'Study Chalk', scale: 1.22 },
     align: 'left',
     on: ['#1d2926', '#f6f3e6'],
     sheet: '#f6f3e6',
@@ -100,9 +101,9 @@ export const styles = {
       { sky: ['#ff5a3c', '#ff5a3c'], ink: '#1d0710', accent: '#fff3e2' },
       { sky: ['#0b7a5b', '#0b7a5b'], ink: '#ffffff', accent: '#ffb8dc' }
     ],
-    tints: ['#ff8fc7', '#ffd91a', '#2036f5', '#0b7a5b'],
+    tints: ['#ff8fc7', '#ffd91a', '#2036f5', '#0b7a5b', '#ff5a3c', '#a6ecff'],
     display: { family: 'Study Poster', largest: 190, leading: 1.1 },
-    body: 'Study Grotesque',
+    body: { family: 'Study Grotesque', scale: 1 },
     align: 'left',
     on: ['#17130a', '#ffffff'],
     sheet: '#ffffff',
@@ -112,9 +113,9 @@ export const styles = {
   notebook: {
     technique: 'pen',
     grounds: [{ sky: ['#fefefb', '#f8f9f6'], ink: '#1c2f7c', accent: '#d9224f' }],
-    tints: ['#ffef5c', '#93e8bd', '#ffb3d4', '#a5d5ff'],
+    tints: ['#ffef5c', '#93e8bd', '#ffb3d4', '#a5d5ff', '#ffcf99', '#d6c4ff'],
     display: { family: 'Study Marker', largest: 104, leading: 1.12 },
-    body: 'Study Pen',
+    body: { family: 'Study Pen', scale: 1.22 },
     align: 'left',
     on: ['#1c2f7c', '#ffffff'],
     sheet: '#ffffff',
@@ -127,9 +128,9 @@ export const styles = {
       { sky: ['#1557b0', '#0e3f87'], ink: '#f2f8ff', accent: '#ffd257' },
       { sky: ['#0e3f87', '#0a2f69'], ink: '#f2f8ff', accent: '#ffd257' }
     ],
-    tints: ['#7cc4ff', '#ffd257', '#ff9e80', '#80e6c5'],
+    tints: ['#7cc4ff', '#ffd257', '#ff9e80', '#80e6c5', '#d3bcff', '#ffb0d4'],
     display: { family: 'Study Drafting', largest: 100, leading: 1.08 },
-    body: 'Study Drafting',
+    body: { family: 'Study Drafting', scale: 0.96 },
     align: 'left',
     on: ['#0a2f69', '#f2f8ff'],
     sheet: '#f2f8ff',

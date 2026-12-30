@@ -28,12 +28,12 @@ const settings: Record<
 
     drawSky(canvas, ground, index, time);
     // Nearer layers drift further, which gives the paper its depth.
-    drawRidge(canvas, far, { base: 1000, swell: 52, phase: index * 1.7 + time * 0.02 });
-    drawRidge(canvas, middle, { base: 1062, swell: 34, phase: index * 2.9 + 2 + time * 0.04 });
+    drawRidge(canvas, far, { base: 1108, swell: 36, phase: index * 1.7 + time * 0.02 });
+    drawRidge(canvas, middle, { base: 1150, swell: 26, phase: index * 2.9 + 2 + time * 0.04 });
 
     if (!night) drawTrees(canvas, near, index);
 
-    drawRidge(canvas, near, { base: 1120, swell: 26, phase: index * 0.8 + 4 + time * 0.06 });
+    drawRidge(canvas, near, { base: 1196, swell: 18, phase: index * 0.8 + 4 + time * 0.06 });
   },
   chalk(canvas, _ground, index) {
     // What is left of the lesson before this one, wiped off with the side of a hand.
@@ -54,6 +54,8 @@ const settings: Record<
 
     for (let grain = 0; grain < 260; grain++)
       canvas.fillRect(scatter(grain) * width, scatter(grain * 7 + 3) * height, 2, 2);
+
+    drawBoardFrame(canvas);
   },
   flat(canvas, ground, index, time) {
     // One large shape that leaves the frame, in a slightly different tone of the background.
@@ -79,12 +81,12 @@ const settings: Record<
     canvas.restore();
   },
   pen(canvas, ground) {
-    canvas.fillStyle = '#c9daf2';
+    canvas.fillStyle = '#d3e0f4';
 
     for (let y = 118; y < height; y += 58) canvas.fillRect(0, y, width, 2);
 
-    canvas.fillStyle = `${ground.accent}66`;
-    canvas.fillRect(34, 0, 3, height);
+    canvas.fillStyle = `${ground.accent}59`;
+    canvas.fillRect(24, 0, 3, height);
   },
   draft(canvas, ground, index) {
     for (let line = 0; line * 30 < height; line++) {
@@ -102,6 +104,32 @@ const settings: Record<
     canvas.strokeRect(22, 22, width - 44, height - 44);
   }
 };
+
+/** The wood around the board, and the ledge below with the chalk and what it left behind. */
+function drawBoardFrame(canvas: Canvas2D): void {
+  canvas.fillStyle = '#8a5b36';
+  canvas.fillRect(0, 0, width, 14);
+  canvas.fillRect(0, 0, 14, height);
+  canvas.fillRect(width - 14, 0, 14, height);
+  canvas.fillStyle = '#00000038';
+  canvas.fillRect(14, 14, width - 28, 6);
+  canvas.fillRect(14, 14, 5, height);
+  canvas.fillStyle = '#a26d43';
+  canvas.fillRect(0, 1222, width, 58);
+  canvas.fillStyle = '#6d4526';
+  canvas.fillRect(0, 1240, width, 40);
+
+  for (const [x, long, colour] of [
+    [88, 74, '#f6f3e6'],
+    [186, 46, '#ff9db0'],
+    [560, 62, '#ffe07a']
+  ] as const) {
+    canvas.fillStyle = colour;
+    canvas.beginPath();
+    canvas.roundRect(x, 1211, long, 14, 6);
+    canvas.fill();
+  }
+}
 
 function drawSky(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
   const x = [560, 170, 540][index % 3]!;
@@ -157,10 +185,10 @@ function drawTrees(canvas: Canvas2D, colour: string, index: number): void {
   for (let tree = 0; tree < 7; tree++) {
     const x =
       tree < 4 ? scatter(tree + index) * 170 - 10 : width - scatter(tree + index) * 170 + 10;
-    const tall = 64 + scatter(tree * 7 + index) * 76;
+    const tall = 60 + scatter(tree * 7 + index) * 68;
 
     for (const tier of [0, 0.28, 0.56]) {
-      const top = 1110 - tall + tall * tier;
+      const top = 1192 - tall + tall * tier;
       const half = tall * (0.16 + tier * 0.24);
 
       canvas.fill(

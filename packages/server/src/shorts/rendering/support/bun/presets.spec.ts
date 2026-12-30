@@ -1,9 +1,9 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { expect, it } from 'vite-plus/test';
 
-import { exampleScenes, fullestScenes } from '#test/short-scenes';
+import { layoutProblems } from '#test/short-layout';
+import { exampleScenes, fullestScenes, sparsestScenes } from '#test/short-scenes';
 
-import { SMALLEST_TEXT } from '../../../drawing/support/canvas.ts';
 import type { Picture } from '../../../drawing/support/canvas.ts';
 import { createTimeline, drawFrame } from '../../../drawing/support/timeline.ts';
 import { shortStyles } from '../../../entities/short-style.entity.ts';
@@ -31,7 +31,8 @@ const chapter: Scene = {
 const sets = {
   English: exampleScenes.en,
   Italian: exampleScenes.it,
-  'as much text as allowed': [...fullestScenes(), chapter]
+  'as much text as allowed': [...fullestScenes(), chapter],
+  'as little text as allowed': sparsestScenes()
 };
 
 const cases = shortStyles.flatMap((style) =>
@@ -47,18 +48,17 @@ it('has an example of every preset, as a writer could give it', () => {
   }
 });
 
-it.each(cases)('keeps every scene readable in $style, $name', ({ style, scenes }) => {
+it.each(cases)('lays out every scene readably in $style, $name', ({ style, scenes }) => {
   const { context } = openCanvas();
-  const unreadable = scenes.flatMap((scene) =>
-    createTimeline(style, pagesOf([scene])).pages.flatMap((page) => {
-      const timeline = { style, pages: [{ ...page, start: 0 }], duration: page.duration };
-      const { smallestText } = drawFrame(context, timeline, page.duration - 0.1, pictures);
+  const { pages } = createTimeline(style, pagesOf(scenes));
+  const problems = pages.flatMap((page) => {
+    const timeline = { style, pages: [{ ...page, start: 0 }], duration: page.duration };
+    const { placed } = drawFrame(context, timeline, page.duration - 0.1, pictures);
 
-      return smallestText < SMALLEST_TEXT ? [`${scene.scene}: ${smallestText}`] : [];
-    })
-  );
+    return layoutProblems(placed).map((problem) => `${page.scene.scene}: ${problem}`);
+  });
 
-  expect(unreadable).toEqual([]);
+  expect(problems).toEqual([]);
 });
 
 it('draws the same moment the same way, in any order', () => {

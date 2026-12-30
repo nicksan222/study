@@ -15,6 +15,8 @@ export interface Mark {
   readonly width?: number | undefined;
   /** Hides what is behind it, even in a technique that only draws lines. */
   readonly solid?: boolean | undefined;
+  /** Coloured in completely, which only suits a drawing that nothing is written on. */
+  readonly full?: boolean | undefined;
   readonly ink: string;
   readonly background: string;
   /** Changes a few times a second, so hand-drawn lines stay alive. */
@@ -58,7 +60,7 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
       canvas.save();
 
       // The colour never quite meets the line, as when someone fills in their own drawing.
-      if (!mark.solid) canvas.translate(7, 7);
+      if (!mark.solid && !mark.full) canvas.translate(7, 7);
 
       canvas.fillStyle = mark.fill;
       canvas.fill(new Path2D(mark.outline));
@@ -68,18 +70,18 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
     sketch(canvas, mark, { roughness: 1.5, bowing: 1.2 }, mark.line ?? mark.ink, mark.width ?? 4.5);
   },
   chalk(canvas, mark) {
-    const colour = mark.line ?? mark.fill ?? mark.ink;
+    const colour = mark.line ?? (mark.full ? mark.ink : (mark.fill ?? mark.ink));
     const width = mark.width ?? 6;
 
     if (mark.fill) {
       cover(canvas, mark);
-      wash(canvas, mark, mark.fill, 0.13);
+      wash(canvas, mark, mark.fill, mark.full ? 0.72 : 0.17);
     }
 
     // Chalk rubbed on with its side, faint enough to write over.
     if (mark.fill && !mark.solid)
       apart(canvas, () => {
-        canvas.globalAlpha *= 0.16;
+        canvas.globalAlpha *= mark.full ? 0.5 : 0.2;
         sketch(
           canvas,
           mark,
@@ -94,10 +96,12 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
   draft(canvas, mark) {
     if (mark.fill) {
       cover(canvas, mark);
-      wash(canvas, mark, mark.fill, 0.15);
+      wash(canvas, mark, mark.fill, mark.full ? 0.5 : 0.2);
     }
 
-    stroke(canvas, new Path2D(mark.outline), mark.line ?? mark.fill ?? mark.ink, mark.width ?? 5);
+    const colour = mark.line ?? (mark.full ? mark.ink : (mark.fill ?? mark.ink));
+
+    stroke(canvas, new Path2D(mark.outline), colour, mark.width ?? 5);
   }
 };
 
@@ -145,7 +149,7 @@ function sketch(
 }
 
 function sketched(mark: Mark, options: Options): readonly { path: Path2D; filled: boolean }[] {
-  const key = `${mark.beat}${options.fill ?? ''}${mark.outline}`;
+  const key = [mark.beat, options.roughness, options.bowing, options.fill, mark.outline].join('|');
   const known = sketches.get(key);
 
   if (known) return known;

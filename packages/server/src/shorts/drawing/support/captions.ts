@@ -1,9 +1,13 @@
-import { FRAME, SMALLEST_TEXT } from './canvas.ts';
+import { FRAME } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import { fontOf } from './lettering.ts';
+import { fillLines } from './line-breaking.ts';
 import type { FontFamily, Style } from './style.ts';
 
 const WORDS_AT_ONCE = 4;
+
+/** The most letters shown together, which keeps every caption large enough to read. */
+const LETTERS_AT_ONCE = 24;
 
 const SIZE = 54;
 
@@ -20,25 +24,39 @@ export interface CaptionLine {
  * take longer to say, so each word starts after its share of the letters before it.
  */
 export function captionLines(text: string, spoken: number, from = 0): CaptionLine[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.trim().split(/\s+/).flatMap(readableParts);
   const total = words.reduce((sum, word) => sum + word.length + 1, 0);
   const lines: { start: number; words: { text: string; start: number }[] }[] = [];
   let letters = 0;
+  let shown = 0;
 
   for (const [index, word] of words.entries()) {
     const start = from + (letters / total) * spoken;
     const line = lines.at(-1);
-    const sentenceEnded = /[.!?;:]$/.test(words[index - 1] ?? '');
+    const sentenceEnded = /[.!?;:。！？；]$/.test(words[index - 1] ?? '');
 
-    if (!line || line.words.length === WORDS_AT_ONCE || sentenceEnded)
+    const full = line?.words.length === WORDS_AT_ONCE || shown + lengthOf(word) > LETTERS_AT_ONCE;
+
+    if (!line || full || sentenceEnded) {
       lines.push({ start, words: [{ text: word, start }] });
-    else line.words.push({ text: word, start });
+      shown = 0;
+    } else line.words.push({ text: word, start });
+
+    shown += lengthOf(word) + 1;
 
     letters += word.length + 1;
   }
 
   return lines;
 }
+
+/** Letters of the East Asian scripts are as wide as two others. */
+const lengthOf = (text: string) =>
+  text.length + (text.match(/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/g)?.length ?? 0);
+
+/** A word too long for one caption, or a sentence written without spaces, in parts that fit. */
+const readableParts = (word: string) =>
+  fillLines({ text: word, width: LETTERS_AT_ONCE, longest: LETTERS_AT_ONCE, widthOf: lengthOf });
 
 /** Draws the caption being spoken at `time`, with its current word picked out. */
 export function drawCaption(
@@ -58,11 +76,7 @@ export function drawCaption(
 
   canvas.font = fontOf(family, SIZE);
 
-  const room = FRAME.width - 120;
-  const size = Math.max(
-    SMALLEST_TEXT,
-    SIZE * Math.min(1, room / canvas.measureText(sentence).width)
-  );
+  const size = SIZE * Math.min(1, (FRAME.width - 120) / canvas.measureText(sentence).width);
 
   canvas.font = fontOf(family, size);
 
