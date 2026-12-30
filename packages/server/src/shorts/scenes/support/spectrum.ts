@@ -96,10 +96,10 @@ function placesAround(scale: Box, percents: readonly number[]): Place[] {
     const isAbove = index % 2 === 0;
     const row = (isAbove ? above : below)[Math.floor(index / 2)]!;
     const x = start + percent * ((end - start) / 100);
-    const insideArea = Math.min(RIGHT - CARD_WIDTH / 2, Math.max(LEFT + CARD_WIDTH / 2, x));
+    const cardX = Math.min(RIGHT - CARD_WIDTH / 2, Math.max(LEFT + CARD_WIDTH / 2, x));
 
     return {
-      card: { ...row, x: insideArea, width: CARD_WIDTH },
+      card: { ...row, x: cardX, width: CARD_WIDTH },
       foot: at(x, isAbove ? top : bottom)
     };
   });
@@ -116,22 +116,23 @@ function drawStems(stage: Stage, places: readonly Place[]): void {
   }
 }
 
-/** Two arrows that grow away from each other, each with the name of its end. */
+/** The scale itself: two arrows that grow away from each other, each with the name of its end. */
 function drawScale(stage: Stage, scale: Box, left: string, right: string): void {
-  drawExtreme(stage, scale, { name: left, way: -1, fill: stage.tint(0) });
-  drawExtreme(stage, scale, { name: right, way: 1, fill: stage.tint(1) });
+  drawExtreme(stage, scale, { name: left, direction: -1, fill: stage.tint(0) });
+  drawExtreme(stage, scale, { name: right, direction: 1, fill: stage.tint(1) });
 }
 
+/** One half of the scale, an arrow to the left (-1) or to the right (1). */
 function drawExtreme(
   stage: Stage,
   scale: Box,
-  { name, way, fill }: { name: string; way: -1 | 1; fill: string }
+  { name, direction, fill }: { name: string; direction: -1 | 1; fill: string }
 ): void {
   const grown = settle(stage.moment.time / 0.8);
   const half = scale.width / 2;
   const [top, bottom] = [scale.y - scale.height / 2, scale.y + scale.height / 2];
-  const shoulder = scale.x + way * 0.8 * half * grown;
-  const tip = scale.x + way * half * grown;
+  const shoulder = scale.x + direction * 0.8 * half * grown;
+  const tip = scale.x + direction * half * grown;
 
   stage.shape(
     polygon([
@@ -146,7 +147,7 @@ function drawExtreme(
   stage.words(
     name,
     {
-      x: scale.x + way * half * 0.45,
+      x: scale.x + direction * half * 0.45,
       y: scale.y,
       width: half * 0.8,
       height: scale.height - 44

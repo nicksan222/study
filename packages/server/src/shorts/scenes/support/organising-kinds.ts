@@ -45,7 +45,7 @@ export const groups = defineScene({
     const folders = places.map((place, index) => {
       const kind = kinds[index]!;
       const [top, front] = split(place, 0.28);
-      const members = arranged(stage, kind.members, inset(front, 20, TUCK), body(stage, 110));
+      const members = arranged(stage, kind.members, inset(front, 20, 14), body(stage, 110));
 
       return { kind: kind.name, top, nameRoom: inset(top, 18, 4), front, members };
     });
@@ -190,11 +190,11 @@ export const tree = defineScene({
       const fill = stage.tint(stage.moment.first + index + 1);
       const drawn = stage.progress(index, branches.length, 0.5);
       const fork = { x: TRUNK, y: label.y };
-      const way = { colour: fill, radius: 12, seconds: 3.4, seed: index };
+      const dot = { colour: fill, radius: 12, seconds: 3.4, seed: index };
 
       // The trunk grows on from the branch before, but the dot comes all the way from the head.
       stage.line([{ x: TRUNK, y: trunkFrom }, fork, leftOf(label)], drawn, stage.ground.ink, 8);
-      stage.travel([{ x: TRUNK, y: head.y }, fork, leftOf(label)], drawn, way);
+      stage.travel([{ x: TRUNK, y: head.y }, fork, leftOf(label)], drawn, dot);
       trunkFrom = fork.y;
 
       waiting(stage, index, branches.length, rectangle(label, stage.style.corner));

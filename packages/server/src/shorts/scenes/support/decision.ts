@@ -14,7 +14,7 @@ import { heading, sameSize } from './same-size.ts';
 const QUESTION_END = 300;
 
 /** How far the cards stand in from the left, to leave room for the branches that lead to them. */
-const BRANCHES = 68;
+const BRANCH_ROOM = 68;
 
 /** A question at the top, from which a trunk branches off to a card for each answer. */
 export const decision = defineScene({
@@ -75,8 +75,9 @@ const wordsIn = (body: Box) => inset(body, 20, 8);
 /** A card for each option, divided into a header for the answer and a body for its result. */
 function cardsFor(count: number): { box: Box; header: Box; body: Box }[] {
   const room = {
-    ...between(QUESTION_END + 28, BOTTOM, AREA.width - BRANCHES),
-    x: AREA.x + BRANCHES / 2
+    ...between(QUESTION_END + 28, BOTTOM, AREA.width - BRANCH_ROOM),
+    // Keeps the right edges of the cards at the edge of the area.
+    x: AREA.x + BRANCH_ROOM / 2
   };
 
   return rows(room, count, { gap: 26, tallest: 320 }).map((box) => {
@@ -100,10 +101,10 @@ function drawBranch(
     seed
   }: { question: number; trunkFrom: number; drawn: number; seed: number }
 ): void {
-  const trunk = LEFT + 24;
-  const turn = at(trunk, header.y);
+  const trunkX = LEFT + 24;
+  const turn = at(trunkX, header.y);
   const end = at(header.x - header.width / 2, header.y);
 
-  stage.line([at(trunk, trunkFrom), turn, end], drawn, stage.ground.accent, 10);
-  stage.travel([at(trunk, question), turn, end], drawn, { radius: 12, seconds: 3.2, seed });
+  stage.line([at(trunkX, trunkFrom), turn, end], drawn, stage.ground.accent, 10);
+  stage.travel([at(trunkX, question), turn, end], drawn, { radius: 12, seconds: 3.2, seed });
 }

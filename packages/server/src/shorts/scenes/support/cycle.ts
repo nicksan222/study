@@ -92,6 +92,9 @@ const UP = 1;
 /** How far an arrowhead reaches from its middle. */
 const HEAD = 26;
 
+/** How far round from the tip of an arrowhead its two back corners are, in turns. */
+const BARB_TURN = 0.36;
+
 /** How far inside the area the upright parts of the ring run. */
 const RING_INSET = 64;
 
@@ -116,7 +119,10 @@ function wayTo(from: Box, to: Box): { way: Point[]; pointing: number } {
 
 function drawArrowhead(stage: Stage, middle: Point, pointing: number): void {
   const tip = around(middle, HEAD, pointing);
-  const barbs = [around(middle, HEAD, pointing + 0.36), around(middle, HEAD, pointing - 0.36)];
+  const barbs = [
+    around(middle, HEAD, pointing + BARB_TURN),
+    around(middle, HEAD, pointing - BARB_TURN)
+  ];
 
   stage.shape(polygon([tip, ...barbs]), { fill: stage.ground.accent, solid: true });
 }

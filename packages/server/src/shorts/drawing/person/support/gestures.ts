@@ -1,4 +1,4 @@
-import { pulse, spell, sway } from '../../support/motion.ts';
+import { pulse, shake, spell, sway } from '../../support/motion.ts';
 import { at } from '../../support/outline.ts';
 import type { Point } from '../../support/outline.ts';
 
@@ -20,9 +20,6 @@ interface GestureHabit extends ArmPlaces {
 }
 
 const STILL = at(0, 0);
-
-/** A quick movement to and fro, `times` a second. */
-export const shake = (time: number, times: number) => Math.sin(time * times * Math.PI * 2);
 
 /** Three scratches a second, in short bursts. */
 const scratching = (time: number, seed: number) =>

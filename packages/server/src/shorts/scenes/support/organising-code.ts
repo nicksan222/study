@@ -85,19 +85,20 @@ export const code = defineScene({
 function placeCode(lines: readonly string[], room: Box) {
   const inside = { width: AREA.width, height: room.height - BAR - 2 * MARGIN };
   const { size, lines: broken } = setCode(lines, inside);
-  const rowCount = broken.flat().length;
+  const rowHeight = size * ROW;
+  const heightOfRows = broken.flat().length * rowHeight;
   // What the rows leave of the height goes between the lines, up to a comfortable distance.
   const gap = Math.min(
     size * 1.75,
-    TALLEST_LINE - size * ROW,
-    (inside.height - rowCount * size * ROW) / broken.length
+    TALLEST_LINE - rowHeight,
+    (inside.height - heightOfRows) / broken.length
   );
-  const height = BAR + 2 * MARGIN + rowCount * size * ROW + gap * broken.length;
+  const height = BAR + 2 * MARGIN + heightOfRows + gap * broken.length;
   const codeWindow = { ...AREA, y: room.y, width: AREA.width + 32, height };
   let top = room.y - height / 2 + BAR + MARGIN;
 
   const placed = broken.map((rows) => {
-    const lineHeight = rows.length * size * ROW + gap;
+    const lineHeight = rows.length * rowHeight + gap;
     const place = { ...AREA, y: top + lineHeight / 2, height: lineHeight };
 
     top += lineHeight;

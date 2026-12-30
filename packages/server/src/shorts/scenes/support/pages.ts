@@ -57,16 +57,15 @@ function groupsOf(
 ): string[][] {
   if (whole) return [[...lines]];
 
-  let count = Math.ceil(lines.length / most);
+  for (let count = Math.ceil(lines.length / most); count < lines.length; count++) {
+    const groups = evenly(lines, count);
+    // The line that opens the scene is spoken on its first page.
+    const spoken = groups.map((group, index) => (index === 0 ? [opening, ...group] : group));
 
-  while (count < lines.length && evenly(lines, count).some((group, index) => tooLong(group, index)))
-    count++;
-
-  return evenly(lines, count);
-
-  function tooLong(group: readonly string[], index: number): boolean {
-    return (index ? group : [opening, ...group]).join('').length > MOST_LETTERS;
+    if (spoken.every((texts) => texts.join('').length <= MOST_LETTERS)) return groups;
   }
+
+  return lines.map((line) => [line]);
 }
 
 /** Cuts a list into groups whose sizes differ by one at most, so none is left with a lone entry. */

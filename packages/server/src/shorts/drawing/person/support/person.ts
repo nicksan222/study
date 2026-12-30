@@ -40,12 +40,15 @@ interface Pose extends Bearing, ArmPose {
 
 function poseOf({ moment: { time } }: Stage, options: PersonOptions): Pose {
   const { who, mood = 'happy', look = 0, talking = 0 } = options;
-  const { held = settle((time - 0.25) / 0.55) } = options;
+  const { held = settle(during(time, 0.25, 0.55)) } = options;
   const seed = who + 1;
   const awake = ease(during(time, 0.5, 0.9));
   const moved = bearing(mood, time, { seed, talking, awake });
 
-  return { ...moved, tilt: moved.tilt + look * 0.05, mood, look, talking, seed, awake, held };
+  // The head leans a little to the side it faces.
+  const tilt = moved.tilt + look * 0.05;
+
+  return { ...moved, tilt, mood, look, talking, seed, awake, held };
 }
 
 /** The bottom of the figure, which stays where it is while the weight shifts above it. */

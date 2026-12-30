@@ -102,6 +102,7 @@ const SIGNATURE = { width: 510, height: 130 };
 function signatureOf(stage: Stage, source: string): { size: number; height: number } {
   const { family, scale } = stage.style.body;
   const wanted = { size: 76 * scale, least: 44 * scale, family };
+  // `stage.words` and `measure` apply the scale of the lettering themselves.
   const size = oneLineSize(stage, [source], SIGNATURE, wanted) / scale;
 
   return { size, height: measure(stage, source, SIGNATURE, { size }).height };
@@ -182,6 +183,7 @@ export const characters = {
         right: 'chin',
         look: -0.5
       });
+      // The second of six parts, so it comes in early: about a tenth of the way through the scene.
       stage.reveal(1, 6, doubt, () => hangingDoubt(stage, doubt, doubt.height));
     }
   }),
@@ -238,7 +240,7 @@ export const characters = {
       right: shown(48, 'The other position.')
     },
     draw(stage: Stage, { question, left, right }) {
-      // Less than the height there is, or a position is set in many lines of a word or two.
+      // Lower than the room there is: letters that filled it would leave a word or two on a line.
       const room = { width: POSITION_WIDTH, height: 230 };
       const size = sameSize(stage, [left, right], room, { size: 110 });
 
@@ -280,11 +282,11 @@ export const characters = {
       symbol
     },
     draw(stage: Stage, { place, event, symbol: drawing }) {
-      const under = stage.title(place, 170);
-      const underTitle = under.y - under.height / 2;
+      const underTitle = stage.title(place, 170);
+      const eventTop = underTitle.y - underTitle.height / 2;
       const drawn = stage.symbol(drawing, { x: 535, y: 810, size: 270 }, { shade: stage.tint(1) });
 
-      stage.words(event, between(underTitle, 552), { size: 110, align: stage.style.align });
+      stage.words(event, between(eventTop, 552), { size: 110, align: stage.style.align });
       drawPerson(stage, drawn ? 190 : 330, 890, {
         who: stage.moment.index + 4,
         scale: drawn ? 1 : 0.9,

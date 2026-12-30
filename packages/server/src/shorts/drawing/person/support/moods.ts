@@ -1,7 +1,6 @@
-import { pulse, spell, sway, visit } from '../../support/motion.ts';
+import { pulse, shake, spell, sway, visit } from '../../support/motion.ts';
 import { at, bow, outlineFrom } from '../../support/outline.ts';
 import type { Point } from '../../support/outline.ts';
-import { shake } from './gestures.ts';
 
 export type Mood = 'happy' | 'proud' | 'puzzled' | 'surprised';
 
@@ -77,8 +76,8 @@ export const expressions: Record<Mood, Expression> = {
         .curve({ towards: at(x, -62), to: at(x + 18, -56) })
         .open(),
     move(time) {
-      const search = (value: (look: (typeof searching)[number]) => number) =>
-        visit(time, searching.map(value), { every: 1.4 });
+      const search = (part: (corner: Corner) => number) =>
+        visit(time, corners.map(part), { every: 1.4 });
 
       return {
         tilt: search(({ tilt }) => tilt),
@@ -112,8 +111,11 @@ export const expressions: Record<Mood, Expression> = {
   }
 };
 
-/** Where someone puzzled looks: up to the left, up to the right, further right, then down. */
-const searching: readonly Pick<Bearing, 'tilt' | 'nod' | 'glance' | 'brows'>[] = [
+/** How someone puzzled holds their head while they look into one corner for the answer. */
+type Corner = Pick<Bearing, 'tilt' | 'nod' | 'glance' | 'brows'>;
+
+/** Up to the left, up to the right, further right, then down. */
+const corners: readonly Corner[] = [
   { tilt: -0.1, nod: 0, glance: at(-9, -8), brows: { left: 0, right: 10 } },
   { tilt: -0.09, nod: 3, glance: at(6, -8), brows: { left: 2, right: 0 } },
   { tilt: 0.1, nod: 0, glance: at(9, -6), brows: { left: 13, right: -2 } },

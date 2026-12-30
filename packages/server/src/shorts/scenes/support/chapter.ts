@@ -17,7 +17,7 @@ const MOST_STEPS = 12;
 function drawNumber(stage: Stage, box: Box, label: string, fill: string): void {
   const { time } = stage.moment;
   const arrived = settle(time / 0.5);
-  const lettering = { ...box, width: 350, height: 240 };
+  const insideBurst = { ...box, width: 350, height: 240 };
 
   apart(stage.canvas, () => {
     stage.zoom(box, 0.7 + 0.3 * arrived, (1 - arrived) * -8);
@@ -25,7 +25,7 @@ function drawNumber(stage: Stage, box: Box, label: string, fill: string): void {
       stage.zoom(box, 1, time * 4);
       stage.shape(burst(box, 236, 212, 22), { fill, solid: true });
     });
-    stage.words(label, lettering, {
+    stage.words(label, insideBurst, {
       size: 200,
       align: 'center',
       on: fill,
@@ -37,6 +37,7 @@ function drawNumber(stage: Stage, box: Box, label: string, fill: string): void {
 /** How far into the series this part is, as a row of steps filled up to the current one. */
 function drawProgress(stage: Stage, box: Box, share: number, count: number): void {
   const steps = columns(box, count, { gap: 10 });
+  // The first part of a long series would round down to no step at all.
   const current = Math.max(1, Math.round(share * count)) - 1;
 
   for (const [index, step] of steps.entries()) {

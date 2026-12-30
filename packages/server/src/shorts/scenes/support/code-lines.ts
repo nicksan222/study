@@ -12,7 +12,7 @@ const LARGEST_BROKEN = 60;
 /** Whole lines are set no larger than this. */
 const LARGEST = 120;
 
-/** What the rows of one line are apart, next to the height of the letters. */
+/** How far apart the rows of a broken line are, next to the height of the letters. */
 export const ROW = 1.35;
 
 /** How much further what continues a line is indented. */

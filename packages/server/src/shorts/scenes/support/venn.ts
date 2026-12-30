@@ -26,10 +26,12 @@ export const venn = defineScene({
     only_right: shown(32, 'What only the second has.')
   },
   draw(stage: Stage, { left, right, only_left, both, only_right }) {
+    // The first oval is above the middle of the area (-1), the second below it (1).
     const sides = [
-      { name: left, only: only_left, way: -1, fill: stage.tint(0) },
-      { name: right, only: only_right, way: 1, fill: stage.tint(1) }
+      { name: left, only: only_left, direction: -1, fill: stage.tint(0) },
+      { name: right, only: only_right, direction: 1, fill: stage.tint(1) }
     ];
+    // The narrowest and the lowest of the rooms below, so that the size fits all three.
     const size = sameSize(
       stage,
       [only_left, both, only_right],
@@ -39,15 +41,18 @@ export const venn = defineScene({
     // The two lean towards each other and back, and what they share grows with it.
     const closer = 8 * stage.awake * pulse(stage.moment.time, { every: 3.6 });
 
-    for (const { way, fill } of sides)
+    for (const { direction, fill } of sides)
       apart(stage.canvas, () => {
-        stage.canvas.translate(0, -way * closer);
-        stage.shape(oval(AREA.x, AREA.y + way * OFF_CENTRE, ACROSS, DOWN), { fill, solid: true });
+        stage.canvas.translate(0, -direction * closer);
+        stage.shape(oval(AREA.x, AREA.y + direction * OFF_CENTRE, ACROSS, DOWN), {
+          fill,
+          solid: true
+        });
       });
 
-    for (const [index, { name, only, way, fill }] of sides.entries()) {
-      const nameRoom = { x: AREA.x, y: AREA.y + way * 380, width: 350, height: 88 };
-      const onlyRoom = { x: AREA.x, y: AREA.y + way * 253, width: 480, height: 152 };
+    for (const [index, { name, only, direction, fill }] of sides.entries()) {
+      const nameRoom = { x: AREA.x, y: AREA.y + direction * 380, width: 350, height: 88 };
+      const onlyRoom = { x: AREA.x, y: AREA.y + direction * 253, width: 480, height: 152 };
 
       stage.words(name, nameRoom, { ...heading(stage, 88), align: 'center', on: fill });
       stage.reveal(index, 3, onlyRoom, () =>
@@ -67,6 +72,7 @@ export const venn = defineScene({
 /** Covers what both ovals cover, while each has moved `closer` to the other. */
 function drawOverlap(stage: Stage, closer: number): void {
   const halfHeight = DOWN - OFF_CENTRE;
+  // The outlines cross at the height of the middle, where the overlap is widest.
   const halfWidth = ACROSS * Math.sqrt(1 - (OFF_CENTRE / DOWN) ** 2);
   const [leftTip, rightTip] = [at(AREA.x - halfWidth, AREA.y), at(AREA.x + halfWidth, AREA.y)];
   const outline = outlineFrom(leftTip)

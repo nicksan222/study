@@ -48,7 +48,12 @@ export class FlatTechnique implements Technique {
   /** Two blocks of colour rise through the frame, and the scene changes behind them. */
   transition({ canvas, style, progress, leaving, arriving }: Change): void {
     const [second, first] = style.tints;
-    const topOfBlock = (delay: number) => height * (1 - 2 * Math.max(0, progress * 1.25 - delay));
+    // A block starts just below the frame and ends above it, having passed through all of it.
+    const topOfBlock = (delay: number) => {
+      const risen = Math.max(0, progress * 1.25 - delay);
+
+      return height * (1 - 2 * risen);
+    };
 
     if (progress < 0.5) leaving();
     else arriving();
@@ -79,6 +84,8 @@ function halftoneOutline(time: number): Path2D {
   const ROW_HEIGHT = 40;
   const COLUMNS = 17;
   const COLUMN_WIDTH = 46;
+  // This far from the corner a dot is one pixel smaller. It grows, so the dots slowly spread.
+  const falloff = 31 + time * 0.4;
   const dots = new Path2D();
 
   for (let row = 0; row < ROWS; row++)
@@ -87,7 +94,7 @@ function halftoneOutline(time: number): Path2D {
       const x = column * COLUMN_WIDTH + stagger;
       const y = height - row * ROW_HEIGHT;
       const fromCorner = Math.hypot(x, height - y);
-      const radius = COLUMN_WIDTH / 2 - fromCorner / (31 + time * 0.4);
+      const radius = COLUMN_WIDTH / 2 - fromCorner / falloff;
 
       if (radius > 2) dots.addPath(new Path2D(oval(x, y, radius)));
     }

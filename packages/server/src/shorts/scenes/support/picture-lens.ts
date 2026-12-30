@@ -18,6 +18,9 @@ const MAGNIFIED = 2.2;
 
 const LENS_RADIUS = 165;
 
+/** How far the white edge of a ring goes past the radius it is drawn at. */
+const RING_EDGE = 10;
+
 /** When the detail is pointed at, in seconds, after a first look at the whole picture. */
 export const LENS_FROM = 0.4;
 
@@ -30,10 +33,12 @@ const RING_RADIUS = LENS_RADIUS / MAGNIFIED;
  * furthest from the detail.
  */
 function placesFor(stage: Stage, picture: number, detail: Point, bottom: number) {
-  const reach = LENS_RADIUS + 10;
-  const [highLens, lowLens] = [TOP + reach, bottom - 29 - LENS_RADIUS];
+  const gap = 19;
+  const reach = LENS_RADIUS + RING_EDGE;
+  const highLens = TOP + reach;
+  const lowLens = bottom - gap - reach;
   const wide = stage.proportions(picture) > 1.1;
-  const room = wide ? between(TOP, lowLens - LENS_RADIUS - 19) : between(TOP, bottom - 26);
+  const room = between(TOP, wide ? lowLens - LENS_RADIUS - gap : bottom - 26);
   const low = wide || detail.y <= 0.5;
 
   return {
@@ -58,8 +63,8 @@ function ringPlace(mounted: Box, detail: Point): Point {
 
 function drawRing({ canvas }: Stage, { x, y }: Point, radius: number): void {
   const strokes = [
-    { colour: '#ffffff', width: 20 },
-    { colour: POINTER, width: 10 }
+    { colour: '#ffffff', width: 2 * RING_EDGE },
+    { colour: POINTER, width: RING_EDGE }
   ];
 
   for (const { colour, width } of strokes) {
@@ -72,6 +77,7 @@ function drawRing({ canvas }: Stage, { x, y }: Point, radius: number): void {
 /** The beam that widens from the ring to the lens. What is inside the ring stays clear. */
 function drawBeam({ canvas }: Stage, ring: Point, lens: Point): void {
   const length = Math.hypot(lens.x - ring.x, lens.y - ring.y);
+  // One pixel at right angles to the beam, to find its corners on both sides of its middle.
   const sideways = at((ring.y - lens.y) / length, (lens.x - ring.x) / length);
   const beside = ({ x, y }: Point, by: number) => at(x + sideways.x * by, y + sideways.y * by);
   const everything = rectangle({ ...AREA, width: FRAME.width * 2, height: FRAME.height * 2 });

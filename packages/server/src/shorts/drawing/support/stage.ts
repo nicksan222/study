@@ -175,6 +175,7 @@ export class Stage {
    */
   idle(habit: HabitName, box: Box, draw: () => void): void {
     const { awake } = this;
+    // Large things move no further than one of 300 pixels does.
     const size = Math.min(box.width, box.height, 300);
     // Things in different places do not move in step.
     const seed = box.x * 0.013 + box.y * 0.007;

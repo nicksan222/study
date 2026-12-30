@@ -32,7 +32,8 @@ const TURN = Math.PI * 2;
 
 /** From 0 to 1 again and again. */
 export function loop(time: number, { every, seed = 0 }: Rhythm): number {
-  const rounds = time / every + (seed && scatter(seed));
+  const headStart = seed ? scatter(seed) : 0;
+  const rounds = time / every + headStart;
 
   return rounds - Math.floor(rounds);
 }
@@ -47,6 +48,9 @@ export function sway(time: number, { every, seed = 0 }: Rhythm): number {
   return main * 0.75 + offbeat * 0.25;
 }
 
+/** A quick movement to and fro between -1 and 1, `times` a second. */
+export const shake = (time: number, times: number) => Math.sin(time * times * Math.PI * 2);
+
 /** Swells from 0 to 1 and back. */
 export const pulse = (time: number, rhythm: Rhythm) =>
   (1 - Math.cos(loop(time, rhythm) * TURN)) / 2;
@@ -55,9 +59,9 @@ export const pulse = (time: number, rhythm: Rhythm) =>
 export function spell(time: number, { every, share, seed }: Rhythm & { share: number }): number {
   const passed = loop(time, { every, seed }) * every;
   const length = every * share;
-  const turning = Math.min(0.4, length / 3);
+  const fade = Math.min(0.4, length / 3);
 
-  return ease(passed / turning) * ease((length - passed) / turning);
+  return ease(passed / fade) * ease((length - passed) / fade);
 }
 
 /** The share of its time at a place that `visit` spends on the way to the next. */
@@ -81,12 +85,15 @@ export function visit(
 /** Each stretch of this many seconds has one blink in it. */
 const BLINK_EVERY = 2.7;
 
+/** How many seconds the eye takes to shut, and to open again. */
+const EYELID_MOVES = 0.09;
+
 /** How far a blinking eye is open, from 0 to 1. The time between two blinks is never the same. */
 export function eyelid(time: number, seed: number): number {
   const stretch = Math.floor(time / BLINK_EVERY);
   const blink = 0.3 + scatter(stretch + seed * 17) * 2;
   const fromBlink = Math.abs(time - stretch * BLINK_EVERY - blink);
-  const shutFor = 0.25;
 
-  return clamp(fromBlink / 0.09 - shutFor);
+  // Taking off a little keeps the eye shut for a moment.
+  return clamp(fromBlink / EYELID_MOVES - 0.25);
 }

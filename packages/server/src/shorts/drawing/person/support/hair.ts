@@ -8,7 +8,7 @@ export type Hair = 'short' | 'bob' | 'bun' | 'curls' | 'bald' | 'scarf';
  * 0, -232, so everything here is above it, and what is left of the middle has a negative x.
  */
 interface HairStyle {
-  /** How far the head with this hair reaches above the bottom of the neck. */
+  /** The room to keep free for a head with this hair, above the bottom of the neck. */
   readonly height: number;
   /** What shows around the head, as the outlines to fill, from back to front. */
   readonly behind?: readonly string[];

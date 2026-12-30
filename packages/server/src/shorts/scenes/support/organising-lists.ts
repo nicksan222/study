@@ -90,14 +90,14 @@ interface Verdict {
   readonly habit: HabitName;
 }
 
-/** Nods along. */
+/** A tick that nods along. */
 const TICK: Verdict = {
   colour: '#17804a',
   strokes: [[at(-0.44, 0.02), at(-0.1, 0.36), at(0.46, -0.36)]],
   habit: 'rock'
 };
 
-/** Shakes its head. */
+/** A cross that shakes its head. */
 const CROSS: Verdict = {
   colour: WRONG,
   strokes: [

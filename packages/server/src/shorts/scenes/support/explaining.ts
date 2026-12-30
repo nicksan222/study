@@ -25,9 +25,11 @@ export const explaining = {
       const drawn = hasDrawing(drawing);
       const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), { gap: 44 });
       const top = body.y - body.height / 2;
-      const aboveDrawing = 370;
+      const heightAboveDrawing = 370;
       const column = { ...body, x: body.x + RULE_ROOM / 2, width: body.width - RULE_ROOM };
-      const room = drawn ? { ...column, y: top + aboveDrawing / 2, height: aboveDrawing } : column;
+      const room = drawn
+        ? { ...column, y: top + heightAboveDrawing / 2, height: heightAboveDrawing }
+        : column;
 
       stage.display(term, head, { size: 170, sits: 'bottom', align: 'left' });
 
@@ -42,10 +44,14 @@ export const explaining = {
       stage.line(rule, ruled, stage.ground.accent, 12);
       stage.travel(rule, ruled, { radius: 10, seconds: 3 });
 
-      const under = top + height + 36;
-      const size = Math.min(440, BOTTOM - under);
+      const drawingTop = top + height + 36;
+      const size = Math.min(440, BOTTOM - drawingTop);
 
-      stage.symbol(drawing, { x: AREA.x, y: (under + BOTTOM) / 2, size }, { shade: stage.tint(1) });
+      stage.symbol(
+        drawing,
+        { x: AREA.x, y: (drawingTop + BOTTOM) / 2, size },
+        { shade: stage.tint(1) }
+      );
     }
   }),
 
@@ -280,6 +286,7 @@ function drawPush(stage: Stage, top: number): void {
 
   apart(stage.canvas, () => {
     stage.canvas.translate(0, -10 * grown * pulse(stage.moment.time, { every: 1.4 }));
+    // Before it grows it is flat, and in some styles its outline would show as a line across.
     stage.shape(arrow, { fill: grown ? stage.ground.accent : 'transparent', solid: true });
   });
 }

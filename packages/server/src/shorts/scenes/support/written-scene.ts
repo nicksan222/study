@@ -49,12 +49,13 @@ function limitsOf(schema: z.core.$ZodType): string | undefined {
   return inWords(least, most, '.');
 }
 
-function inWords(least: number | undefined, most: number | undefined, unit: string) {
-  if (least === undefined) return most === undefined ? undefined : `At most ${most}${unit}`;
+/** A range as a sentence, closed by `ending`. */
+function inWords(least: number | undefined, most: number | undefined, ending: string) {
+  if (least === undefined) return most === undefined ? undefined : `At most ${most}${ending}`;
 
-  if (most === undefined) return `At least ${least}${unit}`;
+  if (most === undefined) return `At least ${least}${ending}`;
 
-  return least === most ? `Exactly ${most}${unit}` : `From ${least} to ${most}${unit}`;
+  return least === most ? `Exactly ${most}${ending}` : `From ${least} to ${most}${ending}`;
 }
 
 /** Any scene as a model writes it: the right fields, not yet checked against their limits. */

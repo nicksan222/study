@@ -14,7 +14,7 @@ export function outlinedSleeve(limb: Limb, cloth: string, line: string): void {
   limb(SLEEVE, cloth);
 }
 
-/** Coloured in lightly over the board, as the rest of the drawing is. */
+/** An outlined sleeve in the colour of the background, with the cloth as a wash over it. */
 export function washedSleeve(
   limb: Limb,
   cloth: string,

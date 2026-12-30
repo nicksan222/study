@@ -17,7 +17,7 @@ const EYES = -120;
 const MOUTH = -54;
 
 /** How far each eye is from the middle of the face. */
-const EYE = 38;
+const EYE_DISTANCE = 38;
 
 interface Face extends Bearing {
   /** Tells people apart who are on the stage together, so they do not blink in step. */
@@ -38,16 +38,17 @@ export function drawFace(stage: Stage, person: Look, face: Face): void {
   // The face turns a little way after the eyes.
   const middle = look * 12 + glance.x * 0.5;
   const eyesOpen = eyelid(moment.time, seed) * wide;
+  // The mouth opens and shuts about three times a second.
   const mouthOpen = talking * Math.abs(Math.sin(moment.time * 9));
 
   canvas.strokeStyle = colour;
   canvas.fillStyle = colour;
   canvas.lineCap = 'round';
 
-  drawEye(stage, at(middle - EYE + glance.x * 0.5, EYES + glance.y), mood, eyesOpen);
-  drawBrow(stage, middle - EYE, mood, brows.left);
-  drawEye(stage, at(middle + EYE + glance.x * 0.5, EYES + glance.y), mood, eyesOpen);
-  drawBrow(stage, middle + EYE, mood, brows.right);
+  drawEye(stage, at(middle - EYE_DISTANCE + glance.x * 0.5, EYES + glance.y), mood, eyesOpen);
+  drawBrow(stage, middle - EYE_DISTANCE, mood, brows.left);
+  drawEye(stage, at(middle + EYE_DISTANCE + glance.x * 0.5, EYES + glance.y), mood, eyesOpen);
+  drawBrow(stage, middle + EYE_DISTANCE, mood, brows.right);
   drawNose(stage, middle * 1.5, look < 0 ? -1 : 1);
   drawMouth(stage, middle, mood, mouthOpen);
 
@@ -66,7 +67,7 @@ function drawEye(stage: Stage, { x, y }: Point, mood: Mood, open: number): void 
   const shut = open < 0.3;
 
   if (shut) line(stage, 6, bow(at(x, y), 22, 0));
-  else if (eyes === 'smiling') line(stage, 6, bow(at(x, -116), 26, -18));
+  else if (eyes === 'smiling') line(stage, 6, bow(at(x, EYES + 4), 26, -18));
   else stage.canvas.fill(new Path2D(oval(x, y, 7.5, eyes.tall * open)));
 }
 
@@ -100,9 +101,9 @@ function drawMouth(stage: Stage, x: number, mood: Mood, open: number): void {
 
 function drawGlasses(stage: Stage, middle: number): void {
   for (const side of [-1, 1])
-    line(stage, 5, rectangle({ x: middle + side * 40, y: -119, width: 62, height: 50 }, 20));
+    line(stage, 5, rectangle({ x: middle + side * 40, y: EYES + 1, width: 62, height: 50 }, 20));
 
-  const bridge = bow(at(middle, -123), 18, 0);
+  const bridge = bow(at(middle, EYES - 3), 18, 0);
 
   line(stage, 5, bridge);
 }

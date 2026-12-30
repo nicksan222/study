@@ -81,7 +81,7 @@ export const working = {
 
       const room = between(answerTop, BOTTOM, PANEL_WIDTH);
 
-      // The answer waits until the last step has been said.
+      // The answer comes a little under a second after the narrator gets to the last step.
       if (stage.progress(steps.length - 1, steps.length, 1.6) > 0.9)
         stage.card(answer, room, { ...heading(stage, 130), align: 'center', fill: stage.tint(1) });
       else faint(stage, rectangle(room, stage.style.corner));

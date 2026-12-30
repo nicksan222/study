@@ -16,11 +16,11 @@ import { entrySizes, writeEntry } from './name-and-number.ts';
 import { between, BOTTOM, TOP } from './room.ts';
 import { faint } from './waiting.ts';
 
-const percent = z.number().min(0).max(100).describe('A percentage.');
+const percentField = z.number().min(0).max(100).describe('A percentage.');
 
-/** How many of a hundred dots stand for a share: none only for nothing, and all only for the whole. */
-const dotsFor = (share: number) =>
-  share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
+/** How many of a hundred dots are lit: none only for nothing, and all only for the whole. */
+const dotsFor = (percent: number) =>
+  percent === 0 || percent === 100 ? percent : Math.min(99, Math.max(1, Math.round(percent)));
 
 /** One part of a chart, such as a bar or a slice. */
 interface Part {
@@ -70,12 +70,14 @@ function runAlongBar(
 /** A hundred dots in a square, of which the first `lit` are coloured, from the bottom row up. */
 function drawHundredDots(stage: Stage, square: Box, lit: number): void {
   const radius = 24;
-  const apartBy = (square.width - 2 * radius) / 9;
+  const spacing = (square.width - 2 * radius) / 9;
+  // Rows and columns count from 0 to 9, so the middle of the square is between 4 and 5.
+  const middle = 4.5;
 
   for (let index = 0; index < 100; index++) {
     const column = index % 10;
     const row = Math.floor(index / 10);
-    const place = at(square.x + (column - 4.5) * apartBy, square.y + (4.5 - row) * apartBy);
+    const place = at(square.x + (column - middle) * spacing, square.y + (middle - row) * spacing);
     const dot = oval(place.x, place.y, radius);
 
     rippling(stage, place, (column + row) * 0.09, 0.16, () => {
@@ -98,8 +100,12 @@ function drawSlice(
 
   const radius = Math.min(ring.height / 2, 270);
   const hole = radius * 0.48;
-  const itsTurn = spell(stage.moment.time - index * 1.4, { every: count * 1.4, share: 1 / count });
-  const outwards = around(at(0, 0), 10 * arrived * itsTurn, from + share / 2);
+  const turnLength = 1.4;
+  const movedOut = spell(stage.moment.time - index * turnLength, {
+    every: count * turnLength,
+    share: 1 / count
+  });
+  const outwards = around(at(0, 0), 10 * arrived * movedOut, from + share / 2);
 
   apart(stage.canvas, () => {
     stage.canvas.translate(outwards.x, outwards.y);
@@ -168,16 +174,16 @@ export const amounts = {
 
   percentage: defineScene({
     use: 'to show a share of a whole.',
-    fields: { percent, what: shown(56, 'What the share is of.') },
-    draw(stage: Stage, { percent: share, what }) {
+    fields: { percent: percentField, what: shown(56, 'What the share is of.') },
+    draw(stage: Stage, { percent, what }) {
       const square = between(TOP, TOP + AREA.width);
       const number = between(BOTTOM - 293, BOTTOM - 143);
       const caption = between(BOTTOM - 130, BOTTOM);
       const counting = settle(stage.moment.time / 1.4);
-      const label = percentage(share, stage.language);
+      const label = percentage(percent, stage.language);
       const { align } = stage.style;
 
-      drawHundredDots(stage, square, Math.round(dotsFor(share) * counting));
+      drawHundredDots(stage, square, Math.round(dotsFor(percent) * counting));
       stage.words(counted(label, counting), number, {
         size: 150,
         leading: 1,
@@ -194,7 +200,7 @@ export const amounts = {
     fields: {
       title,
       shares: z
-        .array(z.object({ name: shown(20, 'The part.'), percent }))
+        .array(z.object({ name: shown(20, 'The part.'), percent: percentField }))
         .min(2)
         .max(5)
         .describe('The parts.')
@@ -202,7 +208,7 @@ export const amounts = {
     check: {
       rule: 'The percentages add up to 100.',
       breaks: ({ shares }) => {
-        const sum = shares.reduce((passed, { percent: share }) => passed + share, 0);
+        const sum = shares.reduce((total, { percent }) => total + percent, 0);
 
         return Math.abs(sum - 100) > 2 ? ['shares'] : undefined;
       }
@@ -210,19 +216,20 @@ export const amounts = {
     draw(stage: Stage, { title: heading, shares }) {
       const room = stage.title(heading, 160);
       const count = shares.length;
+      // The more parts there are, the more of the room their list needs.
       const [ring, key] = split(room, 0.64 - count * 0.043, { gap: 44 });
       const lines = rows(key, count, { gap: 4, tallest: 120 });
       const places = lines.map((line) => split(line, 0.09, { gap: 22, side: 'across' }));
-      const entries = shares.map(({ name, percent: share }) => ({
+      const entries = shares.map(({ name, percent }) => ({
         name,
-        number: percentage(share, stage.language)
+        number: percentage(percent, stage.language)
       }));
       const sizes = entrySizes(stage, places[0]![1], entries);
       let from = 0;
 
-      for (const [index, { percent: outOfHundred }] of shares.entries()) {
+      for (const [index, { percent }] of shares.entries()) {
         const [swatch, words] = places[index]!;
-        const share = outOfHundred / 100;
+        const share = percent / 100;
 
         drawSlice(stage, ring, { index, count, share, from });
         stage.reveal(index, count, lines[index]!, () => {

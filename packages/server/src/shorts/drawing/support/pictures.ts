@@ -24,8 +24,8 @@ export function drawPicture(
     canvas.clip();
     canvas.drawImage(
       picture.image,
-      left + shifted(box.width, width, focus.x),
-      top + shifted(box.height, height, focus.y),
+      left + offsetFor(box.width, width, focus.x),
+      top + offsetFor(box.height, height, focus.y),
       width,
       height
     );
@@ -33,5 +33,5 @@ export function drawPicture(
 }
 
 /** How far a picture of `size` is moved back to bring `focus` to the middle, leaving no gap. */
-const shifted = (room: number, size: number, focus: number) =>
+const offsetFor = (room: number, size: number, focus: number) =>
   Math.min(0, Math.max(room - size, room / 2 - size * focus));

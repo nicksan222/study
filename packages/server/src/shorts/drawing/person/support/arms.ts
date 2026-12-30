@@ -55,17 +55,18 @@ export function drawArm(stage: Stage, person: Look, pose: ArmPose, arm: Arm): vo
 function reach(time: number, pose: ArmPose, { side, gesture }: Arm) {
   const { rest } = gestures;
   const { elbow, hand, idle, onHead } = gestures[gesture];
-  const moved = idle(time, pose.seed + side * 0.31);
-  const between = (from: Point, to: Point, off: Point): Point =>
+  // The two arms of one person do not move in step.
+  const wandered = idle(time, pose.seed + side * 0.31);
+  const between = (resting: Point, gesturing: Point, off: Point): Point =>
     at(
-      side * (from.x + (to.x - from.x + off.x * pose.awake) * pose.held),
-      from.y + (to.y - from.y + off.y * pose.awake) * pose.held
+      side * (resting.x + (gesturing.x - resting.x + off.x * pose.awake) * pose.held),
+      resting.y + (gesturing.y - resting.y + off.y * pose.awake) * pose.held
     );
-  const end = between(rest.hand, hand, moved.hand);
+  const handNow = between(rest.hand, hand, wandered.hand);
 
   return {
-    elbow: between(rest.elbow, elbow, moved.elbow),
-    hand: onHead ? withHead(end, pose) : end
+    elbow: between(rest.elbow, elbow, wandered.elbow),
+    hand: onHead ? withHead(handNow, pose) : handNow
   };
 }
 

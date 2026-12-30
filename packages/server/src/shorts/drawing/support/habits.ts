@@ -8,7 +8,7 @@ export interface Move {
   readonly turn?: number;
   /** How much larger it is, as a share. */
   readonly grow?: number;
-  /** Where it turns and grows from, from its middle, down to 0.5 at its foot. */
+  /** The height it turns and grows around: 0 is its middle, 0.5 its foot and -0.5 its top. */
   readonly pivot?: number;
 }
 

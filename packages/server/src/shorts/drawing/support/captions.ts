@@ -84,13 +84,16 @@ export function drawCaption(
 
 /** Sets the canvas to lettering in which the sentence fits the frame, and returns its width. */
 function fitCaption(canvas: Canvas2D, { caption: { family } }: Style, sentence: string): number {
-  const measured = (size: number) => {
+  const room = FRAME.width - 2 * MARGIN;
+  const setAt = (size: number) => {
     canvas.font = fontOf(family, size);
 
     return canvas.measureText(sentence).width;
   };
 
-  return measured(SIZE * Math.min(1, (FRAME.width - 2 * MARGIN) / measured(SIZE)));
+  const usualWidth = setAt(SIZE);
+
+  return usualWidth > room ? setAt(SIZE * (room / usualWidth)) : usualWidth;
 }
 
 function drawPlate(canvas: Canvas2D, { caption }: Style, left: number, width: number): void {

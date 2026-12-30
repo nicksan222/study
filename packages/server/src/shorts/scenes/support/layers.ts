@@ -72,9 +72,12 @@ function sizesFor(stage: Stage, entries: readonly Layer[], box: Box): Sizes {
   };
 }
 
+/** How much further in each side of the pile is at its top than at its foot. */
+const LEAN = 52;
+
 /** Every layer goes on where the one below it ends, so together they have straight sides. */
 function layerOutline({ x, y, width, height }: Box, index: number, count: number): string {
-  const slant = 52 / count;
+  const slant = LEAN / count;
   const [top, bottom] = [y - height / 2, y + height / 2];
   const halfBottom = width / 2 - index * slant;
 
@@ -114,10 +117,10 @@ function writeLayer(
   const [nameRoom, noteRoom] = nameAndNote(box);
   const nameSet = setText(stage.canvas, name, nameRoom, nameType);
   const noteSet = measure(stage, note, noteRoom, { size: sizes.note });
-  const above = nameRoom.height - nameSet.height;
-  const below = noteRoom.height - noteSet.height;
+  const emptyAbove = nameRoom.height - nameSet.height;
+  const emptyBelow = noteRoom.height - noteSet.height;
   // The two meet where their rooms do, and move down together until the space around them is even.
-  const down = (below - above) / 2;
+  const down = (emptyBelow - emptyAbove) / 2;
 
   stage.words(
     name,

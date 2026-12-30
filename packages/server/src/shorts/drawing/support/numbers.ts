@@ -30,12 +30,17 @@ function runningNumber(number: string, progress: number): string {
   const now = String(Math.floor(Number(digits) * progress)).padStart(digits.length, '0');
   let place = 0;
   const running = number.replaceAll(/\d/g, () => now[place++]!);
-  const whole = running.length - decimalsOf(number);
+  const decimalsStart = running.length - decimalsOf(number);
+  // Without the zeros in front, and the separators between those.
+  const whole = running.slice(0, decimalsStart).replace(/^[0.,]+(?=\d)/, '');
 
-  return running.slice(0, whole).replace(/^[0.,]+(?=\d)/, '') + running.slice(whole);
+  return whole + running.slice(decimalsStart);
 }
 
-/** How many characters the decimals of a number take, with their mark. */
+/**
+ * How many characters the decimals of a number take, with their mark. Three digits after the last
+ * mark are thousands, as in "1,500", unless the number is like "0.125" or "1,234.567".
+ */
 function decimalsOf(number: string): number {
   const last = /[.,](\d+)$/.exec(number);
 
@@ -43,7 +48,9 @@ function decimalsOf(number: string): number {
 
   const [tail, digits] = last;
   const before = number.slice(0, -tail!.length);
-  const thousands = digits!.length === 3 && !/^0|[.,]/.test(before.replaceAll(tail![0]!, ''));
+  const mark = tail!.charAt(0);
+  const hasOtherMark = /[.,]/.test(before.replaceAll(mark, ''));
+  const isThousands = digits!.length === 3 && !before.startsWith('0') && !hasOtherMark;
 
-  return thousands ? 0 : tail!.length;
+  return isThousands ? 0 : tail!.length;
 }

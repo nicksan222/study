@@ -27,13 +27,13 @@ export function tick(stage: Stage, middle: Point, size: number, progress: number
   stage.line([start, foot, tip], progress, stage.on(CORRECT), size * 0.11);
 }
 
-/** A question mark, `size` tall. As a shape it sits in its middle in any lettering. */
+/** A question mark, `size` tall. It is drawn, because a written one is off-centre in some fonts. */
 export function questionMark(stage: Stage, middle: Point, size: number, colour: string): void {
   const place = hundredths(middle, size);
   const [start, neck, bend, foot] = [place(-24, -22), place(12, -1.2), place(0, 6), place(0, 20)];
-  const round = (size / 100) * 24;
+  const hookRadius = (size / 100) * 24;
   const hook = outlineFrom(start)
-    .arc({ across: round, long: true, to: neck })
+    .arc({ across: hookRadius, long: true, to: neck })
     .curve({ towards: bend, to: foot })
     .open();
 

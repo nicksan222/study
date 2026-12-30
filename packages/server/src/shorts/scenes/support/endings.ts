@@ -23,25 +23,28 @@ const THINKING = 3;
 /** How long the right answer then stays on screen, in seconds. */
 const ANSWERED = 1.5;
 
+/** The size of the badge with the seconds left, and of the tick that takes its place. */
+const TIME_BADGE = 88;
+
 /** The time left to think, as a number and a line that shrinks towards it. */
-function countdown(stage: Stage, y: number, left: number): void {
-  const badge = at(RIGHT - 44, y);
-  const seconds = Math.min(THINKING, left);
+function countdown(stage: Stage, y: number, timeLeft: number): void {
+  const badge = at(RIGHT - TIME_BADGE / 2, y);
+  const seconds = Math.min(THINKING, timeLeft);
   const ticking = 0.14 * spell(THINKING - seconds, { every: 1, share: 0.4 });
 
   apart(stage.canvas, () => {
     stage.zoom(badge, 1 + ticking);
-    stage.badge(String(Math.ceil(seconds)), badge, stage.tint(1), 88);
+    stage.badge(String(Math.ceil(seconds)), badge, stage.tint(1), TIME_BADGE);
   });
   timeLine(stage, badge, seconds / THINKING, stage.ground.accent);
 }
 
 /** What the countdown turns into: a tick, and the line growing back, `since` seconds after it. */
 function timeUp(stage: Stage, y: number, since: number): void {
-  const badge = at(RIGHT - 44, y);
+  const badge = at(RIGHT - TIME_BADGE / 2, y);
 
-  stage.shape(oval(badge.x, badge.y, 44), { fill: CORRECT, solid: true });
-  tick(stage, badge, 88, settle(since / 0.3));
+  stage.shape(oval(badge.x, badge.y, TIME_BADGE / 2), { fill: CORRECT, solid: true });
+  tick(stage, badge, TIME_BADGE, settle(since / 0.3));
   timeLine(stage, badge, settle(since / 0.4), CORRECT);
 }
 
@@ -55,11 +58,11 @@ interface Answer {
   readonly size: number;
 }
 
-/** Where the sign of an answer goes, and its words. */
+/** Where the sign of an answer goes, which is its letter or a tick, and its words. */
 function optionParts(box: Box) {
-  const [side, rest] = split(box, 0.17, { gap: 8, side: 'across' });
+  const [sign, rest] = split(box, 0.17, { gap: 8, side: 'across' });
 
-  return { side, words: inset(rest, 14, 8) };
+  return { sign, words: inset(rest, 14, 8) };
 }
 
 /** An answer to choose from: its letter and its text on a sheet. */
@@ -68,10 +71,10 @@ function drawOption(
   box: Box,
   { letter, fill, text, size }: Answer & { letter: string; fill: string }
 ): void {
-  const { side, words } = optionParts(box);
+  const { sign, words } = optionParts(box);
 
   stage.surface(box, stage.style.sheet);
-  stage.badge(letter, side, fill, 76);
+  stage.badge(letter, sign, fill, 76);
   stage.words(text, words, { size, align: 'left', on: stage.style.sheet });
 }
 
@@ -81,7 +84,7 @@ function drawOutcome(
   box: Box,
   { right, since, text, size }: Answer & { right: boolean; since: number }
 ): void {
-  const { side, words } = optionParts(box);
+  const { sign, words } = optionParts(box);
   const fill = right ? CORRECT : stage.style.sheet;
 
   apart(stage.canvas, () => {
@@ -92,8 +95,8 @@ function drawOutcome(
 
     if (right)
       apart(stage.canvas, () => {
-        stage.zoom(side, 1 + 0.12 * pulse(since, { every: 0.75 }));
-        tick(stage, side, 104, settle(since / 0.3));
+        stage.zoom(sign, 1 + 0.12 * pulse(since, { every: 0.75 }));
+        tick(stage, sign, 104, settle(since / 0.3));
       });
 
     stage.words(text, words, { size, align: 'left', on: fill });
@@ -117,10 +120,11 @@ function drawOptions(
   size: number
 ): void {
   for (const [index, text] of options.entries()) {
-    const shown = clamp((stage.moment.time - 0.15 * index) * 5 + 0.2);
+    // The first one already shows a little in the frame the scene opens with.
+    const opacity = clamp(0.2 + (stage.moment.time - 0.15 * index) * 5);
 
     apart(stage.canvas, () => {
-      stage.canvas.globalAlpha *= shown;
+      stage.canvas.globalAlpha *= opacity;
       drawOption(stage, places[index]!, {
         letter: 'ABCD'[index]!,
         fill: stage.tint(index),
@@ -152,6 +156,8 @@ function underscore(stage: Stage, middle: Point): void {
   });
 }
 
+const DISC_RADIUS = 190;
+
 /** A drawing that pops up on a disc, tilted a little. */
 function drawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
   const fill = stage.tint(1);
@@ -159,7 +165,7 @@ function drawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point)
 
   apart(stage.canvas, () => {
     stage.zoom(middle, arriving, -4);
-    stage.shape(oval(middle.x, middle.y, 190), { fill, solid: true });
+    stage.shape(oval(middle.x, middle.y, DISC_RADIUS), { fill, solid: true });
     stage.symbol(drawing, { ...middle, size: 250 }, { line: stage.on(fill) });
   });
 }
@@ -184,29 +190,30 @@ export const endings = {
     question: ({ question, options, answer }) => ({ question, options, answer }),
     draw(stage: Stage, { question, options, answer }) {
       const { time, duration } = stage.moment;
-      const left = duration - ANSWERED - time;
+      const timeLeft = duration - ANSWERED - time;
       const places = optionPlaces(options.length);
       const first = places[0]!;
-      const top = first.y - first.height / 2;
+      const optionsTop = first.y - first.height / 2;
+      const countdownY = optionsTop - 70;
       const size = sameSize(stage, options, optionParts(first).words, { size: 84 });
 
-      stage.display(question, between(TOP, top - 136));
+      stage.display(question, between(TOP, optionsTop - 136));
 
-      if (left > 0) {
-        countdown(stage, top - 70, left);
+      if (timeLeft > 0) {
+        countdown(stage, countdownY, timeLeft);
         drawOptions(stage, options, places, size);
 
         return;
       }
 
-      timeUp(stage, top - 70, -left);
+      timeUp(stage, countdownY, -timeLeft);
 
       for (const [index, text] of options.entries())
         drawOutcome(stage, places[index]!, {
           text,
           size,
           right: index + 1 === answer,
-          since: -left
+          since: -timeLeft
         });
     }
   }),
@@ -262,7 +269,7 @@ export const endings = {
       const drawn = hasDrawing(drawing);
       const room = drawn ? between(520, BOTTOM) : { ...AREA, height: 830 };
 
-      if (drawn) drawingOnDisc(stage, drawing, at(AREA.x, TOP + 190));
+      if (drawn) drawingOnDisc(stage, drawing, at(AREA.x, TOP + DISC_RADIUS));
 
       const { height } = stage.display(takeaway, room, { size: loud(stage), align: 'center' });
 

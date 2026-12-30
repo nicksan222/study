@@ -59,8 +59,9 @@ function drawTallPicture(stage: Stage, picture: number, title: string): void {
 
 /** As wide as the frame, with the title above it. */
 function drawWidePicture(stage: Stage, picture: number, title: string): void {
-  const natural = FRAME.width / stage.proportions(picture);
-  const top = BOTTOM - Math.min(690, Math.max(430, natural));
+  const naturalHeight = FRAME.width / stage.proportions(picture);
+  const height = Math.min(690, Math.max(430, naturalHeight));
+  const top = BOTTOM - height;
 
   stage.display(title, between(TOP, top - 40), { size: loud(stage) });
   framed(stage, picture, between(top, BOTTOM, FRAME.width));
@@ -86,13 +87,17 @@ export const pictures = {
       label: shown(40, 'What the detail is.')
     },
     draw(stage: Stage, { picture, x, y, label }) {
-      const card = between(BOTTOM - 160, BOTTOM);
+      const cardTop = BOTTOM - 160;
       const detail = at(x / 100, y / 100);
 
-      drawUnderLens(stage, picture, detail, card.y - card.height / 2);
+      drawUnderLens(stage, picture, detail, cardTop);
 
       if (stage.moment.time > LENS_FROM)
-        stage.card(label, card, { size: 84, align: 'center', fill: stage.tint(1) });
+        stage.card(label, between(cardTop, BOTTOM), {
+          size: 84,
+          align: 'center',
+          fill: stage.tint(1)
+        });
     }
   }),
 
@@ -147,11 +152,11 @@ export const pictures = {
 
       for (const [index, text] of texts.entries()) {
         const [mark, words] = places[index]!;
-        const place = stage.moment.first + index;
+        const placeInList = stage.moment.first + index;
 
         stage.reveal(index, notes.length, lines[index]!, () => {
           swelling(stage, index, notes.length, mark, () =>
-            stage.badge(String(place + 1), mark, stage.tint(place), 92)
+            stage.badge(String(placeInList + 1), mark, stage.tint(placeInList), 92)
           );
           stage.words(text, words, { size, align: 'left' });
         });

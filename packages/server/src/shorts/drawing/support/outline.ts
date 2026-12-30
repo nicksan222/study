@@ -176,7 +176,7 @@ export function around(centre: Point, radius: number, turn: number): Point {
 /** An arc that ends where it starts is not drawn at all, so a whole ring stops just short of it. */
 const WHOLE_TURN = 0.9999;
 
-/** A slice of a ring between two angles, in turns clockwise from the top. */
+/** A slice of a ring with a hole of radius `hole`, between two turns clockwise from the top. */
 export function slice(
   centre: Point,
   radius: number,

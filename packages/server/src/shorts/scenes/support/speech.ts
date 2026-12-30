@@ -14,7 +14,11 @@ export type Side = -1 | 1;
 
 const PADDING = { across: 38, down: 32 };
 
+/** Between one bubble and the next. */
 const GAP = 44;
+
+/** Room to spare beside the words, so that they break into the same lines as when measured. */
+const SLACK = 4;
 
 /** How far a part of what is said is being spoken, from 0 to 1, with a soft start and end. */
 export function voiced(stage: Stage, index: number, count: number): number {
@@ -43,7 +47,7 @@ export function bubblesFor(
   let top = room.y - room.height / 2 + spare / 2;
 
   const boxes = lines.map(({ side }, index): Box => {
-    const width = Math.max(200, written[index]!.width + PADDING.across * 2 + 4);
+    const width = Math.max(200, written[index]!.width + PADDING.across * 2 + SLACK);
     const height = heights[index]!;
     const x = room.x + side * (room.width / 2 - width / 2);
     const y = top + height / 2;

@@ -49,18 +49,18 @@ export const openers = {
       const room = { ...AREA, height: 720 };
       const size = loud(stage);
       const { height } = measure(stage, claim, room, { size, display: true });
-      // The band is as tall as the claim, so a short one is as loud as a long one.
-      const half = Math.max(210, height / 2 + 80);
-      const halfBehind = half + 26;
+      // The bands fit the claim, but stay broad around a short one so that it is just as loud.
+      const halfHeight = Math.max(210, height / 2 + 80);
+      const halfHeightBehind = halfHeight + 26;
       const bobbing = 12 * stage.awake * sway(stage.moment.time, { every: 3.6 });
 
       apart(stage.canvas, () => {
         stage.canvas.translate(-aside(stage, 0), bobbing);
-        band(stage, behind, AREA.y - halfBehind, AREA.y + halfBehind, 150);
+        band(stage, behind, AREA.y - halfHeightBehind, AREA.y + halfHeightBehind, 150);
       });
       apart(stage.canvas, () => {
         stage.canvas.translate(aside(stage, 0.08), 0);
-        band(stage, fill, AREA.y - half, AREA.y + half, 90);
+        band(stage, fill, AREA.y - halfHeight, AREA.y + halfHeight, 90);
         stage.display(claim, room, { on: fill, size });
       });
     }
@@ -117,10 +117,11 @@ export const openers = {
       }
 
       const noteTop = note ? BOTTOM - noteHeight(stage, note) : BOTTOM;
-      const nameTop = noteTop - nameHeight(stage, name) - 16;
+      const nameBottom = noteTop - 16;
+      const nameTop = nameBottom - nameHeight(stage, name);
 
       drawingOnMat(stage, drawing, between(TOP, nameTop - 34));
-      stage.display(name, between(nameTop, noteTop - 16), { sits: 'top' });
+      stage.display(name, between(nameTop, nameBottom), { sits: 'top' });
 
       if (note) stage.words(note, between(noteTop, BOTTOM), noteWords(stage));
     }

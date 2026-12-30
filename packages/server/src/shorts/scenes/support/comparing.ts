@@ -63,9 +63,9 @@ export const comparing = {
       read: ({ left, right }) => [left, right]
     },
     draw(stage: Stage, { left, right, points }) {
-      const header = 170;
+      const headerHeight = 170;
       const tallestRow = 480;
-      const height = header + Math.min(780, points.length * tallestRow);
+      const height = headerHeight + Math.min(780, points.length * tallestRow);
       const [top, bottom] = [AREA.y - height / 2, AREA.y + height / 2];
       const [first, second] = columns(between(top, bottom, SURFACE_WIDTH), 2, { gap: 20 });
       const sides = [
@@ -73,9 +73,9 @@ export const comparing = {
         { name: right, column: second!, fill: stage.tint(1) }
       ];
 
-      drawSides(stage, sides, between(top, top + header));
+      drawSides(stage, sides, between(top, top + headerHeight));
 
-      const lines = rows(between(top + header, bottom), points.length, {
+      const lines = rows(between(top + headerHeight, bottom), points.length, {
         gap: 0,
         tallest: tallestRow
       });

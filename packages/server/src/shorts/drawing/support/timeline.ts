@@ -9,6 +9,7 @@ import type { CaptionLine } from './captions.ts';
 import { during } from './motion.ts';
 import { Stage } from './stage.ts';
 import { styles } from './style.ts';
+import type { Style } from './style.ts';
 import { TRANSITION } from './transition.ts';
 
 export const FRAMES_PER_SECOND = 30;
@@ -74,14 +75,14 @@ export function createTimeline(
 ): Timeline {
   const placed: TimedPage[] = [];
   let start = 0;
-  let line = 0;
+  let linesBefore = 0;
 
   for (const page of pages) {
-    const next = timed(page, start, spoken.slice(line, line + page.lines.length));
+    const next = timed(page, start, spoken.slice(linesBefore, linesBefore + page.lines.length));
 
     placed.push(next);
     start += next.duration;
-    line += page.lines.length;
+    linesBefore += page.lines.length;
   }
 
   return { style, language, pages: placed, duration: start };
@@ -111,26 +112,40 @@ export function drawFrame(
   const arriving = () => drawPage(stage, current);
 
   if (arrived < 1) {
-    const last = timeline.pages[index - 1]!;
+    const previous = timeline.pages[index - 1]!;
     // The page that leaves goes on moving until it is gone.
-    const before = stageOf(canvas, timeline, index - 1, last.duration + elapsed, pictures);
+    const previousTime = previous.duration + elapsed;
+    const previousStage = stageOf(canvas, timeline, index - 1, previousTime, pictures);
 
     style.technique.transition({
       canvas,
       style,
       progress: arrived,
-      leaving: () => drawPage(before, last),
+      leaving: () => drawPage(previousStage, previous),
       arriving
     });
   } else arriving();
 
   drawCaption(canvas, style, current.captions, elapsed);
-  canvas.fillStyle = style.caption.plate;
-  canvas.fillRect(0, FRAME.height - 12, FRAME.width, 12);
-  canvas.fillStyle = style.caption.spoken;
-  canvas.fillRect(0, FRAME.height - 12, (FRAME.width * time) / timeline.duration, 12);
+  drawProgressBar(canvas, style, time, timeline.duration);
 
   return stage;
+}
+
+/** Shows along the bottom edge how much of the short has played. */
+function drawProgressBar(
+  canvas: Canvas2D,
+  { caption }: Style,
+  time: number,
+  duration: number
+): void {
+  const thickness = 12;
+  const top = FRAME.height - thickness;
+
+  canvas.fillStyle = caption.plate;
+  canvas.fillRect(0, top, FRAME.width, thickness);
+  canvas.fillStyle = caption.spoken;
+  canvas.fillRect(0, top, (FRAME.width * time) / duration, thickness);
 }
 
 function stageOf(

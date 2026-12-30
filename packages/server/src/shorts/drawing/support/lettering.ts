@@ -28,7 +28,7 @@ export interface SetText {
   readonly stranded: boolean;
 }
 
-/** Nothing sensible fits a room that needs lettering smaller than this. */
+/** Text this small is set whether it fits or not, since no smaller size would help. */
 const FLOOR = 8;
 
 /** Words stay whole while their lettering is at least this share of the wanted size. */
@@ -77,7 +77,7 @@ export function setText(
   let set = settled.get(key);
 
   if (!set) {
-    set = chosen({ canvas, text, room, family, leading: leadingFor(text, leading) }, size);
+    set = bestSetting({ canvas, text, room, family, leading: leadingFor(text, leading) }, size);
 
     if (settled.size >= MOST_SETTLED) settled.clear();
 
@@ -107,7 +107,7 @@ interface Attempt {
   readonly smallest: number;
   /** Whether words must stay whole. */
   readonly whole: boolean;
-  /** Only accepts lines of which the last is no word alone. */
+  /** Accepts only lines that leave no word alone at the end. Without it any lines do. */
   readonly tidy?: Tidy;
 }
 
@@ -118,7 +118,7 @@ interface Tidy {
   readonly most?: number;
 }
 
-function chosen(job: Job, size: number): SetText {
+function bestSetting(job: Job, size: number): SetText {
   const comfortable = Math.max(SMALLEST_TEXT, Math.min(size * COMFORTABLE, LARGE_ENOUGH));
   const largest =
     shrink(job, { size, smallest: comfortable, whole: true }) ??
@@ -173,9 +173,11 @@ function setAt(size: number, job: Job, { whole, tidy }: Attempt): SetText | unde
 
   if (!lastResort && !fits(size, job, breaking, tidy)) return undefined;
 
-  const laid = tidy ? tidyLines(breaking, tidy.extra) : described(evenLines(breaking), breaking);
+  const measured = tidy
+    ? tidyLines(breaking, tidy.extra)
+    : measureLines(evenLines(breaking), breaking);
 
-  return laid && { ...laid, size, height: laid.lines.length * size * job.leading };
+  return measured && { ...measured, size, height: measured.lines.length * size * job.leading };
 }
 
 /** Whether the lines the text needs, and any `extra` ones, stay inside the room. */
@@ -197,16 +199,17 @@ function fits(
 
 /** Even lines, on `extra` more than are needed if that is what it takes to leave no word alone. */
 function tidyLines(breaking: Breaking, extra: number) {
-  const even = described(evenLines(breaking), breaking);
+  const even = measureLines(evenLines(breaking), breaking);
 
   if (!even.stranded) return even;
 
   const balanced = balancedLines(breaking, extra, breaking.width * STRANDED);
 
-  return balanced && described(balanced, breaking);
+  return balanced && measureLines(balanced, breaking);
 }
 
-function described(lines: readonly string[], { widthOf }: Breaking) {
+/** How wide the lines come out, and whether the last one is left behind. */
+function measureLines(lines: readonly string[], { widthOf }: Breaking) {
   const width = Math.max(...lines.map(widthOf));
 
   return { lines, width, stranded: lines.length > 1 && widthOf(lines.at(-1)!) < width * STRANDED };
