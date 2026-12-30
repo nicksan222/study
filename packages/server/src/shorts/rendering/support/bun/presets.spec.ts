@@ -117,6 +117,16 @@ it.each(shortStyles)('keeps every scene moving once all of it is there, in %s', 
   expect(still).toEqual([]);
 });
 
+it.each(shortStyles)('draws nothing of the arrow to an effect before it grows, in %s', (style) => {
+  const scenes = exampleScenes.en.filter(({ scene }) => scene === 'cause_effect');
+  const { pages } = createTimeline(style, pagesOf(scenes));
+  const pixels = pixelsOf(openCanvas(), style, pages[0]!, 0.25);
+  // Where the arrow starts, between the words of the cause and those of the effect.
+  const gap = pixels.subarray(410 * FRAME.width, 590 * FRAME.width);
+
+  expect(new Set(gap).size).toBe(1);
+});
+
 it('draws a scene of the smallest kind from its first moment to its last', () => {
   const { context } = openCanvas();
   const timeline = createTimeline('notebook', pagesOf(sparsestScenes()));

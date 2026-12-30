@@ -271,6 +271,10 @@ function joinInTurn(stage: Stage, places: readonly Point[]): void {
 /** An arrow that grows down from the cause, then draws back and pushes at the effect again. */
 function drawPush(stage: Stage, top: number): void {
   const grown = stage.progress(1, 2, 0.5);
+
+  // Flat, it would still show as a line across in the styles that draw outlines.
+  if (grown === 0) return;
+
   const shoulder = top + 80 * grown;
   const tip = top + 168 * grown;
   const [shaftLeft, shaftRight] = [AREA.x - 80, AREA.x + 80];
@@ -287,8 +291,7 @@ function drawPush(stage: Stage, top: number): void {
 
   apart(stage.canvas, () => {
     stage.canvas.translate(0, -10 * grown * pulse(stage.moment.time, { every: 1.4 }));
-    // Before it grows it is flat, and in some styles its outline would show as a line across.
-    stage.shape(arrow, { fill: grown ? stage.ground.accent : 'transparent', solid: true });
+    stage.shape(arrow, { fill: stage.ground.accent, solid: true });
   });
 }
 
