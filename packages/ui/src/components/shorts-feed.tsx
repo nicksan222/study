@@ -9,7 +9,7 @@ export type ShortsSlide = Readonly<{
   label: string;
   /** The tall frame in the middle: a video, a question or a notice. Left out while far away. */
   stage?: ReactNode;
-  /** What stands beside the frame, or under it on a narrow screen. */
+  /** What stands beside the frame, under it on a narrow screen, or over it on a phone. */
   details?: ReactNode;
 }>;
 

@@ -66,6 +66,13 @@ test('starts silent, and says so, where the browser refuses sound', async () => 
   expect(onMutedChange).toHaveBeenCalledWith(true);
 });
 
+test('lays the still picture behind a frame that is shorter than the screen, unannounced', () => {
+  const { container } = render(player({ poster: 'blob:still' }));
+
+  expect(container.querySelector('.ui-short-backdrop')).toHaveAttribute('src', 'blob:still');
+  expect(screen.queryByRole('img')).toBeNull();
+});
+
 test('waits to be started by someone who asked for less motion', () => {
   vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
   render(player());

@@ -328,3 +328,348 @@
   max-inline-size: 65ch;
   white-space: pre-line;
 }
+
+/* The picture that fills what the video leaves of a phone's screen. */
+.ui-short-backdrop {
+  display: none;
+}
+
+/* A phone gives the feed its whole screen, and the page's controls float over it. */
+@media (max-width: 640px) and (orientation: portrait), (max-height: 480px) and (pointer: coarse) {
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) {
+    display: block;
+    padding: 0;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .ui-workspace-body {
+    block-size: 100%;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header {
+    position: absolute;
+    inset: 0.5rem 0 auto;
+    block-size: 2.75rem;
+    justify-content: flex-end;
+    margin: 0;
+    padding-inline: 0.5rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header > * {
+    pointer-events: auto;
+  }
+
+  /* The heading still names the page to a screen reader. */
+  .ui-workspace[data-variant='practice']:has(.ui-shorts) > .study-workspace-header > h1 {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-inline-size: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ui-workspace[data-variant='practice']:has(.ui-shorts)
+    > .study-workspace-header
+    > :is(.study-workspace-parent, .study-workspace-separator, .study-workspace-icon) {
+    display: none;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle {
+    inset: 0.5rem auto auto 0.5rem;
+  }
+
+  /* Any video, light or dark, can lie beneath these, so they bring their own ground. */
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button'],
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button'] {
+    --control-icon-color: currentColor;
+    border-color: transparent;
+    border-radius: 1.375rem;
+    background: color-mix(in oklab, var(--theme-black) 58%, transparent);
+    box-shadow: none;
+    color: var(--theme-white);
+  }
+
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button']::before,
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button']::before {
+    box-shadow: none;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle:focus-visible,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button']:focus-visible,
+  .ui-shorts-slide:has(.ui-short-player) [data-slot='button']:focus-visible {
+    outline: 2px solid var(--theme-white);
+    outline-offset: 2px;
+  }
+
+  .study-content:has(.ui-shorts) > .study-entry-navigation-toggle,
+  .ui-workspace:has(.ui-shorts) > .study-workspace-header [data-slot='button'],
+  .ui-shorts-slide [data-slot='button'] {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .ui-shorts-slide {
+    padding: 0;
+  }
+
+  .ui-shorts-stage {
+    border-radius: 0;
+  }
+
+  /* What does not fit starts at the top and scrolls. */
+  .ui-short-question {
+    justify-content: safe center;
+  }
+
+  .ui-shorts-notice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    overflow-y: auto;
+  }
+
+  .ui-shorts-notice > .ui-error-state {
+    flex: none;
+    min-block-size: 0;
+  }
+
+  .ui-short-toggle:focus-visible {
+    border-radius: 0;
+    outline-color: var(--theme-white);
+  }
+
+  /* The slides cover the feed's own outline, on a ground of any colour. */
+  .ui-shorts:has(> .ui-shorts-feed:focus-visible)::after {
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--theme-white);
+    box-shadow: inset 0 0 0 2px var(--theme-black);
+    content: '';
+    pointer-events: none;
+  }
+
+  .ui-short-position {
+    block-size: 2.75rem;
+  }
+
+  .ui-short-position:focus-visible {
+    outline: 2px solid var(--theme-white);
+    outline-offset: -2px;
+  }
+
+  .ui-short-position::-webkit-slider-thumb {
+    block-size: 2.75rem;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  /* Every short is 9:16 with its caption between 85% and 93% of its height. */
+  .ui-shorts-slide {
+    --short-frame-size: min(100cqh, 100cqw * 16 / 9);
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--card);
+  }
+
+  .ui-shorts-stage {
+    flex: 1;
+    place-self: stretch;
+    min-block-size: 0;
+    block-size: auto;
+    box-sizing: border-box;
+    aspect-ratio: auto;
+    padding-block-start: 3.25rem;
+    background: none;
+  }
+
+  .ui-shorts-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-self: stretch;
+    gap: 0 0.75rem;
+    padding: 0.5rem 1rem calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+
+  /* The note takes the whole width, under the actions as well. */
+  .ui-short-summary {
+    display: contents;
+  }
+
+  .ui-short-note {
+    grid-column: 1 / -1;
+  }
+
+  .ui-short-actions {
+    grid-area: 1 / 2 / span 2;
+    gap: 0.5rem;
+  }
+
+  /* A longer title would push the words over the caption; its dialog shows all of it. */
+  .ui-short-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    text-wrap: wrap;
+  }
+
+  .ui-short-question {
+    gap: 0.75rem;
+    padding-block: 0;
+  }
+
+  /* White words lie on it, before the picture has loaded too. */
+  .ui-shorts-slide:has(.ui-short-player) {
+    background: var(--theme-black);
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-stage {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+  }
+
+  .ui-short-backdrop {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: bottom;
+    filter: blur(1.5rem);
+    scale: 1.15;
+  }
+
+  /*
+   * The whole frame is shown, since most phones are narrower than 9:16 and filling them would cut
+   * the words at both sides. It starts at the top, and what is left lies under its last lines.
+   */
+  .ui-short-player video {
+    position: relative;
+    object-fit: contain;
+    object-position: top;
+  }
+
+  /* Over the ground of the details, which would dim it. */
+  .ui-short-position {
+    z-index: 1;
+    inset-block-end: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Beside the navigation toggle, which has a fixed size, unlike the action at the other end. */
+  .ui-short-sound {
+    inset: 0.5rem auto auto 3.75rem;
+  }
+
+  /* Above the caption, on a ground that fades out before it. */
+  .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: calc(100cqh - var(--short-frame-size) * 0.85);
+    padding-block: 3rem 0.75rem;
+    background: linear-gradient(
+      to top,
+      transparent,
+      color-mix(in oklab, var(--theme-black) 72%, transparent) 1rem calc(100% - 3rem),
+      transparent
+    );
+    color: var(--theme-white);
+    pointer-events: none;
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) .ui-short-actions {
+    pointer-events: auto;
+  }
+
+  .ui-shorts-slide:has(.ui-short-player) .ui-short-part {
+    color: inherit;
+  }
+
+  /* A tall phone leaves room for all of it under the caption. */
+  @container shorts (max-aspect-ratio: 19 / 40) {
+    .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+      inset-block-end: 0;
+      box-sizing: border-box;
+      min-block-size: calc(100cqh - var(--short-frame-size) * 0.93);
+      padding-block: 1.5rem calc(env(safe-area-inset-bottom, 0px) + 2.75rem);
+      background: linear-gradient(
+        to bottom,
+        transparent,
+        color-mix(in oklab, var(--theme-black) 72%, transparent) 1.75rem
+      );
+    }
+  }
+
+  /* The frame melts into its backdrop below the caption. */
+  @container shorts (max-aspect-ratio: 1 / 2) {
+    .ui-short-player video {
+      mask-image: linear-gradient(
+        to bottom,
+        var(--theme-black) calc(100cqw * 16 / 9 * 0.94),
+        transparent calc(100cqw * 16 / 9)
+      );
+    }
+  }
+
+  /* Close enough to 9:16 that filling the screen cuts only margins the drawing leaves empty. */
+  @container shorts (min-aspect-ratio: 1 / 2) and (max-aspect-ratio: 3 / 5) {
+    .ui-shorts-slide {
+      --short-frame-size: max(100cqh, 100cqw * 16 / 9);
+    }
+
+    .ui-short-player video {
+      object-fit: cover;
+      object-position: bottom;
+    }
+
+    .ui-shorts-slide:has(.ui-short-player) > .ui-shorts-details {
+      inset-block-end: calc(var(--short-frame-size) * 0.15);
+    }
+  }
+}
+
+/* A phone on its side has the height for the frame and the width for its details. */
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+  .ui-shorts-slide {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .ui-shorts-stage {
+    grid-column: 2;
+    block-size: 100cqh;
+  }
+
+  /* Words need more width than the frame of a video has here. */
+  .ui-shorts-slide:not(:has(.ui-short-player)) > .ui-shorts-stage {
+    aspect-ratio: 1;
+  }
+
+  .ui-shorts-details {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0 1rem calc(env(safe-area-inset-bottom, 0px) + 1rem) 0;
+  }
+
+  .ui-short-actions {
+    flex-wrap: wrap;
+  }
+
+  .ui-shorts-steps {
+    display: none;
+  }
+}

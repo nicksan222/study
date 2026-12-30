@@ -14,11 +14,11 @@ type ShortDetailsProps = Readonly<{
 export function ShortDetails({ title, part, note, children }: ShortDetailsProps) {
   return (
     <>
-      <div>
+      <div className="ui-short-summary">
         <h2 className="ui-short-title">{title}</h2>
         {part !== undefined && <p className="ui-short-part">{part}</p>}
         {note !== undefined && (
-          <p className="ui-short-part" role="status">
+          <p className="ui-short-part ui-short-note" role="status">
             {note}
           </p>
         )}

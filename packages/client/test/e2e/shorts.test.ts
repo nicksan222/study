@@ -31,6 +31,26 @@ function slide(page: BrowserFixtures['page'], title: string) {
   });
 }
 
+type Box = Awaited<ReturnType<BrowserFixtures['elementBoxes']>>[number];
+
+/** Every pair of boxes that covers part of the same screen. */
+function overlaps(boxes: readonly Box[]) {
+  const shown = boxes.filter((box) => box !== null);
+
+  return shown.flatMap((one, index) =>
+    shown
+      .slice(index + 1)
+      .filter(
+        (other) =>
+          one.x < other.x + other.width &&
+          other.x < one.x + one.width &&
+          one.y < other.y + other.height &&
+          other.y < one.y + one.height
+      )
+      .map((other) => [one, other])
+  );
+}
+
 test('A topic becomes a narrated short that plays in the feed and survives a restart', async ({
   page,
   rpc,
@@ -38,6 +58,8 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   study,
   webStack,
   videoFile,
+  setDevice,
+  elementBoxes,
   expect,
   expectScreenshot
 }) => {
@@ -126,6 +148,79 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   const { items } = await rpc.client.shorts.list({ limit: 10 });
 
   expect(items).toMatchObject([{ title: planned.title, voiced: true }]);
+
+  await rpc.client.shorts.compose({
+    projectId: project.id,
+    title: 'Seas',
+    style: 'notebook',
+    scenes: [
+      {
+        scene: 'quick_quiz',
+        say: 'Which sea is the saltiest?',
+        question: 'Which sea is the saltiest?',
+        options: ['Baltic Sea', 'Red Sea'],
+        answer: 2
+      }
+    ]
+  });
+  await expect
+    .poll(
+      async () =>
+        (await rpc.client.shorts.list({ limit: 10 })).items.every(
+          ({ status }) => status === 'ready'
+        ),
+      { timeout: 60_000 }
+    )
+    .toBe(true);
+  await setDevice('phone');
+  const feed = page.getByRole('feed', { name: copy.Shorts, exact: true });
+
+  await short.scrollIntoViewIfNeeded();
+  await expect(short).toBeInViewport({ ratio: 1 });
+  await expect(video).toHaveJSProperty('readyState', 4);
+  await expectScreenshot('fills-the-phone', {
+    ready: () =>
+      expect(short.getByRole('button', { name: copy.ShortsPlay, exact: true })).toBeVisible()
+  });
+  expect(await elementBoxes(video)).toEqual([{ x: 0, y: 0, width: 390, height: 844 }]);
+
+  const navigation = page.getByRole('button', { name: copy.ToggleSidebar, exact: true });
+  const create = page.getByRole('button', { name: copy.ShortsCreate, exact: true });
+  const sound = short.getByRole('button', { name: copy.ShortsSoundOff, exact: true });
+  const controls = await elementBoxes(
+    navigation
+      .or(create)
+      .or(sound)
+      .or(short.getByRole('heading'))
+      .or(short.getByRole('button', { name: copy.ShortsAbout, exact: true }))
+      .or(short.getByRole('button', { name: copy.ShortsDelete, exact: true }))
+      .or(short.getByRole('slider'))
+  );
+
+  expect(controls).toHaveLength(7);
+  expect(overlaps(controls)).toEqual([]);
+
+  await sound.click();
+  await short.getByRole('button', { name: copy.ShortsSoundOn, exact: true }).click();
+  await expect(sound).toBeVisible();
+  await create.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await navigation.click();
+  await expect(page.getByRole('link', { name: copy.Notes })).toBeInViewport();
+  await navigation.click();
+  await expect(page.getByRole('link', { name: copy.Notes })).not.toBeInViewport();
+
+  const question = slide(page, 'Seas');
+
+  await question.scrollIntoViewIfNeeded();
+  await expect(question).toBeInViewport({ ratio: 1 });
+  await expect(short).not.toBeInViewport();
+  expect(await elementBoxes(question)).toEqual([{ x: 0, y: 0, width: 390, height: 844 }]);
+  await feed.press('ArrowDown');
+  await expect(short).toBeInViewport({ ratio: 1 });
+  await expect(question).not.toBeInViewport();
 });
 
 test('Silent Italian shorts split a long list, ask a question and can be deleted', async ({

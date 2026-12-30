@@ -48,6 +48,7 @@ export function ShortPlayer(props: ShortPlayerProps) {
 
   return (
     <div className="ui-short-player" data-playback={playback}>
+      {poster !== undefined && <img className="ui-short-backdrop" src={poster} alt="" />}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption -- the captions are drawn into the video */}
       <video
         ref={video}
