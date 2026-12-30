@@ -36,7 +36,7 @@ function materialViews(reader: ReturnType<BrowserFixtures['page']['locator']>) {
     pptx: reader.getByText('I cromatidi fratelli si separano.', { exact: true }),
     xlsx: reader.getByRole('heading', { name: 'Conteggio', exact: true }),
     pdf: pdf.locator('canvas'),
-    md: reader.getByRole('heading', { name: 'La divisione cellulare', exact: true }),
+    md: reader.getByText('# La divisione cellulare', { exact: true }),
     txt: reader.getByText('Cell Biology — Organelles and protein trafficking', { exact: true }),
     png: reader.getByRole('img', { name: materialFormats.png.name, exact: true }),
     json: reader.locator('pre').getByText(/"vetrino": "B-08"/),

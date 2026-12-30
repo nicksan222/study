@@ -45,7 +45,7 @@ test('Reopen original Markdown files and their history in Materials', async ({
   const project = await rpc.client.projects.create({ name: 'Fieldwork' });
   const uploads = `/projects/${project.id}/uploads`;
   const panel = page.locator('[data-materials-reader]');
-  const preview = panel.getByRole('article');
+  const preview = panel.getByRole('figure');
   const library = page.getByRole('navigation', { name: copy.UploadedMaterials });
 
   for (const [index, file] of files.entries()) {
@@ -72,7 +72,7 @@ test('Reopen original Markdown files and their history in Materials', async ({
 
     await row.press('Enter');
     await expect(row).toHaveAttribute('aria-current', 'page');
-    await expect(preview.getByRole('heading', { name: file.title, exact: true })).toBeVisible();
+    await expect(preview.getByText(`# ${file.title}`, { exact: true })).toBeVisible();
     await expect(preview.getByText(file.first, { exact: true })).toBeVisible();
     await expect(preview.getByText(file.last, { exact: true })).toBeVisible();
     await expect(preview.locator('[contenteditable="true"]')).toHaveCount(0);

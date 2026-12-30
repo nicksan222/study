@@ -29,7 +29,7 @@ const longSource = [
 ].join('\n\n');
 
 const localFiles = [
-  { name: 'coastal-evidence.md', text: longSource, expected: 'Coastal evidence' },
+  { name: 'coastal-evidence.md', text: longSource, expected: '# Coastal evidence' },
   {
     name: 'water-level.txt',
     text: 'Water level sentinel: twelve centimetres.',
@@ -143,6 +143,6 @@ test('Materials retain distinct originals when extraction is unavailable', async
   const longFile = library.getByRole('link', { name: 'coastal-evidence.md', exact: true });
 
   await longFile.click();
-  await expect(panel.getByRole('heading', { name: 'Coastal evidence', exact: true })).toBeVisible();
+  await expect(panel.getByText('# Coastal evidence', { exact: true })).toBeVisible();
   await expect(panel.getByText(sourceLast, { exact: true })).toBeVisible();
 });

@@ -26,14 +26,14 @@ import { MaterialOpening } from './source-pdf-preview';
 /** Every line is on the page at once, so larger files keep their extracted text. */
 const maximumBytes = 1024 * 1024;
 
-/** Code sits a little smaller than prose set at the same reading size. */
+/** Fixed-width text sits a little smaller than prose set at the same reading size. */
 const codeScale = 0.8125;
 
-export function isReadableCode({ kind, sizeBytes }: Source) {
-  return kind === 'code' && sizeBytes <= maximumBytes;
+export function isReadableAsWritten({ kind, sizeBytes }: Source) {
+  return (kind === 'code' || kind === 'text') && sizeBytes <= maximumBytes;
 }
 
-/** An uploaded code file as written, coloured by its language; `fallback` when it is not text. */
+/** An uploaded code or text file as written, coloured by its language; `fallback` when it is not UTF-8. */
 export function CodeAttachmentPreview({
   source,
   fallback
@@ -67,7 +67,8 @@ function decoded(bytes: Uint8Array) {
 function CodeFile({ source, code }: { source: Source; code: string }) {
   const { t, count, locale } = useI18n();
   const { readerFontSize } = useWorkspacePreferences();
-  const [wrap, setWrap] = useState(false);
+  // Prose often keeps a whole paragraph on one line; code relies on its own line breaks.
+  const [wrap, setWrap] = useState(source.kind === 'text');
   const lines = useMemo(() => codeLines(code).length, [code]);
 
   return (

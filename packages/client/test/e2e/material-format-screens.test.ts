@@ -109,9 +109,8 @@ function readiness(context: CaptureContext) {
       ).toBeVisible();
     },
     md: async () => {
-      await expect(heading('La divisione cellulare')).toBeInViewport();
-      await expect(reader.locator('strong').filter({ hasText: 'metafase' })).toBeInViewport();
-      await expect(reader.getByRole('table')).toBeVisible();
+      await expect(reader.getByText('# La divisione cellulare', { exact: true })).toBeInViewport();
+      await expect(reader.getByText('**metafase**')).toBeInViewport();
     },
     txt: () =>
       expect(
