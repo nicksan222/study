@@ -18,7 +18,7 @@ import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
 import { defineScene, spokenList, title, wholeList } from './define-scene.ts';
-import { between, BOTTOM, TOP } from './room.ts';
+import { between, BOTTOM, measure, TOP } from './room.ts';
 import { sameSize } from './same-size.ts';
 import { waiting } from './waiting.ts';
 
@@ -323,10 +323,8 @@ export const diagrams = {
       // How far down a name and its note go, so that they sit in the middle of their layer together.
       const spare = (name: string, note: string) => {
         const above = upper.height - setText(stage.canvas, name, upper, { size, family }).height;
-        const { family: plain, scale } = stage.style.body;
-        const type = { size: small * scale, family: plain };
 
-        return (lower.height - setText(stage.canvas, note, lower, type).height - above) / 2;
+        return (lower.height - measure(stage, note, lower, { size: small }).height - above) / 2;
       };
 
       for (const [index, { name, note }] of layers.entries()) {

@@ -102,12 +102,12 @@ export function splitIntoParts(
   seconds: (page: Page) => number,
   chapterOf: ChapterOf
 ): Page[][] {
-  const total = pages.reduce((sum, page) => sum + seconds(page), 0);
+  const total = lengthOf(pages, seconds);
 
   for (let count = Math.ceil(total / LONGEST_PART); count < pages.length; count++) {
     const parts = withChapters(similarParts(pages, seconds, count), chapterOf);
 
-    if (parts.every((part) => fits(part, seconds))) return parts;
+    if (parts.every((part) => lengthOf(part, seconds) <= LONGEST_PART)) return parts;
   }
 
   return withChapters(
@@ -116,8 +116,8 @@ export function splitIntoParts(
   );
 }
 
-const fits = (part: readonly Page[], seconds: (page: Page) => number) =>
-  part.reduce((sum, page) => sum + seconds(page), 0) <= LONGEST_PART;
+const lengthOf = (pages: readonly Page[], seconds: (page: Page) => number) =>
+  pages.reduce((sum, page) => sum + seconds(page), 0);
 
 /** Shares pages out over `count` stretches of equal length, each page going where its middle is. */
 function similarParts(
@@ -125,7 +125,7 @@ function similarParts(
   seconds: (page: Page) => number,
   count: number
 ): Page[][] {
-  const total = pages.reduce((sum, page) => sum + seconds(page), 0);
+  const total = lengthOf(pages, seconds);
   const parts = new Map<number, Page[]>();
   let passed = 0;
 

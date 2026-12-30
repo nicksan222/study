@@ -1,12 +1,16 @@
-import type { SourceId } from '#api/ids';
+import { z } from 'zod';
+
+import { sourceIdSchema } from '#api/ids';
 
 /** A picture from the material; scenes show it by its place in the request's list, from 1. */
-export interface ShortPicture {
-  readonly id: SourceId;
-  readonly description: string;
-  readonly mime: string;
-  readonly bytes: number;
-}
+export const shortPictureSchema = z.object({
+  id: sourceIdSchema,
+  description: z.string(),
+  mime: z.string(),
+  bytes: z.number()
+});
+
+export type ShortPicture = Readonly<z.infer<typeof shortPictureSchema>>;
 
 const MEGABYTE = 1024 * 1024;
 
@@ -37,7 +41,7 @@ export function isDrawable(source: { kind: string; mime: string } | null | undef
 }
 
 /** Every picture's number. */
-export function numbersOf(pictures: readonly ShortPicture[]): number[] {
+export function numbersOf(pictures: readonly unknown[]): number[] {
   return pictures.map((_, index) => index + 1);
 }
 

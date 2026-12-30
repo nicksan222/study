@@ -58,6 +58,18 @@ const script = (title: string, claim = 'Venus spins backwards'): WrittenScript =
   ]
 });
 
+async function openWith(model: FakeModel) {
+  const app = await createTestApp({
+    configure: (builder) => {
+      overrideModels(builder, { medium: model });
+    }
+  });
+
+  onTestFinished(() => app.close());
+
+  return app;
+}
+
 /** Opens the application with writers that answer each prompt through `answer`. */
 async function open(answer: (prompt: string) => unknown, delay?: (prompt: string) => number) {
   const prompts: string[] = [];
@@ -69,13 +81,7 @@ async function open(answer: (prompt: string) => unknown, delay?: (prompt: string
 
     return { object: answer(asked), delay: delay?.(asked) ?? 0 };
   });
-  const app = await createTestApp({
-    configure: (builder) => {
-      overrideModels(builder, { medium: model });
-    }
-  });
-
-  onTestFinished(() => app.close());
+  const app = await openWith(model);
 
   return { app, prompts };
 }
@@ -84,6 +90,9 @@ const planning = (prompt: string) => prompt.includes('sequences');
 
 /** Plans at once, then writes for far longer than a test may take. */
 const slowly = (prompt: string) => (planning(prompt) ? 0 : 600_000);
+
+const itemsOf = async (app: TestApp, requestId: string) =>
+  (await app.client.shorts.list({ limit: 50, requestId })).items;
 
 async function create(
   app: TestApp,
@@ -98,7 +107,7 @@ async function create(
 
   await settleShortWriting(app);
 
-  return { requestId, items: (await app.client.shorts.list({ limit: 50, requestId })).items };
+  return { requestId, items: await itemsOf(app, requestId) };
 }
 
 const paragraph = (text: string) =>
@@ -177,9 +186,7 @@ test('a topic without material is planned, written and drawn', async () => {
   expect(await app.client.shorts.requests()).toEqual([]);
 
   await settleShortVideos(app);
-  expect((await app.client.shorts.list({ limit: 50, requestId })).items).toMatchObject([
-    { status: 'ready' }
-  ]);
+  expect(await itemsOf(app, requestId)).toMatchObject([{ status: 'ready' }]);
 });
 
 /** Everything the finished background work still holds, as text. */
@@ -338,7 +345,7 @@ test('quitting while a script is written does not pay for the notes and the plan
 
   await settleShortWriting(reopened);
 
-  expect((await reopened.client.shorts.list({ limit: 50, requestId })).items).toHaveLength(1);
+  expect(await itemsOf(reopened, requestId)).toHaveLength(1);
   expect(prompts.slice(before).filter((asked) => condensing(asked) || planning(asked))).toEqual([]);
 });
 
@@ -414,13 +421,7 @@ test('shorts keep the language they were started in', async () => {
 
     return { object: { topics: [topic('Backwards')] } };
   });
-  const app = await createTestApp({
-    configure: (builder) => {
-      overrideModels(builder, { medium: model });
-    }
-  });
-
-  onTestFinished(() => app.close());
+  const app = await openWith(model);
   const preferences = await app.client.settings.appSettings({});
 
   change = async () =>
@@ -451,7 +452,7 @@ test('a request with no usable script fails and can be asked for again', async (
   usable = true;
   await app.client.shorts.retry({ requestId });
   await settleShortWriting(app);
-  expect((await app.client.shorts.list({ limit: 50, requestId })).items).toHaveLength(1);
+  expect(await itemsOf(app, requestId)).toHaveLength(1);
 });
 
 test('a picture tour shows the pictures of its material to the writers and in the video', async () => {
@@ -476,9 +477,7 @@ test('a picture tour shows the pictures of its material to the writers and in th
   expect(prompts[1]).toContain('picture_tour');
 
   await settleShortVideos(app);
-  expect((await app.client.shorts.list({ limit: 50, requestId })).items).toMatchObject([
-    { status: 'ready' }
-  ]);
+  expect(await itemsOf(app, requestId)).toMatchObject([{ status: 'ready' }]);
 });
 
 test('a picture tour needs no words in its material', async () => {

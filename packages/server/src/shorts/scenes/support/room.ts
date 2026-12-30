@@ -1,11 +1,12 @@
 import { FRAME, apart } from '../../drawing/support/canvas.ts';
 import { setText } from '../../drawing/support/lettering.ts';
 import type { SetText } from '../../drawing/support/lettering.ts';
-import { sway } from '../../drawing/support/motion.ts';
+import { during, settle, sway } from '../../drawing/support/motion.ts';
 import { polygon } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
+import { body } from './same-size.ts';
 
 export const TOP = AREA.y - AREA.height / 2;
 
@@ -41,24 +42,21 @@ export function ground(stage: Stage, fill: string, at: number, lean: number): vo
   });
 }
 
+/** How far beside its place a thing is that slides in from outside the frame, `from` seconds on. */
+export const aside = ({ moment }: Stage, from: number) =>
+  FRAME.width * 1.1 * (1 - settle(during(moment.time, from, 0.5)));
+
 /** Short words may grow past the usual size of a title when they have a scene to themselves. */
 export const loud = ({ style }: Stage) => Math.min(230, style.display.largest * 1.6);
 
 /** How words will come out in a room, for what is drawn before them and has to fit around them. */
 export function measure(
-  { canvas, style }: Stage,
+  stage: Stage,
   text: string,
   room: Pick<Box, 'width' | 'height'>,
   { size, display = false }: { size: number; display?: boolean }
 ): SetText {
-  const { family, leading } = style.display;
+  const { family, leading } = stage.style.display;
 
-  return setText(
-    canvas,
-    text,
-    room,
-    display
-      ? { family, leading, size }
-      : { family: style.body.family, size: size * style.body.scale }
-  );
+  return setText(stage.canvas, text, room, display ? { family, leading, size } : body(stage, size));
 }

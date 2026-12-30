@@ -12,7 +12,7 @@ import { withSnapshot } from '#core/database/bun';
 import { shorts as shortsTable } from '#schema';
 import { narratedLineSeconds, ScriptedNarrator, serveVoice } from '#test/narrator';
 import { exampleScenes } from '#test/short-scenes';
-import { settleShortVideos } from '#test/shorts';
+import { settleShortVideos, vocabularyScene } from '#test/shorts';
 
 import type { ComposeShortInput } from './dto/shorts.dto.ts';
 import { ShortsService } from './shorts.service.ts';
@@ -22,16 +22,7 @@ type LooseScene = ComposeShortInput['scenes'][number];
 const scene = (name: string): LooseScene =>
   exampleScenes.en.find((example) => example.scene === name) as LooseScene;
 
-/** Fifty words to learn: far more than one short can hold. */
-const vocabulary: LooseScene = {
-  scene: 'vocabulary',
-  say: 'Say each one out loud.',
-  title: 'Words from the Alps',
-  words: Array.from({ length: 50 }, (_, index) => ({
-    word: `Word ${index + 1}`,
-    meaning: `What word ${index + 1} means in the mountains`
-  }))
-};
+const vocabulary = vocabularyScene(50);
 
 async function compose(app: TestApp, scenes: LooseScene[], title = 'Why cells need energy') {
   const { requestId } = await app.client.shorts.compose({ title, style: 'bold', scenes });

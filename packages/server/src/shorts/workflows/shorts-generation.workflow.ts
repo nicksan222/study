@@ -3,7 +3,7 @@
 import { Logger } from '@nestjs/common';
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nestjs/workflows';
-import { agentRunIdSchema, sourceIdSchema, StudyError } from '@study/server/api';
+import { agentRunIdSchema, StudyError } from '@study/server/api';
 import { z } from 'zod';
 
 import type { ContextOptions } from '#core/ai';
@@ -26,6 +26,7 @@ import { ShortPublicationService } from '../short-publication.service.ts';
 import { ShortWorkService } from '../short-work.service.ts';
 import { ShortWritingService } from '../short-writing.service.ts';
 import type { RequestClaim, ShortScript, WritingMaterial } from '../shorts.service.types.ts';
+import { shortPictureSchema } from '../support/short-picture.ts';
 import type { ShortPicture } from '../support/short-picture.ts';
 import type { RejectedScript, ShortTopic } from '../support/short-writing.ts';
 
@@ -35,14 +36,7 @@ const SCRIPT_ATTEMPTS = 3;
 /** What a run settles before anything is written, so that changing a setting does not mix shorts. */
 const beginningSchema = z.object({
   language: shortLanguageSchema,
-  pictures: z.array(
-    z.object({
-      id: sourceIdSchema,
-      description: z.string(),
-      mime: z.string(),
-      bytes: z.number()
-    })
-  )
+  pictures: z.array(shortPictureSchema)
 });
 
 /** What every step of a run works on. */

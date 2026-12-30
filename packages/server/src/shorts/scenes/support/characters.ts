@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
-import { during, ease, loop, pop, settle, sway } from '../../drawing/support/motion.ts';
+import { during, ease, loop, pop, sway } from '../../drawing/support/motion.ts';
 import { burst, inset, oval, polygon } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import { drawPerson } from '../../drawing/support/person.ts';
@@ -10,7 +10,7 @@ import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
 import { questionMark, quotationMark } from './marks.ts';
-import { band, between, loud, measure, TOP } from './room.ts';
+import { aside, band, between, loud, measure, TOP } from './room.ts';
 import { oneLineSize, sameSize } from './same-size.ts';
 
 const PADDING = { across: 38, down: 32 };
@@ -241,9 +241,7 @@ export const characters = {
       right: shown(48, 'The other position.')
     },
     draw(stage: Stage, { question, left, right }) {
-      const { time } = stage.moment;
       const [near, far] = [stage.tint(0), stage.tint(2)];
-      const away = (from: number) => FRAME.width * 1.1 * (1 - settle(during(time, from, 0.5)));
       const first = { x: 474, y: 498, width: 388, height: 320 };
       const second = { x: 246, y: 885, width: 388, height: 300 };
       // Less than the height there is, or a position is set in many lines of a word or two.
@@ -253,7 +251,7 @@ export const characters = {
 
       // The second position is in front of the first, whose speaker stands behind it.
       apart(stage.canvas, () => {
-        stage.canvas.translate(-away(0), 0);
+        stage.canvas.translate(-aside(stage, 0), 0);
         band(stage, near, 310, 720, 50);
         drawPerson(stage, 150, 610, {
           who: 0,
@@ -264,7 +262,7 @@ export const characters = {
       });
       stage.reveal(0, 2, first, () => stage.words(left, first, { size, on: near, align: 'left' }));
       apart(stage.canvas, () => {
-        stage.canvas.translate(away(0.1), 0);
+        stage.canvas.translate(aside(stage, 0.1), 0);
         band(stage, far, 700, FRAME.height + 60, 50);
         drawPerson(stage, 570, 970, {
           who: 3,

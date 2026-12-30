@@ -6,11 +6,11 @@ import { inset, oval, rectangle, rows, split } from '../../drawing/support/outli
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
-import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { hasDrawing } from './arranging.ts';
 import { swelling } from './attention.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
-import { loud } from './room.ts';
+import { between, BOTTOM, loud, TOP } from './room.ts';
 import { body, heading, matching, sameSize } from './same-size.ts';
 import { waiting } from './waiting.ts';
 
@@ -116,7 +116,7 @@ function optionPlaces(count: number): Box[] {
   const [gap, each] = [18, 200 - 20 * count];
   const height = each * count + gap * (count - 1);
 
-  return rows({ ...AREA, y: AREA.y + (AREA.height - height) / 2, height }, count, gap);
+  return rows(between(BOTTOM - height, BOTTOM), count, gap);
 }
 
 /** A short stroke under words that stand alone, which keeps stretching and drawing in. */
@@ -160,11 +160,9 @@ export const endings = {
       const { time, duration } = stage.moment;
       const left = duration - ANSWERED - time;
       const top = places[0]!.y - places[0]!.height / 2;
-      const head = AREA.y - AREA.height / 2;
-      const height = top - 136 - head;
       const size = sameSize(stage, options, optionParts(places[0]!).words, { size: 84 });
 
-      stage.display(question, { ...AREA, y: head + height / 2, height });
+      stage.display(question, between(TOP, top - 136));
       countdown(stage, top - 70, left);
 
       for (const [index, text] of options.entries()) {
@@ -246,7 +244,7 @@ export const endings = {
     draw(stage: Stage, { takeaway, symbol: drawing }) {
       const { time } = stage.moment;
       const disc = { x: 360, y: 290, size: 380 };
-      const drawn = drawing !== undefined && findSymbol(drawing) !== undefined;
+      const drawn = hasDrawing(drawing);
       const fill = stage.tint(1);
 
       if (drawn)

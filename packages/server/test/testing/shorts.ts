@@ -21,3 +21,14 @@ export async function settleShortWriting(app: TestApp) {
 export async function settleShortVideos(app: TestApp) {
   return settle(app, 'shorts.rendering');
 }
+
+/** A scene of this many words to learn; fifty are far more than one short can hold. */
+export const vocabularyScene = (count: number, title = 'Words from the Alps') => ({
+  scene: 'vocabulary' as const,
+  say: 'Say each one out loud.',
+  title,
+  words: Array.from({ length: count }, (_, index) => ({
+    word: `Word ${index + 1}`,
+    meaning: `What word ${index + 1} means in the mountains`
+  }))
+});

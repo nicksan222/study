@@ -24,15 +24,17 @@ export class PenTechnique implements Technique {
 
   mark(canvas: Canvas2D, mark: Mark): void {
     if (mark.fill) {
+      const loose = !mark.solid && !mark.full;
+
       canvas.save();
 
       // The colour never quite meets the line, as when someone fills in their own drawing.
-      if (!mark.solid && !mark.full) canvas.translate(7, 7);
+      if (loose) canvas.translate(7, 7);
 
       canvas.fillStyle = mark.fill;
       canvas.fill(new Path2D(mark.outline));
 
-      if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 0.3, 16, 'multiply');
+      if (loose) hatch(canvas, mark, mark.fill, 0.3, 16, 'multiply');
 
       canvas.restore();
     }

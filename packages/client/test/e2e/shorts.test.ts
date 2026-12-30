@@ -16,8 +16,9 @@ const topic = 'Why the sky turns red at sunset';
 const planned = {
   title: 'Why sunsets are red',
   focus: 'Blue light scatters away on the long evening path through the air.',
-  sequence: 'explain_concept'
-} as const;
+  sequence: 'explain_concept' as const,
+  pictures: []
+};
 
 /** What a writer reads: the request without any material, and then its own task. */
 const asked = (task: string) => ({
@@ -78,10 +79,10 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
 
   ai.next(study.agents.shortsPlan, {
     input: asked(study.shortTasks.plan({}, [], [])),
-    output: { topics: [{ ...planned, pictures: [] }] }
+    output: { topics: [planned] }
   });
   const script = ai.next(study.agents.shortScript, {
-    input: asked(study.shortTasks.script({ ...planned, pictures: [] }, [], [])),
+    input: asked(study.shortTasks.script(planned, [], [])),
     output: {
       title: planned.title,
       scenes: [
@@ -102,8 +103,10 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
     hold: true
   });
 
+  const create = page.getByRole('button', { name: copy.ShortsCreate, exact: true });
+
   await page.goto(`/practice/shorts?project=${project.id}`);
-  await page.getByRole('button', { name: copy.ShortsCreate, exact: true }).first().click();
+  await create.first().click();
   const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
 
   await expect(dialog.getByRole('radio', { name: copy.Shorts, exact: true })).toBeChecked();
@@ -116,6 +119,7 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
 
   const short = slide(page, planned.title);
   const video = short.locator('video');
+  const play = short.getByRole('button', { name: copy.ShortsPlay, exact: true });
 
   await expect(video).toHaveJSProperty('readyState', 4, { timeout: 30_000 });
   const file = await videoFile(video);
@@ -128,10 +132,9 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   expect(file.sound).toBeGreaterThan(0.1);
 
   await expectScreenshot('ready-to-play', {
-    ready: () =>
-      expect(short.getByRole('button', { name: copy.ShortsPlay, exact: true })).toBeVisible()
+    ready: () => expect(play).toBeVisible()
   });
-  await short.getByRole('button', { name: copy.ShortsPlay, exact: true }).click();
+  await play.click();
   await expect(short.getByRole('button', { name: copy.ShortsPause, exact: true })).toBeVisible();
   await expect
     .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
@@ -179,13 +182,11 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   await expect(short).toBeInViewport({ ratio: 1 });
   await expect(video).toHaveJSProperty('readyState', 4);
   await expectScreenshot('fills-the-phone', {
-    ready: () =>
-      expect(short.getByRole('button', { name: copy.ShortsPlay, exact: true })).toBeVisible()
+    ready: () => expect(play).toBeVisible()
   });
   expect(await elementBoxes(video)).toEqual([{ x: 0, y: 0, width: 390, height: 844 }]);
 
   const navigation = page.getByRole('button', { name: copy.ToggleSidebar, exact: true });
-  const create = page.getByRole('button', { name: copy.ShortsCreate, exact: true });
   const sound = short.getByRole('button', { name: copy.ShortsSoundOff, exact: true });
   const controls = await elementBoxes(
     navigation

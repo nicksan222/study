@@ -1,6 +1,11 @@
 import { split } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage, WordOptions } from '../../drawing/support/stage.ts';
+import { findSymbol } from '../../drawing/support/symbols.ts';
+
+/** Whether there is a drawing for what a scene asks to have drawn. */
+export const hasDrawing = (drawing: string | undefined) =>
+  drawing !== undefined && findSymbol(drawing) !== undefined;
 
 /** Where a drawing and its words go in a box: next to each other in a wide one, or stacked. */
 export function beside(box: Box): { pictured: Box; written: Box; wide: boolean } {

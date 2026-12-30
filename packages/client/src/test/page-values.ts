@@ -23,6 +23,12 @@ export const readyVoiceStatus = {
   ]
 } as const satisfies RpcFixtureValues['voice.status'];
 
+export const missingNarratorStatus = {
+  state: 'missing',
+  downloadedBytes: 0,
+  totalBytes: 139_000_000
+} as const satisfies RpcFixtureValues['voice.narratorStatus'];
+
 /** Empty, bounded product snapshots for route presentation tests. Individual journeys supply their own fixtures. */
 export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
   const snapshots: RpcFixtureValues = {
@@ -31,7 +37,7 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
       state: 'missing',
       downloadedBytes: 0
     },
-    'voice.narratorStatus': { state: 'missing', downloadedBytes: 0, totalBytes: 139_000_000 },
+    'voice.narratorStatus': missingNarratorStatus,
     'settings.voiceSettings': { filterSilence: true },
     'system.health': { protocolVersion: 1, workersRunning: true, testMode: false },
 

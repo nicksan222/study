@@ -248,18 +248,18 @@ export const pictures = {
     draw(stage: Stage, { picture, notes }) {
       framed(stage, picture, { x: 360, y: 255, width: FRAME.width, height: 510 });
 
-      const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, 16, 200);
-
+      const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, 16, 200).map(
+        (box) => [box, ...split(box, 0.16, 26, 'across')] as const
+      );
       const size = sameSize(
         stage,
         notes.map(({ text }) => text),
-        split(places[0]!, 0.16, 26, 'across')[1],
+        places[0]![2],
         { size: 72 }
       );
 
       for (const [index, { text }] of notes.entries()) {
-        const box = places[index]!;
-        const [side, rest] = split(box, 0.16, 26, 'across');
+        const [box, side, rest] = places[index]!;
         const number = stage.moment.first + index;
 
         stage.reveal(index, notes.length, box, () => {

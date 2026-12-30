@@ -4,12 +4,11 @@ import { inset, oval, polygon, rows, split } from '../../drawing/support/outline
 import type { Box } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { beside, illustrated } from './arranging.ts';
+import { beside, hasDrawing, illustrated } from './arranging.ts';
 import { lightOn, spotlight, swelling } from './attention.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { ground, between, BOTTOM, measure } from './room.ts';
+import { ground, between, BOTTOM, measure, TOP } from './room.ts';
 import { sameSize } from './same-size.ts';
 
 /** One side of an analogy: a disc with its drawing beside its name, or the name on a block. */
@@ -21,7 +20,7 @@ function likened(
 ): void {
   const lettering = { size, family: stage.style.display.family };
 
-  if (!pictured(drawing)) {
+  if (!hasDrawing(drawing)) {
     stage.card(name, row, { ...lettering, fill, align: 'center' });
 
     return;
@@ -38,9 +37,6 @@ function likened(
   // The names are kept clear of the discs, and of the edge of the frame in every style.
   stage.words(name, inset(label, 20, 0), { ...lettering, align: 'left' });
 }
-
-const pictured = (drawing: string | undefined) =>
-  drawing !== undefined && findSymbol(drawing) !== undefined;
 
 interface SideOfAnalogy {
   readonly name: string;
@@ -69,7 +65,7 @@ export const explaining = {
       symbol
     },
     draw(stage: Stage, { term, meaning, symbol: drawing }) {
-      const drawn = pictured(drawing);
+      const drawn = hasDrawing(drawing);
       const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), 44);
       const room = { ...body, x: body.x + 19, width: body.width - 38 };
       const top = body.y - body.height / 2;
@@ -154,7 +150,7 @@ export const explaining = {
       effect_symbol: symbol
     },
     draw(stage: Stage, { cause, effect, cause_symbol, effect_symbol }) {
-      const upper = between(100, 404);
+      const upper = between(TOP, 404);
       const lower = between(600, BOTTOM);
       const fill = stage.tint(0);
       const pushed = stage.progress(1, 2, 0.5);
@@ -201,7 +197,7 @@ export const explaining = {
       const edge = 570 - 90 * stage.progress(1, 2, 0.3);
       const room = between(590, BOTTOM);
 
-      stage.words(before, between(100, 390), {
+      stage.words(before, between(TOP, 390), {
         size: 130,
         align: 'left',
         family: stage.style.display.family
@@ -264,7 +260,7 @@ export const explaining = {
       const [upper, lower] = [between(112, 312), between(414, 614)];
       const room = between(660, BOTTOM);
       // The sign stands between the two drawings when there are two, or else in the middle.
-      const both = pictured(unfamiliar_symbol) && pictured(familiar_symbol);
+      const both = hasDrawing(unfamiliar_symbol) && hasDrawing(familiar_symbol);
       const sign = both ? AREA.x - AREA.width / 2 + upper.height / 2 : AREA.x;
       const size = sameSize(
         stage,

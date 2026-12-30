@@ -1,6 +1,6 @@
 import { apart, FRAME } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
-import { cover, sketch, wash } from '../support/ink.ts';
+import { cover, lightLine, sketch, wash } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
 import { loop, settle, sway } from '../support/motion.ts';
 import { scatter, specks } from '../support/scatter.ts';
@@ -14,6 +14,9 @@ import type { Technique, TitlePlace } from './technique.strategy.ts';
 
 const { width, height } = FRAME;
 
+/** How strongly a shape drawn in full is coloured, sleeves included. */
+const FULL_WASH = 0.72;
+
 let boardGrain: Path2D | undefined;
 
 /** Chalked on a school board. */
@@ -23,12 +26,12 @@ export class ChalkTechnique implements Technique {
   readonly lightLines = true;
 
   mark(canvas: Canvas2D, mark: Mark): void {
-    const colour = mark.line ?? (mark.full ? mark.ink : (mark.fill ?? mark.ink));
+    const colour = lightLine(mark);
     const width = mark.width ?? 6;
 
     if (mark.fill) {
       cover(canvas, mark);
-      wash(canvas, mark, mark.fill, mark.full ? 0.72 : 0.17);
+      wash(canvas, mark, mark.fill, mark.full ? FULL_WASH : 0.17);
     }
 
     // Chalk rubbed on with its side, faint enough to write over.
@@ -89,7 +92,7 @@ export class ChalkTechnique implements Technique {
   }
 
   sleeve(limb: Limb, cloth: string, stage: Stage): void {
-    washedSleeve(limb, cloth, stage, 0.72);
+    washedSleeve(limb, cloth, stage, FULL_WASH);
   }
 
   /** An eraser takes the board clean from left to right. */

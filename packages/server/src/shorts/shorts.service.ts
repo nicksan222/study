@@ -27,7 +27,7 @@ import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
 import { ScriptCheck } from './support/script-check.ts';
-import { isDrawable } from './support/short-picture.ts';
+import { isDrawable, numbersOf } from './support/short-picture.ts';
 import { requestView, shortView } from './support/short-view.ts';
 import { shortsGuide } from './support/shorts-guide.ts';
 
@@ -83,10 +83,10 @@ export class ShortsService {
 
     const { pictures = [], inputs = [] } = input;
     const language = await this.writing.language();
-    const { script, problems } = new ScriptCheck(
-      pictures.map((_, index) => index + 1),
-      language
-    ).script({ title, scenes });
+    const { script, problems } = new ScriptCheck(numbersOf(pictures), language).script({
+      title,
+      scenes
+    });
 
     if (!script) throw shortErrors.invalidInput(`The script needs changes:\n${problems}`);
 
@@ -129,19 +129,11 @@ export class ShortsService {
   }
 
   async video(id: ShortId) {
-    const video = await this.database.read(async (tx) => this.shorts.video(tx, id));
-
-    if (!video) throw shortErrors.notReady();
-
-    return new Uint8Array(video);
+    return this.file(id, 'video');
   }
 
   async poster(id: ShortId) {
-    const poster = await this.database.read(async (tx) => this.shorts.poster(tx, id));
-
-    if (!poster) throw shortErrors.notReady();
-
-    return new Uint8Array(poster);
+    return this.file(id, 'poster');
   }
 
   /**
@@ -284,5 +276,13 @@ export class ShortsService {
         throw shortErrors.invalidInput(
           'Every picture must be a JPEG, PNG, WebP, GIF, BMP or AVIF image among the sources'
         );
+  }
+
+  private async file(id: ShortId, name: 'video' | 'poster') {
+    const file = await this.database.read(async (tx) => this.shorts.file(tx, id, name));
+
+    if (!file) throw shortErrors.notReady();
+
+    return new Uint8Array(file);
   }
 }

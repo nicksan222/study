@@ -172,24 +172,19 @@ export class ShortsRepository {
     await tx.delete(shorts).where(eq(shorts.id, id)).run();
   }
 
-  async video(tx: Transaction, id: ShortId): Promise<ShortVideoRow['video'] | undefined> {
+  /** The stored video of a short or its poster, without reading the other. */
+  async file(
+    tx: Transaction,
+    id: ShortId,
+    name: 'video' | 'poster'
+  ): Promise<ShortVideoRow['video' | 'poster'] | undefined> {
     const row = await tx
-      .select({ video: short_videos.video })
+      .select({ file: short_videos[name] })
       .from(short_videos)
       .where(eq(short_videos.short_id, id))
       .get();
 
-    return row?.video;
-  }
-
-  async poster(tx: Transaction, id: ShortId): Promise<ShortVideoRow['poster'] | undefined> {
-    const row = await tx
-      .select({ poster: short_videos.poster })
-      .from(short_videos)
-      .where(eq(short_videos.short_id, id))
-      .get();
-
-    return row?.poster;
+    return row?.file;
   }
 
   async saveVideo(tx: Transaction, { short_id, ...video }: ShortVideoRow): Promise<void> {

@@ -27,6 +27,9 @@ const percent = z.number().min(0).max(100).describe('A percentage.');
 const dotsFor = (share: number) =>
   share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
 
+/** Where a name and its number go on a line. */
+const besideNumber = (line: Box) => split(line, 0.7, 20, 'across');
+
 /** A name on the left and its number on the right of the same line. */
 function nameAndNumber(
   stage: Stage,
@@ -34,7 +37,7 @@ function nameAndNumber(
   [name, number]: readonly [string, string],
   { nameSize, numberSize }: { nameSize: number; numberSize: number }
 ): void {
-  const [left, right] = split(line, NAME_SHARE, 20, 'across');
+  const [left, right] = besideNumber(line);
 
   stage.words(name, left, { size: nameSize, align: 'left' });
   stage.words(number, right, {
@@ -44,11 +47,9 @@ function nameAndNumber(
   });
 }
 
-const NAME_SHARE = 0.7;
-
 /** The sizes at which all names and all numbers of a list of lines fit. */
 function lineSizes(stage: Stage, line: Box, names: readonly string[], numbers: readonly string[]) {
-  const [left, right] = split(line, NAME_SHARE, 20, 'across');
+  const [left, right] = besideNumber(line);
   const { family } = stage.style.display;
 
   return {

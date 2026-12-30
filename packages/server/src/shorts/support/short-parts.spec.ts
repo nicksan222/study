@@ -1,20 +1,12 @@
 import { expect, test } from 'vite-plus/test';
 
+import { vocabularyScene } from '#test/shorts';
+
 import { MOST_PARTS, partsWithinLimit } from './short-parts.ts';
 
 const script = (title: string, words: number) => ({
   title,
-  scenes: [
-    {
-      scene: 'vocabulary' as const,
-      say: 'Say each one out loud.',
-      title,
-      words: Array.from({ length: words }, (_, index) => ({
-        word: `Word ${index + 1}`,
-        meaning: `What word ${index + 1} means in the mountains`
-      }))
-    }
-  ]
+  scenes: [vocabularyScene(words, title)]
 });
 
 const partsOf = (...scripts: ReturnType<typeof script>[]) =>

@@ -232,7 +232,9 @@ export const matrix = defineScene({
     cells: z.array(shown(40, 'What that case is.')).length(4).describe('The cases, row by row.')
   },
   draw(stage: Stage, { columns: across, rows: down, cells }) {
-    const tops = columns({ x: 360, y: 157, width: 616, height: 114 }, 2, 20);
+    const tops = columns({ x: 360, y: 157, width: 616, height: 114 }, 2, 20).map((top) =>
+      inset(top, 6, 0)
+    );
     const bands = rows({ x: 360, y: 635, width: 616, height: 830 }, 2, 26).map((band) =>
       split(band, 0.21, 12)
     );
@@ -240,7 +242,7 @@ export const matrix = defineScene({
     const labels = matching(
       stage,
       [
-        ...across.map((name, index) => [name, inset(tops[index]!, 6, 0)] as const),
+        ...across.map((name, index) => [name, tops[index]!] as const),
         ...down.map((name, index) => [name, inset(bands[index]![0], 14, 5)] as const)
       ],
       heading(stage, 72)
@@ -251,8 +253,7 @@ export const matrix = defineScene({
       body(stage, 100)
     );
 
-    for (const [index, name] of across.entries())
-      stage.words(name, inset(tops[index]!, 6, 0), labels);
+    for (const [index, name] of across.entries()) stage.words(name, tops[index]!, labels);
 
     for (const [index, name] of down.entries()) {
       const [strip] = bands[index]!;

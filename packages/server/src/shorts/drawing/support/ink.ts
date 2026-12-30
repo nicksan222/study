@@ -20,6 +20,10 @@ export interface Mark {
   readonly beat: number;
 }
 
+/** The line around a shape in a technique that draws in light lines, where the fill is only a wash. */
+export const lightLine = ({ line, full, fill, ink }: Mark): string =>
+  line ?? (full ? ink : (fill ?? ink));
+
 const sketcher = new RoughGenerator();
 
 const sketches = new Map<string, readonly { path: Path2D; filled: boolean }[]>();

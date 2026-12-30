@@ -6,23 +6,13 @@ import { expect, onTestFinished, test } from 'vite-plus/test';
 import { StudyError } from '#api/errors';
 import type { ShortId } from '#api/ids';
 import { OutboxDispatcher } from '#core/outbox';
-import { settleShortVideos } from '#test/shorts';
+import { settleShortVideos, vocabularyScene } from '#test/shorts';
 
 import type { ComposeShortInput } from '../dto/shorts.dto.ts';
 import { ShortRenderer } from '../rendering/support/short-renderer.ts';
 import type { RenderedShort, ShortRecipe } from '../rendering/support/short-renderer.ts';
 
 const takeaway = { scene: 'takeaway', say: 'Cells need energy.', takeaway: 'Eat to move' };
-
-const words = (count: number) => ({
-  scene: 'vocabulary',
-  say: 'Say each one out loud.',
-  title: 'Words from the Alps',
-  words: Array.from({ length: count }, (_, index) => ({
-    word: `Word ${index + 1}`,
-    meaning: `What word ${index + 1} means in the mountains`
-  }))
-});
 
 const picture = (number: number) => ({
   scene: 'full_picture',
@@ -185,7 +175,7 @@ test('a drawing that hangs is given up, and the next short is drawn', async () =
 test('the parts of a series are drawn in the order to watch them', async () => {
   const { app, renderer } = await open();
 
-  await compose(app, { scenes: [words(50)] });
+  await compose(app, { scenes: [vocabularyScene(50)] });
   await settleShortVideos(app);
 
   const drawn = renderer.recipes.map(({ timeline }) => JSON.stringify(timeline.pages));

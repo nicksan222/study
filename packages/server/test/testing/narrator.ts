@@ -1,9 +1,9 @@
 import type { TestingModuleBuilder } from '@nestjs/testing';
 
+import { sha256 } from '#core/crypto';
 import { SpeechSynthesisService } from '#core/speech';
-import type { SpokenLine, SynthesisInput } from '#core/speech';
+import type { SpeechAsset, SpokenLine, SynthesisInput } from '#core/speech';
 
-import type { SpeechAsset } from '../../src/core/speech/voice-models.types.ts';
 import { SupertonicStrategy } from '../../src/voice/strategies/supertonic.strategy.ts';
 
 const sampleRate = 44_100;
@@ -19,7 +19,7 @@ const voiceAsset: SpeechAsset = {
   filename: 'voice.bin',
   url: voiceUrl,
   size: voiceBytes.length,
-  sha256: new Bun.CryptoHasher('sha256').update(voiceBytes).digest('hex')
+  sha256: sha256().update(voiceBytes).digest('hex')
 };
 
 /** Serves the scripted voice's one small file. */

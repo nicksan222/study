@@ -16,7 +16,8 @@
 
 import { defineRule } from 'vite-plus/lint/plugins';
 
-const testFile = /\.(?:spec|test)\.tsx?$/u;
+import { memberName, stringLiteral } from '../lexical-bindings.ts';
+import { testFile } from '../test-owners.ts';
 
 /** Where kinds are looked up, what holds the name of one there, and what has a shape per kind. */
 const owners = [
@@ -39,10 +40,10 @@ function nameOf(node: any): string | undefined {
 
   if (node.type === 'ChainExpression') return nameOf(node.expression);
 
-  return node.type === 'MemberExpression' && !node.computed ? node.property.name : undefined;
+  return memberName(node);
 }
 
-const isText = (node: any) => node.type === 'Literal' && typeof node.value === 'string';
+const isText = (node: any) => stringLiteral(node) !== undefined;
 
 type Owner = (typeof owners)[number];
 
@@ -54,7 +55,7 @@ function branches({ left, operator, right }: any, { names, shaped }: Owner): boo
 
   if (operator === 'in') return isText(left) && shaped.has(nameOf(right) ?? '');
 
-  return operator === 'instanceof' && nameOf(right)?.endsWith('Technique') === true;
+  return operator === 'instanceof' && String(nameOf(right)).endsWith('Technique');
 }
 
 export default defineRule({
@@ -63,7 +64,7 @@ export default defineRule({
     const filename = context.filename.replaceAll('\\', '/');
     const owner = owners.find(({ path }) => path.test(filename));
 
-    if (!owner || testFile.test(filename)) return {};
+    if (!owner || testFile(filename)) return {};
 
     const report = (node: any) =>
       context.report({

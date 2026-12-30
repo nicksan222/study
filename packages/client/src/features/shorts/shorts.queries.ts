@@ -48,37 +48,26 @@ export function useShortRequestControls() {
   };
 }
 
-export function useShortVideo(short: Short) {
-  const { data, isError, refetch } = useQuery({
-    queryKey: ['short-video', ...drawingKey(short)],
-    queryFn: async () => fileOf(await orpc.shorts.video.call({ id: short.id }), 'video/mp4'),
-    staleTime: Infinity,
-    gcTime: DRAWING_KEPT_MS
-  });
+export const useShortVideo = (short: Short) => useShortFile(short, 'video', 'video/mp4');
 
-  return { url: useAttachmentPreviewUrl(data), isError, refetch };
-}
-
-export function useShortPoster(short: Short) {
-  const { data } = useQuery({
-    queryKey: ['short-poster', ...drawingKey(short)],
-    queryFn: async () => fileOf(await orpc.shorts.poster.call({ id: short.id }), 'image/jpeg'),
-    staleTime: Infinity,
-    gcTime: DRAWING_KEPT_MS
-  });
-
-  return useAttachmentPreviewUrl(data);
-}
+export const useShortPoster = (short: Short) => useShortFile(short, 'poster', 'image/jpeg').url;
 
 /**
  * Keyed by the drawing rather than by the procedure: every other change to shorts refreshes the
  * procedure's reads, which would send a playing video back to its start. A short's style is not
  * part of it, since that changes when a new drawing starts and its files only when it ends.
  */
-const drawingKey = (short: Short) => [
-  String(short.id),
-  String(short.bytes),
-  String(short.durationMs)
-];
+function useShortFile(short: Short, file: 'video' | 'poster', type: string) {
+  const { data, isError, refetch } = useQuery({
+    queryKey: [`short-${file}`, String(short.id), String(short.bytes), String(short.durationMs)],
+    queryFn: async () => {
+      const bytes = await orpc.shorts[file].call({ id: short.id });
 
-const fileOf = (bytes: Uint8Array, type: string) => new Blob([new Uint8Array(bytes)], { type });
+      return new Blob([new Uint8Array(bytes)], { type });
+    },
+    staleTime: Infinity,
+    gcTime: DRAWING_KEPT_MS
+  });
+
+  return { url: useAttachmentPreviewUrl(data), isError, refetch };
+}

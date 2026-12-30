@@ -1,14 +1,14 @@
-import { apart, FRAME } from '../../drawing/support/canvas.ts';
+import { apart } from '../../drawing/support/canvas.ts';
 import { during, pop, settle, sway } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
 import { burst, inset, oval } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { hasDrawing } from './arranging.ts';
 import { defineScene, requiredSymbol, symbol } from './define-scene.ts';
 import { cross, questionMark } from './marks.ts';
-import { band, ground, between, BOTTOM, loud, measure, TOP } from './room.ts';
+import { aside, band, ground, between, BOTTOM, loud, measure, TOP } from './room.ts';
 
 export const openers = {
   big_question: defineScene({
@@ -46,15 +46,14 @@ export const openers = {
       const size = loud(stage);
       const { height } = measure(stage, claim, room, { size, display: true });
       const half = Math.max(210, height / 2 + 80);
-      const slide = (from: number) => FRAME.width * 1.1 * (1 - settle(during(time, from, 0.5)));
 
       // The band is as tall as the claim, so a short one is as loud as a long one.
       apart(stage.canvas, () => {
-        stage.canvas.translate(-slide(0), 12 * stage.awake * sway(time, 3.6));
+        stage.canvas.translate(-aside(stage, 0), 12 * stage.awake * sway(time, 3.6));
         band(stage, behind, AREA.y - half - 26, AREA.y + half + 26, 150);
       });
       apart(stage.canvas, () => {
-        stage.canvas.translate(slide(0.08), 0);
+        stage.canvas.translate(aside(stage, 0.08), 0);
         band(stage, fill, AREA.y - half, AREA.y + half, 90);
         stage.display(claim, room, { on: fill, size });
       });
@@ -84,7 +83,7 @@ export const openers = {
         { on: fill, align: 'center', size: 250, settles: number }
       );
 
-      if (drawing && findSymbol(drawing))
+      if (hasDrawing(drawing))
         apart(stage.canvas, () => {
           stage.zoom(corner, pop(during(time, 0.35, 0.5)));
           stage.shape(oval(corner.x, corner.y, 98), { fill: spot, solid: true });
@@ -150,7 +149,7 @@ export const openers = {
       const [fill, shade] = [stage.tint(2), stage.tint(1)];
       const noteTop = note ? BOTTOM - noteHeight(stage, note) : BOTTOM;
 
-      if (findSymbol(drawing)) {
+      if (hasDrawing(drawing)) {
         const nameTop = noteTop - nameHeight(stage, name) - 16;
         const mat = between(TOP, nameTop - 34);
         const at = { x: mat.x, y: mat.y, size: Math.min(mat.width, mat.height) * 0.86 };
@@ -202,4 +201,4 @@ const nameHeight = (stage: Stage, name: string) =>
 const noteWords = ({ style }: Stage) => ({ size: 64, align: style.align });
 
 const noteHeight = (stage: Stage, note: string, width = AREA.width) =>
-  measure(stage, note, { width, height: 230 }, { size: 64 }).height;
+  measure(stage, note, { width, height: 230 }, noteWords(stage)).height;

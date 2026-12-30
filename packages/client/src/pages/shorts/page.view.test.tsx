@@ -2,9 +2,17 @@ import { catalogs } from '@study/localization';
 import type { Short, ShortId, ShortRequest } from '@study/server/api';
 import { StudyError } from '@study/server/api';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
 import { test } from '#client/test/scenarios.tsx';
+
+const copy = catalogs.english;
+
+const media = {
+  'shorts.poster': new Uint8Array(),
+  'shorts.video': new Uint8Array()
+};
 
 const request: ShortRequest = {
   id: 'request-1',
@@ -40,10 +48,9 @@ test('shows the space shorts take and asks about the first of every three', asyn
   expect
 }) => {
   rpc.given({
+    ...media,
     'shorts.list': { items: [short(3n), short(2n), short(1n)], next: null },
-    'shorts.storage': { count: 3, bytes: 6_000_000 },
-    'shorts.poster': new Uint8Array(),
-    'shorts.video': new Uint8Array()
+    'shorts.storage': { count: 3, bytes: 6_000_000 }
   });
 
   await page.open('/practice/shorts');
@@ -53,13 +60,6 @@ test('shows the space shorts take and asks about the first of every three', asyn
   expect(main.queryByText('What pulls tide 2?')).toBeNull();
   expect(main.getByText('3 shorts, 6 MB')).toBeVisible();
 });
-
-const copy = catalogs.english;
-
-const media = {
-  'shorts.poster': new Uint8Array(),
-  'shorts.video': new Uint8Array()
-};
 
 const newestFirst = (newest: bigint, oldest: bigint) =>
   Array.from({ length: Number(newest - oldest) + 1 }, (_, index) => short(newest - BigInt(index)));
@@ -373,7 +373,6 @@ test('holds the video while shorts are being asked for', async ({ page, rpc, exp
   rpc.given({
     ...media,
     'auth.status': { signedIn: true, email: null, sharing: true },
-    'shorts.availability': { available: true },
     'shorts.list': { items: [short(1n)], next: null }
   });
   await page.open('/practice/shorts?project=1');
@@ -405,6 +404,14 @@ test('says that a video cannot be played, and offers to load it again', async ({
   expect(screen.queryByText(copy.ShortsVideoError)).toBeNull();
 });
 
+async function openDeleteDialog(user: UserEvent, title: string) {
+  const slide = within(await screen.findByRole('article', { name: title }));
+
+  await user.click(slide.getByRole('button', { name: copy.ShortsDelete }));
+
+  return within(await screen.findByRole('dialog'));
+}
+
 test('closes the dialog of a deleted short and leaves the focus in the feed', async ({
   page,
   rpc,
@@ -422,10 +429,7 @@ test('closes the dialog of a deleted short and leaves the focus in the feed', as
     }
   });
   await page.open('/practice/shorts');
-  const slide = within(await screen.findByRole('article', { name: 'Tides 2' }));
-
-  await page.user.click(slide.getByRole('button', { name: copy.ShortsDelete }));
-  const dialog = within(await screen.findByRole('dialog'));
+  const dialog = await openDeleteDialog(page.user, 'Tides 2');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
   await waitFor(() => expect(screen.queryByRole('article', { name: 'Tides 2' })).toBeNull());
@@ -442,12 +446,7 @@ test('forgets a failed deletion when its dialog is opened again', async ({ page,
     }
   });
   await page.open('/practice/shorts');
-  const open = async () => {
-    await page.user.click(await screen.findByRole('button', { name: copy.ShortsDelete }));
-
-    return within(await screen.findByRole('dialog'));
-  };
-  const dialog = await open();
+  const dialog = await openDeleteDialog(page.user, 'Tides 1');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
   expect(await dialog.findByText(copy.ShortsDeleteError)).toBeVisible();
@@ -455,7 +454,7 @@ test('forgets a failed deletion when its dialog is opened again', async ({ page,
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(screen.getByRole('button', { name: copy.ShortsDelete })).toHaveFocus();
 
-  await open();
+  await openDeleteDialog(page.user, 'Tides 1');
   expect(screen.queryByText(copy.ShortsDeleteError)).toBeNull();
 });
 
@@ -476,8 +475,7 @@ test('moves the focus to the message left when the only short is deleted', async
     }
   });
   await page.open('/practice/shorts');
-  await page.user.click(await screen.findByRole('button', { name: copy.ShortsDelete }));
-  const dialog = within(await screen.findByRole('dialog'));
+  const dialog = await openDeleteDialog(page.user, 'Tides 1');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
 
@@ -493,10 +491,7 @@ test('never offers to delete the next short when the one asked about goes', asyn
 }) => {
   rpc.given({ ...media, 'shorts.list': { items: [short(2n), short(1n)], next: null } });
   await page.open('/practice/shorts');
-  const slide = within(await screen.findByRole('article', { name: 'Tides 2' }));
-
-  await page.user.click(slide.getByRole('button', { name: copy.ShortsDelete }));
-  await screen.findByRole('dialog');
+  await openDeleteDialog(page.user, 'Tides 2');
   await rpc.update({ 'shorts.list': { items: [short(1n)], next: null } });
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

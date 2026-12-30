@@ -4,12 +4,12 @@ import { z } from 'zod';
 import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { traced } from './arranging.ts';
+import { hasDrawing, traced } from './arranging.ts';
 import { swelling } from './attention.ts';
 import { divider } from './comparing.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
+import { WRONG } from './marks.ts';
 import { body, heading, matching, widthOf } from './same-size.ts';
 import { waiting } from './waiting.ts';
 
@@ -40,7 +40,7 @@ export const keyPoints = defineScene({
   },
   draw(stage: Stage, { title: name, points }) {
     const places = rows(stage.title(name, 180), points.length, 24, 300);
-    const drawn = points.some((point) => point.symbol && findSymbol(point.symbol));
+    const drawn = points.some((point) => hasDrawing(point.symbol));
     const mark = 136;
     const texts = places.map((place) => (drawn ? after(place, mark + 24) : inset(place, 20, 8)));
     const type = matching(
@@ -98,8 +98,6 @@ function tile(stage: Stage, place: Box, fill: string, drawing: string | undefine
 }
 
 const RIGHT = '#17804a';
-
-const WRONG = '#d5281b';
 
 /** A tick for what holds, a cross for what does not, on a disc of its colour. */
 function verdict(stage: Stage, good: boolean, at: Point, radius: number, progress: number): void {

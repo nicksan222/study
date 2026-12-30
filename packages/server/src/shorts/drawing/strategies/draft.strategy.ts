@@ -1,6 +1,6 @@
 import { FRAME } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
-import { cover, hatch, stroke, wash } from '../support/ink.ts';
+import { cover, hatch, lightLine, stroke, wash } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
 import { settle } from '../support/motion.ts';
 import { oval } from '../support/outline.ts';
@@ -14,6 +14,9 @@ import type { Technique, TitlePlace } from './technique.strategy.ts';
 
 const { width, height } = FRAME;
 
+/** How strongly a shape drawn in full is coloured, sleeves included. */
+const FULL_WASH = 0.86;
+
 /** Drafted in thin lines, as a technical drawing. */
 export class DraftTechnique implements Technique {
   readonly coversWithFill = false;
@@ -24,7 +27,7 @@ export class DraftTechnique implements Technique {
     if (mark.fill) {
       cover(canvas, mark);
 
-      if (mark.full) wash(canvas, mark, mark.fill, 0.86);
+      if (mark.full) wash(canvas, mark, mark.fill, FULL_WASH);
       // Added as light, since yellow laid over blue turns to mud.
       else wash(canvas, mark, mark.fill, 0.24, 'screen');
 
@@ -32,9 +35,7 @@ export class DraftTechnique implements Technique {
       if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 0.3, 2);
     }
 
-    const colour = mark.line ?? (mark.full ? mark.ink : (mark.fill ?? mark.ink));
-
-    stroke(canvas, new Path2D(mark.outline), colour, mark.width ?? 5);
+    stroke(canvas, new Path2D(mark.outline), lightLine(mark), mark.width ?? 5);
   }
 
   backdrop(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
@@ -98,7 +99,7 @@ export class DraftTechnique implements Technique {
   }
 
   sleeve(limb: Limb, cloth: string, stage: Stage): void {
-    washedSleeve(limb, cloth, stage, 0.86);
+    washedSleeve(limb, cloth, stage, FULL_WASH);
   }
 
   /** A scanning line leaves the next drawing behind it. */
