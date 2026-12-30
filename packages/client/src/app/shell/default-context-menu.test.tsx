@@ -49,6 +49,10 @@ test('offers creation and scoped destinations in a "Go to" submenu', async ({
     'href',
     '/practice?project=2'
   );
+  expect(screen.getByRole('menuitem', { name: en.Shorts })).toHaveAttribute(
+    'href',
+    '/shorts?project=2'
+  );
   expect(screen.getByRole('menuitem', { name: en.WrittenExam })).toHaveAttribute(
     'href',
     '/practice/written-exam?project=2'

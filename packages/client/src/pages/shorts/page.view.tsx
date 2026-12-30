@@ -34,13 +34,13 @@ export function PageView({ project, stored, canMake, creating, onCreatingChange 
               shorts: count('short', stored.count),
               size: fileSize(stored.bytes, number)
             })
-          : t('Practice')
+          : undefined
       }
       actions={
         canMake && (
           <ShortsGenerationAction
             projectId={project}
-            launcher="shorts"
+            launcher="header"
             onOpenChange={onCreatingChange}
           />
         )
@@ -50,7 +50,7 @@ export function PageView({ project, stored, canMake, creating, onCreatingChange 
         key={String(project)}
         project={project}
         renderEvidence={(inputs) => <EvidenceList inputs={inputs} />}
-        create={<ShortsGenerationAction projectId={project} launcher="shortsPage" />}
+        create={<ShortsGenerationAction projectId={project} launcher="page" />}
         covered={creating}
       />
     </PracticeSurface>

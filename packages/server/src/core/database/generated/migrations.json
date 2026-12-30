@@ -707,5 +707,24 @@
     "folderMillis": 1798479250000,
     "hash": "997453fa24371349784c290b53ecfbb4c193616544552b8ec6c6975e5104c641",
     "name": "20261228173410_shorts"
+  },
+  {
+    "sql": [
+      "ALTER TABLE `shorts` ADD `watched_at` integer;"
+    ],
+    "bps": true,
+    "folderMillis": 1798643200000,
+    "hash": "b2e85fdd5646a699eef0b0910b3cb975bb440fcad1027af6426bda90f2cd9b81",
+    "name": "20261230150640_shorts_watched"
+  },
+  {
+    "sql": [
+      "CREATE TABLE `short_discards` (\n\t`id` text PRIMARY KEY,\n\t`project_id` integer NOT NULL,\n\t`inputs` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_short_discards_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT \"short_discards_inputs_check\" CHECK(json_valid(\"inputs\"))\n);\n",
+      "\nCREATE INDEX `short_discards_project` ON `short_discards` (`project_id`);"
+    ],
+    "bps": true,
+    "folderMillis": 1798647353000,
+    "hash": "3d5fd76e59b82d9fc8730d80a46e5006069da7c7010202352d92819e9402ba31",
+    "name": "20261230161553_short_discards"
   }
 ]

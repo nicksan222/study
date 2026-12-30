@@ -163,3 +163,35 @@ test('can be started again when another video replaces a playing one', async () 
   fireEvent.emptied(document.querySelector('video')!);
   expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
 });
+
+test('counts as seen once it plays', async () => {
+  const onSeen = vi.fn();
+  const { rerender } = render(player({ active: false, onSeen }));
+
+  expect(onSeen).not.toHaveBeenCalled();
+
+  rerender(player({ onSeen }));
+  await screen.findByRole('button', { name: 'Pause' });
+  expect(onSeen).toHaveBeenCalled();
+});
+
+test('counts as seen on screen when it may not start by itself', async () => {
+  const onSeen = vi.fn();
+
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(
+    new DOMException('Tap first', 'NotAllowedError')
+  );
+  render(player({ onSeen }));
+
+  await vi.waitFor(() => expect(onSeen).toHaveBeenCalledOnce());
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+});
+
+test('counts as seen on screen for someone who asked for less motion', () => {
+  const onSeen = vi.fn();
+
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  render(player({ onSeen }));
+
+  expect(onSeen).toHaveBeenCalledOnce();
+});

@@ -31,7 +31,9 @@ export const shorts = defineTable({
     /** The event whose workflow run may still save this short's video or a failure. */
     event_id: text().notNull(),
     error_kind: text().$type<ErrorKind>(),
-    created_at: integer().$type<bigint>().notNull()
+    created_at: integer().$type<bigint>().notNull(),
+    /** When the student first watched it; drawing it again leaves this as it is. */
+    watched_at: integer().$type<bigint>()
   },
   (t) => [
     uniqueIndex('shorts_request_position').on(t.request_id, t.position),
@@ -51,6 +53,7 @@ export const shortsSeeder = defineSeeder(shorts, {
     parts: 1n,
     pages: '[]',
     pictures: '[]',
-    error_kind: null
+    error_kind: null,
+    watched_at: null
   })
 });

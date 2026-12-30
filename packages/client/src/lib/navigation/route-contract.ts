@@ -12,7 +12,7 @@ import { notFound } from '@tanstack/react-router';
 
 import type { SidebarRouteConfig } from './sidebar-config';
 
-export type Section = 'notes' | 'practice' | 'assistant' | 'uploads';
+export type Section = 'notes' | 'practice' | 'shorts' | 'assistant' | 'uploads';
 
 export type PageMetadata = {
   title: StaticMessageKey;

@@ -2066,9 +2066,10 @@ export const english = Object.freeze({
   ShortsChapter: 'Part {part} of {parts}: {title}',
   ShortsWrongEntry: 'Wrong: {entry}',
   Shorts: 'Shorts',
-  ShortsHelp: 'Tall videos to study while you scroll',
-  ShortsOpen: 'Watch your shorts',
   ShortsCreate: 'Make shorts',
+  ShortsCreateHelp: 'Choose the topic, the style and the sources.',
+  ShortsEndless:
+    'New shorts are made from the whole subject as you scroll, using your connected AI plan.',
   ShortsEmptyTitle: 'Study while you scroll',
   ShortsEmptyBody:
     'Give Study a topic and it writes and draws short videos about it, one idea each. Add sources or notes to base them on.',
@@ -2116,6 +2117,12 @@ export const english = Object.freeze({
   ShortsRedrawing: 'Drawing it again. The earlier video plays until then.',
   ShortsRedrawFailed: 'The new drawing failed, so this is still the earlier video.',
   ShortsOlderError: 'Your older shorts could not be loaded',
+  ShortsNewerError: 'Your next shorts could not be loaded',
+  ShortsMoreTopic: 'More from your sources',
+  ShortsMoreError: 'More shorts could not be requested',
+  ShortsNothingToReadTitle: 'Nothing left to make shorts from',
+  ShortsNothingToReadBody:
+    'This subject has no source or page with text. Add some material and the next shorts are made from it.',
   ShortsVideoError: 'This video could not be loaded',
   ShortsQuestion: 'Quick question',
   ShortsQuestionRight: "That's right.",

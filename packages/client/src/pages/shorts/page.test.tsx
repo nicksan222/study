@@ -8,7 +8,7 @@ test.for(['english', 'italian'] as const)(
   async (locale, { page, expect }) => {
     const copy = catalogs[locale];
 
-    await page.open('/practice/shorts', { locale });
+    await page.open('/shorts', { locale });
     const main = within(await screen.findByRole('main'));
 
     expect(await main.findByText(copy.ShortsEmptyTitle)).toBeVisible();
@@ -19,7 +19,7 @@ test.for(['english', 'italian'] as const)(
 test('says up front that this browser cannot make videos', async ({ page, rpc, expect }) => {
   rpc.given({ 'shorts.availability': { available: false } });
 
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   const main = within(await screen.findByRole('main'));
 
   expect(await main.findByText(catalogs.english.ShortsUnavailableTitle)).toBeVisible();

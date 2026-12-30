@@ -1,11 +1,17 @@
 import { catalogs } from '@study/localization';
-import type { Short, ShortId, ShortRequest } from '@study/server/api';
+import type { ProjectId } from '@study/server/api';
 import { StudyError } from '@study/server/api';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { vi } from 'vite-plus/test';
 
 import { test } from '#client/test/scenarios.tsx';
+import {
+  requestFixture,
+  shortFixture,
+  shortsLibrary,
+  singleShorts
+} from '#client/test/shorts-library.ts';
 
 const copy = catalogs.english;
 
@@ -14,50 +20,22 @@ const media = {
   'shorts.video': new Uint8Array()
 };
 
-const request: ShortRequest = {
-  id: 'request-1',
-  topic: 'The Moon',
-  inputs: [],
-  style: 'storybook',
-  status: 'failed',
-  errorKind: 'rate_limited',
-  createdAt: 1n
-};
+const request = requestFixture();
 
-const short = (id: bigint): Short => ({
-  ...request,
-  id: id as ShortId,
-  requestId: request.id,
-  title: `Tides ${id}`,
-  language: 'english',
-  part: Number(id),
-  parts: 3,
-  leftOut: 0,
-  status: 'ready',
-  errorKind: null,
-  transcript: 'The Moon pulls the sea.',
-  question: { question: `What pulls tide ${id}?`, options: ['The Moon', 'The wind'], answer: 1 },
-  durationMs: 24_000,
-  bytes: 2_000_000,
-  voiced: false
-});
+/** Shorts of one request, whose highest number plays first. */
+const parts = (first: number, last: number) =>
+  singleShorts(last, first, { requestId: request.id }).toReversed();
 
 test('shows the space shorts take and a question among them', async ({ page, rpc, expect }) => {
-  rpc.given({
-    ...media,
-    'shorts.list': { items: [short(3n), short(2n), short(1n)], next: null },
-    'shorts.storage': { count: 3, bytes: 6_000_000 }
-  });
+  rpc.given({ ...media, 'shorts.storage': { count: 3, bytes: 6_000_000 } });
+  rpc.handle(shortsLibrary(parts(3, 1)).handlers);
 
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   const main = within(await screen.findByRole('main'));
 
   expect(await main.findByText('What pulls tide 3?')).toBeInTheDocument();
   expect(main.getByText('3 shorts, 6 MB')).toBeVisible();
 });
-
-const newestFirst = (newest: bigint, oldest: bigint) =>
-  Array.from({ length: Number(newest - oldest) + 1 }, (_, index) => short(newest - BigInt(index)));
 
 /** Scrolls slides into view, which jsdom has no layout to do. */
 function scrollableFeed() {
@@ -92,30 +70,40 @@ function scrollableFeed() {
   };
 }
 
+/** The slides that can be used now: only ever the one on screen. */
+const reachable = () =>
+  screen
+    .getAllByRole('article')
+    .filter((slide) => slide.querySelector('.ui-shorts-stage:not([inert])'));
+
 test('asks once for older shorts that fail to load, and offers to try again', async ({
   page,
   rpc,
   expect
 }) => {
   const asked: unknown[] = [];
+  const { handlers } = shortsLibrary(
+    singleShorts(1, 9).map((short) => ({ ...short, watched: short.id < 4n }))
+  );
   let broken = true;
 
   rpc.given(media);
   rpc.handle({
-    'shorts.list': ({ before }) => {
-      if (before === undefined) return { items: [short(5n), short(4n)], next: 4n as ShortId };
+    ...handlers,
+    'shorts.list': (input) => {
+      if (input.before !== undefined) {
+        asked.push(input.before);
 
-      asked.push(before);
+        if (broken) throw new StudyError('invalid_input', 'Unreadable page');
+      }
 
-      if (broken) throw new StudyError('invalid_input', 'Unreadable page');
-
-      return { items: [short(3n)], next: null };
+      return handlers['shorts.list'](input);
     }
   });
 
   const { user } = page;
 
-  await page.open('/practice/shorts');
+  await page.open('/shorts?project=1');
   const failure = () => screen.findByRole('article', { name: copy.ShortsOlderError });
 
   await failure();
@@ -132,6 +120,7 @@ test('asks once for older shorts that fail to load, and offers to try again', as
   expect(await screen.findByRole('article', { name: 'Tides 3' })).toBeVisible();
   expect(asked).toEqual([4n, 4n, 4n]);
   expect(screen.queryByRole('article', { name: copy.ShortsOlderError })).toBeNull();
+  expect(reachable()).toEqual([screen.getByRole('article', { name: 'Tides 4' })]);
 });
 
 test('holds and loads only what is near the slide on screen, however many shorts there are', async ({
@@ -143,18 +132,19 @@ test('holds and loads only what is near the slide on screen, however many shorts
   const asked: bigint[] = [];
 
   videoAddresses();
-  rpc.given({ ...media, 'shorts.list': { items: newestFirst(20n, 1n), next: null } });
+  rpc.given(media);
   rpc.handle({
+    ...shortsLibrary(parts(20, 1)).handlers,
     'shorts.video': ({ id }) => {
       asked.push(id);
 
       return new Uint8Array();
     }
   });
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   await waitFor(() => expect(asked.toSorted()).toEqual([19n, 20n]));
 
-  for (const { title } of newestFirst(19n, 8n)) scrollTo(title);
+  for (const { title } of parts(19, 8)) scrollTo(title);
 
   await waitFor(() => expect(asked.slice(2).toSorted()).toEqual([7n, 8n]));
   expect(screen.getAllByRole('article').length).toBeGreaterThan(20);
@@ -170,32 +160,27 @@ test('stays where it was when the short being watched is deleted', async ({
   expect
 }) => {
   const scrollTo = scrollableFeed();
-  const shorts = newestFirst(9n, 1n);
+  const shorts = parts(9, 1);
+  const library = shortsLibrary(shorts);
 
-  rpc.given({ ...media, 'shorts.list': { items: shorts, next: null } });
-  await page.open('/practice/shorts');
+  rpc.given(media);
+  rpc.handle(library.handlers);
+  await page.open('/shorts');
   await screen.findByRole('article', { name: 'Tides 9' });
   scrollTo('Tides 5');
 
-  await rpc.update({
-    'shorts.list': { items: shorts.filter(({ id }) => id !== 5n), next: null }
-  });
+  library.set(shorts.filter(({ id }) => id !== 5n));
+  await rpc.update({});
 
   await waitFor(() => expect(screen.queryByRole('article', { name: 'Tides 5' })).toBeNull());
-  const reachable = screen
-    .getAllByRole('article')
-    .filter((slide) => slide.querySelector('.ui-shorts-stage:not([inert])'));
 
-  expect(reachable).toEqual([screen.getByRole('article', { name: 'Tides 4' })]);
+  expect(reachable()).toEqual([screen.getByRole('article', { name: 'Tides 4' })]);
 });
 
 test('leaves out the space of all subjects while one is chosen', async ({ page, rpc, expect }) => {
-  rpc.given({
-    ...media,
-    'shorts.list': { items: [short(1n)], next: null },
-    'shorts.storage': { count: 3, bytes: 6_000_000 }
-  });
-  await page.open('/practice/shorts?project=1');
+  rpc.given({ ...media, 'shorts.storage': { count: 3, bytes: 6_000_000 } });
+  rpc.handle(shortsLibrary([shortFixture(1)]).handlers);
+  await page.open('/shorts?project=1');
 
   expect(await screen.findByRole('article', { name: 'Tides 1' })).toBeInTheDocument();
   expect(screen.queryByText(/6 MB/u)).toBeNull();
@@ -208,7 +193,7 @@ test('says that the shorts being written could not be loaded', async ({ page, rp
     }
   });
 
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
 
   expect(await screen.findByText(copy.ShortsLoadError)).toBeVisible();
   expect(screen.queryByText(copy.ShortsEmptyTitle)).toBeNull();
@@ -234,7 +219,7 @@ test.for([
         throw new StudyError('invalid_input', 'Already finished');
       }
     });
-    await page.open('/practice/shorts');
+    await page.open('/shorts');
     const slide = within(await screen.findByRole('article', { name: request.topic }));
 
     expect(slide.getByText(request.topic)).toBeVisible();
@@ -248,22 +233,22 @@ test.for([
 test('draws a failed short again in its own style', async ({ page, rpc, expect }) => {
   const asked: unknown[] = [];
   const failed = {
-    ...short(1n),
+    ...shortFixture(1),
     status: 'failed',
     errorKind: 'internal',
     durationMs: null,
     bytes: null
   } as const;
 
-  rpc.given({ 'shorts.list': { items: [failed], next: null } });
   rpc.handle({
+    ...shortsLibrary([failed]).handlers,
     'shorts.redraw': (input) => {
       asked.push(input);
 
       throw new StudyError('invalid_input', 'Busy');
     }
   });
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   await page.user.click(await screen.findByRole('button', { name: copy.ShortsDrawAgain }));
 
   expect(await screen.findByText(copy.ActionError)).toBeVisible();
@@ -281,11 +266,9 @@ test.for([
 ] as const)(
   'keeps the earlier video playable while a short $state',
   async ({ status, errorKind, note }, { page, rpc, expect }) => {
-    rpc.given({
-      ...media,
-      'shorts.list': { items: [{ ...short(1n), status, errorKind }], next: null }
-    });
-    await page.open('/practice/shorts');
+    rpc.given(media);
+    rpc.handle(shortsLibrary([shortFixture(1, { status, errorKind })]).handlers);
+    await page.open('/shorts');
 
     expect(await screen.findByText(note)).toBeVisible();
     expect(screen.getByRole('button', { name: copy.ShortsPlay })).toBeInTheDocument();
@@ -293,11 +276,9 @@ test.for([
 );
 
 test('says after the last short how many were left out', async ({ page, rpc, expect }) => {
-  rpc.given({
-    ...media,
-    'shorts.list': { items: [short(2n), { ...short(1n), leftOut: 12 }], next: null }
-  });
-  await page.open('/practice/shorts');
+  rpc.given(media);
+  rpc.handle(shortsLibrary([shortFixture(2), shortFixture(1, { leftOut: 12 })]).handlers);
+  await page.open('/shorts');
 
   expect(await screen.findByText(/Left out here: 12 shorts/u)).toBeVisible();
   expect(screen.getAllByText(/Left out/u)).toHaveLength(1);
@@ -345,12 +326,9 @@ function playingVideos() {
 test('holds the video while shorts are being asked for', async ({ page, rpc, expect }) => {
   const playing = playingVideos();
 
-  rpc.given({
-    ...media,
-    'auth.status': { signedIn: true, email: null, sharing: true },
-    'shorts.list': { items: [short(1n)], next: null }
-  });
-  await page.open('/practice/shorts?project=1');
+  rpc.given({ ...media, 'auth.status': { signedIn: true, email: null, sharing: true } });
+  rpc.handle(shortsLibrary([shortFixture(1)]).handlers);
+  await page.open('/shorts?project=1');
   await waitFor(() => expect(playing.size).toBe(1));
 
   await page.user.click(await screen.findByRole('button', { name: copy.ShortsCreate }));
@@ -367,8 +345,9 @@ test('says that a video cannot be played, and offers to load it again', async ({
   expect
 }) => {
   videoAddresses();
-  rpc.given({ ...media, 'shorts.list': { items: [short(1n)], next: null } });
-  await page.open('/practice/shorts');
+  rpc.given(media);
+  rpc.handle(shortsLibrary([shortFixture(1)]).handlers);
+  await page.open('/shorts');
   await waitFor(() => expect(document.querySelector('video[src]')).not.toBeNull());
 
   fireEvent.error(document.querySelector('video')!);
@@ -392,18 +371,18 @@ test('closes the dialog of a deleted short and leaves the focus in the feed', as
   rpc,
   expect
 }) => {
-  let shorts = [short(2n), short(1n)];
+  const library = shortsLibrary(parts(2, 1));
 
   rpc.given(media);
   rpc.handle({
-    'shorts.list': () => ({ items: shorts, next: null }),
+    ...library.handlers,
     'shorts.delete': ({ id }) => {
-      shorts = shorts.filter((kept) => kept.id !== id);
+      library.set(parts(2, 1).filter((kept) => kept.id !== id));
 
       return true;
     }
   });
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   const dialog = await openDeleteDialog(page.user, 'Tides 2');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
@@ -414,13 +393,14 @@ test('closes the dialog of a deleted short and leaves the focus in the feed', as
 });
 
 test('forgets a failed deletion when its dialog is opened again', async ({ page, rpc, expect }) => {
-  rpc.given({ ...media, 'shorts.list': { items: [short(1n)], next: null } });
+  rpc.given(media);
   rpc.handle({
+    ...shortsLibrary([shortFixture(1)]).handlers,
     'shorts.delete': () => {
       throw new StudyError('invalid_input', 'Busy');
     }
   });
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   const dialog = await openDeleteDialog(page.user, 'Tides 1');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
@@ -438,18 +418,18 @@ test('moves the focus to the message left when the only short is deleted', async
   rpc,
   expect
 }) => {
-  let shorts = [short(1n)];
+  const library = shortsLibrary([shortFixture(1)]);
 
   rpc.given(media);
   rpc.handle({
-    'shorts.list': () => ({ items: shorts, next: null }),
+    ...library.handlers,
     'shorts.delete': () => {
-      shorts = [];
+      library.set([]);
 
       return true;
     }
   });
-  await page.open('/practice/shorts');
+  await page.open('/shorts');
   const dialog = await openDeleteDialog(page.user, 'Tides 1');
 
   await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
@@ -464,11 +444,268 @@ test('never offers to delete the next short when the one asked about goes', asyn
   rpc,
   expect
 }) => {
-  rpc.given({ ...media, 'shorts.list': { items: [short(2n), short(1n)], next: null } });
-  await page.open('/practice/shorts');
+  const library = shortsLibrary(parts(2, 1));
+
+  rpc.given(media);
+  rpc.handle(library.handlers);
+  await page.open('/shorts');
   await openDeleteDialog(page.user, 'Tides 2');
-  await rpc.update({ 'shorts.list': { items: [short(1n)], next: null } });
+  library.set([shortFixture(1)]);
+  await rpc.update({});
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(screen.getByRole('feed')).toHaveFocus());
+});
+
+const PROJECT = 1n as ProjectId;
+
+test('opens a subject on its first unwatched short, between the ones before and after it', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  rpc.given(media);
+  rpc.handle(
+    shortsLibrary(singleShorts(1, 80).map((short) => ({ ...short, watched: short.id < 70n })))
+      .handlers
+  );
+  await page.open('/shorts?project=1');
+
+  const titles = () =>
+    screen.getAllByRole('article').flatMap((slide) => {
+      const name = slide.getAttribute('aria-label') ?? '';
+
+      return name.startsWith('Tides ') ? [name] : [];
+    });
+
+  await waitFor(() => expect(titles()).toContain('Tides 69'));
+  expect(reachable()).toEqual([screen.getByRole('article', { name: 'Tides 70' })]);
+  expect(titles()[titles().indexOf('Tides 70') - 1]).toBe('Tides 69');
+});
+
+/** Answers the reads of a subject whose first three shorts of nine were watched. */
+function halfWatched() {
+  return shortsLibrary(singleShorts(1, 9).map((short) => ({ ...short, watched: short.id < 4n })))
+    .handlers;
+}
+
+test('shows nothing before the shorts it opens on have loaded, then opens there', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const handlers = halfWatched();
+  const opening = Promise.withResolvers<void>();
+  let openingReads = 0;
+
+  rpc.given(media);
+  rpc.handle({
+    ...handlers,
+    'shorts.list': async (input) => {
+      // The first read finds where to open; the second one loads what plays from there.
+      if (input.requestId !== undefined && ++openingReads === 2) await opening.promise;
+
+      return handlers['shorts.list'](input);
+    }
+  });
+  await page.open('/shorts?project=1');
+  await waitFor(() => expect(openingReads).toBe(2));
+  await waitFor(() => expect(rpc.queryClient.isFetching()).toBe(1));
+  expect(screen.queryByRole('article')).toBeNull();
+
+  opening.resolve();
+  await screen.findByRole('article', { name: 'Tides 3' });
+  expect(reachable()).toEqual([screen.getByRole('article', { name: 'Tides 4' })]);
+});
+
+test('offers to try again when the shorts it opens on fail to load, then opens there', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const handlers = halfWatched();
+  const waiting = requestFixture({ id: 'request-10', projectId: PROJECT });
+  let openingReads = 0;
+
+  rpc.given({ ...media, 'shorts.requests': [waiting] });
+  rpc.handle({
+    ...handlers,
+    'shorts.list': (input) => {
+      if (input.requestId !== undefined && ++openingReads === 2)
+        throw new StudyError('invalid_input', 'Unreadable page');
+
+      return handlers['shorts.list'](input);
+    }
+  });
+  await page.open('/shorts?project=1');
+  expect(await screen.findByText(copy.ShortsLoadError)).toBeVisible();
+  expect(screen.queryByRole('article')).toBeNull();
+
+  await page.user.click(screen.getByRole('button', { name: copy.Retry }));
+  await screen.findByRole('article', { name: 'Tides 3' });
+  expect(reachable()).toEqual([screen.getByRole('article', { name: 'Tides 4' })]);
+});
+
+test('asks for more while three parts of the only request are left', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const scrollTo = scrollableFeed();
+  let asked = 0;
+
+  rpc.given(media);
+  rpc.handle({
+    ...shortsLibrary(parts(5, 1)).handlers,
+    'shorts.more': () => {
+      asked++;
+
+      return { outcome: 'underway' };
+    }
+  });
+  await page.open('/shorts?project=1');
+  await screen.findByRole('article', { name: 'Tides 5' });
+  await waitFor(() => expect(rpc.queryClient.isFetching()).toBe(0));
+  expect(asked).toBe(0);
+
+  scrollTo('Tides 4');
+  await waitFor(() => expect(asked).toBe(1));
+});
+
+test('shows a short where its request was waited for', async ({ page, rpc, expect }) => {
+  const scrollTo = scrollableFeed();
+  const library = shortsLibrary(singleShorts(1, 2, { projectId: PROJECT }));
+  const writing = requestFixture({ id: 'request-3', projectId: PROJECT, status: 'writing' });
+
+  rpc.given({ ...media, 'shorts.requests': [writing], 'workflows.agentProgress': [] });
+  rpc.handle(library.handlers);
+  await page.open('/shorts?project=1');
+  await screen.findByRole('article', { name: writing.topic });
+  scrollTo(writing.topic);
+  expect(reachable()).toEqual([screen.getByRole('article', { name: writing.topic })]);
+
+  library.add(...singleShorts(3, 4, { projectId: PROJECT, requestId: writing.id }).toReversed());
+  await rpc.update({ 'shorts.requests': [] });
+
+  const arrived = await screen.findByRole('article', { name: 'Tides 4' });
+
+  await waitFor(() => expect(reachable()).toEqual([arrived]));
+});
+
+test('remembers once that a short was watched, when its video plays', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const scrollTo = scrollableFeed();
+  const watched: bigint[] = [];
+
+  playingVideos();
+  rpc.given(media);
+  rpc.handle({
+    ...shortsLibrary(singleShorts(1, 3)).handlers,
+    'shorts.watched': ({ id }) => {
+      watched.push(id);
+    }
+  });
+  await page.open('/shorts?project=1');
+  const video = async (title: string) => {
+    const slide = await screen.findByRole('article', { name: title });
+
+    await waitFor(() => expect(slide.querySelector('video[src]')).not.toBeNull());
+
+    return slide.querySelector('video')!;
+  };
+
+  fireEvent.play(await video('Tides 1'));
+  await waitFor(() => expect(watched).toEqual([1n]));
+  fireEvent.play(await video('Tides 1'));
+
+  scrollTo('Tides 2');
+  fireEvent.play(await video('Tides 2'));
+  await waitFor(() => expect(watched).toEqual([1n, 2n]));
+});
+
+test('asks for more shorts of a subject near its end, and says when there is nothing to read', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const asked: unknown[] = [];
+
+  rpc.given(media);
+  rpc.handle({
+    ...shortsLibrary(singleShorts(1, 2)).handlers,
+    'shorts.more': (input) => {
+      asked.push(input);
+
+      return { outcome: 'nothing_to_read' };
+    }
+  });
+  await page.open('/shorts?project=1');
+
+  expect(
+    await screen.findByRole('article', { name: copy.ShortsNothingToReadTitle })
+  ).toBeInTheDocument();
+  expect(asked).toEqual([{ projectId: PROJECT, topic: copy.ShortsMoreTopic }]);
+});
+
+test('asks for nothing while a subject has no shorts, or while no subject is chosen', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  const library = shortsLibrary([]);
+
+  rpc.given(media);
+  rpc.handle({
+    ...library.handlers,
+    'shorts.more': () => {
+      throw new StudyError('invalid_input', 'Never asked for here');
+    }
+  });
+  await page.open('/shorts?project=1');
+  expect(await screen.findByText(new RegExp(copy.ShortsEndless, 'u'))).toBeVisible();
+
+  library.set(singleShorts(1, 2));
+  await page.open('/shorts');
+  await screen.findByRole('article', { name: 'Tides 2' });
+  await waitFor(() => expect(rpc.queryClient.isFetching()).toBe(0));
+  expect(rpc.queryClient.isMutating()).toBe(0);
+  expect(screen.queryByRole('article', { name: copy.ShortsMoreError })).toBeNull();
+});
+
+test('goes from the address inside practice to the page of its own', async ({ page, expect }) => {
+  const { router } = await page.open('/practice/shorts?project=1');
+
+  await screen.findByText(copy.ShortsEmptyTitle);
+  expect(router.state.location.href).toBe('/shorts?project=1');
+});
+
+test('makes the first shorts of a subject from its empty page', async ({ page, rpc, expect }) => {
+  const asked: unknown[] = [];
+
+  rpc.given({ 'auth.status': { signedIn: true, email: null, sharing: true } });
+  rpc.handle({
+    'shorts.create': (input) => {
+      asked.push(input);
+
+      return { requestId: request.id };
+    }
+  });
+  await page.open('/shorts?project=1');
+  await screen.findByText(copy.ShortsEmptyTitle);
+  await page.user.click(screen.getAllByRole('button', { name: copy.ShortsCreate }).at(-1)!);
+  const dialog = within(await screen.findByRole('dialog', { name: copy.ShortsCreate }));
+
+  await page.user.type(dialog.getByRole('textbox', { name: copy.ShortsTopic }), 'The Moon');
+  const start = dialog.getByRole('button', { name: copy.PracticeGenerateStart });
+
+  await waitFor(() => expect(start).toBeEnabled());
+  await page.user.click(start);
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(asked).toEqual([
+    { projectId: PROJECT, topic: 'The Moon', inputs: [], style: 'storybook', sequence: undefined }
+  ]);
 });

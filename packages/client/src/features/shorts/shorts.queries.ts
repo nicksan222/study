@@ -1,32 +1,22 @@
-import type { ProjectId, Short, ShortId } from '@study/server/api';
+import type { ProjectId, Short, ShortRequest } from '@study/server/api';
 import { useAttachmentPreviewUrl } from '@study/ui';
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
 
 import { orpc } from '#client/lib/api/index.ts';
-
-const PAGE_SIZE = 30;
 
 /** A drawing is up to megabytes, so it leaves memory soon after its slide does. */
 const DRAWING_KEPT_MS = 30_000;
 
-export function useShorts(projectId: ProjectId | undefined) {
-  return useInfiniteQuery(
-    orpc.shorts.list.infiniteOptions({
-      input: (before: ShortId | undefined) => ({ limit: PAGE_SIZE, before, projectId }),
-      initialPageParam: undefined,
-      getNextPageParam: (page) => page.next ?? undefined
-    })
-  );
-}
-
 /** Topics still being written, and those that could not be. */
 export function useShortRequests(projectId: ProjectId | undefined) {
-  return useQuery(
-    orpc.shorts.requests.queryOptions({
-      select: (requests) =>
-        requests.filter((request) => projectId === undefined || request.projectId === projectId)
-    })
+  const select = useCallback(
+    (requests: ShortRequest[]) =>
+      requests.filter((request) => projectId === undefined || request.projectId === projectId),
+    [projectId]
   );
+
+  return useQuery(orpc.shorts.requests.queryOptions({ select }));
 }
 
 export const useShortsStorage = () => useQuery(orpc.shorts.storage.queryOptions());
@@ -36,6 +26,11 @@ export const useShortsAvailability = () =>
   useQuery(orpc.shorts.availability.queryOptions({ staleTime: Infinity, refetchInterval: false }));
 
 export const useCreateShorts = () => useMutation(orpc.shorts.create.mutationOptions());
+
+/** Asks for more shorts of a subject that already has some, made from everything in it. */
+export const useMoreShorts = () => useMutation(orpc.shorts.more.mutationOptions());
+
+export const useMarkShortWatched = () => useMutation(orpc.shorts.watched.mutationOptions());
 
 export const useRedrawShort = () => useMutation(orpc.shorts.redraw.mutationOptions());
 

@@ -3,7 +3,7 @@ import { sequences } from '../scenes/support/sequences.ts';
 import { numbersOf } from './short-picture.ts';
 import type { ShortPicture } from './short-picture.ts';
 import { requestedSequence } from './short-topics.ts';
-import type { RejectedScript, ShortTopic } from './short-writing.ts';
+import type { EarlierVersion, ShortTopic } from './short-writing.ts';
 
 /** Pictures by number; `shown` tells a writer which ones it knows only by their description. */
 function described(
@@ -21,9 +21,11 @@ function described(
 export function planTask(
   request: Pick<ShortRequest, 'sequence'>,
   pictures: readonly ShortPicture[],
-  shown: readonly number[]
+  shown: readonly number[],
+  alreadyMade: readonly string[] = []
 ): string {
   return JSON.stringify({
+    ...(alreadyMade.length ? { alreadyMade } : {}),
     sequence: requestedSequence(request, pictures),
     sequences: Object.entries(sequences)
       .filter(([, sequence]) => pictures.length || !sequence.needsPictures)
@@ -37,7 +39,7 @@ export function scriptTask(
   { title, focus, sequence, pictures: numbers }: ShortTopic,
   pictures: readonly ShortPicture[],
   shown: readonly number[],
-  earlierVersion?: RejectedScript
+  earlierVersion?: EarlierVersion
 ): string {
   const { use, steps } = sequences[sequence];
 

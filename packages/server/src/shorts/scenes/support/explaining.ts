@@ -58,7 +58,7 @@ export const explaining = {
 
   steps: defineScene({
     use: 'to walk through things that happen in order: a method, a process, instructions.',
-    fields: { title, steps: spokenList({ text: shown(48, 'The step.') }, 'The steps, in order.') },
+    fields: { title, steps: spokenList({ text: shown(44, 'The step.') }, 'The steps, in order.') },
     list: {
       field: 'steps',
       most: 4,

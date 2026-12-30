@@ -4,19 +4,29 @@ import type { ContractImplementation } from '#core/rpc';
 import type {
   ComposeShortInput,
   CreateShortsInput,
+  MoreShortsInput,
   RedrawShortInput,
   ShortKey,
   ShortRequestKey,
-  ShortsPageInput
+  ShortsPageInput,
+  ShortsStartInput
 } from './dto/shorts.dto.ts';
+import { ShortsFeedService } from './shorts-feed.service.ts';
 import { ShortsService } from './shorts.service.ts';
 
 @Contract('shorts')
 export class ShortsController implements ContractImplementation<'shorts'> {
-  constructor(private readonly shorts: ShortsService) {}
+  constructor(
+    private readonly shorts: ShortsService,
+    private readonly feed: ShortsFeedService
+  ) {}
 
   create(@Input() input: CreateShortsInput) {
     return this.shorts.create(input);
+  }
+
+  more(@Input() input: MoreShortsInput) {
+    return this.feed.more(input);
   }
 
   compose(@Input() input: ComposeShortInput) {
@@ -28,7 +38,11 @@ export class ShortsController implements ContractImplementation<'shorts'> {
   }
 
   list(@Input() input: ShortsPageInput) {
-    return this.shorts.list(input);
+    return this.feed.list(input);
+  }
+
+  start(@Input() { projectId }: ShortsStartInput) {
+    return this.feed.start(projectId);
   }
 
   get(@Input() { id }: ShortKey) {
@@ -45,6 +59,10 @@ export class ShortsController implements ContractImplementation<'shorts'> {
 
   poster(@Input() { id }: ShortKey) {
     return this.shorts.poster(id);
+  }
+
+  watched(@Input() { id }: ShortKey) {
+    return this.feed.watched(id);
   }
 
   redraw(@Input() input: RedrawShortInput) {

@@ -156,8 +156,9 @@ test('message citations enforce unsigned 32 bit positive markers', async ({
   assert.strictEqual(db.select().from(schema.citations).all().length, 2);
 });
 
-/** Undoes the shorts migration, which is newer than the libraries these tests recreate. */
-const dropShorts = 'DROP TABLE short_videos; DROP TABLE shorts; DROP TABLE short_requests;';
+/** Undoes the shorts migrations, which are newer than the libraries these tests recreate. */
+const dropShorts =
+  'DROP TABLE short_discards; DROP TABLE short_videos; DROP TABLE shorts; DROP TABLE short_requests;';
 
 test('retiring search indexes preserves messages, citations and snapshot compatibility', async ({
   onTestFinished,

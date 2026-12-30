@@ -26,12 +26,12 @@ import { ShortPublicationService } from '../short-publication.service.ts';
 import { ShortWorkService } from '../short-work.service.ts';
 import { ShortWritingService } from '../short-writing.service.ts';
 import type { RequestClaim, ShortScript, WritingMaterial } from '../shorts.service.types.ts';
+import { ScriptCheck } from '../support/script-check.ts';
+import { writeUntilGood } from '../support/script-repair.ts';
 import { shortPictureSchema } from '../support/short-picture.ts';
 import type { ShortPicture } from '../support/short-picture.ts';
-import type { RejectedScript, ShortTopic } from '../support/short-writing.ts';
-
-/** How often a writer may correct a script that cannot be drawn. */
-const SCRIPT_ATTEMPTS = 3;
+import { MOST_SCENES } from '../support/short-writing.ts';
+import type { ShortTopic } from '../support/short-writing.ts';
 
 /** What a run settles before anything is written, so that changing a setting does not mix shorts. */
 const beginningSchema = z.object({
@@ -134,7 +134,10 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
       .step(
         'plan',
         this.traced(run, 'plan', 'plan', async (step) =>
-          this.writing.plan({ ...this.work(run), run: step })
+          this.writing.plan(
+            { ...this.work(run), run: step },
+            await this.publication.alreadyMade(request)
+          )
         )
       )
       .catch(exhausted);
@@ -209,32 +212,21 @@ export class ShortsGenerationWorkflow implements WorkflowRunner<OutboxInput, voi
     topic: ShortTopic,
     number: number
   ): Promise<StepOutcome<ShortScript>> {
-    let rejected: RejectedScript | undefined;
+    return writeUntilGood(
+      new ScriptCheck(topic.pictures, run.language, MOST_SCENES),
+      async (round, earlier) => {
+        const name = `script-${number}-round-${round}`;
 
-    for (let attempt = 1; attempt <= SCRIPT_ATTEMPTS; attempt += 1) {
-      const earlier = rejected;
-      const name = `script-${number}-${attempt}`;
-      const written = await run.ctx
-        .step(
-          name,
-          this.traced(run, name, 'draft', async (step) =>
-            this.writing.script(topic, earlier, { ...this.work(run), run: step })
+        return run.ctx
+          .step(
+            name,
+            this.traced(run, name, 'draft', async (step) =>
+              this.writing.script(topic, earlier, { ...this.work(run), run: step })
+            )
           )
-        )
-        .catch(exhausted);
-
-      if (!written.ok) return written;
-
-      if (written.value.script) return { ok: true, value: written.value.script };
-
-      rejected = written.value.rejected;
-    }
-
-    return {
-      ok: false,
-      kind: 'model_unavailable',
-      message: `No usable script: ${rejected?.problems ?? ''}`
-    };
+          .catch(exhausted);
+      }
+    );
   }
 
   private async publish(

@@ -9,6 +9,7 @@ import {
   shortSchema,
   shortTitleSchema
 } from '../entities/short.entity.ts';
+import { ShortsValidation } from './shorts.validation.ts';
 
 export const createShortsInputSchema = z.object(shortRequestShape);
 
@@ -31,12 +32,45 @@ export const composeShortInputSchema = z.object({
 
 export type ComposeShortInput = z.infer<typeof composeShortInputSchema>;
 
-export const shortsPageInputSchema = z.object({
-  limit: z.int().min(1).max(100),
-  before: shortIdSchema.optional(),
-  requestId: shortRequestIdSchema.optional(),
-  projectId: projectIdSchema.optional()
+export const moreShortsInputSchema = z.object({
+  projectId: projectIdSchema,
+  /** What the request says while its shorts are written, in the student's language. */
+  topic: shortRequestShape.topic
 });
+
+export type MoreShortsInput = z.infer<typeof moreShortsInputSchema>;
+
+export const moreShortsSchema = z.object({
+  /**
+   * `underway` when the subject already waits for shorts, `failed` when an earlier request has to
+   * be retried or discarded first, `nothing_to_read` when no source or page has text, and
+   * `not_started` when the subject never had shorts, so nobody has chosen a style yet.
+   */
+  outcome: z.enum(['started', 'underway', 'failed', 'nothing_to_read', 'not_started'])
+});
+
+export type MoreShorts = z.infer<typeof moreShortsSchema>;
+
+export const shortsStartInputSchema = z.object({ projectId: projectIdSchema });
+
+export type ShortsStartInput = z.infer<typeof shortsStartInputSchema>;
+
+export const shortsStartSchema = z.object({ id: shortIdSchema.nullable() });
+
+export type ShortsStart = z.infer<typeof shortsStartSchema>;
+
+export const shortsPageInputSchema = z
+  .object({
+    limit: z.int().min(1).max(100),
+    order: z.enum(['newest', 'oldest']).optional().describe('Newest first unless it says oldest.'),
+    before: shortIdSchema.optional().describe('Continues a newest first list behind this short.'),
+    after: shortIdSchema.optional().describe('Continues an oldest first list behind this short.'),
+    requestId: shortRequestIdSchema.optional(),
+    projectId: projectIdSchema.optional()
+  })
+  .refine(ShortsValidation.cursorOfItsOrder, {
+    message: 'A newest first list continues with before, an oldest first one with after'
+  });
 
 export type ShortsPageInput = z.infer<typeof shortsPageInputSchema>;
 

@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import { appUrl, copyText, markdownLink } from '#client/lib/context-menu.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-type Destination = '/notes' | '/uploads' | '/practice' | '/assistant' | '/projects';
+type Destination = '/notes' | '/uploads' | '/practice' | '/shorts' | '/assistant' | '/projects';
 
 /** Opens a sidebar destination or copies its name or link, keeping the subject scope of the link. */
 export function NavigationLinkMenu({

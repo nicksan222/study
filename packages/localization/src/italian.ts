@@ -2113,9 +2113,10 @@ export const italian = Object.freeze({
   ShortsChapter: 'Parte {part} di {parts}: {title}',
   ShortsWrongEntry: 'Sbagliato: {entry}',
   Shorts: 'Short',
-  ShortsHelp: 'Video verticali per studiare scorrendo',
-  ShortsOpen: 'Guarda i tuoi short',
   ShortsCreate: 'Crea short',
+  ShortsCreateHelp: 'Scegli argomento, stile e fonti degli short.',
+  ShortsEndless:
+    'I nuovi short vengono creati da tutta la materia mentre scorri, usando il piano IA collegato.',
   ShortsEmptyTitle: 'Studia mentre scorri',
   ShortsEmptyBody:
     "Dai un argomento a Study: scriverà e disegnerà brevi video, un'idea per ciascuno. Aggiungi fonti o appunti su cui basarli.",
@@ -2164,6 +2165,12 @@ export const italian = Object.freeze({
   ShortsRedrawing: 'Nuovo disegno in corso. Intanto puoi guardare il video precedente.',
   ShortsRedrawFailed: 'Il nuovo disegno non è riuscito: questo è ancora il video precedente.',
   ShortsOlderError: 'Impossibile caricare gli short meno recenti',
+  ShortsNewerError: 'Impossibile caricare gli short successivi',
+  ShortsMoreTopic: 'Altro dalle tue fonti',
+  ShortsMoreError: 'Impossibile richiedere altri short',
+  ShortsNothingToReadTitle: 'Non c’è altro da cui creare short',
+  ShortsNothingToReadBody:
+    'Questa materia non ha fonti né pagine con testo. Aggiungi del materiale e i prossimi short partiranno da lì.',
   ShortsVideoError: 'Impossibile caricare questo video',
   ShortsQuestion: 'Domanda veloce',
   ShortsQuestionRight: 'Esatto.',

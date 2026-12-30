@@ -86,7 +86,7 @@ export const checklist = defineScene({
     title,
     items: spokenList(
       {
-        text: shown(50, 'The entry.'),
+        text: shown(44, 'The entry.'),
         good: z
           .boolean()
           .describe(

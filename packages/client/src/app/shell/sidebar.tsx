@@ -8,7 +8,7 @@ import { NoteDeleteDialog } from '#client/features/note-workspace/index.ts';
 import { ReplayContext } from '#client/features/onboarding/index.tsx';
 import { PagesSidebar } from '#client/features/pages/index.ts';
 import { PracticeSidebarGenerations } from '#client/features/practice/index.ts';
-import { ShortsSidebarEntry } from '#client/features/shorts/index.ts';
+import { ShortsSubjects } from '#client/features/shorts/index.ts';
 import { UploadedMaterialsSidebar } from '#client/features/source-library/index.ts';
 import type { Section } from '#client/lib/navigation/route-contract.ts';
 import { useWorkspacePreferences } from '#client/lib/workspace-preferences.queries.ts';
@@ -40,7 +40,11 @@ const panels: Record<Section, ComponentType<PanelProps> | null> = {
         onReselect={onToggle}
       />
     ) : null,
-  practice: PracticePanel
+  practice: PracticePanel,
+  shorts: ({ model, ready }) =>
+    ready ? (
+      <ShortsSubjects subjects={model.subjects} project={model.project} query={model.query} />
+    ) : null
 };
 
 export function Sidebar({
@@ -87,7 +91,6 @@ function PracticePanel({ model, ready }: PanelProps) {
         query={model.query}
         enabled={ready}
       />
-      {ready && model.project !== undefined && <ShortsSidebarEntry project={model.project} />}
       {ready && (
         <PagesSidebar
           key={`study-notes:${model.project}`}

@@ -76,6 +76,9 @@ export function pageTestValues(locale: Locale = 'english'): RpcFixtureValues {
     'shorts.requests': [],
     'shorts.storage': { count: 0, bytes: 0 },
     'shorts.availability': { available: true },
+    'shorts.start': { id: null },
+    'shorts.more': { outcome: 'not_started' },
+    'shorts.watched': undefined,
     'themes.list': { items: [], next: null },
 
     'themes.selectedTheme': null,

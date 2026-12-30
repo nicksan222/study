@@ -1,5 +1,5 @@
 import { MoveDownIcon, MoveUpIcon } from '@study/icons';
-import { memo, useEffect, useEffectEvent, useRef } from 'react';
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
 import type { ComponentProps, KeyboardEvent, ReactNode } from 'react';
 
 import { IconButton } from './icon-button.tsx';
@@ -29,8 +29,10 @@ type ShortsFeedProps = Readonly<{
 export function ShortsFeed({ label, slides, active, onActiveChange, labels }: ShortsFeedProps) {
   const feed = useRef<HTMLDivElement>(null);
 
-  useSlideInView(feed, slides, onActiveChange);
   const position = slides.findIndex((slide) => slide.id === active);
+
+  useActiveKeptInView(feed, slides, position);
+  useSlideInView(feed, slides, onActiveChange);
   const show = (index: number) =>
     feed.current?.children.item(index)?.scrollIntoView({ block: 'start' });
 
@@ -120,6 +122,35 @@ function togglePlayback(slide: Element | null | undefined) {
   slide?.querySelector<HTMLButtonElement>('.ui-short-toggle')?.click();
 }
 
+/**
+ * Holds the feed on its slide when others come or go before it, or when it opens on a later one.
+ * Someone who scrolled there is on it already.
+ */
+function useActiveKeptInView(
+  feed: Readonly<{ current: HTMLDivElement | null }>,
+  slides: readonly ShortsSlide[],
+  position: number
+) {
+  const order = orderOf(slides);
+  const active = slides[position]?.id;
+  const last = useRef({ order: '', active: slides[0]?.id, position: 0 });
+
+  useLayoutEffect(() => {
+    const before = last.current;
+
+    last.current = { order, active, position };
+
+    if (before.order === order) return;
+
+    if (before.active !== active || before.position !== position)
+      feed.current?.children
+        .item(position)
+        ?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [feed, order, active, position]);
+}
+
+const orderOf = (slides: readonly ShortsSlide[]) => slides.map((slide) => slide.id).join(' ');
+
 function useSlideInView(
   feed: Readonly<{ current: HTMLDivElement | null }>,
   slides: readonly ShortsSlide[],
@@ -133,7 +164,7 @@ function useSlideInView(
       onActiveChange(shown.dataset['slide']);
     }
   });
-  const order = slides.map((slide) => slide.id).join(' ');
+  const order = orderOf(slides);
 
   useEffect(() => {
     if (feed.current === null) return;

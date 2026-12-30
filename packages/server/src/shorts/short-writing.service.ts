@@ -14,14 +14,14 @@ import { shortsStudyContext } from './agents/short-notes.agent.ts';
 import { ShortScriptAgent } from './agents/short-script.agent.ts';
 import { ShortsPlanAgent } from './agents/shorts-plan.agent.ts';
 import type { ShortLanguage, ShortRequest } from './entities/short.entity.ts';
-import type { ShortScript, Writing, WritingMaterial } from './shorts.service.types.ts';
+import type { Writing, WritingMaterial } from './shorts.service.types.ts';
 import type { PicturedPrompt } from './support/pictured-prompt.ts';
-import { ScriptCheck } from './support/script-check.ts';
+import type { ScriptAnswer } from './support/script-repair.ts';
 import { fittingPrompt, isDrawable, numbersOf } from './support/short-picture.ts';
 import type { ShortPicture } from './support/short-picture.ts';
 import { acceptedTopics } from './support/short-topics.ts';
-import { MOST_SCENES } from './support/short-writing.ts';
-import type { RejectedScript, ShortTopic } from './support/short-writing.ts';
+import type { EarlierVersion, ShortTopic } from './support/short-writing.ts';
+import { unusableAnswer } from './support/unusable-answer.ts';
 import { planTask, scriptTask } from './support/writing-tasks.ts';
 
 /** A feed of shorts reads pictures again for each video, so a request keeps to this many. */
@@ -86,13 +86,14 @@ export class ShortWritingService {
     });
   }
 
-  async plan(writing: Writing): Promise<ShortTopic[]> {
+  /** What to make next, given the titles the subject has `alreadyMade`. */
+  async plan(writing: Writing, alreadyMade: readonly string[]): Promise<ShortTopic[]> {
     const { request, pictures } = writing;
     const shown = fittingPrompt(numbersOf(pictures), pictures);
     const { topics } = await this.write(
       ShortsPlanAgent,
       'plan',
-      planTask(request, pictures, shown),
+      planTask(request, pictures, shown, alreadyMade),
       shown,
       writing
     );
@@ -100,26 +101,25 @@ export class ShortWritingService {
     return acceptedTopics(topics, request, pictures);
   }
 
-  /** A checked script, or the rejected one with what its writer has to change. */
+  /** A script to check, or what came back in its place: the writer can correct either one. */
   async script(
     topic: ShortTopic,
-    earlier: RejectedScript | undefined,
+    earlier: EarlierVersion | undefined,
     writing: Writing
-  ): Promise<{ script?: ShortScript; rejected?: RejectedScript }> {
-    const { pictures, language } = writing;
+  ): Promise<ScriptAnswer> {
+    const { pictures } = writing;
     const shown = fittingPrompt(topic.pictures, pictures);
-    const written = await this.write(
-      ShortScriptAgent,
-      'draft',
-      scriptTask(topic, pictures, shown, earlier),
-      shown,
-      writing
-    );
-    const { script, problems } = new ScriptCheck(topic.pictures, language, MOST_SCENES).script(
-      written
-    );
+    const task = scriptTask(topic, pictures, shown, earlier);
 
-    return script ? { script } : { rejected: { ...written, problems } };
+    try {
+      return { written: await this.write(ShortScriptAgent, 'draft', task, shown, writing) };
+    } catch (error) {
+      const unusable = unusableAnswer(error);
+
+      if (!unusable) throw error;
+
+      return { unusable };
+    }
   }
 
   /** What the material says about each of its images, in reading order. */

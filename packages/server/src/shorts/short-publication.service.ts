@@ -25,6 +25,9 @@ import { requestView, storedPages, storedPictures } from './support/short-view.t
 
 const changes = ['shorts'] as const;
 
+/** Every planner reads these titles, so a long feed names only its latest. */
+const MOST_TITLES = 200;
+
 /** Turns finished scripts into stored shorts, and stored shorts into videos. */
 @Injectable()
 export class ShortPublicationService {
@@ -41,6 +44,13 @@ export class ShortPublicationService {
     const row = await this.database.read(async (tx) => this.shorts.request(tx, id));
 
     return row?.event_id === eventId ? requestView(row) : undefined;
+  }
+
+  /** The titles the subject of a request has already, for its planner not to repeat. */
+  async alreadyMade({ projectId }: ShortRequest): Promise<string[]> {
+    if (projectId === undefined) return [];
+
+    return this.database.read(async (tx) => this.shorts.titles(tx, projectId, MOST_TITLES));
   }
 
   /** Publishes what a run wrote, once, unless the request was deleted or asked again meanwhile. */

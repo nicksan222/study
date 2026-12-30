@@ -6,8 +6,13 @@ import {
   eq,
   getTableColumns,
   getTableName,
+  gt,
+  gte,
   isNotNull,
+  isNull,
   lt,
+  max,
+  min,
   ne,
   notExists,
   or,
@@ -15,9 +20,10 @@ import {
 } from 'drizzle-orm';
 
 import type { ErrorKind } from '#api/errors';
-import type { ShortId } from '#api/ids';
+import type { ProjectId, ShortId } from '#api/ids';
+import type { ContentInput } from '#api/inputs';
 import type { Transaction } from '#core/database';
-import { short_requests, short_videos, shorts } from '#schema';
+import { short_discards, short_requests, short_videos, shorts } from '#schema';
 
 import type { ShortsPageInput } from './dto/shorts.dto.ts';
 import type { ShortsStorage } from './entities/short.entity.ts';
@@ -28,6 +34,7 @@ import type {
   ShortRow,
   ShortVideoRow
 } from './shorts.repository.types.ts';
+import { storedInputs } from './support/short-view.ts';
 
 const storedBytes = sql<bigint>`length(${short_videos.video}) + length(${short_videos.poster})`;
 
@@ -51,8 +58,32 @@ export class ShortsRepository {
     return tx.select().from(short_requests).where(eq(short_requests.id, id)).get();
   }
 
-  /** Requests that failed or have no shorts yet, newest first. */
-  async openRequests(tx: Transaction): Promise<ShortRequestRow[]> {
+  /** Every request about a subject, newest first, also when several came in one second. */
+  async projectRequests(tx: Transaction, projectId: ProjectId): Promise<ShortRequestRow[]> {
+    return tx
+      .select()
+      .from(short_requests)
+      .where(eq(short_requests.project_id, projectId))
+      .orderBy(desc(short_requests.created_at), desc(sql`${short_requests}.rowid`))
+      .all();
+  }
+
+  /** The inputs of every request a subject has had, the deleted ones included, newest first. */
+  async usedInputs(tx: Transaction, projectId: ProjectId): Promise<ContentInput[][]> {
+    const discarded = await tx
+      .select({ inputs: short_discards.inputs, created_at: short_discards.created_at })
+      .from(short_discards)
+      .where(eq(short_discards.project_id, projectId))
+      .orderBy(desc(short_discards.created_at), desc(sql`${short_discards}.rowid`))
+      .all();
+
+    return [...(await this.projectRequests(tx, projectId)), ...discarded]
+      .toSorted((one, other) => Number(other.created_at - one.created_at))
+      .map(({ inputs }) => storedInputs(inputs));
+  }
+
+  /** Requests that failed or have no shorts yet, newest first, of every subject or of one. */
+  async openRequests(tx: Transaction, projectId?: ProjectId): Promise<ShortRequestRow[]> {
     const written = tx
       .select({ id: shorts.id })
       .from(shorts)
@@ -61,7 +92,12 @@ export class ShortsRepository {
     return tx
       .select()
       .from(short_requests)
-      .where(or(isNotNull(short_requests.error_kind), notExists(written)))
+      .where(
+        and(
+          or(isNotNull(short_requests.error_kind), notExists(written)),
+          projectId === undefined ? undefined : eq(short_requests.project_id, projectId)
+        )
+      )
       .orderBy(desc(short_requests.created_at), asc(short_requests.id))
       .all();
   }
@@ -87,28 +123,37 @@ export class ShortsRepository {
       .run();
   }
 
+  /** Deletes a request with its shorts, and keeps only which material of its subject it used. */
   async deleteRequest(tx: Transaction, id: string): Promise<boolean> {
     const deleted = await tx
       .delete(short_requests)
       .where(eq(short_requests.id, id))
-      .returning({ id: short_requests.id })
+      .returning()
       .get();
 
-    return deleted !== undefined;
+    if (!deleted) return false;
+
+    const { project_id, inputs, created_at } = deleted;
+
+    if (project_id !== null)
+      await tx.insert(short_discards).values({ id, project_id, inputs, created_at }).run();
+
+    return true;
   }
 
   /** Deletes every request and short as if there had never been one, the count of ids included. */
   async deleteEverything(tx: Transaction): Promise<void> {
     await tx.delete(short_requests).run();
+    await tx.delete(short_discards).run();
     await tx.run(sql`DELETE FROM sqlite_sequence WHERE name = ${getTableName(shorts)}`);
   }
 
-  /** Whether any request is left, and with it any short. */
+  /** Whether nothing is left of any request, nor with it of any short. */
   async isEmpty(tx: Transaction): Promise<boolean> {
-    return (await tx.$count(short_requests)) === 0;
+    return (await tx.$count(short_requests)) === 0 && (await tx.$count(short_discards)) === 0;
   }
 
-  async insertShort(tx: Transaction, row: Omit<ShortRow, 'id' | 'error_kind'>) {
+  async insertShort(tx: Transaction, row: Omit<ShortRow, 'id' | 'error_kind' | 'watched_at'>) {
     return tx.insert(shorts).values(row).returning({ id: shorts.id }).get();
   }
 
@@ -129,7 +174,23 @@ export class ShortsRepository {
     return found !== undefined;
   }
 
-  async page(
+  /** The titles made for a subject, newest first, each named once however many parts it has. */
+  async titles(tx: Transaction, projectId: ProjectId, limit: number): Promise<string[]> {
+    const rows = await tx
+      .select({ title: shorts.title })
+      .from(shorts)
+      .innerJoin(short_requests, eq(short_requests.id, shorts.request_id))
+      .where(eq(short_requests.project_id, projectId))
+      .groupBy(shorts.title)
+      .orderBy(desc(max(shorts.id)))
+      .limit(limit)
+      .all();
+
+    return rows.map(({ title }) => title);
+  }
+
+  /** Newest first, which plays the parts of a series in order: the last one was stored first. */
+  async newest(
     tx: Transaction,
     { limit, before, requestId, projectId }: ShortsPageInput
   ): Promise<ShortDetailsRow[]> {
@@ -144,6 +205,63 @@ export class ShortsRepository {
       .orderBy(desc(shorts.id))
       .limit(limit + 1)
       .all();
+  }
+
+  /**
+   * Oldest request first. The shorts of a request are stored together, last part first, so
+   * within a request the newest comes first and `after` continues below it.
+   */
+  async oldest(
+    tx: Transaction,
+    { limit, after, requestId, projectId }: ShortsPageInput
+  ): Promise<ShortDetailsRow[]> {
+    const batch = this.batches(tx);
+
+    return this.details(tx)
+      .innerJoin(batch, eq(batch.request_id, shorts.request_id))
+      .where(
+        and(
+          after === undefined
+            ? undefined
+            : or(gt(batch.first, after), and(gte(batch.last, after), lt(shorts.id, after))),
+          requestId === undefined ? undefined : eq(shorts.request_id, requestId),
+          projectId === undefined ? undefined : eq(short_requests.project_id, projectId)
+        )
+      )
+      .orderBy(asc(batch.last), desc(shorts.id))
+      .limit(limit + 1)
+      .all();
+  }
+
+  /** Where the feed of a subject opens: its first short nobody watched, or else its last. */
+  async start(tx: Transaction, projectId: ProjectId): Promise<ShortId | null> {
+    const batch = this.batches(tx);
+    const ofSubject = eq(short_requests.project_id, projectId);
+    const played = () =>
+      tx
+        .select({ id: shorts.id })
+        .from(shorts)
+        .innerJoin(short_requests, eq(short_requests.id, shorts.request_id))
+        .innerJoin(batch, eq(batch.request_id, shorts.request_id));
+    const unwatched = await played()
+      .where(and(ofSubject, isNull(shorts.watched_at)))
+      .orderBy(asc(batch.last), desc(shorts.id))
+      .get();
+
+    if (unwatched) return unwatched.id;
+
+    const last = await played().where(ofSubject).orderBy(desc(batch.last), asc(shorts.id)).get();
+
+    return last?.id ?? null;
+  }
+
+  /** The first time counts; watching a short again changes nothing. */
+  async markWatched(tx: Transaction, id: ShortId, at: bigint): Promise<void> {
+    await tx
+      .update(shorts)
+      .set({ watched_at: at })
+      .where(and(eq(shorts.id, id), isNull(shorts.watched_at)))
+      .run();
   }
 
   async find(tx: Transaction, id: ShortId): Promise<ShortDetailsRow | undefined> {
@@ -216,6 +334,19 @@ export class ShortsRepository {
       .get();
 
     return row ?? { count: 0, bytes: 0 };
+  }
+
+  /** The first and last id stored for each request. */
+  private batches(tx: Transaction) {
+    return tx
+      .select({
+        request_id: shorts.request_id,
+        first: min(shorts.id).as('first'),
+        last: max(shorts.id).as('last')
+      })
+      .from(shorts)
+      .groupBy(shorts.request_id)
+      .as('batch');
   }
 
   private details(tx: Transaction) {

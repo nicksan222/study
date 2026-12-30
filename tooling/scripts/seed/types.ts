@@ -70,6 +70,8 @@ export type ShortFixture = {
   /** The files its scenes show, in the order they number them. */
   readonly pictures?: readonly URL[];
   readonly silent?: boolean;
+  /** How many of its shorts were watched, counted in the order they play. */
+  readonly watched?: number;
   /** Why no scripts could be written. */
   readonly failed?: ErrorKind;
   readonly scripts: readonly ShortScriptFixture[];

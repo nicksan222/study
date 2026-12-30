@@ -8,6 +8,7 @@ export const nineteenthCentury: ShortFixture = {
   sequence: 'full_list',
   language: 'italian',
   daysAgo: 2,
+  watched: 1,
   scripts: [
     {
       title: 'L’Ottocento in cinque date',

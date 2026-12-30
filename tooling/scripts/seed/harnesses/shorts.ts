@@ -81,7 +81,7 @@ function storeShorts(seed: SeedHarness, fixture: ShortFixture, material: StoredM
     })
     .run();
 
-  // The feed shows the newest first, so the first part of a series is stored last.
+  // The parts of a request count down as they play, so its first one is stored last.
   for (const part of shortParts(fixture).toReversed()) {
     const { id } = seed.db
       .insert(shorts)
@@ -97,7 +97,8 @@ function storeShorts(seed: SeedHarness, fixture: ShortFixture, material: StoredM
         pictures: stringify(material.pictures),
         event_id: `seed/${part.name}`,
         error_kind: part.failed ?? null,
-        created_at: time
+        created_at: time,
+        watched_at: part.position < (fixture.watched ?? 0) ? time : null
       })
       .returning({ id: shorts.id })
       .get();

@@ -68,6 +68,8 @@ export const shortSchema = z.object({
   durationMs: z.int().nullable(),
   bytes: z.int().nullable(),
   voiced: z.boolean(),
+  /** Whether the student has watched it, in this video or an earlier one. */
+  watched: z.boolean(),
   createdAt: z.bigint()
 });
 

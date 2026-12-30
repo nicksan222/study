@@ -6,6 +6,7 @@ import { spell } from '../../drawing/support/motion.ts';
 import { oval, rectangle } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
+import { atMost } from '../../support/shown-text.shared.ts';
 import { rippling } from './attention.ts';
 import { leftOf, withoutLeft } from './box-parts.ts';
 import { LETTER_WIDTH, ROW_HEIGHT, typesetCode } from './code-lines.ts';
@@ -26,6 +27,10 @@ const MARGIN = 14;
 /** How much of the height a line takes up at most, with the space around it. */
 const TALLEST_LINE = 260;
 
+/** Indented with spaces, and without what cannot be seen at the end of the line. */
+const withoutTabs = (line: string) =>
+  line.trimEnd().replace(/^\s+/u, (indent) => indent.replaceAll('\t', '  '));
+
 export const code = defineScene({
   use: 'to show a short piece of code.',
   fields: {
@@ -34,8 +39,8 @@ export const code = defineScene({
       .array(
         z
           .string()
-          .max(30)
-          .regex(/^[^\n\r\t]*$/, 'Give each line its own entry, indented with spaces')
+          .max(30, atMost(30))
+          .regex(/^[^\n\r\t]*$/, 'Give each line its own entry, indented with spaces.')
           .describe('One line, indented with two spaces per level.')
       )
       .min(1)
@@ -48,6 +53,16 @@ export const code = defineScene({
       .max(MOST_LINES)
       .optional()
       .describe('The number of the line being explained, counted from 1.')
+  },
+  mend: ({ lines, highlight }) => {
+    const { data: written } = z.array(z.string()).safeParse(lines);
+
+    if (!written) return {};
+
+    const isLine =
+      Number.isInteger(highlight) && Number(highlight) >= 1 && Number(highlight) <= written.length;
+
+    return { lines: written.map(withoutTabs), highlight: isLine ? highlight : undefined };
   },
   check: {
     rule: 'The highlighted line is one of the lines given.',

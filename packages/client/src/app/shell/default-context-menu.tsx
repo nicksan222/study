@@ -46,10 +46,10 @@ const destinations = [
   ['/notes', 'Notes', NoteIcon],
   ['/uploads', 'UploadedMaterials', SourcesIcon],
   ['/practice', 'Practice', QuizIcon],
+  ['/shorts', 'Shorts', VideoSourceIcon],
   ['/assistant', 'Assistant', AssistantIcon],
   ['/flashcards', 'Flashcards', FlashcardsIcon],
-  ['/practice/written-exam', 'WrittenExam', EditIcon],
-  ['/practice/shorts', 'Shorts', VideoSourceIcon]
+  ['/practice/written-exam', 'WrittenExam', EditIcon]
 ] as const;
 
 const globalDestinations = [

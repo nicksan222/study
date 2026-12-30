@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { Stage } from '../../drawing/support/stage.ts';
 import type { ShortLanguage, ShortQuestion } from '../../entities/short.entity.ts';
-import { shown } from '../../support/shown-text.shared.ts';
+import { atMost, shown } from '../../support/shown-text.shared.ts';
 
 /** Enough for any list from the material: it is spread over as many scenes and shorts as it takes. */
 const LONGEST_LIST = 200;
@@ -47,6 +47,11 @@ interface ScenePreset<Shape extends z.ZodRawShape> {
   readonly pause?: number;
   readonly list?: ListOf<Shape>;
   readonly check?: SceneCheck<z.infer<z.ZodObject<Shape>>>;
+  /**
+   * Puts right what its writer plainly meant, before the scene is checked: the fields to replace.
+   * It gets them as they were written, and leaves alone what could mean more than one thing.
+   */
+  mend?(written: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   /** What the scene asks, for one that can be asked again in the feed after the short. */
   question?(fields: z.infer<z.ZodObject<Shape>>): ShortQuestion;
   draw(stage: Stage, fields: z.infer<z.ZodObject<Shape>>): void;
@@ -61,7 +66,7 @@ export function defineScene<Shape extends z.ZodRawShape>(
 const spoken = z.string().trim().min(1);
 
 export const spokenLine = spoken
-  .max(240)
+  .max(240, atMost(240))
   .describe('The line spoken over the scene: one or two short sentences, about 20 words.');
 
 /** An entry with room for the line spoken when it appears. */
@@ -69,7 +74,7 @@ const spokenEntry = <Shape extends z.ZodRawShape>(shape: Shape, longestLine: num
   z.object({
     ...shape,
     say: spoken
-      .max(longestLine)
+      .max(longestLine, atMost(longestLine))
       .optional()
       .describe(
         'What the narrator says when this appears. Left out, its text is read aloud, so write out in words any formula, symbol or text in another script.'
@@ -104,7 +109,7 @@ export const title = shown(40, 'The heading of the scene.');
 const symbolField = z
   .string()
   .trim()
-  .max(40)
+  .max(40, atMost(40))
   .describe('One plain English noun for a small drawing, such as "leaf", "heart" or "gear".');
 
 /** A drawing for a scene that also works without one. */

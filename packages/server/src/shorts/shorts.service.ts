@@ -4,7 +4,7 @@ import type { WorkflowEventType } from '#api/events';
 import type { ShortId, SourceId } from '#api/ids';
 import { BackupParticipant } from '#core/backups';
 import { Clock } from '#core/clock';
-import { DatabaseService, pageById } from '#core/database';
+import { DatabaseService } from '#core/database';
 import type { Transaction } from '#core/database';
 import { OutboxService } from '#core/outbox';
 import { stringify, WorkflowControlService, WorkflowRetirementService } from '#core/workflows';
@@ -15,8 +15,7 @@ import type {
   ComposeShortInput,
   CreateShortsInput,
   RedrawShortInput,
-  ShortRequestKey,
-  ShortsPageInput
+  ShortRequestKey
 } from './dto/shorts.dto.ts';
 import type { ShortsAvailability } from './entities/short.entity.ts';
 import * as shortErrors from './errors.ts';
@@ -26,7 +25,7 @@ import { ShortPublicationService } from './short-publication.service.ts';
 import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
 import { ShortsRepository } from './shorts.repository.ts';
-import { ScriptCheck } from './support/script-check.ts';
+import { neededChanges, ScriptCheck } from './support/script-check.ts';
 import { isDrawable, numbersOf } from './support/short-picture.ts';
 import { requestView, shortView } from './support/short-view.ts';
 import { shortsGuide } from './support/shorts-guide.ts';
@@ -57,7 +56,6 @@ export class ShortsService {
   async create(input: CreateShortsInput): Promise<ShortRequestKey> {
     await this.requireRenderer();
 
-    const requestId = crypto.randomUUID();
     const textual = !needsPictures(input.sequence);
 
     return this.database.transaction(changes, async (tx) => {
@@ -67,11 +65,19 @@ export class ShortsService {
         input.projectId,
         textual
       );
-      await this.insertRequest(tx, requestId, input);
-      await this.requestScripts(tx, requestId, requestId);
 
-      return { requestId };
+      return this.requestInTransaction(tx, input);
     });
+  }
+
+  /** Stores a request whose material was checked and asks Study's writers for its shorts. */
+  async requestInTransaction(tx: Transaction, input: CreateShortsInput): Promise<ShortRequestKey> {
+    const requestId = crypto.randomUUID();
+
+    await this.insertRequest(tx, requestId, input);
+    await this.requestScripts(tx, requestId, requestId);
+
+    return { requestId };
   }
 
   /**
@@ -83,12 +89,13 @@ export class ShortsService {
 
     const { pictures = [], inputs = [] } = input;
     const language = await this.writing.language();
-    const { script, problems } = new ScriptCheck(numbersOf(pictures), language).script({
+    const checked = new ScriptCheck(numbersOf(pictures), language).script({
       title,
-      scenes
+      scenes: [...scenes]
     });
+    const { script } = checked;
 
-    if (!script) throw shortErrors.invalidInput(`The script needs changes:\n${problems}`);
+    if (!script) throw shortErrors.invalidInput(neededChanges(checked));
 
     await this.requirePictures(pictures);
 
@@ -111,12 +118,6 @@ export class ShortsService {
 
   guide() {
     return shortsGuide();
-  }
-
-  async list(input: ShortsPageInput) {
-    const rows = await this.database.read(async (tx) => this.shorts.page(tx, input));
-
-    return pageById(rows.map(shortView), input.limit);
   }
 
   async get(id: ShortId) {
@@ -259,7 +260,8 @@ export class ShortsService {
     return details;
   }
 
-  private async requireRenderer(): Promise<void> {
+  /** Nothing asks for shorts whose videos this device could not draw. */
+  async requireRenderer(): Promise<void> {
     if (!(await this.renderer.available())) throw shortErrors.unavailable();
   }
 

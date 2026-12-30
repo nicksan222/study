@@ -753,9 +753,9 @@ test('opens Practice with study notes and keeps subject sections in order', asyn
   expect(
     navigation
       .getAllByRole('link')
-      .slice(0, 4)
+      .slice(0, 5)
       .map((link) => link.querySelector('.study-sidebar-navigation-label')?.textContent)
-  ).toEqual([en.Notes, en.UploadedMaterials, en.Practice, en.Assistant]);
+  ).toEqual([en.Notes, en.UploadedMaterials, en.Practice, en.Shorts, en.Assistant]);
   await user.click(
     navigation.getByRole('link', { name: new RegExp(`^${en.Practice}(?: \\d+)?$`) })
   );

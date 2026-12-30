@@ -59,6 +59,7 @@ interface AnyPreset {
     ): readonly (string | undefined)[];
   };
   readonly check?: SceneCheck<Readonly<Record<string, unknown>>>;
+  mend?(written: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
   question?(fields: Readonly<Record<string, unknown>>): ShortQuestion;
   draw(stage: Stage, fields: Readonly<Record<string, unknown>>): void;
 }

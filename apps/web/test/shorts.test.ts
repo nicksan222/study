@@ -40,7 +40,7 @@ test('The browser draws a short on its own and plays it after a reload', async (
   await askAssistant(page, 'Make a short about cells.');
   await expect.poll(() => results).toEqual([expect.stringMatching(createdProject)]);
 
-  await page.goto('practice/shorts');
+  await page.goto('shorts');
   const video = page
     .getByRole('feed', { name: copy.Shorts, exact: true })
     .getByLabel('Why cells need energy', { exact: true })
@@ -54,7 +54,7 @@ test('The browser draws a short on its own and plays it after a reload', async (
   await page.reload();
   await expect(video).toHaveJSProperty('readyState', 4);
 
-  await page.goto(`practice/shorts?project=${createdProject.exec(String(results[0]))![1]}`);
+  await page.goto(`shorts?project=${createdProject.exec(String(results[0]))![1]}`);
   await page.getByRole('button', { name: copy.ShortsCreate, exact: true }).first().click();
   await expect(page.getByRole('dialog').getByText(copy.ShortsSilent)).toBeVisible();
 });

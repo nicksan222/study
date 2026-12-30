@@ -295,6 +295,15 @@ test('a backup leaves shorts out, however much space they take, and the library 
   await using app = await createTestApp();
   const [short] = await compose(app, [scene('takeaway')], 'Glaciers carve valleys');
   const largerThanAnyBackup = 70 * 1024 * 1024;
+  const { id: projectId } = await app.client.projects.create({ name: 'Mountains' });
+  const discarded = await app.client.shorts.compose({
+    title: 'Discarded',
+    style: 'bold',
+    projectId,
+    scenes: [scene('takeaway')]
+  });
+
+  await app.client.shorts.deleteRequest(discarded);
 
   await app
     .get(DatabaseService)
@@ -303,7 +312,7 @@ test('a backup leaves shorts out, however much space they take, and the library 
     );
 
   const { text } = await openBackup(app, ({ orm }) => {
-    for (const table of ['short_requests', 'shorts', 'short_videos'])
+    for (const table of ['short_requests', 'shorts', 'short_videos', 'short_discards'])
       expect(orm.get(sql.raw(`SELECT count(*) AS rows FROM ${table}`))).toEqual({ rows: 0n });
   });
 

@@ -150,6 +150,20 @@ test('seeded shorts show every state the feed can reopen', async ({
     expect(items.every(matches)).toBe(false);
   }
 
+  const { items: played } = await client.shorts.list({ limit: 100, order: 'oldest' });
+  const unwatched = played.filter((short) => !short.watched);
+
+  expect(played.filter((short) => short.watched).map(({ title }) => title)).toEqual([
+    'The pump that never rests',
+    'What p = 0.03 really says',
+    'L’Ottocento in cinque date'
+  ]);
+
+  for (const project of (await client.projects.list({ limit: 100 })).items)
+    expect((await client.shorts.start({ projectId: project.id })).id).toBe(
+      unwatched.find(({ projectId }) => projectId === project.id)?.id
+    );
+
   await expect(client.shorts.requests()).resolves.toMatchObject([
     { status: 'failed', errorKind: 'rate_limited' }
   ]);

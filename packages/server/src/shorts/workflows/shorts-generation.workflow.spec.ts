@@ -17,6 +17,7 @@ import { SettingsService } from '#settings';
 import { Language } from '#settings/api';
 import { settleShortVideos, settleShortWriting, vocabularyScene } from '#test/shorts';
 
+import { MOST_ROUNDS } from '../support/script-repair.ts';
 import { writtenScriptSchema } from '../support/short-writing.ts';
 import type { ShortTopic, WrittenScript } from '../support/short-writing.ts';
 
@@ -253,6 +254,60 @@ test.each([
   }
 );
 
+/** Opens the application with a writer that sends these answers in turn, and then its last one. */
+async function openWriting(...answers: unknown[]) {
+  let round = 0;
+
+  return open((prompt) => {
+    if (planning(prompt)) return { topics: [topic('Backwards')] };
+
+    round += 1;
+
+    return answers[Math.min(round, answers.length) - 1];
+  });
+}
+
+const [opening, ending] = script('Backwards').scenes;
+
+const tooLong = script('Backwards', 'far too long '.repeat(40)).scenes[0];
+
+test('a writer that is wrong twice is asked twice more, and keeps its good scenes', async () => {
+  const { app, prompts } = await openWriting(
+    { title: 'Backwards', scenes: [tooLong, ending, tooLong] },
+    { title: 'Backwards', scenes: [opening, ending, tooLong] },
+    { title: 'Backwards', scenes: [opening, ending, opening] }
+  );
+
+  expect((await create(app)).items).toHaveLength(1);
+  expect(prompts).toHaveLength(4);
+  expect(prompts[2]).toMatch(/goodScenes[\\":]+\[2\]/);
+  expect(prompts[3]).toMatch(/goodScenes[\\":]+\[1,2\]/);
+});
+
+test.each([
+  ['has another shape', { answer: 'Venus' }],
+  ['is only text', 'Here is a script about Venus.'],
+  ['is empty', '']
+])('an answer that %s is sent back to be written again', async (_name, answer) => {
+  const { app, prompts } = await openWriting(answer, script('Backwards'));
+
+  expect((await create(app)).items).toHaveLength(1);
+  expect(prompts).toHaveLength(3);
+  expect(prompts[2]).toContain('could not be read as a script');
+});
+
+test('a script that never comes right is published without its broken scene', async () => {
+  const { app, prompts } = await openWriting({
+    title: 'Backwards',
+    scenes: [opening, tooLong, opening, ending]
+  });
+  const { items } = await create(app);
+
+  expect(prompts).toHaveLength(1 + MOST_ROUNDS);
+  expect(items).toMatchObject([{ title: 'Backwards' }]);
+  expect(items[0]!.transcript).not.toContain('far too long');
+});
+
 test.each([
   ['names no short', []],
   ['leaves a short blank', [topic(' ', { focus: '' })]]
@@ -350,6 +405,42 @@ test('quitting while a script is written does not pay for the notes and the plan
   expect(prompts.slice(before).filter((asked) => condensing(asked) || planning(asked))).toEqual([]);
 });
 
+test('quitting while a script is corrected goes on with the correction', async () => {
+  const correcting = Promise.withResolvers<void>();
+  const isCorrection = (prompt: string) => prompt.includes('earlierVersion');
+  let quit = false;
+  const { app, prompts } = await open(
+    (prompt) => {
+      if (planning(prompt)) return { topics: [topic('Backwards')] };
+
+      if (!isCorrection(prompt)) return { title: 'Backwards', scenes: [tooLong, ending] };
+
+      correcting.resolve();
+
+      return script('Backwards');
+    },
+    (prompt) => (quit || !isCorrection(prompt) ? 0 : 600_000)
+  );
+  const { requestId } = await app.client.shorts.create({
+    topic: subject,
+    style: 'bold',
+    inputs: []
+  });
+
+  await app.get(OutboxDispatcher).dispatch();
+  await correcting.promise;
+  quit = true;
+
+  await using reopened = await app.reopen();
+
+  await settleShortWriting(reopened);
+
+  expect(await itemsOf(reopened, requestId)).toHaveLength(1);
+  // The plan, the script that was wrong, and its correction, asked again in the same words.
+  expect(prompts).toHaveLength(4);
+  expect(prompts[3]).toBe(prompts[2]);
+});
+
 test('a plan that goes over its limits is cut to them', async () => {
   const { app, prompts } = await open((prompt) =>
     planning(prompt)
@@ -427,8 +518,8 @@ test('a request with no usable script fails and can be asked for again', async (
   expect(await app.client.shorts.requests()).toMatchObject([
     { id: requestId, status: 'failed', errorKind: 'model_unavailable' }
   ]);
-  // One plan and the three attempts a script is allowed: every one of them is paid for.
-  expect(prompts).toHaveLength(4);
+  // One plan and every round a script is allowed: each of them is paid for, so there is an end.
+  expect(prompts).toHaveLength(1 + MOST_ROUNDS);
 
   usable = true;
   await app.client.shorts.retry({ requestId });

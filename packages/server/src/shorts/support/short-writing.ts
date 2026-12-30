@@ -59,11 +59,6 @@ export const writtenScriptSchema = z.object({
 
 export type WrittenScript = z.infer<typeof writtenScriptSchema>;
 
-/** A script that cannot be drawn, with what its writer has to change. */
-export interface RejectedScript extends WrittenScript {
-  readonly problems: string;
-}
-
 export const shortNotesSchema = z.object({
   notes: z
     .array(
@@ -76,3 +71,13 @@ export const shortNotesSchema = z.object({
 });
 
 export type ShortNotes = z.infer<typeof shortNotesSchema>;
+
+/** The writer's latest script, with all it takes to send back a better one. */
+export interface EarlierVersion extends Partial<WrittenScript> {
+  readonly instruction: string;
+  readonly problems: readonly string[];
+  /** The numbers of the scenes that can stay as they are. */
+  readonly goodScenes: readonly number[];
+  /** What was sent instead of a script. */
+  readonly answer?: string;
+}

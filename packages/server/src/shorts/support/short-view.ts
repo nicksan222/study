@@ -18,13 +18,16 @@ export const storedPages = (pages: string): Page[] => parseStored(storedPagesSch
 
 export const storedPictures = (pictures: string) => parseStored(storedPicturesSchema, pictures);
 
+export const storedInputs = (inputs: string) =>
+  parseStored(shortRequestSchema.shape.inputs, inputs);
+
 /** What the shorts of a request were asked to be, shared by the request and each of its shorts. */
 function requested(row: ShortRequestRow) {
   return {
     ...(row.project_id === null ? {} : { projectId: row.project_id }),
     ...(row.sequence === null ? {} : { sequence: row.sequence }),
     topic: row.topic,
-    inputs: parseStored(shortRequestSchema.shape.inputs, row.inputs),
+    inputs: storedInputs(row.inputs),
     createdAt: row.created_at
   };
 }
@@ -59,6 +62,7 @@ export function shortView({ short, request, ...video }: ShortDetailsRow): Short 
     durationMs: video.durationMs === null ? null : Number(video.durationMs),
     bytes: video.bytes === null ? null : Number(video.bytes),
     voiced: video.voiced ?? false,
+    watched: short.watched_at !== null,
     createdAt: short.created_at
   });
 }

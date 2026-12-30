@@ -7,6 +7,7 @@ export const pValueMyth: ShortFixture = {
   sequence: 'bust_myth',
   language: 'english',
   daysAgo: 5,
+  watched: 1,
   scripts: [
     {
       title: 'What p = 0.03 really says',

@@ -1,4 +1,4 @@
-import type { Short, ShortRequest } from '@study/server/api';
+import type { Short, ShortId, ShortRequest } from '@study/server/api';
 import {
   Button,
   ErrorState,
@@ -6,7 +6,8 @@ import {
   RetryButton,
   ShortPlayer,
   ShortQuestionCard,
-  ShortsNotice
+  ShortsNotice,
+  StateMessage
 } from '@study/ui';
 import { memo, useState } from 'react';
 
@@ -19,6 +20,7 @@ import {
   useShortRequestControls,
   useShortVideo
 } from './shorts.queries.ts';
+import type { StopReason } from './slides.ts';
 
 /** What a slide shows of its short, and how the feed is playing. */
 export type StageView = Readonly<{
@@ -29,6 +31,8 @@ export type StageView = Readonly<{
   paused: boolean;
   muted: boolean;
   onMutedChange: (muted: boolean) => void;
+  /** Its video began to play, or waits for the student to start it. */
+  onSeen: (short: ShortId) => void;
 }>;
 
 export function WritingStage({ request }: { request: ShortRequest }) {
@@ -70,6 +74,7 @@ export function WritingStage({ request }: { request: ShortRequest }) {
     <ShortsNotice>
       <AgentActivity correlationId={request.id} label={t('ShortsWriting')} status="running" />
       <p>{request.topic}</p>
+      <p>{t('ShortsEndless')}</p>
       <Button variant="outline" size="sm" disabled={pending} onClick={() => discard.mutate(key)}>
         {t('PracticeGenerationStopShort')}
       </Button>
@@ -100,15 +105,52 @@ export const QuestionStage = memo(function QuestionStage({
   );
 });
 
-export function UnloadedStage({ retry }: { retry: () => void }) {
+export function UnloadedStage({
+  title,
+  retry
+}: Readonly<{ title: 'ShortsOlderError' | 'ShortsNewerError'; retry: () => void }>) {
   const { t } = useI18n();
 
   return (
     <ShortsNotice>
       <ErrorState
         layout="page"
-        title={t('ShortsOlderError')}
+        title={t(title)}
         action={<StageRetry label={t('Retry')} onClick={retry} />}
+      />
+    </ShortsNotice>
+  );
+}
+
+export const stopTitles = {
+  nothing_to_read: 'ShortsNothingToReadTitle',
+  error: 'ShortsMoreError'
+} as const satisfies Record<StopReason, string>;
+
+/** The end of a feed that cannot go on by itself, and what would let it. */
+export function StoppedStage({
+  reason,
+  retry
+}: Readonly<{ reason: StopReason; retry: () => void }>) {
+  const { t } = useI18n();
+  const title = t(stopTitles[reason]);
+  const action = <StageRetry label={t('Retry')} onClick={retry} />;
+
+  if (reason === 'error')
+    return (
+      <ShortsNotice>
+        <ErrorState layout="page" title={title} action={action} />
+      </ShortsNotice>
+    );
+
+  return (
+    <ShortsNotice>
+      <StateMessage
+        tone="empty"
+        art="cards"
+        title={title}
+        body={t('ShortsNothingToReadBody')}
+        actions={action}
       />
     </ShortsNotice>
   );
@@ -219,6 +261,7 @@ function Player({
         soundOff: t('ShortsSoundOff')
       }}
       onMutedChange={view.onMutedChange}
+      onSeen={() => view.onSeen(short.id)}
       onError={onError}
     />
   );

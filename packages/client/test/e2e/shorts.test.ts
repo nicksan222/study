@@ -19,11 +19,33 @@ const planned = {
   pictures: []
 };
 
-/** What a writer reads: the request without any material, and then its own task. */
-const asked = (task: string) => ({
-  prompt: `${JSON.stringify({ request: topic })}\n\nYour task:\n${task}`,
+/** What a writer reads: the request, with its material if it has any, and then its own task. */
+const asked = (task: string, request = JSON.stringify({ request: topic })) => ({
+  prompt: `${request}\n\nYour task:\n${task}`,
   pictures: []
 });
+
+/** One short of one scene, which is drawn quickly. */
+const takeaway = (words: string) => [
+  { scene: 'takeaway' as const, say: `${words}.`, takeaway: words, symbol: null }
+];
+
+/** Waits until every short of the feed has its video. */
+async function allDrawn(
+  rpc: BrowserFixtures['rpc'],
+  expect: BrowserFixtures['expect'],
+  count: number
+) {
+  await expect
+    .poll(
+      async () =>
+        (await rpc.client.shorts.list({ limit: 50 })).items.filter(
+          ({ status }) => status === 'ready'
+        ).length,
+      { timeout: 60_000 }
+    )
+    .toBe(count);
+}
 
 function slide(page: BrowserFixtures['page'], title: string) {
   return page.getByRole('feed', { name: copy.Shorts, exact: true }).getByLabel(title, {
@@ -102,11 +124,10 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
 
   const create = page.getByRole('button', { name: copy.ShortsCreate, exact: true });
 
-  await page.goto(`/practice/shorts?project=${project.id}`);
+  await page.goto(`/shorts?project=${project.id}`);
   await create.first().click();
-  const dialog = page.getByRole('dialog', { name: copy.PracticeGenerate });
+  const dialog = page.getByRole('dialog', { name: copy.ShortsCreate });
 
-  await expect(dialog.getByRole('radio', { name: copy.Shorts, exact: true })).toBeChecked();
   await expect(dialog.getByText(copy.ShortsSilent)).toHaveCount(0);
   await dialog.getByRole('textbox', { name: copy.ShortsTopic }).fill(topic);
   await dialog.getByRole('button', { name: copy.PracticeGenerateStart, exact: true }).click();
@@ -128,6 +149,8 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   expect(file.changed).toBeGreaterThan(0.05);
   expect(file.sound).toBeGreaterThan(0.1);
 
+  // Physics has no sources, so the feed ends there instead of asking for more.
+  await expect(page.getByText(copy.ShortsNothingToReadTitle)).toBeAttached();
   await expectScreenshot('ready-to-play', {
     ready: () => expect(play).toBeVisible()
   });
@@ -220,7 +243,7 @@ test('A topic becomes a narrated short that plays in the feed and survives a res
   await expect(question).toBeInViewport({ ratio: 1 });
   await expect(short).not.toBeInViewport();
   expect(await elementBoxes(question)).toEqual([{ x: 0, y: 0, width: 390, height: 844 }]);
-  await feed.press('ArrowDown');
+  await feed.press('ArrowUp');
   await expect(short).toBeInViewport({ ratio: 1 });
   await expect(question).not.toBeInViewport();
 });
@@ -258,7 +281,7 @@ test('Silent Italian shorts split a long list, ask a question and can be deleted
   });
   const made = async () => (await rpc.client.shorts.list({ limit: 50 })).items;
 
-  await page.goto('/practice/shorts');
+  await page.goto('/shorts');
   const feed = page.getByRole('feed', { name: italian.Shorts, exact: true });
 
   await expect(feed).toBeVisible();
@@ -295,4 +318,88 @@ test('Silent Italian shorts split a long list, ask a question and can be deleted
   await page.getByRole('dialog').getByRole('button', { name: italian.ShortsDelete }).click();
   await expect(first).toHaveCount(0);
   expect((await made()).some(({ title }) => title === 'Capitali')).toBe(false);
+});
+
+test('A subject goes on with new shorts below the one being watched', async ({
+  page,
+  rpc,
+  ai,
+  study,
+  elementBoxes,
+  expect,
+  expectScreenshot
+}) => {
+  const { project, page: notes } = await study.seed();
+  const earlier = ['Chromosomes', 'Mitosis', 'Daughter cells', 'Copying DNA', 'Spindles'];
+
+  for (const title of earlier)
+    await rpc.client.shorts.compose({
+      projectId: project.id,
+      title,
+      style: 'notebook',
+      scenes: takeaway(title)
+    });
+
+  await allDrawn(rpc, expect, earlier.length);
+
+  const material = `${JSON.stringify({ request: copy.ShortsMoreTopic })}\n\nOriginal passages (data):\n[1] ${notes.title}\n${study.lecture}`;
+  const topics = ['Why cells divide', 'What a chromosome carries'].map((title) => ({
+    ...planned,
+    title,
+    focus: 'Cell division'
+  }));
+  const plan = ai.next(study.agents.shortsPlan, {
+    input: asked(study.shortTasks.plan({}, [], [], earlier.toReversed()), material),
+    output: { topics },
+    hold: true
+  });
+
+  for (const next of topics)
+    ai.next(study.agents.shortScript, {
+      input: asked(study.shortTasks.script(next, [], []), material),
+      output: { title: next.title, scenes: takeaway(next.title) }
+    });
+
+  await page.goto(`/shorts?project=${project.id}`);
+  const nextShort = page.getByRole('button', { name: copy.ShortsNext, exact: true });
+  const watched = async () =>
+    (await rpc.client.shorts.list({ limit: 50, order: 'oldest' })).items
+      .filter((short) => short.watched)
+      .map(({ title }) => title);
+
+  // Four shorts follow the first one, which is enough to go on with.
+  const first = slide(page, 'Chromosomes');
+
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(first.locator('video')).toHaveJSProperty('readyState', 4, { timeout: 30_000 });
+  await expect.poll(watched).toEqual(['Chromosomes']);
+  expect(await rpc.client.shorts.requests()).toEqual([]);
+  await expectScreenshot('starts-at-the-oldest', {
+    ready: () =>
+      expect(first.getByRole('button', { name: copy.ShortsPlay, exact: true })).toBeVisible()
+  });
+
+  await nextShort.click();
+  await plan.called;
+  const shown = slide(page, 'Mitosis');
+
+  await expect(shown).toBeInViewport({ ratio: 1 });
+  await expect.poll(watched).toEqual(['Chromosomes', 'Mitosis']);
+  const place = await elementBoxes(shown);
+
+  expect(await rpc.client.shorts.requests()).toHaveLength(1);
+  plan.release();
+  await allDrawn(rpc, expect, earlier.length + topics.length);
+  await expect(slide(page, 'What a chromosome carries')).toBeAttached();
+  expect(await elementBoxes(shown)).toEqual(place);
+  await expect(slide(page, 'Why cells divide')).not.toBeInViewport();
+
+  const { items } = await rpc.client.shorts.list({ limit: 50, order: 'oldest' });
+
+  expect(items.map(({ title }) => title)).toEqual([...earlier, ...topics.map((t) => t.title)]);
+  expect(await rpc.client.shorts.requests()).toEqual([]);
+
+  await page.reload();
+  await expect(slide(page, 'Daughter cells')).toBeInViewport({ ratio: 1 });
+  await expect(slide(page, 'Mitosis')).not.toBeInViewport();
 });

@@ -8,8 +8,7 @@ import {
   FillBlankIcon,
   TrueFalseIcon,
   AssistantIcon,
-  CompletedIcon,
-  VideoSourceIcon
+  CompletedIcon
 } from '@study/icons';
 import {
   contentInputKey,
@@ -19,7 +18,6 @@ import {
   writtenExamTopicLimit
 } from '@study/server/api';
 import type {
-  PageVersionId,
   ProjectId,
   ContentInput,
   MaterialGenerationInput,
@@ -30,7 +28,6 @@ import type {
 import {
   Button,
   RetryButton,
-  SearchField,
   Dialog,
   DialogTrigger,
   DialogPopup,
@@ -44,11 +41,10 @@ import {
   Settings
 } from '@study/ui';
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
-import { useLocation, useNavigate, useRouter } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import type { SetStateAction } from 'react';
-import { Fragment, useState, useCallback, useEffect, useId, useRef } from 'react';
+import { Fragment, useState, useCallback, useId, useRef } from 'react';
 
-import { usePageBrowse } from '#client/features/pages/use-page-browse.ts';
 import {
   DictationSubmissionScope,
   DictationTextarea,
@@ -61,11 +57,9 @@ import { toStudyError } from '#client/lib/api/errors.ts';
 import { orpc } from '#client/lib/api/index.ts';
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { ShortsGenerationFields, useShortsGeneration } from '../shorts';
+import { focusAfterGeneration, useGenerationDialog } from './generation-dialog';
+import { GenerationSources, useGenerationPages } from './generation-sources';
 import { GenerationWatcher } from './generation-watcher';
-import { MaterialInputPicker } from './material-input-picker';
-import { NoteInputPicker } from './note-input-picker';
-import { QuizInputPicker } from './quiz-input-picker';
 import { maximumSources } from './source-selection-toggle';
 import { useWrittenExamRequest } from './written-exam-request';
 import type { TrackExamRequest } from './written-exam-request';
@@ -86,27 +80,6 @@ export function PracticeLandingGenerationAction({ projectId }: { projectId?: Pro
   return <GenerationDialog key={String(projectId)} projectId={projectId} launcher="page" />;
 }
 
-/** Starts shorts from their feed, with the format already chosen. */
-export function ShortsGenerationAction({
-  projectId,
-  launcher,
-  onOpenChange
-}: {
-  projectId?: ProjectId;
-  launcher: 'shorts' | 'shortsPage';
-  onOpenChange?: (open: boolean) => void;
-}) {
-  return (
-    <GenerationDialog
-      key={String(projectId)}
-      projectId={projectId}
-      launcher={launcher}
-      initialKind="shorts"
-      onOpenChange={onOpenChange}
-    />
-  );
-}
-
 export function PracticeGenerationAction({
   projectId,
   disabled
@@ -119,69 +92,6 @@ export function PracticeGenerationAction({
   if (inExam) return null;
 
   return <GenerationDialog key={String(projectId)} projectId={projectId} disabled={disabled} />;
-}
-
-function useGenerationDialog(onOpenChange?: (open: boolean) => void) {
-  const [open, setOpen] = useState(false);
-  const session = useRef(0);
-  const request = useRef<AbortController | undefined>(undefined);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const launchHref = useRef<string | undefined>(undefined);
-  const router = useRouter();
-  const instance = session.current;
-  const close = useCallback(() => {
-    session.current++;
-    request.current?.abort();
-    request.current = undefined;
-    launchHref.current = undefined;
-    setOpen(false);
-    onOpenChange?.(false);
-  }, [onOpenChange]);
-
-  useEffect(
-    () =>
-      router.subscribe('onBeforeNavigate', ({ hrefChanged }) => {
-        if (hrefChanged && launchHref.current !== undefined) close();
-      }),
-    [close, router]
-  );
-
-  return {
-    open,
-    instance,
-    trigger,
-    changeOpen: (next: boolean) => {
-      if (next) {
-        launchHref.current = router.history.location.href;
-        setOpen(true);
-        onOpenChange?.(true);
-      } else close();
-    },
-    trackRequest: (controller: AbortController | undefined) => {
-      if (session.current === instance) request.current = controller;
-    },
-    closeAccepted: () => {
-      if (session.current !== instance || launchHref.current !== router.history.location.href)
-        return false;
-
-      close();
-
-      return true;
-    }
-  } as const;
-}
-
-/** A sidebar launcher can be hidden by a viewport change while its dialog is open. */
-function focusAfterGeneration(trigger: HTMLButtonElement | null) {
-  const drawer = trigger?.closest('[hidden]')?.querySelector<HTMLElement>('nav[id]');
-
-  if (!drawer) return trigger ?? true;
-
-  return (
-    drawer.ownerDocument.querySelector<HTMLElement>(
-      `main button[aria-controls="${CSS.escape(drawer.id)}"]`
-    ) ?? true
-  );
 }
 
 const appearances = {
@@ -204,20 +114,6 @@ const appearances = {
     size: 'default',
     variant: 'default',
     action: 'PracticeGenerate',
-    text: true,
-    mark: false
-  },
-  shorts: {
-    size: 'sm',
-    variant: 'outline',
-    action: 'ShortsCreate',
-    text: true,
-    mark: true
-  },
-  shortsPage: {
-    size: 'default',
-    variant: 'default',
-    action: 'ShortsCreate',
     text: true,
     mark: false
   },
@@ -244,15 +140,11 @@ function restoreLauncherFocus(launcher: Launcher) {
 function GenerationDialog({
   projectId,
   launcher = 'sidebar',
-  initialKind = 'quiz',
-  disabled,
-  onOpenChange
+  disabled
 }: {
   projectId?: ProjectId;
   launcher?: Launcher;
-  initialKind?: GenerationKind;
   disabled?: boolean;
-  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -261,7 +153,7 @@ function GenerationDialog({
   const enteringExam = useRef(false);
   const appearance = appearances[launcher];
   const label = t(appearance.action);
-  const dialog = useGenerationDialog(onOpenChange);
+  const dialog = useGenerationDialog();
   const [requests, setRequests] = useState<string[]>([]);
   const settled = useCallback(
     (id: string) => setRequests((current) => current.filter((request) => request !== id)),
@@ -283,10 +175,10 @@ function GenerationDialog({
     });
   };
 
-  const openAccepted = (to: '/practice/study-notes' | '/practice/shorts') => {
+  const openStudyNotes = () => {
     if (projectId === undefined || !dialog.closeAccepted()) return;
 
-    void navigate({ to, search: { project: String(projectId) } });
+    void navigate({ to: '/practice/study-notes', search: { project: String(projectId) } });
   };
 
   return (
@@ -335,9 +227,7 @@ function GenerationDialog({
               setRequests((current) => [...current, id]);
               dialog.closeAccepted();
             }}
-            initialKind={initialKind}
-            notesAccepted={() => openAccepted('/practice/study-notes')}
-            shortsAccepted={() => openAccepted('/practice/shorts')}
+            notesAccepted={openStudyNotes}
             examOpened={openExam}
             trackRequest={dialog.trackRequest}
           />
@@ -376,7 +266,6 @@ const studyKinds = [
     icon: PageIcon,
     help: 'PracticeStudyNotesHelp'
   },
-  { kind: 'shorts', label: 'Shorts', icon: VideoSourceIcon, help: 'ShortsHelp' },
   { kind: 'exam', label: 'WrittenExam', icon: AssistantIcon, help: 'WrittenExamHelp' }
 ] as const;
 
@@ -487,20 +376,17 @@ function useMaterialGeneration(accepted: (id: string) => void) {
   });
 }
 
-type MaterialKind = Exclude<GenerationKind, 'exam' | 'shorts' | 'study_notes'>;
+type MaterialKind = Exclude<GenerationKind, StudyKind>;
 
 function startGeneration(
   kind: GenerationKind,
   starters: {
     exam: () => unknown;
-    shorts: () => unknown;
     studyNotes: () => unknown;
     material: (kind: MaterialKind) => unknown;
   }
 ) {
   if (kind === 'exam') return void starters.exam();
-
-  if (kind === 'shorts') return void starters.shorts();
 
   if (kind === 'study_notes') return void starters.studyNotes();
 
@@ -515,23 +401,16 @@ function materialFormat(kind: MaterialKind, instruction: string, settings = defa
   };
 }
 
-/** Shorts can be made from a topic alone; everything else needs something to read. */
-function enoughInputs(kind: GenerationKind, inputs: ContentInput[], shortsReady: boolean) {
-  return inputs.length <= maximumSources && (kind === 'shorts' ? shortsReady : inputs.length > 0);
-}
-
 /** Build document-grounded requests using the selected practice format. */
 function useGeneration({
   projectId,
-  initialKind,
   accepted,
   notesAccepted,
-  shortsAccepted,
   examOpened,
   trackRequest
 }: GenerationPanelProps) {
   const { t, locale } = useI18n();
-  const [kind, setKind] = useState(initialKind);
+  const [kind, setKind] = useState<GenerationKind>('quiz');
   const submission = useDictationSubmission();
   const [instruction, setInstruction] = useState('');
   const [capturePending, setCapturePending] = useState(false);
@@ -539,18 +418,18 @@ function useGeneration({
   const isExam = kind === 'exam';
   const isStudyNotes = kind === 'study_notes';
   const studyNotes = useStudyNotesGeneration(notesAccepted, t('PracticeStudyNotesTitle'));
-  const shorts = useShortsGeneration(shortsAccepted);
   const readiness = useGenerationReadiness(isExam);
   const preferences = useGenerationQuizSettings(kind);
   const exam = useExamOpening(examOpened, trackRequest);
   const start = useMaterialGeneration(accepted);
-  const busy = [start, exam, studyNotes, shorts].some((action) => action.isPending);
+  const busy = [start, exam, studyNotes].some((action) => action.isPending);
   const instructionTooLong = isStudyNotes && instruction.length > studyNotesInstructionLimit;
   const option = generationKinds.find((entry) => entry.kind === kind)!;
   const canStart =
     readiness === 'ready' &&
     ![busy, capturePending, instructionTooLong].some(Boolean) &&
-    enoughInputs(kind, inputs, shorts.ready) &&
+    inputs.length > 0 &&
+    inputs.length <= maximumSources &&
     preferences.ready;
 
   const create = () => {
@@ -558,7 +437,6 @@ function useGeneration({
 
     startGeneration(kind, {
       exam: () => exam.startExam({ projectId, inputs: [...inputs] }),
-      shorts: () => shorts.start(projectId, inputs),
       studyNotes: () =>
         studyNotes.mutate({
           projectId,
@@ -597,8 +475,6 @@ function useGeneration({
     start,
     studyNotes,
     isStudyNotes,
-    shorts,
-    isShorts: kind === 'shorts',
     exam,
     isExam,
     busy,
@@ -612,10 +488,8 @@ type GenerationModel = ReturnType<typeof useGeneration>;
 
 type GenerationPanelProps = {
   projectId?: ProjectId;
-  initialKind: GenerationKind;
   accepted: (id: string) => void;
   notesAccepted: () => void;
-  shortsAccepted: () => void;
   examOpened: (opening: ExamOpening) => void;
   trackRequest: TrackExamRequest;
 };
@@ -625,8 +499,6 @@ function GenerationPanel(props: GenerationPanelProps) {
   const { projectId } = props;
   const { t, count } = useI18n();
   const model = useGeneration(props);
-  const [search, setSearch] = useState('');
-  const query = search.trim().toLocaleLowerCase();
 
   return (
     <>
@@ -638,58 +510,14 @@ function GenerationPanel(props: GenerationPanelProps) {
           <GenerationSettings model={model} projectId={projectId} />
         </Practice.GenerationBrief>
         <Practice.GenerationPages>
-          <Practice.SourceInputs>
-            <Practice.SourcesHeading>
-              <h3>{t('QuizChooseInputs')}</h3>
-              <Practice.MutedText>
-                {t('PracticeSourcesSelected', {
-                  count: model.inputs.length,
-                  limit: maximumSources
-                })}
-              </Practice.MutedText>
-              <Button
-                size="xs"
-                variant="ghost"
-                aria-label={t('PracticeClearSources')}
-                disabled={model.inputSelectionBusy || model.inputs.length === 0}
-                onClick={() => model.setInputs([])}
-              >
-                {t('PracticeClear')}
-              </Button>
-            </Practice.SourcesHeading>
-            <SearchField
-              value={search}
-              aria-label={t('PracticeSearchSources')}
-              placeholder={t('PracticeSearchSources')}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {projectId !== undefined && (
-              <>
-                <NoteInputPicker
-                  project={projectId}
-                  query={query}
-                  inputs={model.inputs}
-                  onChange={model.setInputs}
-                  disabled={model.inputSelectionBusy}
-                  onCapturePending={model.setCapturePending}
-                />
-                <MaterialInputPicker
-                  project={projectId}
-                  query={query}
-                  inputs={model.inputs}
-                  onChange={model.setInputs}
-                  disabled={model.inputSelectionBusy}
-                />
-              </>
-            )}
-            <QuizInputPicker
-              pages={model.pages}
-              query={query}
-              inputs={model.inputs}
-              onChange={model.setInputs}
-              disabled={model.inputSelectionBusy}
-            />
-          </Practice.SourceInputs>
+          <GenerationSources
+            project={projectId}
+            pages={model.pages}
+            inputs={model.inputs}
+            onChange={model.setInputs}
+            disabled={model.inputSelectionBusy}
+            onCapturePending={model.setCapturePending}
+          />
         </Practice.GenerationPages>
       </Practice.GenerationLayout>
       <Practice.GenerationStatus>
@@ -755,7 +583,7 @@ function GenerationSettings({
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   const chips = useGenerationChips(model);
-  const customizable = !model.isExam && !model.isShorts;
+  const customizable = !model.isExam;
 
   return (
     <Practice.GenerationSettings>
@@ -777,7 +605,6 @@ function GenerationSettings({
         )}
       </Practice.GenerationSettingsHeader>
       {model.isExam && <ExamTopicField model={model} />}
-      {model.isShorts && <ShortsGenerationFields shorts={model.shorts} disabled={model.busy} />}
       <Practice.GenerationChips>
         {chips.map((chip) => (
           <Practice.GenerationChip key={chip}>{chip}</Practice.GenerationChip>
@@ -892,8 +719,6 @@ function useGenerationChips(model: GenerationModel): string[] {
 
   if (model.kind === 'exam') return [t('PracticeChipFollowUps'), t('PracticeChipHints')];
 
-  if (model.kind === 'shorts') return [];
-
   if (model.kind === 'study_notes')
     return custom.length ? custom : [t('PracticeChipAutomaticInstructions')];
 
@@ -921,18 +746,6 @@ const questionKindLabels = {
   true_false: 'PracticeTrueFalse'
 } as const;
 
-function ShortsStatus({ shorts }: { shorts: GenerationModel['shorts'] }) {
-  const { t } = useI18n();
-
-  if (!shorts.unavailable && !shorts.silent) return null;
-
-  return (
-    <Settings.Feedback role="status">
-      {t(shorts.unavailable ? 'ShortsUnavailableBody' : 'ShortsSilent')}
-    </Settings.Feedback>
-  );
-}
-
 function GenerationStatus({ model }: { model: GenerationModel }) {
   const { t } = useI18n();
 
@@ -949,7 +762,6 @@ function GenerationStatus({ model }: { model: GenerationModel }) {
       {model.isExam && model.exam.data?.kind === 'unavailable' && (
         <Settings.Feedback role="status">{t('WrittenExamUnsupported')}</Settings.Feedback>
       )}
-      {model.isShorts && <ShortsStatus shorts={model.shorts} />}
       {hasGenerationError(model) && <GenerationFailure model={model} />}
     </>
   );
@@ -981,8 +793,6 @@ function GenerationFailure({ model }: { model: GenerationModel }) {
 function generationErrorLabel(model: GenerationModel) {
   if (model.isExam) return 'WrittenExamStartError';
 
-  if (model.isShorts) return 'ShortsStartError';
-
   if (!model.isStudyNotes) return 'QuizGenerateError';
 
   return toStudyError(model.studyNotes.error).kind === 'not_enough'
@@ -992,8 +802,6 @@ function generationErrorLabel(model: GenerationModel) {
 
 function hasGenerationError(model: GenerationModel) {
   if (model.isExam) return model.exam.isError;
-
-  if (model.isShorts) return model.shorts.isError;
 
   if (model.isStudyNotes) return model.studyNotes.isError;
 
@@ -1017,43 +825,4 @@ function GenerationAction({ model }: { model: GenerationModel }) {
       {model.isExam && model.busy ? t('WrittenExamStarting') : label}
     </AiButton>
   );
-}
-
-function useGenerationPages(projectId?: ProjectId) {
-  const { query, navigation: pagination } = usePageBrowse(projectId);
-  const pages = { ...query, pagination };
-  const [selection, setSelection] = useState<{
-    excluded: ReadonlySet<PageVersionId>;
-    additional: ContentInput[];
-  }>(() => ({ excluded: new Set(), additional: [] }));
-  const available = (pages.data?.items ?? []).flatMap((page) =>
-    page.headVersionId === null ? [] : [page.headVersionId]
-  );
-  const inputsFor = (current: typeof selection): ContentInput[] => [
-    ...available
-      .filter((id) => !current.excluded.has(id))
-      .map((versionId) => ({ kind: 'page' as const, versionId })),
-    ...current.additional
-  ];
-  const setInputs = (update: SetStateAction<ContentInput[]>) =>
-    setSelection((current) => {
-      const next = typeof update === 'function' ? update(inputsFor(current)) : update;
-      const selected = new Set(
-        next.flatMap((input) => (input.kind === 'page' ? [input.versionId] : []))
-      );
-
-      const excluded = new Set(current.excluded);
-
-      for (const id of available) {
-        if (selected.has(id)) excluded.delete(id);
-        else excluded.add(id);
-      }
-
-      return {
-        excluded,
-        additional: next.filter((input) => input.kind !== 'page')
-      };
-    });
-
-  return { pages, inputs: inputsFor(selection), setInputs };
 }

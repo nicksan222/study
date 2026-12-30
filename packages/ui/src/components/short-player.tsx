@@ -25,25 +25,28 @@ type ShortPlayerProps = Readonly<{
     soundOff: string;
   }>;
   onMutedChange: (muted: boolean) => void;
+  /** The video began to play, or it is on screen and waits for someone to start it. */
+  onSeen?: () => void;
   /** The browser cannot play the video. */
   onError?: () => void;
 }>;
 
 /** Plays while its slide fills the feed, and goes back to the start when it leaves. */
 export function ShortPlayer(props: ShortPlayerProps) {
-  const { src, poster, active, paused, muted, voiced, labels, onMutedChange, onError } = props;
+  const { src, poster, active, paused, muted, voiced, labels, onMutedChange } = props;
   const hidden = useSyncExternalStore(watchVisibility, () => document.hidden);
   const { video, start, hold, seek } = usePlaybackWhileActive({
     src,
     active,
     paused: paused || hidden,
-    onMutedChange
+    onMutedChange,
+    onSeen: props.onSeen
   });
   const [playback, setPlayback] = useState<Playback>('paused');
 
   const toggle = () => {
     if (playback === 'playing') hold();
-    else start();
+    else void start();
   };
 
   return (
@@ -57,12 +60,15 @@ export function ShortPlayer(props: ShortPlayerProps) {
         muted={muted}
         playsInline
         preload="auto"
-        onPlay={() => setPlayback('playing')}
+        onPlay={() => {
+          setPlayback('playing');
+          props.onSeen?.();
+        }}
         onPause={() => setPlayback('paused')}
         onEnded={() => setPlayback('ended')}
         // Another source stops the video without pausing it.
         onEmptied={() => setPlayback('paused')}
-        onError={onError}
+        onError={props.onError}
       />
       <button
         type="button"
@@ -168,17 +174,18 @@ function usePlaybackWhileActive({
   src,
   active,
   paused,
-  onMutedChange
-}: Pick<ShortPlayerProps, 'src' | 'active' | 'paused' | 'onMutedChange'>) {
+  onMutedChange,
+  onSeen
+}: Pick<ShortPlayerProps, 'src' | 'active' | 'paused' | 'onMutedChange' | 'onSeen'>) {
   const video = useRef<HTMLVideoElement>(null);
   const playWhenUncovered = useRef(false);
   /** Kept until the slide leaves, so a new drawing does not start what someone had paused. */
   const heldByViewer = useRef(false);
 
-  const start = () => {
+  const start = async () => {
     heldByViewer.current = false;
 
-    if (video.current) void play(video.current, onMutedChange);
+    if (video.current && (await play(video.current, onMutedChange)) === 'refused') onSeen?.();
   };
 
   const hold = () => {
@@ -191,10 +198,11 @@ function usePlaybackWhileActive({
   };
 
   const startWhenShown = useEffectEvent(() => {
-    if (heldByViewer.current || prefersStillness()) return;
+    if (heldByViewer.current) return;
 
-    if (paused) playWhenUncovered.current = true;
-    else start();
+    if (prefersStillness()) onSeen?.();
+    else if (paused) playWhenUncovered.current = true;
+    else void start();
   });
 
   const startAgain = useEffectEvent(start);
@@ -227,7 +235,7 @@ function usePlaybackWhileActive({
     element.pause();
 
     return () => {
-      if (playWhenUncovered.current) startAgain();
+      if (playWhenUncovered.current) void startAgain();
 
       playWhenUncovered.current = false;
     };
@@ -247,15 +255,29 @@ function prefersStillness() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Browsers refuse sound before the first tap on a page, so that first video starts silent. */
+/**
+ * Browsers refuse sound before the first tap on a page, so that first video starts silent. Some
+ * refuse that too, and leave the start to a tap.
+ */
 async function play(video: HTMLVideoElement, onMutedChange: (muted: boolean) => void) {
   try {
     await video.play();
-  } catch (error) {
-    if (!(error instanceof DOMException) || error.name !== 'NotAllowedError' || video.muted) return;
 
-    video.muted = true;
-    onMutedChange(true);
-    await video.play().catch(() => undefined);
+    return 'started';
+  } catch (error) {
+    if (!isRefusal(error)) return 'failed';
+
+    if (video.muted) return 'refused';
   }
+
+  video.muted = true;
+  onMutedChange(true);
+
+  return video.play().then(
+    () => 'started',
+    (error: unknown) => (isRefusal(error) ? 'refused' : 'failed')
+  );
 }
+
+const isRefusal = (error: unknown) =>
+  error instanceof DOMException && error.name === 'NotAllowedError';

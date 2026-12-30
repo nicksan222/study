@@ -719,18 +719,16 @@ export const exampleScenes = { en: asScenes(english), it: asScenes(italian) };
 
 /** What to fill every field of a preset with. */
 interface Filling {
-  /** Some text of at most this many characters. */
-  text(longest: number): string;
+  /** The next text, as a function that gives its first characters. */
+  text(): (length: number) => string;
   readonly symbol: string;
   /** Leaves out what may be left out, and makes every list as short as it may be. */
   readonly spare?: true;
 }
 
-type JsonSchema = z.core.JSONSchema.JSONSchema;
-
 const filledScenes = (filling: Filling): Scene[] =>
   Object.entries(scenePresets).map(([scene, { fields, list }]) => {
-    const content = filled(z.toJSONSchema(z.object(fields)), filling) as Record<string, unknown>;
+    const content = filled(z.object(fields), filling) as Record<string, unknown>;
 
     if (list) content[list.field] = (content[list.field] as unknown[]).slice(0, list.most);
 
@@ -739,24 +737,32 @@ const filledScenes = (filling: Filling): Scene[] =>
     );
   });
 
-/** Every preset with each field as long as its limit allows, in ordinary words. */
-export const fullestScenes = () => filledScenes({ text: words, symbol: 'leaf' });
+/** Every preset with each field as long as it may be, in ordinary words. */
+export const fullestScenes = () => filledScenes({ text: () => words, symbol: 'leaf' });
 
 /** Every preset with as little in it as it accepts, and a drawing that does not exist. */
 export const sparsestScenes = () =>
-  filledScenes({ text: () => 'Ion', symbol: 'quark', spare: true });
+  filledScenes({ text: () => () => 'Ion', symbol: 'quark', spare: true });
 
-/** Every preset with each field at its limit, in one long word or in a script without spaces. */
-export function oddScenes(): Scene[] {
-  const texts = [
-    'Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenauszahlungsstelle',
-    '植物は太陽の光を使って水と二酸化炭素から糖と酸素を作り出します',
-    'พืชใช้แสงแดดเปลี่ยนน้ำและคาร์บอนไดออกไซด์ให้เป็นน้ำตาลและออกซิเจน'
-  ];
-  let next = 0;
+const oddTexts = [
+  'Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenauszahlungsstelle',
+  '植物は太陽の光を使って水と二酸化炭素から糖と酸素を作り出します',
+  'พืชใช้แสงแดดเปลี่ยนน้ำและคาร์บอนไดออกไซด์ให้เป็นน้ำตาลและออกซิเจน'
+];
+
+/**
+ * Every preset with each field as long as it may be, in one long word or in a script without
+ * spaces. The first field gets the text at `first`, and each one after it the next.
+ */
+export function oddScenes(first = 0): Scene[] {
+  let next = first;
 
   return filledScenes({
-    text: (longest) => texts[next++ % texts.length]!.repeat(longest).slice(0, longest),
+    text() {
+      const text = oddTexts[next++ % oddTexts.length]!;
+
+      return (length) => text.repeat(length).slice(0, length);
+    },
     symbol: 'quark'
   });
 }
@@ -779,35 +785,47 @@ function consistent(content: Record<string, unknown>) {
   };
 }
 
-function filled(schema: JsonSchema, filling: Filling, field = ''): unknown {
-  switch (schema.type) {
-    case 'object':
-      return filledObject(schema, filling);
-    case 'array':
-      return Array.from({ length: (filling.spare ? schema.minItems : schema.maxItems) ?? 0 }, () =>
-        filled(schema.items as JsonSchema, filling)
-      );
-    case 'string':
-      return schema.enum?.at(-1) ?? filledText(schema.maxLength!, filling, field);
-    case 'boolean':
-      return !filling.spare;
-    default:
-      return 1;
+function filled(schema: z.ZodType, filling: Filling, field = ''): unknown {
+  if (schema instanceof z.ZodOptional)
+    return filling.spare ? undefined : filled(schema.unwrap() as z.ZodType, filling, field);
+
+  if (schema instanceof z.ZodObject)
+    return Object.fromEntries(
+      Object.entries(schema.shape as z.ZodRawShape).map(([name, inner]) => [
+        name,
+        filled(inner as z.ZodType, filling, name)
+      ])
+    );
+
+  if (schema instanceof z.ZodArray) {
+    const { minItems = 0, maxItems = 0 } = z.toJSONSchema(schema);
+
+    return Array.from({ length: filling.spare ? minItems : maxItems }, () =>
+      filled(schema.element as z.ZodType, filling)
+    );
   }
+
+  if (schema instanceof z.ZodEnum) return schema.options.at(-1);
+
+  if (schema instanceof z.ZodString) return filledText(schema, filling, field);
+
+  return schema instanceof z.ZodBoolean ? !filling.spare : 1;
 }
 
-const filledObject = ({ properties = {}, required = [] }: JsonSchema, filling: Filling) =>
-  Object.fromEntries(
-    Object.entries(properties)
-      .filter(([name]) => !filling.spare || required.includes(name))
-      .map(([name, field]) => [name, filled(field as JsonSchema, filling, name)])
-  );
-
-function filledText(longest: number, { text, symbol }: Filling, field: string): string {
+function filledText(schema: z.ZodString, { text, symbol }: Filling, field: string): string {
   // The line of an entry is heard, not drawn. A short one keeps as many entries on a page as fit.
   if (field === 'say') return 'It says so.';
 
-  return field.endsWith('symbol') ? symbol : text(longest);
+  return field.endsWith('symbol') ? symbol : longest(schema, text());
+}
+
+/** As much of a text as a field accepts, which may be more or less than its writer is asked for. */
+function longest(schema: z.ZodString, text: (length: number) => string): string {
+  let length = z.toJSONSchema(schema).maxLength! * 2;
+
+  while (length > 1 && !schema.safeParse(text(length)).success) length -= 1;
+
+  return text(length);
 }
 
 /** Long everyday words, cut to `length` characters. */

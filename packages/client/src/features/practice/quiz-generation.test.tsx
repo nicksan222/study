@@ -358,6 +358,8 @@ test('moves the practice kind with arrow keys across one radio group', async ({ 
   const flashcards = within(kinds).getByRole('radio', { name: en.Flashcards });
   const exam = within(kinds).getByRole('radio', { name: en.WrittenExam });
 
+  expect(within(kinds).queryByRole('radio', { name: en.Shorts })).toBeNull();
+
   // Only the checked tile is a tab stop, so Tab enters and leaves the group once.
   expect(radios.filter((radio) => radio.tabIndex === 0)).toEqual([quiz]);
   quiz.focus();

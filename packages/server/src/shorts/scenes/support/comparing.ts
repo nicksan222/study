@@ -4,7 +4,7 @@ import { columns, inset, rows } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { shown } from '../../support/shown-text.shared.ts';
+import { shown, shownExactly } from '../../support/shown-text.shared.ts';
 import { lightOn, spotlight } from './attention.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
 import { divider } from './marks.ts';
@@ -101,9 +101,19 @@ export const comparing = {
     use: 'to give facts in rows and columns, however many rows there are.',
     fields: {
       title,
-      columns: z.array(shown(14, 'A column heading.')).min(2).max(3).describe('The headings.'),
+      columns: z
+        .array(shownExactly(14, 'A column heading.'))
+        .min(2)
+        .max(3)
+        .describe('The headings.'),
       rows: spokenList(
-        { cells: z.array(shown(16, 'One cell.')).min(2).max(3).describe('One cell per column.') },
+        {
+          cells: z
+            .array(shownExactly(16, 'One cell.'))
+            .min(2)
+            .max(3)
+            .describe('One cell per column.')
+        },
         'The rows.'
       )
     },
@@ -121,7 +131,7 @@ export const comparing = {
       read: ({ cells }) => cells
     },
     draw(stage: Stage, { title: titleText, columns: names, rows: lines }) {
-      const room = { ...stage.title(titleText, 160), width: WIDE_SHEET_WIDTH };
+      const room = { ...stage.title(titleText, 125), width: WIDE_SHEET_WIDTH };
       const lineCount = lines.length + 1;
       const table = { ...room, height: Math.min(room.height, lineCount * 260) };
       const [head, ...places] = rows(table, lineCount, { gap: 0 });

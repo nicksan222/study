@@ -12,7 +12,7 @@ const TOPIC_LIMIT = 4000;
 
 const ANY_SEQUENCE = 'any';
 
-/** The draft behind the shorts choice of the practice dialog. */
+/** The draft behind the dialog that makes shorts. */
 export function useShortsGeneration(accepted: () => void) {
   const [topic, setTopic] = useState('');
   const [style, setStyle] = useState<ShortStyle>('storybook');

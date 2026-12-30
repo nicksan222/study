@@ -5,7 +5,10 @@ import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { ShortQuestionCard } from './short-question.tsx';
 import { ShortsFeed } from './shorts-feed.tsx';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 test('settles on the last slide a fast scroll reached', () => {
   const onActiveChange = vi.fn();
@@ -90,4 +93,32 @@ test('an answered question keeps the focus and its first answer', async () => {
 
   await user.click(screen.getByRole('button', { name: 'The Moon' }));
   expect(screen.getByText('The answer is The Moon.')).toBeVisible();
+});
+
+test('stays on its slide when others come before it, and does not move for later ones', () => {
+  const shownInstead = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const scrolled = () =>
+    shownInstead.mock.contexts.map((slide) => (slide as Element).getAttribute('aria-label'));
+  const feed = (ids: readonly string[], active: string) => (
+    <ShortsFeed
+      label="Shorts"
+      labels={{ previous: 'Previous', next: 'Next' }}
+      active={active}
+      onActiveChange={() => {}}
+      slides={ids.map((id) => ({ id, label: id, stage: id }))}
+    />
+  );
+  const { rerender } = render(feed(['b', 'c'], 'c'));
+
+  expect(scrolled()).toEqual(['c']);
+
+  rerender(feed(['b', 'c', 'd'], 'c'));
+  expect(scrolled()).toEqual(['c']);
+
+  rerender(feed(['a', 'b', 'c', 'd'], 'c'));
+  expect(scrolled()).toEqual(['c', 'c']);
+
+  // Someone scrolled there, so the feed is on it already.
+  rerender(feed(['a', 'b', 'c', 'd'], 'd'));
+  expect(scrolled()).toEqual(['c', 'c']);
 });

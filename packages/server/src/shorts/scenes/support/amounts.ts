@@ -22,6 +22,23 @@ const percentField = z.number().min(0).max(100).describe('A percentage.');
 const dotsFor = (percent: number) =>
   percent === 0 || percent === 100 ? percent : Math.min(99, Math.max(1, Math.round(percent)));
 
+const proportionsSchema = z.array(z.looseObject({ percent: z.number().min(0).max(1) })).min(2);
+
+/** Parts of one, such as 0.25 and 0.75, are the same shares written in another way. */
+function proportionsAsPercentages(written: unknown) {
+  const { data: shares = [] } = proportionsSchema.safeParse(written);
+  const sum = shares.reduce((total, { percent }) => total + percent, 0);
+
+  return Math.abs(sum - 1) > 0.02
+    ? {}
+    : {
+        shares: shares.map((share) => ({
+          ...share,
+          percent: Math.round(share.percent * 1000) / 10
+        }))
+      };
+}
+
 /** One part of a chart, such as a bar or a slice. */
 interface Part {
   readonly index: number;
@@ -205,6 +222,7 @@ export const amounts = {
         .max(5)
         .describe('The parts.')
     },
+    mend: ({ shares }) => proportionsAsPercentages(shares),
     check: {
       rule: 'The percentages add up to 100.',
       breaks: ({ shares }) => {
@@ -255,7 +273,7 @@ export const amounts = {
         .min(3)
         .max(12)
         .describe('The amounts, earliest first.'),
-      note: shown(60, 'What the line shows.').optional()
+      note: shown(56, 'What the line shows.').optional()
     },
     draw(stage: Stage, { title: titleText, points, note }) {
       const room = stage.title(titleText, 180);

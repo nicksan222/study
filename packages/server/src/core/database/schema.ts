@@ -66,6 +66,7 @@ export * from './schema/source-processing/source-extraction-revisions.ts';
 export * from './schema/note-recording-posts.ts';
 export * from './schema/source-recording-imports.ts';
 export * from './schema/recording-posts.ts';
+export * from './schema/shorts/short-discards.ts';
 export * from './schema/shorts/short-requests.ts';
 export * from './schema/shorts/shorts.ts';
 export * from './schema/shorts/short-videos.ts';
