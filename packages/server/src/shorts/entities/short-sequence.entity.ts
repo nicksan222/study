@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-/** The orders of scenes a short can follow. */
 export const sequenceNames = [
   'explain_concept',
   'bust_myth',

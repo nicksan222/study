@@ -6,10 +6,10 @@ export const LETTER = 0.605;
 /** Tall enough to read at a glance, so that a line is not broken for even larger letters. */
 const COMFORTABLE = 44;
 
-/** Broken lines are set no larger than this, */
+/** Lines that are broken are set no larger than this. */
 const LARGEST_BROKEN = 60;
 
-/** and lines that are whole no larger than this. */
+/** Whole lines are set no larger than this. */
 const LARGEST = 120;
 
 /** What the rows of one line are apart, next to the height of the letters. */

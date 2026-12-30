@@ -7,7 +7,6 @@ import { defineScene, spokenList } from './define-scene.ts';
 import { oneLineSize, sameSize } from './same-size.ts';
 import { faint, waiting } from './waiting.ts';
 
-/** Scenes that calculate. */
 export const working = {
   formula: defineScene({
     use: 'to give a formula and say what each letter stands for.',

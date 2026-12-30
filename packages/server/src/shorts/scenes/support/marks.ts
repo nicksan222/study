@@ -2,7 +2,6 @@ import { oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 
-/** The red of what is wrong. */
 export const WRONG = '#d5281b';
 
 /** A cross on a disc, crossed out in two strokes as `progress` goes from 0 to 1. */

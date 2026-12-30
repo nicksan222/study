@@ -18,7 +18,6 @@ function described(
   }));
 }
 
-/** What the planner is asked. */
 export function planTask(
   request: Pick<ShortRequest, 'sequence'>,
   pictures: readonly ShortPicture[],

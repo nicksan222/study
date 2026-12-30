@@ -27,7 +27,6 @@ export type RenderEvidence = (inputs: readonly ContentInput[]) => ReactNode;
 
 export type ShortDialog = 'about' | 'delete';
 
-/** Opens a dialog about a short from the button that asks for it. */
 export type OpenShortDialog = (dialog: ShortDialog, from: HTMLElement) => void;
 
 type ShortSummaryProps = Readonly<{ short: Short; openDialog: OpenShortDialog }>;

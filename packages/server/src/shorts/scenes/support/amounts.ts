@@ -23,14 +23,13 @@ import { faint } from './waiting.ts';
 
 const percent = z.number().min(0).max(100).describe('A percentage.');
 
-/** How many of a hundred dots stand for a share. Only nothing leaves all dark, and only all of it none. */
+/** How many of a hundred dots stand for a share: none only for nothing, and all only for the whole. */
 const dotsFor = (share: number) =>
   share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
 
 /** Where a name and its number go on a line. */
 const besideNumber = (line: Box) => split(line, 0.7, 20, 'across');
 
-/** A name on the left and its number on the right of the same line. */
 function nameAndNumber(
   stage: Stage,
   line: Box,

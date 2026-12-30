@@ -44,7 +44,6 @@ function framed(stage: Stage, picture: number, box: Box): void {
   stage.picture(picture, fitted(stage, picture, box), { zoom: 1 });
 }
 
-/** A ring, in the colour that points at things. */
 function ring(stage: Stage, { x, y }: Point, radius: number): void {
   for (const [width, colour] of [
     [20, '#ffffff'],

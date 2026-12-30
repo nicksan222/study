@@ -40,7 +40,6 @@ export function isDrawable(source: { kind: string; mime: string } | null | undef
   return source?.kind === 'image' && drawable.has(source.mime);
 }
 
-/** Every picture's number. */
 export function numbersOf(pictures: readonly unknown[]): number[] {
   return pictures.map((_, index) => index + 1);
 }

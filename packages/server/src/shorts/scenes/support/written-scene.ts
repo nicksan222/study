@@ -24,7 +24,6 @@ const loosened: Partial<Record<z.core.$ZodTypeDef['type'], (schema: never) => z.
 function loosen(schema: z.core.$ZodType): z.ZodType {
   const { description: meaning } = schema as z.ZodType;
   const loose = loosened[schema._zod.def.type]?.(schema as never) ?? (schema as z.ZodType);
-
   const description = [meaning, limitsOf(schema)].filter(Boolean).join(' ');
 
   return description ? loose.describe(description) : loose;

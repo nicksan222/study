@@ -1,7 +1,6 @@
 import type { SequenceName } from '../../entities/short-sequence.entity.ts';
 import type { SceneName } from './scenes.ts';
 
-/** One step of a sequence: what it is for, and the presets that do it well. */
 interface SequenceStep {
   readonly purpose: string;
   readonly scenes: readonly SceneName[];
@@ -16,7 +15,6 @@ interface Sequence {
   readonly steps: readonly SequenceStep[];
 }
 
-/** Tested orders of scenes, so a writer only has to fill them in. */
 export const sequences: Readonly<Record<SequenceName, Sequence>> = {
   explain_concept: {
     use: 'to explain one idea from the beginning.',
@@ -143,6 +141,5 @@ export const sequences: Readonly<Record<SequenceName, Sequence>> = {
   }
 };
 
-/** Whether a short that follows this sequence is about pictures. */
 export const needsPictures = (sequence: SequenceName | undefined): boolean =>
   sequence !== undefined && sequences[sequence].needsPictures === true;

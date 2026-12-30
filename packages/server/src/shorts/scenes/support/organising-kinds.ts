@@ -176,7 +176,6 @@ export const tree = defineScene({
     for (const [index, { name }] of branches.entries()) {
       const { place, label, leaves } = places[index]!;
       const fill = stage.tint(stage.moment.first + index + 1);
-
       const drawn = stage.progress(index, branches.length, 0.5);
       const bend = { x: TRUNK, y: label.y };
 

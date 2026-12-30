@@ -149,7 +149,6 @@ export const diagrams = {
         const fill = stage.tint(index ? index + 1 : 0);
         const [label, text] = split(box, share);
         const edge = box.x - box.width / 2;
-
         const drawn = stage.progress(index, options.length, 0.4);
         const turn = [
           { x: trunk, y: label.y },
@@ -333,7 +332,6 @@ export const diagrams = {
         const [top, bottom] = [box.y - box.height / 2, box.y + box.height / 2];
         // Every layer goes on where the one below it ends, so together they have straight sides.
         const wide = box.width / 2 - index * slant;
-
         const outline = polygon([
           { x: box.x - wide + slant, y: top },
           { x: box.x + wide - slant, y: top },

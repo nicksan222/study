@@ -728,7 +728,6 @@ interface Filling {
 
 type JsonSchema = z.core.JSONSchema.JSONSchema;
 
-/** A scene for every preset, filled in the same way. */
 const filledScenes = (filling: Filling): Scene[] =>
   Object.entries(scenePresets).map(([scene, { fields, list }]) => {
     const content = filled(z.toJSONSchema(z.object(fields)), filling) as Record<string, unknown>;

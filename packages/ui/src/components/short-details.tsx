@@ -6,7 +6,6 @@ type ShortDetailsProps = Readonly<{
   title: string;
   /** Where a short stands in a series, such as "Part 2 of 4". */
   part: string | undefined;
-  /** What is worth saying about its video or its series. */
   note: string | undefined;
   children: ReactNode;
 }>;
@@ -46,7 +45,6 @@ export function ShortsNotice({ children }: Readonly<{ children: ReactNode }>) {
   return <div className="ui-shorts-notice">{children}</div>;
 }
 
-/** Titled passages about a short, for its dialog. */
 export function ShortAbout({ children }: Readonly<{ children: ReactNode }>) {
   return <div className="ui-short-about">{children}</div>;
 }

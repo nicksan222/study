@@ -489,7 +489,6 @@ function useMaterialGeneration(accepted: (id: string) => void) {
 
 type MaterialKind = Exclude<GenerationKind, 'exam' | 'shorts' | 'study_notes'>;
 
-/** Everything but exams, shorts and study notes is generated as a quiz or a set of flashcards. */
 function startGeneration(
   kind: GenerationKind,
   starters: {
@@ -922,7 +921,6 @@ const questionKindLabels = {
   true_false: 'PracticeTrueFalse'
 } as const;
 
-/** Says when this device cannot make shorts, or can only make them without a voice. */
 function ShortsStatus({ shorts }: { shorts: GenerationModel['shorts'] }) {
   const { t } = useI18n();
 

@@ -74,10 +74,10 @@ export function findSymbol(words: string): string | undefined {
   return named(asked) ?? (forms(last).some(isName) ? named(last) : undefined);
 }
 
-/** Lines closer than this to the shade disappear in it, */
+/** Lines with less contrast to the shade than this disappear in it. */
 const TOLD_APART = 1.25;
 
-/** so there the shade is only a thin wash over whatever the symbol is on. */
+/** How strong the shade is where lines would disappear in it: a thin wash. */
 const THIN = 0.48;
 
 /** Draws a symbol centred on `x`, `y`, with its lines standing out from its shade. */

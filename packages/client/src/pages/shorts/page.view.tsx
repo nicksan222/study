@@ -13,7 +13,6 @@ type PageViewProps = Readonly<{
   project: ProjectId | undefined;
   /** What the shorts of all subjects take up, once known. */
   stored: Readonly<{ count: number; bytes: number }> | undefined;
-  /** Whether this browser or app can make videos. */
   canMake: boolean;
   /** Whether the dialog that makes shorts covers the feed. */
   creating: boolean;

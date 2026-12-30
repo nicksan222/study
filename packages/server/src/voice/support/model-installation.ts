@@ -97,7 +97,6 @@ export class ModelInstallation {
     signal?: AbortSignal
   ): Promise<T> {
     const models = this.models();
-
     const cancellation = this.signal(signal);
 
     return this.exclusive(async () =>

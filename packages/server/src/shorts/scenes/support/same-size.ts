@@ -4,7 +4,6 @@ import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import type { FontFamily } from '../../drawing/support/style.ts';
 
-/** A text and the box it goes in. */
 export type Placement = readonly [text: string, box: Box];
 
 export interface Type {
@@ -45,7 +44,6 @@ export function matching(stage: Stage, placements: readonly Placement[], largest
   }
 }
 
-/** How wide a text comes out in its box. */
 export const widthOf = (stage: Stage, [text, box]: Placement, type: Type): number =>
   setText(stage.canvas, text, box, type).width;
 

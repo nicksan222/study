@@ -76,7 +76,6 @@ const code = defineScene({
       placed.flatMap(({ written }) => written.filter(([text]) => text)),
       { family: 'Study Code', size }
     );
-
     const typed = highlight ?? lines.findLastIndex((line) => line.trim()) + 1;
 
     codeWindow(stage, { x: 360, y: room.y, width: 648, height });

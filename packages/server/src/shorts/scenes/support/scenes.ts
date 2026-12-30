@@ -96,7 +96,6 @@ export function drawScene(stage: Stage, scene: Scene): void {
   presetOf(scene).draw(stage, scene);
 }
 
-/** What a scene asks, when its preset asks something. */
 export const sceneQuestion = (scene: Scene): ShortQuestion | undefined =>
   presetOf(scene).question?.(scene);
 

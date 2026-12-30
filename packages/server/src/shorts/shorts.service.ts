@@ -123,7 +123,6 @@ export class ShortsService {
     return shortView(await this.database.read(async (tx) => this.requireShort(tx, id)));
   }
 
-  /** Requests still being written, and those that failed. */
   async requests() {
     return (await this.database.read(async (tx) => this.shorts.openRequests(tx))).map(requestView);
   }
@@ -136,10 +135,6 @@ export class ShortsService {
     return this.file(id, 'poster');
   }
 
-  /**
-   * Draws the video again, in another style or after a failure. The short keeps the video it has
-   * until the new one replaces it.
-   */
   async redraw({ id, style }: RedrawShortInput): Promise<void> {
     await this.requireRenderer();
     await this.database.transaction(changes, async (tx) => {
@@ -152,7 +147,6 @@ export class ShortsService {
     this.work.stop(id);
   }
 
-  /** Writes a failed request again. */
   async retry(requestId: string): Promise<void> {
     await this.requireRenderer();
     await this.database.transaction(changes, async (tx) => {
@@ -211,9 +205,8 @@ export class ShortsService {
   }
 
   /**
-   * Shorts stay on this device: a copy of the library carries neither the videos, which can be made
-   * again and would soon outgrow a backup, nor what was written for them, nor any sign of them,
-   * so that a library that differs only in its shorts has nothing to sync.
+   * Shorts stay on this device: their videos can be made again and would soon outgrow a backup.
+   * No sign of them is left, so a library that differs only in its shorts has nothing to sync.
    */
   async sanitizeBackup(tx: Transaction): Promise<void> {
     await this.retirement.forget(tx, shortsEvents);

@@ -30,26 +30,26 @@ export interface SetText {
 /** Nothing sensible fits a room that needs lettering smaller than this. */
 const FLOOR = 8;
 
-/** Words are only broken once they would have to shrink past this share of the wanted size, */
+/** Words stay whole while their lettering is at least this share of the wanted size. */
 const COMFORTABLE = 0.55;
 
-/** or past this size, which is large enough for any word to be better whole than larger. */
+/** Lettering this large is comfortable to read, whatever share of the wanted size it is. */
 const LARGE_ENOUGH = 56;
 
-/** A last line shorter than this share of the longest looks left behind, */
+/** A last line shorter than this share of the longest looks left behind. */
 const STRANDED = 0.45;
 
-/** and where other line breaks do not help, lettering may shrink to this share to take it back in, */
+/** Lettering may shrink to this share of its size to keep a last word from standing alone. */
 const TIDIED = 0.8;
 
-/** but not below this size, where larger letters matter more than even lines. */
+/** Below this size, larger letters matter more than taking in a last word. */
 const LEAST_TIDIED = 40;
 
-/** Letters of these scripts are as tall as their line, */
+/** Letters of these scripts are as tall as their line. */
 const TALL_LETTERS =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 
-/** so their lines are kept at least this far apart, whatever a style asks for. */
+/** Lines of tall letters are kept at least this far apart, whatever a style asks for. */
 const TALL_LEADING = 1.16;
 
 const settled = new Map<string, SetText>();

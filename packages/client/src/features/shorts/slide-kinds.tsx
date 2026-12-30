@@ -47,7 +47,6 @@ const slideKinds: {
   }
 };
 
-/** The kind of a slide, as one that accepts that slide. */
 export const slideKindOf = (slide: ShortsFeedSlide): SlideKind<ShortsFeedSlide> =>
   slideKinds[slide.kind];
 

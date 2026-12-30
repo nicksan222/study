@@ -4,8 +4,8 @@ import * as shortErrors from './errors.ts';
 import type { ShortWorkOwner } from './shorts.service.types.ts';
 
 /**
- * The writing and drawing under way. Terminating a run only takes effect between
- * its steps, so a step that takes long runs here, where deleting what it is for stops it at once.
+ * The writing and drawing under way. Terminating a run only takes effect between its steps, so a
+ * step that takes long runs here, where deleting what it is for stops it at once.
  */
 @Injectable()
 export class ShortWorkService {

@@ -11,7 +11,6 @@ async function synthesize({ lines, language, files }: SynthesisInput): Promise<S
   const synthesizer = new sherpa.OfflineTts({
     model: { supertonic: { ...files }, numThreads: 2, provider: 'cpu' }
   });
-
   const spoken: SpokenLine[] = [];
 
   // Reading off the main thread lets this process notice that the server is gone, and end.

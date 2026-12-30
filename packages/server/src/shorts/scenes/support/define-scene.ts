@@ -60,7 +60,6 @@ export function defineScene<Shape extends z.ZodRawShape>(
 
 const spoken = z.string().trim().min(1);
 
-/** The line spoken over a scene. */
 export const spokenLine = spoken
   .max(240)
   .describe('The line spoken over the scene: one or two short sentences, about 20 words.');
@@ -100,10 +99,8 @@ export const wholeList = <Shape extends z.ZodRawShape>(
   most: number
 ) => z.array(spokenEntry(shape, 60)).min(least).max(most).describe(description);
 
-/** The heading above a scene. */
 export const title = shown(40, 'The heading of the scene.');
 
-/** A drawing chosen by name. */
 const drawingName = z
   .string()
   .trim()
@@ -116,7 +113,6 @@ export const symbol = drawingName.optional();
 /** A drawing for a scene that is about it. */
 export const requiredSymbol = drawingName.min(1);
 
-/** The number of one of the short's pictures. */
 export const pictureNumber = z
   .number()
   .int()

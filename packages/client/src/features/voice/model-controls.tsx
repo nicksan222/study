@@ -18,7 +18,6 @@ type Nothing = Record<string, never>;
 type ModelOperation<Input = Nothing> = UseMutationResult<Nothing, StudyError, Input>;
 
 type ModelOperations = {
-  /** What the model is called, once the server has said. */
   name: string | undefined;
   /** What an installed or missing model means for the person using it. */
   help: {
@@ -31,7 +30,6 @@ type ModelOperations = {
   remove: ModelOperation;
 };
 
-/** The state every speech model's controls share, whichever model they download. */
 function modelControls(operations: ModelOperations) {
   const { status, install, cancel, remove } = operations;
   const cancelled = install.isError && toStudyError(install.error).kind === 'cancelled';

@@ -30,7 +30,6 @@ export const styleOptions = (t: I18n['t']) =>
 export const sequenceOptions = (t: I18n['t']) =>
   sequenceNames.map((value) => ({ value, label: t(sequenceLabels[value]) }));
 
-/** Nothing for a short that stands alone. */
 export const partLabel = ({ part, parts }: Short, t: I18n['t']) =>
   parts > 1 ? t('ShortsPart', { part, parts }) : undefined;
 

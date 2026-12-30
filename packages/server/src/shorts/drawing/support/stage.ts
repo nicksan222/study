@@ -225,7 +225,6 @@ export class Stage {
 
   // Shapes
 
-  /** Makes one shape the way the style does. */
   shape(outline: string, paint: Pick<Mark, 'fill' | 'line' | 'width' | 'solid' | 'full'>): void {
     this.style.technique.mark(this.canvas, {
       ...paint,

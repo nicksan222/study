@@ -22,7 +22,6 @@ import {
 
 /** What a slide shows of its short, and how the feed is playing. */
 export type StageView = Readonly<{
-  /** Whether it is the slide on screen. */
   active: boolean;
   /** Whether it holds its video, and not only a picture of it. */
   loaded: boolean;
