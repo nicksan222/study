@@ -88,8 +88,9 @@ function scrollableFeed() {
     }
   );
 
-  return (label: string) => {
-    const slide = screen.getByRole('article', { name: label });
+  return (target: string | HTMLElement) => {
+    const slide =
+      typeof target === 'string' ? screen.getByRole('article', { name: target }) : target;
 
     act(() => {
       for (const notify of observers) notify(slide);
@@ -179,7 +180,10 @@ test('holds and loads only what is near the slide on screen, however many shorts
   await page.open('/practice/shorts');
   await waitFor(() => expect(asked.toSorted()).toEqual([199n, 200n]));
 
-  for (let id = 199; id > 158; id--) scrollTo(`Tides ${id}`);
+  // Slides stay in place, so they are looked up once: finding one by name reads all of them.
+  const shorts = screen.getAllByRole('article', { name: /^Tides/ });
+
+  for (const slide of shorts.slice(1, 42)) scrollTo(slide);
 
   await waitFor(() => expect(asked.slice(2).toSorted()).toEqual([158n, 159n]));
   expect(screen.getAllByRole('article').length).toBeGreaterThan(200);
