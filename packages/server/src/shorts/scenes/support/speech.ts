@@ -6,8 +6,7 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { during, ease, sway } from '../../drawing/support/motion.ts';
 import { at, polygon } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { measure } from './room.ts';
-import { sameSize } from './same-size.ts';
+import { measure, sameSize } from './same-size.ts';
 
 /** The side of the scene someone is on: -1 is left, 1 is right. */
 export type Side = -1 | 1;

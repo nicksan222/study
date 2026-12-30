@@ -8,9 +8,10 @@ import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { rippling } from './attention.ts';
 import { leftOf, withoutLeft } from './box-parts.ts';
-import { LETTER, ROW, setCode } from './code-lines.ts';
+import { LETTER_WIDTH, ROW_HEIGHT, typesetCode } from './code-lines.ts';
 import type { CodeRow } from './code-lines.ts';
 import { defineScene, title } from './define-scene.ts';
+import { WIDE_SHEET_WIDTH } from './room.ts';
 import { matching, widthOf } from './same-size.ts';
 import type { Placement, Type } from './same-size.ts';
 
@@ -52,8 +53,8 @@ export const code = defineScene({
     rule: 'The highlighted line is one of the lines given.',
     breaks: ({ lines, highlight }) => ((highlight ?? 0) > lines.length ? ['highlight'] : undefined)
   },
-  draw(stage: Stage, { title: name, lines, highlight }) {
-    const { size, codeWindow, placed } = placeCode(lines, stage.title(name, 180));
+  draw(stage: Stage, { title: titleText, lines, highlight }) {
+    const { size, codeWindow, placed } = placeCode(lines, stage.title(titleText, 180));
     const written = placed.flatMap(({ rows }) => rows.filter(([text]) => text));
     const type = matching(stage, written, { family: 'Study Code', size });
     const lastWritten = lines.findLastIndex((line) => line.trim()) + 1;
@@ -84,8 +85,8 @@ export const code = defineScene({
 /** Makes the letters as large as the room allows, and the window only as tall as they need. */
 function placeCode(lines: readonly string[], room: Box) {
   const inside = { width: AREA.width, height: room.height - BAR - 2 * MARGIN };
-  const { size, lines: broken } = setCode(lines, inside);
-  const rowHeight = size * ROW;
+  const { size, lines: broken } = typesetCode(lines, inside);
+  const rowHeight = size * ROW_HEIGHT;
   const heightOfRows = broken.flat().length * rowHeight;
   // What the rows leave of the height goes between the lines, up to a comfortable distance.
   const gap = Math.min(
@@ -94,7 +95,7 @@ function placeCode(lines: readonly string[], room: Box) {
     (inside.height - heightOfRows) / broken.length
   );
   const height = BAR + 2 * MARGIN + heightOfRows + gap * broken.length;
-  const codeWindow = { ...AREA, y: room.y, width: AREA.width + 32, height };
+  const codeWindow = { ...AREA, y: room.y, width: WIDE_SHEET_WIDTH, height };
   let top = room.y - height / 2 + BAR + MARGIN;
 
   const placed = broken.map((rows) => {
@@ -112,13 +113,13 @@ function placeCode(lines: readonly string[], room: Box) {
 /** Where the rows of a line go, in the part of the window that is for the whole line. */
 function placeRows(rows: readonly CodeRow[], line: Box, size: number): Placement[] {
   // A line in one row has all the height, for scripts so wide that they wrap in it.
-  const height = rows.length === 1 ? line.height : size * ROW;
+  const height = rows.length === 1 ? line.height : size * ROW_HEIGHT;
   const top = line.y - (height * rows.length) / 2;
 
   return rows.map(({ text, indent }, index) => {
     const row = { ...line, y: top + (index + 0.5) * height, height };
 
-    return [text, withoutLeft(row, indent * size * LETTER)];
+    return [text, withoutLeft(row, indent * size * LETTER_WIDTH)];
   });
 }
 

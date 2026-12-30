@@ -6,10 +6,10 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { pulse, settle } from '../../drawing/support/motion.ts';
 import { at, oval, polygon, rectangle } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { fitted, MOUNT } from './picture-frames.ts';
-import { between, LEFT, RIGHT, TOP } from './room.ts';
+import { between } from './room.ts';
 
 /** Pictures come in any colour, so what points at them is red on white, which shows on all. */
 const POINTER = '#e0341c';

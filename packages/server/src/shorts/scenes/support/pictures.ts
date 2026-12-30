@@ -5,14 +5,14 @@ import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { sway } from '../../drawing/support/motion.ts';
 import { at } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
 import { defineScene, pictureNumber, spokenList } from './define-scene.ts';
 import { framed, MOUNT } from './picture-frames.ts';
 import { drawUnderLens, LENS_FROM } from './picture-lens.ts';
-import { between, BOTTOM, loud, TOP } from './room.ts';
+import { between, loud } from './room.ts';
 import { sameSize } from './same-size.ts';
 
 /** A place across or down a picture. */

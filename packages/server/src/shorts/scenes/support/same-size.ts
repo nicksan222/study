@@ -1,6 +1,7 @@
 import { columns, rows } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { setText } from '../../drawing/support/lettering.ts';
+import type { SetText } from '../../drawing/support/lettering.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import type { FontFamily } from '../../drawing/support/style.ts';
 
@@ -22,6 +23,18 @@ export const body = (stage: Stage, size: number): Type => ({
   family: stage.style.body.family,
   size: size * stage.style.body.scale
 });
+
+/** How words will come out in a room, for what is drawn before them and has to fit around them. */
+export function measure(
+  stage: Stage,
+  text: string,
+  room: Pick<Box, 'width' | 'height'>,
+  { size, display = false }: { size: number; display?: boolean }
+): SetText {
+  const { family, leading } = stage.style.display;
+
+  return setText(stage.canvas, text, room, display ? { family, leading, size } : body(stage, size));
+}
 
 /**
  * The largest type, up to the one given, that fits every text in its box. Entries of one list then

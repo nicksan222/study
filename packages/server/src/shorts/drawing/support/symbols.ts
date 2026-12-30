@@ -2,7 +2,7 @@ import { apart, contrast } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import drawings from './symbols.json' with { type: 'json' };
 
-export type DrawingName = keyof typeof drawings;
+export type SymbolName = keyof typeof drawings;
 
 /** Drawings by name, from Phosphor Icons, each as the texts that `drawingOf` tells apart. */
 const library: Readonly<Record<string, readonly string[]>> = drawings;
@@ -17,7 +17,7 @@ function drawingOf(name: string) {
 }
 
 /** Everyday things whose drawing has a longer name, or that another drawing also answers to. */
-const plainNames: Readonly<Record<string, DrawingName>> = {
+const plainNames: Readonly<Record<string, SymbolName>> = {
   battery: 'car-battery',
   beetle: 'bug-beetle',
   castle: 'castle-turret',

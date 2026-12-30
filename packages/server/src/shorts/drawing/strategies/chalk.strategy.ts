@@ -1,4 +1,4 @@
-import { apart, FRAME } from '../support/canvas.ts';
+import { apart, FRAME, within } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { cover, lightLine, sketch, wash } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
@@ -9,11 +9,13 @@ import { washedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
 import type { Stage } from '../support/stage.ts';
 import type { Ground } from '../support/style.ts';
-import { within } from '../support/transition.ts';
 import type { Change } from '../support/transition.ts';
 import type { Technique, TitlePlace } from './technique.strategy.ts';
 
 const { width, height } = FRAME;
+
+/** The pink of the chalkboard style and of a stick on its ledge. It is here because `style.ts` imports this file. */
+export const PINK_CHALK = '#ff9db0';
 
 /** How strongly a shape drawn in full is coloured, sleeves included. */
 const FULL_WASH = 0.72;
@@ -63,7 +65,7 @@ export class ChalkTechnique implements Technique {
     canvas.fillStyle = `${board}a6`;
     canvas.fill(boardGrain);
     drawBoardFrame(canvas);
-    drawLedge(canvas);
+    drawLedge(canvas, ground);
   }
 
   /** A wavy line. */
@@ -88,7 +90,7 @@ export class ChalkTechnique implements Technique {
     const back = front - ERASER;
 
     leaving();
-    within(canvas, [0, 0, back, height], arriving);
+    within(canvas, { left: 0, top: 0, width: back, height }, arriving);
     canvas.fillStyle = 'rgb(235 240 232 / 0.2)';
     canvas.fillRect(back, 0, ERASER, height);
   }
@@ -149,7 +151,7 @@ function drawBoardFrame(canvas: Canvas2D): void {
 }
 
 /** The ledge along the bottom, lit from above, with three pieces of chalk on it. */
-function drawLedge(canvas: Canvas2D): void {
+function drawLedge(canvas: Canvas2D, ground: Ground): void {
   const top = height - 58;
   const front = height - 40;
 
@@ -159,9 +161,9 @@ function drawLedge(canvas: Canvas2D): void {
   canvas.fillRect(0, front, width, height - front);
 
   for (const { left, long, colour } of [
-    { left: 88, long: 74, colour: '#f6f3e6' },
-    { left: 186, long: 46, colour: '#ff9db0' },
-    { left: 560, long: 62, colour: '#ffe07a' }
+    { left: 88, long: 74, colour: ground.ink },
+    { left: 186, long: 46, colour: PINK_CHALK },
+    { left: 560, long: 62, colour: ground.accent }
   ]) {
     canvas.fillStyle = colour;
     canvas.beginPath();

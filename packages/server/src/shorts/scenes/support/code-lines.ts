@@ -1,7 +1,7 @@
 import type { Box } from '../../drawing/support/layout.ts';
 
 /** How wide a letter of the code lettering is, next to its height. */
-export const LETTER = 0.605;
+export const LETTER_WIDTH = 0.605;
 
 /** Tall enough to read at a glance, so that a line is not broken for even larger letters. */
 const COMFORTABLE = 44;
@@ -13,7 +13,7 @@ const LARGEST_BROKEN = 60;
 const LARGEST = 120;
 
 /** How far apart the rows of a broken line are, next to the height of the letters. */
-export const ROW = 1.35;
+export const ROW_HEIGHT = 1.35;
 
 /** How much further what continues a line is indented. */
 const HANGING = 4;
@@ -80,11 +80,11 @@ function spacesIn(text: string): { index: number; depth: number }[] {
  * The largest letters for code in a room. Lines stay whole while they are comfortable to read that
  * way; else long ones continue on a second row, if the height allows it.
  */
-export function setCode(
+export function typesetCode(
   lines: readonly string[],
   { width, height }: Pick<Box, 'width' | 'height'>
 ): CodeSetting {
-  const sizeFor = (letters: number) => width / (letters * LETTER);
+  const sizeFor = (letters: number) => width / (letters * LETTER_WIDTH);
   const whole = lines.map(wholeRow);
   const longest = lengthOf(whole);
   let best: CodeSetting = {
@@ -101,7 +101,7 @@ export function setCode(
 
     if (!broken.every((rows) => rows !== undefined)) break;
 
-    if (broken.flat().length * size * ROW > height) break;
+    if (broken.flat().length * size * ROW_HEIGHT > height) break;
 
     best = { size, lines: broken };
   }

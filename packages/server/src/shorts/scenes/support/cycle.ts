@@ -2,13 +2,12 @@ import { inset, rows } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { around, at, polygon, rectangle } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, LEFT, RIGHT } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, title, wholeList } from './define-scene.ts';
-import { LEFT, RIGHT } from './room.ts';
 import { sameSize } from './same-size.ts';
-import { waiting } from './waiting.ts';
+import { drawPlaceholder } from './waiting.ts';
 
 /** The stages stand on the two sides of a ring that runs down its right side and up its left. */
 export const cycle = defineScene({
@@ -23,8 +22,8 @@ export const cycle = defineScene({
     whole: true,
     read: ({ name }) => [name]
   },
-  draw(stage: Stage, { title: heading, stages }) {
-    const ring = ringOf(stage.title(heading, 150), stages.length);
+  draw(stage: Stage, { title: titleText, stages }) {
+    const ring = ringOf(stage.title(titleText, 150), stages.length);
     const names = stages.map(({ name }) => name);
     const size = sameSize(stage, names, wordsIn(ring[0]!), { size: 96 });
 
@@ -35,7 +34,7 @@ export const cycle = defineScene({
       const fill = stage.tint(stage.current(index, names.length) ? 1 : 0);
       const outline = rectangle(box, stage.style.corner ? 58 : 0);
 
-      waiting(stage, index, names.length, outline);
+      drawPlaceholder(stage, index, names.length, outline);
       stage.reveal(index, names.length, box, () => {
         stage.shape(outline, { fill, solid: true });
         stage.words(name, wordsIn(box), { size, align: 'center', on: fill });

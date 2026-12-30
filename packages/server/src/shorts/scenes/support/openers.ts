@@ -5,13 +5,14 @@ import { during, pop, settle, sway } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
 import { at, burst, oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { hasDrawing } from './arranging.ts';
+import { hasSymbol } from './arranging.ts';
 import { defineScene, requiredSymbol, symbol } from './define-scene.ts';
 import { cross, questionMark } from './marks.ts';
-import { aside, band, between, BOTTOM, ground, loud, measure, TOP } from './room.ts';
+import { aside, band, between, drawFloor, loud } from './room.ts';
+import { measure } from './same-size.ts';
 
 export const openers = {
   big_question: defineScene({
@@ -79,7 +80,7 @@ export const openers = {
 
       numberOnStar(stage, number, star);
 
-      if (hasDrawing(drawing)) drawingOnDisc(stage, drawing, lowerRight);
+      if (hasSymbol(drawing)) smallDrawingOnDisc(stage, drawing, lowerRight);
 
       stage.words(meaning, between(790, BOTTOM), { size: 120, align: 'center' });
     }
@@ -110,7 +111,7 @@ export const openers = {
       note: shown(70, 'A second line, when it helps.').optional()
     },
     draw(stage: Stage, { symbol: drawing, name, note }) {
-      if (!hasDrawing(drawing)) {
+      if (!hasSymbol(drawing)) {
         wordsAlone(stage, name, note);
 
         return;
@@ -148,7 +149,7 @@ function numberOnStar(stage: Stage, number: string, middle: Point): void {
 }
 
 /** A drawing on a disc that pops up a moment after the star. */
-function drawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
+function smallDrawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
   const fill = stage.tint(0);
 
   apart(stage.canvas, () => {
@@ -176,17 +177,17 @@ function drawMyth(stage: Stage, myth: string, struck: number): void {
     stage.words(myth, written, { size: 130, align: 'center', on });
 
     if (struck > 0)
-      stage.idle('tick', corner, () => cross(stage, corner, 70 * pop(struck), struck));
+      stage.idle('shake', corner, () => cross(stage, corner, 70 * pop(struck), struck));
   });
 }
 
-/** What is true, on ground that comes up from below the frame as `risen` goes from 0 to 1. */
+/** What is true, on a floor that comes up from below the frame as `risen` goes from 0 to 1. */
 function drawTruth(stage: Stage, truth: string, risen: number): void {
   const fill = stage.tint(2);
 
   apart(stage.canvas, () => {
     stage.canvas.translate(0, 700 * (1 - risen));
-    ground(stage, fill, 575, 60);
+    drawFloor(stage, fill, 575, 60);
     stage.display(truth, between(640, BOTTOM), { on: fill, size: loud(stage) });
   });
 }

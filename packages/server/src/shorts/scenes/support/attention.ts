@@ -54,6 +54,25 @@ export function spotlight(
   });
 }
 
+/** A dot that runs round the edge of part `index` for as long as the narrator is on it. */
+export function circledByDot(stage: Stage, index: number, count: number, box: Box): void {
+  const [left, top] = [box.x - box.width / 2, box.y - box.height / 2];
+  const [right, bottom] = [left + box.width, top + box.height];
+  const start = { x: left, y: top };
+  const edge = [
+    start,
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+    start
+  ];
+  const nextPart = index + 1 < count ? stage.progress(index + 1, count) : 0;
+  // A line that is not complete has no dot, so this takes it away once the next part comes.
+  const progress = stage.progress(index, count) - nextPart * 0.1;
+
+  stage.travel(edge, progress, { radius: 11, seconds: 5, seed: index });
+}
+
 /** The colour that lights a filled shape without its words getting harder to read. */
 export function lightOn(stage: Stage, fill: string): string {
   // A fill that is only sketched leaves room for more of its own colour.

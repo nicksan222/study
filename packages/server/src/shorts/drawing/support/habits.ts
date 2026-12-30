@@ -67,7 +67,7 @@ const known = {
   glow: (time, seed) => ({ grow: 0.05 * pulse(time, { every: 2.2, seed }) }),
 
   /** Rings: shakes quickly for a moment, then keeps still. */
-  tick: (time) => {
+  shake: (time) => {
     const ringing = spell(time, { every: 2.6, share: 0.35 });
     const shaken = Math.sin(loop(time, { every: 0.3 }) * Math.PI * 2);
 

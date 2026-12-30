@@ -2,22 +2,15 @@ import { z } from 'zod';
 
 import { columns, inset, rows } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
-import { at } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { lightOn, spotlight } from './attention.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
-import { between } from './room.ts';
+import { divider } from './marks.ts';
+import { between, WIDE_SHEET_WIDTH } from './room.ts';
 import { sameSize } from './same-size.ts';
 import { cellsOf, commonSize, writeCells } from './table-cells.ts';
-
-/** A faint line between two rows of a surface. */
-export const divider = (stage: Stage, { x, width }: Box, y: number, fill: string) =>
-  stage.line([at(x - width / 2, y), at(x + width / 2, y)], 1, `${stage.on(fill)}59`, 4);
-
-/** Surfaces reach a little out of the area, since what is written on them keeps off their edges. */
-const SURFACE_WIDTH = AREA.width + 32;
 
 interface Side {
   /** What is compared. */
@@ -67,7 +60,7 @@ export const comparing = {
       const tallestRow = 480;
       const height = headerHeight + Math.min(780, points.length * tallestRow);
       const [top, bottom] = [AREA.y - height / 2, AREA.y + height / 2];
-      const [first, second] = columns(between(top, bottom, SURFACE_WIDTH), 2, { gap: 20 });
+      const [first, second] = columns(between(top, bottom, WIDE_SHEET_WIDTH), 2, { gap: 20 });
       const sides = [
         { name: left, column: first!, fill: stage.tint(0) },
         { name: right, column: second!, fill: stage.tint(1) }
@@ -127,8 +120,8 @@ export const comparing = {
       most: 4,
       read: ({ cells }) => cells
     },
-    draw(stage: Stage, { title: heading, columns: names, rows: lines }) {
-      const room = { ...stage.title(heading, 160), width: SURFACE_WIDTH };
+    draw(stage: Stage, { title: titleText, columns: names, rows: lines }) {
+      const room = { ...stage.title(titleText, 160), width: WIDE_SHEET_WIDTH };
       const lineCount = lines.length + 1;
       const table = { ...room, height: Math.min(room.height, lineCount * 260) };
       const [head, ...places] = rows(table, lineCount, { gap: 0 });

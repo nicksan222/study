@@ -1,22 +1,15 @@
 import { FRAME, apart } from '../../drawing/support/canvas.ts';
 import type { Box } from '../../drawing/support/layout.ts';
-import { setText } from '../../drawing/support/lettering.ts';
-import type { SetText } from '../../drawing/support/lettering.ts';
 import { during, settle, sway } from '../../drawing/support/motion.ts';
 import { polygon } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, LEFT, RIGHT } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { body } from './same-size.ts';
 
-// The sides of the area scenes draw in.
+/** Sheets reach a little past the area, because what is written on them keeps clear of the edge. */
+export const SHEET_WIDTH = AREA.width + 24;
 
-export const TOP = AREA.y - AREA.height / 2;
-
-export const BOTTOM = AREA.y + AREA.height / 2;
-
-export const LEFT = AREA.x - AREA.width / 2;
-
-export const RIGHT = AREA.x + AREA.width / 2;
+/** The width of sheets for comparisons, tables and code, which need every bit of it. */
+export const WIDE_SHEET_WIDTH = AREA.width + 32;
 
 /** The part of the area between two heights, as wide as the area unless it says otherwise. */
 export const between = (from: number, to: number, width = AREA.width): Box => ({
@@ -25,6 +18,10 @@ export const between = (from: number, to: number, width = AREA.width): Box => ({
   y: (from + to) / 2,
   height: to - from
 });
+
+/** The middle of something `width` wide, as near to `x` as it can be without leaving the area. */
+export const insideArea = (x: number, width: number) =>
+  Math.min(RIGHT - width / 2, Math.max(LEFT + width / 2, x));
 
 /** A band of colour from one side of the frame to the other, leaning, `lean` higher at the right. */
 export function band(stage: Stage, fill: string, from: number, to: number, lean: number): void {
@@ -44,7 +41,7 @@ export function band(stage: Stage, fill: string, from: number, to: number, lean:
 }
 
 /** A band from `at` down past the foot of the frame, whose edge tips slowly from side to side. */
-export function ground(stage: Stage, fill: string, at: number, lean: number): void {
+export function drawFloor(stage: Stage, fill: string, at: number, lean: number): void {
   const tipping = 1.5 * stage.awake * sway(stage.moment.time, { every: 4 });
 
   apart(stage.canvas, () => {
@@ -59,15 +56,3 @@ export const aside = ({ moment }: Stage, from: number) =>
 
 /** Short words may grow past the usual size of a title when they have a scene to themselves. */
 export const loud = ({ style }: Stage) => Math.min(230, style.display.largest * 1.6);
-
-/** How words will come out in a room, for what is drawn before them and has to fit around them. */
-export function measure(
-  stage: Stage,
-  text: string,
-  room: Pick<Box, 'width' | 'height'>,
-  { size, display = false }: { size: number; display?: boolean }
-): SetText {
-  const { family, leading } = stage.style.display;
-
-  return setText(stage.canvas, text, room, display ? { family, leading, size } : body(stage, size));
-}

@@ -6,14 +6,15 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { sway } from '../../drawing/support/motion.ts';
 import { oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
+import { BOTTOM, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { traced } from './arranging.ts';
+import { circledByDot } from './attention.ts';
 import { leftOf, leftPart, rightOf, withoutLeft } from './box-parts.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
-import { between, BOTTOM, TOP } from './room.ts';
+import { between } from './room.ts';
 import { arranged, body, heading, matching, widthOf } from './same-size.ts';
-import { faint, waiting } from './waiting.ts';
+import { drawPlaceholder, faint } from './waiting.ts';
 
 /** How far the tab of a folder goes on behind its front, so no gap shows at rounded corners. */
 const TUCK = 14;
@@ -39,8 +40,8 @@ export const groups = defineScene({
     most: 3,
     read: ({ name, members }) => [name, ...members]
   },
-  draw(stage: Stage, { title: name, groups: kinds }) {
-    const places = rows(stage.title(name, 130), kinds.length, { gap: 18, tallest: 340 });
+  draw(stage: Stage, { title: titleText, groups: kinds }) {
+    const places = rows(stage.title(titleText, 130), kinds.length, { gap: 18, tallest: 340 });
     // Every group is a folder: its name on the tab, what belongs to it on the front.
     const folders = places.map((place, index) => {
       const kind = kinds[index]!;
@@ -66,7 +67,7 @@ export const groups = defineScene({
       const tab = leftPart(top, widthOf(stage, [kind, nameRoom], names) + 40);
       const tucked = { ...tab, y: tab.y + TUCK / 2, height: tab.height + TUCK };
 
-      waiting(stage, index, kinds.length, rectangle(front, corner));
+      drawPlaceholder(stage, index, kinds.length, rectangle(front, corner));
       stage.reveal(index, kinds.length, front, () => {
         const lift = 6 + 10 * stage.emphasis(index, kinds.length);
 
@@ -197,7 +198,7 @@ export const tree = defineScene({
       stage.travel([{ x: TRUNK, y: head.y }, fork, leftOf(label)], drawn, dot);
       trunkFrom = fork.y;
 
-      waiting(stage, index, branches.length, rectangle(label, stage.style.corner));
+      drawPlaceholder(stage, index, branches.length, rectangle(label, stage.style.corner));
       stage.reveal(index, branches.length, place, () => {
         for (const [child, leaf] of leaves) {
           drawTwig(stage, rightOf(label), leftOf(leaf), fill);
@@ -262,11 +263,11 @@ export const matrix = defineScene({
       const box = boxes[index]!;
       const fill = stage.tint(index);
 
-      waiting(stage, index, cells.length, rectangle(box, stage.style.corner));
+      drawPlaceholder(stage, index, cells.length, rectangle(box, stage.style.corner));
       stage.reveal(index, cells.length, box, () => {
         stage.surface(box, fill);
         stage.words(cell, room, { ...type, on: fill });
-        traced(stage, index, cells.length, box);
+        circledByDot(stage, index, cells.length, box);
       });
     }
   }

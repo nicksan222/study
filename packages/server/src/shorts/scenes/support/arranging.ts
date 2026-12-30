@@ -4,7 +4,7 @@ import type { Stage, WordOptions } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 
 /** Whether there is a drawing for what a scene asks to have drawn. */
-export const hasDrawing = (drawing: string | undefined) =>
+export const hasSymbol = (drawing: string | undefined) =>
   drawing !== undefined && findSymbol(drawing) !== undefined;
 
 /** Where a drawing and its words go in a box: next to each other in a wide one, or stacked. */
@@ -17,25 +17,6 @@ export function beside(box: Box): { pictured: Box; written: Box; wide: boolean }
   });
 
   return { pictured, written, wide };
-}
-
-/** A dot that runs round the edge of part `index` for as long as the narrator is on it. */
-export function traced(stage: Stage, index: number, count: number, box: Box): void {
-  const [left, top] = [box.x - box.width / 2, box.y - box.height / 2];
-  const [right, bottom] = [left + box.width, top + box.height];
-  const start = { x: left, y: top };
-  const edge = [
-    start,
-    { x: right, y: top },
-    { x: right, y: bottom },
-    { x: left, y: bottom },
-    start
-  ];
-  const nextPart = index + 1 < count ? stage.progress(index + 1, count) : 0;
-  // A line that is not complete has no dot, so this takes it away once the next part comes.
-  const progress = stage.progress(index, count) - nextPart * 0.1;
-
-  stage.travel(edge, progress, { radius: 11, seconds: 5, seed: index });
 }
 
 /**

@@ -1,4 +1,4 @@
-import { FRAME } from '../support/canvas.ts';
+import { FRAME, within } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { cover, hatch, lightLine, stroke, wash } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
@@ -8,7 +8,6 @@ import { washedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
 import type { Stage } from '../support/stage.ts';
 import type { Ground } from '../support/style.ts';
-import { within } from '../support/transition.ts';
 import type { Change } from '../support/transition.ts';
 import type { Technique, TitlePlace } from './technique.strategy.ts';
 
@@ -68,7 +67,7 @@ export class DraftTechnique implements Technique {
     const line = settle(progress) * height;
 
     leaving();
-    within(canvas, [0, 0, width, line], arriving);
+    within(canvas, { left: 0, top: 0, width, height: line }, arriving);
     canvas.fillStyle = style.caption.spoken;
     canvas.fillRect(0, line - 3, width, 6);
   }

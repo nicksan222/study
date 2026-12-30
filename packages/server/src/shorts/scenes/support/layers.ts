@@ -7,9 +7,8 @@ import { at, polygon } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
-import { measure } from './room.ts';
-import { heading, sameSize } from './same-size.ts';
-import { waiting } from './waiting.ts';
+import { heading, measure, sameSize } from './same-size.ts';
+import { drawPlaceholder } from './waiting.ts';
 
 /** A pile that gets narrower towards the top, with the first layer at the bottom. */
 export const layers = defineScene({
@@ -26,9 +25,9 @@ export const layers = defineScene({
     most: 4,
     read: ({ name, note }) => [name, note]
   },
-  draw(stage: Stage, { title: text, layers: entries }) {
+  draw(stage: Stage, { title: titleText, layers: entries }) {
     const count = entries.length;
-    const boxes = rows(stage.title(text, 160), count, { gap: 10, tallest: 300 }).toReversed();
+    const boxes = rows(stage.title(titleText, 160), count, { gap: 10, tallest: 300 }).toReversed();
     const sizes = sizesFor(stage, entries, boxes[0]!);
 
     for (const [index, entry] of entries.entries()) {
@@ -36,7 +35,7 @@ export const layers = defineScene({
       const fill = stage.tint(index);
       const outline = layerOutline(box, index, count);
 
-      waiting(stage, index, count, outline);
+      drawPlaceholder(stage, index, count, outline);
       stage.reveal(index, count, box, () => {
         pressed(stage, index, box, () => stage.shape(outline, { fill, solid: true }));
         writeLayer(stage, entry, { box, sizes, fill });

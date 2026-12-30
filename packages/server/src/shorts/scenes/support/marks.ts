@@ -1,3 +1,5 @@
+import type { HabitName } from '../../drawing/support/habits.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { at, outlineFrom, oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
@@ -5,6 +7,9 @@ import type { Stage } from '../../drawing/support/stage.ts';
 export const WRONG = '#d5281b';
 
 export const CORRECT = '#2fae66';
+
+/** Darker, so that the tick on it comes out light like the cross on `WRONG`. */
+const CORRECT_IN_LIST = '#17804a';
 
 /** A cross on a disc, crossed out in two strokes as `progress` goes from 0 to 1. */
 export function cross(stage: Stage, { x, y }: Point, radius: number, progress: number): void {
@@ -26,6 +31,58 @@ export function tick(stage: Stage, middle: Point, size: number, progress: number
 
   stage.line([start, foot, tip], progress, stage.on(CORRECT), size * 0.11);
 }
+
+/** A tick or a cross that marks an entry of a list. */
+interface Verdict {
+  readonly colour: string;
+  /** What is drawn on the disc, one stroke after the other, if the disc had a radius of 1. */
+  readonly strokes: readonly (readonly Point[])[];
+  readonly habit: HabitName;
+}
+
+/** A tick that nods along. */
+export const RIGHT_ENTRY: Verdict = {
+  colour: CORRECT_IN_LIST,
+  strokes: [[at(-0.44, 0.02), at(-0.1, 0.36), at(0.46, -0.36)]],
+  habit: 'rock'
+};
+
+/** A cross that shakes its head. */
+export const WRONG_ENTRY: Verdict = {
+  colour: WRONG,
+  strokes: [
+    [at(-0.36, -0.36), at(0.36, 0.36)],
+    [at(0.36, -0.36), at(-0.36, 0.36)]
+  ],
+  habit: 'shake'
+};
+
+/** A tick or a cross on a disc that fills the width of `box`, with `progress` of it written. */
+export function drawVerdict(stage: Stage, verdict: Verdict, box: Box, progress: number): void {
+  const { colour, strokes, habit } = verdict;
+  const radius = box.width / 2;
+  const line = stage.on(colour);
+
+  stage.idle(habit, box, () => {
+    stage.shape(oval(box.x, box.y, radius), {
+      fill: colour,
+      line,
+      width: 5,
+      solid: true,
+      full: true
+    });
+
+    for (const [index, stroke] of strokes.entries()) {
+      const points = stroke.map(({ x, y }) => at(box.x + x * radius, box.y + y * radius));
+
+      stage.line(points, progress * strokes.length - index, line, radius * 0.24);
+    }
+  });
+}
+
+/** A faint line between two rows of a surface. */
+export const divider = (stage: Stage, { x, width }: Box, y: number, fill: string) =>
+  stage.line([at(x - width / 2, y), at(x + width / 2, y)], 1, `${stage.on(fill)}59`, 4);
 
 /** A question mark, `size` tall. It is drawn, because a written one is off-centre in some fonts. */
 export function questionMark(stage: Stage, middle: Point, size: number, colour: string): void {

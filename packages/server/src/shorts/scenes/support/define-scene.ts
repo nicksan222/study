@@ -101,17 +101,17 @@ export const wholeList = <Shape extends z.ZodRawShape>(
 
 export const title = shown(40, 'The heading of the scene.');
 
-const drawingName = z
+const symbolField = z
   .string()
   .trim()
   .max(40)
   .describe('One plain English noun for a small drawing, such as "leaf", "heart" or "gear".');
 
 /** A drawing for a scene that also works without one. */
-export const symbol = drawingName.optional();
+export const symbol = symbolField.optional();
 
 /** A drawing for a scene that is about it. */
-export const requiredSymbol = drawingName.min(1);
+export const requiredSymbol = symbolField.min(1);
 
 export const pictureNumber = z
   .number()

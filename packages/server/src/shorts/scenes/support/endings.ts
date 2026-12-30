@@ -7,15 +7,15 @@ import { clamp, pop, pulse, settle, spell, sway } from '../../drawing/support/mo
 import { at, oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { hasDrawing } from './arranging.ts';
+import { hasSymbol } from './arranging.ts';
 import { swelling } from './attention.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
 import { CORRECT, tick } from './marks.ts';
-import { between, BOTTOM, LEFT, loud, RIGHT, TOP } from './room.ts';
+import { between, loud } from './room.ts';
 import { body, heading, matching, sameSize } from './same-size.ts';
-import { waiting } from './waiting.ts';
+import { drawPlaceholder } from './waiting.ts';
 
 /** How long the viewer has to think, in seconds. */
 const THINKING = 3;
@@ -159,7 +159,7 @@ function underscore(stage: Stage, middle: Point): void {
 const DISC_RADIUS = 190;
 
 /** A drawing that pops up on a disc, tilted a little. */
-function drawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
+function largeDrawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
   const fill = stage.tint(1);
   const arriving = 0.7 + 0.3 * pop(stage.moment.time / 0.6);
 
@@ -250,7 +250,7 @@ export const endings = {
         const place = places[index]!;
         const fill = stage.tint(index);
 
-        waiting(stage, index, count, rectangle(place.tile, stage.style.corner));
+        drawPlaceholder(stage, index, count, rectangle(place.tile, stage.style.corner));
         stage.reveal(index, count, place.box, () => {
           swelling(stage, index, count, place.tile, () => {
             stage.surface(place.tile, fill, true);
@@ -266,10 +266,10 @@ export const endings = {
     use: 'to end on the one thing to remember.',
     fields: { takeaway: shown(70, 'The thing to remember, in one sentence.'), symbol },
     draw(stage: Stage, { takeaway, symbol: drawing }) {
-      const drawn = hasDrawing(drawing);
+      const drawn = hasSymbol(drawing);
       const room = drawn ? between(520, BOTTOM) : { ...AREA, height: 830 };
 
-      if (drawn) drawingOnDisc(stage, drawing, at(AREA.x, TOP + DISC_RADIUS));
+      if (drawn) largeDrawingOnDisc(stage, drawing, at(AREA.x, TOP + DISC_RADIUS));
 
       const { height } = stage.display(takeaway, room, { size: loud(stage), align: 'center' });
 

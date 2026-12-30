@@ -1,5 +1,5 @@
 import type { ShortStyle } from '../../entities/short-style.entity.ts';
-import { ChalkTechnique } from '../strategies/chalk.strategy.ts';
+import { ChalkTechnique, PINK_CHALK } from '../strategies/chalk.strategy.ts';
 import { DraftTechnique } from '../strategies/draft.strategy.ts';
 import { FlatTechnique } from '../strategies/flat.strategy.ts';
 import { PaperTechnique } from '../strategies/paper.strategy.ts';
@@ -133,7 +133,7 @@ export const styles = {
   chalkboard: {
     technique: new ChalkTechnique(),
     grounds: [{ sky: ['#2b3a36', chalk.board], ink: chalk.white, accent: chalk.yellow }],
-    tints: ['#ff9db0', '#8ed2ff', '#ace89c', '#ffbf86', '#cdb4ff', '#fff0a3'],
+    tints: [PINK_CHALK, '#8ed2ff', '#ace89c', '#ffbf86', '#cdb4ff', '#fff0a3'],
     display: { family: 'Study Chalk', largest: 128, leading: 0.98 },
     body: { family: 'Study Chalk', scale: 1.22 },
     align: 'left',

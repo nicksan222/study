@@ -2,14 +2,14 @@ import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { settle } from '../../drawing/support/motion.ts';
 import { at, oval, rectangle } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
 import { defineScene, spokenList } from './define-scene.ts';
-import { between, BOTTOM, LEFT, RIGHT, TOP } from './room.ts';
+import { between, SHEET_WIDTH } from './room.ts';
 import { heading, oneLineSize, sameSize } from './same-size.ts';
-import { faint, waiting } from './waiting.ts';
+import { drawPlaceholder, faint } from './waiting.ts';
 
 export const working = {
   formula: defineScene({
@@ -29,7 +29,7 @@ export const working = {
     },
     draw(stage: Stage, { formula, parts }) {
       // The formula gets less of the height the more letters there are to explain.
-      const [panel, list] = split({ ...AREA, width: PANEL_WIDTH }, 0.66 - parts.length * 0.09, {
+      const [panel, list] = split({ ...AREA, width: SHEET_WIDTH }, 0.66 - parts.length * 0.09, {
         gap: 44
       });
 
@@ -79,7 +79,7 @@ export const working = {
 
       if (!finished) return;
 
-      const room = between(answerTop, BOTTOM, PANEL_WIDTH);
+      const room = between(answerTop, BOTTOM, SHEET_WIDTH);
 
       // The answer comes a little under a second after the narrator gets to the last step.
       if (stage.progress(steps.length - 1, steps.length, 1.6) > 0.9)
@@ -88,9 +88,6 @@ export const working = {
     }
   })
 };
-
-/** Filled panels are a little wider than the area, whose width is for words. */
-const PANEL_WIDTH = AREA.width + 24;
 
 function drawFormula(stage: Stage, panel: Box, formula: string): void {
   const fill = stage.tint(1);
@@ -137,7 +134,7 @@ function drawLetters(
   for (const [index, { letter, meaning }] of parts.entries()) {
     const { tile, words } = places[index]!;
 
-    waiting(stage, index, count, rectangle(tile, stage.style.corner));
+    drawPlaceholder(stage, index, count, rectangle(tile, stage.style.corner));
     stage.reveal(index, count, tile, () => {
       swelling(stage, index, count, tile, () => {
         stage.surface(tile, fill);
@@ -169,7 +166,7 @@ function drawWorking(stage: Stage, room: Box, lines: readonly string[]): void {
     const { badge, words } = places[index]!;
     const number = String(stage.moment.first + index + 1);
 
-    waiting(stage, index, count, oval(badge.x, badge.y, badgeSize / 2));
+    drawPlaceholder(stage, index, count, oval(badge.x, badge.y, badgeSize / 2));
     stage.reveal(index, count, words, () => {
       swelling(stage, index, count, badge, () =>
         stage.badge(number, badge, stage.tint(0), badgeSize)

@@ -1,4 +1,4 @@
-import { apart, FRAME } from '../support/canvas.ts';
+import { apart, FRAME, shifted, within } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { stroke } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
@@ -9,7 +9,6 @@ import { scatter, specks } from '../support/scatter.ts';
 import { outlinedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
 import type { Ground } from '../support/style.ts';
-import { shifted, within } from '../support/transition.ts';
 import type { Change } from '../support/transition.ts';
 import type { Technique } from './technique.strategy.ts';
 
@@ -74,7 +73,9 @@ export class PaperTechnique implements Technique {
     shifted(canvas, -moved * width * 0.4, 0, leaving);
     canvas.fillStyle = `rgb(10 14 30 / ${0.35 * moved})`;
     canvas.fillRect(0, 0, width, height);
-    within(canvas, [edgeOfNext, 0, width, height], () => shifted(canvas, edgeOfNext, 0, arriving));
+    within(canvas, { left: edgeOfNext, top: 0, width, height }, () =>
+      shifted(canvas, edgeOfNext, 0, arriving)
+    );
   }
 }
 

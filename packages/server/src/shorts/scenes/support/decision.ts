@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { at } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { BOTTOM, LEFT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { leftOf, withoutLeft } from './box-parts.ts';
 import { defineScene } from './define-scene.ts';
-import { between, BOTTOM, LEFT, TOP } from './room.ts';
+import { between } from './room.ts';
 import { heading, sameSize } from './same-size.ts';
 
 /** How far down the question reaches. */
@@ -74,11 +75,7 @@ const wordsIn = (body: Box) => inset(body, 20, 8);
 
 /** A card for each option, divided into a header for the answer and a body for its result. */
 function cardsFor(count: number): { box: Box; header: Box; body: Box }[] {
-  const room = {
-    ...between(QUESTION_END + 28, BOTTOM, AREA.width - BRANCH_ROOM),
-    // Keeps the right edges of the cards at the edge of the area.
-    x: AREA.x + BRANCH_ROOM / 2
-  };
+  const room = withoutLeft(between(QUESTION_END + 28, BOTTOM), BRANCH_ROOM);
 
   return rows(room, count, { gap: 26, tallest: 320 }).map((box) => {
     const [header, body] = split(box, count > 2 ? 0.39 : 0.36);
@@ -103,7 +100,7 @@ function drawBranch(
 ): void {
   const trunkX = LEFT + 24;
   const turn = at(trunkX, header.y);
-  const end = at(header.x - header.width / 2, header.y);
+  const end = leftOf(header);
 
   stage.line([at(trunkX, trunkFrom), turn, end], drawn, stage.ground.accent, 10);
   stage.travel([at(trunkX, question), turn, end], drawn, { radius: 12, seconds: 3.2, seed });

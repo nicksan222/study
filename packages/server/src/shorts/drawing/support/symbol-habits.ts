@@ -1,11 +1,11 @@
 import type { HabitName } from './habits.ts';
-import type { DrawingName } from './symbols.ts';
+import type { SymbolName } from './symbols.ts';
 
 /** Things that move in a way of their own. All others float gently. */
-const ownHabits: Partial<Record<DrawingName, HabitName>> = {
+const ownHabits: Partial<Record<SymbolName, HabitName>> = {
   airplane: 'hover',
   'airplane-tilt': 'hover',
-  alarm: 'tick',
+  alarm: 'shake',
   anchor: 'swing',
   atom: 'spin',
   bell: 'swing',
@@ -43,7 +43,7 @@ const ownHabits: Partial<Record<DrawingName, HabitName>> = {
   'lightning-a': 'flicker',
   metronome: 'bend',
   orange: 'rock',
-  phone: 'tick',
+  phone: 'shake',
   pinwheel: 'spin',
   plant: 'bend',
   'potted-plant': 'bend',
@@ -54,7 +54,7 @@ const ownHabits: Partial<Record<DrawingName, HabitName>> = {
   snowflake: 'spin',
   star: 'glow',
   sun: 'spin',
-  timer: 'tick',
+  timer: 'shake',
   tornado: 'drift',
   tree: 'bend',
   'tree-evergreen': 'bend',

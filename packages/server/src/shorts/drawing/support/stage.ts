@@ -53,17 +53,21 @@ export type WordOptions = Partial<Lettering> & {
   readonly settles?: string | undefined;
 };
 
-const TOP = 100;
+// The sides of the area scenes draw in.
 
-const BOTTOM = 1050;
+export const TOP = 100;
 
-const MARGIN = 52;
+export const BOTTOM = 1050;
+
+export const LEFT = 52;
+
+export const RIGHT = FRAME.width - LEFT;
 
 /** The part of the frame scenes draw in: clear of the captions and of the edges phones cut off. */
 export const AREA: Box = {
   x: FRAME.width / 2,
   y: (TOP + BOTTOM) / 2,
-  width: FRAME.width - 2 * MARGIN,
+  width: RIGHT - LEFT,
   height: BOTTOM - TOP
 };
 
@@ -112,9 +116,13 @@ export class Stage {
    */
   cue(index: number, count: number): number {
     const { cues, duration } = this.moment;
-    const spoken = cues[index] ?? 0.35 + (index * duration * 0.6) / count;
+    const earliest = 0.1;
+    const lead = 0.12;
+    const firstUnspoken = 0.35;
+    const shareSpreadOver = 0.6;
+    const spoken = cues[index] ?? firstUnspoken + (index * duration * shareSpreadOver) / count;
 
-    return Math.max(0.1, spoken - 0.12);
+    return Math.max(earliest, spoken - lead);
   }
 
   /** How far part `index` has come, from 0 before the narrator reaches it to 1. */
@@ -314,11 +322,13 @@ export class Stage {
   title(text: string, tallest: number): Box {
     const box = { ...AREA, y: TOP + tallest / 2, height: tallest };
     const { width, height } = this.display(text, box, { sits: 'top' });
-    const under = TOP + height + 14;
+    const gapToMark = 14;
+    const gapBelowMark = 34;
+    const under = TOP + height + gapToMark;
 
-    this.style.technique.titleMark?.(this, { left: MARGIN, width, under });
+    this.style.technique.titleMark?.(this, { left: LEFT, width, under });
 
-    const rest = under + 34;
+    const rest = under + gapBelowMark;
 
     return { ...AREA, y: (rest + BOTTOM) / 2, height: BOTTOM - rest };
   }

@@ -1,4 +1,4 @@
-import { apart } from './canvas.ts';
+import { within } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import type { Box } from './layout.ts';
 import type { Point } from './outline.ts';
@@ -18,18 +18,15 @@ export function drawPicture(
   const width = picture.width * scale;
   const height = picture.height * scale;
 
-  apart(canvas, () => {
-    canvas.beginPath();
-    canvas.rect(left, top, box.width, box.height);
-    canvas.clip();
+  within(canvas, { left, top, width: box.width, height: box.height }, () =>
     canvas.drawImage(
       picture.image,
       left + offsetFor(box.width, width, focus.x),
       top + offsetFor(box.height, height, focus.y),
       width,
       height
-    );
-  });
+    )
+  );
 }
 
 /** How far a picture of `size` is moved back to bring `focus` to the middle, leaving no gap. */

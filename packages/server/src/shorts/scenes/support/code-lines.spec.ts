@@ -1,9 +1,9 @@
 import { expect, it } from 'vite-plus/test';
 
-import { setCode } from './code-lines.ts';
+import { typesetCode } from './code-lines.ts';
 
 const texts = (line: string, width = 616) =>
-  setCode([line], { width, height: 600 }).lines[0]!.map(
+  typesetCode([line], { width, height: 600 }).lines[0]!.map(
     ({ text, indent }) => ' '.repeat(indent) + text
   );
 
@@ -25,10 +25,10 @@ it('keeps a line whole when it cannot be broken into two that fit', () => {
 
 it('breaks lines only for letters that get larger from it', () => {
   const long = ['def factorial(n):', '  return n * factorial(n - 1)'];
-  const set = setCode(long, { width: 616, height: 600 });
+  const set = typesetCode(long, { width: 616, height: 600 });
 
   expect(set.lines.map(({ length }) => length)).toEqual([1, 2]);
   expect(set.size).toBeGreaterThan(44);
   // Without the height for a further row, the letters stay as the width alone allows.
-  expect(setCode(long, { width: 616, height: 100 }).lines.flat()).toHaveLength(2);
+  expect(typesetCode(long, { width: 616, height: 100 }).lines.flat()).toHaveLength(2);
 });

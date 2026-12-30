@@ -7,6 +7,6 @@ export function faint(stage: Stage, outline: string): void {
 }
 
 /** Keeps the place of an entry until the narrator reaches it, so a scene never starts out empty. */
-export function waiting(stage: Stage, index: number, count: number, outline: string): void {
+export function drawPlaceholder(stage: Stage, index: number, count: number, outline: string): void {
   if (stage.progress(index, count) <= 0) faint(stage, outline);
 }

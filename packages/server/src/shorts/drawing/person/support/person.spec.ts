@@ -13,7 +13,7 @@ const people: [string, Options][] = [
   ['thinking', thinker],
   ['explaining', { who: 0, right: 'raise', talking: 1 }],
   ['showing', { who: 4, right: 'open', talking: 1 }],
-  ['amazed', { who: 3, mood: 'surprised', left: 'heads', right: 'heads' }],
+  ['amazed', { who: 3, mood: 'surprised', left: 'holdHead', right: 'holdHead' }],
   ['listening', { who: 2, mood: 'proud' }]
 ];
 

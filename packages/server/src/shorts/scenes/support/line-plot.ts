@@ -1,11 +1,11 @@
-import { apart } from '../../drawing/support/canvas.ts';
+import { within } from '../../drawing/support/canvas.ts';
 import { columns } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { compact } from '../../drawing/support/numbers.ts';
 import { at, oval, polygon } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
-import { LEFT, RIGHT } from './room.ts';
+import { insideArea } from './room.ts';
 import { sameSize } from './same-size.ts';
 import { faint } from './waiting.ts';
 
@@ -25,7 +25,7 @@ const LABEL_DISTANCE = 66;
  * Where the amounts of a line go. The height counts from zero, unless the changes would then be
  * too small to see. A line that never changes runs through the middle.
  */
-export function plotted(plot: Box, values: readonly number[]): Point[] {
+export function linePoints(plot: Box, values: readonly number[]): Point[] {
   const lowest = Math.min(...values);
   const highest = Math.max(...values);
   const base = lowest > 0 && lowest < highest / 2 ? 0 : lowest;
@@ -62,16 +62,14 @@ export function shadeUnder(
   floor: number,
   drawn: number
 ): void {
-  const { canvas } = stage;
   const start = line[0]!.x;
   const end = line.at(-1)!.x;
 
-  apart(canvas, () => {
-    canvas.beginPath();
-    canvas.rect(0, 0, start + (end - start) * drawn, floor);
-    canvas.clip();
-    faint(stage, polygon([at(start, floor), ...line, at(end, floor)]));
-  });
+  const shaded = { left: 0, top: 0, width: start + (end - start) * drawn, height: floor };
+
+  within(stage.canvas, shaded, () =>
+    faint(stage, polygon([at(start, floor), ...line, at(end, floor)]))
+  );
 }
 
 /** Marks the points of a line, and writes the first, the highest and the last amount next to it. */
@@ -141,11 +139,9 @@ function clearerSide(line: readonly Point[], point: Point): Box {
 
 /** The room of an amount next to a point, moved sideways where it would leave the area. */
 function labelBox({ x, y }: Point, side: 'above' | 'below'): Box {
-  const half = LABEL.width / 2;
-
   return {
     ...LABEL,
-    x: Math.min(RIGHT - half, Math.max(LEFT + half, x)),
+    x: insideArea(x, LABEL.width),
     y: side === 'above' ? y - LABEL_DISTANCE : y + LABEL_DISTANCE
   };
 }

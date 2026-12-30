@@ -7,19 +7,16 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { during, pop, sway } from '../../drawing/support/motion.ts';
 import { at, burst, oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
 import { quotationMark } from './marks.ts';
-import { aside, band, between, LEFT, loud, measure, RIGHT, TOP } from './room.ts';
-import { oneLineSize, sameSize } from './same-size.ts';
+import { aside, band, between, loud, SHEET_WIDTH } from './room.ts';
+import { measure, oneLineSize, sameSize } from './same-size.ts';
 import { bubblesFor, drawBubble, voiced } from './speech.ts';
 import type { Side } from './speech.ts';
 import { hangingDoubt, risingBubbles, thoughtCloud } from './thoughts.ts';
-
-/** Sheets reach a little past the area, because what is written on them keeps clear of the edge. */
-const SHEET_WIDTH = 640;
 
 /** The two of a dialogue. Each stands at a side and raises the hand nearest to the other. */
 const speakers = {
@@ -133,7 +130,7 @@ export const characters = {
   teacher: defineScene({
     use: 'to have someone explain one point at a board.',
     fields: { title, point: shown(80, 'The point, in plain words.'), symbol },
-    draw(stage: Stage, { title: heading, point, symbol: drawing }) {
+    draw(stage: Stage, { title: titleText, point, symbol: drawing }) {
       const { sheet: on, align } = stage.style;
       const board = between(95, 661, SHEET_WIDTH);
       const written = { top: 135, bottom: 631, width: 560 };
@@ -141,7 +138,7 @@ export const characters = {
       stage.surface(board, on, true);
 
       const { height } = stage.display(
-        heading,
+        titleText,
         between(written.top, written.top + 130, written.width),
         { size: 110, sits: 'top', on }
       );
@@ -267,8 +264,8 @@ export const characters = {
         who: stage.moment.index + 3,
         scale: 1.3,
         mood: 'surprised',
-        left: 'heads',
-        right: 'heads'
+        left: 'holdHead',
+        right: 'holdHead'
       });
       stage.display(reaction, between(TOP, 410, 620), { size: loud(stage), align: 'center' });
     }

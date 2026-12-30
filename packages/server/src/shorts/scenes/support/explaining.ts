@@ -4,14 +4,15 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { during, pulse } from '../../drawing/support/motion.ts';
 import { at, oval, polygon } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { beside, hasDrawing, illustrated } from './arranging.ts';
+import { beside, hasSymbol, illustrated } from './arranging.ts';
 import { lightOn, spotlight, swelling } from './attention.ts';
+import { withoutLeft } from './box-parts.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { between, BOTTOM, ground, LEFT, measure, RIGHT, TOP } from './room.ts';
-import { heading, sameSize } from './same-size.ts';
+import { between, drawFloor } from './room.ts';
+import { heading, measure, sameSize } from './same-size.ts';
 
 export const explaining = {
   definition: defineScene({
@@ -22,11 +23,11 @@ export const explaining = {
       symbol
     },
     draw(stage: Stage, { term, meaning, symbol: drawing }) {
-      const drawn = hasDrawing(drawing);
+      const drawn = hasSymbol(drawing);
       const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), { gap: 44 });
       const top = body.y - body.height / 2;
       const heightAboveDrawing = 370;
-      const column = { ...body, x: body.x + RULE_ROOM / 2, width: body.width - RULE_ROOM };
+      const column = withoutLeft(body, RULE_ROOM);
       const room = drawn
         ? { ...column, y: top + heightAboveDrawing / 2, height: heightAboveDrawing }
         : column;
@@ -63,9 +64,9 @@ export const explaining = {
       most: 4,
       read: ({ text }) => [text]
     },
-    draw(stage: Stage, { title: text, steps }) {
+    draw(stage: Stage, { title: titleText, steps }) {
       const count = steps.length;
-      const places = rows(stage.title(text, 180), count, { gap: 22, tallest: 330 });
+      const places = rows(stage.title(titleText, 180), count, { gap: 22, tallest: 330 });
       const { height } = places[0]!;
       const badgeSize = Math.min(132, height * 0.7);
       const badgeLeft = LEFT + 4;
@@ -145,14 +146,14 @@ export const explaining = {
       const fill = stage.tint(0);
       const beforeRoom = between(TOP, 390);
       const afterRoom = between(590, BOTTOM);
-      // The ground that `after` is written on rises when the narrator gets to it.
-      const groundTop = 570 - 90 * stage.progress(1, 2, 0.3);
+      // The floor that `after` is written on rises when the narrator gets to it.
+      const floorTop = 570 - 90 * stage.progress(1, 2, 0.3);
 
       stage.words(before, beforeRoom, { ...heading(stage, 130), align: 'left' });
-      ground(stage, fill, groundTop, 80);
+      drawFloor(stage, fill, floorTop, 80);
       stage.card(
         event,
-        { ...AREA, y: groundTop, height: 156 },
+        { ...AREA, y: floorTop, height: 156 },
         { size: 72, align: 'center', fill: stage.tint(1) }
       );
       stage.reveal(1, 2, afterRoom, () =>
@@ -208,7 +209,7 @@ export const explaining = {
       const [upper, lower] = [between(112, 312), between(414, 614)];
       const whyRoom = between(660, BOTTOM);
       // The sign stands between the two drawings when there are two, or else in the middle.
-      const bothDrawn = hasDrawing(unfamiliar_symbol) && hasDrawing(familiar_symbol);
+      const bothDrawn = hasSymbol(unfamiliar_symbol) && hasSymbol(familiar_symbol);
       const signX = bothDrawn ? LEFT + upper.height / 2 : AREA.x;
       const size = sameSize(
         stage,
@@ -306,7 +307,7 @@ interface SideOfAnalogy {
 function drawLikened(stage: Stage, row: Box, { name, drawing, fill, size }: SideOfAnalogy): void {
   const type = heading(stage, size);
 
-  if (!hasDrawing(drawing)) {
+  if (!hasSymbol(drawing)) {
     stage.card(name, row, { ...type, fill, align: 'center' });
 
     return;

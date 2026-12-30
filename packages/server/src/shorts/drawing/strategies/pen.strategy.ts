@@ -1,4 +1,4 @@
-import { apart, FRAME } from '../support/canvas.ts';
+import { apart, FRAME, shifted } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { hatch, sketch, stroke } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
@@ -9,7 +9,6 @@ import { outlinedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
 import type { Stage } from '../support/stage.ts';
 import type { Ground } from '../support/style.ts';
-import { shifted } from '../support/transition.ts';
 import type { Change } from '../support/transition.ts';
 import type { Technique, TitlePlace } from './technique.strategy.ts';
 

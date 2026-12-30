@@ -2,7 +2,7 @@ import { pulse, shake, spell, sway } from '../../support/motion.ts';
 import { at } from '../../support/outline.ts';
 import type { Point } from '../../support/outline.ts';
 
-export type Gesture = 'rest' | 'raise' | 'chin' | 'open' | 'heads';
+export type Gesture = 'rest' | 'raise' | 'chin' | 'open' | 'holdHead';
 
 interface ArmPlaces {
   readonly elbow: Point;
@@ -75,7 +75,7 @@ export const gestures: Record<Gesture, GestureHabit> = {
     }
   },
   /** Holds on to the head, with the elbow going in and out. */
-  heads: {
+  holdHead: {
     elbow: at(275, 10),
     hand: at(112, -150),
     onHead: true,

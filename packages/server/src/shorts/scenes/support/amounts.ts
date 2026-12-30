@@ -6,14 +6,14 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { settle, spell } from '../../drawing/support/motion.ts';
 import { compact, counted, percentage } from '../../drawing/support/numbers.ts';
 import { around, at, oval, rectangle, slice } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { rippling } from './attention.ts';
 import { defineScene, title } from './define-scene.ts';
-import { drawAxis, labelLine, plotted, shadeUnder } from './line-plot.ts';
+import { drawAxis, labelLine, linePoints, shadeUnder } from './line-plot.ts';
 import { entrySizes, writeEntry } from './name-and-number.ts';
-import { between, BOTTOM, TOP } from './room.ts';
+import { between } from './room.ts';
 import { faint } from './waiting.ts';
 
 const percentField = z.number().min(0).max(100).describe('A percentage.');
@@ -141,8 +141,8 @@ export const amounts = {
         .max(5)
         .describe('What to compare.')
     },
-    draw(stage: Stage, { title: heading, unit, bars }) {
-      const room = stage.title(heading, 190);
+    draw(stage: Stage, { title: titleText, unit, bars }) {
+      const room = stage.title(titleText, 190);
       const [unitLine, chart] = split(room, unit ? 0.08 : 0, { gap: unit ? 14 : 0 });
       // The more bars there are, the lower their rows, and the more of a row its words need.
       const wordsShare = 0.5 + bars.length * 0.045;
@@ -213,8 +213,8 @@ export const amounts = {
         return Math.abs(sum - 100) > 2 ? ['shares'] : undefined;
       }
     },
-    draw(stage: Stage, { title: heading, shares }) {
-      const room = stage.title(heading, 160);
+    draw(stage: Stage, { title: titleText, shares }) {
+      const room = stage.title(titleText, 160);
       const count = shares.length;
       // The more parts there are, the more of the room their list needs.
       const [ring, key] = split(room, 0.64 - count * 0.043, { gap: 44 });
@@ -257,13 +257,13 @@ export const amounts = {
         .describe('The amounts, earliest first.'),
       note: shown(60, 'What the line shows.').optional()
     },
-    draw(stage: Stage, { title: heading, points, note }) {
-      const room = stage.title(heading, 180);
+    draw(stage: Stage, { title: titleText, points, note }) {
+      const room = stage.title(titleText, 180);
       const [chart, words] = split(room, note ? 0.78 : 1, { gap: note ? 24 : 0 });
       const axisHeight = 90;
       const [plot, axis] = split(chart, 1 - axisHeight / chart.height);
       const values = points.map(({ value }) => value);
-      const line = plotted(plot, values);
+      const line = linePoints(plot, values);
       const drawn = settle(stage.moment.time / Math.max(1.2, stage.moment.duration * 0.5));
 
       drawAxis(stage, axis, [points[0]!.label, points.at(-1)!.label]);

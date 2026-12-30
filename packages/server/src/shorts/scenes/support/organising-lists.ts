@@ -1,22 +1,19 @@
 import { text as localized } from '@study/localization';
 import { z } from 'zod';
 
-import type { HabitName } from '../../drawing/support/habits.ts';
 import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
-import { at, oval, rectangle } from '../../drawing/support/outline.ts';
-import type { Point } from '../../drawing/support/outline.ts';
+import { oval, rectangle } from '../../drawing/support/outline.ts';
+import { BOTTOM, LEFT } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
-import { hasDrawing, traced } from './arranging.ts';
-import { swelling } from './attention.ts';
+import { hasSymbol } from './arranging.ts';
+import { circledByDot, swelling } from './attention.ts';
 import { leftPart, squareIn, withoutLeft } from './box-parts.ts';
-import { divider } from './comparing.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { WRONG } from './marks.ts';
-import { BOTTOM, LEFT } from './room.ts';
+import { WRONG_ENTRY, divider, drawVerdict, RIGHT_ENTRY } from './marks.ts';
 import { body, heading, matching, widthOf } from './same-size.ts';
-import { waiting } from './waiting.ts';
+import { drawPlaceholder } from './waiting.ts';
 
 /** How wide the square is that the drawing of a point is on. */
 const TILE = 136;
@@ -32,9 +29,9 @@ export const keyPoints = defineScene({
     most: 4,
     read: ({ text }) => [text]
   },
-  draw(stage: Stage, { title: name, points }) {
-    const illustrated = points.some((point) => hasDrawing(point.symbol));
-    const places = rows(stage.title(name, 180), points.length, { gap: 24, tallest: 300 });
+  draw(stage: Stage, { title: titleText, points }) {
+    const illustrated = points.some((point) => hasSymbol(point.symbol));
+    const places = rows(stage.title(titleText, 180), points.length, { gap: 24, tallest: 300 });
     // With drawings, the text is beside a tile; without any, it is on a card as large as its place.
     const entries = places.map((place, index) => ({
       ...points[index]!,
@@ -51,12 +48,12 @@ export const keyPoints = defineScene({
     for (const [index, { text, symbol: drawing, place, surface, room }] of entries.entries()) {
       const fill = stage.tint(stage.moment.first + index);
 
-      waiting(stage, index, points.length, rectangle(surface, stage.style.corner));
+      drawPlaceholder(stage, index, points.length, rectangle(surface, stage.style.corner));
       stage.reveal(index, points.length, place, () => {
         if (illustrated) drawTile(stage, surface, fill, drawing);
         else {
           stage.surface(surface, fill, true);
-          traced(stage, index, points.length, surface);
+          circledByDot(stage, index, points.length, surface);
         }
 
         stage.words(text, room, { ...type, align: 'left', on: illustrated ? undefined : fill });
@@ -83,53 +80,6 @@ function drawTile(stage: Stage, tile: Box, fill: string, drawing: string | undef
     );
 }
 
-interface Verdict {
-  readonly colour: string;
-  /** What is drawn on the disc, one stroke after the other, if the disc had a radius of 1. */
-  readonly strokes: readonly (readonly Point[])[];
-  readonly habit: HabitName;
-}
-
-/** A tick that nods along. */
-const TICK: Verdict = {
-  colour: '#17804a',
-  strokes: [[at(-0.44, 0.02), at(-0.1, 0.36), at(0.46, -0.36)]],
-  habit: 'rock'
-};
-
-/** A cross that shakes its head. */
-const CROSS: Verdict = {
-  colour: WRONG,
-  strokes: [
-    [at(-0.36, -0.36), at(0.36, 0.36)],
-    [at(0.36, -0.36), at(-0.36, 0.36)]
-  ],
-  habit: 'tick'
-};
-
-/** A tick or a cross on a disc that fills the width of `box`, with `progress` of it written. */
-function drawVerdict(stage: Stage, verdict: Verdict, box: Box, progress: number): void {
-  const { colour, strokes, habit } = verdict;
-  const radius = box.width / 2;
-  const line = stage.on(colour);
-
-  stage.idle(habit, box, () => {
-    stage.shape(oval(box.x, box.y, radius), {
-      fill: colour,
-      line,
-      width: 5,
-      solid: true,
-      full: true
-    });
-
-    for (const [index, stroke] of strokes.entries()) {
-      const points = stroke.map(({ x, y }) => at(box.x + x * radius, box.y + y * radius));
-
-      stage.line(points, progress * strokes.length - index, line, radius * 0.24);
-    }
-  });
-}
-
 export const checklist = defineScene({
   use: 'to say what to do and what to avoid, or which statements are true.',
   fields: {
@@ -153,9 +103,9 @@ export const checklist = defineScene({
       good ? text : localized(language, 'ShortsWrongEntry', { entry: text })
     ]
   },
-  draw(stage: Stage, { title: name, items }) {
+  draw(stage: Stage, { title: titleText, items }) {
     const margin = 14;
-    const room = stage.title(name, 180);
+    const room = stage.title(titleText, 180);
     const places = rows(inset(room, 26, margin), items.length, { gap: 0, tallest: 280 });
     const { height } = places[0]!;
     const disc = 2 * Math.min(58, height * 0.29);
@@ -178,7 +128,12 @@ export const checklist = defineScene({
       if (index > 0) divider(stage, place, place.y - place.height / 2, sheet);
 
       stage.reveal(index, items.length, place, () => {
-        drawVerdict(stage, good ? TICK : CROSS, mark, stage.progress(index, items.length, 0.5));
+        drawVerdict(
+          stage,
+          good ? RIGHT_ENTRY : WRONG_ENTRY,
+          mark,
+          stage.progress(index, items.length, 0.5)
+        );
         stage.words(text, written, { ...type, align: 'left', on: sheet });
       });
     }
@@ -202,8 +157,8 @@ export const timeline = defineScene({
     most: 3,
     read: ({ when, what }) => [when, what]
   },
-  draw(stage: Stage, { title: name, events }) {
-    const places = rows(stage.title(name, 140), events.length, { gap: 18, tallest: 330 });
+  draw(stage: Stage, { title: titleText, events }) {
+    const places = rows(stage.title(titleText, 140), events.length, { gap: 18, tallest: 330 });
     const entries = places.map((place, index) => {
       const besideLine = withoutLeft(place, LINE + 38 - LEFT);
       // The date is above, on a flag as wide as it needs, and what happened below.
@@ -232,7 +187,7 @@ export const timeline = defineScene({
       const flag = leftPart(above, widthOf(stage, [when, date], dates) + 44);
       const dot = { x: LINE, y: above.y };
 
-      waiting(stage, index, events.length, rectangle(flag, stage.style.corner));
+      drawPlaceholder(stage, index, events.length, rectangle(flag, stage.style.corner));
       stage.reveal(index, events.length, { ...place, x: LINE }, () => {
         const drawDot = () => stage.shape(oval(dot.x, dot.y, 22), { fill, solid: true });
 
@@ -274,8 +229,8 @@ export const vocabulary = defineScene({
     most: 3,
     read: ({ word, meaning }) => [word, meaning]
   },
-  draw(stage: Stage, { title: name, words }) {
-    const places = rows(stage.title(name, 150), words.length, { gap: 26, tallest: 330 });
+  draw(stage: Stage, { title: titleText, words }) {
+    const places = rows(stage.title(titleText, 150), words.length, { gap: 26, tallest: 330 });
     const entries = places.map((place, index) => {
       const card = inset(place, 6, 0);
       // The word is on the card itself, its meaning on a sheet in the lower part.
@@ -308,14 +263,14 @@ export const vocabulary = defineScene({
       // Neighbours lean to opposite sides, like cards put down by hand.
       const lean = placeInList % 2 ? 1.1 : -1.1;
 
-      waiting(stage, index, words.length, rectangle(card, stage.style.corner));
+      drawPlaceholder(stage, index, words.length, rectangle(card, stage.style.corner));
       stage.reveal(index, words.length, card, () => {
         stage.zoom(card, 1, lean);
         stage.surface(card, fill, true);
         stage.words(entry.word, entry.wordRoom, { ...names, align: 'left', on: fill });
         stage.surface(lower, sheet, true);
         stage.words(entry.meaning, entry.meaningRoom, { ...meanings, align: 'left', on: sheet });
-        traced(stage, index, words.length, card);
+        circledByDot(stage, index, words.length, card);
       });
     }
   }

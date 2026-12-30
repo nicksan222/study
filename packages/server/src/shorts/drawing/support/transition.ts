@@ -1,4 +1,3 @@
-import { apart } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import type { Style } from './style.ts';
 
@@ -12,21 +11,4 @@ export interface Change {
   readonly progress: number;
   leaving(): void;
   arriving(): void;
-}
-
-/** Draws only what falls inside a rectangle. */
-export function within(canvas: Canvas2D, area: [number, number, number, number], draw: () => void) {
-  apart(canvas, () => {
-    canvas.beginPath();
-    canvas.rect(...area);
-    canvas.clip();
-    draw();
-  });
-}
-
-export function shifted(canvas: Canvas2D, x: number, y: number, draw: () => void) {
-  apart(canvas, () => {
-    canvas.translate(x, y);
-    draw();
-  });
 }

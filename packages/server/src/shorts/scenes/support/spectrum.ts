@@ -5,12 +5,12 @@ import type { Box } from '../../drawing/support/layout.ts';
 import { settle } from '../../drawing/support/motion.ts';
 import { at, oval, polygon } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
-import { AREA } from '../../drawing/support/stage.ts';
+import { AREA, BOTTOM, LEFT, RIGHT, TOP } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
 import { defineScene } from './define-scene.ts';
-import { between, BOTTOM, LEFT, RIGHT, TOP } from './room.ts';
+import { between, insideArea } from './room.ts';
 import { heading, sameSize } from './same-size.ts';
 
 /** A scale across the frame, with a card above or below it for each thing and a stem to its place. */
@@ -96,7 +96,7 @@ function placesAround(scale: Box, percents: readonly number[]): Place[] {
     const isAbove = index % 2 === 0;
     const row = (isAbove ? above : below)[Math.floor(index / 2)]!;
     const x = start + percent * ((end - start) / 100);
-    const cardX = Math.min(RIGHT - CARD_WIDTH / 2, Math.max(LEFT + CARD_WIDTH / 2, x));
+    const cardX = insideArea(x, CARD_WIDTH);
 
     return {
       card: { ...row, x: cardX, width: CARD_WIDTH },

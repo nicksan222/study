@@ -33,6 +33,28 @@ export function apart(canvas: Canvas2D, draw: () => void): void {
   canvas.restore();
 }
 
+/** Draws only what falls inside a rectangle. */
+export function within(
+  canvas: Canvas2D,
+  { left, top, width, height }: { left: number; top: number; width: number; height: number },
+  draw: () => void
+): void {
+  apart(canvas, () => {
+    canvas.beginPath();
+    canvas.rect(left, top, width, height);
+    canvas.clip();
+    draw();
+  });
+}
+
+/** Draws something `x` further right and `y` further down. */
+export function shifted(canvas: Canvas2D, x: number, y: number, draw: () => void): void {
+  apart(canvas, () => {
+    canvas.translate(x, y);
+    draw();
+  });
+}
+
 /** How much light a red, green or blue value gives off, both from 0 to 1. */
 const lightOf = (value: number) =>
   value <= 0.04 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
