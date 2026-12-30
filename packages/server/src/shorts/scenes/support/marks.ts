@@ -4,7 +4,7 @@ import { at, outlineFrom, oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 
-export const WRONG = '#d5281b';
+const WRONG = '#d5281b';
 
 export const CORRECT = '#2fae66';
 
