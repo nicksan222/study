@@ -2,7 +2,7 @@ import { apart, FRAME } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { hatch, sketch } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
-import { settle } from '../support/motion.ts';
+import { settle, sway } from '../support/motion.ts';
 import { oval } from '../support/outline.ts';
 import { outlinedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
@@ -13,6 +13,8 @@ import type { Change } from '../support/transition.ts';
 import type { Technique, TitlePlace } from './technique.strategy.ts';
 
 const { width, height } = FRAME;
+
+const LEAF = 'M0 0Q-60 -60 -150 -20Q-80 40 0 0Z';
 
 /** Inked and coloured in by hand, in a notebook. */
 export class PenTechnique implements Technique {
@@ -38,13 +40,14 @@ export class PenTechnique implements Technique {
     sketch(canvas, mark, { roughness: 1.5, bowing: 1.2 }, mark.line ?? mark.ink, mark.width ?? 4.5);
   }
 
-  backdrop(canvas: Canvas2D, ground: Ground): void {
+  backdrop(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
     canvas.fillStyle = '#d3e0f4';
 
     for (let y = 118; y < height; y += 58) canvas.fillRect(0, y, width, 2);
 
     canvas.fillStyle = `${ground.accent}59`;
     canvas.fillRect(24, 0, 3, height);
+    drawShadow(canvas, ground, index, time);
   }
 
   surround(canvas: Canvas2D, ground: Ground): void {
@@ -74,6 +77,24 @@ export class PenTechnique implements Technique {
     canvas.fillRect(0, 0, width, height);
     shifted(canvas, 0, -lifted, leaving);
   }
+}
+
+/** The shadow of a twig by the window, moving in the wind. Every other page has it on the left. */
+function drawShadow(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
+  apart(canvas, () => {
+    canvas.translate(index % 2 ? 0 : width, 620);
+    canvas.scale(index % 2 ? -1 : 1, 1);
+    canvas.rotate(0.05 * sway(time, 5.5, index));
+    canvas.fillStyle = `${ground.ink}0d`;
+
+    for (let leaf = 0; leaf < 6; leaf++) {
+      apart(canvas, () => {
+        canvas.translate(-20 - leaf * 26, -leaf * 74);
+        canvas.rotate((leaf % 2 ? 0.5 : -0.9) + 0.09 * sway(time, 3.4, leaf));
+        canvas.fill(new Path2D(LEAF));
+      });
+    }
+  });
 }
 
 /** The wire that holds the notebook together. */

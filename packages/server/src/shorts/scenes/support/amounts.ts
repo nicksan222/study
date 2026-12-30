@@ -1,11 +1,21 @@
 import { z } from 'zod';
 
-import { settle } from '../../drawing/support/motion.ts';
+import { apart } from '../../drawing/support/canvas.ts';
+import { settle, spell } from '../../drawing/support/motion.ts';
 import { compact, counted, percentage } from '../../drawing/support/numbers.ts';
-import { oval, polygon, rectangle, rows, slice, split } from '../../drawing/support/outline.ts';
+import {
+  around,
+  oval,
+  polygon,
+  rectangle,
+  rows,
+  slice,
+  split
+} from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { rippling } from './attention.ts';
 import { defineScene, title } from './define-scene.ts';
 import { drawAxis, labelLine, plotted } from './line-plot.ts';
 import { sameSize } from './same-size.ts';
@@ -47,6 +57,25 @@ function lineSizes(stage: Stage, line: Box, names: readonly string[], numbers: r
   };
 }
 
+/** A dot running through a bar to its end, or glowing in one too short to run through. */
+function flowing(stage: Stage, bar: Box, progress: number, fill: string, seed: number): void {
+  const half = bar.width / 2;
+  const end = Math.min(half, bar.height / 2);
+
+  stage.travel(
+    [
+      { x: bar.x - half + end, y: bar.y },
+      { x: bar.x + half - end, y: bar.y }
+    ],
+    progress,
+    { colour: stage.on(fill), radius: Math.min(12, end * 0.4), seconds: 2.6, seed }
+  );
+}
+
+/** From 0 to 1 and back for one of `count` things after the other. */
+const inTurn = (stage: Stage, index: number, count: number) =>
+  spell(stage.moment.time - index * 1.4, count * 1.4, 1 / count);
+
 export const amounts = {
   bars: defineScene({
     use: 'to compare amounts.',
@@ -85,7 +114,8 @@ export const amounts = {
       for (const [index, { name, value }] of bars.entries()) {
         const [line, track] = places[index]!;
         const corner = Math.min(stage.style.corner, track.height / 2);
-        const width = (value / most) * track.width * stage.progress(index, bars.length, 0.8);
+        const grown = stage.progress(index, bars.length, 0.8);
+        const width = (value / most) * track.width * grown;
         const fill = value === most ? stage.ground.accent : stage.tint(0);
 
         faint(stage, rectangle(track, corner));
@@ -93,8 +123,10 @@ export const amounts = {
         if (width > 0) {
           const shownWidth = Math.max(14, width);
           const x = track.x - track.width / 2 + shownWidth / 2;
+          const bar = { ...track, x, width: shownWidth };
 
-          stage.shape(rectangle({ ...track, x, width: shownWidth }, corner), { fill, solid: true });
+          stage.shape(rectangle(bar, corner), { fill, solid: true });
+          flowing(stage, bar, grown, fill, index);
         }
 
         stage.reveal(index, bars.length, line, () =>
@@ -115,10 +147,13 @@ export const amounts = {
 
       for (let index = 0; index < 100; index++) {
         const [column, row] = [index % 10, 9 - Math.floor(index / 10)];
-        const dot = oval(360 + (column - 4.5) * pitch, 408 + (row - 4.5) * pitch, radius);
+        const at = { x: 360 + (column - 4.5) * pitch, y: 408 + (row - 4.5) * pitch };
+        const dot = oval(at.x, at.y, radius);
 
-        if (index < lit) stage.shape(dot, { fill: stage.ground.accent, solid: true });
-        else faint(stage, dot);
+        rippling(stage, at, (column + 9 - row) * 0.09, 0.16, () => {
+          if (index < lit) stage.shape(dot, { fill: stage.ground.accent, solid: true });
+          else faint(stage, dot);
+        });
       }
 
       stage.words(
@@ -176,12 +211,22 @@ export const amounts = {
       for (const [index, { name, percent: share }] of shares.entries()) {
         const fill = stage.tint(index);
         const [sign, line] = keys[index]!;
-        const grown = (share / 100) * stage.progress(index, shares.length, 0.7);
+        const arrived = stage.progress(index, shares.length, 0.7);
+        const grown = (share / 100) * arrived;
 
         if (grown > 0.001)
-          stage.shape(slice(upper, radius, turn, turn + grown, radius * 0.48), {
-            fill,
-            solid: true
+          apart(stage.canvas, () => {
+            const out = around(
+              { x: 0, y: 0 },
+              10 * arrived * inTurn(stage, index, shares.length),
+              turn + share / 200
+            );
+
+            stage.canvas.translate(out.x, out.y);
+            stage.shape(slice(upper, radius, turn, turn + grown, radius * 0.48), {
+              fill,
+              solid: true
+            });
           });
 
         turn += share / 100;
@@ -231,6 +276,7 @@ export const amounts = {
       faint(stage, polygon([{ x: at[0]!.x, y: floor }, ...at, { x: at.at(-1)!.x, y: floor }]));
       stage.canvas.restore();
       stage.line(at, drawn, stage.ground.accent, 14);
+      stage.travel(at, drawn, { radius: 11, seconds: 3.2 });
       labelLine(stage, at, values, drawn);
 
       if (note) stage.words(note, words, { size: 56, align: stage.style.align });

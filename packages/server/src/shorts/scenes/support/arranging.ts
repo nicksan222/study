@@ -11,6 +11,26 @@ export function beside(box: Box): { pictured: Box; written: Box; wide: boolean }
   return { pictured, written, wide };
 }
 
+/** A dot that runs round the edge of part `index` for as long as the narrator is on it. */
+export function traced(stage: Stage, index: number, count: number, box: Box): void {
+  const [left, top] = [box.x - box.width / 2, box.y - box.height / 2];
+  const [right, bottom] = [left + box.width, top + box.height];
+  const over = index + 1 < count ? stage.progress(index + 1, count) : 0;
+
+  stage.travel(
+    [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+      { x: left, y: top }
+    ],
+    // A line that is not complete has no dot, so this takes it away once the next part comes.
+    stage.progress(index, count) - over * 0.1,
+    { radius: 11, seconds: 5, seed: index }
+  );
+}
+
 /**
  * Words with a drawing beside them in a wide box, or above them in a taller one. When no drawing
  * matches, the words have the whole box.

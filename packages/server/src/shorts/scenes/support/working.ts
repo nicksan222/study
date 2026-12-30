@@ -2,6 +2,7 @@ import { settle } from '../../drawing/support/motion.ts';
 import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { swelling } from './attention.ts';
 import { defineScene, spokenList } from './define-scene.ts';
 import { oneLineSize, sameSize } from './same-size.ts';
 import { faint, waiting } from './waiting.ts';
@@ -58,12 +59,14 @@ export const working = {
 
         waiting(stage, index, parts.length, rectangle(side, stage.style.corner));
         stage.reveal(index, parts.length, side, () => {
-          stage.surface(side, tile);
-          stage.words(letter, inset(side, 14, 8), {
-            size: letterSize,
-            family,
-            align: 'center',
-            on: tile
+          swelling(stage, index, parts.length, side, () => {
+            stage.surface(side, tile);
+            stage.words(letter, inset(side, 14, 8), {
+              size: letterSize,
+              family,
+              align: 'center',
+              on: tile
+            });
           });
           stage.words(meaning, words, { size, align: 'left' });
         });
@@ -126,7 +129,9 @@ export const working = {
 
         waiting(stage, index, steps.length, oval(sign.x, sign.y, 42));
         stage.reveal(index, steps.length, line, () => {
-          stage.badge(String(first + index + 1), sign, stage.tint(0), 84);
+          swelling(stage, index, steps.length, sign, () =>
+            stage.badge(String(first + index + 1), sign, stage.tint(0), 84)
+          );
           stage.words(work, line, { size, family, align: 'left' });
         });
       }

@@ -1,0 +1,62 @@
+import { apart } from '../../drawing/support/canvas.ts';
+import { spell } from '../../drawing/support/motion.ts';
+import { rectangle } from '../../drawing/support/outline.ts';
+import type { Box, Point } from '../../drawing/support/outline.ts';
+import type { Stage } from '../../drawing/support/stage.ts';
+
+/**
+ * Swells a mark around `at`, by the share `most`, while part `index`, which it stands for, is
+ * talked about.
+ */
+export function swelling(
+  stage: Stage,
+  index: number,
+  count: number,
+  at: Point,
+  draw: () => void,
+  most = 0.07
+): void {
+  apart(stage.canvas, () => {
+    stage.zoom(at, 1 + most * stage.emphasis(index, count));
+    draw();
+  });
+}
+
+/** One of many marks, which swells for a moment as a wave gets to it, `delay` seconds along. */
+export function rippling(
+  stage: Stage,
+  at: Point,
+  delay: number,
+  most: number,
+  draw: () => void
+): void {
+  apart(stage.canvas, () => {
+    stage.zoom(at, 1 + most * stage.awake * spell(stage.moment.time - delay, 3.2, 0.25));
+    draw();
+  });
+}
+
+/** A light over part `index` that breathes while it is talked about. What is written there keeps still. */
+export function spotlight(
+  stage: Stage,
+  index: number,
+  count: number,
+  box: Box,
+  colour: string
+): void {
+  apart(stage.canvas, () => {
+    stage.canvas.globalAlpha *= 0.3 * stage.emphasis(index, count);
+    stage.canvas.fillStyle = colour;
+    stage.canvas.fill(new Path2D(rectangle(box, stage.style.corner)));
+  });
+}
+
+/** The colour that lights a filled shape without its words getting harder to read. */
+export function lightOn(stage: Stage, fill: string): string {
+  // A fill that is only sketched leaves room for more of its own colour.
+  if (!stage.style.technique.coversWithFill) return fill;
+
+  const [dark, light] = stage.style.on;
+
+  return stage.on(fill) === dark ? light : dark;
+}

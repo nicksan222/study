@@ -1,12 +1,13 @@
 import { z } from 'zod';
 
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
-import { settle } from '../../drawing/support/motion.ts';
+import { pulse, settle, sway } from '../../drawing/support/motion.ts';
 import { inset, oval, polygon, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { swelling } from './attention.ts';
 import { defineScene, pictureNumber, spokenList } from './define-scene.ts';
 import { between, BOTTOM, loud, TOP } from './room.ts';
 import { sameSize } from './same-size.ts';
@@ -138,7 +139,11 @@ export const pictures = {
       if (ratio <= 0.9) {
         const height = Math.min(FRAME.height, natural);
 
-        stage.picture(picture, { x: 360, y: height / 2, width: FRAME.width, height }, { zoom: 1 });
+        stage.picture(
+          picture,
+          { x: 360, y: height / 2, width: FRAME.width, height },
+          { zoom: 1.05 }
+        );
         stage.card(title, between(BOTTOM - 200, BOTTOM), { size: 90, align: 'center' });
 
         return;
@@ -168,7 +173,8 @@ export const pictures = {
         x: onPicture(mount.x, mount.width, focus.x, radius),
         y: onPicture(mount.y, mount.height, focus.y, radius)
       };
-      const found = settle((stage.moment.time - 0.4) / 0.6);
+      const { time } = stage.moment;
+      const found = settle((time - 0.4) / 0.6);
       const box = { ...lens, width: LENS * 2, height: LENS * 2 };
 
       stage.surface(inset(mount, -MOUNT), stage.style.sheet, true);
@@ -179,7 +185,7 @@ export const pictures = {
       apart(stage.canvas, () => {
         stage.canvas.globalAlpha *= found;
         beam(stage, at, lens, radius);
-        ring(stage, at, radius * (2 - found));
+        ring(stage, at, radius * (2 - found) + 7 * stage.awake * pulse(time, 1.6));
         stage.zoom(lens, 0.6 + 0.4 * found);
         ring(stage, lens, LENS);
         stage.canvas.clip(new Path2D(oval(lens.x, lens.y, LENS)));
@@ -215,7 +221,7 @@ export const pictures = {
         const box = inset(places[index]!, 4, 0);
 
         stage.reveal(index, 2, box, () => {
-          stage.zoom(box, 1, tilt);
+          stage.zoom(box, 1, tilt + 0.4 * stage.awake * sway(stage.moment.time, 4.5, index));
           labelled(stage, {
             picture,
             label,
@@ -257,7 +263,9 @@ export const pictures = {
         const number = stage.moment.first + index;
 
         stage.reveal(index, notes.length, box, () => {
-          stage.badge(String(number + 1), side, stage.tint(number), 92);
+          swelling(stage, index, notes.length, side, () =>
+            stage.badge(String(number + 1), side, stage.tint(number), 92)
+          );
           stage.words(text, rest, { size, align: 'left' });
         });
       }

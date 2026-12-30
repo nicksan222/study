@@ -1,15 +1,18 @@
 import { z } from 'zod';
 
+import { apart } from '../../drawing/support/canvas.ts';
+import { spell } from '../../drawing/support/motion.ts';
 import { oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
+import { rippling } from './attention.ts';
 import { LETTER, ROW, setCode } from './code-lines.ts';
 import type { CodeRow } from './code-lines.ts';
 import { defineScene, title } from './define-scene.ts';
 import { groups, matrix, tree } from './organising-kinds.ts';
 import { checklist, keyPoints, timeline, vocabulary } from './organising-lists.ts';
-import { matching } from './same-size.ts';
-import type { Placement } from './same-size.ts';
+import { matching, widthOf } from './same-size.ts';
+import type { Placement, Type } from './same-size.ts';
 
 const MOST_LINES = 8;
 
@@ -74,6 +77,8 @@ const code = defineScene({
       { family: 'Study Code', size }
     );
 
+    const typed = highlight ?? lines.findLastIndex((line) => line.trim()) + 1;
+
     codeWindow(stage, { x: 360, y: room.y, width: 648, height });
 
     for (const [index, { whole, written }] of placed.entries()) {
@@ -86,6 +91,8 @@ const code = defineScene({
         if (lit) stage.shape(rectangle({ ...whole, width: 636 }, 8), { fill: on, solid: true });
 
         for (const [text, box] of written) stage.words(text, box, { ...type, align: 'left', on });
+
+        if (index + 1 === typed) caret(stage, written.at(-1)!, type, stage.on(on));
       });
     }
   }
@@ -112,18 +119,30 @@ function codeRows(rows: readonly CodeRow[], line: Box, size: number): Placement[
   });
 }
 
+/** The blinking line after what was typed last. */
+function caret(stage: Stage, [text, box]: Placement, type: Type, fill: string): void {
+  const x = box.x - box.width / 2 + widthOf(stage, [text, box], type) + 8;
+
+  apart(stage.canvas, () => {
+    stage.canvas.globalAlpha *= stage.awake * spell(stage.moment.time, 1.2, 0.65);
+    stage.canvas.fillStyle = fill;
+    stage.canvas.fill(new Path2D(rectangle({ ...box, x, width: 5, height: type.size * 1.2 })));
+  });
+}
+
 /** A window as code editors have, with three buttons in its bar. */
 function codeWindow(stage: Stage, box: Box): void {
   const bar = box.y - box.height / 2 + BAR / 2 + 4;
 
   stage.surface(box, stage.style.sheet, true);
 
-  for (const index of [0, 1, 2])
-    stage.shape(oval(box.x - box.width / 2 + 38 + index * 38, bar, 11), {
-      fill: stage.tint(index),
-      width: 3,
-      solid: true
-    });
+  for (const index of [0, 1, 2]) {
+    const at = { x: box.x - box.width / 2 + 38 + index * 38, y: bar };
+
+    rippling(stage, at, index * 0.25, 0.4, () =>
+      stage.shape(oval(at.x, at.y, 11), { fill: stage.tint(index), width: 3, solid: true })
+    );
+  }
 }
 
 export const organising = {

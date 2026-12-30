@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
+import { apart } from '../../drawing/support/canvas.ts';
+import { sway } from '../../drawing/support/motion.ts';
 import { columns, inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { traced } from './arranging.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
 import { arranged, body, heading, matching, widthOf } from './same-size.ts';
-import { waiting } from './waiting.ts';
+import { faint, waiting } from './waiting.ts';
 
 /** How far the tab of a folder goes on behind its front, so no gap shows at rounded corners. */
 const TUCK = 14;
@@ -62,6 +65,7 @@ export const groups = defineScene({
 
       waiting(stage, index, kinds.length, rectangle(front, stage.style.corner));
       stage.reveal(index, kinds.length, front, () => {
+        filed(stage, front, tab.width - width, 6 + 10 * stage.emphasis(index, kinds.length));
         stage.surface({ ...label, y: label.y + TUCK / 2, height: label.height + TUCK }, fill, true);
         stage.surface(front, stage.style.sheet, true);
         stage.words(kind.name, inset(label, 18, 4), { ...names, on: fill });
@@ -72,6 +76,27 @@ export const groups = defineScene({
     }
   }
 });
+
+/** A page in a folder, looking out beside its tab and moving up and down a little. */
+function filed(stage: Stage, front: Box, room: number, lift: number): void {
+  const width = Math.min(170, room - 34);
+
+  if (width < 24) return;
+
+  const page = {
+    x: front.x + front.width / 2 - 22 - width / 2,
+    y: front.y - front.height / 2 + 12,
+    width,
+    height: 60
+  };
+  const written = { ...page, y: page.y - 18, width: width * 0.8, height: 5 };
+
+  apart(stage.canvas, () => {
+    stage.canvas.translate(0, -stage.awake * (lift + 4 * sway(stage.moment.time, 3, front.y)));
+    stage.shape(rectangle(page, 6), { fill: stage.style.sheet, solid: true });
+    faint(stage, rectangle(written, 2));
+  });
+}
 
 /** Where the trunk of a tree runs down the frame. */
 const TRUNK = 78;
@@ -152,20 +177,25 @@ export const tree = defineScene({
       const { place, label, leaves } = places[index]!;
       const fill = stage.tint(stage.moment.first + index + 1);
 
+      const drawn = stage.progress(index, branches.length, 0.5);
+      const bend = { x: TRUNK, y: label.y };
+
       stage.line(
-        [
-          { x: TRUNK, y: index ? places[index - 1]!.label.y : head.y },
-          { x: TRUNK, y: label.y },
-          leftOf(label)
-        ],
-        stage.progress(index, branches.length, 0.5),
+        [{ x: TRUNK, y: index ? places[index - 1]!.label.y : head.y }, bend, leftOf(label)],
+        drawn,
         stage.ground.ink,
         8
       );
+      stage.travel([{ x: TRUNK, y: head.y }, bend, leftOf(label)], drawn, {
+        colour: fill,
+        radius: 12,
+        seconds: 3.4,
+        seed: index
+      });
       waiting(stage, index, branches.length, rectangle(label, stage.style.corner));
       stage.reveal(index, branches.length, place, () => {
         for (const [child, leaf] of leaves) {
-          twig(stage, rightOf(label), leftOf(leaf));
+          twig(stage, rightOf(label), leftOf(leaf), fill);
           stage.words(child, leaf, { ...type, align: 'left' });
         }
 
@@ -180,11 +210,12 @@ export const tree = defineScene({
 });
 
 /** The line from a kind to one of the things it divides into. */
-function twig(stage: Stage, from: Point, to: Point): void {
+function twig(stage: Stage, from: Point, to: Point, colour: string): void {
   const end = { x: to.x - 16, y: to.y };
 
   stage.line([from, end], 1, stage.ground.ink, 5);
   stage.shape(oval(end.x, end.y, 6), { fill: stage.ground.ink, solid: true });
+  stage.travel([from, end], stage.awake, { colour, radius: 9, seed: to.y });
 }
 
 export const matrix = defineScene({
@@ -238,6 +269,7 @@ export const matrix = defineScene({
       stage.reveal(index, cells.length, box, () => {
         stage.surface(box, fill);
         stage.words(cell, inset(box, 14), { ...type, on: fill });
+        traced(stage, index, cells.length, box);
       });
     }
   }

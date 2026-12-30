@@ -37,7 +37,7 @@ export class DraftTechnique implements Technique {
     stroke(canvas, new Path2D(mark.outline), colour, mark.width ?? 5);
   }
 
-  backdrop(canvas: Canvas2D, ground: Ground, index: number): void {
+  backdrop(canvas: Canvas2D, ground: Ground, index: number, time: number): void {
     for (let line = 0; line * 30 < height; line++) {
       canvas.fillStyle = line % 4 ? '#ffffff0f' : '#ffffff24';
       canvas.fillRect(0, line * 30, width, line % 4 ? 1 : 2);
@@ -48,6 +48,7 @@ export class DraftTechnique implements Technique {
     canvas.strokeStyle = `${ground.ink}2e`;
     canvas.lineWidth = 2;
     canvas.setLineDash([18, 10]);
+    canvas.lineDashOffset = -time * 14;
     canvas.stroke(new Path2D(oval(index % 2 ? 120 : 620, index % 2 ? 1010 : 940, 330)));
     canvas.setLineDash([]);
     canvas.strokeRect(22, 22, width - 44, height - 44);

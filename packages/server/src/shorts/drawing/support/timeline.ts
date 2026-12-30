@@ -113,7 +113,8 @@ export function drawFrame(
 
   if (arrived < 1) {
     const last = timeline.pages[index - 1]!;
-    const before = stageOf(canvas, timeline, index - 1, last.duration, pictures);
+    // The page that leaves goes on moving until it is gone.
+    const before = stageOf(canvas, timeline, index - 1, last.duration + elapsed, pictures);
 
     style.technique.transition({
       canvas,

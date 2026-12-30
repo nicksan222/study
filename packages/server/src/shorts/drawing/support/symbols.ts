@@ -2,11 +2,13 @@ import { apart, contrast } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import drawings from './symbols.json' with { type: 'json' };
 
+export type DrawingName = keyof typeof drawings;
+
 /** Drawings on a 256 × 256 square, from Phosphor Icons: other names, the shaded part and the lines. */
 const library: Readonly<Record<string, readonly string[]>> = drawings;
 
 /** Everyday things whose drawing has a longer name, or that another drawing also answers to. */
-const plainNames: Readonly<Record<string, keyof typeof drawings>> = {
+const plainNames: Readonly<Record<string, DrawingName>> = {
   battery: 'car-battery',
   beetle: 'bug-beetle',
   castle: 'castle-turret',

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
+import { apart } from '../../drawing/support/canvas.ts';
 import { setText } from '../../drawing/support/lettering.ts';
-import { settle } from '../../drawing/support/motion.ts';
+import { pulse, settle, spell } from '../../drawing/support/motion.ts';
 import {
   around,
   inset,
@@ -15,6 +16,7 @@ import type { Box, Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { swelling } from './attention.ts';
 import { defineScene, spokenList, title, wholeList } from './define-scene.ts';
 import { between, BOTTOM, TOP } from './room.ts';
 import { sameSize } from './same-size.ts';
@@ -98,6 +100,7 @@ export const diagrams = {
         const { way, turn } = wayTo(from, ring[(index + 1) % count]!);
 
         stage.line(way, drawn, stage.ground.accent, 12);
+        stage.travel(way, drawn, { radius: 12, seconds: 2.8, seed: index });
 
         if (drawn > 0.9) arrowhead(stage, way.at(-1)!, turn, HEAD);
       }
@@ -147,16 +150,18 @@ export const diagrams = {
         const [label, text] = split(box, share);
         const edge = box.x - box.width / 2;
 
-        stage.line(
-          [
-            { x: trunk, y: from },
-            { x: trunk, y: label.y },
-            { x: edge, y: label.y }
-          ],
-          stage.progress(index, options.length, 0.4),
-          stage.ground.accent,
-          10
-        );
+        const drawn = stage.progress(index, options.length, 0.4);
+        const turn = [
+          { x: trunk, y: label.y },
+          { x: edge, y: label.y }
+        ];
+
+        stage.line([{ x: trunk, y: from }, ...turn], drawn, stage.ground.accent, 10);
+        stage.travel([{ x: trunk, y: asked.y }, ...turn], drawn, {
+          radius: 12,
+          seconds: 3.2,
+          seed: index
+        });
         from = label.y;
         stage.reveal(index, options.length, box, () => {
           stage.surface(box);
@@ -241,16 +246,16 @@ export const diagrams = {
       );
 
       // The far ones first, so that their stems run behind the near cards.
-      for (const [index, { x, edge, box }] of places.entries())
-        stage.line(
-          [
-            { x, y: edge },
-            { x, y: box.y }
-          ],
-          stage.progress(index, marks.length),
-          stage.ground.ink,
-          7
-        );
+      for (const [index, { x, edge, box }] of places.entries()) {
+        const drawn = stage.progress(index, marks.length);
+        const stem = [
+          { x, y: edge },
+          { x, y: box.y }
+        ];
+
+        stage.line(stem, drawn, stage.ground.ink, 7);
+        stage.travel(stem, drawn, { colour: stage.tint(index + 2), radius: 12, seed: index });
+      }
 
       extremes(stage, band, left, right);
 
@@ -264,7 +269,20 @@ export const diagrams = {
             align: 'center',
             on: fill
           });
-          stage.shape(oval(x, edge, 18), { fill, line: stage.ground.ink, solid: true, width: 6 });
+          swelling(
+            stage,
+            index,
+            marks.length,
+            { x, y: edge },
+            () =>
+              stage.shape(oval(x, edge, 18), {
+                fill,
+                line: stage.ground.ink,
+                solid: true,
+                width: 6
+              }),
+            0.25
+          );
         });
       }
     }
@@ -327,7 +345,7 @@ export const diagrams = {
 
         waiting(stage, index, layers.length, outline);
         stage.reveal(index, layers.length, box, () => {
-          stage.shape(outline, { fill, solid: true });
+          pressed(stage, index, box, () => stage.shape(outline, { fill, solid: true }));
 
           const below = box.y - places[0]!.y + (note ? spare(name, note) : 0);
 
@@ -372,8 +390,14 @@ export const diagrams = {
         { size: 90 }
       );
 
-      for (const { y, fill } of sides)
-        stage.shape(oval(360, y, across, down), { fill, solid: true });
+      // The two lean towards each other and back, and what they share grows with it.
+      const closer = 8 * stage.awake * pulse(stage.moment.time, 3.6);
+
+      for (const { y, away, fill } of sides)
+        apart(stage.canvas, () => {
+          stage.canvas.translate(0, -away * closer);
+          stage.shape(oval(360, y, across, down), { fill, solid: true });
+        });
 
       for (const [index, { name, only, away, fill }] of sides.entries()) {
         const text = { x: 360, y: 575 + away * 253, width: 480, height: 152 };
@@ -393,9 +417,14 @@ export const diagrams = {
       const arc = (to: number) => `A${across} ${down} 0 0 1 ${to} ${shared.y}`;
 
       stage.reveal(2, 3, shared, () => {
-        stage.shape(`M${360 - reach} ${shared.y}${arc(360 + reach)}${arc(360 - reach)}Z`, {
-          fill: stage.style.sheet,
-          solid: true
+        apart(stage.canvas, () => {
+          stage.canvas.translate(0, shared.y);
+          stage.canvas.scale(1, 1 + closer / (down - 155));
+          stage.canvas.translate(0, -shared.y);
+          stage.shape(`M${360 - reach} ${shared.y}${arc(360 + reach)}${arc(360 - reach)}Z`, {
+            fill: stage.style.sheet,
+            solid: true
+          });
         });
         stage.words(both, shared, {
           size,
@@ -406,6 +435,16 @@ export const diagrams = {
     }
   })
 };
+
+/** Lets the weight pass through a pile: each layer swells in turn, from the bottom one up. */
+function pressed(stage: Stage, index: number, box: Box, draw: () => void): void {
+  const swollen = stage.awake * spell(stage.moment.time - index * 0.4, 3.6, 0.35);
+
+  apart(stage.canvas, () => {
+    stage.zoom(box, 1 + 0.025 * swollen);
+    draw();
+  });
+}
 
 /** The scale itself: two arrows pointing away from each other, each with the name of its end. */
 function extremes(stage: Stage, band: Box, left: string, right: string): void {

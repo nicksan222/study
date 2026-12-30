@@ -4,6 +4,7 @@ import { columns, inset, rows, split } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { lightOn, spotlight } from './attention.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
 import { body, heading, sameSize, widthOf } from './same-size.ts';
 import type { Type, Wanted } from './same-size.ts';
@@ -174,6 +175,13 @@ export const comparing = {
             const box = { ...cell, x: sides[side]!.x, y: line.y };
             const fill = stage.tint(side);
 
+            spotlight(
+              stage,
+              index,
+              points.length,
+              { ...sides[side]!, y: line.y, height: line.height },
+              lightOn(stage, fill)
+            );
             divider(stage, box, line.y - line.height / 2, fill);
             stage.words(words, box, { size, align: 'center', on: fill });
           }
@@ -229,6 +237,8 @@ export const comparing = {
         const box = places[index]!;
 
         stage.reveal(index, lines.length, box, () => {
+          spotlight(stage, index, lines.length, box, fill);
+
           if (index) divider(stage, inset(box, 20, 0), box.y - box.height / 2, stage.style.sheet);
 
           drawCells(stage, line, inside(box), { size, on: stage.style.sheet });

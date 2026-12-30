@@ -1,13 +1,14 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
-import { clamp, pop, settle } from '../../drawing/support/motion.ts';
+import { clamp, pop, pulse, settle, spell, sway } from '../../drawing/support/motion.ts';
 import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { swelling } from './attention.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
 import { loud } from './room.ts';
 import { body, heading, matching, sameSize } from './same-size.ts';
@@ -43,7 +44,11 @@ function countdown(stage: Stage, y: number, left: number): void {
   if (left <= 0) {
     stage.shape(oval(badge.x, y, 44), { fill: RIGHT, solid: true });
     tick(stage, badge, 88, settle(-left / 0.3));
-  } else stage.badge(String(Math.ceil(share * THINKING)), badge, stage.tint(1), 88);
+  } else
+    apart(stage.canvas, () => {
+      stage.zoom(badge, 1 + 0.14 * spell(THINKING * (1 - share), 1, 0.4));
+      stage.badge(String(Math.ceil(share * THINKING)), badge, stage.tint(1), 88);
+    });
 
   stage.line(
     [
@@ -96,7 +101,11 @@ function drawOutcome(
 
     stage.surface(box, fill, right);
 
-    if (right) tick(stage, side, 104, settle(since / 0.3));
+    if (right)
+      apart(stage.canvas, () => {
+        stage.zoom(side, 1 + 0.12 * pulse(since, 0.75));
+        tick(stage, side, 104, settle(since / 0.3));
+      });
 
     stage.words(text, words, { size, align: 'left', on: fill });
   });
@@ -108,6 +117,24 @@ function optionPlaces(count: number): Box[] {
   const height = each * count + gap * (count - 1);
 
   return rows({ ...AREA, y: AREA.y + (AREA.height - height) / 2, height }, count, gap);
+}
+
+/** A short stroke under words that stand alone, which keeps stretching and drawing in. */
+function underscore(stage: Stage, { x, y }: Point): void {
+  const { time } = stage.moment;
+
+  apart(stage.canvas, () => {
+    stage.zoom({ x, y }, 1 + 0.18 * stage.awake * sway(time, 2.6));
+    stage.line(
+      [
+        { x: x - 80, y },
+        { x: x + 80, y }
+      ],
+      settle((time - 0.4) / 0.6),
+      stage.ground.accent,
+      12
+    );
+  });
 }
 
 export const endings = {
@@ -203,8 +230,10 @@ export const endings = {
 
         waiting(stage, index, letters.length, rectangle(side, stage.style.corner));
         stage.reveal(index, letters.length, box, () => {
-          stage.surface(side, fill, true);
-          stage.words(letter, inside, { ...signs, align: 'center', on: fill });
+          swelling(stage, index, letters.length, side, () => {
+            stage.surface(side, fill, true);
+            stage.words(letter, inside, { ...signs, align: 'center', on: fill });
+          });
           stage.words(stands_for, rest, { ...type, align: 'left' });
         });
       }
@@ -227,10 +256,13 @@ export const endings = {
           stage.symbol(drawing, { ...disc, size: 250 }, { line: stage.on(fill) });
         });
 
-      stage.display(takeaway, drawn ? { ...AREA, y: 785, height: 530 } : AREA, {
-        size: loud(stage),
-        align: 'center'
-      });
+      const { height } = stage.display(
+        takeaway,
+        drawn ? { ...AREA, y: 785, height: 530 } : { ...AREA, height: 830 },
+        { size: loud(stage), align: 'center' }
+      );
+
+      if (!drawn) underscore(stage, { x: AREA.x, y: AREA.y + height / 2 + 50 });
     }
   })
 };

@@ -7,21 +7,27 @@ import { exampleScenes, fullestScenes, oddScenes, sparsestScenes } from '#test/s
 import { FRAME } from '../../../drawing/support/canvas.ts';
 import type { Picture } from '../../../drawing/support/canvas.ts';
 import { captionLines, drawCaption } from '../../../drawing/support/captions.ts';
+import { Stage } from '../../../drawing/support/stage.ts';
 import { styles } from '../../../drawing/support/style.ts';
 import { createTimeline, drawFrame } from '../../../drawing/support/timeline.ts';
+import type { Timeline } from '../../../drawing/support/timeline.ts';
 import { shortStyles } from '../../../entities/short-style.entity.ts';
 import type { ShortStyle } from '../../../entities/short-style.entity.ts';
 import type { ShortLanguage } from '../../../entities/short.entity.ts';
 import { pagesOf } from '../../../scenes/support/pages.ts';
-import { scenePresets, sceneSchema } from '../../../scenes/support/scenes.ts';
+import { drawScene, scenePresets, sceneSchema } from '../../../scenes/support/scenes.ts';
 import type { Scene } from '../../../scenes/support/scenes.ts';
 import { openCanvas } from './canvas.ts';
 
-const picture = (width: number, height: number): Picture => ({
-  image: createCanvas(width, height) as unknown as CanvasImageSource,
-  width,
-  height
-});
+/** Striped, so that a picture that moves looks different. */
+const picture = (width: number, height: number): Picture => {
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext('2d');
+
+  for (let left = 0; left < width; left += 40) context.fillRect(left, 0, 20, height);
+
+  return { image: canvas as unknown as CanvasImageSource, width, height };
+};
 
 const pictures = [picture(900, 600), picture(600, 800)];
 
@@ -65,6 +71,50 @@ it.each(cases)('lays out every scene readably in $style, $name', ({ style, scene
   });
 
   expect(problems).toEqual([]);
+});
+
+/** The pixels of a scene by itself: no backdrop, captions or progress, which move in every scene. */
+const pixelsOf = (
+  { canvas, context }: ReturnType<typeof openCanvas>,
+  style: ShortStyle,
+  page: Timeline['pages'][number],
+  time: number
+) => {
+  const { duration, beats, opening, first, total } = page;
+  const moment = { time, duration, cues: beats.slice(opening), index: 1, first, total };
+  const stage = new Stage(context, styles[style], moment, 'english', pictures);
+
+  [context.fillStyle] = stage.ground.sky;
+  context.fillRect(0, 0, FRAME.width, FRAME.height);
+  drawScene(stage, page.scene);
+
+  return new Uint32Array(new Uint8Array(canvas.data()).buffer);
+};
+
+const changed = (before: Uint32Array, after: Uint32Array) => {
+  let count = 0;
+
+  for (let at = 0; at < before.length; at++) if (before[at] !== after[at]) count++;
+
+  return count;
+};
+
+it.each(shortStyles)('keeps every scene moving once all of it is there, in %s', (style) => {
+  const opened = openCanvas();
+  const { pages } = createTimeline(style, pagesOf([...exampleScenes.en, chapter]));
+  const still = pages.flatMap((page) => {
+    // Hand-drawn lines wobble through three drawings, each a quarter of a second long. These moments
+    // all share the same one, so they differ only in what the scene itself moves.
+    const arrived = Math.ceil(page.duration / 0.75) * 0.75 + 0.02;
+    const [first, ...later] = [0, 0.9, 1.6].map((wait) =>
+      pixelsOf(opened, style, page, arrived + wait)
+    );
+    const moved = Math.max(...later.map((pixels) => changed(first!, pixels)));
+
+    return moved < 300 ? [`${page.scene.scene}: ${moved} pixels`] : [];
+  });
+
+  expect(still).toEqual([]);
 });
 
 it('draws a scene of the smallest kind from its first moment to its last', () => {

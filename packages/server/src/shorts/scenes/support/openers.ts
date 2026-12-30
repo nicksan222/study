@@ -1,5 +1,5 @@
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
-import { during, pop, settle } from '../../drawing/support/motion.ts';
+import { during, pop, settle, sway } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
 import { burst, inset, oval } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
@@ -8,7 +8,7 @@ import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, requiredSymbol, symbol } from './define-scene.ts';
 import { cross, questionMark } from './marks.ts';
-import { band, between, BOTTOM, loud, measure, TOP } from './room.ts';
+import { band, ground, between, BOTTOM, loud, measure, TOP } from './room.ts';
 
 export const openers = {
   big_question: defineScene({
@@ -50,7 +50,7 @@ export const openers = {
 
       // The band is as tall as the claim, so a short one is as loud as a long one.
       apart(stage.canvas, () => {
-        stage.canvas.translate(-slide(0), 0);
+        stage.canvas.translate(-slide(0), 12 * stage.awake * sway(time, 3.6));
         band(stage, behind, AREA.y - half - 26, AREA.y + half + 26, 150);
       });
       apart(stage.canvas, () => {
@@ -108,6 +108,7 @@ export const openers = {
     draw(stage: Stage, { myth, truth }) {
       const { time, duration } = stage.moment;
       const sheet = { x: 360, y: 290, width: 600, height: 360 };
+      const struckAt = { x: 590, y: 480 };
       const struck = during(time, duration * 0.3, 0.45);
       const right = settle(during(time, duration * 0.45, 0.5));
       const fill = stage.tint(2);
@@ -121,14 +122,17 @@ export const openers = {
           { size: 130, align: 'center', on: stage.style.sheet }
         );
 
-        if (struck > 0) cross(stage, { x: 590, y: 480 }, 70 * pop(struck), struck);
+        if (struck > 0)
+          stage.idle('tick', { ...struckAt, width: 140, height: 140 }, () =>
+            cross(stage, struckAt, 70 * pop(struck), struck)
+          );
       });
 
       if (right <= 0) return;
 
       apart(stage.canvas, () => {
         stage.canvas.translate(0, 700 * (1 - right));
-        band(stage, fill, 575, FRAME.height + 60, 60);
+        ground(stage, fill, 575, 60);
         stage.display(truth, between(640, BOTTOM), { on: fill, size: loud(stage) });
       });
     }
@@ -178,7 +182,10 @@ function wordsAlone(stage: Stage, name: string, note: string | undefined): void 
     { ...between(top + height + 40, top + height + under), width: room.width }
   ];
 
-  stage.surface(mat, fill);
+  apart(stage.canvas, () => {
+    stage.zoom(mat, 1, 0.8 * stage.awake * sway(stage.moment.time, 4));
+    stage.surface(mat, fill);
+  });
   stage.display(name, named, { size, on: fill });
 
   if (note) stage.words(note, noted, { ...noteWords(stage), on: fill });

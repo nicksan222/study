@@ -21,7 +21,7 @@ import { frameTimes, openDrawing } from '../short-renderer.ts';
 import type { RenderedShort, ShortRecipe, Sound } from '../short-renderer.ts';
 import { decodePicture, openCanvas } from './canvas.ts';
 
-/** Keeps lettering crisp at about 2 MB a minute; higher numbers are smaller and blurrier. */
+/** Keeps lettering crisp at roughly 5 to 10 MB a minute; higher numbers are smaller and blurrier. */
 const COMPRESSION = 28;
 
 const JPEG_QUALITY = 80;

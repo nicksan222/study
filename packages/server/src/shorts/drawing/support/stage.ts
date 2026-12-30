@@ -1,13 +1,16 @@
 import type { ShortLanguage } from '../../entities/short.entity.ts';
 import { apart, clearer } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
+import { habits } from './habits.ts';
+import type { HabitName } from './habits.ts';
 import type { Mark } from './ink.ts';
 import { setText, write } from './lettering.ts';
 import type { Lettering } from './lettering.ts';
-import { clamp, during, pop, settle } from './motion.ts';
+import { clamp, during, ease, loop, pop, pulse, settle, sway } from './motion.ts';
 import { inset, oval, rectangle, trail } from './outline.ts';
 import type { Box, Point } from './outline.ts';
 import type { Ground, Style } from './style.ts';
+import { habitOf } from './symbol-habits.ts';
 import { drawSymbol, findSymbol } from './symbols.ts';
 
 /** Where in the video the stage is. */
@@ -58,6 +61,9 @@ export class Stage {
   readonly placed: Placed[] = [];
 
   readonly ground: Ground;
+
+  /** When the part being drawn came in, in seconds since the scene began. */
+  private arrival = 0;
 
   constructor(
     readonly canvas: Canvas2D,
@@ -112,10 +118,14 @@ export class Stage {
 
   /** Brings part `index` in around the middle of `box` when the narrator reaches it. */
   reveal(index: number, count: number, box: Box, draw: () => void): void {
-    const passed = during(this.moment.time, this.cue(index, count), 0.45);
+    const cue = this.cue(index, count);
+    const passed = during(this.moment.time, cue, 0.45);
 
     if (passed <= 0) return;
 
+    const before = this.arrival;
+
+    this.arrival = cue;
     apart(this.canvas, () => {
       this.canvas.globalAlpha *= clamp(passed * 3);
 
@@ -123,6 +133,7 @@ export class Stage {
 
       draw();
     });
+    this.arrival = before;
   }
 
   /** Runs `draw` enlarged, and turned by a few degrees, around the middle of `box`. */
@@ -131,6 +142,69 @@ export class Stage {
     this.canvas.rotate((degrees * Math.PI) / 180);
     this.canvas.scale(scale, scale);
     this.canvas.translate(-box.x, -box.y);
+  }
+
+  // Idle movement
+
+  /**
+   * How far the part being drawn has come to life, from 0 while it arrives to 1. Movement that
+   * scenes work out themselves is multiplied by it, so that it begins gently.
+   */
+  get awake(): number {
+    return ease(during(this.moment.time, this.arrival + 0.5, 0.9));
+  }
+
+  /**
+   * Runs `draw` with the small movement of a habit around the middle of `box`. For drawings and
+   * empty shapes: words have to keep still.
+   */
+  idle(habit: HabitName, box: Box, draw: () => void): void {
+    const { awake } = this;
+    const size = Math.min(box.width, box.height, 300);
+    const seed = box.x * 0.013 + box.y * 0.007;
+    const move = habits[habit](Math.max(0, this.moment.time - this.arrival), seed);
+    const { across = 0, up = 0, turn = 0, grow = 0, pivot = 0 } = move;
+
+    apart(this.canvas, () => {
+      this.canvas.translate(across * size * awake, -up * size * awake);
+      this.zoom({ x: box.x, y: box.y + pivot * box.height }, 1 + grow * awake, turn * awake);
+      draw();
+    });
+  }
+
+  /**
+   * How strongly part `index` stands out now, from 0 to 1. It swells and ebbs while the narrator
+   * is on that part and fades once the next one is reached.
+   */
+  emphasis(index: number, count: number): number {
+    const { time } = this.moment;
+    const from = this.cue(index, count);
+    const over = index + 1 < count ? during(time, this.cue(index + 1, count), 0.4) : 0;
+
+    return pulse(time - from, 1.6) * ease(during(time, from, 0.8)) * ease(1 - over);
+  }
+
+  /**
+   * Sends a dot along a line every `seconds`. It takes the `progress` the line is drawn with and
+   * shows once that is complete. Lines side by side get a `seed` so their dots set off apart.
+   */
+  travel(
+    points: readonly Point[],
+    progress: number,
+    { colour = this.ground.ink, radius = 8, seconds = 2.2, seed = 0 } = {}
+  ): void {
+    const shown = ease((progress - 0.9) / 0.1);
+
+    if (shown <= 0) return;
+
+    const way = loop(this.moment.time, seconds, seed);
+    const at = along(points, way).at(-1) ?? points[0]!;
+
+    apart(this.canvas, () => {
+      this.canvas.globalAlpha *= shown * ease(way / 0.15) * ease((1 - way) / 0.15);
+      this.canvas.fillStyle = colour;
+      this.canvas.fill(new Path2D(oval(at.x, at.y, radius)));
+    });
   }
 
   // Colour
@@ -168,18 +242,22 @@ export class Stage {
     if (shown.length > 1) this.shape(trail(shown), { line: colour, width });
   }
 
-  /** A sign that numbers or marks one thing. */
+  /** A sign that numbers or marks one thing. It leans a little from side to side. */
   badge(label: string, at: Point, fill: string, size: number): void {
-    this.place({ kind: 'surface', box: { ...at, width: size, height: size } });
-    this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });
-    this.words(
-      label,
-      { ...at, width: size * 0.7, height: size * 0.7 },
-      { size: size * 0.6, on: fill }
-    );
+    const box = { ...at, width: size, height: size };
+
+    this.idle('lean', box, () => {
+      this.place({ kind: 'surface', box });
+      this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });
+      this.words(
+        label,
+        { ...at, width: size * 0.7, height: size * 0.7 },
+        { size: size * 0.6, on: fill }
+      );
+    });
   }
 
-  /** The drawing that matches an English word, or nothing when there is none. */
+  /** The drawing that matches an English word, moving in its own way, or nothing if none does. */
   symbol(
     words: string | undefined,
     at: Point & { size: number },
@@ -188,8 +266,12 @@ export class Stage {
     const name = words ? findSymbol(words) : undefined;
 
     if (name) {
-      this.place({ kind: 'symbol', box: { x: at.x, y: at.y, width: at.size, height: at.size } });
-      drawSymbol(this.canvas, name, at, { line, shade });
+      const box = { x: at.x, y: at.y, width: at.size, height: at.size };
+
+      this.idle(habitOf(name), box, () => {
+        this.place({ kind: 'symbol', box });
+        drawSymbol(this.canvas, name, at, { line, shade });
+      });
     }
 
     return name !== undefined;
@@ -264,7 +346,10 @@ export class Stage {
 
   // Pictures
 
-  /** Shows a picture from the sources, filling the box and moving slowly towards `focus`. */
+  /**
+   * Shows a picture from the sources, filling the box and moving slowly towards `focus`. Where the
+   * zoom leaves room it goes on drifting.
+   */
   picture(
     number: number,
     box: Box,
@@ -280,6 +365,8 @@ export class Stage {
     const [width, height] = [picture.width * scale, picture.height * scale];
     const slide = (room: number, size: number, at: number) =>
       Math.min(0, Math.max(room - size, room / 2 - size * at));
+    const drift = (seed: number) =>
+      zoom > 1 ? 0.012 * this.awake * sway(this.moment.time, 8, seed) : 0;
 
     apart(this.canvas, () => {
       this.canvas.beginPath();
@@ -287,8 +374,8 @@ export class Stage {
       this.canvas.clip();
       this.canvas.drawImage(
         picture.image,
-        box.x - box.width / 2 + slide(box.width, width, focus.x),
-        box.y - box.height / 2 + slide(box.height, height, focus.y),
+        box.x - box.width / 2 + slide(box.width, width, focus.x + drift(1)),
+        box.y - box.height / 2 + slide(box.height, height, focus.y + drift(2)),
         width,
         height
       );

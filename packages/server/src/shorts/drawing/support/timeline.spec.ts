@@ -1,9 +1,12 @@
 import { expect, it } from 'vite-plus/test';
 
+import { openCanvas } from '../../rendering/support/bun/canvas.ts';
 import { voiceTrack } from '../../rendering/support/voice-track.ts';
 import { pagesOf } from '../../scenes/support/pages.ts';
 import type { Scene } from '../../scenes/support/scenes.ts';
-import { createTimeline } from './timeline.ts';
+import { FRAME } from './canvas.ts';
+import { createTimeline, drawFrame } from './timeline.ts';
+import { TRANSITION } from './transition.ts';
 
 const scenes: Scene[] = [
   { scene: 'bold_claim', say: 'Venus spins backwards.', claim: 'Venus spins backwards' },
@@ -63,4 +66,19 @@ it('puts every recorded line where its caption is', () => {
   expect(track.samples.length).toBe(Math.ceil(timeline.duration * sampleRate));
   expect(steps.beats.map((beat) => at(steps.start + beat + 0.1))).toEqual([2, 3, 4]);
   expect(at(steps.start - 0.1)).toBe(0);
+});
+
+it('keeps the page that leaves moving until it is gone', () => {
+  const timeline = createTimeline('blueprint', pagesOf(scenes));
+  const [, steps] = timeline.pages;
+  const left = (share: number) => {
+    const { context } = openCanvas();
+
+    drawFrame(context, timeline, steps!.start + TRANSITION * share, []);
+
+    // The scanning line has not come this far down yet, so this is still the page before.
+    return Bun.hash(context.getImageData(0, 800, FRAME.width, 100).data);
+  };
+
+  expect(left(0.05)).not.toBe(left(0.2));
 });

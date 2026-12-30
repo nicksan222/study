@@ -6,6 +6,8 @@ import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { traced } from './arranging.ts';
+import { swelling } from './attention.ts';
 import { divider } from './comparing.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
 import { body, heading, matching, widthOf } from './same-size.ts';
@@ -59,7 +61,10 @@ export const keyPoints = defineScene({
       );
       stage.reveal(index, points.length, place, () => {
         if (drawn) tile(stage, start(place, mark), fill, drawing);
-        else stage.surface(place, fill, true);
+        else {
+          stage.surface(place, fill, true);
+          traced(stage, index, points.length, place);
+        }
 
         stage.words(text, texts[index]!, {
           ...type,
@@ -86,7 +91,10 @@ function tile(stage: Stage, place: Box, fill: string, drawing: string | undefine
     { line: stage.on(fill), shade: stage.style.sheet }
   );
 
-  if (!found) stage.shape(oval(x, y, width * 0.15), { fill: stage.on(fill), solid: true });
+  if (!found)
+    stage.idle('hover', square(place), () =>
+      stage.shape(oval(x, y, width * 0.15), { fill: stage.on(fill), solid: true })
+    );
 }
 
 const RIGHT = '#17804a';
@@ -154,12 +162,11 @@ export const checklist = defineScene({
       if (index) divider(stage, place, place.y - place.height / 2, stage.style.sheet);
 
       stage.reveal(index, items.length, place, () => {
-        verdict(
-          stage,
-          good,
-          start(place, radius * 2),
-          radius,
-          stage.progress(index, items.length, 0.5)
+        const mark = square(start(place, radius * 2));
+
+        // What is right nods along, what is wrong shakes its head.
+        stage.idle(good ? 'rock' : 'tick', mark, () =>
+          verdict(stage, good, mark, radius, stage.progress(index, items.length, 0.5))
         );
         stage.words(text, texts[index]!, { ...type, align: 'left', on: stage.style.sheet });
       });
@@ -210,7 +217,14 @@ export const timeline = defineScene({
 
       waiting(stage, index, events.length, rectangle(flag, stage.style.corner));
       stage.reveal(index, events.length, { ...place, x: LINE }, () => {
-        stage.shape(oval(LINE, date.y, 22), { fill, solid: true });
+        swelling(
+          stage,
+          index,
+          events.length,
+          { x: LINE, y: date.y },
+          () => stage.shape(oval(LINE, date.y, 22), { fill, solid: true }),
+          0.25
+        );
         stage.surface(flag, fill, true);
         stage.words(when, inset(flag, 20, 2), { ...dates, on: fill });
         stage.words(what, event, { ...type, align: 'left', sits: 'top' });
@@ -225,16 +239,14 @@ const LINE = 76;
 /** The line through the dates. It runs on past the scene when the list does. */
 function along(stage: Stage, dates: readonly number[]): void {
   const { first, total } = stage.moment;
+  const drawn = stage.progress(0, 1, 1.4);
+  const way = [
+    { x: LINE, y: first ? dates[0]! - 46 : dates[0]! },
+    { x: LINE, y: first + dates.length < total ? 1064 : dates.at(-1)! }
+  ];
 
-  stage.line(
-    [
-      { x: LINE, y: first ? dates[0]! - 46 : dates[0]! },
-      { x: LINE, y: first + dates.length < total ? 1064 : dates.at(-1)! }
-    ],
-    stage.progress(0, 1, 1.4),
-    stage.ground.ink,
-    8
-  );
+  stage.line(way, drawn, stage.ground.ink, 8);
+  stage.travel(way, drawn, { colour: stage.ground.accent, radius: 13, seconds: 3.6 });
 }
 
 export const vocabulary = defineScene({
@@ -285,6 +297,7 @@ export const vocabulary = defineScene({
           align: 'left',
           on: stage.style.sheet
         });
+        traced(stage, index, words.length, card);
       });
     }
   }

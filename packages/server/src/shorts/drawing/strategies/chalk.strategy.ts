@@ -2,7 +2,7 @@ import { apart, FRAME } from '../support/canvas.ts';
 import type { Canvas2D } from '../support/canvas.ts';
 import { cover, sketch, wash } from '../support/ink.ts';
 import type { Mark } from '../support/ink.ts';
-import { settle } from '../support/motion.ts';
+import { loop, settle, sway } from '../support/motion.ts';
 import { scatter, specks } from '../support/scatter.ts';
 import { washedSleeve } from '../support/sleeve.ts';
 import type { Limb } from '../support/sleeve.ts';
@@ -47,7 +47,7 @@ export class ChalkTechnique implements Technique {
     sketch(canvas, mark, { roughness: 2.1, bowing: 1.4 }, colour, width);
   }
 
-  backdrop(canvas: Canvas2D, _ground: Ground, index: number): void {
+  backdrop(canvas: Canvas2D, _ground: Ground, index: number, time: number): void {
     // What is left of the lesson before this one, wiped off with the side of a hand.
     canvas.lineCap = 'round';
 
@@ -66,6 +66,8 @@ export class ChalkTechnique implements Technique {
 
     for (let grain = 0; grain < 260; grain++)
       canvas.fillRect(scatter(grain) * width, scatter(grain * 7 + 3) * height, 2, 2);
+
+    drawDust(canvas, time);
   }
 
   surround(canvas: Canvas2D, ground: Ground): void {
@@ -98,6 +100,19 @@ export class ChalkTechnique implements Technique {
     within(canvas, [0, 0, edge - 160, height], arriving);
     canvas.fillStyle = 'rgb(235 240 232 / 0.2)';
     canvas.fillRect(edge - 160, 0, 160, height);
+  }
+}
+
+/** Chalk dust that sinks slowly through the light. */
+function drawDust(canvas: Canvas2D, time: number): void {
+  canvas.fillStyle = '#ffffff3d';
+
+  for (let mote = 1; mote <= 16; mote++) {
+    const fallen = loop(time, 26 + mote, mote);
+    const x = scatter(mote * 11) * width + sway(time, 7, mote) * 24;
+    const size = 3 + scatter(mote * 5) * 3;
+
+    canvas.fillRect(x, fallen * height, size, size);
   }
 }
 

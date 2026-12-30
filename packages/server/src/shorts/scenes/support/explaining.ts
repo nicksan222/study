@@ -1,5 +1,5 @@
-import { FRAME } from '../../drawing/support/canvas.ts';
-import { during } from '../../drawing/support/motion.ts';
+import { apart } from '../../drawing/support/canvas.ts';
+import { during, pulse } from '../../drawing/support/motion.ts';
 import { inset, oval, polygon, rows, split } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
@@ -7,8 +7,9 @@ import type { Stage } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { beside, illustrated } from './arranging.ts';
+import { lightOn, spotlight, swelling } from './attention.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { band, between, BOTTOM, measure } from './room.ts';
+import { ground, between, BOTTOM, measure } from './room.ts';
 import { sameSize } from './same-size.ts';
 
 /** One side of an analogy: a disc with its drawing beside its name, or the name on a block. */
@@ -81,15 +82,14 @@ export const explaining = {
         { size: drawn ? 84 : 96, align: 'left', sits: 'top' }
       );
 
-      stage.line(
-        [
-          { x: 60, y: top },
-          { x: 60, y: top + height }
-        ],
-        during(stage.moment.time, 0.3, 0.6),
-        stage.ground.accent,
-        12
-      );
+      const rule = [
+        { x: 60, y: top },
+        { x: 60, y: top + height }
+      ];
+      const drawnRule = during(stage.moment.time, 0.3, 0.6);
+
+      stage.line(rule, drawnRule, stage.ground.accent, 12);
+      stage.travel(rule, drawnRule, { radius: 10, seconds: 3 });
 
       const under = top + height + 36;
       const size = Math.min(440, BOTTOM - under);
@@ -135,7 +135,9 @@ export const explaining = {
         const box = places[index]!;
         const fill = stage.tint(stage.current(index, steps.length) ? 1 : 0);
 
-        stage.badge(String(stage.moment.first + index + 1), { x: rail, y: box.y }, fill, mark);
+        swelling(stage, index, steps.length, { x: rail, y: box.y }, () =>
+          stage.badge(String(stage.moment.first + index + 1), { x: rail, y: box.y }, fill, mark)
+        );
         stage.reveal(index, steps.length, box, () =>
           stage.words(text, { ...room, x: (left + 668) / 2, y: box.y }, { size, align: 'left' })
         );
@@ -160,18 +162,22 @@ export const explaining = {
       stage.reveal(0, 2, upper, () =>
         illustrated(stage, upper, cause, { drawing: cause_symbol, size: cause_symbol ? 72 : 110 })
       );
-      stage.shape(
-        polygon([
-          { x: 280, y: 420 },
-          { x: 440, y: 420 },
-          { x: 440, y: 420 + 80 * pushed },
-          { x: 520, y: 420 + 80 * pushed },
-          { x: 360, y: 420 + 168 * pushed },
-          { x: 200, y: 420 + 80 * pushed },
-          { x: 280, y: 420 + 80 * pushed }
-        ]),
-        { fill: pushed ? stage.ground.accent : 'transparent', solid: true }
-      );
+      apart(stage.canvas, () => {
+        // It draws back and pushes at the effect again.
+        stage.canvas.translate(0, -10 * pushed * pulse(stage.moment.time, 1.4));
+        stage.shape(
+          polygon([
+            { x: 280, y: 420 },
+            { x: 440, y: 420 },
+            { x: 440, y: 420 + 80 * pushed },
+            { x: 520, y: 420 + 80 * pushed },
+            { x: 360, y: 420 + 168 * pushed },
+            { x: 200, y: 420 + 80 * pushed },
+            { x: 280, y: 420 + 80 * pushed }
+          ]),
+          { fill: pushed ? stage.ground.accent : 'transparent', solid: true }
+        );
+      });
       stage.reveal(1, 2, lower, () => {
         stage.surface(lower, fill);
         illustrated(stage, inset(lower, 34, 28), effect, {
@@ -200,7 +206,7 @@ export const explaining = {
         align: 'left',
         family: stage.style.display.family
       });
-      band(stage, fill, edge, FRAME.height + 60, 80);
+      ground(stage, fill, edge, 80);
       stage.card(
         event,
         { ...AREA, y: edge, height: 156 },
@@ -237,6 +243,7 @@ export const explaining = {
         const fill = stage.tint(index % 3);
 
         stage.surface(row, fill);
+        spotlight(stage, index, parts.length, row, lightOn(stage, fill));
         stage.reveal(index, parts.length, row, () =>
           illustrated(stage, inset(row, 24, 14), name, { drawing, size, on: fill })
         );
@@ -275,16 +282,18 @@ export const explaining = {
         )
       );
 
-      for (const y of [352, 374])
-        stage.line(
-          [
-            { x: sign - 45, y },
-            { x: sign + 45, y }
-          ],
-          stage.progress(1, 3),
-          stage.ground.accent,
-          12
-        );
+      stage.idle('rock', { x: sign, y: 363, width: 90, height: 34 }, () => {
+        for (const y of [352, 374])
+          stage.line(
+            [
+              { x: sign - 45, y },
+              { x: sign + 45, y }
+            ],
+            stage.progress(1, 3),
+            stage.ground.accent,
+            12
+          );
+      });
 
       stage.reveal(1, 3, lower, () =>
         likened(

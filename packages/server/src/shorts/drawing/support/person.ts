@@ -1,12 +1,10 @@
 import { apart, clearer } from './canvas.ts';
-import { settle } from './motion.ts';
+import { ease, eyelid, during, settle, sway } from './motion.ts';
 import { oval, rectangle } from './outline.ts';
 import type { Point } from './outline.ts';
+import { bearing, gestures } from './person-habits.ts';
+import type { Bearing, Gesture, Mood } from './person-habits.ts';
 import type { Stage } from './stage.ts';
-
-type Mood = 'happy' | 'proud' | 'puzzled' | 'surprised';
-
-type Gesture = 'rest' | 'raise' | 'chin' | 'open' | 'heads';
 
 type Hair = 'short' | 'bob' | 'bun' | 'curls' | 'bald' | 'scarf';
 
@@ -38,53 +36,63 @@ interface PersonOptions {
   /** What each hand does, as seen by the viewer. */
   readonly left?: Gesture;
   readonly right?: Gesture;
+  /**
+   * How far the hands have come from resting to their gestures, from 0 to 1, for someone who takes
+   * one up later. Without it they swing into them as the scene opens.
+   */
+  readonly held?: number;
   /** Which way they face: -1 is left, 1 is right. */
   readonly look?: number;
-  readonly talking?: boolean;
+  /** How far they are into saying something, from 0 to 1. */
+  readonly talking?: number;
 }
 
-/** Where the elbow and the hand go for each gesture, for the arm on the right. */
-const gestures: Record<Gesture, readonly [elbow: Point, hand: Point]> = {
-  rest: [
-    { x: 205, y: 260 },
-    { x: 150, y: 430 }
-  ],
-  raise: [
-    { x: 260, y: 90 },
-    { x: 215, y: -190 }
-  ],
-  chin: [
-    { x: 235, y: 290 },
-    { x: 52, y: 18 }
-  ],
-  open: [
-    { x: 210, y: 270 },
-    { x: 330, y: 170 }
-  ],
-  heads: [
-    { x: 275, y: 10 },
-    { x: 112, y: -150 }
-  ]
-};
+/** Someone at one moment. */
+interface Pose extends Bearing {
+  /** Tells people apart who are on the stage together, so they do not move in step. */
+  readonly seed: number;
+  /** How far they have come to life, from 0 to 1. */
+  readonly awake: number;
+  /** How far the hands are in their gestures, from 0 to 1. */
+  readonly held: number;
+}
+
+function poseOf({ moment: { time } }: Stage, options: PersonOptions): Pose {
+  const { who, mood = 'happy', look = 0, talking = 0 } = options;
+  const seed = who + 1;
+  const awake = ease(during(time, 0.5, 0.9));
+  const { held = settle((time - 0.25) / 0.55) } = options;
+  const moved = bearing(mood, time, { seed, talking, awake });
+
+  return { ...moved, tilt: moved.tilt + look * 0.05, seed, awake, held };
+}
+
+/** The bottom of the figure, which stays where it is while the weight shifts above it. */
+const WAIST = 520;
 
 /**
- * Someone from the waist up, with the bottom of their neck at `x`, `y`. They breathe, blink, move
- * their mouth while they talk, and swing into a gesture instead of holding it like a cut-out.
+ * Someone from the waist up, with the bottom of their neck at `x`, `y`. They breathe, blink, glance
+ * about, move their mouth while they talk, and swing into a gesture and keep it alive instead of
+ * holding it like a cut-out.
  */
 export function drawPerson(stage: Stage, x: number, y: number, options: PersonOptions): void {
   const { canvas, moment } = stage;
-  const { scale = 1, look = 0 } = options;
+  const { scale = 1 } = options;
   const person = cast[options.who % cast.length]!;
+  const pose = poseOf(stage, options);
   const breath = Math.sin(moment.time * 2.4 + x);
 
   apart(canvas, () => {
     canvas.translate(x, y + breath * 3);
     canvas.scale(scale, scale);
+    canvas.translate(0, WAIST - pose.bounce);
+    canvas.rotate(0.013 * sway(moment.time, 5.2, pose.seed) * pose.awake);
+    canvas.translate(0, -WAIST);
     stage.place({ kind: 'head', box: headOf(person.hair) });
-    drawBody(stage, person);
-    drawHead(stage, person, options, look * 0.05 + Math.sin(moment.time * 1.6 + x) * 0.02);
-    drawArm(stage, person, -1, options.left ?? 'rest');
-    drawArm(stage, person, 1, options.right ?? 'rest');
+    drawBody(stage, person, pose);
+    drawHead(stage, person, options, pose);
+    drawArm(stage, person, pose, { side: -1, gesture: options.left ?? 'rest' });
+    drawArm(stage, person, pose, { side: 1, gesture: options.right ?? 'rest' });
   });
 }
 
@@ -97,19 +105,22 @@ const headOf = (hair: Hair) => {
   return { x: 0, y: -tall / 2, width: 230, height: tall };
 };
 
-function drawBody(stage: Stage, { skin, tint }: Look): void {
-  const cloth = stage.tint(tint);
-
-  stage.shape('M-150 520L-168 150Q-160 62 -60 40L60 40Q160 62 168 150L150 520Z', {
-    fill: cloth,
-    full: true
+function drawBody(stage: Stage, { skin, tint }: Look, { chest }: Pose): void {
+  apart(stage.canvas, () => {
+    // Out and up from the waist, by less than the sleeves cover at the shoulders.
+    stage.zoom({ x: 0, y: WAIST }, 1 + 0.03 * chest);
+    stage.shape('M-150 520L-168 150Q-160 62 -60 40L60 40Q160 62 168 150L150 520Z', {
+      fill: stage.tint(tint),
+      full: true
+    });
   });
   stage.shape('M-40 -50L-44 44Q0 98 44 44L40 -50Z', { fill: skin, full: true });
 }
 
-function drawHead(stage: Stage, person: Look, options: PersonOptions, tilt: number): void {
+function drawHead(stage: Stage, person: Look, options: PersonOptions, pose: Pose): void {
   apart(stage.canvas, () => {
-    stage.canvas.rotate(tilt);
+    stage.canvas.translate(0, pose.nod);
+    stage.canvas.rotate(pose.tilt);
     hairBehind[person.hair]?.(stage, person.colour);
     stage.shape(oval(-92, -118, 17, 24), { fill: person.skin, full: true });
     stage.shape(oval(92, -118, 17, 24), { fill: person.skin, full: true });
@@ -120,7 +131,7 @@ function drawHead(stage: Stage, person: Look, options: PersonOptions, tilt: numb
         full: true
       }
     );
-    drawFace(stage, person, options);
+    drawFace(stage, person, options, pose);
     hairInFront[person.hair]?.(stage, person.colour);
   });
 }
@@ -182,20 +193,71 @@ const hairInFront: Partial<Record<Hair, (stage: Stage, colour: string) => void>>
     })
 };
 
-/** An arm as two thick strokes, so it bends like cut paper rather than like a joint. */
-function drawArm(stage: Stage, person: Look, side: -1 | 1, gesture: Gesture): void {
-  const { canvas, moment } = stage;
-  const swing = settle((moment.time - 0.25) / 0.55);
-  const [restElbow, restHand] = gestures.rest;
-  const [elbow, hand] = gestures[gesture];
-  const wave = gesture === 'rest' ? 0 : Math.sin(moment.time * 3.2) * 7;
-  const between = (from: Point, to: Point): Point => ({
-    x: side * (from.x + (to.x - from.x) * swing),
-    y: from.y + (to.y - from.y) * swing + wave * swing
+/** Where a hand that touches the head is, once the head has moved. */
+function withHead({ x, y }: Point, { tilt, nod }: Pose): Point {
+  const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
+
+  return { x: x * cos - y * sin, y: x * sin + y * cos + nod };
+}
+
+interface Arm {
+  readonly side: -1 | 1;
+  readonly gesture: Gesture;
+}
+
+/** Where the elbow and the hand are now. */
+function reach({ moment: { time } }: Stage, pose: Pose, { side, gesture }: Arm): [Point, Point] {
+  const { rest } = gestures;
+  const { elbow, hand, idle, onHead } = gestures[gesture];
+  const moved = idle(time, pose.seed + side * 0.31);
+  const between = (from: Point, to: Point, [x, y]: readonly [number, number]): Point => ({
+    x: side * (from.x + (to.x - from.x + x * pose.awake) * pose.held),
+    y: from.y + (to.y - from.y + y * pose.awake) * pose.held
   });
-  const [bend, end] = [between(restElbow, elbow), between(restHand, hand)];
-  const sleeve = new Path2D(`M${side * 134} 118Q${bend.x} ${bend.y} ${end.x} ${end.y}`);
-  const cloth = stage.tint(person.tint);
+  const end = between(rest.hand, hand, moved.hand);
+
+  return [between(rest.elbow, elbow, moved.elbow), onHead ? withHead(end, pose) : end];
+}
+
+const FINGER = 'M-11 0V-48Q-11 -60 0 -60Q11 -60 11 -48V0Z';
+
+/** A hand at `at`, with one finger up and bent by `finger` degrees if that is given. */
+function drawHand(
+  stage: Stage,
+  { skin }: Look,
+  at: Point,
+  { side, gesture }: Arm,
+  finger?: number
+) {
+  const { canvas } = stage;
+
+  // Moved into place rather than outlined there: sketching a new outline takes far longer.
+  apart(canvas, () => {
+    canvas.translate(at.x, at.y);
+
+    // In front of a face of the same colour a hand is only seen by its shadow.
+    if (gestures[gesture].onHead) {
+      canvas.fillStyle = '#2b1a1c40';
+      canvas.fill(new Path2D(oval(0, -3, 38, 36)));
+    }
+
+    if (finger !== undefined)
+      apart(canvas, () => {
+        canvas.rotate((side * (finger - 24) * Math.PI) / 180);
+        canvas.fillStyle = '#2b1a1c40';
+        canvas.fill(new Path2D(rectangle({ x: 0, y: -32, width: 31, height: 66 }, 15)));
+        stage.shape(FINGER, { fill: skin, full: true });
+      });
+
+    stage.shape(oval(0, 0, 33, 31), { fill: skin, full: true });
+  });
+}
+
+/** An arm as two thick strokes, so it bends like cut paper rather than like a joint. */
+function drawArm(stage: Stage, person: Look, pose: Pose, arm: Arm): void {
+  const { canvas } = stage;
+  const [bend, end] = reach(stage, pose, arm);
+  const sleeve = new Path2D(`M${arm.side * 134} 118Q${bend.x} ${bend.y} ${end.x} ${end.y}`);
   const limb = (width: number, colour: string) => {
     canvas.lineWidth = width;
     canvas.strokeStyle = colour;
@@ -203,40 +265,44 @@ function drawArm(stage: Stage, person: Look, side: -1 | 1, gesture: Gesture): vo
     canvas.stroke(sleeve);
   };
 
-  stage.shape(oval(end.x, end.y, 33, 31), { fill: person.skin, full: true });
-  stage.style.technique.sleeve(limb, cloth, stage);
+  drawHand(stage, person, end, arm, gestures[arm.gesture].finger?.(stage.moment.time, pose.seed));
+  stage.style.technique.sleeve(limb, stage.tint(person.tint), stage);
 }
 
-function drawFace(stage: Stage, person: Look, options: PersonOptions): void {
+function drawFace(stage: Stage, person: Look, options: PersonOptions, pose: Pose): void {
   const { canvas, moment, style, ground } = stage;
-  const { mood = 'happy', look = 0, talking = false } = options;
+  const { mood = 'happy', look = 0, talking = 0 } = options;
   const dark = person.features ?? '#2b1a1c';
   // Those who draw in light lines switch to dark ones where the skin is light.
   const colour = style.technique.lightLines ? clearer(person.skin, [ground.ink, dark]) : dark;
-  const shift = look * 12;
-  const blinking = (moment.time + options.who * 1.3) % 3.4 < 0.12;
+  // The face turns a little way after the eyes.
+  const shift = look * 12 + pose.glance[0] * 0.5;
+  const open = eyelid(moment.time, pose.seed);
 
   canvas.strokeStyle = colour;
   canvas.fillStyle = colour;
   canvas.lineCap = 'round';
-  canvas.lineWidth = 6;
 
-  for (const side of [-1, 1] as const) {
-    drawEye(stage, side * 38 + shift, mood, blinking);
-    drawBrow(stage, side, shift, mood);
+  for (const [index, side] of ([-1, 1] as const).entries()) {
+    const eye = { x: side * 38 + shift + pose.glance[0] * 0.5, y: -120 + pose.glance[1] };
+
+    canvas.lineWidth = 6;
+    drawEye(stage, eye, mood, open * pose.wide);
+    drawBrow(stage, side * 38 + shift, mood, pose.brows[index]!);
   }
 
   canvas.lineWidth = 5;
   canvas.stroke(new Path2D(`M${shift * 1.5} -112q${look < 0 ? -12 : 12} 22 0 26`));
-  drawMouth(stage, shift, mood, talking ? Math.abs(Math.sin(moment.time * 9)) : 0);
+  drawMouth(stage, shift, mood, talking * Math.abs(Math.sin(moment.time * 9)));
 
   if (person.glasses) drawGlasses(stage, shift, colour);
 }
 
-function drawEye({ canvas }: Stage, x: number, mood: Mood, blinking: boolean): void {
-  if (blinking) canvas.stroke(new Path2D(`M${x - 11} -120h22`));
+/** `open` is 0 for a shut eye and 1 for one as wide as the mood has it. */
+function drawEye({ canvas }: Stage, { x, y }: Point, mood: Mood, open: number): void {
+  if (open < 0.3) canvas.stroke(new Path2D(`M${x - 11} ${y}h22`));
   else if (mood === 'proud') canvas.stroke(new Path2D(`M${x - 13} -116q13 -18 26 0`));
-  else canvas.fill(new Path2D(oval(x, -120, 7.5, mood === 'surprised' ? 13 : 10)));
+  else canvas.fill(new Path2D(oval(x, y, 7.5, (mood === 'surprised' ? 13 : 10) * open)));
 }
 
 /** Someone puzzled raises one brow and lowers the other, so both slant the same way. */
@@ -247,16 +313,12 @@ const brows: Record<Mood, readonly [lift: number, slant: number]> = {
   surprised: [18, 0]
 };
 
-function drawBrow({ canvas }: Stage, side: -1 | 1, shift: number, mood: Mood): void {
+function drawBrow({ canvas }: Stage, x: number, mood: Mood, raised: number): void {
   const [lift, slant] = brows[mood];
-  const x = side * 38 + shift;
+  const y = -152 - lift - raised;
 
   canvas.lineWidth = 8;
-  canvas.stroke(
-    new Path2D(
-      `M${x - 19} ${-152 - lift - slant}Q${x} ${-162 - lift} ${x + 19} ${-152 - lift + slant}`
-    )
-  );
+  canvas.stroke(new Path2D(`M${x - 19} ${y - slant}Q${x} ${y - 10} ${x + 19} ${y + slant}`));
 }
 
 function drawMouth({ canvas }: Stage, x: number, mood: Mood, open: number): void {

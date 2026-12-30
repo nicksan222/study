@@ -12,12 +12,27 @@ import { defineScene } from './define-scene.ts';
 /** More steps than this in a row are too small to count, so they stand for several parts each. */
 const MOST_STEPS = 12;
 
+/** Marks the step this part is with a dot that keeps running through it. */
+function runThrough(stage: Stage, step: Box): void {
+  const reach = (step.width - step.height) / 2;
+
+  stage.travel(
+    [
+      { x: step.x - reach, y: step.y },
+      { x: step.x + reach, y: step.y }
+    ],
+    stage.awake,
+    { colour: stage.on(stage.ground.accent), radius: 9 }
+  );
+}
+
 /** How far into the series this part is, as a row of steps. */
 function drawProgress(stage: Stage, box: Box, share: number, count: number): void {
   const places = columns(box, count, 10);
+  const at = Math.max(1, Math.round(share * count)) - 1;
 
   for (const [index, place] of places.entries()) {
-    const reached = index < Math.max(1, Math.round(share * count));
+    const reached = index <= at;
 
     stage.shape(rectangle(place, place.height / 2), {
       line: stage.ground.ink,
@@ -26,6 +41,8 @@ function drawProgress(stage: Stage, box: Box, share: number, count: number): voi
       ...(reached && { fill: stage.ground.accent, full: true })
     });
   }
+
+  runThrough(stage, places[at]!);
 }
 
 /**
@@ -47,7 +64,10 @@ export const chapter = defineScene({
 
     apart(stage.canvas, () => {
       stage.zoom(number, 0.7 + 0.3 * arrived, (1 - arrived) * -8);
-      stage.shape(burst(number, 236, 212, 22), { fill, solid: true });
+      apart(stage.canvas, () => {
+        stage.zoom(number, 1, stage.moment.time * 4);
+        stage.shape(burst(number, 236, 212, 22), { fill, solid: true });
+      });
       stage.words(
         `${part}/${parts}`,
         { ...number, width: 350, height: 240 },
