@@ -12,9 +12,14 @@ export const TOP = AREA.y - AREA.height / 2;
 
 export const BOTTOM = AREA.y + AREA.height / 2;
 
-/** The part of the area between two heights. */
-export const between = (from: number, to: number): Box => ({
+export const LEFT = AREA.x - AREA.width / 2;
+
+export const RIGHT = AREA.x + AREA.width / 2;
+
+/** The part of the area between two heights, as wide as the area unless it says otherwise. */
+export const between = (from: number, to: number, width = AREA.width): Box => ({
   ...AREA,
+  width,
   y: (from + to) / 2,
   height: to - from
 });

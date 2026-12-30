@@ -16,10 +16,23 @@ export const at = (x: number, y: number): Point => ({ x, y });
 type Side =
   | { readonly kind: 'line'; readonly to: Point }
   | { readonly kind: 'curve'; readonly to: Point; readonly towards: Point }
+  | { readonly kind: 'bend'; readonly to: Point; readonly leaving: Point; readonly arriving: Point }
   | { readonly kind: 'arc'; readonly to: Point; readonly across: number; readonly down: number };
 
 /** The same place on the other side of the upright line through 0. */
 const mirror = ({ x, y }: Point) => at(-x, y);
+
+/** A side drawn the other way round on the other side of that line, so it ends where it started. */
+function reflected(side: Side, to: Point): Side {
+  switch (side.kind) {
+    case 'curve':
+      return { ...side, towards: mirror(side.towards), to };
+    case 'bend':
+      return { ...side, leaving: mirror(side.arriving), arriving: mirror(side.leaving), to };
+    default:
+      return { ...side, to };
+  }
+}
 
 function pathData(side: Side): string {
   const { x, y } = side.to;
@@ -29,6 +42,8 @@ function pathData(side: Side): string {
       return `L${x} ${y}`;
     case 'curve':
       return `Q${side.towards.x} ${side.towards.y} ${x} ${y}`;
+    case 'bend':
+      return `C${side.leaving.x} ${side.leaving.y} ${side.arriving.x} ${side.arriving.y} ${x} ${y}`;
     case 'arc':
       return `A${side.across} ${side.down} 0 0 1 ${x} ${y}`;
   }
@@ -55,6 +70,11 @@ class Outline {
     return this.with({ kind: 'curve', towards, to });
   }
 
+  /** Leaves in the direction of one point and arrives from the direction of another, like an S. */
+  bend({ leaving, arriving, to }: { leaving: Point; arriving: Point; to: Point }): Outline {
+    return this.with({ kind: 'bend', leaving, arriving, to });
+  }
+
   /** Follows part of an oval clockwise, at most half of it. */
   arc({ across, down = across, to }: { across: number; down?: number; to: Point }): Outline {
     return this.with({ kind: 'arc', across, down, to });
@@ -67,13 +87,7 @@ class Outline {
   mirrored({ towards }: { towards?: Point } = {}): Outline {
     const points = [this.start, ...this.sides.map(({ to }) => to)];
     const across = mirror(points.at(-1)!);
-    const back = this.sides.map((side, index): Side => {
-      const to = mirror(points[index]!);
-
-      return side.kind === 'curve'
-        ? { ...side, towards: mirror(side.towards), to }
-        : { ...side, to };
-    });
+    const back = this.sides.map((side, index) => reflected(side, mirror(points[index]!)));
     const crossed = towards ? this.curve({ towards, to: across }) : this.line(across);
 
     return (across.x === 0 ? this : crossed).with(...back.toReversed());
