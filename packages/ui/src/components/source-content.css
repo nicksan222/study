@@ -333,6 +333,16 @@
   max-inline-size: none;
 }
 
+/*
+ * The main column is clamped to its grid track, so a long file overflows it and the reader's
+ * own end padding lands after the track instead of the file. Leave the room after the file.
+ */
+.source-reader-main:has(> .study-code-block[data-layout='file'])::after {
+  flex: none;
+  block-size: 2.5rem;
+  content: '';
+}
+
 @media (min-width: 72rem) {
   .source-reader[data-materials-aside] {
     /*
