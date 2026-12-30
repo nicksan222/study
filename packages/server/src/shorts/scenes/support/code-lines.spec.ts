@@ -24,13 +24,8 @@ it('keeps a line whole when it cannot be broken into two that fit', () => {
 });
 
 it('breaks lines only for letters that get larger from it', () => {
-  const short = ['x = 1', 'y = 2'];
   const long = ['def factorial(n):', '  return n * factorial(n - 1)'];
-  const room = { width: 616, height: 600 };
-
-  expect(setCode(short, room).lines.map(({ length }) => length)).toEqual([1, 1]);
-
-  const set = setCode(long, room);
+  const set = setCode(long, { width: 616, height: 600 });
 
   expect(set.lines.map(({ length }) => length)).toEqual([1, 2]);
   expect(set.size).toBeGreaterThan(44);

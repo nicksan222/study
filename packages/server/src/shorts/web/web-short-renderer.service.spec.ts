@@ -60,17 +60,13 @@ const parts = {
   VideoEncoder: class {
     static isConfigSupported = async () => ({ supported: true });
 
-    readonly encodeQueueSize = 0;
-    state = 'configured';
     private frames = 0;
 
     configure = () => undefined;
 
     encode = () => encoded(++this.frames);
 
-    close = () => {
-      this.state = 'closed';
-    };
+    close = () => undefined;
   },
   createImageBitmap: async () => {
     throw new Error('The source image could not be decoded');
@@ -98,10 +94,6 @@ afterEach(() => {
 const render = (renderer: WebShortRenderer) =>
   renderer.render(recipe, new AbortController().signal);
 
-it('says when a picture could not be read', async () => {
-  await expect(render(new WebShortRenderer())).rejects.toMatchObject({ kind: 'invalid_input' });
-});
-
 it('loads the lettering again for the next video after the network failed', async () => {
   const renderer = new WebShortRenderer();
 
@@ -109,6 +101,7 @@ it('loads the lettering again for the next video after the network failed', asyn
   await expect(render(renderer)).rejects.toThrow('A network error occurred');
 
   online = true;
+  // Now it comes as far as the picture, which cannot be read.
   await expect(render(renderer)).rejects.toMatchObject({ kind: 'invalid_input' });
 });
 

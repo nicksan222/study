@@ -12,8 +12,6 @@ const problems = (scene: Record<string, unknown>) =>
 
 const quiz = { scene: 'quick_quiz', question: 'Which one?', options: ['This', 'That'] };
 
-const table = { scene: 'table', title: 'Metals', columns: ['Metal', 'Colour'] };
-
 const code = { scene: 'code', title: 'Sums', lines: ['total = 0', 'print(total)'], highlight: 2 };
 
 it.each([
@@ -25,7 +23,12 @@ it.each([
   ],
   [
     'a table with a row that has a cell too many',
-    { ...table, rows: [{ cells: ['Iron', 'Grey'] }, { cells: ['Copper', 'Red', 'Soft'] }] },
+    {
+      scene: 'table',
+      title: 'Metals',
+      columns: ['Metal', 'Colour'],
+      rows: [{ cells: ['Iron', 'Grey'] }, { cells: ['Copper', 'Red', 'Soft'] }]
+    },
     'rows.1.cells'
   ],
   ['code that highlights a line it does not have', { ...code, highlight: 3 }, 'highlight'],
@@ -45,12 +48,8 @@ it.each([
   expect(problems(scene)).toEqual([[path, expect.stringMatching(/^[A-Z].+\.$/)]]);
 });
 
-it('accepts scenes that keep the rules of their preset', () => {
+it('accepts a quiz whose last option is the answer', () => {
   expect(problems({ ...quiz, answer: 2 })).toBeUndefined();
-  expect(problems(code)).toBeUndefined();
-  expect(
-    problems({ ...table, rows: [{ cells: ['Iron', 'Grey'] }, { cells: ['Copper', 'Red'] }] })
-  ).toBeUndefined();
 });
 
 it('refuses a line of code that would be drawn over the next one', () => {

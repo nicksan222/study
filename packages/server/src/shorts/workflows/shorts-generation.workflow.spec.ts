@@ -15,7 +15,7 @@ import { ProjectsService } from '#projects';
 import { workflow_agent_runs, workflow_instances, workflow_journal } from '#schema';
 import { SettingsService } from '#settings';
 import { Language } from '#settings/api';
-import { settleShortVideos, settleShortWriting } from '#test/shorts';
+import { settleShortVideos, settleShortWriting, vocabularyScene } from '#test/shorts';
 
 import { writtenScriptSchema } from '../support/short-writing.ts';
 import type { ShortTopic, WrittenScript } from '../support/short-writing.ts';
@@ -215,33 +215,43 @@ test('deleting written shorts removes their words from the background work too',
   expect(await remembered(app)).not.toContain('Venus turns west');
 });
 
-test('a writer is told what does not fit and corrects it', async () => {
-  const { app, prompts } = await open((prompt) => {
-    if (planning(prompt)) return { topics: [topic('Backwards')] };
+test.each([
+  [
+    'has a text that is too long',
+    script('Backwards', 'far too long '.repeat(40)),
+    /Scene 1: [^:]*claim/,
+    'Venus turns west'
+  ],
+  [
+    'invents a scene',
+    { title: 'Backwards', scenes: [{ scene: 'explosion', say: 'Boom.' }] },
+    /explosion\\\\\\" is not a scene/,
+    'Boom.'
+  ],
+  [
+    'has far too many scenes',
+    {
+      title: 'Backwards',
+      scenes: Array.from({ length: 30 }, () => script('Backwards').scenes[0])
+    },
+    /the script has 30 scenes/,
+    'On Venus the Sun rises in the west.'
+  ]
+])(
+  'a writer whose script %s is told so, and corrects it',
+  async (_name, refused, problem, sentBack) => {
+    const { app, prompts } = await open((prompt) => {
+      if (planning(prompt)) return { topics: [topic('Backwards')] };
 
-    return prompt.includes('earlierVersion')
-      ? script('Backwards')
-      : script('Backwards', 'far too long '.repeat(40));
-  });
+      return prompt.includes('earlierVersion') ? script('Backwards') : refused;
+    });
 
-  expect((await create(app)).items).toHaveLength(1);
-  expect(prompts).toHaveLength(3);
-  expect(prompts[2]).toMatch(/Scene 1: [^:]*claim/);
-  expect(prompts[2]).toContain('Venus turns west');
-});
-
-test('a writer that invents a scene is told so, and corrects it', async () => {
-  const { app, prompts } = await open((prompt) => {
-    if (planning(prompt)) return { topics: [topic('Backwards')] };
-
-    return prompt.includes('earlierVersion')
-      ? script('Backwards')
-      : { title: 'Backwards', scenes: [{ scene: 'explosion', say: 'Boom.' }] };
-  });
-
-  expect((await create(app)).items).toHaveLength(1);
-  expect(prompts[2]).toContain('explosion\\\\\\" is not a scene');
-});
+    expect((await create(app)).items).toHaveLength(1);
+    expect(prompts).toHaveLength(3);
+    expect(prompts[2]).toMatch(problem);
+    expect(prompts[2]).toContain(sentBack);
+  }
+);
 
 test.each([
   ['names no short', []],
@@ -266,23 +276,14 @@ test('a short without pictures is never told as a picture tour', async () => {
   expect(prompts.join()).not.toContain('picture_tour');
 });
 
-test('one short that cannot be written does not cost the student the others', async () => {
+test.each([
+  ['cannot be written', { title: 'Hopeless', scenes: [] }],
+  ['has a writer that fails', providerError(400, { message: 'Refused' })]
+])('one short that %s does not cost the student the others', async (_name, answer) => {
   const { app } = await open((prompt) => {
     if (planning(prompt)) return { topics: [topic('Hopeless'), topic('Backwards')] };
 
-    return prompt.includes('Hopeless') ? { title: 'Hopeless', scenes: [] } : script('Backwards');
-  });
-
-  expect((await create(app)).items).toMatchObject([{ title: 'Backwards' }]);
-});
-
-test('a writer whose model fails does not cost the student the other shorts', async () => {
-  const { app } = await open((prompt) => {
-    if (planning(prompt)) return { topics: [topic('Hopeless'), topic('Backwards')] };
-
-    return prompt.includes('Hopeless')
-      ? providerError(400, { message: 'Refused' })
-      : script('Backwards');
+    return prompt.includes('Hopeless') ? answer : script('Backwards');
   });
 
   expect((await create(app)).items).toMatchObject([{ title: 'Backwards' }]);
@@ -366,15 +367,10 @@ test('a plan that goes over its limits is cut to them', async () => {
 });
 
 test('the student is told how many shorts were left out of a request that grew too long', async () => {
+  const vocabulary = vocabularyScene(50);
   const words = {
-    scene: 'vocabulary',
-    say: 'Say each one out loud.',
-    title: 'Words about Venus',
-    words: Array.from({ length: 50 }, (_, index) => ({
-      word: `Word ${index + 1}`,
-      meaning: `What word ${index + 1} means on Venus`,
-      say: null
-    }))
+    ...vocabulary,
+    words: vocabulary.words.map((word) => ({ ...word, say: null }))
   };
   const { app } = await open((prompt) =>
     planning(prompt)
@@ -390,21 +386,6 @@ test('the student is told how many shorts were left out of a request that grew t
     ...items.slice(1).map(() => 0),
     4 * parts - items.length
   ]);
-});
-
-test('a script with far too many scenes is sent back', async () => {
-  const { app, prompts } = await open((prompt) => {
-    if (planning(prompt)) return { topics: [topic('Backwards')] };
-
-    const { title, scenes } = script('Backwards');
-
-    return prompt.includes('earlierVersion')
-      ? { title, scenes }
-      : { title, scenes: Array.from({ length: 30 }, () => scenes[0]) };
-  });
-
-  expect((await create(app)).items).toHaveLength(1);
-  expect(prompts[2]).toContain('the script has 30 scenes');
 });
 
 test('shorts keep the language they were started in', async () => {

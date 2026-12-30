@@ -132,7 +132,8 @@ it('draws a scene of the smallest kind from its first moment to its last', () =>
   expect(nowhere).toEqual([]);
 });
 
-it.each([0, 1, 2])('tells words from ground %i of storybook', (ground) => {
+// Laying out every scene, one by one, already covers the first ground.
+it.each([1, 2])('tells words from ground %i of storybook', (ground) => {
   const { context } = openCanvas();
   const whole = createTimeline('storybook', pagesOf(exampleScenes.en));
   const problems = whole.pages.flatMap((page) => {

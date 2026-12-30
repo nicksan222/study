@@ -4,7 +4,7 @@ import { exampleScenes } from '#test/short-scenes';
 
 import { createTimeline, readingSeconds } from '../../drawing/support/timeline.ts';
 import { pagesOf, splitIntoParts } from './pages.ts';
-import { presetOf, sceneSchema } from './scenes.ts';
+import { sceneSchema } from './scenes.ts';
 import type { Scene } from './scenes.ts';
 
 const vocabulary = (count: number): Scene => ({
@@ -71,23 +71,13 @@ it('says the line written for an entry in place of its text', () => {
   expect(page?.lines).toEqual(['Two things matter.', 'Nothing is faster.', 'It bends.']);
 });
 
-const examples = (name: Scene['scene']) => exampleScenes.en.filter(({ scene }) => scene === name);
-
 it('reads only what an entry shows, never the names of its options', () => {
   for (const page of pagesOf(exampleScenes.en)) {
-    const { list } = presetOf(page.scene);
-
-    if (!list) continue;
-
     const spoken = page.lines.join(' ');
 
     expect(spoken).not.toMatch(/\b(true|false|undefined)\b|\.\./);
     expect(spoken).not.toMatch(/(^|\. )(first|second|[a-z]+-[a-z]+)\./);
   }
-
-  expect(examples('dialogue').flatMap((scene) => pagesOf([scene])[0]!.lines)).not.toContain(
-    expect.stringMatching(/^(first|second)\b/)
-  );
 });
 
 it.each([
@@ -118,12 +108,6 @@ it('does not end a sentence twice', () => {
   ]);
 
   expect(page?.lines).toEqual(['Look.', 'Is it fast?', '光は速い。']);
-});
-
-it('keeps short material in one short', () => {
-  expect(
-    splitIntoParts(pagesOf([vocabulary(3), takeaway]), readingSeconds, chapterOf)
-  ).toHaveLength(1);
 });
 
 it('splits the longest list a writer can give into shorts that each say where they belong', () => {

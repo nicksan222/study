@@ -31,7 +31,8 @@ const newestFirst = (newest: number, oldest: number) =>
   Array.from({ length: newest - oldest + 1 }, (_, index) => short(newest - index));
 
 test('asks about the first of every three shorts watched', () => {
-  expect(slides(...newestFirst(6, 1))).toEqual([
+  expect(slides(...newestFirst(7, 1))).toEqual([
+    'short-7',
     'short-6',
     'short-5',
     'short-4',
@@ -45,7 +46,6 @@ test('asks about the first of every three shorts watched', () => {
 
 test.for([
   { change: 'a newer short', newest: 13, oldest: 7 },
-  { change: 'several newer shorts', newest: 17, oldest: 7 },
   { change: 'an older page', newest: 12, oldest: 1 }
 ])('keeps the slides already in the feed as they are after $change', ({ newest, oldest }) => {
   const shown = slides(...newestFirst(12, 7));

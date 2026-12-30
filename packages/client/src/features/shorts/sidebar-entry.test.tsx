@@ -22,13 +22,13 @@ const request: ShortRequest = {
 };
 
 test.for([
-  { status: 'writing', errorKind: null, description: catalogs.english.ShortsWriting },
-  { status: 'failed', errorKind: 'auth', description: catalogs.english.ShortsWritingFailed }
+  { status: 'writing', description: catalogs.english.ShortsWriting },
+  { status: 'failed', description: catalogs.english.ShortsWritingFailed }
 ] as const)(
   'says a first request is $status',
-  async ({ status, errorKind, description }, { expect, renderInRouter }) => {
+  async ({ status, description }, { expect, renderInRouter }) => {
     const fixture = rpcTestTransport(async (tag) =>
-      tag === 'shorts.list' ? { items: [], next: null } : [{ ...request, status, errorKind }]
+      tag === 'shorts.list' ? { items: [], next: null } : [{ ...request, status }]
     );
 
     renderInRouter(
