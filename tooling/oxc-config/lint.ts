@@ -106,6 +106,7 @@ export const lint = {
     'study/web-e2e-harness': 'error',
     'study/assertion-boundary': 'error',
     'study/test-guard-assertions': 'error',
+    'study/named-outlines': 'error',
     'study/no-double-assertion': 'error',
     'study/no-deep-relative-imports': 'error',
     'study/guarded-mutations': 'error',

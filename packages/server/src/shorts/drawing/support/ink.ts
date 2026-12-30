@@ -3,6 +3,7 @@ import { RoughGenerator } from 'roughjs/bin/generator.js';
 
 import { apart, FRAME } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
+import { slantingStrokes } from './outline.ts';
 
 /** One shape to make, with the colours around it that a technique may need. */
 export interface Mark {
@@ -23,14 +24,6 @@ export interface Mark {
 /** The line around a shape in a technique that draws in light lines, where the fill is only a wash. */
 export const lightLine = ({ line, full, fill, ink }: Mark): string =>
   line ?? (full ? ink : (fill ?? ink));
-
-const sketcher = new RoughGenerator();
-
-const sketches = new Map<string, readonly { path: Path2D; filled: boolean }[]>();
-
-const MOST_SKETCHES = 600;
-
-const HATCH_GAP = 26;
 
 /** Hides what is behind the shape. */
 export function cover(canvas: Canvas2D, mark: Mark): void {
@@ -54,16 +47,9 @@ export function wash(
   });
 }
 
-/** Slanting strokes over the whole frame, for a shape to be cut from. */
-const slanted = () => {
-  let strokes = '';
+const HATCH_GAP = 26;
 
-  for (let x = -FRAME.height; x < FRAME.width; x += HATCH_GAP)
-    strokes += `M${x} ${FRAME.height}L${x + FRAME.height} 0`;
-
-  return new Path2D(strokes);
-};
-
+/** Strokes over the whole frame, for a shape to be cut from. Made when first needed. */
 let hatching: Path2D | undefined;
 
 /** Faint slanting strokes over the shape. */
@@ -74,9 +60,7 @@ export function hatch(
   width: number,
   blend: GlobalCompositeOperation = 'source-over'
 ) {
-  hatching ??= slanted();
-
-  const strokes = hatching;
+  const strokes = (hatching ??= new Path2D(slantingStrokes(FRAME, HATCH_GAP)));
 
   apart(canvas, () => {
     canvas.clip(new Path2D(mark.outline));
@@ -94,6 +78,19 @@ export function stroke(canvas: Canvas2D, path: Path2D, colour: string, width: nu
   canvas.stroke(path);
 }
 
+/** One path of a hand-drawn shape: its outline, or the strokes that fill it. */
+interface Sketched {
+  readonly path: Path2D;
+  readonly fills: boolean;
+}
+
+const sketcher = new RoughGenerator();
+
+/** Shapes come back frame after frame, and making one takes long. */
+const sketches = new Map<string, readonly Sketched[]>();
+
+const MOST_SKETCHES = 600;
+
 /** Draws the shape with wandering hand-drawn lines. */
 export function sketch(
   canvas: Canvas2D,
@@ -102,11 +99,11 @@ export function sketch(
   colour: string,
   width: number
 ): void {
-  for (const { path, filled } of sketched(mark, options))
-    stroke(canvas, path, colour, filled ? (options.fillWeight ?? 2) : width);
+  for (const { path, fills } of sketched(mark, options))
+    stroke(canvas, path, colour, fills ? (options.fillWeight ?? 2) : width);
 }
 
-function sketched(mark: Mark, options: Options): readonly { path: Path2D; filled: boolean }[] {
+function sketched(mark: Mark, options: Options): readonly Sketched[] {
   const key = [mark.beat, options.roughness, options.bowing, options.fill, mark.outline].join('|');
   const known = sketches.get(key);
 
@@ -121,7 +118,7 @@ function sketched(mark: Mark, options: Options): readonly { path: Path2D; filled
   });
   const made = drawing.sets.map((set) => ({
     path: new Path2D(sketcher.opsToPath(set, 1)),
-    filled: set.type !== 'path'
+    fills: set.type !== 'path'
   }));
 
   sketches.set(key, made);

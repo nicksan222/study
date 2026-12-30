@@ -8,6 +8,8 @@ import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { body } from './same-size.ts';
 
+// The sides of the area scenes draw in.
+
 export const TOP = AREA.y - AREA.height / 2;
 
 export const BOTTOM = AREA.y + AREA.height / 2;
@@ -26,7 +28,9 @@ export const between = (from: number, to: number, width = AREA.width): Box => ({
 
 /** A band of colour from one side of the frame to the other, leaning, `lean` higher at the right. */
 export function band(stage: Stage, fill: string, from: number, to: number, lean: number): void {
-  const [left, right] = [-30, FRAME.width + 30];
+  // Goes past the sides of the frame, so that no end shows when the band tips.
+  const beyond = 30;
+  const [left, right] = [-beyond, FRAME.width + beyond];
 
   stage.shape(
     polygon([
@@ -41,8 +45,10 @@ export function band(stage: Stage, fill: string, from: number, to: number, lean:
 
 /** A band from `at` down past the foot of the frame, whose edge tips slowly from side to side. */
 export function ground(stage: Stage, fill: string, at: number, lean: number): void {
+  const tipping = 1.5 * stage.awake * sway(stage.moment.time, { every: 4 });
+
   apart(stage.canvas, () => {
-    stage.zoom({ x: AREA.x, y: at }, 1, 1.5 * stage.awake * sway(stage.moment.time, { every: 4 }));
+    stage.zoom({ x: AREA.x, y: at }, 1, tipping);
     band(stage, fill, at, FRAME.height + 60, lean);
   });
 }

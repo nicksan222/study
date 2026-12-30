@@ -1,15 +1,17 @@
 import { apart } from '../../drawing/support/canvas.ts';
 import { inset } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { during, pop, settle, sway } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
-import { burst, oval } from '../../drawing/support/outline.ts';
+import { at, burst, oval } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { hasDrawing } from './arranging.ts';
 import { defineScene, requiredSymbol, symbol } from './define-scene.ts';
 import { cross, questionMark } from './marks.ts';
-import { aside, band, ground, between, BOTTOM, loud, measure, TOP } from './room.ts';
+import { aside, band, between, BOTTOM, ground, loud, measure, TOP } from './room.ts';
 
 export const openers = {
   big_question: defineScene({
@@ -17,13 +19,15 @@ export const openers = {
     fields: { question: shown(70, 'The question, ending with a question mark.'), symbol },
     draw(stage: Stage, { question, symbol: drawing }) {
       const { time } = stage.moment;
+      const fill = stage.tint(1);
       const asked = stage.display(question, between(TOP, 560), { size: loud(stage), sits: 'top' });
       const room = between(TOP + asked.height + 30, BOTTOM);
       const radius = Math.min(290, room.height / 2);
-      const fill = stage.tint(1);
+      const arriving = 0.6 + 0.4 * pop(time / 0.6);
+      const rocking = 2 * Math.sin(time * 1.3);
 
       apart(stage.canvas, () => {
-        stage.zoom(room, 0.6 + 0.4 * pop(time / 0.6), 2 * Math.sin(time * 1.3));
+        stage.zoom(room, arriving, rocking);
         stage.shape(oval(room.x, room.y, radius), { fill, solid: true });
 
         const drawn = stage.symbol(
@@ -41,17 +45,18 @@ export const openers = {
     use: 'to open with a statement that makes the viewer want proof.',
     fields: { claim: shown(60, 'The claim, stated flatly.') },
     draw(stage: Stage, { claim }) {
-      const { time } = stage.moment;
       const [fill, behind] = [stage.tint(0), stage.tint(1)];
       const room = { ...AREA, height: 720 };
       const size = loud(stage);
       const { height } = measure(stage, claim, room, { size, display: true });
-      const half = Math.max(210, height / 2 + 80);
-
       // The band is as tall as the claim, so a short one is as loud as a long one.
+      const half = Math.max(210, height / 2 + 80);
+      const halfBehind = half + 26;
+      const bobbing = 12 * stage.awake * sway(stage.moment.time, { every: 3.6 });
+
       apart(stage.canvas, () => {
-        stage.canvas.translate(-aside(stage, 0), 12 * stage.awake * sway(time, { every: 3.6 }));
-        band(stage, behind, AREA.y - half - 26, AREA.y + half + 26, 150);
+        stage.canvas.translate(-aside(stage, 0), bobbing);
+        band(stage, behind, AREA.y - halfBehind, AREA.y + halfBehind, 150);
       });
       apart(stage.canvas, () => {
         stage.canvas.translate(aside(stage, 0.08), 0);
@@ -69,31 +74,12 @@ export const openers = {
       symbol
     },
     draw(stage: Stage, { number, meaning, symbol: drawing }) {
-      const { time } = stage.moment;
-      const [fill, spot] = [stage.tint(1), stage.tint(0)];
-      const centre = { x: 360, y: 420 };
-      const corner = { x: 578, y: 650 };
+      const star = at(AREA.x, 420);
+      const lowerRight = at(578, 650);
 
-      apart(stage.canvas, () => {
-        stage.zoom(centre, 0.6 + 0.4 * pop(time / 0.6), time * 3);
-        stage.shape(burst(centre, 345, 295, 18), { fill, solid: true });
-      });
-      stage.display(
-        counted(number, 0.4 + 0.6 * settle(time / 1.1)),
-        { ...centre, width: 530, height: 270 },
-        { on: fill, align: 'center', size: 250, settles: number }
-      );
+      numberOnStar(stage, number, star);
 
-      if (hasDrawing(drawing))
-        apart(stage.canvas, () => {
-          stage.zoom(corner, pop(during(time, 0.35, 0.5)));
-          stage.shape(oval(corner.x, corner.y, 98), { fill: spot, solid: true });
-          stage.symbol(
-            drawing,
-            { ...corner, size: 134 },
-            { line: stage.on(spot), shade: stage.style.sheet }
-          );
-        });
+      if (hasDrawing(drawing)) drawingOnDisc(stage, drawing, lowerRight);
 
       stage.words(meaning, between(790, BOTTOM), { size: 120, align: 'center' });
     }
@@ -107,34 +93,12 @@ export const openers = {
     },
     draw(stage: Stage, { myth, truth }) {
       const { time, duration } = stage.moment;
-      const sheet = { x: 360, y: 290, width: 600, height: 360 };
-      const struckAt = { x: 590, y: 480 };
       const struck = during(time, duration * 0.3, 0.45);
-      const right = settle(during(time, duration * 0.45, 0.5));
-      const fill = stage.tint(2);
+      const risen = settle(during(time, duration * 0.45, 0.5));
 
-      apart(stage.canvas, () => {
-        stage.zoom(sheet, 1, -3 * settle(struck));
-        stage.surface(sheet, stage.style.sheet, true);
-        stage.words(
-          myth,
-          { ...sheet, y: sheet.y - 12, width: 530, height: 290 },
-          { size: 130, align: 'center', on: stage.style.sheet }
-        );
+      drawMyth(stage, myth, struck);
 
-        if (struck > 0)
-          stage.idle('tick', { ...struckAt, width: 140, height: 140 }, () =>
-            cross(stage, struckAt, 70 * pop(struck), struck)
-          );
-      });
-
-      if (right <= 0) return;
-
-      apart(stage.canvas, () => {
-        stage.canvas.translate(0, 700 * (1 - right));
-        ground(stage, fill, 575, 60);
-        stage.display(truth, between(640, BOTTOM), { on: fill, size: loud(stage) });
-      });
+      if (risen > 0) drawTruth(stage, truth, risen);
     }
   }),
 
@@ -146,49 +110,125 @@ export const openers = {
       note: shown(70, 'A second line, when it helps.').optional()
     },
     draw(stage: Stage, { symbol: drawing, name, note }) {
-      const { time } = stage.moment;
-      const [fill, shade] = [stage.tint(2), stage.tint(1)];
+      if (!hasDrawing(drawing)) {
+        wordsAlone(stage, name, note);
+
+        return;
+      }
+
       const noteTop = note ? BOTTOM - noteHeight(stage, note) : BOTTOM;
+      const nameTop = noteTop - nameHeight(stage, name) - 16;
 
-      if (hasDrawing(drawing)) {
-        const nameTop = noteTop - nameHeight(stage, name) - 16;
-        const mat = between(TOP, nameTop - 34);
-        const at = { x: mat.x, y: mat.y, size: Math.min(mat.width, mat.height) * 0.86 };
+      drawingOnMat(stage, drawing, between(TOP, nameTop - 34));
+      stage.display(name, between(nameTop, noteTop - 16), { sits: 'top' });
 
-        stage.surface(mat, fill);
-        apart(stage.canvas, () => {
-          stage.zoom(at, 0.7 + 0.3 * pop(time / 0.6), 2 * Math.sin(time));
-          stage.symbol(drawing, at, { line: stage.on(fill), shade });
-        });
-        stage.display(name, between(nameTop, noteTop - 16), { sits: 'top' });
-
-        if (note) stage.words(note, between(noteTop, BOTTOM), noteWords(stage));
-      } else wordsAlone(stage, name, note);
+      if (note) stage.words(note, between(noteTop, BOTTOM), noteWords(stage));
     }
   })
 };
+
+/** The number counts up to its value on a star that pops up and keeps turning. */
+function numberOnStar(stage: Stage, number: string, middle: Point): void {
+  const { time } = stage.moment;
+  const fill = stage.tint(1);
+  const arriving = 0.6 + 0.4 * pop(time / 0.6);
+  const turning = time * 3;
+  const counting = 0.4 + 0.6 * settle(time / 1.1);
+
+  apart(stage.canvas, () => {
+    stage.zoom(middle, arriving, turning);
+    stage.shape(burst(middle, 345, 295, 18), { fill, solid: true });
+  });
+  stage.display(
+    counted(number, counting),
+    { ...middle, width: 530, height: 270 },
+    { on: fill, align: 'center', size: 250, settles: number }
+  );
+}
+
+/** A drawing on a disc that pops up a moment after the star. */
+function drawingOnDisc(stage: Stage, drawing: string | undefined, middle: Point): void {
+  const fill = stage.tint(0);
+
+  apart(stage.canvas, () => {
+    stage.zoom(middle, pop(during(stage.moment.time, 0.35, 0.5)));
+    stage.shape(oval(middle.x, middle.y, 98), { fill, solid: true });
+    stage.symbol(
+      drawing,
+      { ...middle, size: 134 },
+      { line: stage.on(fill), shade: stage.style.sheet }
+    );
+  });
+}
+
+/** The belief on a sheet, which tips as a cross is put on its corner. */
+function drawMyth(stage: Stage, myth: string, struck: number): void {
+  const on = stage.style.sheet;
+  const sheet = between(110, 470, 600);
+  const corner = { x: 590, y: 480, width: 140, height: 140 };
+  const written = { x: sheet.x, y: sheet.y - 12, width: 530, height: 290 };
+  const tipping = -3 * settle(struck);
+
+  apart(stage.canvas, () => {
+    stage.zoom(sheet, 1, tipping);
+    stage.surface(sheet, on, true);
+    stage.words(myth, written, { size: 130, align: 'center', on });
+
+    if (struck > 0)
+      stage.idle('tick', corner, () => cross(stage, corner, 70 * pop(struck), struck));
+  });
+}
+
+/** What is true, on ground that comes up from below the frame as `risen` goes from 0 to 1. */
+function drawTruth(stage: Stage, truth: string, risen: number): void {
+  const fill = stage.tint(2);
+
+  apart(stage.canvas, () => {
+    stage.canvas.translate(0, 700 * (1 - risen));
+    ground(stage, fill, 575, 60);
+    stage.display(truth, between(640, BOTTOM), { on: fill, size: loud(stage) });
+  });
+}
+
+/** A drawing that pops up on a mat and rocks. */
+function drawingOnMat(stage: Stage, drawing: string, mat: Box): void {
+  const { time } = stage.moment;
+  const fill = stage.tint(2);
+  const place = { x: mat.x, y: mat.y, size: Math.min(mat.width, mat.height) * 0.86 };
+  const arriving = 0.7 + 0.3 * pop(time / 0.6);
+  const rocking = 2 * Math.sin(time);
+
+  stage.surface(mat, fill);
+  apart(stage.canvas, () => {
+    stage.zoom(place, arriving, rocking);
+    stage.symbol(drawing, place, { line: stage.on(fill), shade: stage.tint(1) });
+  });
+}
 
 /** Without a drawing the words take its place, on a mat of their own in the middle. */
 function wordsAlone(stage: Stage, name: string, note: string | undefined): void {
   const fill = stage.tint(0);
   const size = loud(stage);
   const room = inset({ ...AREA, height: 640 }, 36, 0);
-  const under = note ? noteHeight(stage, note, room.width) + 40 : 0;
   const { height } = measure(stage, name, room, { size, display: true });
-  const mat = { ...AREA, height: Math.max(420, height + under + 120) };
-  const top = AREA.y - (height + under) / 2;
-  const [named, noted] = [
-    { ...between(top, top + height), width: room.width },
-    { ...between(top + height + 40, top + height + under), width: room.width }
-  ];
+  const gap = 40;
+  const noteRoom = note ? noteHeight(stage, note, room.width) + gap : 0;
+  const mat = { ...AREA, height: Math.max(420, height + noteRoom + 120) };
+  const top = AREA.y - (height + noteRoom) / 2;
+  const nameBottom = top + height;
+  const rocking = 0.8 * stage.awake * sway(stage.moment.time, { every: 4 });
 
   apart(stage.canvas, () => {
-    stage.zoom(mat, 1, 0.8 * stage.awake * sway(stage.moment.time, { every: 4 }));
+    stage.zoom(mat, 1, rocking);
     stage.surface(mat, fill);
   });
-  stage.display(name, named, { size, on: fill });
+  stage.display(name, between(top, nameBottom, room.width), { size, on: fill });
 
-  if (note) stage.words(note, noted, { ...noteWords(stage), on: fill });
+  if (note)
+    stage.words(note, between(nameBottom + gap, nameBottom + noteRoom, room.width), {
+      ...noteWords(stage),
+      on: fill
+    });
 }
 
 const nameHeight = (stage: Stage, name: string) =>

@@ -4,8 +4,17 @@ import drawings from './symbols.json' with { type: 'json' };
 
 export type DrawingName = keyof typeof drawings;
 
-/** Drawings on a 256 × 256 square, from Phosphor Icons: other names, the shaded part and the lines. */
+/** Drawings by name, from Phosphor Icons, each as the texts that `drawingOf` tells apart. */
 const library: Readonly<Record<string, readonly string[]>> = drawings;
+
+/** The drawings are made on a square this wide. */
+const DRAWN_AT = 256;
+
+function drawingOf(name: string) {
+  const [otherNames = '', shade = '', lines = ''] = library[name]!;
+
+  return { otherNames: otherNames.split(',').filter(Boolean), shade, lines };
+}
 
 /** Everyday things whose drawing has a longer name, or that another drawing also answers to. */
 const plainNames: Readonly<Record<string, DrawingName>> = {
@@ -34,9 +43,10 @@ const joined = (words: string) => words.replaceAll(/[\s_-]+/g, '');
 /** Drawings by their names and the other names they go by, written as one word. */
 const byName = new Map<string, string>();
 
-for (const [name, [others = '']] of Object.entries(library))
-  for (const other of others.split(','))
-    if (other && !byName.has(joined(other))) byName.set(joined(other), name);
+// Of several drawings with the same other name, the first one gets it.
+for (const name of Object.keys(library))
+  for (const other of drawingOf(name).otherNames.map(joined))
+    if (!byName.has(other)) byName.set(other, name);
 
 // A drawing's own name wins over another drawing that only mentions it.
 for (const name of Object.keys(library)) byName.set(joined(name), name);
@@ -87,18 +97,18 @@ export function drawSymbol(
   at: { x: number; y: number; size: number },
   colours: { line: string; shade: string }
 ): void {
-  const [, shade = '', lines = ''] = library[name]!;
+  const { shade, lines } = drawingOf(name);
 
-  canvas.save();
-  canvas.translate(at.x - at.size / 2, at.y - at.size / 2);
-  canvas.scale(at.size / 256, at.size / 256);
   apart(canvas, () => {
-    if (contrast(colours.line, colours.shade) < TOLD_APART) canvas.globalAlpha *= THIN;
+    canvas.translate(at.x - at.size / 2, at.y - at.size / 2);
+    canvas.scale(at.size / DRAWN_AT, at.size / DRAWN_AT);
+    apart(canvas, () => {
+      if (contrast(colours.line, colours.shade) < TOLD_APART) canvas.globalAlpha *= THIN;
 
-    canvas.fillStyle = colours.shade;
-    canvas.fill(new Path2D(shade));
+      canvas.fillStyle = colours.shade;
+      canvas.fill(new Path2D(shade));
+    });
+    canvas.fillStyle = colours.line;
+    canvas.fill(new Path2D(lines));
   });
-  canvas.fillStyle = colours.line;
-  canvas.fill(new Path2D(lines));
-  canvas.restore();
 }

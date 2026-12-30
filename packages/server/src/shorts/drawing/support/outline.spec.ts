@@ -29,6 +29,13 @@ describe('outlines', () => {
     expect(start.open()).toBe('M0 0L4 0');
   });
 
+  it('goes round an oval either way there is', () => {
+    const start = outlineFrom(at(0, -5));
+
+    expect(start.arc({ across: 5, to: at(5, 0) }).open()).toBe('M0 -5A5 5 0 0 1 5 0');
+    expect(start.arc({ across: 5, long: true, to: at(5, 0) }).open()).toBe('M0 -5A5 5 0 1 1 5 0');
+  });
+
   it('hangs a line between its ends', () => {
     expect(bow(at(0, 10), 20, 6)).toBe('M-10 10Q0 16 10 10');
   });

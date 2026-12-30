@@ -2,60 +2,16 @@ import { apart } from '../../drawing/support/canvas.ts';
 import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { during, pulse } from '../../drawing/support/motion.ts';
-import { oval, polygon } from '../../drawing/support/outline.ts';
+import { at, oval, polygon } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { beside, hasDrawing, illustrated } from './arranging.ts';
 import { lightOn, spotlight, swelling } from './attention.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { ground, between, BOTTOM, measure, TOP } from './room.ts';
-import { sameSize } from './same-size.ts';
-
-/** One side of an analogy: a disc with its drawing beside its name, or the name on a block. */
-function likened(
-  stage: Stage,
-  row: Box,
-  { name, drawing, fill }: SideOfAnalogy,
-  size: number
-): void {
-  const lettering = { size, family: stage.style.display.family };
-
-  if (!hasDrawing(drawing)) {
-    stage.card(name, row, { ...lettering, fill, align: 'center' });
-
-    return;
-  }
-
-  const [disc, label] = split(row, row.height / row.width, { side: 'across' });
-
-  stage.shape(oval(disc.x, disc.y, row.height / 2), { fill, solid: true });
-  stage.symbol(
-    drawing,
-    { x: disc.x, y: disc.y, size: row.height * 0.62 },
-    { line: stage.on(fill), shade: stage.style.sheet }
-  );
-  // The names are kept clear of the discs, and of the edge of the frame in every style.
-  stage.words(name, inset(label, 20, 0), { ...lettering, align: 'left' });
-}
-
-interface SideOfAnalogy {
-  readonly name: string;
-  readonly drawing?: string | undefined;
-  readonly fill: string;
-}
-
-/** How far down the term of a definition without a drawing goes: the shorter its meaning, the further. */
-function headShare(stage: Stage, meaning: string): number {
-  const { height } = measure(
-    stage,
-    meaning,
-    { width: AREA.width - 38, height: AREA.height * 0.7 },
-    { size: 96 }
-  );
-
-  return Math.max(0.24, 0.5 - height / AREA.height / 2);
-}
+import { between, BOTTOM, ground, LEFT, measure, RIGHT, TOP } from './room.ts';
+import { heading, sameSize } from './same-size.ts';
 
 export const explaining = {
   definition: defineScene({
@@ -68,25 +24,23 @@ export const explaining = {
     draw(stage: Stage, { term, meaning, symbol: drawing }) {
       const drawn = hasDrawing(drawing);
       const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), { gap: 44 });
-      const room = { ...body, x: body.x + 19, width: body.width - 38 };
       const top = body.y - body.height / 2;
+      const aboveDrawing = 370;
+      const column = { ...body, x: body.x + RULE_ROOM / 2, width: body.width - RULE_ROOM };
+      const room = drawn ? { ...column, y: top + aboveDrawing / 2, height: aboveDrawing } : column;
 
       stage.display(term, head, { size: 170, sits: 'bottom', align: 'left' });
 
-      const { height } = stage.words(
-        meaning,
-        { ...room, y: drawn ? top + 185 : body.y, height: drawn ? 370 : body.height },
-        { size: drawn ? 84 : 96, align: 'left', sits: 'top' }
-      );
+      const { height } = stage.words(meaning, room, {
+        size: drawn ? 84 : LARGEST_MEANING,
+        align: 'left',
+        sits: 'top'
+      });
+      const rule = [at(LEFT + 8, top), at(LEFT + 8, top + height)];
+      const ruled = during(stage.moment.time, 0.3, 0.6);
 
-      const rule = [
-        { x: 60, y: top },
-        { x: 60, y: top + height }
-      ];
-      const drawnRule = during(stage.moment.time, 0.3, 0.6);
-
-      stage.line(rule, drawnRule, stage.ground.accent, 12);
-      stage.travel(rule, drawnRule, { radius: 10, seconds: 3 });
+      stage.line(rule, ruled, stage.ground.accent, 12);
+      stage.travel(rule, ruled, { radius: 10, seconds: 3 });
 
       const under = top + height + 36;
       const size = Math.min(440, BOTTOM - under);
@@ -103,40 +57,40 @@ export const explaining = {
       most: 4,
       read: ({ text }) => [text]
     },
-    draw(stage: Stage, { title: heading, steps }) {
-      const places = rows(stage.title(heading, 180), steps.length, { gap: 22, tallest: 330 });
-      const mark = Math.min(132, places[0]!.height * 0.7);
-      const rail = 56 + mark / 2;
-      const left = 56 + mark + 28;
-      const room = { width: 668 - left, height: places[0]!.height - 16 };
+    draw(stage: Stage, { title: text, steps }) {
+      const count = steps.length;
+      const places = rows(stage.title(text, 180), count, { gap: 22, tallest: 330 });
+      const { height } = places[0]!;
+      const badgeSize = Math.min(132, height * 0.7);
+      const badgeLeft = LEFT + 4;
+      const badgeX = badgeLeft + badgeSize / 2;
+      const wordsLeft = badgeLeft + badgeSize + 28;
+      const room = {
+        x: (wordsLeft + RIGHT) / 2,
+        width: RIGHT - wordsLeft,
+        height: height - 16
+      };
       const size = sameSize(
         stage,
-        steps.map(({ text }) => text),
+        steps.map((step) => step.text),
         room,
         { size: 96 }
       );
 
-      for (const [index, { y }] of places.entries())
-        if (index)
-          stage.line(
-            [
-              { x: rail, y: places[index - 1]!.y },
-              { x: rail, y }
-            ],
-            stage.progress(index, steps.length),
-            stage.ground.accent,
-            10
-          );
+      joinInTurn(
+        stage,
+        places.map(({ y }) => at(badgeX, y))
+      );
 
-      for (const [index, { text }] of steps.entries()) {
+      for (const [index, step] of steps.entries()) {
         const box = places[index]!;
-        const fill = stage.tint(stage.current(index, steps.length) ? 1 : 0);
+        const middle = at(badgeX, box.y);
+        const number = String(stage.moment.first + index + 1);
+        const fill = stage.tint(stage.current(index, count) ? 1 : 0);
 
-        swelling(stage, index, steps.length, { x: rail, y: box.y }, () =>
-          stage.badge(String(stage.moment.first + index + 1), { x: rail, y: box.y }, fill, mark)
-        );
-        stage.reveal(index, steps.length, box, () =>
-          stage.words(text, { ...room, x: (left + 668) / 2, y: box.y }, { size, align: 'left' })
+        swelling(stage, index, count, middle, () => stage.badge(number, middle, fill, badgeSize));
+        stage.reveal(index, count, box, () =>
+          stage.words(step.text, { ...room, y: box.y }, { size, align: 'left' })
         );
       }
     }
@@ -151,33 +105,21 @@ export const explaining = {
       effect_symbol: symbol
     },
     draw(stage: Stage, { cause, effect, cause_symbol, effect_symbol }) {
-      const upper = between(TOP, 404);
-      const lower = between(600, BOTTOM);
+      const causeEnd = 404;
+      const causeRoom = between(TOP, causeEnd);
+      const effectRoom = between(600, BOTTOM);
       const fill = stage.tint(0);
-      const pushed = stage.progress(1, 2, 0.5);
 
-      stage.reveal(0, 2, upper, () =>
-        illustrated(stage, upper, cause, { drawing: cause_symbol, size: cause_symbol ? 72 : 110 })
+      stage.reveal(0, 2, causeRoom, () =>
+        illustrated(stage, causeRoom, cause, {
+          drawing: cause_symbol,
+          size: cause_symbol ? 72 : 110
+        })
       );
-      apart(stage.canvas, () => {
-        // It draws back and pushes at the effect again.
-        stage.canvas.translate(0, -10 * pushed * pulse(stage.moment.time, { every: 1.4 }));
-        stage.shape(
-          polygon([
-            { x: 280, y: 420 },
-            { x: 440, y: 420 },
-            { x: 440, y: 420 + 80 * pushed },
-            { x: 520, y: 420 + 80 * pushed },
-            { x: 360, y: 420 + 168 * pushed },
-            { x: 200, y: 420 + 80 * pushed },
-            { x: 280, y: 420 + 80 * pushed }
-          ]),
-          { fill: pushed ? stage.ground.accent : 'transparent', solid: true }
-        );
-      });
-      stage.reveal(1, 2, lower, () => {
-        stage.surface(lower, fill);
-        illustrated(stage, inset(lower, 34, 28), effect, {
+      drawPush(stage, causeEnd + 16);
+      stage.reveal(1, 2, effectRoom, () => {
+        stage.surface(effectRoom, fill);
+        illustrated(stage, inset(effectRoom, 34, 28), effect, {
           drawing: effect_symbol,
           size: 110,
           on: fill
@@ -195,22 +137,20 @@ export const explaining = {
     },
     draw(stage: Stage, { event, before, after }) {
       const fill = stage.tint(0);
-      const edge = 570 - 90 * stage.progress(1, 2, 0.3);
-      const room = between(590, BOTTOM);
+      const beforeRoom = between(TOP, 390);
+      const afterRoom = between(590, BOTTOM);
+      // The ground that `after` is written on rises when the narrator gets to it.
+      const groundTop = 570 - 90 * stage.progress(1, 2, 0.3);
 
-      stage.words(before, between(TOP, 390), {
-        size: 130,
-        align: 'left',
-        family: stage.style.display.family
-      });
-      ground(stage, fill, edge, 80);
+      stage.words(before, beforeRoom, { ...heading(stage, 130), align: 'left' });
+      ground(stage, fill, groundTop, 80);
       stage.card(
         event,
-        { ...AREA, y: edge, height: 156 },
+        { ...AREA, y: groundTop, height: 156 },
         { size: 72, align: 'center', fill: stage.tint(1) }
       );
-      stage.reveal(1, 2, room, () =>
-        stage.display(after, room, { on: fill, align: 'left', size: 140 })
+      stage.reveal(1, 2, afterRoom, () =>
+        stage.display(after, afterRoom, { on: fill, align: 'left', size: 140 })
       );
     }
   }),
@@ -227,22 +167,23 @@ export const explaining = {
       read: ({ name }) => [name]
     },
     draw(stage: Stage, { whole, parts }) {
-      const lines = rows(stage.title(whole, 160), parts.length, { gap: 22, tallest: 400 });
+      const places = rows(stage.title(whole, 160), parts.length, { gap: 22, tallest: 400 });
+      const inside = (place: Box) => inset(place, 24, 14);
       const size = sameSize(
         stage,
         parts.map(({ name }) => name),
-        beside(inset(lines[0]!, 24, 14)).written,
+        beside(inside(places[0]!)).written,
         { size: 110 }
       );
 
       for (const [index, { name, symbol: drawing }] of parts.entries()) {
-        const row = lines[index]!;
+        const place = places[index]!;
         const fill = stage.tint(index % 3);
 
-        stage.surface(row, fill);
-        spotlight(stage, index, parts.length, row, lightOn(stage, fill));
-        stage.reveal(index, parts.length, row, () =>
-          illustrated(stage, inset(row, 24, 14), name, { drawing, size, on: fill })
+        stage.surface(place, fill);
+        spotlight(stage, index, parts.length, place, lightOn(stage, fill));
+        stage.reveal(index, parts.length, place, () =>
+          illustrated(stage, inside(place), name, { drawing, size, on: fill })
         );
       }
     }
@@ -259,48 +200,128 @@ export const explaining = {
     },
     draw(stage: Stage, { unfamiliar, familiar, why, unfamiliar_symbol, familiar_symbol }) {
       const [upper, lower] = [between(112, 312), between(414, 614)];
-      const room = between(660, BOTTOM);
+      const whyRoom = between(660, BOTTOM);
       // The sign stands between the two drawings when there are two, or else in the middle.
-      const both = hasDrawing(unfamiliar_symbol) && hasDrawing(familiar_symbol);
-      const sign = both ? AREA.x - AREA.width / 2 + upper.height / 2 : AREA.x;
+      const bothDrawn = hasDrawing(unfamiliar_symbol) && hasDrawing(familiar_symbol);
+      const signX = bothDrawn ? LEFT + upper.height / 2 : AREA.x;
       const size = sameSize(
         stage,
         [unfamiliar, familiar],
-        { width: upper.width - upper.height - 40, height: upper.height },
-        { size: 120, family: stage.style.display.family }
+        { width: upper.width - upper.height - 2 * NAME_MARGIN, height: upper.height },
+        heading(stage, 120)
       );
 
       stage.reveal(0, 3, upper, () =>
-        likened(
-          stage,
-          upper,
-          { name: unfamiliar, drawing: unfamiliar_symbol, fill: stage.tint(0) },
+        drawLikened(stage, upper, {
+          name: unfamiliar,
+          drawing: unfamiliar_symbol,
+          fill: stage.tint(0),
           size
-        )
+        })
       );
-
-      stage.idle('rock', { x: sign, y: 363, width: 90, height: 34 }, () => {
-        for (const y of [352, 374])
-          stage.line(
-            [
-              { x: sign - 45, y },
-              { x: sign + 45, y }
-            ],
-            stage.progress(1, 3),
-            stage.ground.accent,
-            12
-          );
-      });
-
+      drawEqualsSign(stage, at(signX, (upper.y + lower.y) / 2));
       stage.reveal(1, 3, lower, () =>
-        likened(
-          stage,
-          lower,
-          { name: familiar, drawing: familiar_symbol, fill: stage.tint(1) },
+        drawLikened(stage, lower, {
+          name: familiar,
+          drawing: familiar_symbol,
+          fill: stage.tint(1),
           size
-        )
+        })
       );
-      stage.reveal(2, 3, room, () => stage.display(why, room, { size: 110 }));
+      stage.reveal(2, 3, whyRoom, () => stage.display(why, whyRoom, { size: 110 }));
     }
   })
 };
+
+/** The room a meaning leaves on its left for the rule beside it. */
+const RULE_ROOM = 38;
+
+/** The size of a meaning that has no drawing under it. */
+const LARGEST_MEANING = 96;
+
+/** How far down the term of a definition without a drawing goes: the shorter its meaning, the further. */
+function headShare(stage: Stage, meaning: string): number {
+  const { height } = measure(
+    stage,
+    meaning,
+    { width: AREA.width - RULE_ROOM, height: AREA.height * 0.7 },
+    { size: LARGEST_MEANING }
+  );
+
+  return Math.max(0.24, 0.5 - height / AREA.height / 2);
+}
+
+/** Draws a line to each place from the one before it, as the narrator gets there. */
+function joinInTurn(stage: Stage, places: readonly Point[]): void {
+  for (const [index, place] of places.entries()) {
+    const before = places[index - 1];
+
+    if (before)
+      stage.line([before, place], stage.progress(index, places.length), stage.ground.accent, 10);
+  }
+}
+
+/** An arrow that grows down from the cause, then draws back and pushes at the effect again. */
+function drawPush(stage: Stage, top: number): void {
+  const grown = stage.progress(1, 2, 0.5);
+  const shoulder = top + 80 * grown;
+  const tip = top + 168 * grown;
+  const [shaftLeft, shaftRight] = [AREA.x - 80, AREA.x + 80];
+  const [headLeft, headRight] = [AREA.x - 160, AREA.x + 160];
+  const arrow = polygon([
+    at(shaftLeft, top),
+    at(shaftRight, top),
+    at(shaftRight, shoulder),
+    at(headRight, shoulder),
+    at(AREA.x, tip),
+    at(headLeft, shoulder),
+    at(shaftLeft, shoulder)
+  ]);
+
+  apart(stage.canvas, () => {
+    stage.canvas.translate(0, -10 * grown * pulse(stage.moment.time, { every: 1.4 }));
+    stage.shape(arrow, { fill: grown ? stage.ground.accent : 'transparent', solid: true });
+  });
+}
+
+/** How far the names in an analogy are kept clear of the discs and of the edge of the frame. */
+const NAME_MARGIN = 20;
+
+interface SideOfAnalogy {
+  readonly name: string;
+  readonly drawing?: string | undefined;
+  readonly fill: string;
+  /** How large the name is. */
+  readonly size: number;
+}
+
+/** One side of an analogy: a disc with its drawing beside its name, or the name on a block. */
+function drawLikened(stage: Stage, row: Box, { name, drawing, fill, size }: SideOfAnalogy): void {
+  const type = heading(stage, size);
+
+  if (!hasDrawing(drawing)) {
+    stage.card(name, row, { ...type, fill, align: 'center' });
+
+    return;
+  }
+
+  const [disc, label] = split(row, row.height / row.width, { side: 'across' });
+
+  stage.shape(oval(disc.x, disc.y, row.height / 2), { fill, solid: true });
+  stage.symbol(
+    drawing,
+    { x: disc.x, y: disc.y, size: row.height * 0.62 },
+    { line: stage.on(fill), shade: stage.style.sheet }
+  );
+  stage.words(name, inset(label, NAME_MARGIN, 0), { ...type, align: 'left' });
+}
+
+function drawEqualsSign(stage: Stage, { x, y }: Point): void {
+  const width = 90;
+  const [left, right] = [x - width / 2, x + width / 2];
+
+  stage.idle('rock', { x, y, width, height: 34 }, () => {
+    for (const bar of [y - 11, y + 11])
+      stage.line([at(left, bar), at(right, bar)], stage.progress(1, 3), stage.ground.accent, 12);
+  });
+}

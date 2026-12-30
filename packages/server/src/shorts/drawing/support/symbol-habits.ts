@@ -2,10 +2,10 @@ import type { HabitName } from './habits.ts';
 import type { DrawingName } from './symbols.ts';
 
 /** Things that move in a way of their own. All others float gently. */
-const ways: Partial<Record<DrawingName, HabitName>> = {
+const ownHabits: Partial<Record<DrawingName, HabitName>> = {
   airplane: 'hover',
-  alarm: 'tick',
   'airplane-tilt': 'hover',
+  alarm: 'tick',
   anchor: 'swing',
   atom: 'spin',
   bell: 'swing',
@@ -64,6 +64,7 @@ const ways: Partial<Record<DrawingName, HabitName>> = {
   wind: 'drift'
 };
 
-const byDrawing: Readonly<Record<string, HabitName>> = ways;
+const habitsByName: Readonly<Record<string, HabitName>> = ownHabits;
 
-export const habitOf = (drawing: string): HabitName => byDrawing[drawing] ?? 'float';
+/** The habit of a drawing in the library. */
+export const habitOf = (drawing: string): HabitName => habitsByName[drawing] ?? 'float';

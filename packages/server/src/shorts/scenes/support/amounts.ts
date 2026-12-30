@@ -5,13 +5,15 @@ import { rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
 import { settle, spell } from '../../drawing/support/motion.ts';
 import { compact, counted, percentage } from '../../drawing/support/numbers.ts';
-import { around, oval, polygon, rectangle, slice } from '../../drawing/support/outline.ts';
+import { around, at, oval, rectangle, slice } from '../../drawing/support/outline.ts';
+import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { rippling } from './attention.ts';
 import { defineScene, title } from './define-scene.ts';
-import { drawAxis, labelLine, plotted } from './line-plot.ts';
-import { sameSize } from './same-size.ts';
+import { drawAxis, labelLine, plotted, shadeUnder } from './line-plot.ts';
+import { entrySizes, writeEntry } from './name-and-number.ts';
+import { between, BOTTOM, TOP } from './room.ts';
 import { faint } from './waiting.ts';
 
 const percent = z.number().min(0).max(100).describe('A percentage.');
@@ -20,54 +22,101 @@ const percent = z.number().min(0).max(100).describe('A percentage.');
 const dotsFor = (share: number) =>
   share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
 
-/** Where a name and its number go on a line. */
-const besideNumber = (line: Box) => split(line, 0.7, { gap: 20, side: 'across' });
+/** One part of a chart, such as a bar or a slice. */
+interface Part {
+  readonly index: number;
+  readonly count: number;
+  /** How much of the whole, or of the largest part, it is, from 0 to 1. */
+  readonly share: number;
+}
 
-function nameAndNumber(
+/** Fills a track from the left as far as the share goes. The largest amount stands out. */
+function drawBar(stage: Stage, track: Box, { index, count, share }: Part): void {
+  const corner = Math.min(stage.style.corner, track.height / 2);
+  const grown = stage.progress(index, count, 0.8);
+  const reached = share * track.width * grown;
+
+  faint(stage, rectangle(track, corner));
+
+  if (reached <= 0) return;
+
+  // Wide enough to be seen, however little it stands for.
+  const width = Math.max(14, reached);
+  const bar = { ...track, x: track.x - track.width / 2 + width / 2, width };
+  const fill = share === 1 ? stage.ground.accent : stage.tint(0);
+
+  stage.shape(rectangle(bar, corner), { fill, solid: true });
+  runAlongBar(stage, bar, { progress: grown, colour: stage.on(fill), seed: index });
+}
+
+/** A dot running from one end of a bar to the other, or glowing in one too short to run along. */
+function runAlongBar(
   stage: Stage,
-  line: Box,
-  [name, number]: readonly [string, string],
-  { nameSize, numberSize }: { nameSize: number; numberSize: number }
+  bar: Box,
+  { progress, ...dot }: { progress: number; colour: string; seed: number }
 ): void {
-  const [left, right] = besideNumber(line);
+  const half = bar.width / 2;
+  const clearOfEnd = Math.min(half, bar.height / 2);
+  const start = at(bar.x - half + clearOfEnd, bar.y);
+  const end = at(bar.x + half - clearOfEnd, bar.y);
 
-  stage.words(name, left, { size: nameSize, align: 'left' });
-  stage.words(number, right, {
-    size: numberSize,
-    align: 'right',
-    family: stage.style.display.family
+  stage.travel([start, end], progress, {
+    ...dot,
+    radius: Math.min(12, clearOfEnd * 0.4),
+    seconds: 2.6
   });
 }
 
-/** The sizes at which all names and all numbers of a list of lines fit. */
-function lineSizes(stage: Stage, line: Box, names: readonly string[], numbers: readonly string[]) {
-  const [left, right] = besideNumber(line);
-  const { family } = stage.style.display;
+/** A hundred dots in a square, of which the first `lit` are coloured, from the bottom row up. */
+function drawHundredDots(stage: Stage, square: Box, lit: number): void {
+  const radius = 24;
+  const apartBy = (square.width - 2 * radius) / 9;
 
-  return {
-    nameSize: sameSize(stage, names, left, { size: 96 }),
-    numberSize: sameSize(stage, numbers, right, { size: 92, family })
-  };
+  for (let index = 0; index < 100; index++) {
+    const column = index % 10;
+    const row = Math.floor(index / 10);
+    const place = at(square.x + (column - 4.5) * apartBy, square.y + (4.5 - row) * apartBy);
+    const dot = oval(place.x, place.y, radius);
+
+    rippling(stage, place, (column + row) * 0.09, 0.16, () => {
+      if (index < lit) stage.shape(dot, { fill: stage.ground.accent, solid: true });
+      else faint(stage, dot);
+    });
+  }
 }
 
-/** A dot running through a bar to its end, or glowing in one too short to run through. */
-function flowing(stage: Stage, bar: Box, progress: number, fill: string, seed: number): void {
-  const half = bar.width / 2;
-  const end = Math.min(half, bar.height / 2);
+/** The slice of a ring that starts at `from`, in turns. The slices move out a little one by one. */
+function drawSlice(
+  stage: Stage,
+  ring: Box,
+  { index, count, share, from }: Part & { from: number }
+): void {
+  const arrived = stage.progress(index, count, 0.7);
+  const grown = share * arrived;
 
-  stage.travel(
-    [
-      { x: bar.x - half + end, y: bar.y },
-      { x: bar.x + half - end, y: bar.y }
-    ],
-    progress,
-    { colour: stage.on(fill), radius: Math.min(12, end * 0.4), seconds: 2.6, seed }
-  );
+  if (grown <= 0.001) return;
+
+  const radius = Math.min(ring.height / 2, 270);
+  const hole = radius * 0.48;
+  const itsTurn = spell(stage.moment.time - index * 1.4, { every: count * 1.4, share: 1 / count });
+  const outwards = around(at(0, 0), 10 * arrived * itsTurn, from + share / 2);
+
+  apart(stage.canvas, () => {
+    stage.canvas.translate(outwards.x, outwards.y);
+    stage.shape(slice(ring, radius, from, from + grown, hole), {
+      fill: stage.tint(index),
+      solid: true
+    });
+  });
 }
 
-/** From 0 to 1 and back for one of `count` things after the other. */
-const inTurn = (stage: Stage, index: number, count: number) =>
-  spell(stage.moment.time - index * 1.4, { every: count * 1.4, share: 1 / count });
+/** The square that shows which colour in a chart stands for an entry. */
+function drawSwatch(stage: Stage, place: Box, fill: string): void {
+  const side = Math.min(52, place.height);
+  const swatch = { ...place, width: side, height: side };
+
+  stage.shape(rectangle(swatch, stage.style.corner / 2), { fill, solid: true });
+}
 
 export const amounts = {
   bars: defineScene({
@@ -88,43 +137,31 @@ export const amounts = {
     },
     draw(stage: Stage, { title: heading, unit, bars }) {
       const room = stage.title(heading, 190);
-      const [head, body] = split(room, unit ? 0.08 : 0, { gap: unit ? 14 : 0 });
-      const places = rows(body, bars.length, { gap: 18, tallest: 340 }).map((place) =>
-        split(place, 0.5 + bars.length * 0.045, { gap: 6 })
+      const [unitLine, chart] = split(room, unit ? 0.08 : 0, { gap: unit ? 14 : 0 });
+      // The more bars there are, the lower their rows, and the more of a row its words need.
+      const wordsShare = 0.5 + bars.length * 0.045;
+      const places = rows(chart, bars.length, { gap: 18, tallest: 340 }).map((row) =>
+        split(row, wordsShare, { gap: 6 })
       );
+      const entries = bars.map(({ name, value }) => ({
+        name,
+        number: compact(value, stage.language)
+      }));
+      const sizes = entrySizes(stage, places[0]![0], entries);
       const most = Math.max(...bars.map(({ value }) => value)) || 1;
-      const numbers = bars.map(({ value }) => compact(value, stage.language));
-      const sizes = lineSizes(
-        stage,
-        places[0]![0],
-        bars.map(({ name }) => name),
-        numbers
-      );
+      const count = bars.length;
 
       if (unit)
-        stage.words(unit, head, { size: Math.min(48, sizes.nameSize), align: stage.style.align });
+        stage.words(unit, unitLine, {
+          size: Math.min(48, sizes.nameSize),
+          align: stage.style.align
+        });
 
-      for (const [index, { name, value }] of bars.entries()) {
+      for (const [index, { value }] of bars.entries()) {
         const [line, track] = places[index]!;
-        const corner = Math.min(stage.style.corner, track.height / 2);
-        const grown = stage.progress(index, bars.length, 0.8);
-        const width = (value / most) * track.width * grown;
-        const fill = value === most ? stage.ground.accent : stage.tint(0);
 
-        faint(stage, rectangle(track, corner));
-
-        if (width > 0) {
-          const shownWidth = Math.max(14, width);
-          const x = track.x - track.width / 2 + shownWidth / 2;
-          const bar = { ...track, x, width: shownWidth };
-
-          stage.shape(rectangle(bar, corner), { fill, solid: true });
-          flowing(stage, bar, grown, fill, index);
-        }
-
-        stage.reveal(index, bars.length, line, () =>
-          nameAndNumber(stage, line, [name, numbers[index]!], sizes)
-        );
+        drawBar(stage, track, { index, count, share: value / most });
+        stage.reveal(index, count, line, () => writeEntry(stage, line, entries[index]!, sizes));
       }
     }
   }),
@@ -133,38 +170,22 @@ export const amounts = {
     use: 'to show a share of a whole.',
     fields: { percent, what: shown(56, 'What the share is of.') },
     draw(stage: Stage, { percent: share, what }) {
-      const passed = settle(stage.moment.time / 1.4);
-      const lit = Math.round(dotsFor(share) * passed);
+      const square = between(TOP, TOP + AREA.width);
+      const number = between(BOTTOM - 293, BOTTOM - 143);
+      const caption = between(BOTTOM - 130, BOTTOM);
+      const counting = settle(stage.moment.time / 1.4);
       const label = percentage(share, stage.language);
-      const [radius, pitch] = [24, (616 - 2 * 24) / 9];
+      const { align } = stage.style;
 
-      for (let index = 0; index < 100; index++) {
-        const [column, row] = [index % 10, 9 - Math.floor(index / 10)];
-        const at = { x: 360 + (column - 4.5) * pitch, y: 408 + (row - 4.5) * pitch };
-        const dot = oval(at.x, at.y, radius);
-
-        rippling(stage, at, (column + 9 - row) * 0.09, 0.16, () => {
-          if (index < lit) stage.shape(dot, { fill: stage.ground.accent, solid: true });
-          else faint(stage, dot);
-        });
-      }
-
-      stage.words(
-        counted(label, passed),
-        { x: 360, y: 832, width: 616, height: 150 },
-        {
-          size: 150,
-          leading: 1,
-          align: stage.style.align,
-          family: stage.style.display.family,
-          settles: label
-        }
-      );
-      stage.words(
-        what,
-        { x: 360, y: 985, width: 616, height: 130 },
-        { size: 90, align: stage.style.align, sits: 'top' }
-      );
+      drawHundredDots(stage, square, Math.round(dotsFor(share) * counting));
+      stage.words(counted(label, counting), number, {
+        size: 150,
+        leading: 1,
+        align,
+        family: stage.style.display.family,
+        settles: label
+      });
+      stage.words(what, caption, { size: 90, align, sits: 'top' });
     }
   }),
 
@@ -188,50 +209,27 @@ export const amounts = {
     },
     draw(stage: Stage, { title: heading, shares }) {
       const room = stage.title(heading, 160);
-      const [upper, lower] = split(room, 0.64 - shares.length * 0.043, { gap: 44 });
-      const radius = Math.min(upper.height / 2, 270);
-      const places = rows(lower, shares.length, { gap: 4, tallest: 120 });
-      const keys = places.map((place) => split(place, 0.09, { gap: 22, side: 'across' }));
-      const numbers = shares.map(({ percent: share }) => percentage(share, stage.language));
-      const sizes = lineSizes(
-        stage,
-        keys[0]![1],
-        shares.map(({ name }) => name),
-        numbers
-      );
-      let turn = 0;
+      const count = shares.length;
+      const [ring, key] = split(room, 0.64 - count * 0.043, { gap: 44 });
+      const lines = rows(key, count, { gap: 4, tallest: 120 });
+      const places = lines.map((line) => split(line, 0.09, { gap: 22, side: 'across' }));
+      const entries = shares.map(({ name, percent: share }) => ({
+        name,
+        number: percentage(share, stage.language)
+      }));
+      const sizes = entrySizes(stage, places[0]![1], entries);
+      let from = 0;
 
-      for (const [index, { name, percent: share }] of shares.entries()) {
-        const fill = stage.tint(index);
-        const [sign, line] = keys[index]!;
-        const arrived = stage.progress(index, shares.length, 0.7);
-        const grown = (share / 100) * arrived;
+      for (const [index, { percent: outOfHundred }] of shares.entries()) {
+        const [swatch, words] = places[index]!;
+        const share = outOfHundred / 100;
 
-        if (grown > 0.001)
-          apart(stage.canvas, () => {
-            const out = around(
-              { x: 0, y: 0 },
-              10 * arrived * inTurn(stage, index, shares.length),
-              turn + share / 200
-            );
-
-            stage.canvas.translate(out.x, out.y);
-            stage.shape(slice(upper, radius, turn, turn + grown, radius * 0.48), {
-              fill,
-              solid: true
-            });
-          });
-
-        turn += share / 100;
-        stage.reveal(index, shares.length, places[index]!, () => {
-          const width = Math.min(52, sign.height);
-
-          stage.shape(rectangle({ ...sign, width, height: width }, stage.style.corner / 2), {
-            fill,
-            solid: true
-          });
-          nameAndNumber(stage, line, [name, numbers[index]!], sizes);
+        drawSlice(stage, ring, { index, count, share, from });
+        stage.reveal(index, count, lines[index]!, () => {
+          drawSwatch(stage, swatch, stage.tint(index));
+          writeEntry(stage, words, entries[index]!, sizes);
         });
+        from += share;
       }
     }
   }),
@@ -255,22 +253,17 @@ export const amounts = {
     draw(stage: Stage, { title: heading, points, note }) {
       const room = stage.title(heading, 180);
       const [chart, words] = split(room, note ? 0.78 : 1, { gap: note ? 24 : 0 });
-      const [plot, axis] = split(chart, 1 - 90 / chart.height);
+      const axisHeight = 90;
+      const [plot, axis] = split(chart, 1 - axisHeight / chart.height);
       const values = points.map(({ value }) => value);
-      const at = plotted(plot, values);
-      const floor = plot.y + plot.height / 2;
+      const line = plotted(plot, values);
       const drawn = settle(stage.moment.time / Math.max(1.2, stage.moment.duration * 0.5));
 
       drawAxis(stage, axis, [points[0]!.label, points.at(-1)!.label]);
-      stage.canvas.save();
-      stage.canvas.beginPath();
-      stage.canvas.rect(0, 0, at[0]!.x + (at.at(-1)!.x - at[0]!.x) * drawn, floor);
-      stage.canvas.clip();
-      faint(stage, polygon([{ x: at[0]!.x, y: floor }, ...at, { x: at.at(-1)!.x, y: floor }]));
-      stage.canvas.restore();
-      stage.line(at, drawn, stage.ground.accent, 14);
-      stage.travel(at, drawn, { radius: 11, seconds: 3.2 });
-      labelLine(stage, at, values, drawn);
+      shadeUnder(stage, line, plot.y + plot.height / 2, drawn);
+      stage.line(line, drawn, stage.ground.accent, 14);
+      stage.travel(line, drawn, { radius: 11, seconds: 3.2 });
+      labelLine(stage, line, values, drawn);
 
       if (note) stage.words(note, words, { size: 56, align: stage.style.align });
     }

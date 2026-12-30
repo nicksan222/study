@@ -23,20 +23,19 @@ export function beside(box: Box): { pictured: Box; written: Box; wide: boolean }
 export function traced(stage: Stage, index: number, count: number, box: Box): void {
   const [left, top] = [box.x - box.width / 2, box.y - box.height / 2];
   const [right, bottom] = [left + box.width, top + box.height];
-  const over = index + 1 < count ? stage.progress(index + 1, count) : 0;
+  const start = { x: left, y: top };
+  const edge = [
+    start,
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+    start
+  ];
+  const nextPart = index + 1 < count ? stage.progress(index + 1, count) : 0;
+  // A line that is not complete has no dot, so this takes it away once the next part comes.
+  const progress = stage.progress(index, count) - nextPart * 0.1;
 
-  stage.travel(
-    [
-      { x: left, y: top },
-      { x: right, y: top },
-      { x: right, y: bottom },
-      { x: left, y: bottom },
-      { x: left, y: top }
-    ],
-    // A line that is not complete has no dot, so this takes it away once the next part comes.
-    stage.progress(index, count) - over * 0.1,
-    { radius: 11, seconds: 5, seed: index }
-  );
+  stage.travel(edge, progress, { radius: 11, seconds: 5, seed: index });
 }
 
 /**
@@ -50,11 +49,11 @@ export function illustrated(
   { drawing, ...options }: WordOptions & { drawing?: string | undefined }
 ): void {
   const { pictured, written, wide } = beside(box);
-  const drawn = stage.symbol(
-    drawing,
-    { x: pictured.x, y: pictured.y, size: Math.min(pictured.width, pictured.height, 280) },
-    options.on ? { line: stage.on(options.on), shade: stage.style.sheet } : { shade: stage.tint(1) }
-  );
+  const size = Math.min(pictured.width, pictured.height, 280);
+  const colours = options.on
+    ? { line: stage.on(options.on), shade: stage.style.sheet }
+    : { shade: stage.tint(1) };
+  const drawn = stage.symbol(drawing, { x: pictured.x, y: pictured.y, size }, colours);
 
   stage.words(text, drawn ? written : box, {
     align: drawn && wide ? 'left' : 'center',

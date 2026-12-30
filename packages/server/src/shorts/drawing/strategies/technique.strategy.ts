@@ -9,6 +9,7 @@ import type { Change } from '../support/transition.ts';
 export interface TitlePlace {
   readonly left: number;
   readonly width: number;
+  /** The height just below its last line. */
   readonly under: number;
 }
 

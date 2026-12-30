@@ -16,18 +16,20 @@ export interface Move {
 export type Habit = (time: number, seed: number) => Move;
 
 const known = {
+  /** Bobs up and down and tilts a little. */
   float: (time, seed) => ({
     up: 0.022 * sway(time, { every: 3.4, seed }),
     turn: 2.5 * sway(time, { every: 4.6, seed: seed + 1 })
   }),
 
   /** Two quick beats and a rest. */
-  beat: (time) => ({
-    grow:
-      0.07 * spell(time, { every: 1.2, share: 0.28 }) +
-      0.05 * spell(time - 0.36, { every: 1.2, share: 0.28 })
-  }),
+  beat: (time) => {
+    const beaten = (since: number) => spell(since, { every: 1.2, share: 0.28 });
 
+    return { grow: 0.07 * beaten(time) + 0.05 * beaten(time - 0.36) };
+  },
+
+  /** Turns steadily, by so many degrees a second. */
   spin: (time) => ({ turn: time * 26 }),
 
   /** Rooted at the foot, with the wind in the top. */
@@ -64,13 +66,13 @@ const known = {
 
   glow: (time, seed) => ({ grow: 0.05 * pulse(time, { every: 2.2, seed }) }),
 
-  /** Turned over at once, then left alone. */
-  tick: (time) => ({
-    turn:
-      7 *
-      spell(time, { every: 2.6, share: 0.35 }) *
-      Math.sin(loop(time, { every: 0.3 }) * Math.PI * 2)
-  })
+  /** Rings: shakes quickly for a moment, then keeps still. */
+  tick: (time) => {
+    const ringing = spell(time, { every: 2.6, share: 0.35 });
+    const shaken = Math.sin(loop(time, { every: 0.3 }) * Math.PI * 2);
+
+    return { turn: 7 * ringing * shaken };
+  }
 } satisfies Record<string, Habit>;
 
 export type HabitName = keyof typeof known;

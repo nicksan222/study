@@ -28,22 +28,19 @@ export const body = (stage: Stage, size: number): Type => ({
  * look alike, however long each of them is.
  */
 export function matching(stage: Stage, placements: readonly Placement[], largest: Type): Type {
-  let type = largest;
+  const { family, size } = largest;
+  const smallest = Math.min(
+    size,
+    ...placements.map(([text, box]) => setText(stage.canvas, text, box, largest).size)
+  );
 
-  for (;;) {
-    const { family, size } = type;
-    const smallest = Math.min(
-      size,
-      ...placements.map(([text, box]) => setText(stage.canvas, text, box, type).size)
-    );
+  if (smallest === size) return largest;
 
-    // Set again at the shared size, a text that needed broken words may come out smaller still.
-    if (smallest === size) return type;
-
-    type = { family, size: smallest };
-  }
+  // Set again at the shared size, a text that needed broken words may come out smaller still.
+  return matching(stage, placements, { family, size: smallest });
 }
 
+/** How wide a text comes out in its box. */
 export const widthOf = (stage: Stage, [text, box]: Placement, type: Type): number =>
   setText(stage.canvas, text, box, type).width;
 
@@ -57,10 +54,13 @@ export function arranged(
   let best = { size: 0, placements: [] as readonly Placement[] };
 
   for (let across = texts.length; across > 0; across--) {
-    const cells = rows(box, Math.ceil(texts.length / across), { gap: 4 }).flatMap((row, index) =>
+    const rowCount = Math.ceil(texts.length / across);
+    const cells = rows(box, rowCount, { gap: 4 }).flatMap((row, index) => {
+      const remaining = texts.length - index * across;
+
       // The last row may hold fewer, which then share its whole width.
-      columns(row, Math.min(across, texts.length - index * across), { gap: 24 })
-    );
+      return columns(row, Math.min(across, remaining), { gap: 24 });
+    });
     const placements = texts.map((text, index) => [text, cells[index]!] as const);
     const { size } = matching(stage, placements, largest);
 
@@ -91,6 +91,7 @@ export function sameSize(
 
   if (family) return matching(stage, placements, { family, size }).size;
 
+  // `stage.words` scales the usual lettering itself.
   return matching(stage, placements, body(stage, size)).size / stage.style.body.scale;
 }
 
@@ -105,11 +106,11 @@ export function oneLineSize(
   wanted: Wanted & { readonly family: FontFamily; readonly least: number }
 ): number {
   for (let size = wanted.size; size >= wanted.least; size -= 4) {
-    const set = texts.map((text) =>
+    const settings = texts.map((text) =>
       setText(stage.canvas, text, room, { size, family: wanted.family })
     );
 
-    if (set.every((text) => text.lines.length === 1 && text.size === size)) return size;
+    if (settings.every((set) => set.lines.length === 1 && set.size === size)) return size;
   }
 
   return sameSize(stage, texts, room, wanted);

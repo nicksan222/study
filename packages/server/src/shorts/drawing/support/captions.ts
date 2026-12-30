@@ -7,9 +7,14 @@ import type { Style } from './style.ts';
 /** The most letters shown together, which keeps every caption large enough to read. */
 const LETTERS_AT_ONCE = 24;
 
+/** The size of a caption that is short enough for it. */
 const SIZE = 54;
 
+/** How far down the frame captions are, below everything a scene draws. */
 const MIDDLE = 1138;
+
+/** The room a caption leaves at each side of the frame. */
+const MARGIN = 60;
 
 /** Words shown together, and when each of them is spoken, in seconds into the scene. */
 export interface CaptionLine {
@@ -23,22 +28,15 @@ export interface CaptionLine {
  * share of the letters before it.
  */
 export function captionLines(text: string, spoken: number, from: number): CaptionLine[] {
-  const lines = sentencesOf(text).flatMap((sentence) =>
-    evenLines({
-      text: sentence,
-      width: LETTERS_AT_ONCE,
-      longest: LETTERS_AT_ONCE,
-      widthOf: lengthOf
-    }).map((line) => line.split(' '))
-  );
-  const total = lines.flat().reduce((sum, word) => sum + word.length + 1, 0);
-  let letters = 0;
+  const lines = sentencesOf(text).flatMap(shortLines);
+  const total = lines.flat().reduce((sum, word) => sum + lengthSpoken(word), 0);
+  let said = 0;
 
   return lines.map((line) => {
     const words = line.map((word) => {
-      const start = from + (letters / total) * spoken;
+      const start = from + (said / total) * spoken;
 
-      letters += word.length + 1;
+      said += lengthSpoken(word);
 
       return { text: word, start };
     });
@@ -47,10 +45,22 @@ export function captionLines(text: string, spoken: number, from: number): Captio
   });
 }
 
+/** The words of a sentence, in lines that can each be a caption. */
+const shortLines = (sentence: string) =>
+  evenLines({
+    text: sentence,
+    width: LETTERS_AT_ONCE,
+    longest: LETTERS_AT_ONCE,
+    widthOf: lettersIn
+  }).map((line) => line.split(' '));
+
+/** The letters of a word and the space after it. */
+const lengthSpoken = (word: string) => word.length + 1;
+
 const sentencesOf = (text: string) => text.trim().split(/(?<=[.!?;:])\s+|(?<=[。！？；])\s*/);
 
 /** Letters of the East Asian scripts are as wide as two others. */
-const lengthOf = (text: string) =>
+const lettersIn = (text: string) =>
   text.length + (text.match(/[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/g)?.length ?? 0);
 
 /** Draws the caption being spoken at `time`, with its current word picked out. */
@@ -64,29 +74,59 @@ export function drawCaption(
 
   if (!line) return;
 
-  const { family, text, spoken, plate, corner } = style.caption;
-  const current = line.words.findLastIndex(({ start }) => start <= time);
   const sentence = line.words.map((word) => word.text).join(' ');
+  const width = fitCaption(canvas, style, sentence);
+  const left = (FRAME.width - width) / 2;
 
-  canvas.font = fontOf(family, SIZE);
+  drawPlate(canvas, style, left, width);
+  writeWords(canvas, style, line, time, left);
+}
 
-  const size = SIZE * Math.min(1, (FRAME.width - 120) / canvas.measureText(sentence).width);
+/** Sets the canvas to lettering in which the sentence fits the frame, and returns its width. */
+function fitCaption(canvas: Canvas2D, { caption: { family } }: Style, sentence: string): number {
+  const measured = (size: number) => {
+    canvas.font = fontOf(family, size);
 
-  canvas.font = fontOf(family, size);
+    return canvas.measureText(sentence).width;
+  };
 
-  const width = canvas.measureText(sentence).width;
-  let x = (FRAME.width - width) / 2;
+  return measured(SIZE * Math.min(1, (FRAME.width - 2 * MARGIN) / measured(SIZE)));
+}
 
-  canvas.fillStyle = plate;
+function drawPlate(canvas: Canvas2D, { caption }: Style, left: number, width: number): void {
+  const padding = 26;
+  const height = 92;
+
+  canvas.fillStyle = caption.plate;
   canvas.beginPath();
-  canvas.roundRect(x - 26, MIDDLE - 46, width + 52, 92, corner);
+  canvas.roundRect(
+    left - padding,
+    MIDDLE - height / 2,
+    width + 2 * padding,
+    height,
+    caption.corner
+  );
   canvas.fill();
+}
+
+function writeWords(
+  canvas: Canvas2D,
+  { caption }: Style,
+  { words }: CaptionLine,
+  time: number,
+  left: number
+): void {
+  const current = words.findLastIndex(({ start }) => start <= time);
+  // Letters look centred on the plate slightly below its middle.
+  const y = MIDDLE + 2;
+  let x = left;
+
   canvas.textAlign = 'left';
   canvas.textBaseline = 'middle';
 
-  for (const [index, word] of line.words.entries()) {
-    canvas.fillStyle = index === current ? spoken : text;
-    canvas.fillText(word.text, x, MIDDLE + 2);
-    x += canvas.measureText(`${word.text} `).width;
+  for (const [index, { text }] of words.entries()) {
+    canvas.fillStyle = index === current ? caption.spoken : caption.text;
+    canvas.fillText(text, x, y);
+    x += canvas.measureText(`${text} `).width;
   }
 }

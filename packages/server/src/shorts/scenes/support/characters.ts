@@ -4,131 +4,127 @@ import { drawPerson } from '../../drawing/person/support/person.ts';
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
 import { inset } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
-import { during, ease, loop, pop, sway } from '../../drawing/support/motion.ts';
-import { burst, oval, polygon } from '../../drawing/support/outline.ts';
+import { during, pop, sway } from '../../drawing/support/motion.ts';
+import { at, burst, oval } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { questionMark, quotationMark } from './marks.ts';
-import { aside, band, between, loud, measure, TOP } from './room.ts';
+import { quotationMark } from './marks.ts';
+import { aside, band, between, LEFT, loud, measure, RIGHT, TOP } from './room.ts';
 import { oneLineSize, sameSize } from './same-size.ts';
+import { bubblesFor, drawBubble, voiced } from './speech.ts';
+import type { Side } from './speech.ts';
+import { hangingDoubt, risingBubbles, thoughtCloud } from './thoughts.ts';
 
-const PADDING = { across: 38, down: 32 };
+/** Sheets reach a little past the area, because what is written on them keeps clear of the edge. */
+const SHEET_WIDTH = 640;
 
-/** The room above the heads of the two who talk. */
-const TALK = { top: TOP, bottom: 690, gap: 44 };
+/** The two of a dialogue. Each stands at a side and raises the hand nearest to the other. */
+const speakers = {
+  first: { who: 1, side: -1, hand: { right: 'raise' }, fill: ({ style }: Stage) => style.sheet },
+  second: { who: 4, side: 1, hand: { left: 'raise' }, fill: (stage: Stage) => stage.tint(1) }
+} as const;
 
-/** Bubbles that fit what is said in them, one under the other. */
-function bubblesFor(stage: Stage, lines: readonly { readonly text: string }[]) {
-  const tall = (TALK.bottom - TALK.top - TALK.gap * (lines.length - 1)) / lines.length;
-  const room = { width: 520, height: tall - PADDING.down * 2 };
-  const texts = lines.map(({ text }) => text);
-  const size = sameSize(stage, texts, room, { size: 130 });
-  const sets = texts.map((text) => measure(stage, text, room, { size }));
-  const heights = sets.map(({ height }) => height + PADDING.down * 2);
-  const spare = tall * lines.length - heights.reduce((sum, height) => sum + height, 0);
-  let top = TALK.top + spare / 2;
+type Speaker = keyof typeof speakers;
 
-  const boxes = sets.map(({ width }, index): Omit<Box, 'x'> => {
-    const height = heights[index]!;
-    const y = top + height / 2;
+function drawSpeaker(stage: Stage, speaker: Speaker, voice: number): void {
+  const { who, side, hand } = speakers[speaker];
 
-    top += height + TALK.gap;
-
-    return { y, height, width: Math.max(200, width + PADDING.across * 2 + 4) };
-  });
-
-  return { size, boxes };
-}
-
-/** How far a part of what is said is being spoken, from 0 to 1, with a soft start and end. */
-function voiced(stage: Stage, index: number, count: number): number {
-  const { time } = stage.moment;
-  const over = index + 1 < count ? during(time, stage.cue(index + 1, count), 0.4) : 0;
-
-  return ease(during(time, stage.cue(index, count), 0.4)) * ease(1 - over);
-}
-
-/** Words someone says, on a surface with a tail on the side they stand on, which wags with them. */
-function bubble(
-  stage: Stage,
-  text: string,
-  box: Box,
-  { tail, fill, size, voice }: { tail: number; fill: string; size: number; voice: number }
-): void {
-  const root = box.x + tail;
-  const edge = box.y + box.height / 2 - 6;
-
-  apart(stage.canvas, () => {
-    stage.zoom({ x: root, y: edge }, 1, 14 * voice * sway(stage.moment.time, { every: 0.9 }));
-    stage.shape(
-      polygon([
-        { x: root - 26, y: edge },
-        { x: root + Math.sign(tail) * 34, y: edge + 34 },
-        { x: root + 26, y: edge }
-      ]),
-      { fill, solid: true }
-    );
-  });
-  stage.surface(box, fill, true);
-  stage.words(text, inset(box, PADDING.across, PADDING.down), { on: fill, size, align: 'left' });
-}
-
-/** The outline of a cloud that fills a box, as arcs that bulge out between points on an oval. */
-function cloudIn({ x, y, width, height }: Box): string {
-  const puffs = 11;
-  const [across, down] = [width / 2 - 34, height / 2 - 34];
-  const at = (puff: number) => {
-    const angle = (puff / puffs) * Math.PI * 2 - 0.3;
-
-    return `${x + Math.cos(angle) * across} ${y + Math.sin(angle) * down}`;
-  };
-  const arcs = Array.from({ length: puffs }, (_, puff) => `A88 80 0 0 1 ${at(puff + 1)}`);
-
-  return `M${at(0)}${arcs.join('')}Z`;
-}
-
-/** A cloud that breathes: it widens as it sinks and narrows as it rises. */
-function thoughtCloud(stage: Stage, cloud: Box, fill: string): void {
-  const breath = 0.025 * stage.awake * sway(stage.moment.time, { every: 3.2 });
-
-  apart(stage.canvas, () => {
-    stage.canvas.translate(cloud.x, cloud.y);
-    stage.canvas.scale(1 + breath, 1 - 1.2 * breath);
-    stage.canvas.translate(-cloud.x, -cloud.y);
-    stage.shape(cloudIn(cloud), { fill, solid: true });
+  drawPerson(stage, AREA.x + side * 185, 985, {
+    who,
+    scale: 0.8,
+    look: -side * 0.7,
+    talking: voice,
+    ...hand,
+    held: voice
   });
 }
 
-/** The bubbles that rise from a head into its thought, growing on the way, one after the other. */
-function risingBubbles(stage: Stage, from: Point, to: Point, fill: string): void {
-  const count = 3;
+/** One of two positions: a band with whoever holds it at one side, and its words at the other. */
+interface Position {
+  readonly who: number;
+  readonly side: Side;
+  readonly tint: number;
+  /** How many seconds in it starts to slide in from its side. */
+  readonly delay: number;
+  readonly band: { readonly from: number; readonly to: number };
+  /** The height of the bottom of the speaker's neck. */
+  readonly neck: number;
+  readonly words: Box;
+}
 
-  for (let index = 0; index < count; index++) {
-    const way = loop(stage.moment.time / 4.2 + index / count, { every: 1 });
-    const grown = (0.4 + 0.6 * way) * ease(way / 0.15) * ease((1 - way) / 0.12);
+const POSITION_WIDTH = 388;
 
-    apart(stage.canvas, () => {
-      stage.canvas.translate(
-        from.x + (to.x - from.x) * way + 14 * Math.sin(way * Math.PI * 2),
-        from.y + (to.y - from.y) * way
-      );
-      stage.canvas.scale(grown, grown);
-      stage.shape(oval(0, 0, 32), { fill, solid: true });
-    });
+const positions: readonly [Position, Position] = [
+  {
+    who: 0,
+    side: -1,
+    tint: 0,
+    delay: 0,
+    band: { from: 310, to: 720 },
+    neck: 610,
+    words: { ...between(338, 658, POSITION_WIDTH), x: RIGHT - POSITION_WIDTH / 2 }
+  },
+  {
+    who: 3,
+    side: 1,
+    tint: 2,
+    delay: 0.1,
+    band: { from: 700, to: FRAME.height + 60 },
+    neck: 970,
+    words: { ...between(735, 1035, POSITION_WIDTH), x: LEFT + POSITION_WIDTH / 2 }
   }
-}
+];
 
-/** A question mark that hangs in the air beside someone, bobbing and tilting. */
-function hangingDoubt(stage: Stage, at: Point): void {
-  const { time } = stage.moment;
+function drawPosition(stage: Stage, index: 0 | 1, text: string, size: number): void {
+  const { who, side, tint, delay, band: strip, neck, words } = positions[index];
+  const fill = stage.tint(tint);
 
   apart(stage.canvas, () => {
-    stage.canvas.translate(0, 9 * stage.awake * sway(time, { every: 3.4 }));
-    stage.zoom(at, 1, 8 + 9 * stage.awake * sway(time, { every: 2.6, seed: 1 }));
-    questionMark(stage, at, 110, stage.ground.accent);
+    stage.canvas.translate(side * aside(stage, delay), 0);
+    band(stage, fill, strip.from, strip.to, 50);
+    drawPerson(stage, AREA.x + side * 210, neck, {
+      who,
+      scale: 0.8,
+      look: -side * 0.8,
+      talking: voiced(stage, index, 2)
+    });
+  });
+  stage.reveal(index, 2, words, () => stage.words(text, words, { size, on: fill, align: 'left' }));
+}
+
+/** The room for the name under a quotation, to the right of a dash. */
+const SIGNATURE = { width: 510, height: 130 };
+
+/** The size for the name under a quotation, on one line if it can be, and the height it takes. */
+function signatureOf(stage: Stage, source: string): { size: number; height: number } {
+  const { family, scale } = stage.style.body;
+  const wanted = { size: 76 * scale, least: 44 * scale, family };
+  const size = oneLineSize(stage, [source], SIGNATURE, wanted) / scale;
+
+  return { size, height: measure(stage, source, SIGNATURE, { size }).height };
+}
+
+function drawSignature(stage: Stage, source: string, y: number, size: number): void {
+  const dash = [at(LEFT, y), at(130, y)];
+  const name = { ...SIGNATURE, x: RIGHT - SIGNATURE.width / 2, y };
+
+  stage.line(dash, during(stage.moment.time, 0.4, 0.5), stage.ground.accent, 10);
+  stage.words(source, name, { size, align: 'left' });
+}
+
+/** A quotation mark on a disc, which pops up and then rocks. */
+function quotationBadge(stage: Stage, middle: Point): void {
+  const { time } = stage.moment;
+  const fill = stage.tint(0);
+  const rocking = 9 * stage.awake * sway(time, { every: 2.8 });
+
+  apart(stage.canvas, () => {
+    stage.zoom(middle, pop(time / 0.5), rocking);
+    stage.shape(oval(middle.x, middle.y, 68), { fill, solid: true });
+    quotationMark(stage, middle, 58, stage.on(fill));
   });
 }
 
@@ -137,23 +133,27 @@ export const characters = {
     use: 'to have someone explain one point at a board.',
     fields: { title, point: shown(80, 'The point, in plain words.'), symbol },
     draw(stage: Stage, { title: heading, point, symbol: drawing }) {
-      const on = stage.style.sheet;
-      const board = { x: 360, y: 378, width: 640, height: 566 };
-      const { align } = stage.style;
+      const { sheet: on, align } = stage.style;
+      const board = between(95, 661, SHEET_WIDTH);
+      const written = { top: 135, bottom: 631, width: 560 };
 
       stage.surface(board, on, true);
 
       const { height } = stage.display(
         heading,
-        { x: 360, y: 200, width: 560, height: 130 },
+        between(written.top, written.top + 130, written.width),
         { size: 110, sits: 'top', on }
       );
 
-      stage.words(point, { ...between(155 + height, 631), width: 560 }, { size: 100, align, on });
+      stage.words(point, between(written.top + 20 + height, written.bottom, written.width), {
+        size: 100,
+        align,
+        on
+      });
 
       const drawn = stage.symbol(drawing, { x: 565, y: 880, size: 235 }, { shade: stage.tint(1) });
 
-      drawPerson(stage, drawn ? 195 : 360, 975, {
+      drawPerson(stage, drawn ? 195 : AREA.x, 975, {
         who: stage.moment.index,
         scale: 0.92,
         right: 'raise',
@@ -168,10 +168,12 @@ export const characters = {
     fields: { thought: shown(70, 'What they wonder, in their words.') },
     draw(stage: Stage, { thought }) {
       const fill = stage.style.sheet;
-      const cloud = { x: 360, y: 325, width: 640, height: 460 };
+      const cloud = between(95, 555, SHEET_WIDTH);
+      const besideCloud = at(150, 560);
+      const besideHead = at(215, 745);
       const doubt = { x: 590, y: 665, width: 110, height: 110 };
 
-      risingBubbles(stage, { x: 215, y: 745 }, { x: 150, y: 560 }, fill);
+      risingBubbles(stage, besideHead, besideCloud, fill);
       thoughtCloud(stage, cloud, fill);
       stage.words(thought, inset(cloud, 100, 80), { size: 130, align: 'center', on: fill });
       drawPerson(stage, 370, 940, {
@@ -180,7 +182,7 @@ export const characters = {
         right: 'chin',
         look: -0.5
       });
-      stage.reveal(1, 6, doubt, () => hangingDoubt(stage, doubt));
+      stage.reveal(1, 6, doubt, () => hangingDoubt(stage, doubt, doubt.height));
     }
   }),
 
@@ -201,35 +203,28 @@ export const characters = {
       read: ({ text }) => [text]
     },
     draw(stage: Stage, { lines }) {
-      const voices = lines.map((_, index) => voiced(stage, index, lines.length));
+      const spoken = lines.map(({ speaker, text }, index) => ({
+        text,
+        speaker,
+        side: speakers[speaker].side,
+        voice: voiced(stage, index, lines.length)
+      }));
 
-      for (const [index, side] of (['first', 'second'] as const).entries()) {
-        const voice = Math.max(0, ...voices.filter((_, at) => lines[at]!.speaker === side));
+      for (const speaker of ['first', 'second'] as const) {
+        const own = spoken.filter((line) => line.speaker === speaker);
 
-        drawPerson(stage, index ? 545 : 175, 985, {
-          who: index * 3 + 1,
-          scale: 0.8,
-          look: index ? -0.7 : 0.7,
-          talking: voice,
-          [index ? 'left' : 'right']: 'raise',
-          held: voice
-        });
+        drawSpeaker(stage, speaker, Math.max(0, ...own.map(({ voice }) => voice)));
       }
 
-      const { size, boxes } = bubblesFor(stage, lines);
+      const aboveHeads = between(TOP, 690, SHEET_WIDTH);
+      const { size, boxes } = bubblesFor(stage, aboveHeads, spoken);
 
-      for (const [index, { speaker: side, text }] of lines.entries()) {
+      for (const [index, { text, speaker, side, voice }] of spoken.entries()) {
         const box = boxes[index]!;
-        const outer = side === 'first' ? -1 : 1;
-        const place = { ...box, x: 360 + outer * (320 - box.width / 2) };
+        const fill = speakers[speaker].fill(stage);
 
-        stage.reveal(index, lines.length, place, () =>
-          bubble(stage, text, place, {
-            tail: outer * (place.width / 2 - 60),
-            fill: side === 'first' ? stage.style.sheet : stage.tint(1),
-            size,
-            voice: voices[index]!
-          })
+        stage.reveal(index, lines.length, box, () =>
+          drawBubble(stage, text, box, { side, fill, size, voice })
         );
       }
     }
@@ -243,39 +238,14 @@ export const characters = {
       right: shown(48, 'The other position.')
     },
     draw(stage: Stage, { question, left, right }) {
-      const [near, far] = [stage.tint(0), stage.tint(2)];
-      const first = { x: 474, y: 498, width: 388, height: 320 };
-      const second = { x: 246, y: 885, width: 388, height: 300 };
       // Less than the height there is, or a position is set in many lines of a word or two.
-      const size = sameSize(stage, [left, right], { ...second, height: 230 }, { size: 110 });
+      const room = { width: POSITION_WIDTH, height: 230 };
+      const size = sameSize(stage, [left, right], room, { size: 110 });
 
       stage.display(question, between(TOP, 270), { align: 'center' });
-
       // The second position is in front of the first, whose speaker stands behind it.
-      apart(stage.canvas, () => {
-        stage.canvas.translate(-aside(stage, 0), 0);
-        band(stage, near, 310, 720, 50);
-        drawPerson(stage, 150, 610, {
-          who: 0,
-          scale: 0.8,
-          look: 0.8,
-          talking: voiced(stage, 0, 2)
-        });
-      });
-      stage.reveal(0, 2, first, () => stage.words(left, first, { size, on: near, align: 'left' }));
-      apart(stage.canvas, () => {
-        stage.canvas.translate(aside(stage, 0.1), 0);
-        band(stage, far, 700, FRAME.height + 60, 50);
-        drawPerson(stage, 570, 970, {
-          who: 3,
-          scale: 0.8,
-          look: -0.8,
-          talking: voiced(stage, 1, 2)
-        });
-      });
-      stage.reveal(1, 2, second, () =>
-        stage.words(right, second, { size, on: far, align: 'left' })
-      );
+      drawPosition(stage, 0, left, size);
+      drawPosition(stage, 1, right, size);
     }
   }),
 
@@ -284,27 +254,21 @@ export const characters = {
     fields: { reaction: shown(40, 'A few words of astonishment about the fact.') },
     draw(stage: Stage, { reaction }) {
       const { time } = stage.moment;
-      const centre = { x: 360, y: 860 };
+      const chest = at(AREA.x, 860);
+      const turning = time * 5;
 
       apart(stage.canvas, () => {
-        stage.zoom(centre, 0.5 + 0.5 * pop(time / 0.5), time * 5);
-        stage.shape(burst(centre, 440, 310, 14), { fill: stage.tint(1), solid: true });
+        stage.zoom(chest, 0.5 + 0.5 * pop(time / 0.5), turning);
+        stage.shape(burst(chest, 440, 310, 14), { fill: stage.tint(1), solid: true });
       });
-      drawPerson(stage, 360, 890, {
+      drawPerson(stage, AREA.x, 890, {
         who: stage.moment.index + 3,
         scale: 1.3,
         mood: 'surprised',
         left: 'heads',
         right: 'heads'
       });
-      stage.display(
-        reaction,
-        { x: 360, y: 255, width: 620, height: 310 },
-        {
-          size: loud(stage),
-          align: 'center'
-        }
-      );
+      stage.display(reaction, between(TOP, 410, 620), { size: loud(stage), align: 'center' });
     }
   }),
 
@@ -317,12 +281,10 @@ export const characters = {
     },
     draw(stage: Stage, { place, event, symbol: drawing }) {
       const under = stage.title(place, 170);
+      const underTitle = under.y - under.height / 2;
       const drawn = stage.symbol(drawing, { x: 535, y: 810, size: 270 }, { shade: stage.tint(1) });
 
-      stage.words(event, between(under.y - under.height / 2, 552), {
-        size: 110,
-        align: stage.style.align
-      });
+      stage.words(event, between(underTitle, 552), { size: 110, align: stage.style.align });
       drawPerson(stage, drawn ? 190 : 330, 890, {
         who: stage.moment.index + 4,
         scale: drawn ? 1 : 0.9,
@@ -340,41 +302,21 @@ export const characters = {
       source: shown(40, 'Who wrote or said them.')
     },
     draw(stage: Stage, { quote, source }) {
-      const { time } = stage.moment;
-      const [fill, accent] = [stage.style.sheet, stage.tint(0)];
+      const fill = stage.style.sheet;
       const room = { width: 550, height: 570 };
       const size = loud(stage) * 0.8;
       const words = measure(stage, quote, room, { size, display: true });
-      const { family, scale } = stage.style.body;
-      const by = { width: 510, height: 130 };
-      const wanted = { size: 76 * scale, least: 44 * scale, family };
-      const signed = oneLineSize(stage, [source], by, wanted) / scale;
-      const named = measure(stage, source, by, { size: signed });
-      const card = { x: 360, width: 640, height: Math.max(400, words.height + 170) };
-      const top = AREA.y - (card.height + 40 + named.height) / 2 + 25;
-      const sheet = { ...card, y: top + card.height / 2 };
-      const line = top + card.height + 40 + named.height / 2;
+      const signature = signatureOf(stage, source);
+      const gap = 40;
+      const height = Math.max(400, words.height + 170);
+      // A little below the middle, because the quotation mark sticks out at the top.
+      const top = AREA.y - (height + gap + signature.height) / 2 + 25;
+      const sheet = between(top, top + height, SHEET_WIDTH);
 
       stage.surface(sheet, fill, true);
-      stage.display(quote, { ...sheet, ...room, y: sheet.y + 20 }, { on: fill, size });
-
-      const mark = { x: 130, y: top };
-
-      apart(stage.canvas, () => {
-        stage.zoom(mark, pop(time / 0.5), 9 * stage.awake * sway(time, { every: 2.8 }));
-        stage.shape(oval(mark.x, mark.y, 68), { fill: accent, solid: true });
-        quotationMark(stage, mark, 58, stage.on(accent));
-      });
-      stage.line(
-        [
-          { x: 52, y: line },
-          { x: 130, y: line }
-        ],
-        during(time, 0.4, 0.5),
-        stage.ground.accent,
-        10
-      );
-      stage.words(source, { x: 413, y: line, ...by }, { size: signed, align: 'left' });
+      stage.display(quote, { ...room, x: sheet.x, y: sheet.y + 20 }, { on: fill, size });
+      quotationBadge(stage, at(130, top));
+      drawSignature(stage, source, top + height + gap + signature.height / 2, signature.size);
     }
   })
 };

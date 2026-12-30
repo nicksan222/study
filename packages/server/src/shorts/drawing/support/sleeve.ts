@@ -4,9 +4,14 @@ import type { Stage } from './stage.ts';
 /** Strokes an arm at one width in one colour. */
 export type Limb = (width: number, colour: string) => void;
 
+const SLEEVE = 56;
+
+const OUTLINE = 5;
+
+/** Strokes the arm in the colour of the line first, and the narrower cloth over it. */
 export function outlinedSleeve(limb: Limb, cloth: string, line: string): void {
-  limb(66, line);
-  limb(56, cloth);
+  limb(SLEEVE + 2 * OUTLINE, line);
+  limb(SLEEVE, cloth);
 }
 
 /** Coloured in lightly over the board, as the rest of the drawing is. */
@@ -19,6 +24,6 @@ export function washedSleeve(
   outlinedSleeve(limb, ground.sky[1], ground.ink);
   apart(canvas, () => {
     canvas.globalAlpha *= strength;
-    limb(56, cloth);
+    limb(SLEEVE, cloth);
   });
 }

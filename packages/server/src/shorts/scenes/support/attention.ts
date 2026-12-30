@@ -31,11 +31,10 @@ export function rippling(
   most: number,
   draw: () => void
 ): void {
+  const wave = spell(stage.moment.time - delay, { every: 3.2, share: 0.25 });
+
   apart(stage.canvas, () => {
-    stage.zoom(
-      at,
-      1 + most * stage.awake * spell(stage.moment.time - delay, { every: 3.2, share: 0.25 })
-    );
+    stage.zoom(at, 1 + most * stage.awake * wave);
     draw();
   });
 }

@@ -17,7 +17,13 @@ type Side =
   | { readonly kind: 'line'; readonly to: Point }
   | { readonly kind: 'curve'; readonly to: Point; readonly towards: Point }
   | { readonly kind: 'bend'; readonly to: Point; readonly leaving: Point; readonly arriving: Point }
-  | { readonly kind: 'arc'; readonly to: Point; readonly across: number; readonly down: number };
+  | {
+      readonly kind: 'arc';
+      readonly to: Point;
+      readonly across: number;
+      readonly down: number;
+      readonly long: boolean;
+    };
 
 /** The same place on the other side of the upright line through 0. */
 const mirror = ({ x, y }: Point) => at(-x, y);
@@ -45,7 +51,7 @@ function pathData(side: Side): string {
     case 'bend':
       return `C${side.leaving.x} ${side.leaving.y} ${side.arriving.x} ${side.arriving.y} ${x} ${y}`;
     case 'arc':
-      return `A${side.across} ${side.down} 0 0 1 ${x} ${y}`;
+      return `A${side.across} ${side.down} 0 ${side.long ? 1 : 0} 1 ${x} ${y}`;
   }
 }
 
@@ -75,9 +81,19 @@ class Outline {
     return this.with({ kind: 'bend', leaving, arriving, to });
   }
 
-  /** Follows part of an oval clockwise, at most half of it. */
-  arc({ across, down = across, to }: { across: number; down?: number; to: Point }): Outline {
-    return this.with({ kind: 'arc', across, down, to });
+  /** Follows an oval clockwise: at most half of it, or the `long` way round for more than that. */
+  arc({
+    across,
+    down = across,
+    long = false,
+    to
+  }: {
+    across: number;
+    down?: number;
+    long?: boolean;
+    to: Point;
+  }): Outline {
+    return this.with({ kind: 'arc', across, down, long, to });
   }
 
   /**
@@ -136,7 +152,9 @@ export function rectangle({ x, y, width, height }: Box, corner = 0): string {
 
 /** `across` and `down` are how far it reaches from its middle. */
 export function oval(x: number, y: number, across: number, down = across): string {
-  return `M${x - across} ${y}a${across} ${down} 0 1 0 ${2 * across} 0a${across} ${down} 0 1 0 ${-2 * across} 0Z`;
+  const halfwayRound = (sideways: number) => `a${across} ${down} 0 1 0 ${sideways} 0`;
+
+  return `M${x - across} ${y}${halfwayRound(2 * across)}${halfwayRound(-2 * across)}Z`;
 }
 
 export function polygon(points: readonly Point[]): string {
@@ -148,6 +166,16 @@ export function trail(points: readonly Point[]): string {
   return points.map(({ x, y }, index) => `${index ? 'L' : 'M'}${x} ${y}`).join('');
 }
 
+/** The point on a circle at an angle in turns, clockwise from the top. */
+export function around(centre: Point, radius: number, turn: number): Point {
+  const angle = (turn - 0.25) * Math.PI * 2;
+
+  return at(centre.x + Math.cos(angle) * radius, centre.y + Math.sin(angle) * radius);
+}
+
+/** An arc that ends where it starts is not drawn at all, so a whole ring stops just short of it. */
+const WHOLE_TURN = 0.9999;
+
 /** A slice of a ring between two angles, in turns clockwise from the top. */
 export function slice(
   centre: Point,
@@ -156,29 +184,41 @@ export function slice(
   to: number,
   hole: number
 ): string {
-  const end = Math.min(to, from + 0.9999);
-  const large = end - from > 0.5 ? 1 : 0;
-  const [a, b] = [around(centre, radius, from), around(centre, radius, end)];
-  const [c, d] = [around(centre, hole, end), around(centre, hole, from)];
+  const end = Math.min(to, from + WHOLE_TURN);
+  const pastHalf = end - from > 0.5 ? 1 : 0;
+  const outerStart = around(centre, radius, from);
+  const outerEnd = around(centre, radius, end);
+  const innerEnd = around(centre, hole, end);
+  const innerStart = around(centre, hole, from);
+  const [clockwise, back] = [1, 0];
 
-  return (
-    `M${a.x} ${a.y}A${radius} ${radius} 0 ${large} 1 ${b.x} ${b.y}` +
-    `L${c.x} ${c.y}A${hole} ${hole} 0 ${large} 0 ${d.x} ${d.y}Z`
-  );
-}
-
-/** The point on a circle at an angle in turns, clockwise from the top. */
-export function around(centre: Point, radius: number, turn: number): Point {
-  const angle = (turn - 0.25) * Math.PI * 2;
-
-  return { x: centre.x + Math.cos(angle) * radius, y: centre.y + Math.sin(angle) * radius };
+  return [
+    `M${outerStart.x} ${outerStart.y}`,
+    `A${radius} ${radius} 0 ${pastHalf} ${clockwise} ${outerEnd.x} ${outerEnd.y}`,
+    `L${innerEnd.x} ${innerEnd.y}`,
+    `A${hole} ${hole} 0 ${pastHalf} ${back} ${innerStart.x} ${innerStart.y}Z`
+  ].join('');
 }
 
 /** A burst with `spikes` points, for something loud. */
 export function burst(centre: Point, outer: number, inner: number, spikes: number): string {
+  const corners = spikes * 2;
+
   return polygon(
-    Array.from({ length: spikes * 2 }, (_, index) =>
-      around(centre, index % 2 ? inner : outer, index / (spikes * 2))
-    )
+    Array.from({ length: corners }, (_, corner) => {
+      const isTip = corner % 2 === 0;
+
+      return around(centre, isTip ? outer : inner, corner / corners);
+    })
   );
+}
+
+/** Parallel strokes that rise to the right at 45 degrees and cover a sheet with its corner at 0, 0. */
+export function slantingStrokes(sheet: { width: number; height: number }, gap: number): string {
+  let strokes = '';
+
+  for (let foot = -sheet.height; foot < sheet.width; foot += gap)
+    strokes += trail([at(foot, sheet.height), at(foot + sheet.height, 0)]);
+
+  return strokes;
 }

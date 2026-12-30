@@ -11,9 +11,10 @@ export const ease = (progress: number) => clamp(progress) ** 2 * (3 - 2 * clamp(
 
 /** Arrives, passes its place slightly and comes back, for things that pop into view. */
 export function pop(progress: number): number {
-  const back = clamp(progress) - 1;
+  const overshoot = 1.7;
+  const toGo = clamp(progress) - 1;
 
-  return 1 + 2.7 * back ** 3 + 1.7 * back ** 2;
+  return 1 + (overshoot + 1) * toGo ** 3 + overshoot * toGo ** 2;
 }
 
 /** How far a transition of `length` seconds that starts `from` seconds in has come. */
@@ -38,9 +39,12 @@ export function loop(time: number, { every, seed = 0 }: Rhythm): number {
 
 /** Back and forth between -1 and 1, never quite the same way twice. */
 export function sway(time: number, { every, seed = 0 }: Rhythm): number {
-  const turned = (time / every + scatter(seed)) * TURN;
+  const angle = (time / every + scatter(seed)) * TURN;
+  const main = Math.sin(angle);
+  // At this pace the smaller wave never falls into step with the main one.
+  const offbeat = Math.sin(angle * 0.618 + seed);
 
-  return Math.sin(turned) * 0.75 + Math.sin(turned * 0.618 + seed) * 0.25;
+  return main * 0.75 + offbeat * 0.25;
 }
 
 /** Swells from 0 to 1 and back. */
@@ -49,12 +53,15 @@ export const pulse = (time: number, rhythm: Rhythm) =>
 
 /** From 0 to 1, there for a `share` of each round, and back, for things done now and then. */
 export function spell(time: number, { every, share, seed }: Rhythm & { share: number }): number {
-  const at = loop(time, { every, seed }) * every;
+  const passed = loop(time, { every, seed }) * every;
   const length = every * share;
   const turning = Math.min(0.4, length / 3);
 
-  return ease(at / turning) * ease((length - at) / turning);
+  return ease(passed / turning) * ease((length - passed) / turning);
 }
+
+/** The share of its time at a place that `visit` spends on the way to the next. */
+const MOVING_ON = 0.2;
 
 /** Goes through `places` in turn, resting at each and moving on quickly to the next. */
 export function visit(
@@ -62,17 +69,24 @@ export function visit(
   places: readonly number[],
   { every }: Pick<Rhythm, 'every'>
 ): number {
-  const steps = Math.max(0, time / every);
-  const step = Math.floor(steps);
-  const [from, to] = [places[step % places.length]!, places[(step + 1) % places.length]!];
+  const visits = Math.max(0, time / every);
+  const visited = Math.floor(visits);
+  const here = places[visited % places.length]!;
+  const next = places[(visited + 1) % places.length]!;
+  const stayed = visits - visited;
 
-  return from + (to - from) * ease((steps - step - 0.8) / 0.2);
+  return here + (next - here) * ease((stayed - (1 - MOVING_ON)) / MOVING_ON);
 }
+
+/** Each stretch of this many seconds has one blink in it. */
+const BLINK_EVERY = 2.7;
 
 /** How far a blinking eye is open, from 0 to 1. The time between two blinks is never the same. */
 export function eyelid(time: number, seed: number): number {
-  const turn = Math.floor(time / 2.7);
-  const shut = 0.3 + scatter(turn + seed * 17) * 2;
+  const stretch = Math.floor(time / BLINK_EVERY);
+  const blink = 0.3 + scatter(stretch + seed * 17) * 2;
+  const fromBlink = Math.abs(time - stretch * BLINK_EVERY - blink);
+  const shutFor = 0.25;
 
-  return clamp(Math.abs(time - turn * 2.7 - shut) / 0.09 - 0.25);
+  return clamp(fromBlink / 0.09 - shutFor);
 }

@@ -18,6 +18,7 @@ export interface Lettering {
 
 type Room = Pick<Box, 'width' | 'height'>;
 
+/** Text broken into lines at a size that fits. */
 export interface SetText {
   readonly size: number;
   readonly lines: readonly string[];
@@ -49,9 +50,10 @@ const LEAST_TIDIED = 40;
 const TALL_LETTERS =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
 
-/** Lines of tall letters are kept at least this far apart, whatever a style asks for. */
-const TALL_LEADING = 1.16;
+/** How far apart lines are unless a style says otherwise. Those of tall letters are never closer. */
+const USUAL_LEADING = 1.16;
 
+/** Scenes set the same text again in every frame. */
 const settled = new Map<string, SetText>();
 
 const MOST_SETTLED = 400;
@@ -69,93 +71,84 @@ export function setText(
   canvas: Canvas2D,
   text: string,
   room: Room,
-  lettering: Pick<Lettering, 'family' | 'size' | 'leading'>
+  { family, size, leading }: Pick<Lettering, 'family' | 'size' | 'leading'>
 ): SetText {
-  const { family, size, leading } = lettering;
   const key = [family, size, leading, room.width, room.height, text].join('|');
-  const known = settled.get(key);
+  let set = settled.get(key);
 
-  if (known) {
-    canvas.font = fontOf(family, known.size);
+  if (!set) {
+    set = chosen({ canvas, text, room, family, leading: leadingFor(text, leading) }, size);
 
-    return known;
+    if (settled.size >= MOST_SETTLED) settled.clear();
+
+    settled.set(key, set);
   }
-
-  const comfortable = Math.max(SMALLEST_TEXT, Math.min(size * COMFORTABLE, LARGE_ENOUGH));
-  const largest =
-    shrink(canvas, text, room, { ...lettering, smallest: comfortable, whole: true }) ??
-    shrink(canvas, text, room, { ...lettering, size: comfortable, smallest: 0, whole: false })!;
-  const set = largest.stranded ? tidied(canvas, text, room, lettering, largest) : largest;
 
   canvas.font = fontOf(family, set.size);
 
-  if (settled.size >= MOST_SETTLED) settled.clear();
-
-  settled.set(key, set);
-
   return set;
+}
+
+const leadingFor = (text: string, wanted = USUAL_LEADING) =>
+  TALL_LETTERS.test(text) ? Math.max(wanted, USUAL_LEADING) : wanted;
+
+/** What is to be set, and where. */
+interface Job {
+  readonly canvas: Canvas2D;
+  readonly text: string;
+  readonly room: Room;
+  readonly family: FontFamily;
+  readonly leading: number;
+}
+
+/** The sizes to try, from `size` down to `smallest`, and what to accept. */
+interface Attempt {
+  readonly size: number;
+  readonly smallest: number;
+  /** Whether words must stay whole. */
+  readonly whole: boolean;
+  /** Only accepts lines of which the last is no word alone. */
+  readonly tidy?: Tidy;
+}
+
+interface Tidy {
+  /** How many more lines to take than are needed. */
+  readonly extra: number;
+  /** How many lines there may be. */
+  readonly most?: number;
+}
+
+function chosen(job: Job, size: number): SetText {
+  const comfortable = Math.max(SMALLEST_TEXT, Math.min(size * COMFORTABLE, LARGE_ENOUGH));
+  const largest =
+    shrink(job, { size, smallest: comfortable, whole: true }) ??
+    shrink(job, { size: comfortable, smallest: 0, whole: false })!;
+
+  return largest.stranded ? (tidied(job, largest) ?? largest) : largest;
 }
 
 /**
  * The text without a word alone on the last line, if giving up a little for that is enough: on fewer
  * lines, on as many, or on one more.
  */
-function tidied(
-  canvas: Canvas2D,
-  text: string,
-  room: Room,
-  lettering: Pick<Lettering, 'family' | 'leading'>,
-  largest: SetText
-): SetText {
-  const { size } = largest;
+function tidied(job: Job, { size, lines }: SetText): SetText | undefined {
   const smallest = Math.min(size, Math.max(LEAST_TIDIED, size * TIDIED));
-  const options = { ...lettering, size, smallest, whole: true, more: 0 };
+  const smaller = { size, smallest, whole: true };
+  const sameSize = { size, smallest: size, whole: true };
 
   return (
-    shrink(canvas, text, room, { ...options, most: largest.lines.length - 1 }) ??
-    shrink(canvas, text, room, options) ??
-    shrink(canvas, text, room, { ...options, smallest: size, more: 1 }) ??
-    largest
+    shrink(job, { ...smaller, tidy: { extra: 0, most: lines.length - 1 } }) ??
+    shrink(job, { ...smaller, tidy: { extra: 0 } }) ??
+    shrink(job, { ...sameSize, tidy: { extra: 1 } })
   );
 }
 
 /** The largest setting that fits, or nothing when even the smallest size does not. */
-function shrink(
-  canvas: Canvas2D,
-  text: string,
-  room: Room,
-  options: Pick<Lettering, 'family' | 'size' | 'leading'> & {
-    smallest: number;
-    whole: boolean;
-    /** Only accepts lines of which the last is no word alone, this many more than are needed. */
-    more?: number;
-    /** The most lines to take. */
-    most?: number;
-  }
-): SetText | undefined {
-  const { family, size: largest, smallest, whole, more, most = Infinity } = options;
-  const leading = leadingFor(text, options.leading);
+function shrink(job: Job, attempt: Attempt): SetText | undefined {
+  for (let { size } = attempt; size >= attempt.smallest; size -= stepBelow(size)) {
+    const set = setAt(size, job, attempt);
 
-  for (let size = largest; size >= smallest; size -= stepBelow(size)) {
-    canvas.font = fontOf(family, size);
-
-    const widthOf = (words: string) => canvas.measureText(words).width;
-    const breaking = {
-      text,
-      width: room.width,
-      longest: whole ? Infinity : room.width,
-      widthOf
-    };
-    const filled = fillLines(breaking);
-    const count = filled.length + (more ?? 0);
-    const height = count * size * leading;
-    const fits = count <= most && height <= room.height && isWithin(filled, breaking);
-
-    if (fits || (size <= FLOOR && more === undefined)) {
-      const set = laidOut(breaking, more);
-
-      if (set) return { ...set, size, height: set.lines.length * size * leading };
-    }
+    if (set) return set;
   }
 
   return undefined;
@@ -164,56 +157,81 @@ function shrink(
 /** Large lettering shrinks in larger steps. */
 const stepBelow = (size: number) => (size > 60 ? 4 : 2);
 
-const isWithin = (lines: readonly string[], { width, widthOf }: Breaking) =>
-  lines.every((line) => widthOf(line) <= width);
+/** The text at one size, or nothing when it does not fit or is not tidy enough. */
+function setAt(size: number, job: Job, { whole, tidy }: Attempt): SetText | undefined {
+  const { canvas, text, room, family } = job;
 
-/** Even lines, or when told how many `more` to make, only ones that leave no word alone at the end. */
-function laidOut(
-  breaking: Breaking,
-  more?: number
-): Pick<SetText, 'lines' | 'width' | 'stranded'> | undefined {
-  const { widthOf, width: measure } = breaking;
-  const even = described(evenLines(breaking), widthOf);
+  canvas.font = fontOf(family, size);
 
-  if (more === undefined || !even.stranded) return even;
+  const breaking: Breaking = {
+    text,
+    width: room.width,
+    longest: whole ? Infinity : room.width,
+    widthOf: (words) => canvas.measureText(words).width
+  };
+  const lastResort = size <= FLOOR && !tidy;
 
-  const balanced = balancedLines(breaking, more, measure * STRANDED);
+  if (!lastResort && !fits(size, job, breaking, tidy)) return undefined;
 
-  return balanced && described(balanced, widthOf);
+  const laid = tidy ? tidyLines(breaking, tidy.extra) : described(evenLines(breaking), breaking);
+
+  return laid && { ...laid, size, height: laid.lines.length * size * job.leading };
 }
 
-function described(lines: readonly string[], widthOf: Breaking['widthOf']) {
+/** Whether the lines the text needs, and any `extra` ones, stay inside the room. */
+function fits(
+  size: number,
+  { room, leading }: Job,
+  breaking: Breaking,
+  { extra, most = Infinity }: Tidy = { extra: 0 }
+): boolean {
+  const filled = fillLines(breaking);
+  const count = filled.length + extra;
+
+  return (
+    count <= most &&
+    count * size * leading <= room.height &&
+    filled.every((line) => breaking.widthOf(line) <= room.width)
+  );
+}
+
+/** Even lines, on `extra` more than are needed if that is what it takes to leave no word alone. */
+function tidyLines(breaking: Breaking, extra: number) {
+  const even = described(evenLines(breaking), breaking);
+
+  if (!even.stranded) return even;
+
+  const balanced = balancedLines(breaking, extra, breaking.width * STRANDED);
+
+  return balanced && described(balanced, breaking);
+}
+
+function described(lines: readonly string[], { widthOf }: Breaking) {
   const width = Math.max(...lines.map(widthOf));
 
   return { lines, width, stranded: lines.length > 1 && widthOf(lines.at(-1)!) < width * STRANDED };
 }
 
-const leadingFor = (text: string, wanted = 1.16) =>
-  TALL_LETTERS.test(text) ? Math.max(wanted, TALL_LEADING) : wanted;
-
 /** Writes set text into its box, and returns the part of the box it takes. */
 export function write(canvas: Canvas2D, set: SetText, box: Box, lettering: Lettering): Box {
   const { align = 'center', sits = 'middle', colour } = lettering;
-  const x = box.x + { left: -box.width / 2, center: 0, right: box.width / 2 }[align];
-  const spare = {
-    top: -(box.height - set.height) / 2,
-    middle: 0,
-    bottom: (box.height - set.height) / 2
-  };
-  const top = box.y - set.height / 2 + spare[sits];
-  const step = set.height / set.lines.length;
+  const { width, height, lines } = set;
+  const spare = (box.height - height) / 2;
+  const top = box.y - height / 2 + { top: -spare, middle: 0, bottom: spare }[sits];
+  const edge = {
+    left: box.x - box.width / 2,
+    center: box.x,
+    right: box.x + box.width / 2
+  }[align];
+  const middle = { left: edge + width / 2, center: edge, right: edge - width / 2 }[align];
+  const lineHeight = height / lines.length;
 
   canvas.fillStyle = colour;
   canvas.textAlign = align;
   canvas.textBaseline = 'middle';
-  set.lines.forEach((line, index) => {
-    canvas.fillText(line, x, top + (index + 0.5) * step);
+  lines.forEach((line, index) => {
+    canvas.fillText(line, edge, top + (index + 0.5) * lineHeight);
   });
 
-  return {
-    x: x + { left: set.width / 2, center: 0, right: -set.width / 2 }[align],
-    y: top + set.height / 2,
-    width: set.width,
-    height: set.height
-  };
+  return { x: middle, y: top + height / 2, width, height };
 }

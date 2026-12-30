@@ -28,7 +28,7 @@ export interface Ground {
   readonly ink: string;
   readonly accent: string;
   /** Layers in front of the background, far to near. */
-  readonly land?: readonly [string, string, string];
+  readonly land?: readonly [far: string, middle: string, near: string];
   /** A dark sky with stars and a moon. */
   readonly night?: true;
 }
@@ -48,41 +48,69 @@ export interface Style {
   /** What everything else is set in. Hand lettering looks smaller than print, so it is scaled up. */
   readonly body: { readonly family: FontFamily; readonly scale: number };
   readonly align: 'left' | 'center';
-  /** Lettering placed on a filled shape, whichever of the two reads better. */
+  /** Lettering placed on a filled shape, in whichever of the two reads better. */
   readonly on: readonly [dark: string, light: string];
   /** The surface things are written on. */
   readonly sheet: string;
+  /** How far the corners of shapes are rounded. */
   readonly corner: number;
   /** What is being said, on a plate with corners of its own. */
   readonly caption: {
     readonly family: FontFamily;
     readonly text: string;
+    /** The word being said right now. */
     readonly spoken: string;
     readonly plate: string;
     readonly corner: number;
   };
 }
 
+const cutPaper = { cream: '#fffaf0', lamplight: '#ffc64b' } as const;
+
+const chalk = { board: '#1d2926', white: '#f6f3e6', yellow: '#ffe07a' } as const;
+
+const poster = {
+  black: '#17130a',
+  white: '#ffffff',
+  blue: '#2036f5',
+  yellow: '#ffd91a',
+  coral: '#ff5a3c',
+  green: '#0b7a5b'
+} as const;
+
+const pen = { blue: '#1c2f7c', page: '#ffffff', highlighter: '#ffef5c' } as const;
+
+const plan = {
+  paper: '#0e3f87',
+  darkPaper: '#0a2f69',
+  white: '#f2f8ff',
+  yellow: '#ffd257'
+} as const;
+
+/** A colour that ends in two more digits lets some of what is behind it through. */
 export const styles = {
   storybook: {
     technique: new PaperTechnique(),
     grounds: [
       {
+        // Day.
         sky: ['#a9dcd9', '#e9f2cf'],
         ink: '#12343b',
         accent: '#c2361f',
         land: ['#8cc7a5', '#4d9a7f', '#23665e']
       },
       {
+        // Sunset.
         sky: ['#ffcf8b', '#ff9e80'],
         ink: '#43162f',
         accent: '#8d1a45',
         land: ['#e8707a', '#a8446f', '#5d2a5c']
       },
       {
+        // Night.
         sky: ['#1c2a5a', '#5a5f9e'],
         ink: '#fff4d6',
-        accent: '#ffc64b',
+        accent: cutPaper.lamplight,
         land: ['#46518f', '#2c3a70', '#16214a'],
         night: true
       }
@@ -91,31 +119,31 @@ export const styles = {
     display: { family: 'Study Serif', largest: 98, leading: 1.12 },
     body: { family: 'Study Serif', scale: 1 },
     align: 'center',
-    on: ['#1d2433', '#fffaf0'],
-    sheet: '#fffaf0',
+    on: ['#1d2433', cutPaper.cream],
+    sheet: cutPaper.cream,
     corner: 26,
     caption: {
       family: 'Study Grotesque',
-      text: '#fffaf0',
-      spoken: '#ffc64b',
+      text: cutPaper.cream,
+      spoken: cutPaper.lamplight,
       plate: '#101a33e8',
       corner: 46
     }
   },
   chalkboard: {
     technique: new ChalkTechnique(),
-    grounds: [{ sky: ['#2b3a36', '#1d2926'], ink: '#f6f3e6', accent: '#ffe07a' }],
+    grounds: [{ sky: ['#2b3a36', chalk.board], ink: chalk.white, accent: chalk.yellow }],
     tints: ['#ff9db0', '#8ed2ff', '#ace89c', '#ffbf86', '#cdb4ff', '#fff0a3'],
     display: { family: 'Study Chalk', largest: 128, leading: 0.98 },
     body: { family: 'Study Chalk', scale: 1.22 },
     align: 'left',
-    on: ['#1d2926', '#f6f3e6'],
-    sheet: '#f6f3e6',
+    on: [chalk.board, chalk.white],
+    sheet: chalk.white,
     corner: 14,
     caption: {
       family: 'Study Grotesque',
-      text: '#f6f3e6',
-      spoken: '#ffe07a',
+      text: chalk.white,
+      spoken: chalk.yellow,
       plate: '#0f1715e0',
       corner: 14
     }
@@ -123,61 +151,61 @@ export const styles = {
   bold: {
     technique: new FlatTechnique(),
     grounds: [
-      { sky: ['#2036f5', '#2036f5'], ink: '#ffffff', accent: '#ffd91a' },
-      { sky: ['#ffd91a', '#ffd91a'], ink: '#17130a', accent: '#2036f5' },
-      { sky: ['#ff5a3c', '#ff5a3c'], ink: '#1d0710', accent: '#fff3e2' },
-      { sky: ['#0b7a5b', '#0b7a5b'], ink: '#ffffff', accent: '#ffb8dc' }
+      { sky: [poster.blue, poster.blue], ink: poster.white, accent: poster.yellow },
+      { sky: [poster.yellow, poster.yellow], ink: poster.black, accent: poster.blue },
+      { sky: [poster.coral, poster.coral], ink: '#1d0710', accent: '#fff3e2' },
+      { sky: [poster.green, poster.green], ink: poster.white, accent: '#ffb8dc' }
     ],
-    tints: ['#ff8fc7', '#ffd91a', '#2036f5', '#0b7a5b', '#ff5a3c', '#a6ecff'],
+    tints: ['#ff8fc7', poster.yellow, poster.blue, poster.green, poster.coral, '#a6ecff'],
     display: { family: 'Study Poster', largest: 190, leading: 1.1 },
     body: { family: 'Study Grotesque', scale: 1 },
     align: 'left',
-    on: ['#17130a', '#ffffff'],
-    sheet: '#ffffff',
+    on: [poster.black, poster.white],
+    sheet: poster.white,
     corner: 0,
     caption: {
       family: 'Study Grotesque',
-      text: '#ffffff',
-      spoken: '#ffd91a',
-      plate: '#17130a',
+      text: poster.white,
+      spoken: poster.yellow,
+      plate: poster.black,
       corner: 0
     }
   },
   notebook: {
     technique: new PenTechnique(),
-    grounds: [{ sky: ['#fefefb', '#f8f9f6'], ink: '#1c2f7c', accent: '#d9224f' }],
-    tints: ['#ffef5c', '#93e8bd', '#ffb3d4', '#a5d5ff', '#ffcf99', '#d6c4ff'],
+    grounds: [{ sky: ['#fefefb', '#f8f9f6'], ink: pen.blue, accent: '#d9224f' }],
+    tints: [pen.highlighter, '#93e8bd', '#ffb3d4', '#a5d5ff', '#ffcf99', '#d6c4ff'],
     display: { family: 'Study Marker', largest: 104, leading: 1.12 },
     body: { family: 'Study Pen', scale: 1.22 },
     align: 'left',
-    on: ['#1c2f7c', '#ffffff'],
-    sheet: '#ffffff',
+    on: [pen.blue, pen.page],
+    sheet: pen.page,
     corner: 10,
     caption: {
       family: 'Study Grotesque',
-      text: '#ffffff',
-      spoken: '#ffef5c',
-      plate: '#1c2f7c',
+      text: pen.page,
+      spoken: pen.highlighter,
+      plate: pen.blue,
       corner: 10
     }
   },
   blueprint: {
     technique: new DraftTechnique(),
     grounds: [
-      { sky: ['#1557b0', '#0e3f87'], ink: '#f2f8ff', accent: '#ffd257' },
-      { sky: ['#0e3f87', '#0a2f69'], ink: '#f2f8ff', accent: '#ffd257' }
+      { sky: ['#1557b0', plan.paper], ink: plan.white, accent: plan.yellow },
+      { sky: [plan.paper, plan.darkPaper], ink: plan.white, accent: plan.yellow }
     ],
-    tints: ['#7cc4ff', '#ffd257', '#ff9e80', '#80e6c5', '#d3bcff', '#ffb0d4'],
+    tints: ['#7cc4ff', plan.yellow, '#ff9e80', '#80e6c5', '#d3bcff', '#ffb0d4'],
     display: { family: 'Study Drafting', largest: 100, leading: 1.08 },
     body: { family: 'Study Drafting', scale: 0.96 },
     align: 'left',
-    on: ['#0a2f69', '#f2f8ff'],
-    sheet: '#f2f8ff',
+    on: [plan.darkPaper, plan.white],
+    sheet: plan.white,
     corner: 0,
     caption: {
       family: 'Study Drafting',
-      text: '#f2f8ff',
-      spoken: '#ffd257',
+      text: plan.white,
+      spoken: plan.yellow,
       plate: '#06204be6',
       corner: 0
     }

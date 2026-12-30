@@ -30,43 +30,51 @@ interface CodeSetting {
   readonly lines: readonly (readonly CodeRow[])[];
 }
 
+/** A line in one row, without the spaces around it. */
+function wholeRow(line: string): CodeRow {
+  const text = line.trim();
+
+  return { text, indent: text ? line.length - line.trimStart().length : 0 };
+}
+
+const lengthOf = (rows: readonly CodeRow[]) =>
+  Math.max(1, ...rows.map(({ text, indent }) => indent + text.length));
+
 /** A line in one row, or in two when it is longer than `most` letters; nothing if that is not enough. */
 function brokenLine(line: string, most: number): readonly CodeRow[] | undefined {
-  const text = line.trim();
-  const indent = text ? line.length - line.trimStart().length : 0;
+  const whole = wholeRow(line);
 
-  if (indent + text.length <= most) return [{ text, indent }];
+  if (whole.indent + whole.text.length <= most) return [whole];
 
-  const [best] = breaksOf(text)
-    .map(({ at, depth }) => {
+  // Outside as many brackets as possible, and then with the two rows as even as possible.
+  const [best] = spacesIn(whole.text)
+    .map(({ index, depth }) => {
       const rows = [
-        { text: text.slice(0, at), indent },
-        { text: text.slice(at + 1), indent: indent + HANGING }
+        { text: whole.text.slice(0, index), indent: whole.indent },
+        { text: whole.text.slice(index + 1), indent: whole.indent + HANGING }
       ];
 
-      return { rows, depth, longest: longestOf(rows) };
+      return { rows, depth, length: lengthOf(rows) };
     })
-    .filter(({ longest }) => longest <= most)
-    .toSorted((one, other) => one.depth - other.depth || one.longest - other.longest);
+    .filter(({ length }) => length <= most)
+    .toSorted((one, other) => one.depth - other.depth || one.length - other.length);
 
   return best?.rows;
 }
 
 /** The spaces a line can be broken at, and how many brackets are open there. */
-function breaksOf(text: string): { at: number; depth: number }[] {
+function spacesIn(text: string): { index: number; depth: number }[] {
+  const spaces = [];
   let depth = 0;
 
-  return [...text.matchAll(/[()[\]{} ]/g)].flatMap(({ 0: letter, index: at }) => {
-    if ('([{'.includes(letter)) depth++;
+  for (const { 0: letter, index } of text.matchAll(/[()[\]{} ]/g)) {
+    if (letter === ' ') spaces.push({ index, depth });
+    else if ('([{'.includes(letter)) depth++;
+    else depth--;
+  }
 
-    if (')]}'.includes(letter)) depth--;
-
-    return letter === ' ' ? [{ at, depth }] : [];
-  });
+  return spaces;
 }
-
-const longestOf = (rows: readonly CodeRow[]) =>
-  Math.max(1, ...rows.map(({ text, indent }) => indent + text.length));
 
 /**
  * The largest letters for code in a room. Lines stay whole while they are comfortable to read that
@@ -77,15 +85,19 @@ export function setCode(
   { width, height }: Pick<Box, 'width' | 'height'>
 ): CodeSetting {
   const sizeFor = (letters: number) => width / (letters * LETTER);
-  const whole = lines.map((line) => brokenLine(line, Infinity)!);
-  const longest = longestOf(whole.flat());
-  let best: CodeSetting = { size: Math.min(LARGEST, sizeFor(longest)), lines: whole };
+  const whole = lines.map(wholeRow);
+  const longest = lengthOf(whole);
+  let best: CodeSetting = {
+    size: Math.min(LARGEST, sizeFor(longest)),
+    lines: whole.map((row) => [row])
+  };
 
   if (best.size >= COMFORTABLE) return best;
 
+  // Every letter less in the longest row makes all of them larger, until the rows no longer fit.
   for (let most = longest - 1; sizeFor(most) <= LARGEST_BROKEN; most--) {
-    const broken = lines.map((line) => brokenLine(line, most));
     const size = sizeFor(most);
+    const broken = lines.map((line) => brokenLine(line, most));
 
     if (!broken.every((rows) => rows !== undefined)) break;
 

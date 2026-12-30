@@ -1,33 +1,25 @@
 import { text as localized } from '@study/localization';
 import { z } from 'zod';
 
+import type { HabitName } from '../../drawing/support/habits.ts';
 import { inset, rows, split } from '../../drawing/support/layout.ts';
 import type { Box } from '../../drawing/support/layout.ts';
-import { oval, rectangle } from '../../drawing/support/outline.ts';
+import { at, oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { hasDrawing, traced } from './arranging.ts';
 import { swelling } from './attention.ts';
+import { leftPart, squareIn, withoutLeft } from './box-parts.ts';
 import { divider } from './comparing.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
 import { WRONG } from './marks.ts';
+import { BOTTOM, LEFT } from './room.ts';
 import { body, heading, matching, widthOf } from './same-size.ts';
 import { waiting } from './waiting.ts';
 
-/** The part of a box from `from` pixels after its left edge on. */
-const after = (box: Box, from: number): Box => ({
-  ...box,
-  x: box.x + from / 2,
-  width: box.width - from
-});
-
-/** The first `width` pixels of a box. */
-const start = (box: Box, width: number): Box => ({
-  ...box,
-  x: box.x - (box.width - width) / 2,
-  width
-});
+/** How wide the square is that the drawing of a point is on. */
+const TILE = 136;
 
 export const keyPoints = defineScene({
   use: 'to list things that belong together in no particular order, however many there are.',
@@ -41,51 +33,43 @@ export const keyPoints = defineScene({
     read: ({ text }) => [text]
   },
   draw(stage: Stage, { title: name, points }) {
+    const illustrated = points.some((point) => hasDrawing(point.symbol));
     const places = rows(stage.title(name, 180), points.length, { gap: 24, tallest: 300 });
-    const drawn = points.some((point) => hasDrawing(point.symbol));
-    const mark = 136;
-    const texts = places.map((place) => (drawn ? after(place, mark + 24) : inset(place, 20, 8)));
+    // With drawings, the text is beside a tile; without any, it is on a card as large as its place.
+    const entries = places.map((place, index) => ({
+      ...points[index]!,
+      place,
+      surface: illustrated ? squareIn(leftPart(place, TILE)) : place,
+      room: illustrated ? withoutLeft(place, TILE + 24) : inset(place, 20, 8)
+    }));
     const type = matching(
       stage,
-      points.map(({ text }, index) => [text, texts[index]!]),
-      body(stage, drawn ? 63 : 120)
+      entries.map(({ text, room }) => [text, room]),
+      body(stage, illustrated ? 63 : 120)
     );
 
-    for (const [index, { text, symbol: drawing }] of points.entries()) {
-      const place = places[index]!;
+    for (const [index, { text, symbol: drawing, place, surface, room }] of entries.entries()) {
       const fill = stage.tint(stage.moment.first + index);
 
-      waiting(
-        stage,
-        index,
-        points.length,
-        rectangle(drawn ? square(start(place, mark)) : place, stage.style.corner)
-      );
+      waiting(stage, index, points.length, rectangle(surface, stage.style.corner));
       stage.reveal(index, points.length, place, () => {
-        if (drawn) tile(stage, start(place, mark), fill, drawing);
+        if (illustrated) drawTile(stage, surface, fill, drawing);
         else {
-          stage.surface(place, fill, true);
-          traced(stage, index, points.length, place);
+          stage.surface(surface, fill, true);
+          traced(stage, index, points.length, surface);
         }
 
-        stage.words(text, texts[index]!, {
-          ...type,
-          align: 'left',
-          ...(!drawn && { on: fill })
-        });
+        stage.words(text, room, { ...type, align: 'left', on: illustrated ? undefined : fill });
       });
     }
   }
 });
 
-/** The middle of a box, no taller than it is wide. */
-const square = (box: Box): Box => ({ ...box, height: Math.min(box.height, box.width) });
-
 /** A drawing on a square of its colour, or a dot when there is no such drawing. */
-function tile(stage: Stage, place: Box, fill: string, drawing: string | undefined): void {
-  const { x, y, width } = place;
+function drawTile(stage: Stage, tile: Box, fill: string, drawing: string | undefined): void {
+  const { x, y, width } = tile;
 
-  stage.shape(rectangle(square(place), stage.style.corner), { fill, solid: true });
+  stage.shape(rectangle(tile, stage.style.corner), { fill, solid: true });
 
   const found = stage.symbol(
     drawing,
@@ -94,29 +78,56 @@ function tile(stage: Stage, place: Box, fill: string, drawing: string | undefine
   );
 
   if (!found)
-    stage.idle('hover', square(place), () =>
+    stage.idle('hover', tile, () =>
       stage.shape(oval(x, y, width * 0.15), { fill: stage.on(fill), solid: true })
     );
 }
 
-const RIGHT = '#17804a';
+interface Verdict {
+  readonly colour: string;
+  /** What is drawn on the disc, one stroke after the other, if the disc had a radius of 1. */
+  readonly strokes: readonly (readonly Point[])[];
+  readonly habit: HabitName;
+}
 
-/** A tick for what holds, a cross for what does not, on a disc of its colour. */
-function verdict(stage: Stage, good: boolean, at: Point, radius: number, progress: number): void {
-  const fill = good ? RIGHT : WRONG;
-  const line = stage.on(fill);
-  const point = (x: number, y: number) => ({ x: at.x + x * radius, y: at.y + y * radius });
-  const strokes = good
-    ? [[point(-0.44, 0.02), point(-0.1, 0.36), point(0.46, -0.36)]]
-    : [
-        [point(-0.36, -0.36), point(0.36, 0.36)],
-        [point(0.36, -0.36), point(-0.36, 0.36)]
-      ];
+/** Nods along. */
+const TICK: Verdict = {
+  colour: '#17804a',
+  strokes: [[at(-0.44, 0.02), at(-0.1, 0.36), at(0.46, -0.36)]],
+  habit: 'rock'
+};
 
-  stage.shape(oval(at.x, at.y, radius), { fill, line, width: 5, solid: true, full: true });
+/** Shakes its head. */
+const CROSS: Verdict = {
+  colour: WRONG,
+  strokes: [
+    [at(-0.36, -0.36), at(0.36, 0.36)],
+    [at(0.36, -0.36), at(-0.36, 0.36)]
+  ],
+  habit: 'tick'
+};
 
-  for (const [index, stroke] of strokes.entries())
-    stage.line(stroke, progress * strokes.length - index, line, radius * 0.24);
+/** A tick or a cross on a disc that fills the width of `box`, with `progress` of it written. */
+function drawVerdict(stage: Stage, verdict: Verdict, box: Box, progress: number): void {
+  const { colour, strokes, habit } = verdict;
+  const radius = box.width / 2;
+  const line = stage.on(colour);
+
+  stage.idle(habit, box, () => {
+    stage.shape(oval(box.x, box.y, radius), {
+      fill: colour,
+      line,
+      width: 5,
+      solid: true,
+      full: true
+    });
+
+    for (const [index, stroke] of strokes.entries()) {
+      const points = stroke.map(({ x, y }) => at(box.x + x * radius, box.y + y * radius));
+
+      stage.line(points, progress * strokes.length - index, line, radius * 0.24);
+    }
+  });
 }
 
 export const checklist = defineScene({
@@ -143,36 +154,39 @@ export const checklist = defineScene({
     ]
   },
   draw(stage: Stage, { title: name, items }) {
+    const margin = 14;
     const room = stage.title(name, 180);
-    const places = rows(inset(room, 26, 14), items.length, { gap: 0, tallest: 280 });
+    const places = rows(inset(room, 26, margin), items.length, { gap: 0, tallest: 280 });
     const { height } = places[0]!;
-    const radius = Math.min(58, height * 0.29);
-    const texts = places.map((place) => inset(after(place, radius * 2 + 22), 0, 7));
+    const disc = 2 * Math.min(58, height * 0.29);
+    const entries = places.map((place, index) => ({
+      ...items[index]!,
+      place,
+      mark: squareIn(leftPart(place, disc)),
+      written: inset(withoutLeft(place, disc + 22), 0, 7)
+    }));
     const type = matching(
       stage,
-      items.map(({ text }, index) => [text, texts[index]!]),
+      entries.map(({ text, written }) => [text, written]),
       body(stage, 100)
     );
+    const { sheet } = stage.style;
 
-    stage.surface({ ...room, height: height * items.length + 28 }, stage.style.sheet, true);
+    stage.surface({ ...room, height: height * items.length + 2 * margin }, sheet, true);
 
-    for (const [index, { text, good }] of items.entries()) {
-      const place = places[index]!;
-
-      if (index) divider(stage, place, place.y - place.height / 2, stage.style.sheet);
+    for (const [index, { text, good, place, mark, written }] of entries.entries()) {
+      if (index > 0) divider(stage, place, place.y - place.height / 2, sheet);
 
       stage.reveal(index, items.length, place, () => {
-        const mark = square(start(place, radius * 2));
-
-        // What is right nods along, what is wrong shakes its head.
-        stage.idle(good ? 'rock' : 'tick', mark, () =>
-          verdict(stage, good, mark, radius, stage.progress(index, items.length, 0.5))
-        );
-        stage.words(text, texts[index]!, { ...type, align: 'left', on: stage.style.sheet });
+        drawVerdict(stage, good ? TICK : CROSS, mark, stage.progress(index, items.length, 0.5));
+        stage.words(text, written, { ...type, align: 'left', on: sheet });
       });
     }
   }
 });
+
+/** Where the line of a timeline runs down the frame. */
+const LINE = 76;
 
 export const timeline = defineScene({
   use: 'to put dated events in order, however many there are.',
@@ -189,66 +203,61 @@ export const timeline = defineScene({
     read: ({ when, what }) => [when, what]
   },
   draw(stage: Stage, { title: name, events }) {
-    const places = rows(stage.title(name, 140), events.length, { gap: 18, tallest: 330 }).map(
-      (place) => {
-        const [date, event] = split(after(place, 62), 0.33, { gap: 14 });
+    const places = rows(stage.title(name, 140), events.length, { gap: 18, tallest: 330 });
+    const entries = places.map((place, index) => {
+      const besideLine = withoutLeft(place, LINE + 38 - LEFT);
+      // The date is above, on a flag as wide as it needs, and what happened below.
+      const [above, below] = split(besideLine, 0.33, { gap: 14 });
 
-        return { place, date, event };
-      }
-    );
+      return { ...events[index]!, place, above, date: inset(above, 22, 2), below };
+    });
     const dates = matching(
       stage,
-      events.map(({ when }, index) => [when, inset(places[index]!.date, 22, 2)]),
+      entries.map(({ when, date }) => [when, date]),
       heading(stage, 110)
     );
     const type = matching(
       stage,
-      events.map(({ what }, index) => [what, places[index]!.event]),
+      entries.map(({ what, below }) => [what, below]),
       body(stage, 100)
     );
 
-    along(
+    drawTimeline(
       stage,
-      places.map(({ date }) => date.y)
+      entries.map(({ above }) => above.y)
     );
 
-    for (const [index, { when, what }] of events.entries()) {
-      const { place, date, event } = places[index]!;
+    for (const [index, { when, what, place, above, date, below }] of entries.entries()) {
       const fill = stage.tint(stage.current(index, events.length) ? 1 : 0);
-      const flag = start(date, widthOf(stage, [when, inset(date, 22, 2)], dates) + 44);
+      const flag = leftPart(above, widthOf(stage, [when, date], dates) + 44);
+      const dot = { x: LINE, y: above.y };
 
       waiting(stage, index, events.length, rectangle(flag, stage.style.corner));
       stage.reveal(index, events.length, { ...place, x: LINE }, () => {
-        swelling(
-          stage,
-          index,
-          events.length,
-          { x: LINE, y: date.y },
-          () => stage.shape(oval(LINE, date.y, 22), { fill, solid: true }),
-          0.25
-        );
+        const drawDot = () => stage.shape(oval(dot.x, dot.y, 22), { fill, solid: true });
+
+        swelling(stage, index, events.length, dot, drawDot, 0.25);
         stage.surface(flag, fill, true);
         stage.words(when, inset(flag, 20, 2), { ...dates, on: fill });
-        stage.words(what, event, { ...type, align: 'left', sits: 'top' });
+        stage.words(what, below, { ...type, align: 'left', sits: 'top' });
       });
     }
   }
 });
 
-/** Where the line of a timeline runs down the frame. */
-const LINE = 76;
-
-/** The line through the dates. It runs on past the scene when the list does. */
-function along(stage: Stage, dates: readonly number[]): void {
+/** The line through the dots at these heights. It runs on past the scene when the list does. */
+function drawTimeline(stage: Stage, dots: readonly number[]): void {
   const { first, total } = stage.moment;
-  const drawn = stage.progress(0, 1, 1.4);
-  const way = [
-    { x: LINE, y: first ? dates[0]! - 46 : dates[0]! },
-    { x: LINE, y: first + dates.length < total ? 1064 : dates.at(-1)! }
+  const [firstDot, lastDot] = [dots[0]!, dots.at(-1)!];
+  const goesOn = first + dots.length < total;
+  const line = [
+    { x: LINE, y: first > 0 ? firstDot - 46 : firstDot },
+    { x: LINE, y: goesOn ? BOTTOM + 14 : lastDot }
   ];
+  const drawn = stage.progress(0, 1, 1.4);
 
-  stage.line(way, drawn, stage.ground.ink, 8);
-  stage.travel(way, drawn, { colour: stage.ground.accent, radius: 13, seconds: 3.6 });
+  stage.line(line, drawn, stage.ground.ink, 8);
+  stage.travel(line, drawn, { colour: stage.ground.accent, radius: 13, seconds: 3.6 });
 }
 
 export const vocabulary = defineScene({
@@ -266,41 +275,46 @@ export const vocabulary = defineScene({
     read: ({ word, meaning }) => [word, meaning]
   },
   draw(stage: Stage, { title: name, words }) {
-    const cards = rows(stage.title(name, 150), words.length, { gap: 26, tallest: 330 }).map(
-      (place) => {
-        const card = inset(place, 6, 0);
-        const [front, back] = split(inset(card, 12), 0.4, { gap: 4 });
+    const places = rows(stage.title(name, 150), words.length, { gap: 26, tallest: 330 });
+    const entries = places.map((place, index) => {
+      const card = inset(place, 6, 0);
+      // The word is on the card itself, its meaning on a sheet in the lower part.
+      const [above, lower] = split(inset(card, 12), 0.4, { gap: 4 });
 
-        return { card, front: inset(front, 14, 0), back };
-      }
-    );
+      return {
+        ...words[index]!,
+        card,
+        lower,
+        wordRoom: inset(above, 14, 0),
+        meaningRoom: inset(lower, 14, 4)
+      };
+    });
     const names = matching(
       stage,
-      words.map(({ word }, index) => [word, cards[index]!.front]),
+      entries.map(({ word, wordRoom }) => [word, wordRoom]),
       heading(stage, 110)
     );
     const meanings = matching(
       stage,
-      words.map(({ meaning }, index) => [meaning, inset(cards[index]!.back, 14, 4)]),
+      entries.map(({ meaning, meaningRoom }) => [meaning, meaningRoom]),
       body(stage, 100)
     );
+    const { sheet } = stage.style;
 
-    for (const [index, { word, meaning }] of words.entries()) {
-      const { card, front, back } = cards[index]!;
-      const place = stage.moment.first + index;
-      const fill = stage.tint(place);
+    for (const [index, entry] of entries.entries()) {
+      const { card, lower } = entry;
+      const placeInList = stage.moment.first + index;
+      const fill = stage.tint(placeInList);
+      // Neighbours lean to opposite sides, like cards put down by hand.
+      const lean = placeInList % 2 ? 1.1 : -1.1;
 
       waiting(stage, index, words.length, rectangle(card, stage.style.corner));
       stage.reveal(index, words.length, card, () => {
-        stage.zoom(card, 1, place % 2 ? 1.1 : -1.1);
+        stage.zoom(card, 1, lean);
         stage.surface(card, fill, true);
-        stage.words(word, front, { ...names, align: 'left', on: fill });
-        stage.surface(back, stage.style.sheet, true);
-        stage.words(meaning, inset(back, 14, 4), {
-          ...meanings,
-          align: 'left',
-          on: stage.style.sheet
-        });
+        stage.words(entry.word, entry.wordRoom, { ...names, align: 'left', on: fill });
+        stage.surface(lower, sheet, true);
+        stage.words(entry.meaning, entry.meaningRoom, { ...meanings, align: 'left', on: sheet });
         traced(stage, index, words.length, card);
       });
     }

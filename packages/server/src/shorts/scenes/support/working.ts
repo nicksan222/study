@@ -1,11 +1,14 @@
 import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { settle } from '../../drawing/support/motion.ts';
-import { oval, rectangle } from '../../drawing/support/outline.ts';
+import { at, oval, rectangle } from '../../drawing/support/outline.ts';
+import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
 import { defineScene, spokenList } from './define-scene.ts';
-import { oneLineSize, sameSize } from './same-size.ts';
+import { between, BOTTOM, LEFT, RIGHT, TOP } from './room.ts';
+import { heading, oneLineSize, sameSize } from './same-size.ts';
 import { faint, waiting } from './waiting.ts';
 
 export const working = {
@@ -25,52 +28,13 @@ export const working = {
       read: ({ letter, meaning }) => [letter, meaning]
     },
     draw(stage: Stage, { formula, parts }) {
-      const family = stage.style.display.family;
-      const [upper, lower] = split(
-        { x: 360, y: 575, width: 640, height: 950 },
-        0.66 - parts.length * 0.09,
-        { gap: 44 }
-      );
-      const places = rows(lower, parts.length, { gap: 24, tallest: 300 }).map((place) =>
-        split(place, 0.29, { gap: 30, side: 'across' })
-      );
-      const [sign, rest] = places[0]!;
-      const letters = parts.map(({ letter }) => letter);
-      const meanings = parts.map(({ meaning }) => meaning);
-      const letterSize = oneLineSize(stage, letters, inset(sign, 14, 8), {
-        size: 150,
-        least: 40,
-        family
-      });
-      const size = sameSize(stage, meanings, rest, { size: 110 });
-      const inside = inset(upper, 28, 20);
-      const [panel, tile] = [stage.tint(1), stage.tint(0)];
-
-      stage.surface(upper, panel);
-      stage.words(formula, inside, {
-        size: oneLineSize(stage, [formula], inside, { size: 300, least: 90, family }),
-        family,
-        align: 'center',
-        on: panel
+      // The formula gets less of the height the more letters there are to explain.
+      const [panel, list] = split({ ...AREA, width: PANEL_WIDTH }, 0.66 - parts.length * 0.09, {
+        gap: 44
       });
 
-      for (const [index, { letter, meaning }] of parts.entries()) {
-        const [side, words] = places[index]!;
-
-        waiting(stage, index, parts.length, rectangle(side, stage.style.corner));
-        stage.reveal(index, parts.length, side, () => {
-          swelling(stage, index, parts.length, side, () => {
-            stage.surface(side, tile);
-            stage.words(letter, inset(side, 14, 8), {
-              size: letterSize,
-              family,
-              align: 'center',
-              on: tile
-            });
-          });
-          stage.words(meaning, words, { size, align: 'left' });
-        });
-      }
+      drawFormula(stage, panel, formula);
+      drawLetters(stage, list, parts);
     }
   }),
 
@@ -92,57 +56,125 @@ export const working = {
     },
     draw(stage: Stage, { problem, steps, answer }) {
       const { first, total, time } = stage.moment;
-      const family = stage.style.display.family;
       const finished = first + steps.length === total;
-      const { height } = stage.words(
-        problem,
-        { x: 360, y: 193, width: 616, height: 186 },
-        { size: 84, align: stage.style.align, sits: 'top' }
-      );
-      const under = 100 + height + 26;
-      const [top, bottom] = [under + 34, finished ? 806 : 1050];
-      const places = rows(
-        { x: 360, y: (top + bottom) / 2, width: 616, height: bottom - top },
-        steps.length,
-        { gap: 14, tallest: 260 }
-      ).map((place) => split(place, 0.12, { gap: 26, side: 'across' }));
-      const size = oneLineSize(
-        stage,
-        steps.map(({ work }) => work),
-        places[0]![1],
-        { size: 120, least: 60, family }
-      );
+      const { height } = stage.words(problem, between(TOP, 286), {
+        size: 84,
+        align: stage.style.align,
+        sits: 'top'
+      });
+      const underline = TOP + height + 26;
+      const answerTop = 830;
 
       stage.line(
-        [
-          { x: 52, y: under },
-          { x: 668, y: under }
-        ],
+        [at(LEFT, underline), at(RIGHT, underline)],
         settle(time / 0.6),
         stage.ground.accent,
         8
       );
-
-      for (const [index, { work }] of steps.entries()) {
-        const [sign, line] = places[index]!;
-
-        waiting(stage, index, steps.length, oval(sign.x, sign.y, 42));
-        stage.reveal(index, steps.length, line, () => {
-          swelling(stage, index, steps.length, sign, () =>
-            stage.badge(String(first + index + 1), sign, stage.tint(0), 84)
-          );
-          stage.words(work, line, { size, family, align: 'left' });
-        });
-      }
+      drawWorking(
+        stage,
+        between(underline + 34, finished ? answerTop - 24 : BOTTOM),
+        steps.map(({ work }) => work)
+      );
 
       if (!finished) return;
 
-      const place = { x: 360, y: 940, width: 640, height: 220 };
+      const room = between(answerTop, BOTTOM, PANEL_WIDTH);
 
       // The answer waits until the last step has been said.
       if (stage.progress(steps.length - 1, steps.length, 1.6) > 0.9)
-        stage.card(answer, place, { size: 130, family, align: 'center', fill: stage.tint(1) });
-      else faint(stage, rectangle(place, stage.style.corner));
+        stage.card(answer, room, { ...heading(stage, 130), align: 'center', fill: stage.tint(1) });
+      else faint(stage, rectangle(room, stage.style.corner));
     }
   })
 };
+
+/** Filled panels are a little wider than the area, whose width is for words. */
+const PANEL_WIDTH = AREA.width + 24;
+
+function drawFormula(stage: Stage, panel: Box, formula: string): void {
+  const fill = stage.tint(1);
+  const room = inset(panel, 28, 20);
+  const type = heading(stage, 300);
+
+  stage.surface(panel, fill);
+  stage.words(formula, room, {
+    ...type,
+    size: oneLineSize(stage, [formula], room, { ...type, least: 90 }),
+    align: 'center',
+    on: fill
+  });
+}
+
+/** One row for each letter: a tile with the letter, and its meaning beside it. */
+function drawLetters(
+  stage: Stage,
+  list: Box,
+  parts: readonly { readonly letter: string; readonly meaning: string }[]
+): void {
+  const count = parts.length;
+  const places = rows(list, count, { gap: 24, tallest: 300 }).map((row) => {
+    const [tile, words] = split(row, 0.29, { gap: 30, side: 'across' });
+
+    return { tile, words };
+  });
+  const letterIn = (tile: Box) => inset(tile, 14, 8);
+  const type = heading(stage, 150);
+  const letterSize = oneLineSize(
+    stage,
+    parts.map(({ letter }) => letter),
+    letterIn(places[0]!.tile),
+    { ...type, least: 40 }
+  );
+  const meaningSize = sameSize(
+    stage,
+    parts.map(({ meaning }) => meaning),
+    places[0]!.words,
+    { size: 110 }
+  );
+  const fill = stage.tint(0);
+
+  for (const [index, { letter, meaning }] of parts.entries()) {
+    const { tile, words } = places[index]!;
+
+    waiting(stage, index, count, rectangle(tile, stage.style.corner));
+    stage.reveal(index, count, tile, () => {
+      swelling(stage, index, count, tile, () => {
+        stage.surface(tile, fill);
+        stage.words(letter, letterIn(tile), {
+          ...type,
+          size: letterSize,
+          align: 'center',
+          on: fill
+        });
+      });
+      stage.words(meaning, words, { size: meaningSize, align: 'left' });
+    });
+  }
+}
+
+/** The lines of working under each other, each beside a badge with its number. */
+function drawWorking(stage: Stage, room: Box, lines: readonly string[]): void {
+  const count = lines.length;
+  const places = rows(room, count, { gap: 14, tallest: 260 }).map((row) => {
+    const [badge, words] = split(row, 0.12, { gap: 26, side: 'across' });
+
+    return { badge, words };
+  });
+  const type = heading(stage, 120);
+  const size = oneLineSize(stage, lines, places[0]!.words, { ...type, least: 60 });
+  const badgeSize = 84;
+
+  for (const [index, line] of lines.entries()) {
+    const { badge, words } = places[index]!;
+    const number = String(stage.moment.first + index + 1);
+
+    waiting(stage, index, count, oval(badge.x, badge.y, badgeSize / 2));
+    stage.reveal(index, count, words, () => {
+      swelling(stage, index, count, badge, () =>
+        stage.badge(number, badge, stage.tint(0), badgeSize)
+      );
+      stage.words(line, words, { ...type, size, align: 'left' });
+    });
+  }
+}

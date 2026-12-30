@@ -33,17 +33,15 @@ export interface Breaking {
 
 /** Breaks text into as few lines as the width allows. */
 export const fillLines = (breaking: Breaking) =>
-  paragraphsOf(breaking).flatMap((pieces) => filled(pieces, breaking).map((line) => joined(line)));
+  paragraphsOf(breaking).flatMap((pieces) => written(filled(pieces, breaking)));
 
 /** Breaks text into the same number of lines, evenly, so that none is left with one short word. */
 export const evenLines = (breaking: Breaking) =>
   paragraphsOf(breaking).flatMap((pieces) => {
     const lines = filled(pieces, breaking);
-    const even = lines.length > 1 && lines.length <= MOST_EVENED;
+    const worthEvening = lines.length > 1 && lines.length <= MOST_EVENED;
 
-    return (even ? evened(pieces, lines.length, breaking).lines : lines).map((line) =>
-      joined(line)
-    );
+    return written(worthEvening ? evened(pieces, lines.length, breaking).lines : lines);
   });
 
 /**
@@ -65,7 +63,7 @@ export function balancedLines(
 
   const { ragged, lines } = evened(pieces, count, breaking, shortest);
 
-  return ragged === Infinity ? undefined : lines.map((line) => joined(line));
+  return ragged === Infinity ? undefined : written(lines);
 }
 
 const paragraphsOf = ({ text, longest, widthOf }: Breaking) =>
@@ -99,18 +97,15 @@ function segmented(text: string): string[] {
   return parts;
 }
 
+/** A word that is too long for a line, in parts that are not. */
 function hyphenated({ text, spaced }: Piece, longest: number, widthOf: Measure): Piece[] {
   const mark = UNSPACED.test(text) ? '' : '-';
   const parts: string[] = [];
   let rest = Array.from(letters.segment(text), ({ segment }) => segment);
 
   while (rest.length > 1 && widthOf(rest.join('')) > longest) {
-    let most = 1;
-
-    while (most < rest.length - 1 && widthOf(rest.slice(0, most + 1).join('') + mark) <= longest)
-      most++;
-
-    const taken = Math.max(1, Math.min(most, rest.length - STUB));
+    const fitting = lettersThatFit(rest, mark, longest, widthOf);
+    const taken = Math.max(1, Math.min(fitting, rest.length - STUB));
 
     parts.push(rest.slice(0, taken).join('') + mark);
     rest = rest.slice(taken);
@@ -122,11 +117,28 @@ function hyphenated({ text, spaced }: Piece, longest: number, widthOf: Measure):
   }));
 }
 
+/** How many letters fit with a hyphen behind them: at least one, and never all of them. */
+function lettersThatFit(
+  word: readonly string[],
+  mark: string,
+  longest: number,
+  widthOf: Measure
+): number {
+  let count = 1;
+
+  while (count < word.length - 1 && widthOf(word.slice(0, count + 1).join('') + mark) <= longest)
+    count++;
+
+  return count;
+}
+
 const joined = (pieces: readonly Piece[]) =>
   pieces
     .map(({ text, spaced }) => (spaced ? ` ${text}` : text))
     .join('')
     .trimStart();
+
+const written = (lines: readonly Piece[][]) => lines.map((line) => joined(line));
 
 /** Fills each line before beginning the next. */
 function filled(pieces: readonly Piece[], { width, widthOf }: Breaking): Piece[][] {
@@ -142,55 +154,70 @@ function filled(pieces: readonly Piece[], { width, widthOf }: Breaking): Piece[]
   return lines;
 }
 
-/** One way to break pieces into lines, and how ragged their ends are. */
+/** One way to break pieces into lines. */
 interface Way {
+  /** How uneven the ends of its lines are, or Infinity when a line is too wide. */
   readonly ragged: number;
   readonly lines: Piece[][];
+}
+
+/** The square makes one line with much room left worse than two with a little. */
+function raggedness(line: readonly Piece[], { width, widthOf }: Breaking): number {
+  const left = width - widthOf(joined(line));
+  const tooWide = left < 0 && line.length > 1;
+
+  return tooWide ? Infinity : left ** 2;
 }
 
 /**
  * Of all the ways to make `count` lines, the one that leaves their ends the least ragged. The last
  * line is at least `shortest` wide.
  */
-function evened(
-  pieces: readonly Piece[],
-  count: number,
-  { width, widthOf }: Breaking,
-  shortest = 0
-): Way {
-  const spare = (line: Piece[]) => {
-    const left = width - widthOf(joined(line));
-
-    return left < 0 && line.length > 1 ? Infinity : left ** 2;
-  };
-  // Every way to set the first pieces in one line, then in one line more each round.
+function evened(pieces: readonly Piece[], count: number, breaking: Breaking, shortest = 0): Way {
+  // For each piece, the best way to set the text up to and including it, in one line at first.
   let ways: Way[] = pieces.map((_, end) => {
     const line = pieces.slice(0, end + 1);
 
-    return { ragged: spare(line), lines: [line] };
+    return { ragged: raggedness(line, breaking), lines: [line] };
   });
 
-  for (let round = 1; round < count; round++)
-    ways = pieces.map((_, end) => {
-      const last = round === count - 1;
-      let best: Way = { ragged: Infinity, lines: [] };
+  for (let made = 1; made < count; made++) {
+    const shorter = ways;
+    const isLast = made === count - 1;
 
-      for (let start = end; start > 0; start--) {
-        const line = pieces.slice(start, end + 1);
-        const left = spare(line);
-
-        // A line that starts even earlier is wider still.
-        if (left === Infinity) break;
-
-        const before = ways[start - 1]!;
-        const ragged = before.ragged + left;
-        const tooShort = last && widthOf(joined(line)) < shortest;
-
-        if (!tooShort && ragged < best.ragged) best = { ragged, lines: [...before.lines, line] };
-      }
-
-      return best;
-    });
+    ways = pieces.map((_, end) =>
+      withOneMoreLine(pieces.slice(0, end + 1), shorter, breaking, isLast ? shortest : 0)
+    );
+  }
 
   return ways.at(-1)!;
+}
+
+/**
+ * The best way to set `pieces` in one line more than the ways in `shorter` have, each of which goes
+ * up to and including the piece at its index.
+ */
+function withOneMoreLine(
+  pieces: readonly Piece[],
+  shorter: readonly Way[],
+  breaking: Breaking,
+  shortest: number
+): Way {
+  let best: Way = { ragged: Infinity, lines: [] };
+
+  for (let start = pieces.length - 1; start > 0; start--) {
+    const line = pieces.slice(start);
+    const own = raggedness(line, breaking);
+
+    // A line that starts even earlier is wider still.
+    if (own === Infinity) break;
+
+    const before = shorter[start - 1]!;
+    const ragged = before.ragged + own;
+    const tooShort = shortest > 0 && breaking.widthOf(joined(line)) < shortest;
+
+    if (!tooShort && ragged < best.ragged) best = { ragged, lines: [...before.lines, line] };
+  }
+
+  return best;
 }

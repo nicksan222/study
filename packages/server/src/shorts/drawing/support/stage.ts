@@ -1,5 +1,5 @@
 import type { ShortLanguage } from '../../entities/short.entity.ts';
-import { apart, clearer } from './canvas.ts';
+import { apart, clearer, FRAME, inFrame } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import { habits } from './habits.ts';
 import type { HabitName } from './habits.ts';
@@ -9,8 +9,10 @@ import type { Box } from './layout.ts';
 import { setText, write } from './lettering.ts';
 import type { Lettering } from './lettering.ts';
 import { clamp, during, ease, loop, pop, pulse, settle, sway } from './motion.ts';
-import { oval, rectangle, trail } from './outline.ts';
+import { at, oval, rectangle, trail } from './outline.ts';
 import type { Point } from './outline.ts';
+import { firstPart } from './partial-line.ts';
+import { drawPicture } from './pictures.ts';
 import type { Ground, Style } from './style.ts';
 import { habitOf } from './symbol-habits.ts';
 import { drawSymbol, findSymbol } from './symbols.ts';
@@ -51,8 +53,22 @@ export type WordOptions = Partial<Lettering> & {
   readonly settles?: string | undefined;
 };
 
+const TOP = 100;
+
+const BOTTOM = 1050;
+
+const MARGIN = 52;
+
 /** The part of the frame scenes draw in: clear of the captions and of the edges phones cut off. */
-export const AREA: Box = { x: 360, y: 575, width: 616, height: 950 };
+export const AREA: Box = {
+  x: FRAME.width / 2,
+  y: (TOP + BOTTOM) / 2,
+  width: FRAME.width - 2 * MARGIN,
+  height: BOTTOM - TOP
+};
+
+/** The size of words that nothing else is asked for. */
+const USUAL_SIZE = 54;
 
 /**
  * What scenes draw with. It speaks in terms of titles, surfaces and words, and leaves how those
@@ -81,28 +97,24 @@ export class Stage {
 
   /** Remembers where something was drawn. */
   place(placed: Omit<Placed, 'opacity'>): void {
-    const { a, b, c, d, e, f } = this.canvas.getTransform();
-    const { x, y, width, height } = placed.box;
-
     this.placed.push({
       ...placed,
       opacity: this.canvas.globalAlpha,
-      box: {
-        x: a * x + c * y + e,
-        y: b * x + d * y + f,
-        width: width * Math.hypot(a, b),
-        height: height * Math.hypot(c, d)
-      }
+      box: inFrame(this.canvas, placed.box)
     });
   }
 
   // Time
 
-  /** When the narrator reaches part `index` of `count`: as spoken, or else evenly through the line. */
+  /**
+   * When to show part `index` of `count`: just before the narrator reaches it, which is when it is
+   * spoken, or else at its place in an even spread over the first part of the scene.
+   */
   cue(index: number, count: number): number {
     const { cues, duration } = this.moment;
+    const spoken = cues[index] ?? 0.35 + (index * duration * 0.6) / count;
 
-    return Math.max(0.1, (cues[index] ?? 0.35 + (index * duration * 0.6) / count) - 0.12);
+    return Math.max(0.1, spoken - 0.12);
   }
 
   /** How far part `index` has come, from 0 before the narrator reaches it to 1. */
@@ -113,10 +125,10 @@ export class Stage {
   /** Whether part `index` is the one being talked about. */
   current(index: number, count: number): boolean {
     const { time } = this.moment;
+    const reached = time >= this.cue(index, count);
+    const isLast = index + 1 >= count;
 
-    return (
-      time >= this.cue(index, count) && (index + 1 >= count || time < this.cue(index + 1, count))
-    );
+    return reached && (isLast || time < this.cue(index + 1, count));
   }
 
   /** Brings part `index` in around the middle of `box` when the narrator reaches it. */
@@ -126,7 +138,7 @@ export class Stage {
 
     if (passed <= 0) return;
 
-    const before = this.arrival;
+    const outer = this.arrival;
 
     this.arrival = cue;
     apart(this.canvas, () => {
@@ -136,7 +148,7 @@ export class Stage {
 
       draw();
     });
-    this.arrival = before;
+    this.arrival = outer;
   }
 
   /** Runs `draw` enlarged, and turned by a few degrees, around the middle of `box`. */
@@ -164,13 +176,15 @@ export class Stage {
   idle(habit: HabitName, box: Box, draw: () => void): void {
     const { awake } = this;
     const size = Math.min(box.width, box.height, 300);
+    // Things in different places do not move in step.
     const seed = box.x * 0.013 + box.y * 0.007;
     const move = habits[habit](Math.max(0, this.moment.time - this.arrival), seed);
     const { across = 0, up = 0, turn = 0, grow = 0, pivot = 0 } = move;
+    const pivotPoint = at(box.x, box.y + pivot * box.height);
 
     apart(this.canvas, () => {
       this.canvas.translate(across * size * awake, -up * size * awake);
-      this.zoom({ x: box.x, y: box.y + pivot * box.height }, 1 + grow * awake, turn * awake);
+      this.zoom(pivotPoint, 1 + grow * awake, turn * awake);
       draw();
     });
   }
@@ -182,9 +196,11 @@ export class Stage {
   emphasis(index: number, count: number): number {
     const { time } = this.moment;
     const from = this.cue(index, count);
-    const over = index + 1 < count ? during(time, this.cue(index + 1, count), 0.4) : 0;
+    const isLast = index + 1 >= count;
+    const over = isLast ? 0 : during(time, this.cue(index + 1, count), 0.4);
+    const [fadingIn, fadingOut] = [ease(during(time, from, 0.8)), ease(1 - over)];
 
-    return pulse(time - from, { every: 1.6 }) * ease(during(time, from, 0.8)) * ease(1 - over);
+    return pulse(time - from, { every: 1.6 }) * fadingIn * fadingOut;
   }
 
   /**
@@ -201,17 +217,19 @@ export class Stage {
     if (shown <= 0) return;
 
     const way = loop(this.moment.time, { every: seconds, seed });
-    const at = along(points, way).at(-1) ?? points[0]!;
+    const dot = firstPart(points, way).at(-1) ?? points[0]!;
+    const [settingOff, arriving] = [ease(way / 0.15), ease((1 - way) / 0.15)];
 
     apart(this.canvas, () => {
-      this.canvas.globalAlpha *= shown * ease(way / 0.15) * ease((1 - way) / 0.15);
+      this.canvas.globalAlpha *= shown * settingOff * arriving;
       this.canvas.fillStyle = colour;
-      this.canvas.fill(new Path2D(oval(at.x, at.y, radius)));
+      this.canvas.fill(new Path2D(oval(dot.x, dot.y, radius)));
     });
   }
 
   // Colour
 
+  /** One of the colours that tell things apart, none of which is the colour behind them. */
   tint(index: number): string {
     const others = this.style.tints.filter((tint) => tint !== this.ground.sky[0]);
 
@@ -227,13 +245,17 @@ export class Stage {
 
   // Shapes
 
+  /** Makes a shape the way the style does. */
   shape(outline: string, paint: Pick<Mark, 'fill' | 'line' | 'width' | 'solid' | 'full'>): void {
+    // Hand-drawn lines take turns between three versions, four times a second.
+    const beat = Math.floor(this.moment.time * 4) % 3;
+
     this.style.technique.mark(this.canvas, {
       ...paint,
       outline,
       ink: this.ground.ink,
       background: this.ground.sky[1],
-      beat: Math.floor(this.moment.time * 4) % 3
+      beat
     });
   }
 
@@ -245,44 +267,41 @@ export class Stage {
 
   /** A line drawn from one point to the next, `progress` of the way. */
   line(points: readonly Point[], progress: number, colour: string, width: number): void {
-    const shown = along(points, progress);
+    const shown = firstPart(points, progress);
 
     if (shown.length > 1) this.shape(trail(shown), { line: colour, width });
   }
 
   /** A sign that numbers or marks one thing. It leans a little from side to side. */
-  badge(label: string, at: Point, fill: string, size: number): void {
-    const box = { ...at, width: size, height: size };
+  badge(label: string, { x, y }: Point, fill: string, size: number): void {
+    const box = { x, y, width: size, height: size };
+    const labelBox = { x, y, width: size * 0.7, height: size * 0.7 };
 
     this.idle('lean', box, () => {
       this.place({ kind: 'surface', box });
-      this.shape(oval(at.x, at.y, size / 2), { fill, solid: true });
-      this.words(
-        label,
-        { ...at, width: size * 0.7, height: size * 0.7 },
-        { size: size * 0.6, on: fill }
-      );
+      this.shape(oval(x, y, size / 2), { fill, solid: true });
+      this.words(label, labelBox, { size: size * 0.6, on: fill });
     });
   }
 
   /** The drawing that matches an English word, moving in its own way, or nothing if none does. */
   symbol(
     words: string | undefined,
-    at: Point & { size: number },
+    place: Point & { size: number },
     { line = this.ground.ink, shade = this.tint(0) } = {}
   ): boolean {
     const name = words ? findSymbol(words) : undefined;
 
-    if (name) {
-      const box = { x: at.x, y: at.y, width: at.size, height: at.size };
+    if (!name) return false;
 
-      this.idle(habitOf(name), box, () => {
-        this.place({ kind: 'symbol', box });
-        drawSymbol(this.canvas, name, at, { line, shade });
-      });
-    }
+    const box = { x: place.x, y: place.y, width: place.size, height: place.size };
 
-    return name !== undefined;
+    this.idle(habitOf(name), box, () => {
+      this.place({ kind: 'symbol', box });
+      drawSymbol(this.canvas, name, place, { line, shade });
+    });
+
+    return true;
   }
 
   // Words
@@ -292,19 +311,15 @@ export class Stage {
    * underneath it.
    */
   title(text: string, tallest: number): Box {
-    const top = AREA.y - AREA.height / 2;
-    const { width, height } = this.display(
-      text,
-      { ...AREA, y: top + tallest / 2, height: tallest },
-      { sits: 'top' }
-    );
-    const under = top + height + 14;
+    const box = { ...AREA, y: TOP + tallest / 2, height: tallest };
+    const { width, height } = this.display(text, box, { sits: 'top' });
+    const under = TOP + height + 14;
 
-    this.style.technique.titleMark?.(this, { left: AREA.x - AREA.width / 2, width, under });
+    this.style.technique.titleMark?.(this, { left: MARGIN, width, under });
 
-    const from = under + 34;
+    const rest = under + 34;
 
-    return { ...AREA, y: (from + top + AREA.height) / 2, height: top + AREA.height - from };
+    return { ...AREA, y: (rest + BOTTOM) / 2, height: BOTTOM - rest };
   }
 
   /** Large words that carry a scene. */
@@ -322,15 +337,16 @@ export class Stage {
 
   /** Words that shrink until they fit their box. */
   words(text: string, box: Box, { on, settles, ...options }: WordOptions = {}) {
-    const { family, scale } = this.style.body;
+    const { body, technique } = this.style;
+    const { family = body.family, size = USUAL_SIZE } = options;
     const lettering = {
       colour: on ? this.on(on) : this.ground.ink,
       ...options,
-      family: options.family ?? family,
-      size: (options.size ?? 54) * (options.family ? 1 : scale)
+      family,
+      size: options.family ? size : size * body.scale
     };
-    const { size } = settles ? setText(this.canvas, settles, box, lettering) : lettering;
-    const set = setText(this.canvas, text, box, { ...lettering, size });
+    const settled = settles ? setText(this.canvas, settles, box, lettering) : lettering;
+    const set = setText(this.canvas, text, box, { ...lettering, size: settled.size });
 
     this.place({
       kind: 'words',
@@ -338,7 +354,7 @@ export class Stage {
       text,
       size: set.size,
       colour: lettering.colour,
-      behind: on && this.style.technique.coversWithFill ? on : this.ground.sky[0]
+      behind: on && technique.coversWithFill ? on : this.ground.sky[0]
     });
 
     return set;
@@ -367,26 +383,14 @@ export class Stage {
 
     if (!picture) return;
 
-    const scale =
-      Math.max(box.width / picture.width, box.height / picture.height) *
-      (1 + (zoom - 1) * settle(this.moment.time / Math.max(1, this.moment.duration * 0.8)));
-    const [width, height] = [picture.width * scale, picture.height * scale];
-    const slide = (room: number, size: number, at: number) =>
-      Math.min(0, Math.max(room - size, room / 2 - size * at));
+    const { time, duration } = this.moment;
+    const zoomed = settle(time / Math.max(1, duration * 0.8));
     const drift = (seed: number) =>
-      zoom > 1 ? 0.012 * this.awake * sway(this.moment.time, { every: 8, seed }) : 0;
+      zoom > 1 ? 0.012 * this.awake * sway(time, { every: 8, seed }) : 0;
 
-    apart(this.canvas, () => {
-      this.canvas.beginPath();
-      this.canvas.rect(box.x - box.width / 2, box.y - box.height / 2, box.width, box.height);
-      this.canvas.clip();
-      this.canvas.drawImage(
-        picture.image,
-        box.x - box.width / 2 + slide(box.width, width, focus.x + drift(1)),
-        box.y - box.height / 2 + slide(box.height, height, focus.y + drift(2)),
-        width,
-        height
-      );
+    drawPicture(this.canvas, picture, box, {
+      focus: at(focus.x + drift(1), focus.y + drift(2)),
+      zoom: 1 + (zoom - 1) * zoomed
     });
   }
 
@@ -396,26 +400,4 @@ export class Stage {
 
     return picture ? picture.width / picture.height : 1;
   }
-}
-
-/** The first `progress` of a line through the points. */
-function along(points: readonly Point[], progress: number): Point[] {
-  const steps = points.slice(1).map((to, index) => {
-    const from = points[index]!;
-
-    return { from, to, length: Math.hypot(to.x - from.x, to.y - from.y) };
-  });
-  let left = steps.reduce((sum, { length }) => sum + length, 0) * clamp(progress);
-  const shown = left > 0 ? [points[0]!] : [];
-
-  for (const { from, to, length } of steps) {
-    if (left <= 0) break;
-
-    const share = Math.min(1, left / (length || 1));
-
-    shown.push({ x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share });
-    left -= length;
-  }
-
-  return shown;
 }

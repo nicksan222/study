@@ -22,6 +22,7 @@ import iconAliases from './rules/icon-aliases.ts';
 import injectedValueImports from './rules/injected-value-imports.ts';
 import inputPipes from './rules/input-pipes.ts';
 import integrationTestEnvironment from './rules/integration-test-environment.ts';
+import namedOutlines from './rules/named-outlines.ts';
 import noDeepRelativeImports from './rules/no-deep-relative-imports.ts';
 import noDoubleAssertion from './rules/no-double-assertion.ts';
 import noErrorMessageMatching from './rules/no-error-message-matching.ts';
@@ -82,6 +83,7 @@ export default definePlugin({
     'input-pipes': inputPipes,
     'integration-test-environment': integrationTestEnvironment,
     'no-deep-relative-imports': noDeepRelativeImports,
+    'named-outlines': namedOutlines,
     'no-double-assertion': noDoubleAssertion,
     'no-error-message-matching': noErrorMessageMatching,
     'no-lossy-ids': noLossyIds,
