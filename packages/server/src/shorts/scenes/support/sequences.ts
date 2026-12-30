@@ -7,13 +7,17 @@ interface SequenceStep {
   readonly scenes: readonly SceneName[];
 }
 
+/** One tested order of scenes. The rest of Study learns about a sequence only from what is here. */
 interface Sequence {
+  /** Tells the planner when this order fits, as the end of "Use it ...". */
   readonly use: string;
+  /** It is about pictures: without any it is never chosen, and each one it is given is shown. */
+  readonly needsPictures?: true;
   readonly steps: readonly SequenceStep[];
 }
 
 /** Tested orders of scenes, so a writer only has to fill them in. */
-export const sequences = {
+export const sequences: Readonly<Record<SequenceName, Sequence>> = {
   explain_concept: {
     use: 'to explain one idea from the beginning.',
     steps: [
@@ -126,6 +130,7 @@ export const sequences = {
   },
   picture_tour: {
     use: 'when the material has pictures worth explaining. Give every picture its own scene.',
+    needsPictures: true,
     steps: [
       { purpose: 'Open on the strongest picture.', scenes: ['full_picture'] },
       {
@@ -136,4 +141,8 @@ export const sequences = {
       { purpose: 'Check it or leave one sentence.', scenes: ['quick_quiz', 'takeaway'] }
     ]
   }
-} as const satisfies Record<SequenceName, Sequence>;
+};
+
+/** Whether a short that follows this sequence is about pictures. */
+export const needsPictures = (sequence: SequenceName | undefined): boolean =>
+  sequence !== undefined && sequences[sequence].needsPictures === true;

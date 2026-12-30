@@ -208,43 +208,15 @@ function drawArm(stage: Stage, person: Look, side: -1 | 1, gesture: Gesture): vo
   };
 
   stage.shape(oval(end.x, end.y, 33, 31), { fill: person.skin, full: true });
-  sleeves[stage.style.technique](limb, cloth, stage);
+  stage.style.technique.sleeve(limb, cloth, stage);
 }
-
-type Limb = (width: number, colour: string) => void;
-
-const outlined = (limb: Limb, cloth: string, line: string) => {
-  limb(66, line);
-  limb(56, cloth);
-};
-
-/** Coloured in lightly over the board, as the rest of the drawing is. */
-const washed = (limb: Limb, cloth: string, { canvas, ground }: Stage, strength: number) => {
-  outlined(limb, ground.sky[1], ground.ink);
-  apart(canvas, () => {
-    canvas.globalAlpha *= strength;
-    limb(56, cloth);
-  });
-};
-
-const sleeves: Record<
-  Stage['style']['technique'],
-  (limb: Limb, cloth: string, stage: Stage) => void
-> = {
-  paper: (limb, cloth) => outlined(limb, cloth, '#0b133026'),
-  flat: (limb, cloth, stage) => outlined(limb, cloth, `${stage.style.on[0]}40`),
-  pen: (limb, cloth, { ground }) => outlined(limb, cloth, ground.ink),
-  chalk: (limb, cloth, stage) => washed(limb, cloth, stage, 0.72),
-  draft: (limb, cloth, stage) => washed(limb, cloth, stage, 0.86)
-};
 
 function drawFace(stage: Stage, person: Look, options: PersonOptions): void {
   const { canvas, moment, style, ground } = stage;
   const { mood = 'happy', look = 0, talking = false } = options;
-  const lines = style.technique === 'chalk' || style.technique === 'draft';
   const dark = person.features ?? '#2b1a1c';
   // Those who draw in light lines switch to dark ones where the skin is light.
-  const colour = lines ? clearer(person.skin, [ground.ink, dark]) : dark;
+  const colour = style.technique.lightLines ? clearer(person.skin, [ground.ink, dark]) : dark;
   const shift = look * 12;
   const blinking = (moment.time + options.who * 1.3) % 3.4 < 0.12;
 

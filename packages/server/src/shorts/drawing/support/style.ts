@@ -1,5 +1,10 @@
 import type { ShortStyle } from '../../entities/short-style.entity.ts';
-import type { Technique } from './ink.ts';
+import { ChalkTechnique } from '../strategies/chalk.strategy.ts';
+import { DraftTechnique } from '../strategies/draft.strategy.ts';
+import { FlatTechnique } from '../strategies/flat.strategy.ts';
+import { PaperTechnique } from '../strategies/paper.strategy.ts';
+import { PenTechnique } from '../strategies/pen.strategy.ts';
+import type { Technique } from '../strategies/technique.strategy.ts';
 
 /** The lettering families, registered by each renderer from the bundled font files. */
 export const shortFonts = {
@@ -29,7 +34,7 @@ export interface Ground {
 }
 
 export interface Style {
-  /** How shapes are made: cut from paper, chalked, printed flat, inked by hand or drafted. */
+  /** How shapes are made, and everything that follows from it. */
   readonly technique: Technique;
   readonly grounds: readonly [Ground, ...Ground[]];
   /** Colours that tell things apart. */
@@ -48,12 +53,19 @@ export interface Style {
   /** The surface things are written on. */
   readonly sheet: string;
   readonly corner: number;
-  readonly caption: { readonly text: string; readonly spoken: string; readonly plate: string };
+  /** What is being said, on a plate with corners of its own. */
+  readonly caption: {
+    readonly family: FontFamily;
+    readonly text: string;
+    readonly spoken: string;
+    readonly plate: string;
+    readonly corner: number;
+  };
 }
 
 export const styles = {
   storybook: {
-    technique: 'paper',
+    technique: new PaperTechnique(),
     grounds: [
       {
         sky: ['#a9dcd9', '#e9f2cf'],
@@ -82,10 +94,16 @@ export const styles = {
     on: ['#1d2433', '#fffaf0'],
     sheet: '#fffaf0',
     corner: 26,
-    caption: { text: '#fffaf0', spoken: '#ffc64b', plate: '#101a33e8' }
+    caption: {
+      family: 'Study Grotesque',
+      text: '#fffaf0',
+      spoken: '#ffc64b',
+      plate: '#101a33e8',
+      corner: 46
+    }
   },
   chalkboard: {
-    technique: 'chalk',
+    technique: new ChalkTechnique(),
     grounds: [{ sky: ['#2b3a36', '#1d2926'], ink: '#f6f3e6', accent: '#ffe07a' }],
     tints: ['#ff9db0', '#8ed2ff', '#ace89c', '#ffbf86', '#cdb4ff', '#fff0a3'],
     display: { family: 'Study Chalk', largest: 128, leading: 0.98 },
@@ -94,10 +112,16 @@ export const styles = {
     on: ['#1d2926', '#f6f3e6'],
     sheet: '#f6f3e6',
     corner: 14,
-    caption: { text: '#f6f3e6', spoken: '#ffe07a', plate: '#0f1715e0' }
+    caption: {
+      family: 'Study Grotesque',
+      text: '#f6f3e6',
+      spoken: '#ffe07a',
+      plate: '#0f1715e0',
+      corner: 14
+    }
   },
   bold: {
-    technique: 'flat',
+    technique: new FlatTechnique(),
     grounds: [
       { sky: ['#2036f5', '#2036f5'], ink: '#ffffff', accent: '#ffd91a' },
       { sky: ['#ffd91a', '#ffd91a'], ink: '#17130a', accent: '#2036f5' },
@@ -111,10 +135,16 @@ export const styles = {
     on: ['#17130a', '#ffffff'],
     sheet: '#ffffff',
     corner: 0,
-    caption: { text: '#ffffff', spoken: '#ffd91a', plate: '#17130a' }
+    caption: {
+      family: 'Study Grotesque',
+      text: '#ffffff',
+      spoken: '#ffd91a',
+      plate: '#17130a',
+      corner: 0
+    }
   },
   notebook: {
-    technique: 'pen',
+    technique: new PenTechnique(),
     grounds: [{ sky: ['#fefefb', '#f8f9f6'], ink: '#1c2f7c', accent: '#d9224f' }],
     tints: ['#ffef5c', '#93e8bd', '#ffb3d4', '#a5d5ff', '#ffcf99', '#d6c4ff'],
     display: { family: 'Study Marker', largest: 104, leading: 1.12 },
@@ -123,10 +153,16 @@ export const styles = {
     on: ['#1c2f7c', '#ffffff'],
     sheet: '#ffffff',
     corner: 10,
-    caption: { text: '#ffffff', spoken: '#ffef5c', plate: '#1c2f7c' }
+    caption: {
+      family: 'Study Grotesque',
+      text: '#ffffff',
+      spoken: '#ffef5c',
+      plate: '#1c2f7c',
+      corner: 10
+    }
   },
   blueprint: {
-    technique: 'draft',
+    technique: new DraftTechnique(),
     grounds: [
       { sky: ['#1557b0', '#0e3f87'], ink: '#f2f8ff', accent: '#ffd257' },
       { sky: ['#0e3f87', '#0a2f69'], ink: '#f2f8ff', accent: '#ffd257' }
@@ -138,6 +174,12 @@ export const styles = {
     on: ['#0a2f69', '#f2f8ff'],
     sheet: '#f2f8ff',
     corner: 0,
-    caption: { text: '#f2f8ff', spoken: '#ffd257', plate: '#06204be6' }
+    caption: {
+      family: 'Study Drafting',
+      text: '#f2f8ff',
+      spoken: '#ffd257',
+      plate: '#06204be6',
+      corner: 0
+    }
   }
 } as const satisfies Record<ShortStyle, Style>;

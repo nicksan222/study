@@ -21,6 +21,7 @@ import type {
 import type { ShortsAvailability } from './entities/short.entity.ts';
 import * as shortErrors from './errors.ts';
 import { ShortRenderer } from './rendering/support/short-renderer.ts';
+import { needsPictures } from './scenes/support/sequences.ts';
 import { ShortPublicationService } from './short-publication.service.ts';
 import { ShortWorkService } from './short-work.service.ts';
 import { ShortWritingService } from './short-writing.service.ts';
@@ -57,7 +58,7 @@ export class ShortsService {
     await this.requireRenderer();
 
     const requestId = crypto.randomUUID();
-    const textual = input.sequence !== 'picture_tour';
+    const textual = !needsPictures(input.sequence);
 
     return this.database.transaction(changes, async (tx) => {
       await this.materials.validateContentInputsInTransaction(

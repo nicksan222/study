@@ -32,7 +32,7 @@ export function planTask(
   return JSON.stringify({
     sequence: requestedSequence(request, pictures),
     sequences: Object.entries(sequences)
-      .filter(([name]) => pictures.length || name !== 'picture_tour')
+      .filter(([, sequence]) => pictures.length || !sequence.needsPictures)
       .map(([name, { use }]) => ({ name, use })),
     pictures: described(numbersOf(pictures), pictures, shown)
   });
@@ -45,9 +45,11 @@ export function scriptTask(
   shown: readonly number[],
   earlierVersion?: RejectedScript
 ): string {
+  const { use, steps } = sequences[sequence];
+
   return JSON.stringify({
     short: { title, focus },
-    sequence: { name: sequence, ...sequences[sequence] },
+    sequence: { name: sequence, use, steps },
     pictures: described(numbers, pictures, shown),
     ...(earlierVersion ? { earlierVersion } : {})
   });

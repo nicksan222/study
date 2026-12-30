@@ -2,7 +2,7 @@ import type { ShortStyle } from '../../entities/short-style.entity.ts';
 import type { ShortLanguage } from '../../entities/short.entity.ts';
 import type { Page } from '../../scenes/support/pages.ts';
 import { drawScene, presetOf } from '../../scenes/support/scenes.ts';
-import { drawBackdrop, drawSurround } from './backdrop.ts';
+import { drawBackdrop } from './backdrop.ts';
 import { apart, FRAME } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
 import { captionLines, drawCaption } from './captions.ts';
@@ -10,7 +10,7 @@ import type { CaptionLine } from './captions.ts';
 import { during } from './motion.ts';
 import { Stage } from './stage.ts';
 import { styles } from './style.ts';
-import { TRANSITION, transitions } from './transition.ts';
+import { TRANSITION } from './transition.ts';
 
 export const FRAMES_PER_SECOND = 30;
 
@@ -115,7 +115,7 @@ export function drawFrame(
     const last = timeline.pages[index - 1]!;
     const before = stageOf(canvas, timeline, index - 1, last.duration, pictures);
 
-    transitions[style.technique]({
+    style.technique.transition({
       canvas,
       style,
       progress: arrived,
@@ -152,6 +152,6 @@ function drawPage(stage: Stage, { scene }: Page): void {
   apart(canvas, () => {
     drawBackdrop(canvas, style, moment.index, moment.time);
     drawScene(stage, scene);
-    drawSurround(canvas, style);
+    style.technique.surround?.(canvas, style.grounds[0]);
   });
 }

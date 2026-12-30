@@ -2,7 +2,7 @@ import { FRAME } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import { fontOf } from './lettering.ts';
 import { evenLines } from './line-breaking.ts';
-import type { FontFamily, Style } from './style.ts';
+import type { Style } from './style.ts';
 
 /** The most letters shown together, which keeps every caption large enough to read. */
 const LETTERS_AT_ONCE = 24;
@@ -64,8 +64,7 @@ export function drawCaption(
 
   if (!line) return;
 
-  const { text, spoken, plate } = style.caption;
-  const family: FontFamily = style.technique === 'draft' ? 'Study Drafting' : 'Study Grotesque';
+  const { family, text, spoken, plate, corner } = style.caption;
   const current = line.words.findLastIndex(({ start }) => start <= time);
   const sentence = line.words.map((word) => word.text).join(' ');
 
@@ -80,13 +79,7 @@ export function drawCaption(
 
   canvas.fillStyle = plate;
   canvas.beginPath();
-  canvas.roundRect(
-    x - 26,
-    MIDDLE - 46,
-    width + 52,
-    92,
-    style.technique === 'paper' ? 46 : style.corner
-  );
+  canvas.roundRect(x - 26, MIDDLE - 46, width + 52, 92, corner);
   canvas.fill();
   canvas.textAlign = 'left';
   canvas.textBaseline = 'middle';

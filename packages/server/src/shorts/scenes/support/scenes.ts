@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Stage } from '../../drawing/support/stage.ts';
-import type { ShortLanguage } from '../../entities/short.entity.ts';
+import type { ShortLanguage, ShortQuestion } from '../../entities/short.entity.ts';
 import { amounts } from './amounts.ts';
 import { chapter } from './chapter.ts';
 import { characters } from './characters.ts';
@@ -59,6 +59,7 @@ export interface AnyPreset {
     ): readonly (string | undefined)[];
   };
   readonly check?: SceneCheck<Readonly<Record<string, unknown>>>;
+  question?(fields: Readonly<Record<string, unknown>>): ShortQuestion;
   draw(stage: Stage, fields: Readonly<Record<string, unknown>>): void;
 }
 
@@ -94,6 +95,10 @@ export const presetOf = (scene: Scene): AnyPreset => drawable[scene.scene];
 export function drawScene(stage: Stage, scene: Scene): void {
   presetOf(scene).draw(stage, scene);
 }
+
+/** What a scene asks, when its preset asks something. */
+export const sceneQuestion = (scene: Scene): ShortQuestion | undefined =>
+  presetOf(scene).question?.(scene);
 
 /** The numbers of the pictures a scene shows: its fields that are a `pictureNumber`. */
 export function scenePictures(scene: Scene): number[] {

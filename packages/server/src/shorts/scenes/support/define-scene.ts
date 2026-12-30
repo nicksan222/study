@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import type { Stage } from '../../drawing/support/stage.ts';
-import type { ShortLanguage } from '../../entities/short.entity.ts';
+import type { ShortLanguage, ShortQuestion } from '../../entities/short.entity.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 
 /** Enough for any list from the material: it is spread over as many scenes and shorts as it takes. */
@@ -33,7 +33,12 @@ export interface SceneCheck<Fields> {
   breaks(fields: Fields): (string | number)[] | undefined;
 }
 
-/** One scene preset: when to choose it, the few things its writer fills in, and how it is drawn. */
+/**
+ * One scene preset: when to choose it, the few things its writer fills in, and how it is drawn.
+ *
+ * Everything that differs between scenes is a member here, so a new one is an entry in the file of
+ * its family. The writer's instructions, checks, splitting and drawing read it from there.
+ */
 export interface ScenePreset<Shape extends z.ZodRawShape = z.ZodRawShape> {
   /** Tells the writer when this scene fits, as the end of "Use it ...". */
   readonly use: string;
@@ -42,6 +47,8 @@ export interface ScenePreset<Shape extends z.ZodRawShape = z.ZodRawShape> {
   readonly pause?: number;
   readonly list?: ListOf<Shape>;
   readonly check?: SceneCheck<z.infer<z.ZodObject<Shape>>>;
+  /** What the scene asks, for one that can be asked again in the feed after the short. */
+  question?(fields: z.infer<z.ZodObject<Shape>>): ShortQuestion;
   draw(stage: Stage, fields: z.infer<z.ZodObject<Shape>>): void;
 }
 

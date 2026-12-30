@@ -19,7 +19,6 @@ import {
   useShortRequestControls,
   useShortVideo
 } from './shorts.queries.ts';
-import type { ShortsFeedSlide } from './slides.ts';
 
 /** How far a slide is from the one on screen, and how the feed is playing. */
 export type StageView = Readonly<{
@@ -32,21 +31,7 @@ export type StageView = Readonly<{
   onMutedChange: (muted: boolean) => void;
 }>;
 
-/** What fills the tall frame of one slide. */
-export function SlideStage({ slide, view }: { slide: ShortsFeedSlide; view: StageView }) {
-  switch (slide.kind) {
-    case 'request':
-      return <WritingStage request={slide.request} />;
-    case 'question':
-      return <QuestionStage question={slide.question} />;
-    case 'short':
-      return <ShortStage short={slide.short} view={view} />;
-    case 'unloaded':
-      return <UnloadedStage retry={slide.retry} />;
-  }
-}
-
-function WritingStage({ request }: { request: ShortRequest }) {
+export function WritingStage({ request }: { request: ShortRequest }) {
   const { t } = useI18n();
   const { retry, discard } = useShortRequestControls();
   const key = { requestId: request.id };
@@ -94,7 +79,7 @@ function WritingStage({ request }: { request: ShortRequest }) {
 }
 
 /** Every question of the feed stays mounted, since it holds the answer given to it. */
-const QuestionStage = memo(function QuestionStage({
+export const QuestionStage = memo(function QuestionStage({
   question
 }: {
   question: NonNullable<Short['question']>;
@@ -115,7 +100,7 @@ const QuestionStage = memo(function QuestionStage({
   );
 });
 
-function UnloadedStage({ retry }: { retry: () => void }) {
+export function UnloadedStage({ retry }: { retry: () => void }) {
   const { t } = useI18n();
 
   return (
@@ -130,7 +115,7 @@ function UnloadedStage({ retry }: { retry: () => void }) {
 }
 
 /** A short with a video stays playable while it is drawn again, and if that fails. */
-function ShortStage({ short, view }: { short: Short; view: StageView }) {
+export function ShortStage({ short, view }: { short: Short; view: StageView }) {
   const { t } = useI18n();
   const redraw = useRedrawShort();
 

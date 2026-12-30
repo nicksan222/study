@@ -138,6 +138,7 @@ export const lint = {
     'study/shared-error-state': 'error',
     'study/web-presentation': 'error',
     'study/dictation-boundary': 'error',
+    'study/strategy-dispatch': 'error',
     'study/web-page-contract': 'error',
     'study/web-presentation-purity': 'error',
     'study/web-router-loaders': 'error',

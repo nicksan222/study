@@ -1,7 +1,6 @@
 import type { ShortLanguage } from '../../entities/short.entity.ts';
 import { apart, clearer } from './canvas.ts';
 import type { Canvas2D, Picture } from './canvas.ts';
-import { coversWithFill, techniques } from './ink.ts';
 import type { Mark } from './ink.ts';
 import { setText, write } from './lettering.ts';
 import type { Lettering } from './lettering.ts';
@@ -120,7 +119,7 @@ export class Stage {
     apart(this.canvas, () => {
       this.canvas.globalAlpha *= clamp(passed * 3);
 
-      if (coversWithFill[this.style.technique]) this.zoom(box, 0.8 + 0.2 * pop(passed));
+      if (this.style.technique.coversWithFill) this.zoom(box, 0.8 + 0.2 * pop(passed));
 
       draw();
     });
@@ -144,7 +143,7 @@ export class Stage {
 
   /** The colour of words on a filled shape. */
   on(fill: string): string {
-    if (!coversWithFill[this.style.technique]) return this.ground.ink;
+    if (!this.style.technique.coversWithFill) return this.ground.ink;
 
     return clearer(fill, this.style.on);
   }
@@ -153,7 +152,7 @@ export class Stage {
 
   /** Makes one shape the way the style does. */
   shape(outline: string, paint: Pick<Mark, 'fill' | 'line' | 'width' | 'solid' | 'full'>): void {
-    techniques[this.style.technique](this.canvas, { ...paint, outline, ...this.surroundings() });
+    this.style.technique.mark(this.canvas, { ...paint, outline, ...this.surroundings() });
   }
 
   /** A surface to write on: a sheet, or a tinted block when `fill` is given. */
@@ -211,7 +210,7 @@ export class Stage {
     );
     const under = top + height + 14;
 
-    titleMarks[this.style.technique](this, { left: AREA.x - AREA.width / 2, width, under });
+    this.style.technique.titleMark?.(this, { left: AREA.x - AREA.width / 2, width, under });
 
     const from = under + 34;
 
@@ -249,7 +248,7 @@ export class Stage {
       text,
       size: set.size,
       colour: lettering.colour,
-      behind: on && coversWithFill[this.style.technique] ? on : this.ground.sky[0]
+      behind: on && this.style.technique.coversWithFill ? on : this.ground.sky[0]
     });
 
     return set;
@@ -307,58 +306,6 @@ export class Stage {
     };
   }
 }
-
-/** What each technique adds under its titles. */
-const titleMarks: Record<
-  Style['technique'],
-  (stage: Stage, at: { left: number; width: number; under: number }) => void
-> = {
-  paper() {},
-  flat() {},
-  chalk(stage, { left, width, under }) {
-    const drawn = settle(stage.moment.time / 0.7);
-    const wave = Array.from({ length: 9 }, (_, step) => ({
-      x: left + (step / 8) * width,
-      y: under + (step % 2 ? 5 : -3)
-    }));
-
-    stage.line(wave, drawn, stage.ground.accent, 7);
-  },
-  pen(stage, { left, width, under }) {
-    const drawn = settle(stage.moment.time / 0.6);
-
-    apart(stage.canvas, () => {
-      stage.canvas.globalCompositeOperation = 'multiply';
-      stage.canvas.fillStyle = stage.style.tints[0];
-      stage.canvas.fillRect(left - 12, under - 44, (width + 24) * drawn, 36);
-    });
-  },
-  draft(stage, { left, width, under }) {
-    const drawn = settle(stage.moment.time / 0.6);
-    const right = left + width * drawn;
-
-    stage.line(
-      [
-        { x: left, y: under },
-        { x: right, y: under }
-      ],
-      1,
-      stage.ground.accent,
-      4
-    );
-
-    for (const x of [left, right])
-      stage.line(
-        [
-          { x, y: under - 10 },
-          { x, y: under + 10 }
-        ],
-        1,
-        stage.ground.accent,
-        4
-      );
-  }
-};
 
 /** The first `progress` of a line through the points. */
 function along(points: readonly Point[], progress: number): Point[] {

@@ -1,4 +1,6 @@
+import type { SequenceName } from '../entities/short-sequence.entity.ts';
 import type { ShortRequest } from '../entities/short.entity.ts';
+import { needsPictures } from '../scenes/support/sequences.ts';
 import { numbersOf } from './short-picture.ts';
 import type { ShortPicture } from './short-picture.ts';
 import { planLimits as limits } from './short-writing.ts';
@@ -17,7 +19,7 @@ export function requestedSequence(
   { sequence }: Pick<ShortRequest, 'sequence'>,
   pictures: readonly ShortPicture[]
 ) {
-  return sequence === 'picture_tour' && !pictures.length ? undefined : sequence;
+  return needsPictures(sequence) && !pictures.length ? undefined : sequence;
 }
 
 /**
@@ -39,14 +41,14 @@ export function acceptedTopics(
       .slice(0, limits.pictures)
   }));
 
-  return requested === 'picture_tour'
-    ? withEveryPicture(topics, request.topic, pictures)
+  return requested && needsPictures(requested)
+    ? withEveryPicture(topics, requested, request.topic, pictures)
     : topics.map(withoutEmptyTour);
 }
 
 /** No script can show the pictures of a tour that has none. */
 function withoutEmptyTour(topic: ShortTopic): ShortTopic {
-  return topic.sequence === 'picture_tour' && !topic.pictures.length
+  return needsPictures(topic.sequence) && !topic.pictures.length
     ? { ...topic, sequence: unplanned.sequence }
     : topic;
 }
@@ -57,6 +59,7 @@ function withoutEmptyTour(topic: ShortTopic): ShortTopic {
  */
 function withEveryPicture(
   topics: readonly ShortTopic[],
+  sequence: SequenceName,
   subject: string,
   pictures: readonly ShortPicture[]
 ): ShortTopic[] {
@@ -86,7 +89,7 @@ function withEveryPicture(
     tours.push({
       title: subject.slice(0, limits.title),
       focus: `Explain what these pictures show: ${shown.join('; ')}`.slice(0, limits.focus),
-      sequence: 'picture_tour',
+      sequence,
       pictures: numbers
     });
   }

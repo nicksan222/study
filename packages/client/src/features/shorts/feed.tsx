@@ -8,9 +8,9 @@ import { useI18n } from '#client/lib/i18n.tsx';
 
 import { AboutShort, DeleteShort, ShortSummary } from './short-about.tsx';
 import type { OpenShortDialog, RenderEvidence, ShortDialog } from './short-about.tsx';
-import { SlideStage } from './short-stage.tsx';
 import type { StageView } from './short-stage.tsx';
 import { useShortRequests, useShorts, useShortsAvailability } from './shorts.queries.ts';
+import { shortOf, slideKindOf } from './slide-kinds.tsx';
 import { feedSlides } from './slides.ts';
 import type { ShortsFeedSlide } from './slides.ts';
 
@@ -153,18 +153,18 @@ function Feed({ slides: loaded, renderEvidence, older, covered }: FeedProps) {
         labels={{ previous: t('ShortsPrevious'), next: t('ShortsNext') }}
         slides={slides.map((slide, index): ShortsSlide => {
           const { id } = slide;
-          const label = slideLabel(slide, t);
+          const kind = slideKindOf(slide);
+          const label = kind.label(slide, t);
+          const short = shortOf(slide);
           const near = Math.abs(index - position) <= SHORTS_MOUNTED_AROUND;
 
-          if (slide.kind === 'short' && !near) return { id, label };
+          if (kind.unmountedFarAway && !near) return { id, label };
 
           return {
             id,
             label,
-            stage: <SlideStage slide={slide} view={viewOf(index)} />,
-            details: near && 'short' in slide && (
-              <ShortSummary short={slide.short} openDialog={dialogs.open} />
-            )
+            stage: kind.stage(slide, viewOf(index)),
+            details: near && short && <ShortSummary short={short} openDialog={dialogs.open} />
           };
         })}
       />
@@ -202,7 +202,7 @@ function useShortDialogs(shown: ShortsFeedSlide | undefined) {
   };
 
   return {
-    short: shown && 'short' in shown ? shown.short : undefined,
+    short: shown && shortOf(shown),
     covering: current !== undefined,
     open,
     about: { ...shared, open: current === 'about' },
@@ -273,16 +273,3 @@ const unloadedSlide = (retry: () => void): ShortsFeedSlide => ({
   id: 'unloaded',
   retry
 });
-
-function slideLabel(slide: ShortsFeedSlide, t: ReturnType<typeof useI18n>['t']) {
-  switch (slide.kind) {
-    case 'request':
-      return slide.request.topic;
-    case 'question':
-      return t('ShortsQuestion');
-    case 'short':
-      return slide.short.title;
-    case 'unloaded':
-      return t('ShortsOlderError');
-  }
-}

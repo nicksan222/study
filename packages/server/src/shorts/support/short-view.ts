@@ -6,6 +6,7 @@ import { parseStored } from '#core/workflows';
 import { shortRequestSchema, shortSchema } from '../entities/short.entity.ts';
 import type { Short, ShortQuestion, ShortRequest } from '../entities/short.entity.ts';
 import type { Page } from '../scenes/support/pages.ts';
+import { sceneQuestion } from '../scenes/support/scenes.ts';
 import type { ShortDetailsRow, ShortRequestRow, ShortRow } from '../shorts.repository.types.ts';
 
 const storedInputsSchema = shortRequestSchema.shape.inputs;
@@ -72,9 +73,11 @@ function statusOf(short: ShortRow, drawnFor: string | null): Short['status'] {
 }
 
 function questionIn(pages: readonly Page[]): ShortQuestion | null {
-  for (const { scene } of pages)
-    if (scene.scene === 'quick_quiz')
-      return { question: scene.question, options: scene.options, answer: scene.answer };
+  for (const { scene } of pages) {
+    const question = sceneQuestion(scene);
+
+    if (question) return question;
+  }
 
   return null;
 }

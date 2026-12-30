@@ -43,6 +43,7 @@ import sharedLoading from './rules/shared-loading.ts';
 import sharedUiPatterns from './rules/shared-ui-patterns.ts';
 import sharedUiVariants from './rules/shared-ui-variants.ts';
 import sqlNullComparison from './rules/sql-null-comparison.ts';
+import strategyDispatch from './rules/strategy-dispatch.ts';
 import synchronousTransactions from './rules/synchronous-transactions.ts';
 import tableDefinition from './rules/table-definition.ts';
 import testGuardAssertions from './rules/test-guard-assertions.ts';
@@ -70,6 +71,7 @@ export default definePlugin({
     'database-ownership': databaseOwnership,
     'decode-persisted-json': decodePersistedJson,
     'dictation-boundary': dictationBoundary,
+    'strategy-dispatch': strategyDispatch,
     'executed-query': executedQuery,
     environment,
     'feature-errors': featureErrors,

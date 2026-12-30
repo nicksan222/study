@@ -127,6 +127,7 @@ export const endings = {
         return answer > options.length ? ['answer'] : undefined;
       }
     },
+    question: ({ question, options, answer }) => ({ question, options, answer }),
     draw(stage: Stage, { question, options, answer }) {
       const places = optionPlaces(options.length);
       const { time, duration } = stage.moment;
