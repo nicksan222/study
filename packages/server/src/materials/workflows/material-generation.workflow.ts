@@ -3,7 +3,6 @@
 import { Workflow } from '@nestjs/workflows';
 import type { WorkflowContext, WorkflowRunner, WorkflowStepContext } from '@nestjs/workflows';
 import { agentRunIdSchema, blockIdSchema } from '@study/server/api';
-import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
 import { contentInputKey } from '#api/inputs';
@@ -59,9 +58,6 @@ function identifiesGeneration(event: GenerationRequested, request: MaterialGener
     request.kind === event.kind
   );
 }
-
-/** Evidence references are input keys so prepared plans stay plain JSON. */
-const inputKeySchema = z.string().min(1);
 
 function citedInput(inputs: readonly ContentInput[], key: string): ContentInput {
   const input = inputs.find((candidate) => contentInputKey(candidate) === key);
@@ -327,14 +323,7 @@ export class MaterialGenerationWorkflow implements WorkflowRunner<OutboxInput, s
       scope,
       preflight,
       run: { ...run, purpose: 'prepare' },
-      sources: {
-        referenceSchema: inputKeySchema,
-        documents: request.inputs.map((input) => ({
-          key: contentInputKey(input),
-          reference: contentInputKey(input),
-          load: async () => this.materials.contentInput(input)
-        }))
-      }
+      sources: this.materials.contextSources(request.inputs)
     });
   }
 

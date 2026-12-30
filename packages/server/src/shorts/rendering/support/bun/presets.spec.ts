@@ -193,7 +193,7 @@ it('lets the words of an illustration stand alone when there is no such drawing'
     );
 
   expect(kinds(illustrated('leaf'))).toContain('symbol');
-  expect(kinds(illustrated('magnetic field'))).toEqual(['words']);
+  expect(kinds(illustrated('magnetic field'))).toEqual(['surface', 'words']);
 });
 
 it('draws the same moment the same way, in any order', () => {

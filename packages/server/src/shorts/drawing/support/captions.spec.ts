@@ -13,6 +13,14 @@ it('shows a few words at a time and starts each sentence afresh', () => {
   ]);
 });
 
+it('leaves no word to flash by on its own', () => {
+  expect(shown('We use all of it. That makes the bread rise in the oven.')).toEqual([
+    'We use all of it.',
+    'That makes the bread',
+    'rise in the oven.'
+  ]);
+});
+
 it.each([
   'Electroencephalographically immunoelectrophoresis',
   'Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft',

@@ -57,6 +57,8 @@ export const shortSchema = z.object({
   /** Position within the shorts one topic was split into. */
   part: z.int(),
   parts: z.int(),
+  /** On the last short of a request, how many more were written than one request may keep. */
+  leftOut: z.int(),
   /** `rendering` also while a short is drawn again; its earlier video plays until then. */
   status: z.enum(['rendering', 'ready', 'failed']),
   /** Why the latest drawing failed. A short that is `ready` went back to its earlier video. */

@@ -1,7 +1,7 @@
 import { catalogs } from '@study/localization';
 import type { Short, ShortId, ShortRequest } from '@study/server/api';
 import { StudyError } from '@study/server/api';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { vi } from 'vite-plus/test';
 
 import { test } from '#client/test/scenarios.tsx';
@@ -24,6 +24,7 @@ const short = (id: bigint): Short => ({
   language: 'english',
   part: Number(id),
   parts: 3,
+  leftOut: 0,
   status: 'ready',
   errorKind: null,
   transcript: 'The Moon pulls the sea.',
@@ -281,3 +282,144 @@ test.for([
     expect(screen.getByRole('button', { name: copy.ShortsPlay })).toBeInTheDocument();
   }
 );
+
+test('says after the last short how many were left out', async ({ page, rpc, expect }) => {
+  rpc.given({
+    ...media,
+    'shorts.list': { items: [short(2n), { ...short(1n), leftOut: 12 }], next: null }
+  });
+  await page.open('/practice/shorts');
+
+  expect(await screen.findByText(/Left out here: 12 shorts/u)).toBeVisible();
+  expect(screen.getAllByText(/Left out/u)).toHaveLength(1);
+});
+
+/** Gives loaded videos an address, which jsdom cannot. */
+function videoAddresses() {
+  let made = 0;
+
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static override createObjectURL = () => `blob:short-${++made}`;
+
+      static override revokeObjectURL = () => {};
+    }
+  );
+}
+
+/** The videos playing now; jsdom has no media of its own. */
+function playingVideos() {
+  const playing = new Set<HTMLMediaElement>();
+
+  videoAddresses();
+
+  vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(function (
+    this: HTMLMediaElement
+  ) {
+    return !playing.has(this);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (
+    this: HTMLMediaElement
+  ) {
+    playing.add(this);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
+    this: HTMLMediaElement
+  ) {
+    playing.delete(this);
+  });
+
+  return playing;
+}
+
+test('holds the video while shorts are being asked for', async ({ page, rpc, expect }) => {
+  const playing = playingVideos();
+
+  rpc.given({
+    ...media,
+    'auth.status': { signedIn: true, email: null, sharing: true },
+    'shorts.availability': { available: true },
+    'shorts.list': { items: [short(1n)], next: null }
+  });
+  await page.open('/practice/shorts?project=1');
+  await waitFor(() => expect(playing.size).toBe(1));
+
+  await page.user.click(await screen.findByRole('button', { name: copy.ShortsCreate }));
+  await screen.findByRole('dialog');
+  expect(playing.size).toBe(0);
+
+  await page.user.keyboard('{Escape}');
+  await waitFor(() => expect(playing.size).toBe(1));
+});
+
+test('says that a video cannot be played, and offers to load it again', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  videoAddresses();
+  rpc.given({ ...media, 'shorts.list': { items: [short(1n)], next: null } });
+  await page.open('/practice/shorts');
+  await waitFor(() => expect(document.querySelector('video[src]')).not.toBeNull());
+
+  fireEvent.error(document.querySelector('video')!);
+  expect(await screen.findByText(copy.ShortsVideoError)).toBeVisible();
+
+  await page.user.click(screen.getByRole('button', { name: copy.Retry }));
+  await waitFor(() => expect(document.querySelector('video[src]')).not.toBeNull());
+  expect(screen.queryByText(copy.ShortsVideoError)).toBeNull();
+});
+
+test('closes the dialog of a deleted short and leaves the focus in the feed', async ({
+  page,
+  rpc,
+  expect
+}) => {
+  let shorts = [short(2n), short(1n)];
+
+  rpc.given(media);
+  rpc.handle({
+    'shorts.list': () => ({ items: shorts, next: null }),
+    'shorts.delete': ({ id }) => {
+      shorts = shorts.filter((kept) => kept.id !== id);
+
+      return true;
+    }
+  });
+  await page.open('/practice/shorts');
+  const slide = within(await screen.findByRole('article', { name: 'Tides 2' }));
+
+  await page.user.click(slide.getByRole('button', { name: copy.ShortsDelete }));
+  const dialog = within(await screen.findByRole('dialog'));
+
+  await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
+  await waitFor(() => expect(screen.queryByRole('article', { name: 'Tides 2' })).toBeNull());
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('feed')).toHaveFocus());
+});
+
+test('forgets a failed deletion when its dialog is opened again', async ({ page, rpc, expect }) => {
+  rpc.given({ ...media, 'shorts.list': { items: [short(1n)], next: null } });
+  rpc.handle({
+    'shorts.delete': () => {
+      throw new StudyError('invalid_input', 'Busy');
+    }
+  });
+  await page.open('/practice/shorts');
+  const open = async () => {
+    await page.user.click(await screen.findByRole('button', { name: copy.ShortsDelete }));
+
+    return within(await screen.findByRole('dialog'));
+  };
+  const dialog = await open();
+
+  await page.user.click(dialog.getByRole('button', { name: copy.ShortsDelete }));
+  expect(await dialog.findByText(copy.ShortsDeleteError)).toBeVisible();
+  await page.user.click(dialog.getByRole('button', { name: copy.Cancel }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  await open();
+  expect(screen.queryByText(copy.ShortsDeleteError)).toBeNull();
+});

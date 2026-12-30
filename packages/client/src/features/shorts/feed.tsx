@@ -21,10 +21,12 @@ type ShortsScreenProps = Readonly<{
   renderEvidence: RenderEvidence;
   /** The action that makes shorts, offered while there are none. */
   create: ReactNode;
+  /** While something outside the feed covers it. */
+  covered: boolean;
 }>;
 
 /** The feed, or what stands in for it while there is nothing to watch. */
-export function ShortsScreen({ project, renderEvidence, create }: ShortsScreenProps) {
+export function ShortsScreen({ project, renderEvidence, create, covered }: ShortsScreenProps) {
   const { t } = useI18n();
   const shorts = useShorts(project);
   const requests = useShortRequests(project);
@@ -42,7 +44,9 @@ export function ShortsScreen({ project, renderEvidence, create }: ShortsScreenPr
   const slides = feedSlides(requests.data ?? [], items);
 
   if (slides.length > 0)
-    return <Feed slides={slides} renderEvidence={renderEvidence} older={shorts} />;
+    return (
+      <Feed slides={slides} renderEvidence={renderEvidence} older={shorts} covered={covered} />
+    );
 
   if (availability.data?.available === false)
     return (
@@ -86,6 +90,7 @@ type FeedProps = Readonly<{
   slides: readonly ShortsFeedSlide[];
   renderEvidence: RenderEvidence;
   older: OlderShorts;
+  covered: boolean;
 }>;
 
 type OlderShorts = Pick<
@@ -93,10 +98,10 @@ type OlderShorts = Pick<
   'hasNextPage' | 'isFetchingNextPage' | 'isFetchNextPageError' | 'fetchNextPage'
 >;
 
-function Feed({ slides: loaded, renderEvidence, older }: FeedProps) {
+function Feed({ slides: loaded, renderEvidence, older, covered }: FeedProps) {
   const { t } = useI18n();
   const [muted, setMuted] = useState(false);
-  const [covered, setCovered] = useState<string>();
+  const [coveredSlide, setCoveredSlide] = useState<string>();
   const slides = older.isFetchNextPageError
     ? [...loaded, unloadedSlide(() => void older.fetchNextPage())]
     : loaded;
@@ -106,7 +111,7 @@ function Feed({ slides: loaded, renderEvidence, older }: FeedProps) {
 
   const viewOf = (index: number): StageView => ({
     distance: index - position,
-    paused: covered === slides[position]?.id,
+    paused: covered || coveredSlide === slides[position]?.id,
     muted,
     onMutedChange: setMuted
   });
@@ -126,7 +131,7 @@ function Feed({ slides: loaded, renderEvidence, older }: FeedProps) {
             <ShortSummary
               short={slide.short}
               renderEvidence={renderEvidence}
-              onCoveredChange={(open) => setCovered(open ? slide.id : undefined)}
+              onCoveredChange={(open) => setCoveredSlide(open ? slide.id : undefined)}
             />
           ) : undefined
       }))}

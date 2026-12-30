@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
-import { columns, inset, oval, rows, split } from '../../drawing/support/outline.ts';
+import { columns, inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, title } from './define-scene.ts';
-import { arranged, body, heading, matching, widthOf } from './matching-words.ts';
+import { arranged, body, heading, matching, widthOf } from './same-size.ts';
+import { waiting } from './waiting.ts';
 
 /** How far the tab of a folder goes on behind its front, so no gap shows at rounded corners. */
 const TUCK = 14;
@@ -39,7 +40,7 @@ export const groups = defineScene({
       return {
         tab,
         front,
-        members: arranged(stage, kinds[index]!.members, inset(front, 20, TUCK), body(stage, 86))
+        members: arranged(stage, kinds[index]!.members, inset(front, 20, TUCK), body(stage, 110))
       };
     });
     const names = matching(
@@ -50,7 +51,7 @@ export const groups = defineScene({
     const type = matching(
       stage,
       folders.flatMap(({ members }) => members),
-      body(stage, 86)
+      body(stage, 110)
     );
 
     for (const [index, kind] of kinds.entries()) {
@@ -59,6 +60,7 @@ export const groups = defineScene({
       const width = widthOf(stage, [kind.name, inset(tab, 18, 4)], names) + 40;
       const label = { ...tab, x: tab.x - (tab.width - width) / 2, width };
 
+      waiting(stage, index, kinds.length, rectangle(front, stage.style.corner));
       stage.reveal(index, kinds.length, front, () => {
         stage.surface({ ...label, y: label.y + TUCK / 2, height: label.height + TUCK }, fill, true);
         stage.surface(front, stage.style.sheet, true);
@@ -92,7 +94,7 @@ function grownAt(stage: Stage, branches: readonly Branch[], room: Box, share: nu
     return {
       place,
       label: { ...side, height: Math.min(190, side.height) },
-      leaves: rows(rest, children.length, 6, 130).map(
+      leaves: rows(rest, children.length, 7, 130).map(
         (leaf, child) => [children[child]!, leaf] as const
       )
     };
@@ -100,13 +102,13 @@ function grownAt(stage: Stage, branches: readonly Branch[], room: Box, share: nu
   const names = matching(
     stage,
     branches.map(({ name }, index) => [name, inset(places[index]!.label, 16, 10)]),
-    body(stage, 80)
+    body(stage, 96)
   );
   const type = matching(
     stage,
     places.flatMap(({ leaves }) => leaves),
     // What a kind divides into never looks more important than the kind.
-    { ...names, size: Math.max(names.size, body(stage, 58).size) }
+    names
   );
 
   return { places, names, type };
@@ -160,6 +162,7 @@ export const tree = defineScene({
         stage.ground.ink,
         8
       );
+      waiting(stage, index, branches.length, rectangle(label, stage.style.corner));
       stage.reveal(index, branches.length, place, () => {
         for (const [child, leaf] of leaves) {
           twig(stage, rightOf(label), leftOf(leaf));
@@ -214,7 +217,7 @@ export const matrix = defineScene({
     const type = matching(
       stage,
       cells.map((cell, index) => [cell, inset(boxes[index]!, 14)]),
-      body(stage, 84)
+      body(stage, 100)
     );
 
     for (const [index, name] of across.entries())
@@ -231,6 +234,7 @@ export const matrix = defineScene({
       const box = boxes[index]!;
       const fill = stage.tint(index);
 
+      waiting(stage, index, cells.length, rectangle(box, stage.style.corner));
       stage.reveal(index, cells.length, box, () => {
         stage.surface(box, fill);
         stage.words(cell, inset(box, 14), { ...type, on: fill });

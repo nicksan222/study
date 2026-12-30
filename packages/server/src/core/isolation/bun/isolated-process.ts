@@ -71,7 +71,15 @@ export async function runIsolated<Output>(
   }
 }
 
-/** Tells a crash from a kill by the system, which is out of memory for now and not for good. */
+/** How a process is ended from outside: memory ran out, or the whole service is stopping. */
+const stoppingSignals: ReadonlySet<string | null> = new Set([
+  'SIGKILL',
+  'SIGTERM',
+  'SIGINT',
+  'SIGHUP'
+]);
+
+/** Tells a crash, which would happen again, from being stopped from outside. */
 async function crashOf(child: Bun.Subprocess, worker: URL): Promise<Failure> {
   await child.exited;
 
@@ -79,7 +87,7 @@ async function crashOf(child: Bun.Subprocess, worker: URL): Promise<Failure> {
   const name = worker.pathname.split('/').at(-1);
 
   return {
-    kind: signalCode === 'SIGKILL' ? 'transient' : 'internal',
+    kind: stoppingSignals.has(signalCode) ? 'transient' : 'internal',
     message: `${name} stopped without an answer (${signalCode ?? `exit code ${exitCode}`})`
   };
 }

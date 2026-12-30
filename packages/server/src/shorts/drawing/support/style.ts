@@ -75,7 +75,7 @@ export const styles = {
         night: true
       }
     ],
-    tints: ['#e2502f', '#f0b233', '#1f7f9c', '#7a4f9e', '#4f8f4a', '#d96a8f'],
+    tints: ['#c9432a', '#f0b233', '#1f7793', '#7a4f9e', '#3f7d45', '#e58aa6'],
     display: { family: 'Study Serif', largest: 98, leading: 1.12 },
     body: { family: 'Study Serif', scale: 1 },
     align: 'center',

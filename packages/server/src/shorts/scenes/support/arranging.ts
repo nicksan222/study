@@ -5,7 +5,7 @@ import type { Stage, WordOptions } from '../../drawing/support/stage.ts';
 /** Where a drawing and its words go in a box: next to each other in a wide one, or stacked. */
 export function beside(box: Box): { pictured: Box; written: Box; wide: boolean } {
   const wide = box.width > box.height * 1.6;
-  const share = wide ? Math.min(0.36, box.height / box.width) : 0.56;
+  const share = wide ? Math.min(0.3, box.height / box.width) : 0.56;
   const [pictured, written] = split(box, share, wide ? 28 : 12, wide ? 'across' : 'down');
 
   return { pictured, written, wide };

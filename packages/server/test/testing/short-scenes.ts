@@ -762,6 +762,10 @@ export function oddScenes(): Scene[] {
   });
 }
 
+/** The same texts, no longer than before, each with a number of its own. */
+const different = (texts: readonly string[]) =>
+  texts.map((text, index) => `${index + 1}${text.slice(1)}`);
+
 /** Values that only make sense together. */
 function consistent(content: Record<string, unknown>) {
   const { shares, marks } = content as Record<string, object[] | undefined>;
@@ -771,7 +775,8 @@ function consistent(content: Record<string, unknown>) {
     ...(shares && {
       shares: shares.map((share) => ({ ...share, percent: 100 / shares.length }))
     }),
-    ...(marks && { marks: marks.map((mark, index) => ({ ...mark, at: 2 + index * 32 })) })
+    ...(marks && { marks: marks.map((mark, index) => ({ ...mark, at: 2 + index * 32 })) }),
+    ...(content.scene === 'quick_quiz' && { options: different(content.options as string[]) })
   };
 }
 

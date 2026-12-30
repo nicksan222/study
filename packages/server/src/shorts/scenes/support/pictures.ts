@@ -8,6 +8,8 @@ import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, pictureNumber, spokenList } from './define-scene.ts';
+import { between, BOTTOM, loud, TOP } from './room.ts';
+import { sameSize } from './same-size.ts';
 
 const across = z.number().min(0).max(100);
 
@@ -16,8 +18,6 @@ const POINTER = '#e0341c';
 
 /** The paper that shows around a mounted picture. */
 const MOUNT = 18;
-
-const BOTTOM = AREA.y + AREA.height / 2;
 
 /** The largest box with the proportions of the picture that fits in a room. */
 function fitted(stage: Stage, picture: number, room: Box): Box {
@@ -115,7 +115,7 @@ function labelled(
   const [place, words] = tall && mirrored ? [other, one] : [one, other];
 
   stage.surface(box, fill, true);
-  stage.words(label, words, { size: 58, on: fill });
+  stage.words(label, words, { size: 76, on: fill });
   framed(stage, picture, place);
 }
 
@@ -139,16 +139,15 @@ export const pictures = {
         const height = Math.min(FRAME.height, natural);
 
         stage.picture(picture, { x: 360, y: height / 2, width: FRAME.width, height }, { zoom: 1 });
-        stage.card(title, { ...AREA, y: BOTTOM - 100, height: 200 }, { size: 66, align: 'center' });
+        stage.card(title, between(BOTTOM - 200, BOTTOM), { size: 90, align: 'center' });
 
         return;
       }
 
       const height = Math.min(690, Math.max(430, natural));
       const top = BOTTOM - height;
-      const head = AREA.y - AREA.height / 2;
 
-      stage.display(title, { ...AREA, y: (head + top - 40) / 2, height: top - 40 - head });
+      stage.display(title, between(TOP, top - 40), { size: loud(stage) });
       framed(stage, picture, { x: 360, y: top + height / 2, width: FRAME.width, height });
     }
   }),
@@ -189,11 +188,11 @@ export const pictures = {
           zoom: Math.max(1, (MAGNIFIED * Math.min(mount.width, mount.height)) / (LENS * 2))
         });
       });
-      stage.card(
-        label,
-        { ...AREA, y: BOTTOM - 80, height: 160 },
-        { size: 60, align: 'center', fill: stage.tint(1) }
-      );
+      stage.card(label, between(BOTTOM - 160, BOTTOM), {
+        size: 84,
+        align: 'center',
+        fill: stage.tint(1)
+      });
     }
   }),
 
@@ -245,6 +244,13 @@ export const pictures = {
 
       const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, 16, 200);
 
+      const size = sameSize(
+        stage,
+        notes.map(({ text }) => text),
+        split(places[0]!, 0.16, 26, 'across')[1],
+        { size: 72 }
+      );
+
       for (const [index, { text }] of notes.entries()) {
         const box = places[index]!;
         const [side, rest] = split(box, 0.16, 26, 'across');
@@ -252,7 +258,7 @@ export const pictures = {
 
         stage.reveal(index, notes.length, box, () => {
           stage.badge(String(number + 1), side, stage.tint(number), 92);
-          stage.words(text, rest, { size: 58, align: 'left' });
+          stage.words(text, rest, { size, align: 'left' });
         });
       }
     }

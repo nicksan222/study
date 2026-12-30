@@ -73,9 +73,16 @@ export function labelLine(
       stage.words(compact(values[index]!, stage.language), place, {
         size,
         family,
-        align: index === 0 ? 'left' : index === last ? 'right' : 'center'
+        align: alignmentAt(index, last)
       });
   }
+}
+
+/** The outer amounts keep to the edges of the plot. */
+function alignmentAt(index: number, last: number): 'left' | 'center' | 'right' {
+  if (index === 0) return 'left';
+
+  return index === last ? 'right' : 'center';
 }
 
 /** Where the amounts of a line are written: at both ends, and at the peak when it is clear of them. */

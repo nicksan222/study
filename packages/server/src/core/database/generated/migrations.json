@@ -698,14 +698,14 @@
     "sql": [
       "CREATE TABLE `short_requests` (\n\t`id` text PRIMARY KEY,\n\t`project_id` integer,\n\t`topic` text NOT NULL,\n\t`inputs` text NOT NULL,\n\t`style` text NOT NULL,\n\t`sequence` text,\n\t`event_id` text NOT NULL,\n\t`error_kind` text,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_short_requests_project_id_projects_id_fk` FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON DELETE SET NULL,\n\tCONSTRAINT \"short_requests_inputs_check\" CHECK(json_valid(\"inputs\"))\n);\n",
       "\nCREATE TABLE `short_videos` (\n\t`short_id` integer PRIMARY KEY,\n\t`event_id` text NOT NULL,\n\t`style` text NOT NULL,\n\t`duration_ms` integer NOT NULL,\n\t`voiced` integer NOT NULL,\n\t`poster` blob NOT NULL,\n\t`video` blob NOT NULL,\n\tCONSTRAINT `fk_short_videos_short_id_shorts_id_fk` FOREIGN KEY (`short_id`) REFERENCES `shorts`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT \"short_videos_video_check\" CHECK(length(\"video\") > 0),\n\tCONSTRAINT \"short_videos_duration_check\" CHECK(\"duration_ms\" > 0)\n);\n",
-      "\nCREATE TABLE `shorts` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT,\n\t`request_id` text NOT NULL,\n\t`title` text NOT NULL,\n\t`style` text NOT NULL,\n\t`language` text NOT NULL,\n\t`part` integer NOT NULL,\n\t`parts` integer NOT NULL,\n\t`position` integer NOT NULL,\n\t`pages` text NOT NULL,\n\t`pictures` text NOT NULL,\n\t`event_id` text NOT NULL,\n\t`error_kind` text,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_shorts_request_id_short_requests_id_fk` FOREIGN KEY (`request_id`) REFERENCES `short_requests`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT \"shorts_part_check\" CHECK(\"part\" BETWEEN 1 AND \"parts\"),\n\tCONSTRAINT \"shorts_pages_check\" CHECK(json_valid(\"pages\") AND json_valid(\"pictures\"))\n);\n",
+      "\nCREATE TABLE `shorts` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT,\n\t`request_id` text NOT NULL,\n\t`title` text NOT NULL,\n\t`style` text NOT NULL,\n\t`language` text NOT NULL,\n\t`part` integer NOT NULL,\n\t`parts` integer NOT NULL,\n\t`position` integer NOT NULL,\n\t`left_out` integer DEFAULT '0' NOT NULL,\n\t`pages` text NOT NULL,\n\t`pictures` text NOT NULL,\n\t`event_id` text NOT NULL,\n\t`error_kind` text,\n\t`created_at` integer NOT NULL,\n\tCONSTRAINT `fk_shorts_request_id_short_requests_id_fk` FOREIGN KEY (`request_id`) REFERENCES `short_requests`(`id`) ON DELETE CASCADE,\n\tCONSTRAINT \"shorts_part_check\" CHECK(\"part\" BETWEEN 1 AND \"parts\"),\n\tCONSTRAINT \"shorts_pages_check\" CHECK(json_valid(\"pages\") AND json_valid(\"pictures\"))\n);\n",
       "\nCREATE INDEX `short_requests_created` ON `short_requests` (`created_at`);",
       "\nCREATE INDEX `short_requests_project` ON `short_requests` (`project_id`);",
       "\nCREATE UNIQUE INDEX `shorts_request_position` ON `shorts` (`request_id`,`position`);"
     ],
     "bps": true,
     "folderMillis": 1798479250000,
-    "hash": "d03d8ddf5272270ff25bdf8bd8e6a7d23fd25341d2c8c303891cdabb4abf65dc",
+    "hash": "997453fa24371349784c290b53ecfbb4c193616544552b8ec6c6975e5104c641",
     "name": "20261228173410_shorts"
   }
 ]

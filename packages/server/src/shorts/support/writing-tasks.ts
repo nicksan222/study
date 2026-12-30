@@ -2,6 +2,7 @@ import type { ShortRequest } from '../entities/short.entity.ts';
 import { sequences } from '../scenes/support/sequences.ts';
 import { numbersOf } from './short-picture.ts';
 import type { ShortPicture } from './short-picture.ts';
+import { requestedSequence } from './short-topics.ts';
 import type { RejectedScript, ShortTopic } from './short-writing.ts';
 
 /** What every writer of a request reads first, before the material and its own task. */
@@ -24,13 +25,15 @@ function described(
 
 /** What the planner is asked. */
 export function planTask(
-  { sequence }: Pick<ShortRequest, 'sequence'>,
+  request: Pick<ShortRequest, 'sequence'>,
   pictures: readonly ShortPicture[],
   shown: readonly number[]
 ): string {
   return JSON.stringify({
-    ...(sequence ? { sequence } : {}),
-    sequences: Object.entries(sequences).map(([name, { use }]) => ({ name, use })),
+    sequence: requestedSequence(request, pictures),
+    sequences: Object.entries(sequences)
+      .filter(([name]) => pictures.length || name !== 'picture_tour')
+      .map(([name, { use }]) => ({ name, use })),
     pictures: described(numbersOf(pictures), pictures, shown)
   });
 }

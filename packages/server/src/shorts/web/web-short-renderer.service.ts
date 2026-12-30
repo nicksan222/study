@@ -21,7 +21,11 @@ declare const self: { readonly fonts: FontFaceSet };
 
 const JPEG_QUALITY = 0.8;
 
-const encodableCodec = () => getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], FRAME);
+/** The best codec this browser encodes, or nothing where it cannot draw or encode in a worker. */
+const encodableCodec = async () =>
+  typeof OffscreenCanvas === 'undefined'
+    ? null
+    : getFirstEncodableVideoCodec(['avc', 'vp9', 'av1'], FRAME);
 
 /** Draws and encodes with the browser's own video encoder. The browser has no voice to add. */
 @Injectable()
@@ -29,7 +33,7 @@ export class WebShortRenderer extends ShortRenderer {
   private fonts: Promise<unknown> | undefined;
 
   async available(): Promise<boolean> {
-    return typeof OffscreenCanvas !== 'undefined' && (await encodableCodec()) !== null;
+    return (await encodableCodec()) !== null;
   }
 
   async render(recipe: ShortRecipe, cancellation: AbortSignal): Promise<RenderedShort> {

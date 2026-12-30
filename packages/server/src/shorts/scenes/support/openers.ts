@@ -1,7 +1,7 @@
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
 import { during, pop, settle } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
-import { burst, oval } from '../../drawing/support/outline.ts';
+import { burst, inset, oval } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
@@ -95,7 +95,7 @@ export const openers = {
           );
         });
 
-      stage.words(meaning, between(790, BOTTOM), { size: 84, align: 'center' });
+      stage.words(meaning, between(790, BOTTOM), { size: 120, align: 'center' });
     }
   }),
 
@@ -118,7 +118,7 @@ export const openers = {
         stage.words(
           myth,
           { ...sheet, y: sheet.y - 12, width: 530, height: 290 },
-          { size: 88, align: 'center', on: stage.style.sheet }
+          { size: 130, align: 'center', on: stage.style.sheet }
         );
 
         if (struck > 0) cross(stage, { x: 590, y: 480 }, 70 * pop(struck), struck);
@@ -157,14 +157,32 @@ export const openers = {
           stage.symbol(drawing, at, { line: stage.on(fill), shade });
         });
         stage.display(name, between(nameTop, noteTop - 16), { sits: 'top' });
-      } else
-        // Without a drawing the words take its place.
-        stage.display(name, between(TOP, noteTop - 40), { size: loud(stage) });
 
-      if (note) stage.words(note, between(noteTop, BOTTOM), noteWords(stage));
+        if (note) stage.words(note, between(noteTop, BOTTOM), noteWords(stage));
+      } else wordsAlone(stage, name, note);
     }
   })
 };
+
+/** Without a drawing the words take its place, on a mat of their own in the middle. */
+function wordsAlone(stage: Stage, name: string, note: string | undefined): void {
+  const fill = stage.tint(0);
+  const size = loud(stage);
+  const room = inset({ ...AREA, height: 640 }, 36, 0);
+  const under = note ? noteHeight(stage, note, room.width) + 40 : 0;
+  const { height } = measure(stage, name, room, { size, display: true });
+  const mat = { ...AREA, height: Math.max(420, height + under + 120) };
+  const top = AREA.y - (height + under) / 2;
+  const [named, noted] = [
+    { ...between(top, top + height), width: room.width },
+    { ...between(top + height + 40, top + height + under), width: room.width }
+  ];
+
+  stage.surface(mat, fill);
+  stage.display(name, named, { size, on: fill });
+
+  if (note) stage.words(note, noted, { ...noteWords(stage), on: fill });
+}
 
 const nameHeight = (stage: Stage, name: string) =>
   measure(
@@ -174,7 +192,7 @@ const nameHeight = (stage: Stage, name: string) =>
     { size: stage.style.display.largest, display: true }
   ).height;
 
-const noteWords = ({ style }: Stage) => ({ size: 56, align: style.align });
+const noteWords = ({ style }: Stage) => ({ size: 64, align: style.align });
 
-const noteHeight = (stage: Stage, note: string) =>
-  measure(stage, note, { width: AREA.width, height: 230 }, { size: 56 }).height;
+const noteHeight = (stage: Stage, note: string, width = AREA.width) =>
+  measure(stage, note, { width, height: 230 }, { size: 64 }).height;

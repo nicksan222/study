@@ -6,7 +6,7 @@ type ShortDetailsProps = Readonly<{
   title: string;
   /** Where a short stands in a series, such as "Part 2 of 4". */
   part?: string | undefined;
-  /** What is happening to its video, while that is worth saying. */
+  /** What is worth saying about its video or its series. */
   note?: string | undefined;
   children?: ReactNode;
 }>;

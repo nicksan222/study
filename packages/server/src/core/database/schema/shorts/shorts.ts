@@ -24,6 +24,8 @@ export const shorts = defineTable({
     parts: integer().$type<bigint>().notNull(),
     /** Order within the request, across its topics. */
     position: integer().$type<bigint>().notNull(),
+    /** On the last short of a request, how many more were written than one request may keep. */
+    left_out: integer().$type<bigint>().notNull().default(0n),
     pages: text().notNull(),
     pictures: text().notNull(),
     /** The event whose workflow run may still save this short's video or a failure. */

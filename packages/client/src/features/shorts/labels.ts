@@ -34,5 +34,9 @@ export const sequenceOptions = (t: I18n['t']) =>
 export const partLabel = ({ part, parts }: Short, t: I18n['t']) =>
   parts > 1 ? t('ShortsPart', { part, parts }) : undefined;
 
+/** What a request led to beyond what it may keep, said once after its last short. */
+export const leftOutNote = ({ leftOut }: Short, { t, count }: Pick<I18n, 't' | 'count'>) =>
+  leftOut > 0 ? t('ShortsLeftOut', { shorts: count('short', leftOut) }) : undefined;
+
 export const fileSize = (bytes: number, number: I18n['number']) =>
   number(bytes / 1_000_000, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 });

@@ -6,7 +6,7 @@ import { amounts } from './amounts.ts';
 import { chapter } from './chapter.ts';
 import { characters } from './characters.ts';
 import { comparing } from './comparing.ts';
-import { spokenLine } from './define-scene.ts';
+import { pictureNumber, spokenLine } from './define-scene.ts';
 import type { SceneCheck } from './define-scene.ts';
 import { diagrams } from './diagrams.ts';
 import { endings } from './endings.ts';
@@ -95,9 +95,11 @@ export function drawScene(stage: Stage, scene: Scene): void {
   presetOf(scene).draw(stage, scene);
 }
 
-/** The numbers of the pictures a scene shows. */
+/** The numbers of the pictures a scene shows: its fields that are a `pictureNumber`. */
 export function scenePictures(scene: Scene): number[] {
-  if (scene.scene === 'two_pictures') return [scene.first, scene.second];
+  const { fields } = presetOf(scene);
 
-  return 'picture' in scene ? [scene.picture] : [];
+  return Object.entries(scene).flatMap(([name, value]) =>
+    fields[name] === pictureNumber && typeof value === 'number' ? [value] : []
+  );
 }

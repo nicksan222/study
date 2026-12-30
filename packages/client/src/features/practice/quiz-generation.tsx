@@ -89,10 +89,12 @@ export function PracticeLandingGenerationAction({ projectId }: { projectId?: Pro
 /** Starts shorts from their feed, with the format already chosen. */
 export function ShortsGenerationAction({
   projectId,
-  launcher
+  launcher,
+  onOpenChange
 }: {
   projectId?: ProjectId;
   launcher: 'shorts' | 'shortsPage';
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <GenerationDialog
@@ -100,6 +102,7 @@ export function ShortsGenerationAction({
       projectId={projectId}
       launcher={launcher}
       initialKind="shorts"
+      onOpenChange={onOpenChange}
     />
   );
 }
@@ -118,7 +121,7 @@ export function PracticeGenerationAction({
   return <GenerationDialog key={String(projectId)} projectId={projectId} disabled={disabled} />;
 }
 
-function useGenerationDialog() {
+function useGenerationDialog(onOpenChange?: (open: boolean) => void) {
   const [open, setOpen] = useState(false);
   const session = useRef(0);
   const request = useRef<AbortController | undefined>(undefined);
@@ -132,7 +135,8 @@ function useGenerationDialog() {
     request.current = undefined;
     launchHref.current = undefined;
     setOpen(false);
-  }, []);
+    onOpenChange?.(false);
+  }, [onOpenChange]);
 
   useEffect(
     () =>
@@ -150,6 +154,7 @@ function useGenerationDialog() {
       if (next) {
         launchHref.current = router.history.location.href;
         setOpen(true);
+        onOpenChange?.(true);
       } else close();
     },
     trackRequest: (controller: AbortController | undefined) => {
@@ -240,12 +245,14 @@ function GenerationDialog({
   projectId,
   launcher = 'sidebar',
   initialKind = 'quiz',
-  disabled
+  disabled,
+  onOpenChange
 }: {
   projectId?: ProjectId;
   launcher?: Launcher;
   initialKind?: GenerationKind;
   disabled?: boolean;
+  onOpenChange?: ((open: boolean) => void) | undefined;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -254,7 +261,7 @@ function GenerationDialog({
   const enteringExam = useRef(false);
   const appearance = appearances[launcher];
   const label = t(appearance.action);
-  const dialog = useGenerationDialog();
+  const dialog = useGenerationDialog(onOpenChange);
   const [requests, setRequests] = useState<string[]>([]);
   const settled = useCallback(
     (id: string) => setRequests((current) => current.filter((request) => request !== id)),

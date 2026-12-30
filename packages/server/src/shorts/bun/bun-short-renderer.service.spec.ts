@@ -74,6 +74,30 @@ it('makes a vertical video with a voice that lasts as long as the pictures', asy
   expect(await greenIn(poster)).toBeGreaterThan(0.1);
 });
 
+/** One moment of a video as a picture, decoded by a program that had no part in making it. */
+async function stillAt(video: Uint8Array<ArrayBuffer>, seconds: number): Promise<Uint8Array> {
+  const input = ['-loglevel', 'error', '-i', 'pipe:0', '-ss', String(seconds)];
+  const output = ['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'];
+  const decoder = Bun.spawn(['ffmpeg', ...input, ...output], {
+    stdin: video,
+    stdout: 'pipe',
+    stderr: 'inherit'
+  });
+
+  return new Response(decoder.stdout).bytes();
+}
+
+// The packages this repository installs have no H.264 decoder; the devcontainer has this one.
+it.skipIf(!Bun.which('ffmpeg'))('shows each scene at its own time in the video', async () => {
+  const { video } = await new BunShortRenderer().render(recipe(), new AbortController().signal);
+  const green = [];
+
+  for (const { start, duration } of timeline.pages)
+    green.push(await greenIn(await stillAt(video, start + duration / 2)));
+
+  expect(green).toEqual([expect.toSatisfy((share: number) => share > 0.1), 0]);
+});
+
 it('says when a picture could not be read', async () => {
   const broken = { ...recipe(), pictures: [new Uint8Array([1, 2, 3])] };
 

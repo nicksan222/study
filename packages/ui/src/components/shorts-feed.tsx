@@ -106,7 +106,8 @@ function useSlideInView(
   onActiveChange: (id: string) => void
 ) {
   const settle = useEffectEvent((entries: readonly IntersectionObserverEntry[]) => {
-    const shown = entries.find((entry) => entry.isIntersecting)?.target;
+    // A scroll past several slides reports them together, in the order they came.
+    const shown = entries.findLast((entry) => entry.isIntersecting)?.target;
 
     if (shown instanceof HTMLElement && shown.dataset['slide']) {
       onActiveChange(shown.dataset['slide']);

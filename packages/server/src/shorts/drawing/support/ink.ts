@@ -1,7 +1,7 @@
 import type { Options } from 'roughjs/bin/core.js';
 import { RoughGenerator } from 'roughjs/bin/generator.js';
 
-import { apart } from './canvas.ts';
+import { apart, FRAME } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 
 /** How the shapes of a style are made. */
@@ -29,18 +29,31 @@ const sketches = new Map<string, readonly { path: Path2D; filled: boolean }[]>()
 
 const MOST_SKETCHES = 600;
 
+const HATCH_GAP = 26;
+
 export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => void> = {
   paper(canvas, mark) {
     const path = new Path2D(mark.outline);
 
     if (mark.fill) {
-      canvas.save();
-      canvas.translate(0, 9);
-      canvas.fillStyle = '#0b13303d';
-      canvas.fill(path);
-      canvas.restore();
+      for (const [drop, shadow] of [
+        [12, '#0b13301f'],
+        [5, '#0b13302e']
+      ] as const)
+        apart(canvas, () => {
+          canvas.translate(0, drop);
+          canvas.fillStyle = shadow;
+          canvas.fill(path);
+        });
+
       canvas.fillStyle = mark.fill;
       canvas.fill(path);
+      // Light catches the upper edge of the paper.
+      apart(canvas, () => {
+        canvas.clip(path);
+        canvas.translate(0, 2);
+        stroke(canvas, path, '#ffffff52', 4);
+      });
     }
 
     if (mark.line) stroke(canvas, path, mark.line, mark.width ?? 7);
@@ -64,6 +77,9 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
 
       canvas.fillStyle = mark.fill;
       canvas.fill(new Path2D(mark.outline));
+
+      if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 0.3, 16, 'multiply');
+
       canvas.restore();
     }
 
@@ -96,7 +112,13 @@ export const techniques: Record<Technique, (canvas: Canvas2D, mark: Mark) => voi
   draft(canvas, mark) {
     if (mark.fill) {
       cover(canvas, mark);
-      wash(canvas, mark, mark.fill, mark.full ? 0.5 : 0.2);
+
+      if (mark.full) wash(canvas, mark, mark.fill, 0.5);
+      // Added as light, since yellow laid over blue turns to mud.
+      else wash(canvas, mark, mark.fill, 0.24, 'screen');
+
+      // Cut parts are hatched in a technical drawing.
+      if (!mark.solid && !mark.full) hatch(canvas, mark, mark.fill, 0.3, 2);
     }
 
     const colour = mark.line ?? (mark.full ? mark.ink : (mark.fill ?? mark.ink));
@@ -120,11 +142,50 @@ function cover(canvas: Canvas2D, mark: Mark): void {
 }
 
 /** A thin layer of colour over the shape. */
-function wash(canvas: Canvas2D, mark: Mark, colour: string, strength: number): void {
+function wash(
+  canvas: Canvas2D,
+  mark: Mark,
+  colour: string,
+  strength: number,
+  blend: GlobalCompositeOperation = 'source-over'
+): void {
   apart(canvas, () => {
+    canvas.globalCompositeOperation = blend;
     canvas.globalAlpha *= strength;
     canvas.fillStyle = colour;
     canvas.fill(new Path2D(mark.outline));
+  });
+}
+
+/** Slanting strokes over the whole frame, for a shape to be cut from. */
+const slanted = () => {
+  let strokes = '';
+
+  for (let x = -FRAME.height; x < FRAME.width; x += HATCH_GAP)
+    strokes += `M${x} ${FRAME.height}L${x + FRAME.height} 0`;
+
+  return new Path2D(strokes);
+};
+
+let hatching: Path2D | undefined;
+
+function hatch(
+  canvas: Canvas2D,
+  mark: Mark,
+  colour: string,
+  strength: number,
+  width: number,
+  blend: GlobalCompositeOperation = 'source-over'
+) {
+  hatching ??= slanted();
+
+  const strokes = hatching;
+
+  apart(canvas, () => {
+    canvas.clip(new Path2D(mark.outline));
+    canvas.globalAlpha *= strength;
+    canvas.globalCompositeOperation = blend;
+    stroke(canvas, strokes, colour, width);
   });
 }
 

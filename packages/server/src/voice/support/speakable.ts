@@ -18,13 +18,24 @@ const symbols: Readonly<Record<string, Words>> = {
   '±': { en: 'plus or minus', it: 'più o meno' },
   '×': { en: 'times', it: 'per' },
   '÷': { en: 'divided by', it: 'diviso' },
-  '²': { en: 'squared', it: 'al quadrato' },
-  '³': { en: 'cubed', it: 'al cubo' },
   '√': { en: 'square root of', it: 'radice quadrata di' },
   '∑': { en: 'sum of', it: 'somma di' },
   '∫': { en: 'integral of', it: 'integrale di' },
   '∞': { en: 'infinity', it: 'infinito' }
 };
+
+const powers: Readonly<Record<string, Words>> = {
+  '²': { en: 'squared', it: 'al quadrato' },
+  '³': { en: 'cubed', it: 'al cubo' }
+};
+
+const toThePower: Words = { en: 'to the power of', it: 'alla' };
+
+/** A raised number after what it raises. Before a letter it is an isotope, before a sign a charge. */
+const power = /(?<=[\p{L}\p{Nd})])⁻?[⁰¹²³⁴-⁹ⁿ]+(?![⁰¹²³⁴-⁹⁺⁻])/gu;
+
+/** Fractions in one character, which would run into a whole number written before them. */
+const fraction = /[¼-¾⅐-⅞]/g;
 
 const greekLetters = 'αβγδεζηθικλμνξοπρσςτυφχψω';
 
@@ -51,8 +62,14 @@ const unreadable = /[^\p{Script=Latin}\u0300-\u036f\x20-\x7e’‘“”«»–�
  */
 export function speakable(text: string, language: SpokenLanguage): string {
   const readable = text
-    .replace(symbol, (found) => ` ${symbols[found]![language]} `)
+    .replace(
+      power,
+      (raised) => ` ${powers[raised]?.[language] ?? `${toThePower[language]} ${raised}`} `
+    )
+    .replace(fraction, ' $&')
     .normalize('NFKC')
+    .replaceAll('⁄', '/')
+    .replace(symbol, (found) => ` ${symbols[found]![language]} `)
     .replace(/\p{Cf}/gu, '')
     .replace(greekLetter, (letter) => ` ${greekName(letter, language)} `)
     .replace(unreadable, ' ');

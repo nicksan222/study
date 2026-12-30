@@ -28,7 +28,11 @@ it.each([
   ['throw', 'internal', 'Something broke'],
   ['exit', 'internal', 'isolated-process.fixture.ts stopped without an answer (exit code 3)'],
   // As the system does when memory runs out; there may be enough at the next attempt.
-  ['kill', 'transient', 'isolated-process.fixture.ts stopped without an answer (SIGKILL)']
+  ['kill', 'transient', 'isolated-process.fixture.ts stopped without an answer (SIGKILL)'],
+  // Stopping a service or pressing Ctrl+C reaches its workers too; the work runs again later.
+  ['terminate', 'transient', 'isolated-process.fixture.ts stopped without an answer (SIGTERM)'],
+  ['interrupt', 'transient', 'isolated-process.fixture.ts stopped without an answer (SIGINT)'],
+  ['abort', 'internal', 'isolated-process.fixture.ts stopped without an answer (SIGABRT)']
 ])('reports a worker that cannot finish: %s', async (task, kind, message) => {
   await expect(runIsolated(worker, { task }, running())).rejects.toMatchObject({ kind, message });
 });

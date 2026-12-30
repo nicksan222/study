@@ -1,3 +1,4 @@
+import { apart, contrast } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
 import drawings from './symbols.json' with { type: 'json' };
 
@@ -5,8 +6,8 @@ import drawings from './symbols.json' with { type: 'json' };
 const library: Readonly<Record<string, readonly string[]>> = drawings;
 
 /** Everyday things whose drawing has a longer name, or that another drawing also answers to. */
-const plainNames: Readonly<Record<string, string>> = {
-  battery: 'battery-full',
+const plainNames: Readonly<Record<string, keyof typeof drawings>> = {
+  battery: 'car-battery',
   beetle: 'bug-beetle',
   castle: 'castle-turret',
   chart: 'chart-line-up',
@@ -71,7 +72,13 @@ export function findSymbol(words: string): string | undefined {
   return named(asked) ?? (forms(last).some(isName) ? named(last) : undefined);
 }
 
-/** Draws a symbol centred on `x`, `y`. */
+/** Lines closer than this to the shade disappear in it, */
+const TOLD_APART = 1.25;
+
+/** so there the shade is only a thin wash over whatever the symbol is on. */
+const THIN = 0.48;
+
+/** Draws a symbol centred on `x`, `y`, with its lines standing out from its shade. */
 export function drawSymbol(
   canvas: Canvas2D,
   name: string,
@@ -83,8 +90,12 @@ export function drawSymbol(
   canvas.save();
   canvas.translate(at.x - at.size / 2, at.y - at.size / 2);
   canvas.scale(at.size / 256, at.size / 256);
-  canvas.fillStyle = colours.shade;
-  canvas.fill(new Path2D(shade));
+  apart(canvas, () => {
+    if (contrast(colours.line, colours.shade) < TOLD_APART) canvas.globalAlpha *= THIN;
+
+    canvas.fillStyle = colours.shade;
+    canvas.fill(new Path2D(shade));
+  });
   canvas.fillStyle = colours.line;
   canvas.fill(new Path2D(lines));
   canvas.restore();

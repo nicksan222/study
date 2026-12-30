@@ -9,7 +9,7 @@ import { sameSize } from './same-size.ts';
 import type { Wanted } from './same-size.ts';
 
 /** A faint line between two rows of a surface. */
-const divider = (stage: Stage, { x, width }: Box, y: number, fill: string) =>
+export const divider = (stage: Stage, { x, width }: Box, y: number, fill: string) =>
   stage.line(
     [
       { x: x - width / 2, y },
@@ -159,7 +159,7 @@ export const comparing = {
       title,
       columns: z.array(shown(14, 'A column heading.')).min(2).max(3).describe('The headings.'),
       rows: spokenList(
-        { cells: z.array(shown(18, 'One cell.')).min(2).max(3).describe('One cell per column.') },
+        { cells: z.array(shown(16, 'One cell.')).min(2).max(3).describe('One cell per column.') },
         'The rows.'
       )
     },

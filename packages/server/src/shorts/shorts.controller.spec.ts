@@ -9,11 +9,13 @@ import { StudyError } from '#api/errors';
 import type { ShortId } from '#api/ids';
 import { DatabaseService, decodeArtifact } from '#core/database';
 import { withSnapshot } from '#core/database/bun';
+import { shorts as shortsTable } from '#schema';
 import { narratedLineSeconds, ScriptedNarrator, serveVoice } from '#test/narrator';
 import { exampleScenes } from '#test/short-scenes';
 import { settleShortVideos } from '#test/shorts';
 
 import type { ComposeShortInput } from './dto/shorts.dto.ts';
+import { ShortsService } from './shorts.service.ts';
 
 type LooseScene = ComposeShortInput['scenes'][number];
 
@@ -124,6 +126,37 @@ test('a redrawn short replaces its video', async () => {
   expect(Buffer.from(await app.client.shorts.video({ id: short!.id })).equals(before)).toBe(false);
 });
 
+test('a short written under wider limits is still listed and drawn again', async () => {
+  await using app = await createTestApp();
+  const { requestId } = await app.client.shorts.compose({
+    title: 'Leaves',
+    style: 'bold',
+    scenes: [scene('quick_quiz')]
+  });
+  const tooLong = 'Photosynthesis feeds every leaf '.repeat(6).trim();
+
+  await app.get(DatabaseService).transaction([], async (tx) => {
+    const stored = await tx.select({ pages: shortsTable.pages }).from(shortsTable).get();
+    const stretched = stored!.pages
+      .replaceAll(/"question":"[^"]*"/g, `"question":"${tooLong}"`)
+      .replace(/"options":\["[^"]*"/, `"options":["${tooLong}"`);
+
+    await tx.update(shortsTable).set({ title: tooLong, pages: stretched }).run();
+  });
+
+  const { items } = await app.client.shorts.list({ limit: 50, requestId });
+
+  expect(items).toMatchObject([{ title: tooLong, question: { question: tooLong } }]);
+
+  await app.client.shorts.redraw({ id: items[0]!.id, style: 'notebook' });
+  await settleShortVideos(app);
+  expect(await app.client.shorts.get({ id: items[0]!.id })).toMatchObject({
+    status: 'ready',
+    style: 'notebook',
+    errorKind: null
+  });
+});
+
 test('a long list becomes a series, listed in the order to watch it', async () => {
   await using app = await createTestApp();
   const { requestId } = await app.client.shorts.compose({
@@ -211,7 +244,8 @@ test('the feed is read page by page, of every project or of one', async () => {
 
   const titles: string[] = [];
 
-  for (let before: ShortId | null | undefined; before !== null;) {
+  // One page too many is enough to show a feed that repeats itself.
+  for (let before: ShortId | null | undefined; before !== null && titles.length < 4;) {
     const page = await shorts.list({ limit: 1, before });
 
     titles.push(...page.items.map(({ title }) => title));
@@ -229,11 +263,28 @@ test('deleting the last short of a request deletes its video', async () => {
   await using app = await createTestApp();
   const [short] = await compose(app, [scene('takeaway')]);
 
+  expect((await app.client.shorts.storage()).bytes).toBeGreaterThan(0);
   expect(await app.client.shorts.delete({ id: short!.id })).toBe(true);
   expect(await app.client.shorts.storage()).toMatchObject({ bytes: 0 });
   await expect(app.client.shorts.get({ id: short!.id })).rejects.toThrow(
     expect.objectContaining({ kind: 'not_found' })
   );
+});
+
+test('deleting every short of a request at the same moment leaves no request behind', async () => {
+  await using app = await createTestApp();
+  const { requestId } = await app.client.shorts.compose({
+    title: 'Words from the Alps',
+    style: 'notebook',
+    scenes: [vocabulary]
+  });
+  const { items } = await app.client.shorts.list({ limit: 50, requestId });
+
+  expect(items.length).toBeGreaterThan(1);
+  const service = app.get(ShortsService);
+
+  await Promise.all(items.map(async ({ id }) => service.delete(id)));
+  expect(await app.client.shorts.requests()).toEqual([]);
 });
 
 /** Makes a backup and opens the library inside it. */

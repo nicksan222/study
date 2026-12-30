@@ -8,6 +8,7 @@ import {
   ShortQuestionCard,
   ShortsNotice
 } from '@study/ui';
+import { useState } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
@@ -170,8 +171,9 @@ function LoadedVideo({ short, view }: PlayedShort) {
   const { t } = useI18n();
   const video = useShortVideo(short);
   const poster = useShortPoster(short);
+  const [unplayable, setUnplayable] = useState<string>();
 
-  if (video.isError)
+  if (video.isError || (video.url !== undefined && video.url === unplayable))
     return (
       <ShortsNotice>
         <ErrorState
@@ -182,7 +184,15 @@ function LoadedVideo({ short, view }: PlayedShort) {
       </ShortsNotice>
     );
 
-  return <Player short={short} view={view} src={video.url} poster={poster} />;
+  return (
+    <Player
+      short={short}
+      view={view}
+      src={video.url}
+      poster={poster}
+      onError={() => setUnplayable(video.url)}
+    />
+  );
 }
 
 function PosterOnly({ short, view }: PlayedShort) {
@@ -193,8 +203,14 @@ function Player({
   short,
   view,
   src,
-  poster
-}: PlayedShort & Readonly<{ src?: string | undefined; poster?: string | undefined }>) {
+  poster,
+  onError
+}: PlayedShort &
+  Readonly<{
+    src?: string | undefined;
+    poster?: string | undefined;
+    onError?: () => void;
+  }>) {
   const { t } = useI18n();
 
   return (
@@ -214,6 +230,7 @@ function Player({
         soundOff: t('ShortsSoundOff')
       }}
       onMutedChange={view.onMutedChange}
+      onError={onError}
     />
   );
 }

@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "329dddc3-0518-4f3f-82a9-01d3ea385c49",
+  "id": "61830f4d-5d3b-4678-bd62-a552e864fe7e",
   "prevIds": [
     "c5501bec-3670-40fd-b301-4a15b36bf903"
   ],
@@ -5775,6 +5775,16 @@
       "notNull": true,
       "autoincrement": false,
       "default": null,
+      "generated": null,
+      "entityType": "columns"
+    },
+    {
+      "table": "shorts",
+      "name": "left_out",
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'0'",
       "generated": null,
       "entityType": "columns"
     },

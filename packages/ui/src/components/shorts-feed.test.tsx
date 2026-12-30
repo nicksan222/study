@@ -1,9 +1,49 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { expect, test } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 
 import { ShortQuestionCard } from './short-question.tsx';
 import { ShortsFeed } from './shorts-feed.tsx';
+
+afterEach(() => vi.unstubAllGlobals());
+
+test('settles on the last slide a fast scroll reached', () => {
+  const onActiveChange = vi.fn();
+  let report: (entries: { target: Element; isIntersecting: boolean }[]) => void = () => {};
+
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: typeof report) {
+        report = callback;
+      }
+
+      observe() {}
+
+      disconnect() {}
+    }
+  );
+  render(
+    <ShortsFeed
+      label="Shorts"
+      labels={{ previous: 'Previous', next: 'Next' }}
+      active="a"
+      onActiveChange={onActiveChange}
+      slides={['a', 'b', 'c'].map((id) => ({ id, label: id, stage: id }))}
+    />
+  );
+  const [passed, reached] = ['b', 'c'].map((name) => screen.getByRole('article', { name }));
+
+  act(() =>
+    report([
+      { target: passed!, isIntersecting: true },
+      { target: passed!, isIntersecting: false },
+      { target: reached!, isIntersecting: true }
+    ])
+  );
+
+  expect(onActiveChange.mock.lastCall).toEqual(['c']);
+});
 
 test('reaches the steps before the slides, and only the controls of the slide on screen', () => {
   render(

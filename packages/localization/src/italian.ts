@@ -2170,6 +2170,8 @@ export const italian = Object.freeze({
   ShortsSpoken: 'Cosa dice',
   ShortsSources: 'Creato da',
   ShortsStyleHelp: 'Scegliendo un altro stile il video viene ridisegnato.',
+  ShortsLeftOut:
+    'Esclusi da questa richiesta: {shorts}. Una richiesta ne produce al massimo 30: chiedi ciò che manca con una nuova.',
   ShortsFile: 'Durata {length}, {size}',
   ShortsDelete: 'Elimina short',
   ShortsDeleteTitle: 'Eliminare “{title}”?',

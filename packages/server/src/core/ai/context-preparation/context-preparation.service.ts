@@ -19,6 +19,7 @@ import { acceptSourcePlan, processSourcePassages } from './runner.ts';
 import type { ContextReductionLimits } from './runner.ts';
 
 export type {
+  CapturedSources,
   ContextOptions,
   ContextPreparation,
   PreparedContext

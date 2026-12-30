@@ -16,11 +16,12 @@ import {
   ShortAction,
   ShortDetails
 } from '@study/ui';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useI18n } from '#client/lib/i18n.tsx';
 
-import { fileSize, partLabel, styleOptions } from './labels.ts';
+import { fileSize, leftOutNote, partLabel, styleOptions } from './labels.ts';
 import { useDeleteShort, useRedrawShort } from './shorts.queries.ts';
 
 /** Links to what a short was made from; the page supplies them. */
@@ -34,10 +35,11 @@ type ShortProps = Readonly<{
 }>;
 
 export function ShortSummary({ short, renderEvidence, onCoveredChange }: ShortProps) {
-  const { t } = useI18n();
+  const { t, count } = useI18n();
+  const note = redrawNote(short, t) ?? leftOutNote(short, { t, count });
 
   return (
-    <ShortDetails title={short.title} part={partLabel(short, t)} note={redrawNote(short, t)}>
+    <ShortDetails title={short.title} part={partLabel(short, t)} note={note}>
       <AboutShort short={short} renderEvidence={renderEvidence} onCoveredChange={onCoveredChange} />
       <DeleteShort short={short} onCoveredChange={onCoveredChange} />
     </ShortDetails>
@@ -120,17 +122,36 @@ function StyleChoice({ short }: { short: Short }) {
 function DeleteShort({ short, onCoveredChange }: Omit<ShortProps, 'renderEvidence'>) {
   const { t } = useI18n();
   const remove = useDeleteShort();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const feed = useRef<HTMLElement>(null);
+
+  const changeOpen = (next: boolean) => {
+    if (next) remove.reset();
+
+    setOpen(next);
+    onCoveredChange(next);
+  };
+
+  /**
+   * The trigger goes with its short, so the focus moves to the feed. The short stays covered, or
+   * it would play while it leaves.
+   */
+  const closeDeleted = () => {
+    feed.current = trigger.current?.closest<HTMLElement>('[role=feed]') ?? null;
+    setOpen(false);
+  };
 
   return (
-    <Dialog onOpenChange={onCoveredChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger
         render={
-          <IconButton variant="ghost-muted" label={t('ShortsDelete')}>
+          <IconButton ref={trigger} variant="ghost-muted" label={t('ShortsDelete')}>
             <DeleteIcon aria-hidden="true" />
           </IconButton>
         }
       />
-      <DialogPopup size="sm" closeLabel={t('Close')}>
+      <DialogPopup size="sm" closeLabel={t('Close')} finalFocus={() => feed.current ?? true}>
         <DialogHeading
           title={t('ShortsDeleteTitle', { title: short.title })}
           description={t('ShortsDeleteBody')}
@@ -141,7 +162,7 @@ function DeleteShort({ short, onCoveredChange }: Omit<ShortProps, 'renderEvidenc
           <Button
             variant="destructive"
             disabled={remove.isPending}
-            onClick={() => remove.mutate({ id: short.id })}
+            onClick={() => remove.mutate({ id: short.id }, { onSuccess: closeDeleted })}
           >
             {t('ShortsDelete')}
           </Button>

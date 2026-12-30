@@ -160,6 +160,7 @@ export class ShortPublicationService {
       part: BigInt(part.part),
       parts: BigInt(part.parts),
       position: BigInt(position),
+      left_out: BigInt(part.leftOut ?? 0),
       pages: stringify(part.pages),
       pictures: stringify(scripts.pictures),
       event_id: eventId,

@@ -6,6 +6,7 @@ import { scenePictures, scenePresets, sceneSchema } from '../scenes/support/scen
 import type { Scene } from '../scenes/support/scenes.ts';
 import type { ShortScript } from '../shorts.service.types.ts';
 import { MOST_PARTS, partsOf } from './short-parts.ts';
+import { USUAL_SCENES } from './short-writing.ts';
 
 /** Scenes ready to draw, or what is wrong with them in words their writer can act on. */
 export type CheckedScenes =
@@ -48,7 +49,7 @@ export class ScriptCheck {
     // The scenes of a script that has to be rewritten anyway are not worth correcting one by one.
     if (count > this.mostScenes)
       return {
-        problems: `the script has ${count} scenes; use 4 to 8, and never more than ${this.mostScenes}`
+        problems: `the script has ${count} scenes; use ${USUAL_SCENES}, and never more than ${this.mostScenes}`
       };
 
     const title = shortTitleSchema.safeParse(written.title);

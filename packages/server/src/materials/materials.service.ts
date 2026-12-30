@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { hasTextualContent, validBlockTextRange } from '@study/server/api';
 /** @file Owns generated study material: library, export, generation, written exams. */
 import { isEqual } from 'es-toolkit';
+import { z } from 'zod';
 
 import { StudyError } from '#api/errors';
 import type { ErrorKind } from '#api/errors';
@@ -9,6 +10,7 @@ import type { MaterialVersionId, ProjectId } from '#api/ids';
 import { contentInputKey, resolvedContentInputSchema } from '#api/inputs';
 import type { ContentInput, ResolvedContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
+import type { CapturedSources } from '#core/ai';
 import { BackupParticipant } from '#core/backups';
 import { DatabaseService, filterAsync } from '#core/database';
 import type { Transaction } from '#core/database';
@@ -104,6 +106,9 @@ function nextExamStep(step: ExamStep): ExamStep {
     ? { ...step, kind: 'finish' }
     : step;
 }
+
+/** Evidence references are input keys so prepared plans stay plain JSON. */
+const inputKeySchema = z.string().min(1);
 
 @BackupParticipant()
 @Injectable()
@@ -247,6 +252,18 @@ export class MaterialsService implements NoteMaterialLinks {
 
   async contentInput(input: ContentInput): Promise<ResolvedContentInput> {
     return this.database.read(async (tx) => this.readContentInput(tx, input));
+  }
+
+  /** The inputs as evidence for a writer, each loaded when it is first read. */
+  contextSources(inputs: readonly ContentInput[]): CapturedSources<string> {
+    return {
+      referenceSchema: inputKeySchema,
+      documents: inputs.map((input) => ({
+        key: contentInputKey(input),
+        reference: contentInputKey(input),
+        load: async () => this.contentInput(input)
+      }))
+    };
   }
 
   /** Resolves each input through its owner; `textual` also requires captured text. */

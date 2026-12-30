@@ -20,7 +20,49 @@ export function drawBackdrop(canvas: Canvas2D, style: Style, index: number, time
 
 /** Draws what is around a scene and stays in front of shapes that run off the edge. */
 export function drawSurround(canvas: Canvas2D, style: Style): void {
-  if (style.technique === 'chalk') drawBoardFrame(canvas);
+  surrounds[style.technique]?.(canvas, style.grounds[0]);
+}
+
+const surrounds: Partial<Record<Technique, (canvas: Canvas2D, ground: Ground) => void>> = {
+  paper(canvas) {
+    paperGrain ??= specks(1500, 3, 1.4);
+    canvas.fillStyle = '#5a3a1e1a';
+    canvas.fill(paperGrain);
+  },
+  chalk(canvas, ground) {
+    // The board shows through chalk wherever it is rough.
+    boardGrain ??= specks(5200, 2, 2);
+    canvas.fillStyle = `${ground.sky[1]}a6`;
+    canvas.fill(boardGrain);
+    drawBoardFrame(canvas);
+  },
+  pen: drawBinding
+};
+
+let paperGrain: Path2D | undefined;
+
+let boardGrain: Path2D | undefined;
+
+/** Small marks all over the frame. */
+function specks(count: number, long: number, thick: number): Path2D {
+  const marks = new Path2D();
+
+  for (let mark = 0; mark < count; mark++)
+    marks.rect(scatter(mark * 2 + 0.5) * width, scatter(mark * 3 + 0.7) * height, long, thick);
+
+  return marks;
+}
+
+/** The wire that holds the notebook together. */
+function drawBinding(canvas: Canvas2D, ground: Ground): void {
+  for (let x = 30; x < width; x += 44) {
+    canvas.fillStyle = `${ground.ink}4d`;
+    canvas.fill(new Path2D(oval(x, 32, 9)));
+    canvas.strokeStyle = '#6f7690';
+    canvas.lineWidth = 5;
+    canvas.lineCap = 'round';
+    canvas.stroke(new Path2D(`M${x} 32C${x - 12} 22 ${x - 10} 4 ${x + 2} -8`));
+  }
 }
 
 const settings: Record<
@@ -76,9 +118,7 @@ const settings: Record<
           ])
         )
       );
-    else
-      for (let ring = 0; ring < 4; ring++)
-        canvas.fill(new Path2D(oval(40, 1180, 200 + ring * 130 + time * 5)));
+    else drawHalftone(canvas, time);
 
     canvas.restore();
   },
@@ -104,8 +144,40 @@ const settings: Record<
     canvas.stroke(new Path2D(oval(index % 2 ? 120 : 620, index % 2 ? 1010 : 940, 330)));
     canvas.setLineDash([]);
     canvas.strokeRect(22, 22, width - 44, height - 44);
+
+    // The zones of the sheet, marked along its border.
+    for (let zone = 1; zone < 8; zone++) {
+      canvas.fillStyle = `${ground.ink}59`;
+      canvas.fillRect(8, zone * 160 - 1, 14, 2);
+      canvas.fillRect(width - 22, zone * 160 - 1, 14, 2);
+
+      if (zone < 5) canvas.fillRect(zone * 144 - 1, 8, 2, 14);
+    }
+
+    canvas.lineWidth = 5;
+    canvas.strokeStyle = `${ground.ink}8c`;
+    canvas.stroke(
+      new Path2D(
+        `M22 62V22H62M${width - 62} 22H${width - 22}V62M22 ${height - 62}V${height - 22}H62M${width - 62} ${height - 22}H${width - 22}V${height - 62}`
+      )
+    );
   }
 };
+
+/** Printed dots that grow towards the corner. */
+function drawHalftone(canvas: Canvas2D, time: number): void {
+  const dots = new Path2D();
+
+  for (let row = 0; row < 15; row++)
+    for (let column = 0; column < 17; column++) {
+      const [x, y] = [column * 46 + (row % 2) * 23, height - row * 40];
+      const radius = 23 - Math.hypot(x, height - y) / (31 + time * 0.4);
+
+      if (radius > 2) dots.addPath(new Path2D(oval(x, y, radius)));
+    }
+
+  canvas.fill(dots);
+}
 
 /** The wood around the board, and the ledge below with the chalk and what it left behind. */
 function drawBoardFrame(canvas: Canvas2D): void {

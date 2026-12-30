@@ -15,9 +15,9 @@ const imageSchema = z.custom<CanvasImageSource>((image) => image instanceof Imag
 
 /** Gives the drawing code what a browser has of its own: the lettering and `Path2D`. */
 function prepare() {
-  if (GlobalFonts.has('Study Sans')) return;
-
   for (const [family, file] of Object.entries(shortFonts)) {
+    if (GlobalFonts.has(family)) continue;
+
     const path = Bun.fileURLToPath(new URL(`../../../fonts/${file}.ttf`, import.meta.url));
 
     // The library only says so in its answer, and would draw in some other face.

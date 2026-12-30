@@ -52,6 +52,7 @@ export function shortView({ short, request, ...video }: ShortDetailsRow): Short 
     language: short.language,
     part: Number(short.part),
     parts: Number(short.parts),
+    leftOut: Number(short.left_out),
     status: statusOf(short, video.eventId),
     errorKind: short.error_kind,
     transcript: pages.flatMap(({ lines }) => lines).join(' '),

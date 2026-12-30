@@ -34,6 +34,7 @@ CREATE TABLE `shorts` (
 	`part` integer NOT NULL,
 	`parts` integer NOT NULL,
 	`position` integer NOT NULL,
+	`left_out` integer DEFAULT '0' NOT NULL,
 	`pages` text NOT NULL,
 	`pictures` text NOT NULL,
 	`event_id` text NOT NULL,

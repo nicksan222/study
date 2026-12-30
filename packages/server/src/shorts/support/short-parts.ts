@@ -23,16 +23,22 @@ export function partsOf({ title, scenes }: ShortScript, language: ShortLanguage)
   return parts.map((pages, index) => ({ title, part: index + 1, parts: parts.length, pages }));
 }
 
-/** The shorts of a request: every script of it, or as many whole ones from the start as may be drawn. */
+/**
+ * The shorts of a request: every script of it, or as many whole ones from the start as may be
+ * drawn. The last short then says how many are missing after it.
+ */
 export function partsWithinLimit({ scripts, language }: ShortScripts): NewShort[] {
-  const [first = [], ...others] = scripts.map((script) => partsOf(script, language));
-  const parts = [...first];
+  const written = scripts.map((script) => partsOf(script, language));
+  const all = written.flat();
+  let kept = 0;
 
-  for (const other of others) {
-    if (parts.length + other.length > MOST_PARTS) break;
+  for (const { length } of written) {
+    if (kept > 0 && kept + length > MOST_PARTS) break;
 
-    parts.push(...other);
+    kept += length;
   }
 
-  return parts;
+  return all
+    .slice(0, kept)
+    .map((part, index) => (index === kept - 1 ? { ...part, leftOut: all.length - kept } : part));
 }

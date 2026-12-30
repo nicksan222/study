@@ -19,6 +19,11 @@ const code = { scene: 'code', title: 'Sums', lines: ['total = 0', 'print(total)'
 it.each([
   ['a quiz whose answer is not an option', { ...quiz, answer: 3 }, 'answer'],
   [
+    'a quiz that offers the same answer twice',
+    { ...quiz, options: ['This', 'This'], answer: 1 },
+    'options'
+  ],
+  [
     'a table with a row that has a cell too many',
     { ...table, rows: [{ cells: ['Iron', 'Grey'] }, { cells: ['Copper', 'Red', 'Soft'] }] },
     'rows.1.cells'

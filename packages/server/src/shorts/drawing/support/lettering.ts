@@ -22,6 +22,8 @@ export interface SetText {
   readonly lines: readonly string[];
   readonly width: number;
   readonly height: number;
+  /** Whether the last line is a short word on its own. */
+  readonly stranded: boolean;
 }
 
 /** Nothing sensible fits a room that needs lettering smaller than this. */
@@ -33,6 +35,12 @@ const COMFORTABLE = 0.55;
 /** or past this size, which is large enough for any word to be better whole than larger. */
 const LARGE_ENOUGH = 56;
 
+/** A last line shorter than this share of the longest looks left behind, */
+const STRANDED = 0.35;
+
+/** and lettering may shrink to this share of its size to take it back in. */
+const TIDIED = 0.72;
+
 const settled = new Map<string, SetText>();
 
 const MOST_SETTLED = 400;
@@ -42,7 +50,8 @@ export const fontOf = (family: FontFamily, size: number) =>
 
 /**
  * Breaks and shrinks text until it fits the room, leaving the canvas set to that lettering. Words
- * stay whole as long as that keeps them comfortable to read.
+ * stay whole as long as that keeps them comfortable to read, and a little size is given up to keep
+ * the last one from standing alone. Set again at the size it chose, text comes out the same.
  */
 export function setText(
   canvas: Canvas2D,
@@ -61,9 +70,14 @@ export function setText(
   }
 
   const comfortable = Math.max(SMALLEST_TEXT, Math.min(size * COMFORTABLE, LARGE_ENOUGH));
-  const set =
+  const largest =
     shrink(canvas, text, room, { ...lettering, smallest: comfortable, whole: true }) ??
     shrink(canvas, text, room, { ...lettering, size: comfortable, smallest: 0, whole: false })!;
+  const set = largest.stranded
+    ? (tidied(canvas, text, room, lettering, largest) ?? largest)
+    : largest;
+
+  canvas.font = fontOf(family, set.size);
 
   if (settled.size >= MOST_SETTLED) settled.clear();
 
@@ -72,14 +86,34 @@ export function setText(
   return set;
 }
 
+/** The text a little smaller, if that leaves no word alone on the last line. */
+const tidied = (
+  canvas: Canvas2D,
+  text: string,
+  room: Room,
+  lettering: Pick<Lettering, 'family' | 'leading'>,
+  { size }: SetText
+) =>
+  shrink(canvas, text, room, {
+    ...lettering,
+    size,
+    smallest: Math.max(SMALLEST_TEXT, size * TIDIED),
+    whole: true,
+    tidy: true
+  });
+
 /** The largest setting that fits, or nothing when even the smallest size does not. */
 function shrink(
   canvas: Canvas2D,
   text: string,
   room: Room,
-  options: Pick<Lettering, 'family' | 'size' | 'leading'> & { smallest: number; whole: boolean }
+  options: Pick<Lettering, 'family' | 'size' | 'leading'> & {
+    smallest: number;
+    whole: boolean;
+    tidy?: boolean;
+  }
 ): SetText | undefined {
-  const { family, size: largest, leading = 1.16, smallest, whole } = options;
+  const { family, size: largest, leading = 1.16, smallest, whole, tidy } = options;
 
   for (let size = largest; size >= smallest; size -= size > 60 ? 4 : 2) {
     canvas.font = fontOf(family, size);
@@ -97,8 +131,10 @@ function shrink(
 
     if (fits || size <= FLOOR) {
       const lines = evenLines(breaking);
+      const width = Math.max(...lines.map(widthOf));
+      const stranded = lines.length > 1 && widthOf(lines.at(-1)!) < width * STRANDED;
 
-      return { size, lines, width: Math.max(...lines.map(widthOf)), height };
+      if (!(tidy && stranded)) return { size, lines, width, height, stranded };
     }
   }
 

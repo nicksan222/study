@@ -11,7 +11,7 @@ import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
 import { quotationMark } from './marks.ts';
 import { band, between, loud, measure, TOP } from './room.ts';
-import { sameSize } from './same-size.ts';
+import { oneLineSize, sameSize } from './same-size.ts';
 
 const PADDING = { across: 38, down: 32 };
 
@@ -21,9 +21,9 @@ const TALK = { top: TOP, bottom: 690, gap: 44 };
 /** Bubbles that fit what is said in them, one under the other. */
 function bubblesFor(stage: Stage, lines: readonly { readonly text: string }[]) {
   const tall = (TALK.bottom - TALK.top - TALK.gap * (lines.length - 1)) / lines.length;
-  const room = { width: 490, height: tall - PADDING.down * 2 };
+  const room = { width: 520, height: tall - PADDING.down * 2 };
   const texts = lines.map(({ text }) => text);
-  const size = sameSize(stage, texts, room, { size: 100 });
+  const size = sameSize(stage, texts, room, { size: 130 });
   const sets = texts.map((text) => measure(stage, text, room, { size }));
   const heights = sets.map(({ height }) => height + PADDING.down * 2);
   const spare = tall * lines.length - heights.reduce((sum, height) => sum + height, 0);
@@ -90,11 +90,11 @@ export const characters = {
 
       const { height } = stage.display(
         heading,
-        { x: 360, y: 185, width: 560, height: 130 },
+        { x: 360, y: 200, width: 560, height: 130 },
         { size: 110, sits: 'top', on }
       );
 
-      stage.words(point, { ...between(145 + height, 635), width: 560 }, { size: 72, align, on });
+      stage.words(point, { ...between(155 + height, 631), width: 560 }, { size: 100, align, on });
 
       const drawn = stage.symbol(drawing, { x: 565, y: 880, size: 235 }, { shade: stage.tint(1) });
 
@@ -125,7 +125,7 @@ export const characters = {
         );
 
       stage.shape(cloudIn(cloud), { fill, solid: true });
-      stage.words(thought, inset(cloud, 100, 80), { size: 92, align: 'center', on: fill });
+      stage.words(thought, inset(cloud, 100, 80), { size: 130, align: 'center', on: fill });
       drawPerson(stage, 370, 940, {
         who: stage.moment.index + 1,
         mood: 'puzzled',
@@ -187,16 +187,16 @@ export const characters = {
     use: 'to set two opposing positions against each other.',
     fields: {
       question: shown(50, 'What they disagree about.'),
-      left: shown(60, 'One position.'),
-      right: shown(60, 'The other position.')
+      left: shown(48, 'One position.'),
+      right: shown(48, 'The other position.')
     },
     draw(stage: Stage, { question, left, right }) {
       const { time } = stage.moment;
       const [near, far] = [stage.tint(0), stage.tint(2)];
       const away = (from: number) => FRAME.width * 1.1 * (1 - settle(during(time, from, 0.5)));
-      const first = { x: 490, y: 490, width: 390, height: 320 };
-      const second = { x: 228, y: 880, width: 380, height: 320 };
-      const size = sameSize(stage, [left, right], { width: 380, height: 320 }, { size: 80 });
+      const first = { x: 474, y: 498, width: 388, height: 320 };
+      const second = { x: 246, y: 885, width: 388, height: 300 };
+      const size = sameSize(stage, [left, right], second, { size: 110 });
 
       stage.display(question, between(TOP, 270), { align: 'center' });
 
@@ -268,8 +268,8 @@ export const characters = {
       const under = stage.title(place, 170);
       const drawn = stage.symbol(drawing, { x: 535, y: 810, size: 270 }, { shade: stage.tint(1) });
 
-      stage.words(event, between(under.y - under.height / 2, 545), {
-        size: 76,
+      stage.words(event, between(under.y - under.height / 2, 552), {
+        size: 110,
         align: stage.style.align
       });
       drawPerson(stage, drawn ? 190 : 330, 890, {
@@ -293,7 +293,11 @@ export const characters = {
       const room = { width: 550, height: 570 };
       const size = loud(stage) * 0.8;
       const words = measure(stage, quote, room, { size, display: true });
-      const named = measure(stage, source, { width: 510, height: 130 }, { size: 60 });
+      const { family, scale } = stage.style.body;
+      const by = { width: 510, height: 130 };
+      const wanted = { size: 76 * scale, least: 44 * scale, family };
+      const signed = oneLineSize(stage, [source], by, wanted) / scale;
+      const named = measure(stage, source, by, { size: signed });
       const card = { x: 360, width: 640, height: Math.max(400, words.height + 170) };
       const top = AREA.y - (card.height + 40 + named.height) / 2 + 25;
       const sheet = { ...card, y: top + card.height / 2 };
@@ -318,11 +322,7 @@ export const characters = {
         stage.ground.accent,
         10
       );
-      stage.words(
-        source,
-        { x: 415, y: line, width: 510, height: 130 },
-        { size: 60, align: 'left' }
-      );
+      stage.words(source, { x: 413, y: line, ...by }, { size: signed, align: 'left' });
     }
   })
 };

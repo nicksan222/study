@@ -17,7 +17,7 @@ import { SettingsService } from '#settings';
 import { Language } from '#settings/api';
 import { settleShortVideos, settleShortWriting } from '#test/shorts';
 
-import { writtenSceneSchema } from '../scenes/support/written-scene.ts';
+import { writtenScriptSchema } from '../support/short-writing.ts';
 import type { ShortTopic, WrittenScript } from '../support/short-writing.ts';
 
 const evidence = 'Venus turns backwards, so the Sun rises in the west.';
@@ -126,7 +126,11 @@ const png = (size: number) => new Uint8Array(createCanvas(size, size).toBuffer('
 const tiff = new Uint8Array([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
 /** A page about Venus that shows these pictures, described as "Clouds of Venus 1" and so on. */
-async function illustratedPage(app: TestApp, images = [png(40)]): Promise<ContentInput> {
+async function illustratedPage(
+  app: TestApp,
+  images = [png(40)],
+  alt = 'Clouds of Venus'
+): Promise<ContentInput> {
   const project = await app.get(ProjectsService).create({ name: 'Planets' });
   const blocks = [paragraph(evidence)];
 
@@ -135,7 +139,7 @@ async function illustratedPage(app: TestApp, images = [png(40)]): Promise<Conten
     const { id } = await app.client.sources.create({ name, bytes, projectId: project.id });
 
     blocks.push(
-      createBlock({ type: 'image', sourceId: id, revision: 1, alt: `Clouds of Venus ${index + 1}` })
+      createBlock({ type: 'image', sourceId: id, revision: 1, alt: `${alt} ${index + 1}` })
     );
   }
 
@@ -217,6 +221,42 @@ test('a writer is told what does not fit and corrects it', async () => {
   expect(prompts).toHaveLength(3);
   expect(prompts[2]).toMatch(/Scene 1: [^:]*claim/);
   expect(prompts[2]).toContain('Venus turns west');
+});
+
+test('a writer that invents a scene is told so, and corrects it', async () => {
+  const { app, prompts } = await open((prompt) => {
+    if (planning(prompt)) return { topics: [topic('Backwards')] };
+
+    return prompt.includes('earlierVersion')
+      ? script('Backwards')
+      : { title: 'Backwards', scenes: [{ scene: 'explosion', say: 'Boom.' }] };
+  });
+
+  expect((await create(app)).items).toHaveLength(1);
+  expect(prompts[2]).toContain('explosion\\\\\\" is not a scene');
+});
+
+test.each([
+  ['names no short', []],
+  ['leaves a short blank', [topic(' ', { focus: '' })]]
+])('a plan that %s still gives the short that was asked for', async (_name, topics) => {
+  const { app, prompts } = await open((prompt) =>
+    planning(prompt) ? { topics } : script('Backwards')
+  );
+
+  expect((await create(app)).items).toHaveLength(1);
+  expect(prompts[1]!.split('Your task:')[1]).toContain(subject);
+});
+
+test('a short without pictures is never told as a picture tour', async () => {
+  const { app, prompts } = await open((prompt) =>
+    planning(prompt)
+      ? { topics: [topic('Backwards', { sequence: 'picture_tour' })] }
+      : script('Backwards')
+  );
+
+  expect((await create(app)).items).toHaveLength(1);
+  expect(prompts.join()).not.toContain('picture_tour');
 });
 
 test('one short that cannot be written does not cost the student the others', async () => {
@@ -318,6 +358,33 @@ test('a plan that goes over its limits is cut to them', async () => {
   expect(prompts[1]!.split('spin ').length).toBeLessThan(400);
 });
 
+test('the student is told how many shorts were left out of a request that grew too long', async () => {
+  const words = {
+    scene: 'vocabulary',
+    say: 'Say each one out loud.',
+    title: 'Words about Venus',
+    words: Array.from({ length: 50 }, (_, index) => ({
+      word: `Word ${index + 1}`,
+      meaning: `What word ${index + 1} means on Venus`,
+      say: null
+    }))
+  };
+  const { app } = await open((prompt) =>
+    planning(prompt)
+      ? { topics: ['One', 'Two', 'Three', 'Four'].map((title) => topic(title)) }
+      : { title: 'Words', scenes: [words, words] }
+  );
+  const { items } = await create(app);
+  const { parts } = items[0]!;
+
+  expect(items.length).toBeLessThanOrEqual(30);
+  expect(items.length).toBeLessThan(4 * parts);
+  expect(items.map(({ leftOut }) => leftOut)).toEqual([
+    ...items.slice(1).map(() => 0),
+    4 * parts - items.length
+  ]);
+});
+
 test('a script with far too many scenes is sent back', async () => {
   const { app, prompts } = await open((prompt) => {
     if (planning(prompt)) return { topics: [topic('Backwards')] };
@@ -412,6 +479,33 @@ test('a picture tour shows the pictures of its material to the writers and in th
   expect((await app.client.shorts.list({ limit: 50, requestId })).items).toMatchObject([
     { status: 'ready' }
   ]);
+});
+
+test('a picture tour needs no words in its material', async () => {
+  const { app, prompts } = await open((prompt) =>
+    planning(prompt) ? { topics: [topic('Clouds', { pictures: [1] })] } : script('Clouds')
+  );
+  const project = await app.get(ProjectsService).create({ name: 'Planets' });
+  const { id } = await app.client.sources.create({
+    name: 'venus.png',
+    bytes: png(40),
+    projectId: project.id
+  });
+  const image = createBlock({ type: 'image', sourceId: id, revision: 1, alt: '' });
+  const inputs = [await pageOf(app, project.id, [image])];
+
+  expect((await create(app, { inputs, sequence: 'picture_tour' })).items).toHaveLength(1);
+  expect(prompts[0]).toContain('image/png');
+});
+
+test('a long description of a picture does not fill the prompt of its writers', async () => {
+  const { app, prompts } = await open((prompt) =>
+    planning(prompt) ? { topics: [topic('Clouds', { pictures: [1] })] } : script('Clouds')
+  );
+  const inputs = [await illustratedPage(app, [png(40)], 'wisp '.repeat(2000))];
+
+  await create(app, { inputs });
+  expect(prompts[1]!.split('Your task:')[1]!.split('wisp').length).toBeLessThan(100);
 });
 
 test('a picture tour shows every picture in exactly one short', async () => {
@@ -519,7 +613,7 @@ test('deleting shorts does not wait for a writer that takes long', async () => {
 });
 
 test('writers are given a schema every provider accepts', () => {
-  const schema = JSON.stringify(z.toJSONSchema(writtenSceneSchema));
+  const schema = JSON.stringify(z.toJSONSchema(writtenScriptSchema));
 
-  expect(schema).not.toMatch(/oneOf|maxLength|minItems/);
+  expect(schema).not.toMatch(/oneOf|maxLength|minItems|default/);
 });

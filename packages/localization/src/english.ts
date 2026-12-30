@@ -2123,6 +2123,8 @@ export const english = Object.freeze({
   ShortsSpoken: 'What it says',
   ShortsSources: 'Made from',
   ShortsStyleHelp: 'Choosing another style draws the video again.',
+  ShortsLeftOut:
+    'Left out here: {shorts}. One request makes at most 30, so ask for what is missing in a new one.',
   ShortsFile: '{length} long, {size}',
   ShortsDelete: 'Delete short',
   ShortsDeleteTitle: 'Delete “{title}”?',

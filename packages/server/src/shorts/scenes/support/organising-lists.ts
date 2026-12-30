@@ -1,14 +1,15 @@
 import { text as localized } from '@study/localization';
 import { z } from 'zod';
 
-import { apart } from '../../drawing/support/canvas.ts';
 import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
+import { divider } from './comparing.ts';
 import { defineScene, spokenList, symbol, title } from './define-scene.ts';
-import { body, heading, matching, widthOf } from './matching-words.ts';
+import { body, heading, matching, widthOf } from './same-size.ts';
+import { waiting } from './waiting.ts';
 
 /** The part of a box from `from` pixels after its left edge on. */
 const after = (box: Box, from: number): Box => ({
@@ -38,18 +39,24 @@ export const keyPoints = defineScene({
   draw(stage: Stage, { title: name, points }) {
     const places = rows(stage.title(name, 180), points.length, 24, 300);
     const drawn = points.some((point) => point.symbol && findSymbol(point.symbol));
-    const mark = Math.min(190, Math.max(150, places[0]!.height * 0.75));
-    const texts = places.map((place) => (drawn ? after(place, mark + 30) : inset(place, 20, 8)));
+    const mark = 136;
+    const texts = places.map((place) => (drawn ? after(place, mark + 24) : inset(place, 20, 8)));
     const type = matching(
       stage,
       points.map(({ text }, index) => [text, texts[index]!]),
-      body(stage, drawn ? 80 : 96)
+      body(stage, drawn ? 63 : 120)
     );
 
     for (const [index, { text, symbol: drawing }] of points.entries()) {
       const place = places[index]!;
       const fill = stage.tint(stage.moment.first + index);
 
+      waiting(
+        stage,
+        index,
+        points.length,
+        rectangle(drawn ? square(start(place, mark)) : place, stage.style.corner)
+      );
       stage.reveal(index, points.length, place, () => {
         if (drawn) tile(stage, start(place, mark), fill, drawing);
         else stage.surface(place, fill, true);
@@ -64,12 +71,14 @@ export const keyPoints = defineScene({
   }
 });
 
+/** The middle of a box, no taller than it is wide. */
+const square = (box: Box): Box => ({ ...box, height: Math.min(box.height, box.width) });
+
 /** A drawing on a square of its colour, or a dot when there is no such drawing. */
 function tile(stage: Stage, place: Box, fill: string, drawing: string | undefined): void {
   const { x, y, width } = place;
-  const square = { ...place, height: Math.min(place.height, width) };
 
-  stage.shape(rectangle(square, stage.style.corner), { fill, solid: true });
+  stage.shape(rectangle(square(place), stage.style.corner), { fill, solid: true });
 
   const found = stage.symbol(
     drawing,
@@ -134,7 +143,7 @@ export const checklist = defineScene({
     const type = matching(
       stage,
       items.map(({ text }, index) => [text, texts[index]!]),
-      body(stage, 84)
+      body(stage, 100)
     );
 
     stage.surface({ ...room, height: height * items.length + 28 }, stage.style.sheet, true);
@@ -142,7 +151,7 @@ export const checklist = defineScene({
     for (const [index, { text, good }] of items.entries()) {
       const place = places[index]!;
 
-      if (index) ruled(stage, place);
+      if (index) divider(stage, place, place.y - place.height / 2, stage.style.sheet);
 
       stage.reveal(index, items.length, place, () => {
         verdict(
@@ -157,24 +166,6 @@ export const checklist = defineScene({
     }
   }
 });
-
-/** A faint line along the top of an entry, between it and the one before. */
-function ruled(stage: Stage, { x, y, width, height }: Box): void {
-  const top = y - height / 2;
-
-  apart(stage.canvas, () => {
-    stage.canvas.globalAlpha *= 0.22;
-    stage.line(
-      [
-        { x: x - width / 2, y: top },
-        { x: x + width / 2, y: top }
-      ],
-      1,
-      stage.on(stage.style.sheet),
-      3
-    );
-  });
-}
 
 export const timeline = defineScene({
   use: 'to put dated events in order, however many there are.',
@@ -199,12 +190,12 @@ export const timeline = defineScene({
     const dates = matching(
       stage,
       events.map(({ when }, index) => [when, inset(places[index]!.date, 22, 2)]),
-      heading(stage, 92)
+      heading(stage, 110)
     );
     const type = matching(
       stage,
       events.map(({ what }, index) => [what, places[index]!.event]),
-      body(stage, 78)
+      body(stage, 100)
     );
 
     along(
@@ -218,6 +209,7 @@ export const timeline = defineScene({
       const fill = stage.tint(stage.current(index, events.length) ? 1 : 0);
       const flag = start(date, widthOf(stage, [when, inset(date, 22, 2)], dates) + 44);
 
+      waiting(stage, index, events.length, rectangle(flag, stage.style.corner));
       stage.reveal(index, events.length, { ...place, x: LINE }, () => {
         stage.shape(oval(LINE, date.y, 22), { fill, solid: true });
         stage.surface(flag, fill, true);
@@ -274,8 +266,8 @@ export const vocabulary = defineScene({
     );
     const meanings = matching(
       stage,
-      words.map(({ meaning }, index) => [meaning, inset(cards[index]!.back, 14, 2)]),
-      body(stage, 86)
+      words.map(({ meaning }, index) => [meaning, inset(cards[index]!.back, 14, 4)]),
+      body(stage, 100)
     );
 
     for (const [index, { word, meaning }] of words.entries()) {
@@ -283,12 +275,13 @@ export const vocabulary = defineScene({
       const place = stage.moment.first + index;
       const fill = stage.tint(place);
 
+      waiting(stage, index, words.length, rectangle(card, stage.style.corner));
       stage.reveal(index, words.length, card, () => {
         stage.zoom(card, 1, place % 2 ? 1.1 : -1.1);
         stage.surface(card, fill, true);
         stage.words(word, front, { ...names, align: 'left', on: fill });
         stage.surface(back, stage.style.sheet, true);
-        stage.words(meaning, inset(back, 14, 2), {
+        stage.words(meaning, inset(back, 14, 4), {
           ...meanings,
           align: 'left',
           on: stage.style.sheet

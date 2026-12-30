@@ -1,6 +1,6 @@
 import { FRAME } from '../../drawing/support/canvas.ts';
 import { during } from '../../drawing/support/motion.ts';
-import { columns, inset, oval, polygon, rows, split } from '../../drawing/support/outline.ts';
+import { inset, oval, polygon, rows, split } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
@@ -41,7 +41,7 @@ function likened(
     { x: disc.x, y: disc.y, size: row.height * 0.62 },
     { line: stage.on(fill), shade: stage.style.sheet }
   );
-  stage.words(name, inset(label, 14, 0), { ...lettering, align: mirrored ? 'right' : 'left' });
+  stage.words(name, inset(label, 20, 0), { ...lettering, align: mirrored ? 'right' : 'left' });
 }
 
 interface SideOfAnalogy {
@@ -82,8 +82,8 @@ export const explaining = {
 
       const { height } = stage.words(
         meaning,
-        { ...room, y: drawn ? top + 170 : body.y, height: drawn ? 340 : body.height },
-        { size: drawn ? 68 : 96, align: 'left', sits: 'top' }
+        { ...room, y: drawn ? top + 185 : body.y, height: drawn ? 370 : body.height },
+        { size: drawn ? 84 : 96, align: 'left', sits: 'top' }
       );
 
       stage.line(
@@ -99,11 +99,7 @@ export const explaining = {
       const under = top + height + 36;
       const size = Math.min(440, BOTTOM - under);
 
-      stage.symbol(
-        drawing,
-        { x: 668 - size / 2, y: (under + BOTTOM) / 2, size },
-        { shade: stage.tint(1) }
-      );
+      stage.symbol(drawing, { x: AREA.x, y: (under + BOTTOM) / 2, size }, { shade: stage.tint(1) });
     }
   }),
 
@@ -116,7 +112,7 @@ export const explaining = {
       read: ({ text }) => [text]
     },
     draw(stage: Stage, { title: heading, steps }) {
-      const places = rows(stage.title(heading, 180), steps.length, 22, 290);
+      const places = rows(stage.title(heading, 180), steps.length, 22, 330);
       const mark = Math.min(132, places[0]!.height * 0.7);
       const rail = 56 + mark / 2;
       const left = 56 + mark + 28;
@@ -125,7 +121,7 @@ export const explaining = {
         stage,
         steps.map(({ text }) => text),
         room,
-        { size: 72 }
+        { size: 96 }
       );
 
       for (const [index, { y }] of places.entries())
@@ -144,10 +140,10 @@ export const explaining = {
         const box = places[index]!;
         const fill = stage.tint(stage.current(index, steps.length) ? 1 : 0);
 
-        stage.reveal(index, steps.length, box, () => {
-          stage.badge(String(stage.moment.first + index + 1), { x: rail, y: box.y }, fill, mark);
-          stage.words(text, { ...room, x: (left + 668) / 2, y: box.y }, { size, align: 'left' });
-        });
+        stage.badge(String(stage.moment.first + index + 1), { x: rail, y: box.y }, fill, mark);
+        stage.reveal(index, steps.length, box, () =>
+          stage.words(text, { ...room, x: (left + 668) / 2, y: box.y }, { size, align: 'left' })
+        );
       }
     }
   }),
@@ -167,7 +163,7 @@ export const explaining = {
       const pushed = stage.progress(1, 2, 0.5);
 
       stage.reveal(0, 2, upper, () =>
-        illustrated(stage, upper, cause, { drawing: cause_symbol, size: 92 })
+        illustrated(stage, upper, cause, { drawing: cause_symbol, size: cause_symbol ? 72 : 110 })
       );
       stage.shape(
         polygon([
@@ -201,19 +197,19 @@ export const explaining = {
     },
     draw(stage: Stage, { event, before, after }) {
       const fill = stage.tint(0);
-      const edge = 650 - 170 * stage.progress(1, 2, 0.8);
-      const room = between(580, BOTTOM);
+      const edge = 570 - 90 * stage.progress(1, 2, 0.3);
+      const room = between(590, BOTTOM);
 
       stage.words(before, between(100, 390), {
-        size: 96,
+        size: 130,
         align: 'left',
         family: stage.style.display.family
       });
       band(stage, fill, edge, FRAME.height + 60, 80);
       stage.card(
         event,
-        { x: 360, y: edge, width: 570, height: 132 },
-        { size: 54, align: 'center', fill: stage.tint(1) }
+        { ...AREA, y: edge, height: 156 },
+        { size: 72, align: 'center', fill: stage.tint(1) }
       );
       stage.reveal(1, 2, room, () =>
         stage.display(after, room, { on: fill, align: 'left', size: 140 })
@@ -229,31 +225,26 @@ export const explaining = {
     },
     list: {
       field: 'parts',
-      most: 6,
+      most: 4,
       read: ({ name }) => [name]
     },
     draw(stage: Stage, { whole, parts }) {
-      const across = parts.length > 2 ? 2 : 1;
-      const lines = rows(stage.title(whole, 160), Math.ceil(parts.length / across), 22, 400);
-      const cell = columns(lines[0]!, across, 22)[0]!;
+      const lines = rows(stage.title(whole, 160), parts.length, 22, 400);
       const size = sameSize(
         stage,
         parts.map(({ name }) => name),
-        beside(inset(cell, 14, 14)).written,
-        { size: across > 1 ? 60 : 84 }
+        beside(inset(lines[0]!, 24, 14)).written,
+        { size: 110 }
       );
 
       for (const [index, { name, symbol: drawing }] of parts.entries()) {
-        const line = Math.floor(index / across);
-        const row = lines[line]!;
-        const alone = index === parts.length - 1 && index % across === 0;
-        const box = alone ? row : columns(row, across, 22)[index % across]!;
-        const fill = stage.tint((line + (index % across)) % 3);
+        const row = lines[index]!;
+        const fill = stage.tint(index % 3);
 
-        stage.reveal(index, parts.length, box, () => {
-          stage.surface(box, fill);
-          illustrated(stage, inset(box, 14, 14), name, { drawing, size, on: fill });
-        });
+        stage.surface(row, fill);
+        stage.reveal(index, parts.length, row, () =>
+          illustrated(stage, inset(row, 24, 14), name, { drawing, size, on: fill })
+        );
       }
     }
   }),
@@ -268,16 +259,13 @@ export const explaining = {
       familiar_symbol: symbol
     },
     draw(stage: Stage, { unfamiliar, familiar, why, unfamiliar_symbol, familiar_symbol }) {
-      const [upper, lower] = [
-        { x: 330, y: 215, width: 556, height: 230 },
-        { x: 390, y: 511, width: 556, height: 230 }
-      ];
+      const [upper, lower] = [between(112, 312), between(414, 614)];
       const room = between(660, BOTTOM);
       const size = sameSize(
         stage,
         [unfamiliar, familiar],
-        { width: upper.width - upper.height - 28, height: upper.height },
-        { size: 84, family: stage.style.display.family }
+        { width: upper.width - upper.height - 40, height: upper.height },
+        { size: 120, family: stage.style.display.family }
       );
 
       stage.reveal(0, 3, upper, () =>
@@ -308,7 +296,7 @@ export const explaining = {
           size
         )
       );
-      stage.reveal(2, 3, room, () => stage.display(why, room, { size: 92 }));
+      stage.reveal(2, 3, room, () => stage.display(why, room, { size: 110 }));
     }
   })
 };

@@ -107,3 +107,28 @@ test('goes back to the start when its slide leaves', async () => {
   expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
   expect(position()).toBe(0);
 });
+
+const hideTab = (hidden: boolean) => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+  fireEvent(document, new Event('visibilitychange'));
+};
+
+test('pauses while its tab is hidden and goes on afterwards', async () => {
+  render(player());
+  await screen.findByRole('button', { name: 'Pause' });
+
+  hideTab(true);
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+
+  hideTab(false);
+  expect(await screen.findByRole('button', { name: 'Pause' })).toBeVisible();
+});
+
+test('can be started again when another video replaces a playing one', async () => {
+  render(player());
+  await screen.findByRole('button', { name: 'Pause' });
+
+  // Loading a source stops the video without a pause event.
+  fireEvent.emptied(document.querySelector('video')!);
+  expect(screen.getByRole('button', { name: 'Play' })).toBeVisible();
+});

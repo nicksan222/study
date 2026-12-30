@@ -26,6 +26,8 @@ export interface NewShort {
   readonly part: number;
   readonly parts: number;
   readonly pages: readonly Page[];
+  /** How many shorts would have followed this one, had one request been allowed more. */
+  readonly leftOut?: number;
 }
 
 /** The video a short falls back to when drawing it again fails. */

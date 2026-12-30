@@ -2,13 +2,16 @@ import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
 import { clamp, pop, settle } from '../../drawing/support/motion.ts';
-import { inset, oval, rows, split } from '../../drawing/support/outline.ts';
+import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
 import type { Box, Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { findSymbol } from '../../drawing/support/symbols.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, symbol } from './define-scene.ts';
+import { loud } from './room.ts';
+import { body, heading, matching, sameSize } from './same-size.ts';
+import { waiting } from './waiting.ts';
 
 const THINKING = 3;
 
@@ -54,40 +57,48 @@ function countdown(stage: Stage, y: number, left: number): void {
 }
 
 interface Answer {
-  readonly letter: string;
   readonly text: string;
-  readonly fill: string;
+  readonly size: number;
+}
+
+/** Where the sign of an answer goes, and its words. */
+function optionParts(box: Box) {
+  const [side, rest] = split(box, 0.17, 8, 'across');
+
+  return { side, words: inset(rest, 14, 8) };
 }
 
 /** An answer to choose from: its letter and its text on a sheet. */
-function drawOption(stage: Stage, box: Box, { letter, text, fill }: Answer): void {
-  const [side, rest] = split(box, 0.17, 8, 'across');
+function drawOption(
+  stage: Stage,
+  box: Box,
+  { letter, fill, text, size }: Answer & { letter: string; fill: string }
+): void {
+  const { side, words } = optionParts(box);
 
   stage.surface(box, stage.style.sheet);
   stage.badge(letter, side, fill, 76);
-  stage.words(text, inset(rest, 14, 8), { size: 56, align: 'left', on: stage.style.sheet });
+  stage.words(text, words, { size, align: 'left', on: stage.style.sheet });
 }
 
 /** The same answer once it is known: the right one stands out, the others step back. */
 function drawOutcome(
   stage: Stage,
   box: Box,
-  { text, right, since }: { text: string; right: boolean; since: number }
+  { right, since, text, size }: Answer & { right: boolean; since: number }
 ): void {
-  const [side, rest] = split(box, 0.17, 8, 'across');
+  const { side, words } = optionParts(box);
+  const fill = right ? RIGHT : stage.style.sheet;
 
   apart(stage.canvas, () => {
-    if (right) {
-      stage.zoom(box, 1 + 0.04 * pop(since / 0.4));
-      stage.surface(box, RIGHT, true);
-      tick(stage, side, 104, settle(since / 0.3));
-    } else stage.canvas.globalAlpha *= 0.72;
+    if (right) stage.zoom(box, 1 + 0.04 * pop(since / 0.4));
+    else stage.canvas.globalAlpha *= 0.72;
 
-    stage.words(text, inset(rest, 14, 8), {
-      size: 56,
-      align: 'left',
-      ...(right && { on: RIGHT })
-    });
+    stage.surface(box, fill, right);
+
+    if (right) tick(stage, side, 104, settle(since / 0.3));
+
+    stage.words(text, words, { size, align: 'left', on: fill });
   });
 }
 
@@ -109,8 +120,12 @@ export const endings = {
       answer: z.number().int().min(1).max(4).describe('Which option is right, counted from 1.')
     },
     check: {
-      rule: 'The answer is the number of one of the options.',
-      breaks: ({ options, answer }) => (answer > options.length ? ['answer'] : undefined)
+      rule: 'The options all differ, and the answer is the number of one of them.',
+      breaks: ({ options, answer }) => {
+        if (new Set(options).size < options.length) return ['options'];
+
+        return answer > options.length ? ['answer'] : undefined;
+      }
     },
     draw(stage: Stage, { question, options, answer }) {
       const places = optionPlaces(options.length);
@@ -119,6 +134,7 @@ export const endings = {
       const top = places[0]!.y - places[0]!.height / 2;
       const head = AREA.y - AREA.height / 2;
       const height = top - 136 - head;
+      const size = sameSize(stage, options, optionParts(places[0]!).words, { size: 84 });
 
       stage.display(question, { ...AREA, y: head + height / 2, height });
       countdown(stage, top - 70, left);
@@ -127,13 +143,23 @@ export const endings = {
         const box = places[index]!;
 
         if (left <= 0) {
-          drawOutcome(stage, box, { text, right: index + 1 === answer, since: -left });
+          drawOutcome(stage, box, {
+            text,
+            size,
+            right: index + 1 === answer,
+            since: -left
+          });
           continue;
         }
 
         apart(stage.canvas, () => {
           stage.canvas.globalAlpha *= clamp((time - 0.15 * index) * 5 + 0.2);
-          drawOption(stage, box, { letter: 'ABCD'[index]!, text, fill: stage.tint(index) });
+          drawOption(stage, box, {
+            letter: 'ABCD'[index]!,
+            fill: stage.tint(index),
+            text,
+            size
+          });
         });
       }
     }
@@ -154,22 +180,31 @@ export const endings = {
       read: ({ letter, stands_for }) => [letter, stands_for]
     },
     draw(stage: Stage, { phrase, letters }) {
-      const places = rows(stage.title(phrase, 190), letters.length, 14, 210);
+      const places = rows(stage.title(phrase, 190), letters.length, 14, 210).map((box) => {
+        const [side, rest] = split(box, 0.22, 26, 'across');
+
+        return { box, side, inside: inset(side, 8, 4), rest };
+      });
+      const signs = matching(
+        stage,
+        letters.map(({ letter }, index) => [letter, places[index]!.inside]),
+        heading(stage, 120)
+      );
+      const type = matching(
+        stage,
+        letters.map(({ stands_for }, index) => [stands_for, places[index]!.rest]),
+        body(stage, 96)
+      );
 
       for (const [index, { letter, stands_for }] of letters.entries()) {
-        const box = places[index]!;
-        const [side, rest] = split(box, 0.22, 26, 'across');
+        const { box, side, inside, rest } = places[index]!;
         const fill = stage.tint(index);
 
+        waiting(stage, index, letters.length, rectangle(side, stage.style.corner));
         stage.reveal(index, letters.length, box, () => {
           stage.surface(side, fill, true);
-          stage.words(letter, inset(side, 8, 4), {
-            family: stage.style.display.family,
-            size: 120,
-            align: 'center',
-            on: fill
-          });
-          stage.words(stands_for, rest, { size: 72, align: 'left' });
+          stage.words(letter, inside, { ...signs, align: 'center', on: fill });
+          stage.words(stands_for, rest, { ...type, align: 'left' });
         });
       }
     }
@@ -192,6 +227,7 @@ export const endings = {
         });
 
       stage.display(takeaway, drawn ? { ...AREA, y: 785, height: 530 } : AREA, {
+        size: loud(stage),
         align: 'center'
       });
     }

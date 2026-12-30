@@ -15,10 +15,13 @@ type PageViewProps = Readonly<{
   stored: Readonly<{ count: number; bytes: number }> | undefined;
   /** Whether this browser or app can make videos. */
   canMake: boolean;
+  /** Whether the dialog that makes shorts covers the feed. */
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
 }>;
 
 /** Short study videos, one filling the page at a time. */
-export function PageView({ project, stored, canMake }: PageViewProps) {
+export function PageView({ project, stored, canMake, creating, onCreatingChange }: PageViewProps) {
   const { t, count, number } = useI18n();
 
   return (
@@ -34,13 +37,22 @@ export function PageView({ project, stored, canMake }: PageViewProps) {
             })
           : t('Practice')
       }
-      actions={canMake && <ShortsGenerationAction projectId={project} launcher="shorts" />}
+      actions={
+        canMake && (
+          <ShortsGenerationAction
+            projectId={project}
+            launcher="shorts"
+            onOpenChange={onCreatingChange}
+          />
+        )
+      }
     >
       <ShortsScreen
         key={String(project)}
         project={project}
         renderEvidence={(inputs) => <EvidenceList inputs={inputs} />}
         create={<ShortsGenerationAction projectId={project} launcher="shortsPage" />}
+        covered={creating}
       />
     </PracticeSurface>
   );

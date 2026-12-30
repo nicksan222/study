@@ -13,6 +13,7 @@ const short = (id: number, change: Partial<Short> = {}): Short => ({
   language: 'english',
   part: 1,
   parts: 1,
+  leftOut: 0,
   status: 'ready',
   errorKind: null,
   transcript: 'The Moon pulls the sea.',

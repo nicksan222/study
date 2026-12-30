@@ -9,18 +9,13 @@ import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, title } from './define-scene.ts';
 import { drawAxis, labelLine, plotted } from './line-plot.ts';
 import { sameSize } from './same-size.ts';
+import { faint } from './waiting.ts';
 
 const percent = z.number().min(0).max(100).describe('A percentage.');
 
 /** How many of a hundred dots stand for a share. Only nothing leaves all dark, and only all of it none. */
 const dotsFor = (share: number) =>
   share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
-
-/** What stays empty of a whole, faint behind the part that is filled. */
-function faint(stage: Stage, outline: string): void {
-  stage.canvas.fillStyle = `${stage.ground.ink}2b`;
-  stage.canvas.fill(new Path2D(outline));
-}
 
 /** A name on the left and its number on the right of the same line. */
 function nameAndNumber(
@@ -47,7 +42,7 @@ function lineSizes(stage: Stage, line: Box, names: readonly string[], numbers: r
   const { family } = stage.style.display;
 
   return {
-    nameSize: sameSize(stage, names, left, { size: 80 }),
+    nameSize: sameSize(stage, names, left, { size: 96 }),
     numberSize: sameSize(stage, numbers, right, { size: 92, family })
   };
 }
@@ -84,7 +79,8 @@ export const amounts = {
         numbers
       );
 
-      if (unit) stage.words(unit, head, { size: 52, align: stage.style.align });
+      if (unit)
+        stage.words(unit, head, { size: Math.min(48, sizes.nameSize), align: stage.style.align });
 
       for (const [index, { name, value }] of bars.entries()) {
         const [line, track] = places[index]!;
@@ -139,7 +135,7 @@ export const amounts = {
       stage.words(
         what,
         { x: 360, y: 985, width: 616, height: 130 },
-        { size: 64, align: stage.style.align, sits: 'top' }
+        { size: 90, align: stage.style.align, sits: 'top' }
       );
     }
   }),

@@ -1,5 +1,5 @@
 import { PauseIcon, RetryIcon, SoundOffIcon, SoundOnIcon, StartIcon } from '@study/icons';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, RefObject } from 'react';
 
 import { IconButton } from './icon-button.tsx';
@@ -25,12 +25,20 @@ type ShortPlayerProps = Readonly<{
     soundOff: string;
   }>;
   onMutedChange: (muted: boolean) => void;
+  /** The browser cannot play the video. */
+  onError?: () => void;
 }>;
 
 /** Plays while its slide fills the feed, and goes back to the start when it leaves. */
 export function ShortPlayer(props: ShortPlayerProps) {
-  const { src, poster, active, paused, muted, voiced, labels, onMutedChange } = props;
-  const { video, start, seek } = usePlaybackWhileActive({ src, active, paused, onMutedChange });
+  const { src, poster, active, paused, muted, voiced, labels, onMutedChange, onError } = props;
+  const hidden = useSyncExternalStore(watchVisibility, () => document.hidden);
+  const { video, start, seek } = usePlaybackWhileActive({
+    src,
+    active,
+    paused: paused || hidden,
+    onMutedChange
+  });
   const [playback, setPlayback] = useState<Playback>('paused');
 
   const toggle = () => {
@@ -51,6 +59,9 @@ export function ShortPlayer(props: ShortPlayerProps) {
         onPlay={() => setPlayback('playing')}
         onPause={() => setPlayback('paused')}
         onEnded={() => setPlayback('ended')}
+        // Another source stops the video without pausing it.
+        onEmptied={() => setPlayback('paused')}
+        onError={onError}
       />
       <button
         type="button"
@@ -210,6 +221,12 @@ function usePlaybackWhileActive({
   }, [paused]);
 
   return { video, start, seek };
+}
+
+function watchVisibility(changed: () => void) {
+  document.addEventListener('visibilitychange', changed);
+
+  return () => document.removeEventListener('visibilitychange', changed);
 }
 
 /** Someone who asked for less motion starts each video themselves. */

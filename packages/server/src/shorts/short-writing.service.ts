@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
-import { z } from 'zod';
 
 import type { SourceId } from '#api/ids';
-import { contentInputKey } from '#api/inputs';
 import type { ContentInput } from '#api/inputs';
 import { AgentRunner, ContextPreparationService } from '#core/ai';
 import type { Agent, ContextOptions } from '#core/ai';
@@ -29,7 +27,8 @@ import { planTask, requestTask, scriptTask } from './support/writing-tasks.ts';
 /** A feed of shorts reads pictures again for each video, so a request keeps to this many. */
 const MOST_PICTURES = 48;
 
-const inputKeySchema = z.string().min(1);
+/** A document may describe an image at any length, and every writer reads the descriptions. */
+const LONGEST_DESCRIPTION = 300;
 
 /** Has Study's writers plan shorts and write their scripts from the chosen material. */
 @Injectable()
@@ -57,7 +56,12 @@ export class ShortWritingService {
       const source = await this.sources.find({ id });
 
       if (source && isDrawable(source))
-        pictures.push({ id, description, mime: source.mime, bytes: Number(source.sizeBytes) });
+        pictures.push({
+          id,
+          description: description.slice(0, LONGEST_DESCRIPTION),
+          mime: source.mime,
+          bytes: Number(source.sizeBytes)
+        });
     }
 
     return pictures;
@@ -78,14 +82,7 @@ export class ShortWritingService {
     return this.context.prepare(shortsStudyContext, task, {
       ...options,
       scope: 'shorts-material-v1',
-      sources: {
-        referenceSchema: inputKeySchema,
-        documents: request.inputs.map((input) => ({
-          key: contentInputKey(input),
-          reference: contentInputKey(input),
-          load: async () => this.materials.contentInput(input)
-        }))
-      }
+      sources: this.materials.contextSources(request.inputs)
     });
   }
 

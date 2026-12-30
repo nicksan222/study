@@ -4,9 +4,9 @@ import { oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { defineScene, title } from './define-scene.ts';
-import { matching } from './matching-words.ts';
 import { groups, matrix, tree } from './organising-kinds.ts';
 import { checklist, keyPoints, timeline, vocabulary } from './organising-lists.ts';
+import { matching } from './same-size.ts';
 
 /** How wide a letter of the code lettering is, next to its height. */
 const LETTER = 0.605;
@@ -47,8 +47,8 @@ const code = defineScene({
     const room = stage.title(name, 180);
     const width = 616;
     const longest = Math.max(1, ...lines.map((line) => line.trimEnd().length));
-    const wanted = Math.min(84, width / (longest * LETTER));
-    const step = Math.min(wanted * 3.1, (room.height - BAR - 28) / lines.length);
+    const wanted = Math.min(120, width / (longest * LETTER));
+    const step = Math.min(wanted * 3.1, 260, (room.height - BAR - 28) / lines.length);
     const height = BAR + 28 + step * lines.length;
     const first = room.y - height / 2 + BAR + 14 + step / 2;
     const placed = lines.map((line, index) => {

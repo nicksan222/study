@@ -17,46 +17,44 @@ import { shown } from '../../support/shown-text.shared.ts';
 import { defineScene, spokenList, title, wholeList } from './define-scene.ts';
 import { between, BOTTOM, TOP } from './room.ts';
 import { sameSize } from './same-size.ts';
+import { waiting } from './waiting.ts';
 
-/** Where the stages of a cycle go: a ring, with one stage at its top and the others in pairs. */
-function ringOf(room: Box, count: number) {
-  const even = count % 2 === 0;
-  const lines = Math.floor(count / 2) + 1;
-  const top = room.y - room.height / 2;
-  // With an odd number, the last pair leaves room for the ring to close underneath.
-  const height = room.height - (even ? 0 : 66);
-  const tall = Math.min(190, (height - 46 * (lines - 1)) / lines);
-  const pitch = (height - tall) / (lines - 1);
-  const [first, last] = [top + tall / 2, even ? top + height - tall / 2 : top + room.height - 18];
-  const [middle, down] = [(first + last) / 2, (last - first) / 2];
-  const place = (index: number): Box => {
-    const line = Math.min(index, count - index);
-    const side = line === 0 || line * 2 === count ? 0 : index * 2 < count ? 1 : -1;
+/**
+ * Where the stages of a cycle go: one to a row, down the right side of the ring and up its left.
+ * Rows take turns between the sides, so each stage is wide and the ring still runs past it.
+ */
+function ringOf(room: Box, count: number): Box[] {
+  const places = rows(room, count, 26, 220).map((row, index) => ({
+    ...row,
+    x: index % 2 ? 446 : 274,
+    width: 444
+  }));
 
-    return { x: room.x + side * 157, y: first + line * pitch, width: 302, height: tall };
-  };
+  return [
+    places[0]!,
+    ...places.filter((_, index) => index % 2),
+    ...places.filter((_, index) => index && index % 2 === 0).toReversed()
+  ];
+}
 
-  return {
-    place,
-    on: (turn: number): Point => {
-      const { x, y } = around({ x: 0, y: 0 }, 1, turn);
+const HEAD = 26;
 
-      return { x: room.x + x * 158, y: middle + y * down };
-    },
-    /** Between a stage and the next, where the ring is not covered: its place and direction. */
-    between(index: number): { at: Point; turn: number } {
-      const [from, to] = [place(index), place((index + 1) % count)];
+/** The way from one stage of a ring to the next, up to its arrowhead, and where that points. */
+function wayTo(from: Box, to: Box): { way: Point[]; turn: number } {
+  const down = to.y > from.y;
+  const x = down ? 604 : 116;
+  const corner = { x, y: from.y };
 
-      if (from.y === to.y) return { at: { x: room.x, y: last }, turn: 0.5 };
+  // The last way down ends at the left side of the ring, which is entered from its right.
+  if (down && to.x < 360)
+    return {
+      way: [corner, { x, y: to.y }, { x: to.x + to.width / 2 + HEAD, y: to.y }],
+      turn: 0.5
+    };
 
-      const y = (from.y + to.y) / 2;
-      const turn = Math.acos((middle - y) / down) / (2 * Math.PI);
+  const end = to.y + (down ? -1 : 1) * (to.height / 2 + HEAD);
 
-      return index * 2 < count
-        ? { at: this.on(turn), turn }
-        : { at: this.on(1 - turn), turn: 1 - turn };
-    }
-  };
+  return { way: [{ x: from.x, y: from.y }, corner, { x, y: end }], turn: down ? 0.25 : 0.75 };
 }
 
 /** A pointed end, for the way something runs. `turn` 0 points to the right, 0.25 down. */
@@ -90,30 +88,28 @@ export const diagrams = {
       const size = sameSize(
         stage,
         stages.map(({ name }) => name),
-        inset(ring.place(0), 14, 8),
-        { size: 64 }
+        inset(ring[0]!, 24, 10),
+        { size: 96 }
       );
 
-      for (const index of stages.keys()) {
+      for (const [index, from] of ring.entries()) {
         const drawn = stage.progress(index, count, 0.8);
-        const steps = Array.from({ length: 9 }, (_, step) => ring.on((index + step / 8) / count));
+        const { way, turn } = wayTo(from, ring[(index + 1) % count]!);
 
-        stage.line(steps, drawn, stage.ground.accent, 10);
+        stage.line(way, drawn, stage.ground.accent, 12);
 
-        if (drawn > 0.9) {
-          const { at, turn } = ring.between(index);
-
-          arrowhead(stage, at, turn, 26);
-        }
+        if (drawn > 0.9) arrowhead(stage, way.at(-1)!, turn, HEAD);
       }
 
       for (const [index, { name }] of stages.entries()) {
-        const box = ring.place(index);
+        const box = ring[index]!;
         const fill = stage.tint(stage.current(index, count) ? 1 : 0);
+        const outline = rectangle(box, stage.style.corner ? 58 : 0);
 
+        waiting(stage, index, count, outline);
         stage.reveal(index, count, box, () => {
-          stage.shape(rectangle(box, stage.style.corner ? 58 : 0), { fill, solid: true });
-          stage.words(name, inset(box, 14, 8), { size, align: 'center', on: fill });
+          stage.shape(outline, { fill, solid: true });
+          stage.words(name, inset(box, 24, 10), { size, align: 'center', on: fill });
         });
       }
     }
@@ -209,10 +205,16 @@ export const diagrams = {
     },
     draw(stage: Stage, { left, right, marks }) {
       // A single thing stands above the scale, which then moves down to leave no empty half.
-      const band = { ...AREA, y: marks.length > 1 ? 575 : 760, height: 160 };
-      const [top, bottom] = [band.y - 80, band.y + 80];
+      const alone = marks.length === 1;
+      const band = { ...AREA, y: alone ? 755 : 575, height: alone ? 210 : 160 };
+      const [top, bottom] = [band.y - band.height / 2, band.y + band.height / 2];
       const sorted = [...marks].sort((a, b) => a.at - b.at);
-      const above = rows(between(TOP, top - 50), Math.ceil(marks.length / 2), 26, 230).toReversed();
+      const above = rows(
+        between(alone ? 290 : TOP, top - 50),
+        Math.ceil(marks.length / 2),
+        26,
+        alone ? 310 : 230
+      ).toReversed();
       const below = rows(
         between(bottom + 50, BOTTOM),
         Math.max(1, Math.floor(marks.length / 2)),
@@ -234,7 +236,7 @@ export const diagrams = {
         stage,
         marks.map(({ name }) => name),
         inset(places.at(-1)!.box, 14, 10),
-        { size: 72 }
+        { size: 100 }
       );
 
       // The far ones first, so that their stems run behind the near cards.
@@ -290,13 +292,13 @@ export const diagrams = {
         stage,
         layers.map(({ name }) => name),
         upper,
-        { size: 60, family }
+        { size: 90, family }
       );
       const small = sameSize(
         stage,
         layers.flatMap(({ note = [] }) => note),
         lower,
-        { size: 54 }
+        { size: 64 }
       );
 
       for (const [index, { name, note }] of layers.entries()) {
@@ -306,16 +308,16 @@ export const diagrams = {
         // Every layer goes on where the one below it ends, so together they have straight sides.
         const wide = box.width / 2 - index * slant;
 
+        const outline = polygon([
+          { x: box.x - wide + slant, y: top },
+          { x: box.x + wide - slant, y: top },
+          { x: box.x + wide, y: bottom },
+          { x: box.x - wide, y: bottom }
+        ]);
+
+        waiting(stage, index, layers.length, outline);
         stage.reveal(index, layers.length, box, () => {
-          stage.shape(
-            polygon([
-              { x: box.x - wide + slant, y: top },
-              { x: box.x + wide - slant, y: top },
-              { x: box.x + wide, y: bottom },
-              { x: box.x - wide, y: bottom }
-            ]),
-            { fill, solid: true }
-          );
+          stage.shape(outline, { fill, solid: true });
 
           const below = box.y - places[0]!.y;
 
@@ -357,7 +359,7 @@ export const diagrams = {
         stage,
         [only_left, both, only_right],
         { width: 400, height: 152 },
-        { size: 60 }
+        { size: 90 }
       );
 
       for (const { y, fill } of sides)
@@ -369,7 +371,7 @@ export const diagrams = {
         stage.words(
           name,
           { x: 360, y: 575 + away * 380, width: 350, height: 88 },
-          { size: 76, align: 'center', on: fill, family: stage.style.display.family }
+          { size: 88, align: 'center', on: fill, family: stage.style.display.family }
         );
         stage.reveal(index, 3, text, () =>
           stage.words(only, text, { size, align: 'center', on: fill })
@@ -415,7 +417,7 @@ function extremes(stage: Stage, band: Box, left: string, right: string): void {
     stage.words(
       name,
       { ...band, x: band.x + way * half * 0.45, width: half * 0.8, height: band.height - 44 },
-      { size: 64, align: 'center', on: fill, family: stage.style.display.family }
+      { size: 84, align: 'center', on: fill, family: stage.style.display.family }
     );
   }
 }
