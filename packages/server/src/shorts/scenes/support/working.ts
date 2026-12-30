@@ -1,5 +1,6 @@
+import { inset, rows, split } from '../../drawing/support/layout.ts';
 import { settle } from '../../drawing/support/motion.ts';
-import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
+import { oval, rectangle } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { swelling } from './attention.ts';
@@ -28,10 +29,10 @@ export const working = {
       const [upper, lower] = split(
         { x: 360, y: 575, width: 640, height: 950 },
         0.66 - parts.length * 0.09,
-        44
+        { gap: 44 }
       );
-      const places = rows(lower, parts.length, 24, 300).map((place) =>
-        split(place, 0.29, 30, 'across')
+      const places = rows(lower, parts.length, { gap: 24, tallest: 300 }).map((place) =>
+        split(place, 0.29, { gap: 30, side: 'across' })
       );
       const [sign, rest] = places[0]!;
       const letters = parts.map(({ letter }) => letter);
@@ -103,9 +104,8 @@ export const working = {
       const places = rows(
         { x: 360, y: (top + bottom) / 2, width: 616, height: bottom - top },
         steps.length,
-        14,
-        260
-      ).map((place) => split(place, 0.12, 26, 'across'));
+        { gap: 14, tallest: 260 }
+      ).map((place) => split(place, 0.12, { gap: 26, side: 'across' }));
       const size = oneLineSize(
         stage,
         steps.map(({ work }) => work),

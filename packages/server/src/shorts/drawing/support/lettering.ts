@@ -1,8 +1,8 @@
 import { SMALLEST_TEXT } from './canvas.ts';
 import type { Canvas2D } from './canvas.ts';
+import type { Box } from './layout.ts';
 import { balancedLines, evenLines, fillLines } from './line-breaking.ts';
 import type { Breaking } from './line-breaking.ts';
-import type { Box } from './outline.ts';
 import type { FontFamily } from './style.ts';
 
 export interface Lettering {

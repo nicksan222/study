@@ -94,13 +94,13 @@ function drawShadow(canvas: Canvas2D, ground: Ground, index: number, time: numbe
   apart(canvas, () => {
     canvas.translate(index % 2 ? 0 : width, 620);
     canvas.scale(index % 2 ? -1 : 1, 1);
-    canvas.rotate(0.05 * sway(time, 5.5, index));
+    canvas.rotate(0.05 * sway(time, { every: 5.5, seed: index }));
     canvas.fillStyle = `${ground.ink}0d`;
 
     for (let leaf = 0; leaf < 6; leaf++) {
       apart(canvas, () => {
         canvas.translate(-20 - leaf * 26, -leaf * 74);
-        canvas.rotate((leaf % 2 ? 0.5 : -0.9) + 0.09 * sway(time, 3.4, leaf));
+        canvas.rotate((leaf % 2 ? 0.5 : -0.9) + 0.09 * sway(time, { every: 3.4, seed: leaf }));
         canvas.fill(new Path2D(LEAF));
       });
     }

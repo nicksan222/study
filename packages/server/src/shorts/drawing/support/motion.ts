@@ -19,41 +19,50 @@ export function pop(progress: number): number {
 /** How far a transition of `length` seconds that starts `from` seconds in has come. */
 export const during = (time: number, from: number, length: number) => clamp((time - from) / length);
 
-// Idle movement. A `seed`, such as an index or a position, keeps things that move side by side
-// from moving in step.
+/** A movement that keeps going for as long as something is on screen. */
+interface Rhythm {
+  /** How many seconds one round of it takes. */
+  readonly every: number;
+  /** Any number, such as an index or a position, so things side by side do not move in step. */
+  readonly seed?: number;
+}
 
 const TURN = Math.PI * 2;
 
-/** From 0 to 1 again and again, every `seconds`. */
-export function loop(time: number, seconds: number, seed = 0): number {
-  const rounds = time / seconds + (seed && scatter(seed));
+/** From 0 to 1 again and again. */
+export function loop(time: number, { every, seed = 0 }: Rhythm): number {
+  const rounds = time / every + (seed && scatter(seed));
 
   return rounds - Math.floor(rounds);
 }
 
-/** Back and forth between -1 and 1, about every `seconds`, never quite the same way twice. */
-export function sway(time: number, seconds: number, seed = 0): number {
-  const turned = (time / seconds + scatter(seed)) * TURN;
+/** Back and forth between -1 and 1, never quite the same way twice. */
+export function sway(time: number, { every, seed = 0 }: Rhythm): number {
+  const turned = (time / every + scatter(seed)) * TURN;
 
   return Math.sin(turned) * 0.75 + Math.sin(turned * 0.618 + seed) * 0.25;
 }
 
-/** Swells from 0 to 1 and back every `seconds`. */
-export const pulse = (time: number, seconds: number, seed = 0) =>
-  (1 - Math.cos(loop(time, seconds, seed) * TURN)) / 2;
+/** Swells from 0 to 1 and back. */
+export const pulse = (time: number, rhythm: Rhythm) =>
+  (1 - Math.cos(loop(time, rhythm) * TURN)) / 2;
 
-/** From 0 to 1, there for `share` of every `seconds` and back, for things done now and then. */
-export function spell(time: number, seconds: number, share: number, seed = 0): number {
-  const at = loop(time, seconds, seed) * seconds;
-  const length = seconds * share;
+/** From 0 to 1, there for a `share` of each round, and back, for things done now and then. */
+export function spell(time: number, { every, share, seed }: Rhythm & { share: number }): number {
+  const at = loop(time, { every, seed }) * every;
+  const length = every * share;
   const turning = Math.min(0.4, length / 3);
 
   return ease(at / turning) * ease((length - at) / turning);
 }
 
-/** Goes through `places` one after the other, resting at each and moving on quickly. */
-export function visit(time: number, places: readonly number[], seconds: number): number {
-  const steps = Math.max(0, time / seconds);
+/** Goes through `places` in turn, resting at each and moving on quickly to the next. */
+export function visit(
+  time: number,
+  places: readonly number[],
+  { every }: Pick<Rhythm, 'every'>
+): number {
+  const steps = Math.max(0, time / every);
   const step = Math.floor(steps);
   const [from, to] = [places[step % places.length]!, places[(step + 1) % places.length]!];
 

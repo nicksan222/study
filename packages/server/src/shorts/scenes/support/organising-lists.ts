@@ -1,8 +1,10 @@
 import { text as localized } from '@study/localization';
 import { z } from 'zod';
 
-import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
+import { oval, rectangle } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { hasDrawing, traced } from './arranging.ts';
@@ -39,7 +41,7 @@ export const keyPoints = defineScene({
     read: ({ text }) => [text]
   },
   draw(stage: Stage, { title: name, points }) {
-    const places = rows(stage.title(name, 180), points.length, 24, 300);
+    const places = rows(stage.title(name, 180), points.length, { gap: 24, tallest: 300 });
     const drawn = points.some((point) => hasDrawing(point.symbol));
     const mark = 136;
     const texts = places.map((place) => (drawn ? after(place, mark + 24) : inset(place, 20, 8)));
@@ -142,7 +144,7 @@ export const checklist = defineScene({
   },
   draw(stage: Stage, { title: name, items }) {
     const room = stage.title(name, 180);
-    const places = rows(inset(room, 26, 14), items.length, 0, 280);
+    const places = rows(inset(room, 26, 14), items.length, { gap: 0, tallest: 280 });
     const { height } = places[0]!;
     const radius = Math.min(58, height * 0.29);
     const texts = places.map((place) => inset(after(place, radius * 2 + 22), 0, 7));
@@ -187,11 +189,13 @@ export const timeline = defineScene({
     read: ({ when, what }) => [when, what]
   },
   draw(stage: Stage, { title: name, events }) {
-    const places = rows(stage.title(name, 140), events.length, 18, 330).map((place) => {
-      const [date, event] = split(after(place, 62), 0.33, 14);
+    const places = rows(stage.title(name, 140), events.length, { gap: 18, tallest: 330 }).map(
+      (place) => {
+        const [date, event] = split(after(place, 62), 0.33, { gap: 14 });
 
-      return { place, date, event };
-    });
+        return { place, date, event };
+      }
+    );
     const dates = matching(
       stage,
       events.map(({ when }, index) => [when, inset(places[index]!.date, 22, 2)]),
@@ -262,12 +266,14 @@ export const vocabulary = defineScene({
     read: ({ word, meaning }) => [word, meaning]
   },
   draw(stage: Stage, { title: name, words }) {
-    const cards = rows(stage.title(name, 150), words.length, 26, 330).map((place) => {
-      const card = inset(place, 6, 0);
-      const [front, back] = split(inset(card, 12), 0.4, 4);
+    const cards = rows(stage.title(name, 150), words.length, { gap: 26, tallest: 330 }).map(
+      (place) => {
+        const card = inset(place, 6, 0);
+        const [front, back] = split(inset(card, 12), 0.4, { gap: 4 });
 
-      return { card, front: inset(front, 14, 0), back };
-    });
+        return { card, front: inset(front, 14, 0), back };
+      }
+    );
     const names = matching(
       stage,
       words.map(({ word }, index) => [word, cards[index]!.front]),

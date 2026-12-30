@@ -1,6 +1,6 @@
+import { columns, rows } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { setText } from '../../drawing/support/lettering.ts';
-import { columns, rows } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import type { FontFamily } from '../../drawing/support/style.ts';
 
@@ -57,9 +57,9 @@ export function arranged(
   let best = { size: 0, placements: [] as readonly Placement[] };
 
   for (let across = texts.length; across > 0; across--) {
-    const cells = rows(box, Math.ceil(texts.length / across), 4).flatMap((row, index) =>
+    const cells = rows(box, Math.ceil(texts.length / across), { gap: 4 }).flatMap((row, index) =>
       // The last row may hold fewer, which then share its whole width.
-      columns(row, Math.min(across, texts.length - index * across), 24)
+      columns(row, Math.min(across, texts.length - index * across), { gap: 24 })
     );
     const placements = texts.map((text, index) => [text, cells[index]!] as const);
     const { size } = matching(stage, placements, largest);

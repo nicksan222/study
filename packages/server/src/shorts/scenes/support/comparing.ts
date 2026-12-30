@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { columns, inset, rows, split } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
+import { columns, inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { lightOn, spotlight } from './attention.ts';
@@ -87,9 +87,9 @@ function cellsOf(stage: Stage, names: readonly string[], lines: readonly (readon
 
     if (!stacked) return fittedColumns(place, wanted, 28);
 
-    const [upper, lower] = split(place, 0.42, 4);
+    const [upper, lower] = split(place, 0.42, { gap: 4 });
 
-    return [upper, ...columns(lower, 2, 20)];
+    return [upper, ...columns(lower, 2, { gap: 20 })];
   };
 }
 
@@ -145,12 +145,12 @@ export const comparing = {
       const header = 170;
       const height = header + Math.min(780, points.length * 480);
       const top = 575 - height / 2;
-      const sides = columns({ x: 360, y: 575, width: 648, height }, 2, 20);
+      const sides = columns({ x: 360, y: 575, width: 648, height }, 2, { gap: 20 });
       const family = stage.style.display.family;
       const name = { width: 264, height: header - 30 };
       const nameSize = sameSize(stage, [left, right], name, { size: 110, family });
       const body = { x: 360, y: 575 + header / 2, width: 648, height: height - header };
-      const lines = rows(body, points.length, 0, 480);
+      const lines = rows(body, points.length, { gap: 0, tallest: 480 });
       const cell = { width: 274, height: lines[0]!.height - 24 };
       const texts = points.flatMap((point) => [point.left, point.right]);
       const size = sameSize(stage, texts, cell, { size: 110 });
@@ -217,7 +217,7 @@ export const comparing = {
       const room = { ...stage.title(heading, 160), width: 648 };
       const height = Math.min(room.height, (lines.length + 1) * 260);
       const whole = { ...room, height };
-      const [head, ...places] = rows(whole, lines.length + 1, 0);
+      const [head, ...places] = rows(whole, lines.length + 1, { gap: 0 });
       const cells = lines.map((line) => line.cells);
       const inside = cellsOf(stage, names, cells);
       const family = stage.style.display.family;

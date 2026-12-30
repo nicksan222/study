@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
+import { drawPerson } from '../../drawing/person/support/person.ts';
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
+import { inset } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { during, ease, loop, pop, sway } from '../../drawing/support/motion.ts';
-import { burst, inset, oval, polygon } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
-import { drawPerson } from '../../drawing/support/person.ts';
+import { burst, oval, polygon } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -60,7 +62,7 @@ function bubble(
   const edge = box.y + box.height / 2 - 6;
 
   apart(stage.canvas, () => {
-    stage.zoom({ x: root, y: edge }, 1, 14 * voice * sway(stage.moment.time, 0.9));
+    stage.zoom({ x: root, y: edge }, 1, 14 * voice * sway(stage.moment.time, { every: 0.9 }));
     stage.shape(
       polygon([
         { x: root - 26, y: edge },
@@ -90,7 +92,7 @@ function cloudIn({ x, y, width, height }: Box): string {
 
 /** A cloud that breathes: it widens as it sinks and narrows as it rises. */
 function thoughtCloud(stage: Stage, cloud: Box, fill: string): void {
-  const breath = 0.025 * stage.awake * sway(stage.moment.time, 3.2);
+  const breath = 0.025 * stage.awake * sway(stage.moment.time, { every: 3.2 });
 
   apart(stage.canvas, () => {
     stage.canvas.translate(cloud.x, cloud.y);
@@ -105,7 +107,7 @@ function risingBubbles(stage: Stage, from: Point, to: Point, fill: string): void
   const count = 3;
 
   for (let index = 0; index < count; index++) {
-    const way = loop(stage.moment.time / 4.2 + index / count, 1);
+    const way = loop(stage.moment.time / 4.2 + index / count, { every: 1 });
     const grown = (0.4 + 0.6 * way) * ease(way / 0.15) * ease((1 - way) / 0.12);
 
     apart(stage.canvas, () => {
@@ -124,8 +126,8 @@ function hangingDoubt(stage: Stage, at: Point): void {
   const { time } = stage.moment;
 
   apart(stage.canvas, () => {
-    stage.canvas.translate(0, 9 * stage.awake * sway(time, 3.4));
-    stage.zoom(at, 1, 8 + 9 * stage.awake * sway(time, 2.6, 1));
+    stage.canvas.translate(0, 9 * stage.awake * sway(time, { every: 3.4 }));
+    stage.zoom(at, 1, 8 + 9 * stage.awake * sway(time, { every: 2.6, seed: 1 }));
     questionMark(stage, at, 110, stage.ground.accent);
   });
 }
@@ -359,7 +361,7 @@ export const characters = {
       const mark = { x: 130, y: top };
 
       apart(stage.canvas, () => {
-        stage.zoom(mark, pop(time / 0.5), 9 * stage.awake * sway(time, 2.8));
+        stage.zoom(mark, pop(time / 0.5), 9 * stage.awake * sway(time, { every: 2.8 }));
         stage.shape(oval(mark.x, mark.y, 68), { fill: accent, solid: true });
         quotationMark(stage, mark, 58, stage.on(accent));
       });

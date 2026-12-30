@@ -1,5 +1,5 @@
 import { contrast, SMALLEST_TEXT } from '../../src/shorts/drawing/support/canvas.ts';
-import type { Box } from '../../src/shorts/drawing/support/outline.ts';
+import type { Box } from '../../src/shorts/drawing/support/layout.ts';
 import type { Placed } from '../../src/shorts/drawing/support/stage.ts';
 
 /** Where lettering may be: inside what phones show, and above the captions. */

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import { apart, FRAME } from '../../drawing/support/canvas.ts';
+import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { pulse, settle, sway } from '../../drawing/support/motion.ts';
-import { inset, oval, polygon, rectangle, rows, split } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import { oval, polygon, rectangle } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -108,7 +110,9 @@ const onPicture = (centre: number, length: number, share: number, radius: number
 function labelled(stage: Stage, { picture, label, box, fill, mirrored }: PictureLabel): void {
   const inside = inset(box, MOUNT + 4);
   const tall = stage.proportions(picture) < 0.8;
-  const [one, other] = tall ? split(inside, 0.5, 20, 'across') : split(inside, 0.74, 14);
+  const [one, other] = tall
+    ? split(inside, 0.5, { gap: 20, side: 'across' })
+    : split(inside, 0.74, { gap: 14 });
   const [place, words] = tall && mirrored ? [other, one] : [one, other];
 
   stage.surface(box, fill, true);
@@ -182,7 +186,7 @@ export const pictures = {
       apart(stage.canvas, () => {
         stage.canvas.globalAlpha *= found;
         beam(stage, at, lens, radius);
-        ring(stage, at, radius * (2 - found) + 7 * stage.awake * pulse(time, 1.6));
+        ring(stage, at, radius * (2 - found) + 7 * stage.awake * pulse(time, { every: 1.6 }));
         stage.zoom(lens, 0.6 + 0.4 * found);
         ring(stage, lens, LENS);
         stage.canvas.clip(new Path2D(oval(lens.x, lens.y, LENS)));
@@ -212,13 +216,17 @@ export const pictures = {
         { picture: first, label: first_label, tilt: -1.2 },
         { picture: second, label: second_label, tilt: 1.2 }
       ];
-      const places = rows(AREA, 2, 30);
+      const places = rows(AREA, 2, { gap: 30 });
 
       for (const [index, { picture, label, tilt }] of sides.entries()) {
         const box = inset(places[index]!, 4, 0);
 
         stage.reveal(index, 2, box, () => {
-          stage.zoom(box, 1, tilt + 0.4 * stage.awake * sway(stage.moment.time, 4.5, index));
+          stage.zoom(
+            box,
+            1,
+            tilt + 0.4 * stage.awake * sway(stage.moment.time, { every: 4.5, seed: index })
+          );
           labelled(stage, {
             picture,
             label,
@@ -245,9 +253,10 @@ export const pictures = {
     draw(stage: Stage, { picture, notes }) {
       framed(stage, picture, { x: 360, y: 255, width: FRAME.width, height: 510 });
 
-      const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, 16, 200).map(
-        (box) => [box, ...split(box, 0.16, 26, 'across')] as const
-      );
+      const places = rows({ ...AREA, y: 797, height: 506 }, notes.length, {
+        gap: 16,
+        tallest: 200
+      }).map((box) => [box, ...split(box, 0.16, { gap: 26, side: 'across' })] as const);
       const size = sameSize(
         stage,
         notes.map(({ text }) => text),

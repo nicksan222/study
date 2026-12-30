@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import { columns, inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { sway } from '../../drawing/support/motion.ts';
-import { columns, inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import { oval, rectangle } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { traced } from './arranging.ts';
@@ -37,15 +39,17 @@ export const groups = defineScene({
   },
   draw(stage: Stage, { title: name, groups: kinds }) {
     // Every group is a folder: its name on the tab, what belongs to it on the front.
-    const folders = rows(stage.title(name, 130), kinds.length, 18, 340).map((place, index) => {
-      const [tab, front] = split(place, 0.28);
+    const folders = rows(stage.title(name, 130), kinds.length, { gap: 18, tallest: 340 }).map(
+      (place, index) => {
+        const [tab, front] = split(place, 0.28);
 
-      return {
-        tab,
-        front,
-        members: arranged(stage, kinds[index]!.members, inset(front, 20, TUCK), body(stage, 110))
-      };
-    });
+        return {
+          tab,
+          front,
+          members: arranged(stage, kinds[index]!.members, inset(front, 20, TUCK), body(stage, 110))
+        };
+      }
+    );
     const names = matching(
       stage,
       kinds.map((kind, index) => [kind.name, inset(folders[index]!.tab, 18, 4)]),
@@ -92,7 +96,10 @@ function filed(stage: Stage, front: Box, room: number, lift: number): void {
   const written = { ...page, y: page.y - 18, width: width * 0.8, height: 5 };
 
   apart(stage.canvas, () => {
-    stage.canvas.translate(0, -stage.awake * (lift + 4 * sway(stage.moment.time, 3, front.y)));
+    stage.canvas.translate(
+      0,
+      -stage.awake * (lift + 4 * sway(stage.moment.time, { every: 3, seed: front.y }))
+    );
     stage.shape(rectangle(page, 6), { fill: stage.style.sheet, solid: true });
     faint(stage, rectangle(written, 2));
   });
@@ -112,14 +119,14 @@ interface Branch {
 
 /** The places of the branches when each name gets that share of the width, and their lettering. */
 function grownAt(stage: Stage, branches: readonly Branch[], room: Box, share: number) {
-  const places = rows(room, branches.length, 16, 300).map((place, index) => {
+  const places = rows(room, branches.length, { gap: 16, tallest: 300 }).map((place, index) => {
     const { children } = branches[index]!;
-    const [side, rest] = split(place, children.length ? share : 1, 40, 'across');
+    const [side, rest] = split(place, children.length ? share : 1, { gap: 40, side: 'across' });
 
     return {
       place,
       label: { ...side, height: Math.min(190, side.height) },
-      leaves: rows(rest, children.length, 7, 130).map(
+      leaves: rows(rest, children.length, { gap: 7, tallest: 130 }).map(
         (leaf, child) => [children[child]!, leaf] as const
       )
     };
@@ -231,13 +238,13 @@ export const matrix = defineScene({
     cells: z.array(shown(40, 'What that case is.')).length(4).describe('The cases, row by row.')
   },
   draw(stage: Stage, { columns: across, rows: down, cells }) {
-    const tops = columns({ x: 360, y: 157, width: 616, height: 114 }, 2, 20).map((top) =>
+    const tops = columns({ x: 360, y: 157, width: 616, height: 114 }, 2, { gap: 20 }).map((top) =>
       inset(top, 6, 0)
     );
-    const bands = rows({ x: 360, y: 635, width: 616, height: 830 }, 2, 26).map((band) =>
-      split(band, 0.21, 12)
+    const bands = rows({ x: 360, y: 635, width: 616, height: 830 }, 2, { gap: 26 }).map((band) =>
+      split(band, 0.21, { gap: 12 })
     );
-    const boxes = bands.flatMap(([, cases]) => columns(cases, 2, 16));
+    const boxes = bands.flatMap(([, cases]) => columns(cases, 2, { gap: 16 }));
     const labels = matching(
       stage,
       [

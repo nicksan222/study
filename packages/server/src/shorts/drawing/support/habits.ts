@@ -17,54 +17,59 @@ export type Habit = (time: number, seed: number) => Move;
 
 const known = {
   float: (time, seed) => ({
-    up: 0.022 * sway(time, 3.4, seed),
-    turn: 2.5 * sway(time, 4.6, seed + 1)
+    up: 0.022 * sway(time, { every: 3.4, seed }),
+    turn: 2.5 * sway(time, { every: 4.6, seed: seed + 1 })
   }),
 
   /** Two quick beats and a rest. */
   beat: (time) => ({
-    grow: 0.07 * spell(time, 1.2, 0.28) + 0.05 * spell(time - 0.36, 1.2, 0.28)
+    grow:
+      0.07 * spell(time, { every: 1.2, share: 0.28 }) +
+      0.05 * spell(time - 0.36, { every: 1.2, share: 0.28 })
   }),
 
   spin: (time) => ({ turn: time * 26 }),
 
   /** Rooted at the foot, with the wind in the top. */
-  bend: (time, seed) => ({ turn: 3.2 * sway(time, 3.2, seed), pivot: 0.45 }),
+  bend: (time, seed) => ({ turn: 3.2 * sway(time, { every: 3.2, seed }), pivot: 0.45 }),
 
   /** Hung from the top. */
-  swing: (time, seed) => ({ turn: 5 * sway(time, 2.2, seed), pivot: -0.42 }),
+  swing: (time, seed) => ({ turn: 5 * sway(time, { every: 2.2, seed }), pivot: -0.42 }),
 
   rock: (time, seed) => ({
-    turn: 4 * sway(time, 2.8, seed),
-    up: 0.018 * sway(time, 2.1, seed + 1),
+    turn: 4 * sway(time, { every: 2.8, seed }),
+    up: 0.018 * sway(time, { every: 2.1, seed: seed + 1 }),
     pivot: 0.3
   }),
 
   /** Barely enough to be seen, so what is written on it can still be read. */
-  lean: (time, seed) => ({ turn: 3 * sway(time, 3.2, seed) }),
+  lean: (time, seed) => ({ turn: 3 * sway(time, { every: 3.2, seed }) }),
 
   drift: (time, seed) => ({
-    across: 0.035 * sway(time, 5, seed),
-    up: 0.015 * sway(time, 3.6, seed + 1)
+    across: 0.035 * sway(time, { every: 5, seed }),
+    up: 0.015 * sway(time, { every: 3.6, seed: seed + 1 })
   }),
 
   /** Off the ground and shaking a little. */
   hover: (time, seed) => ({
-    up: 0.035 * pulse(time, 2.4, seed),
-    across: 0.006 * sway(time, 0.35, seed)
+    up: 0.035 * pulse(time, { every: 2.4, seed }),
+    across: 0.006 * sway(time, { every: 0.35, seed })
   }),
 
   flicker: (time, seed) => ({
-    grow: 0.035 * sway(time, 0.9, seed),
-    turn: 1.5 * sway(time, 1.3, seed + 1),
+    grow: 0.035 * sway(time, { every: 0.9, seed }),
+    turn: 1.5 * sway(time, { every: 1.3, seed: seed + 1 }),
     pivot: 0.45
   }),
 
-  glow: (time, seed) => ({ grow: 0.05 * pulse(time, 2.2, seed) }),
+  glow: (time, seed) => ({ grow: 0.05 * pulse(time, { every: 2.2, seed }) }),
 
   /** Turned over at once, then left alone. */
   tick: (time) => ({
-    turn: 7 * spell(time, 2.6, 0.35) * Math.sin(loop(time, 0.3) * Math.PI * 2)
+    turn:
+      7 *
+      spell(time, { every: 2.6, share: 0.35 }) *
+      Math.sin(loop(time, { every: 0.3 }) * Math.PI * 2)
   })
 } satisfies Record<string, Habit>;
 

@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { clamp, pop, pulse, settle, spell, sway } from '../../drawing/support/motion.ts';
-import { inset, oval, rectangle, rows, split } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import { oval, rectangle } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -46,7 +48,7 @@ function countdown(stage: Stage, y: number, left: number): void {
     tick(stage, badge, 88, settle(-left / 0.3));
   } else
     apart(stage.canvas, () => {
-      stage.zoom(badge, 1 + 0.14 * spell(THINKING * (1 - share), 1, 0.4));
+      stage.zoom(badge, 1 + 0.14 * spell(THINKING * (1 - share), { every: 1, share: 0.4 }));
       stage.badge(String(Math.ceil(share * THINKING)), badge, stage.tint(1), 88);
     });
 
@@ -68,7 +70,7 @@ interface Answer {
 
 /** Where the sign of an answer goes, and its words. */
 function optionParts(box: Box) {
-  const [side, rest] = split(box, 0.17, 8, 'across');
+  const [side, rest] = split(box, 0.17, { gap: 8, side: 'across' });
 
   return { side, words: inset(rest, 14, 8) };
 }
@@ -103,7 +105,7 @@ function drawOutcome(
 
     if (right)
       apart(stage.canvas, () => {
-        stage.zoom(side, 1 + 0.12 * pulse(since, 0.75));
+        stage.zoom(side, 1 + 0.12 * pulse(since, { every: 0.75 }));
         tick(stage, side, 104, settle(since / 0.3));
       });
 
@@ -116,7 +118,7 @@ function optionPlaces(count: number): Box[] {
   const [gap, each] = [18, 200 - 20 * count];
   const height = each * count + gap * (count - 1);
 
-  return rows(between(BOTTOM - height, BOTTOM), count, gap);
+  return rows(between(BOTTOM - height, BOTTOM), count, { gap });
 }
 
 /** A short stroke under words that stand alone, which keeps stretching and drawing in. */
@@ -124,7 +126,7 @@ function underscore(stage: Stage, { x, y }: Point): void {
   const { time } = stage.moment;
 
   apart(stage.canvas, () => {
-    stage.zoom({ x, y }, 1 + 0.18 * stage.awake * sway(time, 2.6));
+    stage.zoom({ x, y }, 1 + 0.18 * stage.awake * sway(time, { every: 2.6 }));
     stage.line(
       [
         { x: x - 80, y },
@@ -206,11 +208,13 @@ export const endings = {
       read: ({ letter, stands_for }) => [letter, stands_for]
     },
     draw(stage: Stage, { phrase, letters }) {
-      const places = rows(stage.title(phrase, 190), letters.length, 14, 210).map((box) => {
-        const [side, rest] = split(box, 0.22, 26, 'across');
+      const places = rows(stage.title(phrase, 190), letters.length, { gap: 14, tallest: 210 }).map(
+        (box) => {
+          const [side, rest] = split(box, 0.22, { gap: 26, side: 'across' });
 
-        return { box, side, inside: inset(side, 8, 4), rest };
-      });
+          return { box, side, inside: inset(side, 8, 4), rest };
+        }
+      );
       const signs = matching(
         stage,
         letters.map(({ letter }, index) => [letter, places[index]!.inside]),

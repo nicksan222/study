@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { spell } from '../../drawing/support/motion.ts';
 import { oval, rectangle } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { rippling } from './attention.ts';
 import { LETTER, ROW, setCode } from './code-lines.ts';
@@ -123,7 +123,7 @@ function caret(stage: Stage, [text, box]: Placement, type: Type, fill: string): 
   const x = box.x - box.width / 2 + widthOf(stage, [text, box], type) + 8;
 
   apart(stage.canvas, () => {
-    stage.canvas.globalAlpha *= stage.awake * spell(stage.moment.time, 1.2, 0.65);
+    stage.canvas.globalAlpha *= stage.awake * spell(stage.moment.time, { every: 1.2, share: 0.65 });
     stage.canvas.fillStyle = fill;
     stage.canvas.fill(new Path2D(rectangle({ ...box, x, width: 5, height: type.size * 1.2 })));
   });

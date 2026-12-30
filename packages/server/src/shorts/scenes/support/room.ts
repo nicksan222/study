@@ -1,9 +1,9 @@
 import { FRAME, apart } from '../../drawing/support/canvas.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { setText } from '../../drawing/support/lettering.ts';
 import type { SetText } from '../../drawing/support/lettering.ts';
 import { during, settle, sway } from '../../drawing/support/motion.ts';
 import { polygon } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { body } from './same-size.ts';
@@ -37,7 +37,7 @@ export function band(stage: Stage, fill: string, from: number, to: number, lean:
 /** A band from `at` down past the foot of the frame, whose edge tips slowly from side to side. */
 export function ground(stage: Stage, fill: string, at: number, lean: number): void {
   apart(stage.canvas, () => {
-    stage.zoom({ x: AREA.x, y: at }, 1, 1.5 * stage.awake * sway(stage.moment.time, 4));
+    stage.zoom({ x: AREA.x, y: at }, 1, 1.5 * stage.awake * sway(stage.moment.time, { every: 4 }));
     band(stage, fill, at, FRAME.height + 60, lean);
   });
 }

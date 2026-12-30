@@ -1,7 +1,8 @@
 import { apart } from '../../drawing/support/canvas.ts';
+import { inset } from '../../drawing/support/layout.ts';
 import { during, pop, settle, sway } from '../../drawing/support/motion.ts';
 import { counted } from '../../drawing/support/numbers.ts';
-import { burst, inset, oval } from '../../drawing/support/outline.ts';
+import { burst, oval } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -49,7 +50,7 @@ export const openers = {
 
       // The band is as tall as the claim, so a short one is as loud as a long one.
       apart(stage.canvas, () => {
-        stage.canvas.translate(-aside(stage, 0), 12 * stage.awake * sway(time, 3.6));
+        stage.canvas.translate(-aside(stage, 0), 12 * stage.awake * sway(time, { every: 3.6 }));
         band(stage, behind, AREA.y - half - 26, AREA.y + half + 26, 150);
       });
       apart(stage.canvas, () => {
@@ -182,7 +183,7 @@ function wordsAlone(stage: Stage, name: string, note: string | undefined): void 
   ];
 
   apart(stage.canvas, () => {
-    stage.zoom(mat, 1, 0.8 * stage.awake * sway(stage.moment.time, 4));
+    stage.zoom(mat, 1, 0.8 * stage.awake * sway(stage.moment.time, { every: 4 }));
     stage.surface(mat, fill);
   });
   stage.display(name, named, { size, on: fill });

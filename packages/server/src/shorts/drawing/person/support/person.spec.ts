@@ -1,9 +1,9 @@
 import { expect, it } from 'vite-plus/test';
 
-import { openCanvas } from '../../rendering/support/bun/canvas.ts';
+import { openCanvas } from '../../../rendering/support/bun/canvas.ts';
+import { Stage } from '../../support/stage.ts';
+import { styles } from '../../support/style.ts';
 import { drawPerson } from './person.ts';
-import { Stage } from './stage.ts';
-import { styles } from './style.ts';
 
 type Options = Parameters<typeof drawPerson>[3];
 

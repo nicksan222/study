@@ -1,7 +1,8 @@
 import { apart } from '../../drawing/support/canvas.ts';
+import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { during, pulse } from '../../drawing/support/motion.ts';
-import { inset, oval, polygon, rows, split } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
+import { oval, polygon } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -26,7 +27,7 @@ function likened(
     return;
   }
 
-  const [disc, label] = split(row, row.height / row.width, 0, 'across');
+  const [disc, label] = split(row, row.height / row.width, { side: 'across' });
 
   stage.shape(oval(disc.x, disc.y, row.height / 2), { fill, solid: true });
   stage.symbol(
@@ -66,7 +67,7 @@ export const explaining = {
     },
     draw(stage: Stage, { term, meaning, symbol: drawing }) {
       const drawn = hasDrawing(drawing);
-      const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), 44);
+      const [head, body] = split(AREA, drawn ? 0.23 : headShare(stage, meaning), { gap: 44 });
       const room = { ...body, x: body.x + 19, width: body.width - 38 };
       const top = body.y - body.height / 2;
 
@@ -103,7 +104,7 @@ export const explaining = {
       read: ({ text }) => [text]
     },
     draw(stage: Stage, { title: heading, steps }) {
-      const places = rows(stage.title(heading, 180), steps.length, 22, 330);
+      const places = rows(stage.title(heading, 180), steps.length, { gap: 22, tallest: 330 });
       const mark = Math.min(132, places[0]!.height * 0.7);
       const rail = 56 + mark / 2;
       const left = 56 + mark + 28;
@@ -160,7 +161,7 @@ export const explaining = {
       );
       apart(stage.canvas, () => {
         // It draws back and pushes at the effect again.
-        stage.canvas.translate(0, -10 * pushed * pulse(stage.moment.time, 1.4));
+        stage.canvas.translate(0, -10 * pushed * pulse(stage.moment.time, { every: 1.4 }));
         stage.shape(
           polygon([
             { x: 280, y: 420 },
@@ -226,7 +227,7 @@ export const explaining = {
       read: ({ name }) => [name]
     },
     draw(stage: Stage, { whole, parts }) {
-      const lines = rows(stage.title(whole, 160), parts.length, 22, 400);
+      const lines = rows(stage.title(whole, 160), parts.length, { gap: 22, tallest: 400 });
       const size = sameSize(
         stage,
         parts.map(({ name }) => name),

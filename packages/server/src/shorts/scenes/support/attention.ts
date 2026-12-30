@@ -1,7 +1,8 @@
 import { apart } from '../../drawing/support/canvas.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { spell } from '../../drawing/support/motion.ts';
 import { rectangle } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 
 /**
@@ -31,7 +32,10 @@ export function rippling(
   draw: () => void
 ): void {
   apart(stage.canvas, () => {
-    stage.zoom(at, 1 + most * stage.awake * spell(stage.moment.time - delay, 3.2, 0.25));
+    stage.zoom(
+      at,
+      1 + most * stage.awake * spell(stage.moment.time - delay, { every: 3.2, share: 0.25 })
+    );
     draw();
   });
 }

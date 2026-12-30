@@ -18,10 +18,10 @@ function travelled(at: (time: number) => number) {
 }
 
 it.for([
-  ['sway', (time: number) => sway(time, 3, 2), -1],
-  ['pulse', (time: number) => pulse(time, 1.5, 2), 0],
-  ['spell', (time: number) => spell(time, 3, 0.4, 2), 0],
-  ['visit', (time: number) => visit(time, [0, 1, 0.3], 1.4), 0]
+  ['sway', (time: number) => sway(time, { every: 3, seed: 2 }), -1],
+  ['pulse', (time: number) => pulse(time, { every: 1.5, seed: 2 }), 0],
+  ['spell', (time: number) => spell(time, { every: 3, share: 0.4, seed: 2 }), 0],
+  ['visit', (time: number) => visit(time, [0, 1, 0.3], { every: 1.4 }), 0]
 ] as const)('moves between its limits without a jump: %s', ([, movement, least]) => {
   const { lowest, highest, fastest } = travelled(movement);
 
@@ -33,8 +33,8 @@ it.for([
 });
 
 it('starts a loop somewhere else for another seed', () => {
-  expect(loop(3.5, 2)).toBeCloseTo(0.75);
-  expect(loop(3.5, 2, 1)).not.toBeCloseTo(loop(3.5, 2, 2));
+  expect(loop(3.5, { every: 2 })).toBeCloseTo(0.75);
+  expect(loop(3.5, { every: 2, seed: 1 })).not.toBeCloseTo(loop(3.5, { every: 2, seed: 2 }));
 });
 
 it('blinks now and then, and not at a steady beat', () => {

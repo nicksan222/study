@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import { columns, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { settle } from '../../drawing/support/motion.ts';
-import { burst, columns, rectangle, split } from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
+import { burst, rectangle } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -28,7 +29,7 @@ function runThrough(stage: Stage, step: Box): void {
 
 /** How far into the series this part is, as a row of steps. */
 function drawProgress(stage: Stage, box: Box, share: number, count: number): void {
-  const places = columns(box, count, 10);
+  const places = columns(box, count, { gap: 10 });
   const at = Math.max(1, Math.round(share * count)) - 1;
 
   for (const [index, place] of places.entries()) {
@@ -57,8 +58,8 @@ export const chapter = defineScene({
     parts: z.number().int().min(1)
   },
   draw(stage: Stage, { series, part, parts }) {
-    const [number, rest] = split(AREA, 0.5, 24);
-    const [name, steps] = split(rest, 0.86, 24);
+    const [number, rest] = split(AREA, 0.5, { gap: 24 });
+    const [name, steps] = split(rest, 0.86, { gap: 24 });
     const arrived = settle(stage.moment.time / 0.5);
     const fill = stage.tint(part);
 

@@ -4,11 +4,13 @@ import type { Canvas2D, Picture } from './canvas.ts';
 import { habits } from './habits.ts';
 import type { HabitName } from './habits.ts';
 import type { Mark } from './ink.ts';
+import { inset } from './layout.ts';
+import type { Box } from './layout.ts';
 import { setText, write } from './lettering.ts';
 import type { Lettering } from './lettering.ts';
 import { clamp, during, ease, loop, pop, pulse, settle, sway } from './motion.ts';
-import { inset, oval, rectangle, trail } from './outline.ts';
-import type { Box, Point } from './outline.ts';
+import { oval, rectangle, trail } from './outline.ts';
+import type { Point } from './outline.ts';
 import type { Ground, Style } from './style.ts';
 import { habitOf } from './symbol-habits.ts';
 import { drawSymbol, findSymbol } from './symbols.ts';
@@ -182,7 +184,7 @@ export class Stage {
     const from = this.cue(index, count);
     const over = index + 1 < count ? during(time, this.cue(index + 1, count), 0.4) : 0;
 
-    return pulse(time - from, 1.6) * ease(during(time, from, 0.8)) * ease(1 - over);
+    return pulse(time - from, { every: 1.6 }) * ease(during(time, from, 0.8)) * ease(1 - over);
   }
 
   /**
@@ -198,7 +200,7 @@ export class Stage {
 
     if (shown <= 0) return;
 
-    const way = loop(this.moment.time, seconds, seed);
+    const way = loop(this.moment.time, { every: seconds, seed });
     const at = along(points, way).at(-1) ?? points[0]!;
 
     apart(this.canvas, () => {
@@ -372,7 +374,7 @@ export class Stage {
     const slide = (room: number, size: number, at: number) =>
       Math.min(0, Math.max(room - size, room / 2 - size * at));
     const drift = (seed: number) =>
-      zoom > 1 ? 0.012 * this.awake * sway(this.moment.time, 8, seed) : 0;
+      zoom > 1 ? 0.012 * this.awake * sway(this.moment.time, { every: 8, seed }) : 0;
 
     apart(this.canvas, () => {
       this.canvas.beginPath();

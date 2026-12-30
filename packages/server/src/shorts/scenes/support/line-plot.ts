@@ -1,6 +1,7 @@
+import type { Box } from '../../drawing/support/layout.ts';
 import { compact } from '../../drawing/support/numbers.ts';
 import { oval } from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { sameSize } from './same-size.ts';
 

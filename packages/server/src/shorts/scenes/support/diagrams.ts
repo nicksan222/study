@@ -1,18 +1,12 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import { inset, rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { setText } from '../../drawing/support/lettering.ts';
 import { pulse, settle, spell } from '../../drawing/support/motion.ts';
-import {
-  around,
-  inset,
-  oval,
-  polygon,
-  rectangle,
-  rows,
-  split
-} from '../../drawing/support/outline.ts';
-import type { Box, Point } from '../../drawing/support/outline.ts';
+import { around, oval, polygon, rectangle } from '../../drawing/support/outline.ts';
+import type { Point } from '../../drawing/support/outline.ts';
 import { AREA } from '../../drawing/support/stage.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
@@ -27,7 +21,7 @@ import { waiting } from './waiting.ts';
  * Rows take turns between the sides, so each stage is wide and the ring still runs past it.
  */
 function ringOf(room: Box, count: number): Box[] {
-  const places = rows(room, count, 26, 220).map((row, index) => ({
+  const places = rows(room, count, { gap: 26, tallest: 220 }).map((row, index) => ({
     ...row,
     x: index % 2 ? 446 : 274,
     width: 444
@@ -133,7 +127,10 @@ export const diagrams = {
     },
     draw(stage: Stage, { question, options }) {
       const asked = between(TOP, 300);
-      const places = rows({ x: 394, y: 689, width: 548, height: 722 }, options.length, 26, 320);
+      const places = rows({ x: 394, y: 689, width: 548, height: 722 }, options.length, {
+        gap: 26,
+        tallest: 320
+      });
       const share = options.length > 2 ? 0.39 : 0.36;
       const size = sameSize(
         stage,
@@ -214,18 +211,14 @@ export const diagrams = {
       const band = { ...AREA, y: alone ? 755 : 575, height: alone ? 210 : 160 };
       const [top, bottom] = [band.y - band.height / 2, band.y + band.height / 2];
       const sorted = [...marks].sort((a, b) => a.at - b.at);
-      const above = rows(
-        between(alone ? 290 : TOP, top - 50),
-        Math.ceil(marks.length / 2),
-        26,
-        alone ? 310 : 230
-      ).toReversed();
-      const below = rows(
-        between(bottom + 50, BOTTOM),
-        Math.max(1, Math.floor(marks.length / 2)),
-        26,
-        230
-      );
+      const above = rows(between(alone ? 290 : TOP, top - 50), Math.ceil(marks.length / 2), {
+        gap: 26,
+        tallest: alone ? 310 : 230
+      }).toReversed();
+      const below = rows(between(bottom + 50, BOTTOM), Math.max(1, Math.floor(marks.length / 2)), {
+        gap: 26,
+        tallest: 230
+      });
       const places = sorted.map(({ at }, index) => {
         const x = 100 + at * 5.2;
         const row = (index % 2 ? below : above)[Math.floor(index / 2)]!;
@@ -302,7 +295,10 @@ export const diagrams = {
       read: ({ name, note }) => [name, note]
     },
     draw(stage: Stage, { title: heading, layers }) {
-      const places = rows(stage.title(heading, 160), layers.length, 10, 300).toReversed();
+      const places = rows(stage.title(heading, 160), layers.length, {
+        gap: 10,
+        tallest: 300
+      }).toReversed();
       const slant = 52 / layers.length;
       const { family } = stage.style.display;
       const [upper, lower] = split(inset(places[0]!, 60, 6), 0.46);
@@ -387,7 +383,7 @@ export const diagrams = {
       );
 
       // The two lean towards each other and back, and what they share grows with it.
-      const closer = 8 * stage.awake * pulse(stage.moment.time, 3.6);
+      const closer = 8 * stage.awake * pulse(stage.moment.time, { every: 3.6 });
 
       for (const { y, away, fill } of sides)
         apart(stage.canvas, () => {
@@ -434,7 +430,7 @@ export const diagrams = {
 
 /** Lets the weight pass through a pile: each layer swells in turn, from the bottom one up. */
 function pressed(stage: Stage, index: number, box: Box, draw: () => void): void {
-  const swollen = stage.awake * spell(stage.moment.time - index * 0.4, 3.6, 0.35);
+  const swollen = stage.awake * spell(stage.moment.time - index * 0.4, { every: 3.6, share: 0.35 });
 
   apart(stage.canvas, () => {
     stage.zoom(box, 1 + 0.025 * swollen);

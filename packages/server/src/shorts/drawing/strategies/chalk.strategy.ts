@@ -111,8 +111,8 @@ function drawDust(canvas: Canvas2D, time: number): void {
   canvas.fillStyle = '#ffffff3d';
 
   for (let mote = 1; mote <= 16; mote++) {
-    const fallen = loop(time, 26 + mote, mote);
-    const x = scatter(mote * 11) * width + sway(time, 7, mote) * 24;
+    const fallen = loop(time, { every: 26 + mote, seed: mote });
+    const x = scatter(mote * 11) * width + sway(time, { every: 7, seed: mote }) * 24;
     const size = 3 + scatter(mote * 5) * 3;
 
     canvas.fillRect(x, fallen * height, size, size);

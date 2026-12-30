@@ -1,18 +1,11 @@
 import { z } from 'zod';
 
 import { apart } from '../../drawing/support/canvas.ts';
+import { rows, split } from '../../drawing/support/layout.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 import { settle, spell } from '../../drawing/support/motion.ts';
 import { compact, counted, percentage } from '../../drawing/support/numbers.ts';
-import {
-  around,
-  oval,
-  polygon,
-  rectangle,
-  rows,
-  slice,
-  split
-} from '../../drawing/support/outline.ts';
-import type { Box } from '../../drawing/support/outline.ts';
+import { around, oval, polygon, rectangle, slice } from '../../drawing/support/outline.ts';
 import type { Stage } from '../../drawing/support/stage.ts';
 import { shown } from '../../support/shown-text.shared.ts';
 import { rippling } from './attention.ts';
@@ -28,7 +21,7 @@ const dotsFor = (share: number) =>
   share % 100 === 0 ? share : Math.min(99, Math.max(1, Math.round(share)));
 
 /** Where a name and its number go on a line. */
-const besideNumber = (line: Box) => split(line, 0.7, 20, 'across');
+const besideNumber = (line: Box) => split(line, 0.7, { gap: 20, side: 'across' });
 
 function nameAndNumber(
   stage: Stage,
@@ -74,7 +67,7 @@ function flowing(stage: Stage, bar: Box, progress: number, fill: string, seed: n
 
 /** From 0 to 1 and back for one of `count` things after the other. */
 const inTurn = (stage: Stage, index: number, count: number) =>
-  spell(stage.moment.time - index * 1.4, count * 1.4, 1 / count);
+  spell(stage.moment.time - index * 1.4, { every: count * 1.4, share: 1 / count });
 
 export const amounts = {
   bars: defineScene({
@@ -95,9 +88,9 @@ export const amounts = {
     },
     draw(stage: Stage, { title: heading, unit, bars }) {
       const room = stage.title(heading, 190);
-      const [head, body] = split(room, unit ? 0.08 : 0, unit ? 14 : 0);
-      const places = rows(body, bars.length, 18, 340).map((place) =>
-        split(place, 0.5 + bars.length * 0.045, 6)
+      const [head, body] = split(room, unit ? 0.08 : 0, { gap: unit ? 14 : 0 });
+      const places = rows(body, bars.length, { gap: 18, tallest: 340 }).map((place) =>
+        split(place, 0.5 + bars.length * 0.045, { gap: 6 })
       );
       const most = Math.max(...bars.map(({ value }) => value)) || 1;
       const numbers = bars.map(({ value }) => compact(value, stage.language));
@@ -195,10 +188,10 @@ export const amounts = {
     },
     draw(stage: Stage, { title: heading, shares }) {
       const room = stage.title(heading, 160);
-      const [upper, lower] = split(room, 0.64 - shares.length * 0.043, 44);
+      const [upper, lower] = split(room, 0.64 - shares.length * 0.043, { gap: 44 });
       const radius = Math.min(upper.height / 2, 270);
-      const places = rows(lower, shares.length, 4, 120);
-      const keys = places.map((place) => split(place, 0.09, 22, 'across'));
+      const places = rows(lower, shares.length, { gap: 4, tallest: 120 });
+      const keys = places.map((place) => split(place, 0.09, { gap: 22, side: 'across' }));
       const numbers = shares.map(({ percent: share }) => percentage(share, stage.language));
       const sizes = lineSizes(
         stage,
@@ -261,7 +254,7 @@ export const amounts = {
     },
     draw(stage: Stage, { title: heading, points, note }) {
       const room = stage.title(heading, 180);
-      const [chart, words] = split(room, note ? 0.78 : 1, note ? 24 : 0);
+      const [chart, words] = split(room, note ? 0.78 : 1, { gap: note ? 24 : 0 });
       const [plot, axis] = split(chart, 1 - 90 / chart.height);
       const values = points.map(({ value }) => value);
       const at = plotted(plot, values);

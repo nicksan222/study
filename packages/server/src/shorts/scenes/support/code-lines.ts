@@ -1,4 +1,4 @@
-import type { Box } from '../../drawing/support/outline.ts';
+import type { Box } from '../../drawing/support/layout.ts';
 
 /** How wide a letter of the code lettering is, next to its height. */
 export const LETTER = 0.605;
